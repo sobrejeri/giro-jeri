@@ -670,12 +670,12 @@ export default function Perfil() {
                   onClick={() => fileRef.current?.click()}
                   className="w-20 h-20 rounded-full overflow-hidden bg-brand/10 flex items-center justify-center cursor-pointer ring-2 ring-white shadow-sm"
                 >
-                  {isAdmin ? (
+                  {currentPhoto ? (
+                    <img src={currentPhoto} alt="Foto" className="w-full h-full object-cover" />
+                  ) : isAdmin ? (
                     <div className="w-full h-full bg-black flex items-center justify-center">
                       <span className="font-giro font-bold text-white text-2xl leading-none">T</span>
                     </div>
-                  ) : currentPhoto ? (
-                    <img src={currentPhoto} alt="Foto" className="w-full h-full object-cover" />
                   ) : (
                     <span className="text-2xl font-bold text-brand">{initials}</span>
                   )}

@@ -76,7 +76,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
         >
           <NavLink to="/perfil" onClick={onClose} aria-label="Abrir meu perfil" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-800">
             <div className="relative w-7 h-7 rounded-full bg-brand/20 overflow-hidden flex items-center justify-center text-brand text-xs font-bold flex-shrink-0">
-              {(name?.trim() || 'A')[0].toUpperCase()}
+              {user?.user_type === 'admin' ? <span className="absolute inset-0 bg-black text-white flex items-center justify-center font-giro font-bold">T</span> : (name?.trim() || 'A')[0].toUpperCase()}
               {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">

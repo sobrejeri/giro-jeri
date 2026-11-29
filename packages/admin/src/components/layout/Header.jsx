@@ -39,7 +39,7 @@ export default function Header({ onMenu = () => {} }) {
         <NotificationBell bookingsPath="/reservas" dark />
         <Link to="/perfil" aria-label="Abrir meu perfil" className="flex items-center gap-2 min-h-11 rounded-lg px-2 hover:bg-gray-800">
           <div className="relative overflow-hidden w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center text-brand text-xs font-bold">
-            {(name?.trim() || 'A')[0].toUpperCase()}
+            {user?.user_type === 'admin' ? <span className="absolute inset-0 bg-black text-white flex items-center justify-center font-giro font-bold">T</span> : (name?.trim() || 'A')[0].toUpperCase()}
             {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
           </div>
           <span className="text-sm text-gray-400 hidden sm:block">{name}</span>

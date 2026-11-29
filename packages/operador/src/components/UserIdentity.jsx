@@ -1,6 +1,6 @@
 import { BadgeCheck } from 'lucide-react'
 
-// Identidade de usuário (tema claro). Para ADMIN troca a foto pela LOGO do Turiva
+// Identidade de usuário (tema claro). Para ADMIN sem foto usa a marca do Turiva
 // (preta com o "T" branco), põe selo azul de verificado + rótulo "Administrador"
 // — para diferenciar de um operador normal. Role-based: user_type === 'admin'.
 function TurivaMark({ size }) {
@@ -13,8 +13,8 @@ function TurivaMark({ size }) {
 }
 
 function Avatar({ name, photo, isAdmin, size }) {
+  if (photo) return <img src={photo} alt="" className="rounded-xl object-cover shrink-0 bg-gray-100" style={{ width: size, height: size }} />
   if (isAdmin) return <TurivaMark size={size} />
-  if (photo)   return <img src={photo} alt="" className="rounded-xl object-cover shrink-0 bg-gray-100" style={{ width: size, height: size }} />
   const inicial = (name || '?').trim().charAt(0).toUpperCase()
   return (
     <div className="rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0 font-bold"
