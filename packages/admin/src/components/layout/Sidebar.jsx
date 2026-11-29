@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -5,6 +7,14 @@ import { AREAS, getArea } from './navigation'
 
 export default function Sidebar({ open = false, onClose = () => {} }) {
   const { user, logout } = useAuth()
+  const { data: me } = useQuery({
+    queryKey: ['profile-avatar', user?.id],
+    queryFn: () => api.me(),
+    enabled: Boolean(user?.id),
+  })
+  const profile = me?.user || me
+  const photo = profile ? profile.profile_photo_url : user?.profile_photo_url
+  const name = profile?.full_name || user?.full_name
   const { pathname } = useLocation()
   const activeArea = getArea(pathname)
 
@@ -65,13 +75,12 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           <NavLink to="/perfil" onClick={onClose} aria-label="Abrir meu perfil" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-800">
-            <div className="w-7 h-7 rounded-full bg-brand/20 overflow-hidden flex items-center justify-center text-brand text-xs font-bold flex-shrink-0">
-              {user?.profile_photo_url
-                ? <img src={user.profile_photo_url} alt="" className="w-full h-full object-cover" />
-                : (user?.full_name || 'A')[0].toUpperCase()}
+            <div className="relative w-7 h-7 rounded-full bg-brand/20 overflow-hidden flex items-center justify-center text-brand text-xs font-bold flex-shrink-0">
+              {(name?.trim() || 'A')[0].toUpperCase()}
+              {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-200 truncate">{user?.full_name || 'Admin'}</p>
+              <p className="text-sm font-medium text-gray-200 truncate">{name || 'Admin'}</p>
               <p className="text-xs text-gray-500">Meu perfil</p>
             </div>
           </NavLink>

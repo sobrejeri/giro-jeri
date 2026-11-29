@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { User, CheckCircle, Camera, Loader2, Landmark, CreditCard } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Input, { Select } from '../components/ui/Input'
@@ -41,6 +42,8 @@ const EMPTY = {
 }
 
 export default function Perfil() {
+  const { user } = useAuth()
+  const avatarKey = ['profile-avatar', user?.id]
   const qc      = useQueryClient()
   const fileRef = useRef(null)
 
@@ -88,9 +91,18 @@ export default function Perfil() {
     onSuccess: (data) => {
       setPhotoError(null)
       setPreview(data?.url || null)
+      if (user?.id && data?.url) {
+        qc.setQueryData(avatarKey, (previous) => previous?.user
+          ? { ...previous, user: { ...previous.user, profile_photo_url: data.url } }
+          : previous ? { ...previous, profile_photo_url: data.url } : { user: { id: user.id, profile_photo_url: data.url } })
+      }
+      qc.invalidateQueries({ queryKey: avatarKey })
       qc.invalidateQueries({ queryKey: ['admin-me'] })
     },
-    onError: (err) => setPhotoError(err.message || 'Erro ao enviar foto'),
+    onError: (err) => {
+      setPreview(null)
+      setPhotoError(err.message || 'Erro ao enviar foto')
+    },
   })
 
   function set(key, value) {

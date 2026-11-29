@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { Menu } from 'lucide-react'
@@ -7,6 +9,14 @@ import { getTitle } from './navigation'
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
   const { user }     = useAuth()
+  const { data: me } = useQuery({
+    queryKey: ['profile-avatar', user?.id],
+    queryFn: () => api.me(),
+    enabled: Boolean(user?.id),
+  })
+  const profile = me?.user || me
+  const photo = profile ? profile.profile_photo_url : user?.profile_photo_url
+  const name = profile?.full_name || user?.full_name
   // Nome da área, igual ao do menu; a ferramenta aparece nas abas abaixo.
   const title        = getTitle(pathname)
 
@@ -28,10 +38,11 @@ export default function Header({ onMenu = () => {} }) {
       <div className="flex items-center gap-3 shrink-0">
         <NotificationBell bookingsPath="/reservas" dark />
         <Link to="/perfil" aria-label="Abrir meu perfil" className="flex items-center gap-2 min-h-11 rounded-lg px-2 hover:bg-gray-800">
-          <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center text-brand text-xs font-bold">
-            {(user?.full_name?.trim() || 'A')[0].toUpperCase()}
+          <div className="relative overflow-hidden w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center text-brand text-xs font-bold">
+            {(name?.trim() || 'A')[0].toUpperCase()}
+            {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
           </div>
-          <span className="text-sm text-gray-400 hidden sm:block">{user?.full_name}</span>
+          <span className="text-sm text-gray-400 hidden sm:block">{name}</span>
         </Link>
       </div>
     </header>
