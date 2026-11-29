@@ -428,7 +428,7 @@ function TransferSheet({ route, onClose, onAdd }) {
           <div className="min-w-0">
             <p className="text-[10.5px] text-gray-400 leading-none">{exclusivo ? 'por voo' : t('transfersPg.startingFrom')}</p>
             <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
-              R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
+              {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           <button onClick={onAdd} className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">
