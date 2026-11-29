@@ -44,7 +44,7 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
       .select('vehicle_id, base_price, region_id, is_active')
       .eq('service_type', 'transfer').eq('service_id', routeId).eq('is_active', true),
     db.from('vehicles')
-      .select('id, name, modal, is_active, is_transfer_allowed, is_transport, requires_opt_in')
+      .select('id, name, modal, seat_capacity, is_active, is_transfer_allowed, is_transport, requires_opt_in')
       .in('id', [...ids]),
   ])
   if (eRules) throw eRules
@@ -74,7 +74,7 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
     }
     const lineTotal = centavos(unitPrice * quantity)
     subtotal += lineTotal
-    details.push({ vehicleId: id, vehicleName: v.name, quantity, unitPrice, totalPrice: lineTotal })
+    details.push({ vehicleId: id, vehicleName: v.name, vehicleCapacity: Number(v.seat_capacity) || 0, quantity, unitPrice, totalPrice: lineTotal })
   }
   return {
     route, subtotal: centavos(subtotal), details,
