@@ -96,7 +96,7 @@ function RouteCard({ route, bg, active, onSelect }) {
           <div>
             <p className="text-[10px] text-gray-400 leading-none">{t('transfersPg.startingFrom')}</p>
             <p className="text-[17px] font-extrabold text-gray-900 leading-tight mt-1">
-              R$ {Number(route.default_price).toLocaleString('pt-BR')}
+              R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           )}
@@ -434,7 +434,7 @@ export default function TransfersDesktop() {
     .map(([id, qty]) => ({ vehicle: vehicles.find(v => v.id === id), qty }))
     .filter(x => x.vehicle)
   const cartCapacity = capacidadeDaCombinacao(cartItems)
-  const cartTotal    = unitPrice ? cartItems.reduce((s, { qty }) => s + unitPrice * qty, 0) : 0
+  const cartTotal    = cartItems.reduce((s, { vehicle, qty }) => s + Number(vehicle.base_price ?? unitPrice ?? 0) * qty, 0)
   const canBook      = !!matched && cartItems.length > 0 && cartCapacity >= people && !!time && advanceOk
 
   // Sugestão já é o único item do carrinho na quantidade certa
@@ -478,7 +478,7 @@ export default function TransfersDesktop() {
       min_advance_hours:   matched?.transfers?.min_advance_hours ?? null,
       vehicles: cartItems.map(({ vehicle, qty }) => ({
         id: vehicle.id, name: vehicle.name, qty,
-        price: unitPrice || 0, cap: vehicle.seat_capacity || null,
+        price: Number(vehicle.base_price ?? unitPrice ?? 0), cap: vehicle.seat_capacity || null,
       })),
       total: cartTotal,
     })
@@ -740,7 +740,7 @@ export default function TransfersDesktop() {
                       <VehicleRow
                         key={v.id}
                         vehicle={v}
-                        unitPrice={unitPrice}
+                        unitPrice={vehicle.base_price ?? unitPrice}
                         qty={cart[v.id] || 0}
                         onAdd={() => setCart(c => ({ ...c, [v.id]: (c[v.id] || 0) + 1 }))}
                         onRemove={() => setCart(c => ({ ...c, [v.id]: Math.max(0, (c[v.id] || 1) - 1) }))}
