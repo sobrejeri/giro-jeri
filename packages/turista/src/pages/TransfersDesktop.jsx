@@ -96,7 +96,7 @@ function RouteCard({ route, bg, active, onSelect }) {
           <div>
             <p className="text-[10px] text-gray-400 leading-none">{t('transfersPg.startingFrom')}</p>
             <p className="text-[17px] font-extrabold text-gray-900 leading-tight mt-1">
-              R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
+              {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           )}
