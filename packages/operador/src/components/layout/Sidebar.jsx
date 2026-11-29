@@ -36,6 +36,14 @@ const NAV = [
 
 export default function Sidebar({ open = false, onClose = () => {} }) {
   const { user, logout, adminPanel, setAdminPanel } = useAuth()
+  const { data: me } = useQuery({
+    queryKey: ['profile-avatar', user?.id],
+    queryFn: () => api.me(),
+    enabled: Boolean(user?.id),
+  })
+  const profile = me?.user || me
+  const photo = profile ? profile.profile_photo_url : user?.profile_photo_url
+  const name = profile?.full_name || user?.full_name
   const navigate = useNavigate()
   const isAdmin = user?.user_type === 'admin'
   // Admin escolhe qual painel operar (passeios/translados ou estacionamento) —
@@ -145,14 +153,13 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
         {/* User */}
         <div className="px-3 py-4 border-t border-gray-100">
           <div className="flex items-center gap-3 px-3 py-2 mb-1">
-            <div className="w-8 h-8 rounded-full bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-sm font-semibold flex-shrink-0">
-              {user?.profile_photo_url
-                ? <img src={user.profile_photo_url} alt="" className="w-full h-full object-cover" />
-                : (user?.full_name || 'U')[0].toUpperCase()}
+            <div className="relative w-8 h-8 rounded-full bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-sm font-semibold flex-shrink-0">
+              {(name?.trim() || 'U')[0].toUpperCase()}
+              {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">{user?.full_name || 'Operador'}</p>
-              <p className="text-xs text-gray-400 truncate">{user?.email || ''}</p>
+              <p className="text-sm font-medium text-gray-900 truncate">{name || 'Operador'}</p>
+              <p className="text-xs text-gray-400 truncate">{profile?.email || user?.email || ''}</p>
             </div>
           </div>
           <button
