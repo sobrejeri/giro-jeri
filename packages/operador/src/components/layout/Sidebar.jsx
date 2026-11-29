@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, UserCircle, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { usePendencias } from '../../lib/pendencias'
 
@@ -13,7 +13,6 @@ const NAV_PARKING = [
   { to: '/estacionamento/meu-local',     icon: Settings,      label: 'Meu local'    },
   { to: '/reputacao',                     icon: Star,          label: 'Avaliações'   },
   { to: '/publicacoes',                   icon: ImagePlus,        label: 'Publicações'  },
-  { to: '/perfil',                       icon: UserCircle,    label: 'Meu Perfil'   },
 ]
 
 // seg: em qual segmento o item aparece — 'tours' (passeios/transfers), 'parking'
@@ -31,7 +30,6 @@ const NAV = [
   { to: '/vendas-externas', icon: ClipboardList, label: 'Vendas externas', seg: 'tours', empresa: true },
   { to: '/reputacao',  icon: Star,            label: 'Reputação',    seg: 'tours'   },
   { to: '/publicacoes', icon: ImagePlus,         label: 'Publicações',  seg: 'both'    },
-  { to: '/perfil',     icon: UserCircle,      label: 'Meu Perfil',   seg: 'both'    },
 ]
 
 export default function Sidebar({ open = false, onClose = () => {} }) {
@@ -152,16 +150,16 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
 
         {/* User */}
         <div className="px-3 py-4 border-t border-gray-100">
-          <div className="flex items-center gap-3 px-3 py-2 mb-1">
+          <NavLink to="/perfil" onClick={onClose} aria-label="Abrir meu perfil" className={({ isActive }) => `flex items-center gap-3 px-3 py-2 mb-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${isActive ? 'bg-brand/10' : 'hover:bg-gray-50'}`}>
             <div className="relative w-8 h-8 rounded-full bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-sm font-semibold flex-shrink-0">
-              {(name?.trim() || 'U')[0].toUpperCase()}
+              {isAdmin ? <span className="absolute inset-0 bg-black text-white flex items-center justify-center font-giro font-bold">T</span> : (name?.trim() || 'U')[0].toUpperCase()}
               {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-medium text-gray-900 truncate">{name || 'Operador'}</p>
               <p className="text-xs text-gray-400 truncate">{profile?.email || user?.email || ''}</p>
             </div>
-          </div>
+          </NavLink>
           <button
             onClick={logout}
             className="w-full flex items-center gap-3 px-3 py-2 text-sm text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
