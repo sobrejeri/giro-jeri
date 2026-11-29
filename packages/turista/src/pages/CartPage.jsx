@@ -312,19 +312,21 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
 
   // Rascunho vindo da vitrine ainda não tem veículo; o preço da rota vem em
   // `unit_price`. Sem essa reserva, todo veículo adicionado sairia por R$ 0.
-  const unitPrice = isTransfer
-    ? (Number(item.vehicles?.[0]?.price) || Number(item.unit_price) || 0)
-    : null
+  const unitPrice = isTransfer ? (Number(item.unit_price) || 0) : null
   const available = useMemo(() => {
     const all = Array.isArray(allVehiclesData) ? allVehiclesData : (allVehiclesData?.vehicles || [])
     if (isTransfer) {
       const daRota = Array.isArray(routeVehiclesData) ? routeVehiclesData : (routeVehiclesData?.vehicles || [])
-      // Preço continua sendo o da ROTA, não o do veículo: no transfer cada
-      // veículo escolhido custa o valor do trecho. Só a LISTA mudou.
-      // Translado é só transporte: guia nunca entra aqui.
+      // O preço é da combinação ROTA × VEÍCULO, devolvido pela API. Rotas
+      // antigas sem matriz recebem base_price=default_price da própria API.
+      // Nunca copiar para a Hilux o valor que veio da Jardineira (nem vice-versa).
       return daRota
         .filter((v) => v.is_transfer_allowed !== false && v.is_active !== false && v.is_transport !== false)
-        .map((v) => ({ id: v.id, name: v.name, price: unitPrice, cap: v.seat_capacity || null, image_url: v.image_url || null }))
+        .map((v) => ({
+          id: v.id, name: v.name,
+          price: v.base_price != null ? Number(v.base_price) : unitPrice,
+          cap: v.seat_capacity || null, image_url: v.image_url || null,
+        }))
     }
     // Serviço só com o preço do passeio (matriz ou preço padrão do serviço): na
     // lista geral não há preço, e ele sairia por R$ 0.
@@ -342,20 +344,24 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   // reconhece o guia escolhido como veículo num rascunho antigo: vira serviço
   // (sem lugar, um por passeio).
   useEffect(() => {
-    if (!available.length) return
-    setVehicles((prev) => prev.map((v) => {
-      const src = available.find((a) => a.id === v.id)
-      if (!src) return v
-      return {
-        ...v,
-        servico: src.servico,
-        cap:   src.servico ? null : (Number(v.cap) > 0 ? v.cap : src.cap),
-        price: Number(v.price) > 0 ? v.price : src.price,
-        image_url: v.image_url || src.image_url || null,
-        ...(src.servico && v.qty > 1 ? { qty: 1 } : {}),
-      }
-    }))
-  }, [available])
+    if (!available.length && !(isTransfer && rvFetched)) return
+    setVehicles((prev) => prev
+      // Em translados, veículo retirado da matriz da rota não pode continuar
+      // no carrinho com um preço antigo salvo no localStorage.
+      .filter((v) => !isTransfer || !rvFetched || available.some((a) => a.id === v.id))
+      .map((v) => {
+        const src = available.find((a) => a.id === v.id)
+        if (!src) return v
+        return {
+          ...v,
+          servico: src.servico,
+          cap: src.servico ? null : (Number(v.cap) > 0 ? v.cap : src.cap),
+          price: isTransfer ? src.price : (Number(v.price) > 0 ? v.price : src.price),
+          image_url: v.image_url || src.image_url || null,
+          ...(src.servico && v.qty > 1 ? { qty: 1 } : {}),
+        }
+      }))
+  }, [available, isTransfer, rvFetched])
 
   // Passeio de modo único (o voo panorâmico só existe compartilhado): alinha o
   // rascunho ao que ele realmente aceita, senão sairia com modo e valor errados.
