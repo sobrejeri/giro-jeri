@@ -415,6 +415,7 @@ export default function Catalogo() {
   const [modalForm, setModalForm]   = useState({})
   const [mostrarAvancado, setMostrarAvancado] = useState(false)
   const [routeForm, setRouteForm]   = useState({})
+  const [routeVehiclePrices, setRouteVehiclePrices] = useState({})
   const [vehicleModal, setVehicleModal] = useState(null)
   const [vehicleForm, setVehicleForm]   = useState({})
   const [precoServico, setPrecoServico] = useState('')   // preço padrão do serviço adicional
@@ -478,6 +479,17 @@ export default function Catalogo() {
   const { data: pricingRules = [] } = useQuery({
     queryKey: ['pricing-rules'],
     queryFn:  () => api.getPricingRules(),
+  })
+  // A matriz de preços dos translados é independente da de passeios: cada
+  // veículo tem um preço por ROTA, editável no formulário de rota.
+  const { data: transferPricingRules = [], isSuccess: transferPricingReady } = useQuery({
+    queryKey: ['pricing-rules-transfer'],
+    queryFn: () => api.getPricingRules({ service_type: 'transfer' }),
+  })
+  const veiculosDaRota = vehicles.filter((v) => {
+    if (v.is_active === false || v.is_transfer_allowed !== true || v.is_transport === false) return false
+    const modalRota = transfers.find((tr) => tr.id === routeForm.transfer_id)?.modal
+    return !modalRota || !v.modal || v.modal === modalRota
   })
 
   // Modais de operação. Cadastráveis (075); a API já devolve os três padrões
@@ -600,10 +612,46 @@ export default function Catalogo() {
     onError:   (err) => alert(err?.message || 'Erro ao salvar o transfer.'),
   })
   const routeMut = useMutation({
-    mutationFn: (body) =>
-      routeModal?.isNew ? api.createTransferRoute(body) : api.updateTransferRoute(routeModal.id, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-routes'] }); setRouteModal(null) },
-    onError:   (err) => alert(err?.message || 'Erro ao salvar a rota.'),
+    mutationFn: async ({ body, prices }) => {
+      const saved = routeModal?.isNew
+        ? await api.createTransferRoute(body)
+        : await api.updateTransferRoute(routeModal.id, body)
+      // A rota já existe. Só grava o que o admin realmente mudou. Salva cada
+      // preço na matriz transfer/route/vehicle; vazio desativa a oferta.
+      // Erro mantém modal aberto, sem fingir que tudo foi concluído.
+      if (prices && !routeModal?.isNew) {
+        for (const v of veiculosDaRota) {
+          const original = transferPricingRules.find((r) =>
+            r.service_id === routeModal.id && r.vehicle_id === v.id && r.is_active !== false)
+            || transferPricingRules.find((r) => r.service_id === routeModal.id && r.vehicle_id === v.id)
+          const texto = String(prices[v.id] ?? '').trim().replace(',', '.')
+          const novo = texto === '' ? null : Number(texto)
+          if (novo != null && (!Number.isFinite(novo) || novo <= 0)) {
+            throw new Error(`Preço inválido para ${v.name}. Informe um valor maior que zero ou deixe vazio para não oferecer.`)
+          }
+          if (novo == null && original) {
+            await api.deletePricingRule(original.id)
+          } else if (novo != null && original && (Number(original.base_price) !== novo || original.is_active === false)) {
+            await api.updatePricingRule(original.id, { base_price: novo, is_active: true })
+          } else if (novo != null && !original) {
+            await api.createPricingRule({
+              service_type: 'transfer', service_id: routeModal.id,
+              vehicle_id: v.id, region_id: null, base_price: novo,
+            })
+          }
+        }
+      }
+      return saved
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-routes'] })
+      qc.invalidateQueries({ queryKey: ['pricing-rules-transfer'] })
+      setRouteModal(null)
+    },
+    onError: (err) => {
+      qc.invalidateQueries({ queryKey: ['pricing-rules-transfer'] })
+      alert(err?.message || 'Não foi possível salvar todos os preços da rota. Confira antes de tentar novamente.')
+    },
   })
   const deleteRouteMut = useMutation({
     mutationFn: (id) => api.deleteTransferRoute(id),
@@ -717,11 +765,25 @@ export default function Catalogo() {
   function openNewRoute() {
     // Pré-seleciona quando só existe um tipo: evita obrigar a escolher o óbvio.
     setRouteForm({ ...ROUTE_EMPTY, transfer_id: transfers.length === 1 ? transfers[0].id : '' })
+    setRouteVehiclePrices({})
     setRouteImageFile(null); setRouteImagePreview(null)
     setRouteModal({ isNew: true })
   }
   function openEditRoute(r) {
+    if (!transferPricingReady) {
+      alert('Os preços por veículo ainda não carregaram. Tente abrir novamente.')
+      return
+    }
     setRouteForm({ ...r })
+    const precos = {}
+    for (const rule of transferPricingRules) {
+      if (rule.service_id === r.id && rule.is_active !== false && rule.base_price != null) {
+        // Prioriza o primeiro registro ativo para o veículo quando houver
+        // múltiplas regras legadas.
+        if (!(rule.vehicle_id in precos)) precos[rule.vehicle_id] = String(rule.base_price)
+      }
+    }
+    setRouteVehiclePrices(precos)
     setRouteImageFile(null); setRouteImagePreview(r.cover_image_url || null)
     setRouteModal(r)
   }
@@ -814,7 +876,18 @@ export default function Catalogo() {
     // Remove joins/campos read-only vindos do SELECT (o id do registro a
     // atualizar vem de routeModal.id, não do corpo).
     const { transfers: _t, id: _id, created_at: _ca, updated_at: _ua, ...clean } = body
-    routeMut.mutate(clean)
+    if (!routeModal?.isNew && !transferPricingReady) {
+      alert('Aguarde o carregamento dos preços antes de salvar a rota.')
+      return
+    }
+    for (const v of veiculosDaRota) {
+      const input = String(routeVehiclePrices[v.id] ?? '').trim().replace(',', '.')
+      if (input && (!Number.isFinite(Number(input)) || Number(input) <= 0)) {
+        alert(`Preço inválido para ${v.name}.`)
+        return
+      }
+    }
+    routeMut.mutate({ body: clean, prices: routeModal?.isNew ? null : routeVehiclePrices })
   }
 
   async function handleVehicleSubmit(e) {
@@ -2034,14 +2107,50 @@ export default function Catalogo() {
           <EscolhaPreco
             sobCotacao={routeForm.quote_only}
             onChange={(v) => setRouteForm({ ...routeForm, quote_only: v })}
-            textoFixo="O cliente escolhe a rota e paga o preço padrão."
+            textoFixo="O cliente escolhe a rota e paga conforme o veículo selecionado."
             textoCotacao="Na vitrine sem preço: abre o translado personalizado com origem e destino preenchidos."
           />
           {/* Sob cotação o preço não aparece nem é cobrado (o servidor recusa
               reservar pelo valor fixo) — o campo some para não confundir. */}
           {!routeForm.quote_only && (
-            <Input label="Preço padrão (R$)" type="number" min={0} step={0.01}
-              value={routeForm.default_price || ''} onChange={(e) => setRouteForm({ ...routeForm, default_price: e.target.value })} required />
+            <div className="space-y-1.5">
+              <Input label="Preço de referência da rota (R$)" type="number" min={0} step={0.01}
+                value={routeForm.default_price ?? ''} onChange={(e) => setRouteForm({ ...routeForm, default_price: e.target.value })} required />
+              <p className="text-[11px] text-gray-500">
+                Usado somente enquanto a rota não tiver preços individuais. O cliente paga a soma dos veículos escolhidos.
+              </p>
+            </div>
+          )}
+          {!routeForm.quote_only && (
+            <div className="space-y-3 rounded-xl border border-gray-700 p-3">
+              <div>
+                <p className="text-sm font-semibold text-gray-200">Preço por veículo nesta rota</p>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Cadastre quanto custa cada veículo neste trajeto. Depois de configurar a matriz,
+                  veículos sem preço não serão oferecidos. Vazio = veículo indisponível nesta rota.
+                </p>
+              </div>
+              {routeModal?.isNew ? (
+                <p className="text-[12px] text-amber-500">Salve a nova rota primeiro. Depois abra Editar Rota para cadastrar os preços por veículo.</p>
+              ) : !transferPricingReady ? (
+                <p className="text-xs text-gray-400">Carregando preços da rota…</p>
+              ) : veiculosDaRota.length === 0 ? (
+                <p className="text-xs text-gray-400">Cadastre veículos ativos e compatíveis com esta categoria.</p>
+              ) : (
+                veiculosDaRota.map((v) => (
+                  <label key={v.id} className="flex items-center gap-3">
+                    <span className="text-[12px] font-medium text-gray-300 flex-1 min-w-0 truncate">{v.name}</span>
+                    <span className="text-xs text-gray-500">R$</span>
+                    <input type="number" min="0.01" step="0.01" inputMode="decimal"
+                      aria-label={`Preço ${v.name} nesta rota`}
+                      placeholder="Não oferecido"
+                      value={routeVehiclePrices[v.id] ?? ''}
+                      onChange={(e) => setRouteVehiclePrices((p) => ({ ...p, [v.id]: e.target.value }))}
+                      className="w-[115px] bg-gray-900 text-sm text-gray-200 border border-gray-600 rounded-lg px-2 py-2 focus:border-brand outline-none" />
+                  </label>
+                ))
+              )}
+            </div>
           )}
           <Textarea
             label="Descrição da rota"

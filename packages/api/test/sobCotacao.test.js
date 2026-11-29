@@ -163,7 +163,8 @@ test('turista: textos novos nos três idiomas', () => {
 test('admin: escolha de preço no passeio (com roteiro) e na rota, e selo nas listas', () => {
   assert.equal((admin.match(/<EscolhaPreco\b/g) || []).length, 2)
   assert.match(admin, /<ParadasDoRoteiro\s+valor=\{form\.quote_stops \|\| \[\]\}/)
-  assert.match(admin, /\{!routeForm\.quote_only && \(\s*<Input label="Preço padrão \(R\$\)"/, 'sob cotação o preço some do formulário')
+  assert.match(admin, /\{!routeForm\.quote_only && \(\s*<div[\s\S]*?<Input label="Preço de referência da rota \(R\$\)"/, 'sob cotação o preço de referência não aparece')
+  assert.match(admin, /\{!routeForm\.quote_only && \(\s*<div className="space-y-3 rounded-xl border border-gray-700 p-3"/, 'sob cotação também não aparece matriz de preço por veículo')
   assert.match(admin, /\{t\.name\}\{t\.quote_only && <> <SeloCotacao \/><\/>\}/)
   assert.match(admin, /\{r\.quote_only \? \(\s*<span className=\{inativa \? 'opacity-60' : ''\}><SeloCotacao \/><\/span>/)
   assert.match(admin, /quote_only: false, quote_stops: \[\],/)

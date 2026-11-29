@@ -1,5 +1,6 @@
 import { supabase } from '../supabase.js';
 import dayjs from 'dayjs';
+import { calcularSubtotalVeiculosTransfer } from './transferRoutePricing.js';
 
 // =============================================================================
 // MOTOR DE PREÇOS — Turiva
@@ -349,22 +350,19 @@ export async function calculateTabbedTransfer({
   routeId,
   serviceDate,
   serviceTime,
+  vehicles,
   couponCode,
   userId,
 }) {
   // Valida antecedência mínima (por serviço, senão setting global)
   await validateTransferAdvance(serviceDate, serviceTime, { serviceId: routeId });
 
-  const { data: route } = await supabase
-    .from('transfer_routes')
-    .select('origin_name, destination_name, default_price')
-    .eq('id', routeId)
-    .eq('is_active', true)
-    .single();
-
+  const { subtotal, details } = await calcularSubtotalVeiculosTransfer(supabase, {
+    routeId, regionId, vehicles,
+  });
+  const { data: route } = await supabase.from('transfer_routes')
+    .select('origin_name, destination_name').eq('id', routeId).maybeSingle();
   if (!route) throw { status: 404, message: 'Rota não encontrada ou indisponível' };
-
-  const subtotal = route.default_price;
   const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal);
   const subtotalWithSeason = subtotal + seasonAddition;
 
@@ -377,6 +375,8 @@ export async function calculateTabbedTransfer({
   return {
     type:             'tabbed_route',
     routeName:        `${route.origin_name} → ${route.destination_name}`,
+    vehicles:         details,
+    vehicleDetails:   details,
     subtotalAmount:   subtotal,
     seasonAdditional: seasonAddition,
     discountAmount:   discount,

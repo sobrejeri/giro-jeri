@@ -3463,10 +3463,12 @@ router.put('/operators/:operatorId/vehicles/:vehicleId', requireAdmin, async (re
 router.get('/pricing-rules', requireAdmin, async (req, res, next) => {
   try {
     const { region_id, service_id } = req.query;
+    const serviceType = req.query.service_type || 'tour';
+    if (!['tour', 'transfer'].includes(serviceType)) return res.status(400).json({ error: 'Tipo de serviço inválido' });
     let query = supabase
       .from('vehicle_pricing_rules')
       .select('id, vehicle_id, region_id, service_type, service_id, pricing_mode, base_price, high_season_price, is_active, vehicles(id, name, vehicle_type)')
-      .eq('service_type', 'tour')
+      .eq('service_type', serviceType)
       .order('created_at', { ascending: false });
     if (region_id)  query = query.eq('region_id', region_id);
     if (service_id) query = query.eq('service_id', service_id);
@@ -3479,12 +3481,39 @@ router.get('/pricing-rules', requireAdmin, async (req, res, next) => {
 router.post('/pricing-rules', requireAdmin, async (req, res, next) => {
   try {
     const { vehicle_id, service_id, region_id, pricing_mode, base_price } = req.body;
+    const serviceType = req.body.service_type || 'tour';
+    if (!['tour', 'transfer'].includes(serviceType)) return res.status(400).json({ error: 'Tipo de serviço inválido' });
+    if (!Number.isFinite(Number(base_price)) || Number(base_price) <= 0) {
+      return res.status(400).json({ error: 'Informe um preço por veículo maior que zero.' });
+    }
+    if (serviceType === 'transfer') {
+      if (!service_id || region_id) return res.status(400).json({
+        error: 'Preço por veículo de translado exige rota e não deve ter município próprio.',
+      });
+      const [{ data: rota, error: eRota }, { data: veiculo, error: eVeiculo }] = await Promise.all([
+        supabase.from('transfer_routes').select('id, transfers ( modal )').eq('id', service_id).maybeSingle(),
+        supabase.from('vehicles').select('id, modal, is_active, is_transfer_allowed, is_transport')
+          .eq('id', vehicle_id).maybeSingle(),
+      ]);
+      if (eRota) throw eRota;
+      if (eVeiculo) throw eVeiculo;
+      if (!rota || !veiculo || veiculo.is_active !== true || veiculo.is_transfer_allowed !== true
+        || veiculo.is_transport === false
+        || (rota.transfers?.modal && veiculo.modal && rota.transfers.modal !== veiculo.modal)) {
+        return res.status(400).json({ error: 'Veículo indisponível ou incompatível com a rota.' });
+      }
+      const { data: existente, error: eExiste } = await supabase.from('vehicle_pricing_rules')
+        .select('id').eq('service_type', 'transfer').eq('service_id', service_id)
+        .eq('vehicle_id', vehicle_id).is('region_id', null).limit(1);
+      if (eExiste) throw eExiste;
+      if (existente?.length) return res.status(409).json({ error: 'Preço já existe para esse veículo e rota. Atualize a regra existente.' });
+    }
     const { data, error } = await supabase
       .from('vehicle_pricing_rules')
       .insert({
         vehicle_id,
         service_id:   service_id || null,
-        service_type: 'tour',
+        service_type: serviceType,
         region_id:    region_id || null,
         pricing_mode: pricing_mode || 'per_vehicle',
         base_price:   Number(base_price),

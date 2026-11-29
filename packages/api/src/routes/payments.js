@@ -7,6 +7,7 @@ import { sendBookingConfirmation } from '../services/email.js'
 import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperatorPaymentReceived, notifyOperatorDirectSale, notifyAdminPaymentApproved, notifyAdminPaymentRejected } from '../services/whatsapp.js'
 import { notifyUser, notifyOperatorsAndAdmin, notifyAdmins } from '../services/notify.js'
 import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAdvance, applyCoupon } from '../services/priceEngine.js'
+import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
 import { sweepExpiredLegBookings } from '../services/legFlow.js'
 import { hojeJeri } from '../services/bookingExpiry.js'
@@ -287,27 +288,25 @@ async function computeChargedTotal({ data, userId }) {
         autoritativo     = true
       }
     } else if (service_type === 'transfer' && service_id && region_id && service_date_iso) {
-      // Rota tabelada: recalcula a partir do preço da rota × veículos + acréscimo
-      // de data. Cotações (translado personalizado) têm preço fechado pela
-      // operador e não casam com nenhuma rota → mantém o total enviado.
-      const { data: route } = await supabase
-        .from('transfer_routes').select('id, default_price').eq('id', service_id).maybeSingle()
-      if (route) {
-        const vehicleCount = (vehicles || []).reduce((s, v) => s + (Number(v.qty) || 1), 0) || 1
-        const baseSubtotal = Math.round(Number(route.default_price) * vehicleCount * 100) / 100
-        const surcharge    = await getDateSurcharge(region_id, service_date_iso, baseSubtotal)
-        subtotal           = baseSubtotal
-        seasonAdditional   = surcharge
-        chargedTotal       = Math.round((baseSubtotal + surcharge) * 100) / 100
-        // Cupom em transfer tabelado (os calculate* de passeio já aplicam)
-        if (coupon_code) {
-          const c = await applyCoupon(coupon_code, userId, region_id, 'transfer', chargedTotal)
-          couponId       = c.couponId || null
-          discountAmount = Number(c.discount) || 0
-          chargedTotal   = Math.round((chargedTotal - discountAmount) * 100) / 100
-        }
-        autoritativo = true
+      // O total autoritativo do transfer é a SOMA dos preços de cada veículo
+      // na rota, não default_price × quantidade. A validação também recusa um
+      // veículo fora da matriz da rota. Em caso de erro, NUNCA confiar no
+      // total_price enviado pelo navegador.
+      const { subtotal: baseSubtotal } = await calcularSubtotalVeiculosTransfer(supabase, {
+        routeId: service_id, regionId: region_id,
+        vehicles: (vehicles || []).map((v) => ({ vehicleId: v.vehicle_id, quantity: v.qty })),
+      })
+      const surcharge = await getDateSurcharge(region_id, service_date_iso, baseSubtotal)
+      subtotal         = baseSubtotal
+      seasonAdditional = surcharge
+      chargedTotal     = Math.round((baseSubtotal + surcharge) * 100) / 100
+      if (coupon_code) {
+        const c = await applyCoupon(coupon_code, userId, region_id, 'transfer', chargedTotal)
+        couponId       = c.couponId || null
+        discountAmount = Number(c.discount) || 0
+        chargedTotal   = Math.round((chargedTotal - discountAmount) * 100) / 100
       }
+      autoritativo = true
     }
   } catch (e) {
     // Falha no motor de preço NÃO pode virar "cobra o que o cliente mandou".

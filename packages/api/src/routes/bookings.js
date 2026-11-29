@@ -199,6 +199,7 @@ router.post('/', authenticate, async (req, res, next) => {
           routeId:     body.route_id,
           serviceDate: body.service_date,
           serviceTime: body.service_time,
+          vehicles:    body.vehicles || [],
           couponCode:  body.coupon_code,
           userId:      req.user.id,
         });

@@ -311,7 +311,7 @@ function PresetCard({ route, bg, active, onSelect, full = false, inCart, onToggl
         <div className="mt-auto pt-2.5 border-t border-gray-100">
           <p className="h-[12px] text-[10px] text-gray-400 leading-none">{sobCotacao ? t('transfersPg.quoteCta') : t('transfersPg.startingFrom')}</p>
           <p className="whitespace-nowrap text-[16px] font-extrabold text-brand leading-none mt-1">
-            {sobCotacao ? t('transfersPg.quoteOnly') : `R$ ${Number(route.default_price).toLocaleString('pt-BR')}`}
+            {sobCotacao ? t('transfersPg.quoteOnly') : `${route.has_vehicle_prices ? 'A partir de ' : ''}R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
           </p>
         </div>
       </div>
@@ -364,7 +364,7 @@ function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, isFav, o
         <div className="mt-auto pt-2.5 border-t border-gray-100">
           <p className="h-[12px] text-[10px] text-gray-400 leading-none">{sobCotacao ? t('transfersPg.quoteCta') : 'por voo'}</p>
           <p className="whitespace-nowrap text-[16px] font-extrabold text-brand leading-none mt-1">
-            {sobCotacao ? t('transfersPg.quoteOnly') : `R$ ${Number(route.default_price).toLocaleString('pt-BR')}`}
+            {sobCotacao ? t('transfersPg.quoteOnly') : `${route.has_vehicle_prices ? 'A partir de ' : ''}R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
           </p>
         </div>
       </div>
@@ -428,7 +428,7 @@ function TransferSheet({ route, onClose, onAdd }) {
           <div className="min-w-0">
             <p className="text-[10.5px] text-gray-400 leading-none">{exclusivo ? 'por voo' : t('transfersPg.startingFrom')}</p>
             <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
-              R$ {Number(route.default_price).toLocaleString('pt-BR')}
+              {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           <button onClick={onAdd} className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">
@@ -878,7 +878,7 @@ export default function Transfers() {
     .map(([id, qty]) => ({ vehicle: vehicles.find(v => v.id === id), qty }))
     .filter(x => x.vehicle)
   const cartCapacity = capacidadeDaCombinacao(cartItems)
-  const cartTotal    = unitPrice ? cartItems.reduce((s, { qty }) => s + unitPrice * qty, 0) : 0
+  const cartTotal    = cartItems.reduce((s, { vehicle, qty }) => s + Number(vehicle.base_price ?? unitPrice ?? 0) * qty, 0)
   const cartHasItems = cartItems.length > 0
 
   // Monta o rascunho do carrinho a partir da PRÉ-SELEÇÃO (rota definida +
@@ -898,7 +898,7 @@ export default function Transfers() {
     service_window_end:   matched?.transfers?.service_window_end   || null,
     vehicles: cartItems.map(({ vehicle, qty }) => ({
       id: vehicle.id, name: vehicle.name, qty,
-      price: unitPrice || 0, cap: vehicle.seat_capacity || null,
+      price: Number(vehicle.base_price ?? unitPrice ?? 0), cap: vehicle.seat_capacity || null,
     })),
     total: cartTotal,
   })

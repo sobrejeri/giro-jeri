@@ -8,6 +8,7 @@ import {
   getDateSurcharge,
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
+import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady } from '../services/whatsapp.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
@@ -230,7 +231,22 @@ router.get('/routes', async (req, res, next) => {
 
     const { data, error } = await query;
     if (error) throw error;
-    res.json(data);
+    const ids = (data || []).map((r) => r.id).filter(Boolean)
+    if (!ids.length) return res.json(data || [])
+    const { data: precos, error: ePrecos } = await supabase.from('vehicle_pricing_rules')
+      .select('service_id, base_price').eq('service_type', 'transfer')
+      .eq('is_active', true).in('service_id', ids)
+    if (ePrecos) throw ePrecos
+    const menores = new Map()
+    for (const p of precos || []) {
+      const n = Number(p.base_price)
+      if (!Number.isFinite(n) || n <= 0) continue
+      if (!menores.has(p.service_id) || menores.get(p.service_id) > n) menores.set(p.service_id, n)
+    }
+    res.json((data || []).map((r) => ({
+      ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
+      has_vehicle_prices: menores.has(r.id),
+    })))
   } catch (err) { next(err); }
 });
 
@@ -260,17 +276,13 @@ router.get('/routes', async (req, res, next) => {
 router.get('/routes/:id/vehicles', async (req, res, next) => {
   try {
     // Modal da CATEGORIA desta rota (transfer_routes → transfers.modal).
-    let modalDaRota = null;
-    try {
-      const { data: rota } = await supabase
-        .from('transfer_routes')
-        .select('transfers ( modal )')
-        .eq('id', req.params.id)
-        .maybeSingle();
-      modalDaRota = rota?.transfers?.modal || null;
-    } catch (e) {
-      console.warn('[transfers] modal da rota indisponível:', e.message);
-    }
+    const { data: rota, error: eRota } = await supabase
+      .from('transfer_routes')
+      .select('default_price, is_active, transfers ( modal )')
+      .eq('id', req.params.id).maybeSingle();
+    if (eRota) throw eRota;
+    if (!rota || rota.is_active === false) return res.status(404).json({ error: 'Rota indisponível' });
+    const modalDaRota = rota?.transfers?.modal || null;
     const mesmoModal = (v) => !modalDaRota || !v.modal || v.modal === modalDaRota;
 
     const montarRegras = (colunas) => supabase
@@ -303,9 +315,15 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
     // trecho aéreo) não deve virar oferta só porque alguém a cadastrou.
     const comRegra = (rules || []).filter((r) => r.vehicles && mesmoModal(r.vehicles) && r.vehicles.is_transport !== false);
     if (comRegra.length > 0) {
+      const precos = mapaDePrecosDaRota(comRegra.map((r) => ({
+        ...r, vehicle_id: r.vehicles.id, is_active: true,
+      })), req.query.region_id || null);
       const map = new Map();
       for (const r of comRegra) {
-        if (!map.has(r.vehicles.id)) map.set(r.vehicles.id, { ...r.vehicles, base_price: r.base_price });
+        const preco = precos.get(r.vehicles.id);
+        if (preco && !map.has(r.vehicles.id)) {
+          map.set(r.vehicles.id, { ...r.vehicles, base_price: preco });
+        }
       }
       return res.json([...map.values()].sort((a, b) => (a.display_order || 0) - (b.display_order || 0)));
     }
@@ -344,13 +362,15 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
       if (e2?.code === '42703') ({ data: livres, error: e2 } = await montarLivres(false, false, false));
     }
     if (e2) throw e2;
-    res.json(livres || []);
+    // Rotas sem matriz ainda usam o valor legado; a API publica o preço
+    // efetivo para que o carrinho não invente R$ 0 ou troque o preço no botão.
+    res.json((livres || []).map((v) => ({ ...v, base_price: Number(rota.default_price) })));
   } catch (err) { next(err); }
 });
 
 router.post('/calculate', async (req, res, next) => {
   try {
-    const { region_id, route_id, service_date, service_time, coupon_code } = req.body;
+    const { region_id, route_id, service_date, service_time, coupon_code, vehicles } = req.body;
 
     if (!region_id || !route_id || !service_date || !service_time) {
       return res.status(400).json({
@@ -364,6 +384,7 @@ router.post('/calculate', async (req, res, next) => {
       serviceDate: service_date,
       serviceTime: service_time,
       couponCode:  coupon_code,
+      vehicles:    vehicles,
       userId:      req.user?.id,
     });
 
