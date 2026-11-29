@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { Menu } from 'lucide-react'
@@ -24,6 +26,14 @@ const TITLES = {
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
   const { user }     = useAuth()
+  const { data: me } = useQuery({
+    queryKey: ['admin-me', user?.id],
+    queryFn: () => api.me(),
+    enabled: Boolean(user?.id),
+  })
+  const profile = me?.user || me
+  const name = profile?.full_name || user?.full_name
+  const photo = profile ? profile.profile_photo_url : user?.profile_photo_url
   const title        = TITLES[pathname] || 'Admin'
 
   return (
@@ -41,10 +51,13 @@ export default function Header({ onMenu = () => {} }) {
       <div className="flex items-center gap-3 shrink-0">
         <NotificationBell bookingsPath="/reservas" dark />
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center text-brand text-xs font-bold">
-            {(user?.full_name?.trim() || 'A')[0].toUpperCase()}
+          <div className="relative w-7 h-7 rounded-full overflow-hidden bg-brand/20 flex items-center justify-center text-brand text-xs font-bold" aria-label="Foto de perfil">
+            {(name?.trim() || 'A')[0].toUpperCase()}
+            {photo && (
+              <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none' }} />
+            )}
           </div>
-          <span className="text-sm text-gray-400 hidden sm:block">{user?.full_name}</span>
+          <span className="text-sm text-gray-400 hidden sm:block">{name}</span>
         </div>
       </div>
     </header>
