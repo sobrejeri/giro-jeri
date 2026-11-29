@@ -376,6 +376,7 @@ export async function calculateTabbedTransfer({
     type:             'tabbed_route',
     routeName:        `${route.origin_name} → ${route.destination_name}`,
     vehicles:         details,
+    vehicleDetails:   details,
     subtotalAmount:   subtotal,
     seasonAdditional: seasonAddition,
     discountAmount:   discount,
