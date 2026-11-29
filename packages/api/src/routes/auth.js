@@ -1073,11 +1073,12 @@ router.post('/me/photo', authenticate, async (req, res, next) => {
     const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path);
     const versionedUrl = `${publicUrl}?v=${Date.now()}`;
 
-    await supabase
+    const { error: updateError } = await supabase
       .from('users')
       .update({ profile_photo_url: versionedUrl, updated_at: new Date().toISOString() })
       .eq('id', req.user.id);
 
+    if (updateError) return res.status(500).json({ error: 'Não foi possível salvar a foto de perfil.' });
     res.json({ url: versionedUrl });
   } catch (err) { next(err); }
 });
