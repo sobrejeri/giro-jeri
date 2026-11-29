@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { User, CheckCircle, Camera, Loader2, Landmark, CreditCard } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Input, { Select } from '../components/ui/Input'
@@ -42,6 +43,8 @@ const EMPTY = {
 
 export default function Perfil() {
   const qc      = useQueryClient()
+  const { user } = useAuth()
+  const profileKey = ['admin-me', user?.id]
   const fileRef = useRef(null)
 
   const [form, setForm]             = useState(EMPTY)
@@ -50,8 +53,9 @@ export default function Perfil() {
   const [photoError, setPhotoError] = useState(null)
 
   const { data: me, isLoading } = useQuery({
-    queryKey: ['admin-me'],
+    queryKey: profileKey,
     queryFn:  () => api.me(),
+    enabled: Boolean(user?.id),
   })
 
   const profile = me?.user || me
@@ -77,7 +81,7 @@ export default function Perfil() {
   const saveMut = useMutation({
     mutationFn: (body) => api.updateMe(body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['admin-me'] })
+      qc.invalidateQueries({ queryKey: profileKey })
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     },
@@ -88,9 +92,17 @@ export default function Perfil() {
     onSuccess: (data) => {
       setPhotoError(null)
       setPreview(data?.url || null)
-      qc.invalidateQueries({ queryKey: ['admin-me'] })
+      if (data?.url) {
+        qc.setQueryData(profileKey, (previous) => previous?.user
+          ? { ...previous, user: { ...previous.user, profile_photo_url: data.url } }
+          : previous ? { ...previous, profile_photo_url: data.url } : previous)
+      }
+      qc.invalidateQueries({ queryKey: profileKey })
     },
-    onError: (err) => setPhotoError(err.message || 'Erro ao enviar foto'),
+    onError: (err) => {
+      setPreview(null)
+      setPhotoError(err.message || 'Erro ao enviar foto')
+    },
   })
 
   function set(key, value) {
