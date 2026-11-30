@@ -66,7 +66,7 @@ export default function ProfileDesktop() {
                   : []
   const concluded = bookings.filter((b) => (b.status_operational || b.status) === 'completed').length
 
-  const firstName = user?.full_name?.split(' ')[0] || 'viajante'
+  const displayName = user?.full_name?.trim() || 'viajante'
   const initials  = user?.full_name?.split(' ').slice(0, 2).map((n) => n[0]?.toUpperCase()).join('') || 'U'
 
   const STATS = [
@@ -252,11 +252,8 @@ export default function ProfileDesktop() {
         </button>
         <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
       </div>
-      {(coverError || photoError) && (
-        <p className="mt-2 text-[12px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{coverError || photoError}</p>
-      )}
-      <div className="px-6 -mt-12 relative flex items-end gap-5">
-        <div className="relative">
+      <div className="px-6 relative flex items-start gap-5">
+        <div className="relative -mt-12 shrink-0">
           <div className="w-24 h-24 rounded-2xl border-4 border-white bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-2xl font-extrabold shadow-md">
             {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : initials}
           </div>
@@ -268,11 +265,15 @@ export default function ProfileDesktop() {
           </button>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
         </div>
-        <div className="pb-2">
-          <h1 className="text-2xl font-extrabold text-gray-900">Olá, {firstName}! 👋</h1>
+        <div className="min-w-0 flex-1 pt-3 pb-2">
+          <h1 className="text-2xl font-extrabold text-gray-900 break-words leading-tight">Olá, {displayName}! 👋</h1>
           <p className="text-gray-500 text-[14px]">Bem-vindo de volta ao Turiva</p>
         </div>
       </div>
+
+      {(coverError || photoError) && (
+        <p className="mt-2 text-[12px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{coverError || photoError}</p>
+      )}
 
       {/* ── Stats ────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
