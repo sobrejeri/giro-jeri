@@ -50,3 +50,6 @@ jobs:
 
       - name: Build admin interface (payout UI)
         run: npm run build --workspace=packages/admin
+
+      - name: Build operator and company interface
+        run: npm run build --workspace=packages/operador
