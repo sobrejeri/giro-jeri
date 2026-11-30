@@ -178,7 +178,7 @@ function pessoaFisicaInfo(src = {}, faltam, prefixo = '') {
 // metade. O Pagar.me EXIGE a conta bancária (`default_bank_account`) — provado
 // em produção: "The default_bank_account field is required." A chave PIX
 // sozinha não basta; ela entra como método extra quando existe.
-export async function createRecipient(user, apiKey, env = 'sandbox') {
+export async function createRecipient(user, apiKey, env = 'sandbox', { automations = true } = {}) {
   if (!apiKey) throw new Error('API Key do Pagar.me não configurada em Configurações → Pagamentos')
 
   const doc = String(user.document_number || '').replace(/\D/g, '')
@@ -309,7 +309,7 @@ export async function createRecipient(user, apiKey, env = 'sandbox') {
   // INDEPENDENTES: uma falhar (ex.: antecipação sem contrato na conta master)
   // não derruba o cadastro nem impede a outra. O split já funciona de qualquer
   // forma; o operador pode reaplicar depois pelo painel.
-  await aplicarAutomacoes(apiKey, data.id)
+  if (automations) await aplicarAutomacoes(apiKey, data.id)
 
   return data.id
 }

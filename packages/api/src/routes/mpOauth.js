@@ -7,7 +7,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { Router } from 'express'
 import crypto     from 'node:crypto'
 import { supabase } from '../supabase.js'
-import { authenticate, requireOperator } from '../middleware/auth.js'
+import { authenticate, requireRole } from '../middleware/auth.js'
 import {
   isMarketplaceConfigured, buildOAuthAuthorizeUrl, exchangeOAuthCode,
 } from '../services/mercadoPago.js'
@@ -19,8 +19,8 @@ const STATE_SECRET = process.env.MP_OAUTH_STATE_SECRET
   || process.env.SUPABASE_SERVICE_ROLE_KEY
   || 'giro-jeri-mp-oauth-state'
 
-function signState(operatorId) {
-  const payload = Buffer.from(JSON.stringify({ op: operatorId, exp: Date.now() + 15 * 60 * 1000 })).toString('base64url')
+function signState(operatorId, role) {
+  const payload = Buffer.from(JSON.stringify({ op: operatorId, role, exp: Date.now() + 15 * 60 * 1000 })).toString('base64url')
   const sig = crypto.createHmac('sha256', STATE_SECRET).update(payload).digest('base64url')
   return `${payload}.${sig}`
 }
@@ -35,7 +35,7 @@ function verifyState(state) {
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
     if (!data.exp || data.exp < Date.now()) return null
-    return data.op
+    return data
   } catch { return null }
 }
 
@@ -46,7 +46,7 @@ const returnUrl   = () => (process.env.MP_OAUTH_RETURN_URL || process.env.COOP_U
 
 // ── GET /api/mp/connect-url ────────────────────────────
 // Devolve a URL de autorização do Mercado Pago para o operador logado.
-router.get('/connect-url', authenticate, requireOperator, requireIndependentReceiving, (req, res) => {
+router.get('/connect-url', authenticate, requireRole('operator', 'admin', 'company'), requireIndependentReceiving, (req, res) => {
   const missing = []
   if (!process.env.MP_CLIENT_ID && !process.env.MP_MARKETPLACE_CLIENT_ID)         missing.push('MP_CLIENT_ID')
   if (!process.env.MP_CLIENT_SECRET && !process.env.MP_MARKETPLACE_CLIENT_SECRET) missing.push('MP_CLIENT_SECRET')
@@ -57,7 +57,7 @@ router.get('/connect-url', authenticate, requireOperator, requireIndependentRece
       missing,
     })
   }
-  const url = buildOAuthAuthorizeUrl({ redirectUri: redirectUri(), state: signState(req.user.id) })
+  const url = buildOAuthAuthorizeUrl({ redirectUri: redirectUri(), state: signState(req.user.id, req.user.user_type) })
   res.json({ url, redirect_uri: redirectUri() })
 })
 
@@ -77,13 +77,15 @@ router.get('/diag', (_req, res) => {
 })
 
 // ── GET /api/mp/status ─────────────────────────────────
-router.get('/status', authenticate, requireOperator, async (req, res, next) => {
+router.get('/status', authenticate, requireRole('operator', 'admin', 'company'), async (req, res, next) => {
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('users')
       .select('mp_user_id, mp_connected_at')
       .eq('id', req.user.id)
       .single()
+    if (error) throw error
+    res.set('Cache-Control', 'no-store')
     res.json({
       configured:   isMarketplaceConfigured(),
       connected:    !!data?.mp_user_id,
@@ -94,12 +96,13 @@ router.get('/status', authenticate, requireOperator, async (req, res, next) => {
 })
 
 // ── POST /api/mp/disconnect ────────────────────────────
-router.post('/disconnect', authenticate, requireOperator, requireIndependentReceiving, async (req, res, next) => {
+router.post('/disconnect', authenticate, requireRole('operator', 'admin', 'company'), requireIndependentReceiving, async (req, res, next) => {
   try {
-    await supabase.from('users').update({
+    const { error } = await supabase.from('users').update({
       mp_user_id: null, mp_access_token: null, mp_refresh_token: null,
       mp_public_key: null, mp_token_expires_at: null, mp_connected_at: null,
     }).eq('id', req.user.id)
+    if (error) throw error
     res.json({ ok: true })
   } catch (err) { next(err) }
 })
@@ -109,18 +112,21 @@ router.post('/disconnect', authenticate, requireOperator, requireIndependentRece
 // no operador identificada pelo `state`. No fim, volta para o app dela.
 router.get('/callback', async (req, res) => {
   const dest = returnUrl()
-  const back = (params) => res.redirect(`${dest}/perfil?${new URLSearchParams(params).toString()}`)
+  let returnPath = '/perfil'
+  const back = (params) => res.redirect(`${dest}${returnPath}?${new URLSearchParams(params).toString()}`)
 
   try {
-    const operatorId = verifyState(String(req.query.state || ''))
+    const signed = verifyState(String(req.query.state || ''))
+    const operatorId = signed?.op
+    if (signed?.role === 'company') returnPath = '/empresa'
     if (!operatorId)      return back({ mp: 'erro', motivo: 'sessao' })
     if (!req.query.code)  return back({ mp: 'erro', motivo: 'sem_codigo' })
 
     // Operador vinculado a empresa não conecta conta própria (quem recebe é a
     // empresa). O vínculo é lido à parte: tolera a migração 129 pendente.
     const { data: operator, error: lookupError } = await supabase.from('users')
-      .select('is_active').eq('id', operatorId).single()
-    if (lookupError || !operator?.is_active || await empresaDoOperador(operatorId)) {
+      .select('is_active, user_type').eq('id', operatorId).single()
+    if (lookupError || !operator?.is_active || !['operator','admin','company'].includes(operator.user_type) || (signed.role && signed.role !== operator.user_type) || await empresaDoOperador(operatorId)) {
       return back({ mp: 'erro', motivo: 'recebimento' })
     }
 

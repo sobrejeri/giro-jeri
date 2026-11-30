@@ -340,7 +340,7 @@ const ACCOUNT_TYPES = [
 // é salvo em `bank_name` como "260 - Nubank" (sem migration nova): o backend lê
 // os 3 dígitos da esquerda. Lista dos bancos e carteiras digitais mais usados
 // por aqui; dá para crescer sem tocar em mais nada.
-const BANCOS = [
+export const BANCOS = [
   ['001', 'Banco do Brasil'], ['104', 'Caixa Econômica'], ['237', 'Bradesco'],
   ['341', 'Itaú'],            ['033', 'Santander'],       ['260', 'Nubank'],
   ['077', 'Banco Inter'],     ['336', 'C6 Bank'],         ['323', 'Mercado Pago'],
@@ -351,7 +351,7 @@ const BANCOS = [
 ]
 
 // "260 - Nubank" → "260". Casa o valor salvo em bank_name com o item da lista.
-const codigoDoNome = (nome) => (String(nome || '').match(/^\s*(\d{3})\b/) || [])[1] || ''
+export const codigoDoNome = (nome) => (String(nome || '').match(/^\s*(\d{3})\b/) || [])[1] || ''
 
 const DOC_TYPES = [
   { value: 'cpf',  label: 'CPF',  placeholder: '000.000.000-00',      maxLength: 14 },
@@ -375,7 +375,7 @@ const DEFAULT_KYC = {
 }
 
 // Campos de endereço (Pagar.me exige endereço completo no recebedor).
-function AddressFields({ data = {}, set }) {
+export function AddressFields({ data = {}, set }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -400,7 +400,7 @@ function AddressFields({ data = {}, set }) {
 // Bloco de dados de uma PESSOA FÍSICA — reaproveitado no PF e no sócio
 // responsável do PJ. `comIdentificacao` acrescenta nome/CPF/e-mail/nascimento
 // (o PF reaproveita esses do perfil; o sócio precisa dos próprios).
-function PessoaFisicaFields({ data = {}, set, comIdentificacao = false }) {
+export function PessoaFisicaFields({ data = {}, set, comIdentificacao = false }) {
   return (
     <div className="space-y-3">
       {comIdentificacao && (
@@ -451,7 +451,7 @@ const EMPTY = {
 
 // Mescla o KYC salvo (parcial) com os defaults, garantindo que os objetos
 // aninhados (phone/address/partner) existam para o form controlado.
-function mergeKyc(saved) {
+export function mergeKyc(saved) {
   const s = saved || {}
   const p = s.partner || {}
   return {

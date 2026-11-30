@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { semVinculoNoBanco } from '../lib/vinculoEmpresa.js';
+import companyReceiving from './companyReceiving.js';
 import companyTeam from './companyTeam.js';
 import companyBookings from './companyBookings.js';
 import companyPayouts from './companyPayouts.js';
@@ -42,6 +43,7 @@ async function empresaAlvo(req, res, next) {
   } catch (err) { next(err); }
 }
 router.use(empresaAlvo);
+router.use(companyReceiving);
 router.use(companyTeam);   // /team — equipe de operadores da empresa
 router.use(companyBookings);   // /bookings — reservas e desempenho da equipe
 router.use(companyPayouts);   // /executor-payouts — repasses a quem executou
