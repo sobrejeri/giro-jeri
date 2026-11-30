@@ -740,7 +740,7 @@ export default function TransfersDesktop() {
                       <VehicleRow
                         key={v.id}
                         vehicle={v}
-                        unitPrice={vehicle.base_price ?? unitPrice}
+                        unitPrice={v.base_price ?? unitPrice}
                         qty={cart[v.id] || 0}
                         onAdd={() => setCart(c => ({ ...c, [v.id]: (c[v.id] || 0) + 1 }))}
                         onRemove={() => setCart(c => ({ ...c, [v.id]: Math.max(0, (c[v.id] || 1) - 1) }))}
