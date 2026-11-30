@@ -93,7 +93,7 @@ function refreshOnce() {
 }
 
 // Faz uma requisição autenticada com re-tentativa automática após refresh.
-async function request(path, options = {}, isRetry = false) {
+async function request(path, options = {}, isRetry = false, companyTarget = empresaDoAdmin) {
   if (!isRetry && tokenExpiringSoon()) await refreshOnce()
   const token = getToken()
   let res
@@ -103,7 +103,7 @@ async function request(path, options = {}, isRetry = false) {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         // Admin operando o painel de uma empresa: diz ao servidor QUAL.
-        ...(empresaDoAdmin && path.startsWith('/api/company/') ? { 'X-Company-Id': empresaDoAdmin } : {}),
+        ...(companyTarget && path.startsWith('/api/company/') ? { 'X-Company-Id': companyTarget } : {}),
       },
       ...options,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -127,7 +127,7 @@ async function request(path, options = {}, isRetry = false) {
   if (res.status === 401 && !isAuthEndpoint) {
     if (!isRetry) {
       const r = await refreshOnce()
-      if (r === 'ok') return request(path, options, true)
+      if (r === 'ok') return request(path, options, true, companyTarget)
       // Servidor lento/instável (cold start): não desloga — propaga erro
       // pra UI, que tenta de novo. Evita o loop de login.
       if (r === 'network') throw new Error('Conexão instável. Tente novamente em instantes.')
@@ -168,6 +168,11 @@ export const api = {
   getExternalBookings:   ()         => request('/api/operator/external-bookings'),
   createExternalBooking: (body)     => request('/api/operator/external-bookings', { method: 'POST', body }),
   updateExternalBooking: (id, body) => request(`/api/operator/external-bookings/${id}`, { method: 'PATCH', body }),
+  getCompanyReceiving: (id) => request('/api/company/receiving/profile', {}, false, id),
+  saveCompanyReceiving: (body, id) => request('/api/company/receiving/profile', {method:'PUT', body}, false, id),
+  getCompanyReceivingStatus: (id) => request('/api/company/receiving/status', {}, false, id),
+  registerCompanyRecipient: () => request('/api/company/receiving/register', {method:'POST', body:{}}, false, null),
+  companyRecipientKyc: () => request('/api/company/receiving/kyc-link', {method:'POST', body:{}}, false, null),
   getCompanyAccount: () => request('/api/company/account'),
   saveCompanyAccount: (body) => request('/api/company/account', { method: 'PUT', body }),
   // Auth
