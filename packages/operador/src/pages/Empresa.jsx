@@ -29,7 +29,7 @@ export default function Empresa() {
   const { user, token, logout, setAdminPanel } = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [aba, setAba] = useState(() => (ABAS.some((a) => a.id === abaSalva()) ? abaSalva() : 'equipe'))
+  const [aba, setAba] = useState(() => new URLSearchParams(window.location.search).has('mp') ? 'conta' : (ABAS.some((a) => a.id === abaSalva()) ? abaSalva() : 'equipe'))
   const ehAdmin = user?.user_type === 'admin'
 
   // ADMIN: opera o painel de uma empresa que ele escolhe (como já faz com
@@ -113,7 +113,7 @@ export default function Empresa() {
           </div>
         ) : (
           // key: trocar de empresa remonta a tela (nada da empresa anterior fica).
-          <Tela key={empresaId || 'propria'} empresa={nome} />
+          <Tela key={empresaId || user.id} empresa={nome} companyId={ehAdmin ? empresaId : null} ehAdmin={ehAdmin} />
         )}
       </section>
     </main>
