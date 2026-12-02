@@ -188,7 +188,10 @@ test('feed do operador conserva autor, rascunhos privados e vínculos visíveis'
   assert.equal(created.json.created_by_user_id, tables.users[1].id);
   const path = '/api/feed/' + created.json.id;
   assert.deepEqual((await request('/api/feed')).json, []);
-  assert.equal((await request(path + '/comments')).status, 404);
+  const hiddenComments = await request(path + '/comments');
+  assert.equal(hiddenComments.status, 404);
+  assert.equal(hiddenComments.headers.get('cache-control'), 'no-store');
+  assert.equal((await request('/api/feed/ausente/comments')).status, 404);
   assert.equal((await request(path + '/like', postAs('tourist', {}))).status, 404);
   assert.equal((await request(path, putAs('tourist', { title: 'Outro autor' }))).status, 403);
   assert.equal((await request(path, putAs('operator', { is_published: true }))).status, 200);

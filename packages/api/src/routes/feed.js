@@ -11,6 +11,10 @@ import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.
 import { notifyTourists } from '../services/notify.js';
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 
 const postSchema = z.object({
   title:          z.string().min(1).max(200),
@@ -35,7 +39,6 @@ function clean(payload) {
 // ── GET /api/feed ──────────────────────────────────────
 // Público: posts publicados + like_count + comment_count.
 router.get('/', async (_req, res, next) => {
-  res.set('Cache-Control', 'no-store');
   try {
     const { data: posts, error } = await supabase
       .from('feed_posts')
@@ -87,6 +90,7 @@ router.get('/', async (_req, res, next) => {
 });
 
 async function requirePublishedPost(req, res, next) {
+  if (!z.string().uuid().safeParse(req.params.id).success) return res.status(404).json({ error: 'Post não encontrado' });
   const { data, error } = await supabase.from('feed_posts').select('id')
     .eq('id', req.params.id).eq('is_published', true).maybeSingle();
   if (error) throw error;
@@ -100,8 +104,8 @@ router.get('/:id/comments', requirePublishedPost, async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('post_comments')
-      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url)')
-      .eq('post_id', req.params.id)
+      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url), feed_posts!inner()')
+      .eq('feed_posts.is_published', true).eq('post_id', req.params.id)
       .order('created_at', { ascending: true });
     if (error) throw error;
     res.json(data || []);
