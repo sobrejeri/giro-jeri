@@ -18,11 +18,12 @@ export default function JeriGuide({ initialDestination='jeri', initialQuery='', 
   const tours = useQuery({queryKey:['guide-public-tours'],queryFn:()=>api.getTours(),staleTime:60_000,retry:1})
   const transfers = useQuery({queryKey:['transfer-routes'],queryFn:()=>api.getTransferRoutes(),staleTime:60_000,retry:1})
   const posts = useQuery({queryKey:['feed'],queryFn:()=>api.getFeed(),staleTime:60_000,retry:1})
+  const destinations=useQuery({queryKey:['guide-destinations'],queryFn:()=>api.getGuideDestinations(),staleTime:30_000,retry:1})
   const articles=useQuery({queryKey:['guide-content'],queryFn:()=>api.getGuideContent(),staleTime:30_000,retry:1})
-  const index = useMemo(()=>buildIndex({tours:tours.data,transfers:transfers.data,posts:posts.data,articles:articles.data}),[tours.data,transfers.data,posts.data,articles.data])
+  const index = useMemo(()=>buildIndex({tours:tours.data,transfers:transfers.data,posts:posts.data,articles:articles.data,destinations:destinations.data}),[tours.data,transfers.data,posts.data,articles.data,destinations.data])
   const results = useMemo(()=>searchGuide(index,query,kind,destination),[index,query,kind,destination])
-  const loading = [tours,transfers,posts].some(q=>q.isLoading)
-  const partial = [tours,transfers,posts,articles].some(q=>q.isError)
+  const loading = [tours,transfers,posts,articles,destinations].some(q=>q.isLoading)
+  const partial = [tours,transfers,posts,articles,destinations].some(q=>q.isError)
   const search = value=>{setDraft(value);setQuery(value.trim().slice(0,200))}
   const reset=()=>{search('');setKind('todos')}
   return (
