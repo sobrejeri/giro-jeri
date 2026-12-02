@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import express from 'express';
 import http from 'node:http';
 import { matchesMediaType, renderGuideResources } from '../src/lib/guideResources.js';
@@ -11,11 +11,12 @@ process.env.SUPABASE_URL = 'http://127.0.0.1:1';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'guia-local-de-teste';
 const { supabase } = await import('../src/supabase.js');
 const { createGuideResourcesRouter, createGuideSeoImageRouter } = await import('../src/routes/guideResources.js');
+const { createPublisherRouter } = await import('../src/routes/publisher.js');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE9sAAAAASUVORK5CYII=', 'base64');
 
 async function setup(t) {
   const tables = { users: ['admin', 'operator'].map(role => ({ auth_id: role, id: randomUUID(), is_active: true, user_type: role })),
-    guide_destination_media: [], guide_destination_tours: [], guide_destinations: [] };
+    guide_destination_media: [], guide_destination_tours: [], guide_destinations: [], feed_posts: [] };
   const tour = { id: randomUUID(), name: 'Passeio cadastrado', is_active: true };
   const files = new Map();
   const origin = { failDelete: false };
@@ -59,8 +60,11 @@ async function setup(t) {
     };
     return q;
   });
+  const publisherToken='local_publisher_test_'+ 'x'.repeat(48);
+  const publisherEnv={TURIVA_PUBLISHER_ENABLED:'true',TURIVA_PUBLISHER_ACTOR_ID:tables.users[0].id,TURIVA_PUBLISHER_TOKEN_SHA256:createHash('sha256').update(publisherToken).digest('hex')};
   const app = express();
   app.use(express.json());
+  app.use('/api/publisher',createPublisherRouter(supabase,{env:publisherEnv}));
   app.use('/api/guide-resources', createGuideResourcesRouter(supabase));
   app.use(createGuideSeoImageRouter(supabase));
   app.get('/storage-simulado', (req, res) => {
@@ -86,7 +90,8 @@ async function setup(t) {
     method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
-  return { tables, tour, call, files, origin, base };
+  const publishCall=(path,method='GET',body,headers={},token=publisherToken)=>fetch(base+'/api/publisher'+path,{method,headers:{Authorization:'Bearer '+token,...(body&&!Buffer.isBuffer(body)?{'Content-Type':'application/json'}:{}),...headers},body:Buffer.isBuffer(body)?body:JSON.stringify(body)});
+  return { tables, tour, call, files, origin, base, publishCall, publisherEnv };
 }
 
 test('galeria via HTTP permite curadoria autenticada, guarda direitos e retira acesso aos bytes após ocultação ou remoção', async t => {
@@ -183,4 +188,50 @@ test('SEO image endpoint exposes only authorized published images and respects f
   item.rights_confirmed=true;item.pending_delete=true;assert.equal((await get()).status,404);
   item.pending_delete=false;destination.is_published=false;assert.equal((await get()).status,404);
   destination.is_published=true;process.env.PUBLIC_DESTINATION_SEO_ENABLED='false';assert.equal((await get()).status,404);
+});
+
+test('publicador envia foto e vídeo binários, mantém rascunhos privados, publica e confirma o feed sem duplicar', async t=>{
+ const {tables,call,files,publishCall,publisherEnv}=await setup(t);
+ const slug='pedra-furada';
+ const image=png;
+ // Minimal MP4 signature fixture, not a playable video; tests transport only.
+ const video=Buffer.from('000000186674797069736f6d0000000069736f6d6d703432','hex');
+ const upload=(id,bytes,mime,rights='true',token)=>publishCall('/gallery/admin/'+slug+'/media?'+new URLSearchParams({upload_id:id,caption:'Mídia de teste',credit:'Autor',rights_confirmed:rights}),'POST',bytes,{'Content-Type':mime},token);
+ const publish=id=>publishCall('/gallery/admin/'+slug+'/media/'+id,'PATCH',{is_published:true});
+ assert.equal((await upload(randomUUID(),image,'image/png','true','wrong')).status,401);
+ assert.equal((await upload(randomUUID(),image,'image/png','false')).status,400);
+ assert.equal((await upload(randomUUID(),image,'video/mp4')).status,415);
+ assert.equal(files.size,0);
+ for(const [bytes,mime,type,field] of [[image,'image/png','image','image_url'],[video,'video/mp4','video','video_url']]){
+   const id=randomUUID(),requestId=randomUUID();
+   assert.equal((await upload(id,bytes,mime)).status,201);
+   assert.equal((await upload(id,bytes,mime)).status,200);
+   assert.equal((await call('/'+slug+'/media/'+id)).status,404);
+   const row=tables.guide_destination_media.find(m=>m.id===id);
+   assert.equal(row.created_by_user_id,tables.users[0].id);
+   const payload={request_id:requestId,destination_slug:slug,media_id:id,title:'Teste '+type,body:'Legenda',is_published:true};
+   assert.equal((await publishCall('/posts','POST',payload)).status,400);
+   row.created_by_user_id=tables.users[1].id;
+   assert.equal((await publish(id)).status,404);
+   row.created_by_user_id=tables.users[0].id;
+   assert.equal((await publish(id)).status,200);
+   const publicFile=await call('/'+slug+'/media/'+id);
+   assert.equal(publicFile.status,200);
+   assert.equal(publicFile.headers.get('content-type'),mime);
+   assert.deepEqual(Buffer.from(await publicFile.arrayBuffer()),bytes);
+   const results=await Promise.all([publishCall('/posts','POST',payload),publishCall('/posts','POST',payload)]);
+   assert.deepEqual(results.map(r=>r.status).sort(),[200,201]);
+   const saved=await results[0].json();
+   assert.equal(saved.media_type,type);
+   assert.ok(saved.media_url.endsWith('/'+id));
+   assert.equal(tables.feed_posts.find(p=>p.id===saved.id)[field],saved.media_url);
+   assert.equal((await (await publishCall('/posts/'+requestId)).json()).id,saved.id);
+   await call('/admin/'+slug+'/media/'+id,'PATCH','admin',{is_published:false});
+   assert.equal((await call('/'+slug+'/media/'+id)).status,404);
+   assert.equal((await (await publishCall('/posts/'+requestId)).json()).media_url,null);
+ }
+ assert.equal(tables.feed_posts.length,2);
+ assert.equal(files.size,2);
+ publisherEnv.TURIVA_PUBLISHER_ENABLED='false';
+ assert.equal((await publishCall('/status')).status,503);
 });
