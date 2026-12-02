@@ -25,3 +25,6 @@ Conferir campos da linha existente se houver conflito, não substituir dados. Co
 
 ## Limites
 O formato de URL de imagens foi observado em posts existentes da marca Google; a URL de vídeo e o transporte a partir de um anexo novo ainda precisam de teste real. Nenhum novo plano contratado; sujeito às franquias existentes do Metricool e Supabase. Não usar outras marcas ou armazenar mídia temporária de terceiros como URL final. Não publicar conteúdo fictício, não reusar imagens de posts existentes sem instrução.
+
+## Regra permanente de distribuição interna — 02/12/2026
+Toda publicação autorizada do publicador com publish=true deve aparecer na aba **Novidades** (feed_posts) e no perfil do destino em **Guia e destinos** (galeria e publicações vinculadas). A conclusão SQL é atômica: o mesmo UUID identifica a mídia e o post; não inserir outra publicação para Novidades. Validar feed público, galeria e link direto após processamento. O primeiro caso real, Lagun Beach Club, está visível nas duas áreas, conforme capturas enviadas pelo responsável. Para vídeos sem capa própria, o cartão compacto tenta mostrar um quadro inicial sem reprodução automática. Não é uma miniatura JPEG persistente; confirmar comportamento no navegador após deploy.
