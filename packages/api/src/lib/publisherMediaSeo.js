@@ -33,3 +33,23 @@ export function videoSitemapEntry(post){
   const description=(post.body?.trim()||title).slice(0,2048);
   return '<url><loc>'+ORIGIN+'/descubra/publicacao/'+post.id+'</loc><video:video><video:thumbnail_loc>'+esc(seo.image)+'</video:thumbnail_loc><video:title>'+esc(title)+'</video:title><video:description>'+esc(description)+'</video:description><video:content_loc>'+esc(seo.video)+'</video:content_loc></video:video></url>';
 }
+
+// Sitemap pages must not advertise an old feed link after the gallery is hidden.
+// The public view enforces the same rights and published-destination predicates.
+export async function visiblePublisherSitemapRows(db,rows){
+  const imported=rows.map(p=>({p,source:guideMediaSource(p.video_url||p.image_url,p.id)})).filter(v=>v.source);
+  if(!imported.length)return rows;
+  const visible=new Map();
+  for(let start=0;start<imported.length;start+=50){
+    const ids=imported.slice(start,start+50).map(v=>v.p.id);
+    const {data,error}=await db.from('guide_public_destination_media').select('id,destination_slug,media_type').in('id',ids);
+    if(error)throw error;
+    for(const row of data||[])visible.set(row.id,row);
+  }
+  return rows.filter(p=>{
+    const source=guideMediaSource(p.video_url||p.image_url,p.id);
+    if(!source)return true;
+    const v=visible.get(p.id);
+    return v?.destination_slug===source.slug&&v.media_type===(p.video_url?'video':'image');
+  });
+}

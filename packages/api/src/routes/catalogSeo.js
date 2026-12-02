@@ -1,4 +1,4 @@
-import { mediaSeoForPost, isPublisherImageUrl } from '../lib/publisherMediaSeo.js';
+import { mediaSeoForPost, isPublisherImageUrl, visiblePublisherSitemapRows } from '../lib/publisherMediaSeo.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { dynamicGuideEnabled, destinationFields, publicDestination, missingGuideTable } from '../lib/guideDestination.js';
@@ -170,6 +170,7 @@ export function createCatalogSeoRouter(db){
       }
       if(feedEnabled)sources.push({
         query:()=>db.from('feed_posts').select('id,title,image_url,video_url').eq('is_published',true),
+        publicFeed:true,
         entry:row=>{
           if(!UUID.test(row.id)||!clean(row.title))return '';
           const seo=mediaSeoForPost(row);
@@ -187,7 +188,7 @@ export function createCatalogSeoRouter(db){
           if(!Array.isArray(data))throw new Error('Dados de imagem inválidos');
           scanned+=data.length;
           if(scanned>50000)return res.status(503).type('text').send('Sitemap requer divisão');
-          for(const row of data){const entry=source.entry(row);if(entry)entries.push(entry);}
+          for(const row of source.publicFeed?await visiblePublisherSitemapRows(db,data):data){const entry=source.entry(row);if(entry)entries.push(entry);}
           if(data.length<PAGE)break;
           const cursor=data.at(-1)?.id;
           if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');

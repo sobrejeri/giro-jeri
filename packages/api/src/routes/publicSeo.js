@@ -1,4 +1,4 @@
-import { mediaSeoForPost, videoSitemapEntry } from '../lib/publisherMediaSeo.js';
+import { mediaSeoForPost, videoSitemapEntry, visiblePublisherSitemapRows } from '../lib/publisherMediaSeo.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { resolvePublishedDestination } from '../lib/guideDestination.js';
@@ -136,7 +136,7 @@ export function createPublicSeoRouter(db) {
         if(error)throw error;
         if(!Array.isArray(data))throw new Error('Feed inválido');
         scanned+=data.length;if(scanned>50000)return res.status(503).send('Sitemap requer divisão');
-        for(const p of data){const entry=videoSitemapEntry(p);if(entry)items.push(entry);}
+        for(const p of await visiblePublisherSitemapRows(db,data)){const entry=videoSitemapEntry(p);if(entry)items.push(entry);}
         if(data.length<PAGE_SIZE)break;
         const cursor=data.at(-1)?.id;if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');after=cursor;
       }
