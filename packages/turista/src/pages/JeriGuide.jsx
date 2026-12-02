@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, MapPin, Compass, Car, BookOpen, Newspaper, ArrowRight, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { buildIndex, searchGuide } from '../lib/jeriGuideSearch.mjs'
+import { guidePlaces, placePath } from '../lib/guidePlaces.mjs'
 
 const suggestions = {jeri:['O que fazer em Jeri?','Como surgiu a Pedra Furada?','Lagoa do Paraíso','História da igreja','O que fazer à noite?'],prea:['Onde fica o Preá?','Kitesurf no Preá','Mundial de kitesurf','Roteiro Preá e Jericoacoara','Como chegar ao Preá?'],todos:['O que fazer em Jeri?','Kitesurf no Preá','Roteiro Preá e Jericoacoara','Lagoa do Paraíso','Curiosidades']}
 const categories = [['todos','Tudo',Search],['guia','Dúvidas e dicas',BookOpen],['local','Locais',MapPin],['historia','História',BookOpen],['curiosidade','Curiosidades',BookOpen],['cultura','Cultura',BookOpen],['natureza','Natureza e esportes',Compass],['passeio','Passeios e roteiros',Compass],['transfer','Transfers',Car],['publicacao','Novidades e locais',Newspaper]]
@@ -27,9 +28,9 @@ export default function JeriGuide({ initialDestination='jeri' }) {
     <main className="max-w-5xl mx-auto px-4 py-5 lg:py-10 space-y-6">
       <nav aria-label="Localização" className="text-sm text-gray-500"><Link to="/" className="text-brand">Início</Link> / Guia Turiva</nav>
       <header className="rounded-3xl bg-white border border-gray-100 shadow-sm px-5 py-8 lg:px-12 lg:py-12 text-center">
-        <p className="inline-flex items-center gap-1 text-sm font-bold text-brand"><MapPin size={16}/> Guia Turiva · Jericoacoara e Preá</p>
+        <p className="inline-flex items-center gap-1 text-sm font-bold text-brand"><MapPin size={16}/> Guia Turiva · Jericoacoara, Preá e região</p>
         <h1 className="text-2xl lg:text-4xl font-extrabold text-gray-900 mt-3">O que você quer descobrir?</h1>
-        <p className="text-gray-600 mt-3 max-w-xl mx-auto">Descubra histórias, curiosidades, cultura, natureza, lugares, roteiros e serviços em Jericoacoara e no Preá.</p>
+        <p className="text-gray-600 mt-3 max-w-xl mx-auto">Descubra histórias, curiosidades, cultura, natureza, lugares, roteiros e serviços em Jericoacoara, no Preá e nos pontos turísticos da região.</p>
         <div className="flex flex-wrap justify-center gap-2 mt-5" aria-label="Destino da pesquisa">{[['todos','Todos os destinos'],['jeri','Jericoacoara'],['prea','Preá']].map(([id,label])=><button key={id} type="button" aria-pressed={destination===id} onClick={()=>{setDestination(id);setQuery('');setDraft('');setKind('todos')}} className={'rounded-full border px-4 py-2 font-semibold text-sm '+(destination===id?'bg-brand text-white border-brand':'bg-white text-gray-700 border-gray-200')}>{label}</button>)}</div>
         <form onSubmit={e=>{e.preventDefault();search(draft)}} className="flex flex-wrap sm:flex-nowrap items-center gap-2 mt-6 max-w-3xl mx-auto rounded-2xl border border-gray-200 p-2 bg-gray-50 focus-within:ring-2 focus-within:ring-brand/30">
           <Search size={22} className="text-gray-400 ml-2 shrink-0"/>
@@ -41,6 +42,7 @@ export default function JeriGuide({ initialDestination='jeri' }) {
           {suggestions[destination].map(s=><button key={s} type="button" onClick={()=>{setKind('todos');search(s)}} className="rounded-full border border-gray-200 px-3 py-2 text-xs sm:text-sm text-gray-700 hover:border-brand hover:text-brand">{s}</button>)}
         </div>
       </header>
+      {!query&&<section className="rounded-2xl bg-white border border-gray-100 p-5"><h2 className="text-xl font-bold">Explore cada destino</h2><p className="text-sm text-gray-500 mt-1">Cada local possui informações e curiosidades próprias.</p><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-4">{guidePlaces.map(p=><a key={p.slug} href={placePath(p.slug)} className="border border-gray-200 rounded-xl p-3 hover:border-brand"><p className="font-semibold text-gray-900">{p.name}</p><p className="text-xs text-gray-500">{p.municipality}</p></a>)}</div></section>}
       <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filtrar resultados">
         {categories.map(([id,name,Icon])=><button key={id} type="button" aria-pressed={kind===id} onClick={()=>setKind(id)} className={'shrink-0 rounded-full flex items-center gap-2 px-4 py-2 text-sm font-semibold border '+(kind===id?'bg-brand text-white border-brand':'bg-white text-gray-700 border-gray-200')}><Icon size={16}/>{name}</button>)}
       </div>
@@ -58,7 +60,7 @@ export default function JeriGuide({ initialDestination='jeri' }) {
           <h3 className="text-lg font-bold text-gray-900 break-words">{item.title}</h3>
           <p className="text-sm leading-relaxed text-gray-600 whitespace-pre-line break-words">{item.text.length>450?item.text.slice(0,450)+'…':item.text}</p>
           {item.source&&<a href={item.source} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-600 underline">Consultar fonte oficial</a>}
-          {item.external?<a href={item.external} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:<Link to={item.link} state={item.state} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></Link>}
+          {item.placeSlug?<a href={item.link} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:item.external?<a href={item.external} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:<Link to={item.link} state={item.state} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></Link>}
         </article>)}
       </div>
       <nav aria-label="Guias por destino" className="flex flex-wrap justify-center gap-4 text-sm font-semibold text-brand"><a href="/jericoacoara/">Guia de Jericoacoara</a><a href="/prea/">Guia do Preá</a></nav>
