@@ -79,7 +79,7 @@ export default function Marketing() {
           <Target size={20} className="text-brand" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-gray-100">Marketing e integrações</h2>
+          <h2 className="text-xl font-bold text-gray-100">Rastreamento e anúncios</h2>
           <p className="text-sm text-gray-400">Divulgação orgânica, SEO, métricas e anúncios opcionais.</p>
         </div>
       </div>
