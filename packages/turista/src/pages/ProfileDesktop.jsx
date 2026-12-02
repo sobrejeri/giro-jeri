@@ -236,9 +236,9 @@ export default function ProfileDesktop() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8">
+    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
       {/* ── Banner / capa editável ───────────────────────── */}
-      <div className="relative rounded-3xl overflow-hidden h-44">
+      <div className="relative rounded-2xl overflow-hidden h-44 xl:h-48">
         {coverUrl
           ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
           : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
@@ -255,7 +255,7 @@ export default function ProfileDesktop() {
       {(coverError || photoError) && (
         <p className="mt-2 text-[12px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{coverError || photoError}</p>
       )}
-      <div className="px-6 -mt-12 relative flex items-end gap-5">
+      <div className="px-5 pb-4 -mt-12 relative flex items-end gap-4">
         <div className="relative">
           <div className="w-24 h-24 rounded-2xl border-4 border-white bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-2xl font-extrabold shadow-md">
             {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : initials}
@@ -275,13 +275,13 @@ export default function ProfileDesktop() {
       </div>
 
       {/* ── Stats ────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
         {STATS.map((s) => <StatCard key={s.label} {...s} />)}
       </div>
 
       {/* ── WhatsApp do telefone cadastrado (avisos automáticos) ── */}
       {user?.phone && (
-        <div className="mt-4 max-w-md">
+        <div className="mt-4">
           <WhatsappCheck />
         </div>
       )}
@@ -410,7 +410,7 @@ export default function ProfileDesktop() {
       )}
 
       {/* ── Menu ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+      <div className="grid grid-cols-2 2xl:grid-cols-3 gap-4 mt-6">
         {MENU.map(({ icon: Icon, title, desc, onClick }) => (
           <button
             key={title}
