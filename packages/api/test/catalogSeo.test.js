@@ -54,3 +54,11 @@ test('catalog only serves active tours and transfers with active parent; sitemap
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
   }
 });
+
+test('transfer metadata prefers route-specific public text and photo',()=>{
+  const item=catalogItem('transfers',{...routes[0],description:'Trecho cadastrado',cover_image_url:'https://example.com/route.jpg',transfers:{name:'Privativo',full_description:'Serviço geral'}});
+  assert.equal(item.body,'Trecho cadastrado');
+  assert.equal(item.image,'https://example.com/route.jpg');
+  assert.equal(item.title,'Transfer de Fortaleza para Jericoacoara');
+  assert.ok(renderCatalogItem(item).includes('Trecho cadastrado'));
+});
