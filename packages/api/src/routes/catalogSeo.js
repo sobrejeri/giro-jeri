@@ -1,0 +1,97 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+
+const HOST = 'conteudo.turivabrasil.com';
+const SITE = 'https://turivabrasil.com';
+const ORIGIN = 'https://' + HOST;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAGE = 500;
+const clean = v => typeof v === 'string' ? v.trim() : '';
+const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function imageUrl(v){
+  try {const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}
+}
+const catalogs = {
+  passeios:{table:'tours',fields:'id,name,short_description,cover_image_url,duration_hours',filter:q=>q.eq('is_active',true)},
+  transfers:{table:'transfer_routes',fields:'id,origin_name,destination_name,description,cover_image_url,transfers!inner(name,short_description,full_description)',filter:q=>q.eq('is_active',true).eq('transfers.is_active',true)},
+};
+function baseQuery(db,kind){
+  const c=catalogs[kind];
+  return c.filter(db.from(c.table).select(c.fields));
+}
+export function catalogItem(kind,row){
+  if(!row||typeof row.id!=='string'||!UUID.test(row.id))return null;
+  const id=row.id.toLowerCase();
+  if(kind==='passeios'){
+    const name=clean(row.name);
+    if(!name)return null;
+    return {id,title:name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
+      detail:Number(row.duration_hours)>0?'Duração estimada: '+Number(row.duration_hours)+' h':'',
+      url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/'+id,ctaLabel:'Consultar opções e reservar passeio'};
+  }
+  if(kind==='transfers'){
+    const from=clean(row.origin_name),to=clean(row.destination_name);
+    if(!from||!to||!row.transfers)return null;
+    return {id,title:'Transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
+      detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/',ctaLabel:'Consultar rotas, veículos e preços'};
+  }
+  return null;
+}
+export function renderCatalogItem(item){
+  const desc=(item.body||item.title).replace(/\s+/g,' ').slice(0,160);
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>'+esc(item.title)+' | Turiva</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
+    '<meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
+    (item.image?'<meta property="og:image" content="'+esc(item.image)+'">':'')+
+    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
+    '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><h1>'+esc(item.title)+'</h1>'+
+    (item.image?'<img src="'+esc(item.image)+'" alt="'+esc(item.title)+'">':'')+
+    (item.body?'<p>'+esc(item.body)+'</p>':'')+(item.detail?'<p>'+esc(item.detail)+'</p>':'')+
+    '<p>Consulte as condições, disponibilidade e valores atualizados na plataforma Turiva.</p><a class="cta" href="'+esc(item.cta)+'">'+esc(item.ctaLabel)+'</a></main>'+
+    '<footer><a href="'+SITE+'/eventos/">Descubra a Vila</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
+}
+export function createCatalogSeoRouter(db){
+  const router=Router();
+  const limit=rateLimit({windowMs:60_000,max:120,standardHeaders:true,legacyHeaders:false});
+  function headers(req,res,next){
+    res.set('Cache-Control','no-store');
+    if(process.env.PUBLIC_CATALOG_SEO_ENABLED!=='true'||req.hostname!==HOST)res.set('X-Robots-Tag','noindex');
+    res.set('Content-Security-Policy',"default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    next();
+  }
+  for(const kind of Object.keys(catalogs)){
+    router.get('/'+kind+'/:id',limit,headers,async(req,res,next)=>{
+      try{
+        if(!UUID.test(req.params.id))return res.status(404).type('text').send('Serviço não encontrado');
+        const {data,error}=await baseQuery(db,kind).eq('id',req.params.id.toLowerCase()).maybeSingle();
+        if(error)throw error;
+        const item=catalogItem(kind,data);
+        if(!item)return res.status(404).type('text').send('Serviço não encontrado');
+        res.type('html').send(renderCatalogItem(item));
+      }catch(e){next(e);}
+    });
+  }
+  router.get('/sitemap-servicos.xml',limit,headers,async(_req,res,next)=>{
+    try{
+      const items=[];
+      for(const kind of Object.keys(catalogs)){
+        let after=null;
+        for(;;){
+          let q=baseQuery(db,kind).order('id',{ascending:true}).limit(PAGE);
+          if(after)q=q.gt('id',after);
+          const {data,error}=await q;
+          if(error)throw error;
+          if(!Array.isArray(data))throw new Error('Catálogo inválido');
+          for(const row of data){const item=catalogItem(kind,row);if(item)items.push('<url><loc>'+esc(item.url)+'</loc></url>');}
+          if(items.length>50000)return res.status(503).type('text').send('Sitemap requer divisão');
+          if(data.length<PAGE)break;
+          const cursor=data.at(-1)?.id;
+          if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');
+          after=cursor;
+        }
+      }
+      res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.join('')+'</urlset>');
+    }catch(e){next(e);}
+  });
+  return router;
+}
