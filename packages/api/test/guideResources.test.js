@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import { matchesMediaType, renderGuideResources } from '../src/lib/guideResources.js';
+import { restoreItinerary, reorderStop, destinationLink } from '../../turista/src/lib/guideItinerary.mjs';
+
+process.env.SUPABASE_URL = 'http://127.0.0.1:1';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'guia-local-de-teste';
+const { supabase } = await import('../src/supabase.js');
+const { createGuideResourcesRouter } = await import('../src/routes/guideResources.js');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE9sAAAAASUVORK5CYII=', 'base64');
+
+async function setup(t) {
+  const tables = { users: ['admin', 'operator'].map(role => ({ auth_id: role, id: randomUUID(), is_active: true, user_type: role })),
+    guide_destination_media: [], guide_destination_tours: [], guide_destinations: [] };
+  const tour = { id: randomUUID(), name: 'Passeio cadastrado', is_active: true };
+  const files = new Map();
+  const origin = { failDelete: false };
+  t.mock.method(supabase.auth, 'getUser', async token => ({ data: { user: tables.users.some(u => u.auth_id === token) ? { id: token } : null } }));
+  t.mock.method(supabase, 'from', table => {
+    const filters = [];
+    let fields, operation, payload, single = false, offset = 0, end = Infinity;
+    const run = () => {
+      const fixed = ['pedra-furada', 'lagoa-azul'];
+      const visible = slug => fixed.includes(slug) || tables.guide_destinations.some(p => p.slug === slug && p.is_published);
+      const base = table === 'guide_public_destination_media' ? tables.guide_destination_media.filter(row =>
+        visible(row.destination_slug) && row.is_published && row.rights_confirmed && !row.pending_delete)
+        : table === 'guide_public_destination_tours' ? tables.guide_destination_tours.filter(row =>
+          visible(row.destination_slug) && row.tour_id === tour.id && tour.is_active).map(row => ({ ...row, tour_name: tour.name })) : tables[table];
+      assert.ok(base, 'Tabela de teste inesperada: ' + table);
+      let rows = base.filter(row => filters.every(filter => filter(row)));
+      if (operation === 'insert') {
+        if (base.some(row => row.id === payload.id)) return { error: { code: '23505' } };
+        rows = [{ pending_delete: false, sort_order: 0, ...payload }]; base.push(...rows);
+      } else if (operation === 'upsert') {
+        if (payload.tour_id !== tour.id) return { error: { code: '23503' } };
+        if (!base.some(row => row.tour_id === payload.tour_id && row.destination_slug === payload.destination_slug)) base.push({ ...payload, tours: tour });
+      } else if (operation === 'update') {
+        for (const row of rows) Object.assign(row, payload);
+      } else if (operation === 'delete') {
+        for (const row of rows) base.splice(base.indexOf(row), 1);
+      }
+      rows = rows.slice(offset, end).map(row => fields ? Object.fromEntries(fields.split(',').map(f => f.trim()).filter(field => field in row).map(field => [field, row[field]])) : row);
+      return { data: single ? rows[0] || null : rows, error: null };
+    };
+    const q = {
+      eq(field, v) { filters.push(row => row[field] === v); return this; },
+      in(field, vs) { filters.push(row => vs.includes(row[field])); return this; },
+      select(v) { fields = v; return this; }, order() { return this; },
+      range(from, to) { offset = from; end = to + 1; return this; },
+      upsert(v) { operation = 'upsert'; payload = v; return this; },
+      insert(v) { operation = 'insert'; payload = v; return this; },
+      update(v) { operation = 'update'; payload = v; return this; }, delete() { operation = 'delete'; return this; },
+      single() { single = true; return this; }, maybeSingle() { single = true; return this; },
+      then(resolve, reject) { return Promise.resolve().then(run).then(resolve, reject); },
+    };
+    return q;
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/api/guide-resources', createGuideResourcesRouter(supabase));
+  app.get('/storage-simulado', (req, res) => {
+    if (!files.has(req.query.path)) return res.sendStatus(404);
+    const file = files.get(req.query.path);
+    if (req.get('Range') === 'bytes=0-7') return res.status(206).set('Content-Range', `bytes 0-7/${file.length}`).end(file.subarray(0, 8));
+    res.end(file);
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.mock.method(supabase.storage, 'from', bucket => {
+    assert.equal(bucket, 'guide-media');
+    return {
+      async upload(path, body, options) { assert.equal(options.upsert, false); files.set(path, body); return { data: { path } }; },
+      async remove(paths) { if (origin.failDelete) return { error: { message: 'storage offline' } }; paths.forEach(path => files.delete(path)); return { data: [] }; },
+      async info(path) { return files.has(path) ? { data: { name: path } } : { error: { message: 'missing' } }; },
+      async createSignedUrl(path) { return { data: { signedUrl: base + '/storage-simulado?' + new URLSearchParams({ path }) } }; },
+    };
+  });
+  const call = (path, method = 'GET', token = '', body, headers = {}) => fetch(base + '/api/guide-resources' + path, {
+    method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
+  });
+  return { tables, tour, call, files, origin };
+}
+
+test('galeria via HTTP permite curadoria autenticada, guarda direitos e retira acesso aos bytes após ocultação ou remoção', async t => {
+  const { tables, call, files, origin } = await setup(t);
+  const admin = '/admin/pedra-furada', place = '/pedra-furada', id = randomUUID();
+  const params = new URLSearchParams({ caption: 'Rocha de teste', credit: 'Autora do arquivo', upload_id: id, rights_confirmed: 'true' });
+  const post = (token, file = png, meta = params) => call(admin + '/media?' + meta, 'POST', token, file, { 'Content-Type': 'image/png' });
+  assert.equal((await post('')).status, 401);
+  assert.equal((await post('operator')).status, 403);
+  assert.equal((await post('admin', png, new URLSearchParams({ ...Object.fromEntries(params), rights_confirmed: 'false' }))).status, 400);
+  assert.equal((await post('admin', Buffer.from('not a png image'))).status, 415);
+  assert.equal((await post('admin')).status, 201);
+  assert.equal((await post('admin')).status, 200);
+  assert.equal(files.size, 1);
+  assert.equal(tables.guide_destination_media[0].created_by_user_id, tables.users[0].id);
+  assert.equal((await (await call(place)).json()).media.length, 0);
+  assert.equal((await call(place + '/media/' + id)).status, 404);
+  assert.equal((await call(admin + '/media/' + id + '/preview', 'GET', 'operator')).status, 403);
+  assert.ok((await (await call(admin + '/media/' + id + '/preview', 'GET', 'admin')).json()).url);
+  assert.equal((await call(admin + '/media/' + id, 'PATCH', 'admin', { is_published: true })).status, 200);
+  const listing = (await (await call(place)).json()).media[0];
+  assert.deepEqual(Object.keys(listing).sort(), ['id', 'media_type', 'caption', 'credit', 'url'].sort());
+  assert.ok(!listing.url.includes('token='));
+  const partial = await call(place + '/media/' + id, 'GET', '', undefined, { Range: 'bytes=0-7' });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), `bytes 0-7/${png.length}`);
+  assert.equal(partial.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  assert.match(partial.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(Buffer.from(await partial.arrayBuffer()), png.subarray(0, 8));
+  assert.equal((await call('/lagoa-azul/media/' + id)).status, 404);
+  await call(admin + '/media/' + id, 'PATCH', 'admin', { is_published: false });
+  assert.equal((await call(place + '/media/' + id)).status, 404);
+  origin.failDelete = true;
+  assert.equal((await call(admin + '/media/' + id, 'DELETE', 'admin')).status, 503);
+  assert.equal((await call(admin + '/media/' + id, 'PATCH', 'admin', { is_published: true })).status, 404);
+  origin.failDelete = false;
+  assert.equal((await call(admin + '/media/' + id, 'DELETE', 'admin')).status, 204);
+  assert.equal((await call(admin + '/media/' + id, 'DELETE', 'admin')).status, 204);
+  assert.equal(files.size, 0); assert.equal(tables.guide_destination_media.length, 0);
+});
+
+test('vínculos reais e montador agrupam os passeios por parada e ocultam passeios inativos', async t => {
+  const { tour, call } = await setup(t);
+  for (const slug of ['pedra-furada', 'lagoa-azul']) {
+    const path = `/admin/${slug}/tours/${tour.id}`;
+    assert.equal((await call(path, 'PUT', 'operator')).status, 403);
+    assert.equal((await call(path, 'PUT', 'admin')).status, 200);
+    assert.equal((await call(path, 'PUT', 'admin')).status, 200);
+    const list = (await (await call('/' + slug)).json()).tours;
+    assert.deepEqual(list, [{ id: tour.id, name: tour.name, url: `https://turivabrasil.com/passeios/?passeio=${tour.id}` }]);
+  }
+  const path = '/itinerary/tours?stops=lagoa-azul,pedra-furada';
+  const match = (await (await call(path)).json()).tours;
+  assert.equal(match.length, 1); assert.deepEqual(match[0].stops.sort(), ['lagoa-azul', 'pedra-furada']);
+  tour.is_active = false;
+  assert.deepEqual((await (await call(path)).json()).tours, []);
+  assert.equal((await call('/admin/pedra-furada/tours/' + randomUUID(), 'PUT', 'admin')).status, 404);
+  assert.equal((await call('/admin/pedra-furada/tours/' + tour.id, 'DELETE', 'admin')).status, 204);
+});
+
+test('roteiro persiste apenas slugs válidos, respeita a ordem e galerias escapam texto de crédito', () => {
+  assert.deepEqual(restoreItinerary('["pedra-furada","lagoa-azul","pedra-furada","//outro"]'), ['pedra-furada', 'lagoa-azul']);
+  assert.deepEqual(reorderStop(['lagoa-azul', 'pedra-furada'], 'pedra-furada', -1), ['pedra-furada', 'lagoa-azul']);
+  assert.equal(destinationLink('javascript:alert(1)'), null);
+  assert.equal(destinationLink('pedra-furada'), '/destinos/pedra-furada/');
+  assert.equal(matchesMediaType(png, 'video/mp4'), false);
+  assert.equal(matchesMediaType(Buffer.from('000000186674797069736f6d', 'hex'), 'video/mp4'), true);
+  const html = renderGuideResources({ media: [{ media_type: 'video', caption: '<script>', credit: 'Autora', url: 'https://example.org/video' }] });
+  assert.ok(html.includes('<video controls')); assert.ok(html.includes('&lt;script&gt;')); assert.ok(!html.includes('<script>'));
+});
