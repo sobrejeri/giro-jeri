@@ -44,7 +44,9 @@ export function createDestinationRouter(db){
    const p=publicDestination(data);
    if(!p){res.set('X-Robots-Tag','noindex');return res.status(404).type('text').send('Destino não encontrado')}
    res.set('Content-Security-Policy',"default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-   res.type('html').send(renderDestination(p));
+   const {data:posts,error:postError}=await db.from('feed_posts').select('id,title,body,is_published').eq('destination_slug',p.slug).eq('is_published',true).order('created_at',{ascending:false}).limit(20);
+   if(postError)throw postError;
+   res.type('html').send(renderDestination(p,posts||[]));
   }catch(e){fail(e,res,next)}
  });
  router.get('/sitemap-destinos.xml',limit,async(req,res,next)=>{
