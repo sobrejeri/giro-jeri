@@ -24,3 +24,14 @@ test('inactive or draft entries never appear; URLs cannot be overridden by input
   assert.equal(post.external,null);
   assert.equal(post.image,'');
 });
+
+test('Preá has its own knowledge and explicit destination searches',()=>{
+  const idx=buildIndex();
+  const prea=searchGuide(idx,'kitesurf no Preá');
+  assert.ok(prea.some(x=>x.id==='prea-kite'));
+  assert.ok(prea.every(x=>['prea','ambos'].includes(x.destination)));
+  assert.ok(searchGuide(idx,'','historia','jeri').some(x=>x.id==='igreja'));
+  assert.ok(searchGuide(idx,'','curiosidade','prea').some(x=>x.id==='prea-mundial'));
+  assert.ok(searchGuide(idx,'roteiro Preá e Jericoacoara').some(x=>x.id==='prea-jeri'));
+  assert.ok(idx.find(x=>x.id==='prea-kite').source.startsWith('https://'));
+});
