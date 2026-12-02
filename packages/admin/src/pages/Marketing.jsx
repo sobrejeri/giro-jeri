@@ -79,10 +79,41 @@ export default function Marketing() {
           <Target size={20} className="text-brand" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-gray-100">Rastreamento e anúncios</h2>
-          <p className="text-sm text-gray-400">Pixels de rastreamento e catálogo para anúncios no Instagram, Facebook e Google.</p>
+          <h2 className="text-xl font-bold text-gray-100">Marketing e integrações</h2>
+          <p className="text-sm text-gray-400">Divulgação orgânica, SEO, métricas e anúncios opcionais.</p>
         </div>
       </div>
+
+      {/* Google orgânico: atalhos de configuração, não indicadores de conexão. */}
+      <Card>
+        <CardHeader className="flex items-center gap-2">
+          <Target size={17} className="text-brand" />
+          <h2 className="font-semibold text-gray-100">Google — divulgação orgânica</h2>
+        </CardHeader>
+        <CardBody className="space-y-4">
+          <p className="text-sm text-gray-300">Centralize a presença do Turiva no Google sem contratar anúncios. Os links abaixo abrem as ferramentas oficiais; a autorização e o status real de cada conta são consultados no Google.</p>
+          {[
+            ['Search Console', 'https://search.google.com/search-console/', 'Indexação, sitemaps e desempenho orgânico.'],
+            ['Perfil da Empresa', 'https://business.google.com/', 'Perfil, serviços e publicações, sujeito à elegibilidade e verificação.'],
+            ['Google Things to Do', 'https://developers.google.com/actions-center/verticals/things-to-do/overview', 'Vitrine de experiências com integração sujeita à aprovação.'],
+            ['Google Analytics', 'https://analytics.google.com/', 'Métricas de visitas e conversões; configure o ID abaixo somente após revisar consentimento e privacidade.'],
+          ].map(([nome, url, descricao]) => (
+            <a key={nome} href={url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 rounded-lg border border-gray-700 p-3 hover:border-brand">
+              <div><p className="text-sm font-semibold text-gray-100">{nome}</p><p className="text-xs text-gray-400">{descricao}</p></div>
+              <ExternalLink size={15} className="text-brand shrink-0" />
+            </a>
+          ))}
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-gray-100">Sitemaps públicos</p>
+            {[
+              ['Páginas principais','https://turivabrasil.com/sitemap.xml'],
+              ['Publicações','https://conteudo.turivabrasil.com/sitemap-publicacoes.xml'],
+              ['Serviços (validar ativação antes de enviar)','https://conteudo.turivabrasil.com/sitemap-servicos.xml'],
+            ].map(([nome,url]) => <div key={url}><p className="text-xs text-gray-400 mb-1">{nome}</p><FeedUrlBox url={url} showCount={false} /></div>)}
+          </div>
+          <p className="text-xs text-amber-200/90">Não envie passeios e transfers como mercadorias físicas ao Merchant Center. A sincronização com Things to Do requer aprovação e validação dos preços e links de reserva. Nenhuma campanha paga é criada por esta tela.</p>
+        </CardBody>
+      </Card>
 
       {/* ── Meta (Instagram / Facebook) ─────────────────── */}
       <Card>
@@ -165,8 +196,7 @@ export default function Marketing() {
         <CardBody className="space-y-4">
           <p className="text-sm text-gray-300 leading-relaxed">
             Esta URL lista seus passeios ativos no formato que a Meta e o Google leem. Cole no
-            {' '}<b>Commerce Manager</b> (Meta) ou no <b>Merchant Center</b> (Google) como fonte de dados agendada —
-            eles buscam sozinhos e mantêm atualizado.
+            {' '}<b>Commerce Manager</b> (Meta), somente em formatos elegíveis. Este feed não deve ser enviado ao Merchant Center para listar serviços turísticos como mercadorias físicas.
           </p>
           <FeedUrlBox url={feedCsvUrl} count={feed?.count} />
           <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 flex gap-2">
@@ -182,7 +212,7 @@ export default function Marketing() {
   )
 }
 
-function FeedUrlBox({ url, count }) {
+function FeedUrlBox({ url, count, showCount = true }) {
   const [copied, setCopied] = useState(false)
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* ignore */ }
@@ -200,10 +230,10 @@ function FeedUrlBox({ url, count }) {
           <Button variant="secondary" size="icon" title="Abrir feed" aria-label="Abrir feed"><ExternalLink size={15} /></Button>
         </a>
       </div>
-      <p className="text-xs text-gray-500 flex items-center gap-1.5">
+      {showCount && <p className="text-xs text-gray-500 flex items-center gap-1.5">
         <Share2 size={13} />
         {count != null ? `${count} item(ns) no feed — passeios e transfers ativos, com preço e imagem.` : 'Carregando contagem do feed…'}
-      </p>
+      </p>}
     </div>
   )
 }
