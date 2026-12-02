@@ -3,6 +3,7 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { guidePlaces, placePath, findPlace } from '../packages/turista/src/lib/guidePlaces.mjs';
 
 const escapeHtml = (v = '') => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -95,7 +96,14 @@ export async function generateSeo({ rows, origin, dist, appHtml, includePosts = 
     await save('/', routeHtml(appHtml, origin, {path:'/',title:'Jericoacoara: passeios, transfers e experiências | Turiva',description:'Planeje sua viagem a Jericoacoara com o Turiva: consulte passeios, transfers, estacionamento e novidades da vila. Reserve com operadores locais.'}));
     for (const route of publicRoutes) await save(route.path, routeHtml(appHtml, origin, route));
   }
-  const paths = ['/', ...(appHtml ? publicRoutes.map(r=>r.path) : []), ...(includePosts ? ['/descubra/', ...posts.map(postPath)] : [])];
+  if(appHtml) for(const place of guidePlaces){
+    const path=placePath(place.slug);
+    const body='<main><nav><a href="/jericoacoara/">Guia Turiva</a></nav><h1>'+e(place.name)+'</h1><p>'+e(place.municipality)+' — '+e(place.type)+'</p><p>'+e(place.summary)+'</p><h2>Conheça este lugar</h2>'+place.sections.map(s=>'<section><h3>'+e(s.title)+'</h3><p>'+e(s.text)+'</p></section>').join('')+'<p><a href="'+e(place.source)+'">Fonte da informação</a></p><h2>Planeje a visita</h2><p>Consulte o roteiro, as condições de acesso e os serviços disponíveis. Confirme se a atração está incluída antes de reservar.</p><a href="/passeios/">Consultar passeios</a> · <a href="/transfers/">Consultar transfers</a><h2>Outros destinos relacionados</h2>'+place.related.map(findPlace).filter(Boolean).map(p=>'<p><a href="'+e(placePath(p.slug))+'">'+e(p.name)+'</a></p>').join('')+'<nav><a href="/jericoacoara/">Jericoacoara</a> · <a href="/prea/">Preá</a></nav></main>';
+    const html=routeHtml(appHtml,origin,{path,title:place.name+': informações e curiosidades | Turiva',description:place.summary}).replace(/<div id="root"\s*>\s*<\/div>/,()=>'<div id="root">'+body+'</div>');
+    if(!html.includes(body))throw new Error('Raiz HTML não encontrada para '+path);
+    await save(path,html);
+  }
+  const paths = ['/', ...(appHtml ? [...publicRoutes.map(r=>r.path),...guidePlaces.map(p=>placePath(p.slug))] : []), ...(includePosts ? ['/descubra/', ...posts.map(postPath)] : [])];
   await writeFile(join(dist,'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+e(origin+p)+'</loc></url>').join('')+'</urlset>\n');
   // Não bloquear URLs privadas por robots: isso não é controle de acesso nem noindex.
   await writeFile(join(dist,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
