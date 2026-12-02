@@ -1,6 +1,6 @@
 // Gera páginas HTML públicas reais para o GitHub Pages, a partir do feed publicado.
 // Executar depois de juntar os builds em dist/; não usa credenciais administrativas.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -41,7 +41,35 @@ function documentHtml({ origin, path, title, description, image, body }) {
 </head><body><header><a href="${e(origin)}/">Turiva — Passeios e Transfers</a> · <a href="${e(origin)}/descubra/">Descubra a Vila</a></header>
 <main>${body}</main><footer><a class="cta" href="${e(origin)}/eventos">Abrir o feed no Turiva</a> · <a href="${e(origin)}/passeios">Ver passeios</a> · <a href="${e(origin)}/transfers">Ver transfers</a></footer></body></html>`;
 }
-export async function generateSeo({ rows, origin, dist }) {
+// Somente rotas públicas conhecidas. Nunca copiar o shell para checkout,
+// reservas, perfil, admin, operador ou caminhos arbitrários.
+export const publicRoutes = [
+  {path:'/eventos/', title:'Descubra a Vila: eventos e novidades em Jeri | Turiva', description:'Descubra eventos, promoções, bares, restaurantes e novidades de Jericoacoara no Turiva.'},
+  {path:'/passeios/', title:'Passeios em Jericoacoara | Turiva', description:'Conheça as opções de passeios e experiências em Jericoacoara e reserve pelo Turiva.'},
+  {path:'/transfers/', title:'Transfers em Jericoacoara | Turiva', description:'Consulte opções de transfer para Jericoacoara e região pelo Turiva.'},
+  {path:'/estacionamento/', title:'Estacionamento em Jericoacoara | Turiva', description:'Consulte as opções de estacionamento disponíveis pelo Turiva.'},
+];
+export function routeHtml(appHtml, origin, route) {
+  // Preserva o bundle e o layout React; só altera os metadados do HTML de entrada.
+  const e = escapeHtml;
+  let html = appHtml.replace(/<title>[\\s\\S]*?<\\/title>/i, () => '<title>'+e(route.title)+'</title>');
+  const attrs = [
+    ['name','description',route.description],
+    ['property','og:title',route.title],
+    ['property','og:description',route.description],
+    ['property','og:url',origin+route.path],
+    ['name','twitter:title',route.title],
+    ['name','twitter:description',route.description],
+  ];
+  for (const [key,name,value] of attrs) {
+    const tag = '<meta '+key+'="'+name+'" content="'+e(value)+'" />';
+    const pattern = new RegExp('<meta\\\\b[^>]*\\\\b'+key+'="'+name+'"[^>]*>', 'i');
+    html = pattern.test(html) ? html.replace(pattern,()=>tag) : html.replace('</head>',()=>tag+'\\n</head>');
+  }
+  html = html.replace(/<link\\b[^>]*\\brel="canonical"[^>]*>/gi,'');
+  return html.replace('</head>',()=>'<link rel="canonical" href="'+e(origin+route.path)+'" />\\n</head>');
+}
+export async function generateSeo({ rows, origin, dist, appHtml }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Origem inválida');
   origin = url.href.replace(/\/$/, '');
@@ -62,7 +90,10 @@ export async function generateSeo({ rows, origin, dist }) {
     await save(postPath(p), documentHtml({origin,path:postPath(p),title:p.title+' | Turiva',description,image:p.image,
       body:'<article><h1>'+e(p.title)+'</h1>'+media+(p.location?'<p>'+e(p.location)+'</p>':'')+(p.body?'<p>'+e(p.body)+'</p>':'')+'</article>'}));
   }
-  const paths = ['/', '/descubra/', ...posts.map(postPath)];
+  if (appHtml) {
+    for (const route of publicRoutes) await save(route.path, routeHtml(appHtml, origin, route));
+  }
+  const paths = ['/', ...(appHtml ? publicRoutes.map(r=>r.path) : []), '/descubra/', ...posts.map(postPath)];
   await writeFile(join(dist,'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+e(origin+p)+'</loc></url>').join('')+'</urlset>\n');
   // Não bloquear URLs privadas por robots: isso não é controle de acesso nem noindex.
   await writeFile(join(dist,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
@@ -78,6 +109,6 @@ async function main() {
   if (api.protocol !== 'https:' || api.username || api.password) throw new Error('API pública HTTPS obrigatória');
   const response = await fetch(new URL('/api/feed',api), { signal: AbortSignal.timeout(30000), headers:{Accept:'application/json'} });
   if (!response.ok) throw new Error('Feed público indisponível: HTTP '+response.status);
-  console.log('Páginas SEO geradas: '+await generateSeo({rows:await response.json(),origin:'https://'+domain,dist:'dist'}));
+  console.log('Páginas SEO geradas: '+await generateSeo({rows:await response.json(),origin:'https://'+domain,dist:'dist',appHtml:await readFile(join('dist','index.html'),'utf8')}));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
