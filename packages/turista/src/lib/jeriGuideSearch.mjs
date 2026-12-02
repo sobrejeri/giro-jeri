@@ -18,7 +18,10 @@ const list=(data,key)=>Array.isArray(data)?data:Array.isArray(data?.[key])?data[
 const str=v=>typeof v==='string'?v.trim():'';
 const media=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
 export function buildIndex({tours,transfers,posts}={}){
-  const result=[...knowledge.map(x=>({...x,destination:['buggy','reserva'].includes(x.id)?'ambos':'jeri'})),...editorial,...guidePlaces.map(p=>({id:'place-'+p.slug,kind:'local',destination:p.region,title:p.name,text:p.summary,keywords:[p.keywords,p.municipality,p.type,...p.sections.map(s=>s.title+' '+s.text)].join(' '),placeSlug:p.slug,link:placePath(p.slug),action:'Conhecer destino',source:p.source}))];
+  const result=[...knowledge.map(x=>({...x,destination:['buggy','reserva'].includes(x.id)?'ambos':'jeri'})),...editorial.map(x=>{
+    const slug=({'pedra-furada':'pedra-furada','lagoa-paraiso':'lagoa-do-paraiso','lagoas-dunas':'lagoa-do-amancio','malhada':'praia-da-malhada','igreja':'igreja-nossa-senhora-de-fatima','mangue':'mangue-seco'})[x.id];
+    return slug?{...x,link:placePath(slug),placeSlug:slug,action:'Conhecer destino'}:x;
+  }),...guidePlaces.map(p=>({id:'place-'+p.slug,kind:'local',destination:p.region,title:p.name,text:p.summary,keywords:[p.keywords,p.municipality,p.type,...p.sections.map(s=>s.title+' '+s.text)].join(' '),placeSlug:p.slug,link:placePath(p.slug),action:'Conhecer destino',source:p.source}))];
   for(const t of list(tours,'tours')){
     if(!UUID.test(t?.id||'')||!str(t.name)||t.is_active===false)continue;
     result.push({id:'tour-'+t.id,kind:'passeio',title:str(t.name),text:str(t.short_description)||'Confira o roteiro e as condições no catálogo.',keywords:[str(t.categories?.name),str(t.regions?.name),...(Array.isArray(t.tags)?t.tags.filter(x=>typeof x==='string'):[])].join(' ')+' passeio roteiro',image:media(t.cover_image_url),link:'/passeios',state:{selectedId:t.id},action:'Ver passeio'});
@@ -45,7 +48,7 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
   const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
   const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
   const named=guidePlaces.filter(p=>q.includes(normalize(p.name)) || q.includes(normalize(p.slug)));
-  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug)|| (item.destination==='regiao'&&!!q)));
+  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug)));
   if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).sort((a,b)=>scope==='todos'?0:Number(b.destination===scope)-Number(a.destination===scope)).slice(0,24);
   return eligible.map(item=>{
     const title=tokens(item.title), keys=tokens(item.keywords+' '+item.kind), body=tokens(item.text);
@@ -56,7 +59,7 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
     }
     if(matched<Math.max(1,Math.ceil(words.length/2)))return null;
     if(normalize(item.title).includes(q))score+=10;
-    if(item.placeSlug&&named.some(p=>p.slug===item.placeSlug))score+=30;
+    if(item.id.startsWith('place-')&&named.some(p=>p.slug===item.placeSlug))score+=30;
     return {item,score,matched};
   }).filter(Boolean).sort((a,b)=>b.matched-a.matched||b.score-a.score).slice(0,24).map(x=>x.item);
 }
