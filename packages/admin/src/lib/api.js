@@ -327,6 +327,7 @@ export const api = {
   getStorageSignedUrl: (body) => request('/api/admin/storage-sign', { method: 'POST', body }),
 
   // Feed de eventos / promoções da vila
+  getPublicGuideDestinations: () => request('/api/guide-destinations'),
   getGuideDestinations: () => request('/api/guide-destinations/admin'),
   createGuideDestination: body => request('/api/guide-destinations/admin', {method:'POST',body}),
   updateGuideDestination: (slug,body) => request('/api/guide-destinations/admin/'+encodeURIComponent(slug), {method:'PUT',body}),
