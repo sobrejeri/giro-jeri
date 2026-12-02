@@ -1,0 +1,21 @@
+name: Guia Turiva — autorização real
+on:
+  push:
+    branches: ['test/guide-authenticated-20261202']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Check authenticated guide access (no writes)
+        run: node scripts/guide-authenticated-smoke.mjs
+        env:
+          GUIDE_TEST_ADMIN_TOKEN: ${{ secrets.GUIDE_TEST_ADMIN_TOKEN }}
+          GUIDE_TEST_OPERATOR_TOKEN: ${{ secrets.GUIDE_TEST_OPERATOR_TOKEN }}
