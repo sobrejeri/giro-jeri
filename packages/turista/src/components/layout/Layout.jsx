@@ -44,6 +44,7 @@ function PartnerBadge() {
 
 export default function Layout() {
   const qc = useQueryClient()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1440)
   const { user } = useAuth()
   // Admin/operador têm o menu enxuto (Descubra · Bate-papo · Perfil); a aba
   // "Bate-papo" abre esta caixa global por evento, de qualquer tela.
@@ -69,8 +70,8 @@ export default function Layout() {
     // só aparece se ninguém pintar por cima. Aqui não há moldura a destacar —
     // no desktop a coluna vira largura total (lg:max-w-none), então pintar o
     // pai só deixava o fundo mais escuro e sem textura.
-    <div className="min-h-screen">
-      <TopNav />
+    <div className="min-h-screen turiva-desktop-shell" data-sidebar-collapsed={sidebarCollapsed}>
+      <TopNav collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(value => !value)} />
 
       {/* overflow-x-hidden segura a moldura de 430px no celular, mas no desktop
           ele transformava esta div em caixa de rolagem (overflow-y vira `auto`
