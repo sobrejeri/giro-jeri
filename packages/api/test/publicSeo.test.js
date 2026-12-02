@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { createPublicSeoRouter,renderPublicPost } from '../src/routes/publicSeo.js';
+import { createPublicSeoRouter,renderPublicPost,publicPostUrl } from '../src/routes/publicSeo.js';
 const id='12345678-1234-4234-8234-123456789abc';
 const hidden='12345678-1234-4234-8234-123456789abd';
 const post={id,title:'Noites de Jeri',body:'Bares e novidades',created_at:'2026-12-02T10:00:00Z',updated_at:'2026-12-02T11:00:00Z',image_url:'https://example.com/cover.jpg',video_url:'https://example.com/video.mp4',is_published:true};
@@ -51,5 +51,19 @@ test('live routes enforce published status, changes and removal, and leave unrel
     assert.equal((await fetch(base+'/health')).headers.get('x-robots-tag'),null);
   }finally{
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
+  }
+});
+
+test('public URL is gated until deployment and DNS verification',()=>{
+  const old=process.env.PUBLIC_SEO_ENABLED;
+  try{
+    delete process.env.PUBLIC_SEO_ENABLED;
+    assert.equal(publicPostUrl(id),null);
+    process.env.PUBLIC_SEO_ENABLED='true';
+    assert.equal(publicPostUrl(id),'https://conteudo.turivabrasil.com/descubra/publicacao/'+id);
+    assert.equal(publicPostUrl('invalid'),null);
+  }finally{
+    if(old===undefined) delete process.env.PUBLIC_SEO_ENABLED;
+    else process.env.PUBLIC_SEO_ENABLED=old;
   }
 });
