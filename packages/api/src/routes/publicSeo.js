@@ -1,0 +1,96 @@
+import { Router } from 'express';
+
+const ORIGIN = 'https://conteudo.turivabrasil.com';
+const SITE = 'https://turivabrasil.com';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FIELDS = 'id,title,body,image_url,video_url,location,created_at,updated_at';
+const PAGE_SIZE = 500;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean = value => String(value ?? '').trim();
+const postUrl = id => ORIGIN + '/descubra/publicacao/' + id.toLowerCase();
+function mediaUrl(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
+function validDate(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : '';
+}
+export function renderPublicPost(post) {
+  const title = clean(post.title);
+  const body = clean(post.body);
+  const location = clean(post.location);
+  const description = (body || [title, location].filter(Boolean).join(' — ')).replace(/\s+/g,' ').slice(0,160);
+  const url = postUrl(post.id);
+  const image = mediaUrl(post.image_url);
+  const video = mediaUrl(post.video_url);
+  const uploaded = validDate(post.created_at);
+  const updated = validDate(post.updated_at);
+  const schema = video && image && uploaded ? {
+    '@context':'https://schema.org','@type':'VideoObject',name:title,description,
+    thumbnailUrl:[image],uploadDate:uploaded,contentUrl:video,url,
+  } : null;
+  const json = schema ? JSON.stringify(schema).replace(/</g,'\\u003c') : '';
+  const media = video ? '<video controls playsinline preload="metadata" src="'+esc(video)+'"'+(image?' poster="'+esc(image)+'"':'')+'></video>' : image ? '<img src="'+esc(image)+'" alt="'+esc(title)+'">' : '';
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
+    '<title>'+esc(title)+' | Turiva</title><meta name="description" content="'+esc(description)+'">'+
+    '<link rel="canonical" href="'+esc(url)+'"><meta property="og:type" content="article"><meta property="og:site_name" content="Turiva">'+
+    '<meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:url" content="'+esc(url)+'">'+
+    (image?'<meta property="og:image" content="'+esc(image)+'">':'')+
+    (json?'<script type="application/ld+json">'+json+'</script>':'')+
+    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818;background:white}header,main,footer{max-width:720px;margin:auto;padding:20px}header{border-bottom:1px solid #eee}a{color:#a73d00}h1{line-height:1.2}img,video{width:100%;max-height:80vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 20px;background:#ff6a00;color:#181818;border-radius:10px;font-weight:700;text-decoration:none}</style></head><body>'+
+    '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><article><h1>'+esc(title)+'</h1>'+media+
+    (location?'<p>'+esc(location)+'</p>':'')+(body?'<p>'+esc(body)+'</p>':'')+
+    (uploaded?'<p>Publicado em <time datetime="'+esc(uploaded)+'">'+esc(uploaded.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
+    (updated&&updated!==uploaded?'<p>Atualizado em <time datetime="'+esc(updated)+'">'+esc(updated.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
+    '</article></main><footer><a class="cta" href="'+SITE+'/eventos/">Ver Descubra a Vila no Turiva</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
+}
+
+export function createPublicSeoRouter(db) {
+  const router = Router();
+  router.use((req,res,next)=>{
+    // Nenhuma cópia persistente de posts: exclusão/despublicação vale imediatamente.
+    res.set('Cache-Control','no-store');
+    if(req.hostname !== new URL(ORIGIN).hostname) res.set('X-Robots-Tag','noindex');
+    res.set('Content-Security-Policy',"default-src 'none'; img-src https:; media-src https:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    next();
+  });
+  router.get('/descubra/publicacao/:id',async(req,res,next)=>{
+    try {
+      if(!UUID.test(req.params.id)) return res.status(404).type('text').send('Publicação não encontrada');
+      const {data,error}=await db.from('feed_posts').select(FIELDS).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
+      if(error) throw error;
+      if(!data||!clean(data.title)) return res.status(404).type('text').send('Publicação não encontrada');
+      res.type('html').send(renderPublicPost(data));
+    }catch(e){next(e);}
+  });
+  router.get('/sitemap-publicacoes.xml',async(_req,res,next)=>{
+    try{
+      const items=[];
+      // Paginação por ID estável; não inclui dados privados nem usa a API de likes.
+      let after=null;
+      for(;;){
+        let query=db.from('feed_posts').select('id,title,updated_at,created_at').eq('is_published',true).order('id',{ascending:true}).limit(PAGE_SIZE);
+        if(after) query=query.gt('id',after);
+        const {data,error}=await query;
+        if(error) throw error;
+        if(!Array.isArray(data)) throw new Error('Feed inválido');
+        for(const p of data){
+          if(!UUID.test(p.id)||!clean(p.title)) continue;
+          const date=validDate(p.updated_at)||validDate(p.created_at);
+          items.push('<url><loc>'+esc(postUrl(p.id))+'</loc>'+(date?'<lastmod>'+esc(date)+'</lastmod>':'')+'</url>');
+        }
+        if(items.length>50000) return res.status(503).type('text').send('Sitemap requer divisão');
+        if(data.length<PAGE_SIZE) break;
+        const cursor=data.at(-1)?.id;
+        if(!UUID.test(cursor)||cursor===after) throw new Error('Cursor inválido');
+        after=cursor;
+      }
+      res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.join('')+'</urlset>');
+    }catch(e){next(e);}
+  });
+  return router;
+}
