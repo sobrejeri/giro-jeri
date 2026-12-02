@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import { guideDestinationOptions } from '../lib/guideDestinationOptions.mjs'
+import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
 import { destinationLink, itineraryLimit, itineraryStorage, reorderStop, restoreItinerary } from '../lib/guideItinerary.mjs'
 
 const panel = 'rounded-2xl border border-gray-200 bg-white p-5 sm:p-6'
@@ -30,7 +30,7 @@ export function GuidePlaceResources({ slug }) {
 }
 
 export function GuideItinerary({ destinations = [] }) {
-  const places = useMemo(() => guideDestinationOptions(destinations), [destinations])
+  const places = useMemo(() => directoryPlaces(destinations), [destinations])
   const bySlug = useMemo(() => new Map(places.map(place => [place.slug, place])), [places])
   const requested = new URLSearchParams(window.location.search).get('parada') || ''
   const [selected, setSelected] = useState(requested)
@@ -72,7 +72,7 @@ export function GuideItinerary({ destinations = [] }) {
       const name = bySlug.get(slug).name
       const url = destinationLink(slug)
       return <li key={slug} className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 p-2">
-        <span className="min-w-0 flex-1 break-words"><strong>{index + 1}.</strong> <Link className="text-brand underline" to={url} reloadDocument>{name}</Link></span>
+        <span className="min-w-0 flex-1 break-words"><strong>{index + 1}.</strong> {bySlug.get(slug).external ? <a className="text-brand underline" href={url}>{name}</a> : <Link className="text-brand underline" to={url} reloadDocument>{name}</Link>}</span>
         <div className="flex gap-1">
           <button type="button" className={action} aria-label={'Subir ' + name} disabled={!index} onClick={() => update(reorderStop(visible, slug, -1))}><ArrowUp size={16}/></button>
           <button type="button" className={action} aria-label={'Descer ' + name} disabled={index === visible.length - 1} onClick={() => update(reorderStop(visible, slug, 1))}><ArrowDown size={16}/></button>

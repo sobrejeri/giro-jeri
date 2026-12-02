@@ -68,7 +68,8 @@ function ResourceEditor({ slug }) {
   if (resources.isLoading) return <p role="status">Carregando galeria e passeios...</p>
   if (resources.isError) return <p role="alert" className="text-red-400">{resources.error.message}</p>
   const links = resources.data?.tours || []
-  const available = (catalog.data?.data || catalog.data || []).filter(tour => !links.some(link => link.id === tour.id))
+  const catalogRows = Array.isArray(catalog.data) ? catalog.data : Array.isArray(catalog.data?.tours) ? catalog.data.tours : Array.isArray(catalog.data?.data) ? catalog.data.data : []
+  const available = catalogRows.filter(tour => !links.some(link => link.id === tour.id))
   return <div className="space-y-6">
     {(localError || mutation.isError) && <p role="alert" className="text-red-400">{localError || mutation.error.message}</p>}
     <section className="space-y-3"><h3 className="font-bold text-gray-100">Fotos e vídeos</h3>

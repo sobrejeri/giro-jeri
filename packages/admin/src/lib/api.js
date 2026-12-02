@@ -85,17 +85,18 @@ function refreshOnce() {
 }
 
 async function request(path, options = {}, isRetry = false) {
+  const binary = typeof Blob !== 'undefined' && options.body instanceof Blob
   if (!isRetry && tokenExpiringSoon()) await refreshOnce()
   const token = getToken()
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': binary ? options.body.type : 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       ...options,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: binary ? options.body : options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
     // fetch() só lança por falha de REDE (offline, DNS, servidor inalcançável),
@@ -124,6 +125,8 @@ async function request(path, options = {}, isRetry = false) {
   if (!res.ok) throw new Error(data.error || `Erro ${res.status}`)
   return data
 }
+
+export { request as adminRequest }
 
 export const api = {
   // Auth
