@@ -1,4 +1,4 @@
-import { ORIGIN, SITE, esc } from './guideDestination.js';
+import { ORIGIN, SITE, esc, validSlug } from './guideDestination.js';
 
 export const GUIDE_MEDIA_BUCKET = 'guide-media';
 export const MEDIA_LIMIT = 25 * 1024 * 1024;
@@ -51,10 +51,15 @@ export async function listPublicGuideResources(db, slug) {
   };
 }
 
-export function renderGuideResources({ media = [], tours = [] } = {}) {
+// Only dynamic destination pages use this crawlable public image URL.
+export function guideSeoImageUrl(slug, id) {
+  if (!validSlug(slug) || typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return '';
+  return ORIGIN + '/midia-guia/' + slug + '/' + id;
+}
+export function renderGuideResources({ media = [], tours = [] } = {}, seoSlug = null) {
   const gallery = media.length ? '<section><h2>Galeria do destino</h2>' + media.map(item => {
     const file = item.media_type === 'image'
-      ? `<img loading="lazy" src="${esc(item.url)}" alt="${esc(item.caption)}">`
+      ? `<img loading="lazy" src="${esc(guideSeoImageUrl(seoSlug,item.id)||item.url)}" alt="${esc(item.caption)}">`
       : `<video controls playsinline preload="none" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video>`;
     return `<figure>${file}<figcaption>${esc(item.caption)}${item.credit ? ' · ' + esc(item.credit) : ''}</figcaption></figure>`;
   }).join('') + '</section>' : '';
