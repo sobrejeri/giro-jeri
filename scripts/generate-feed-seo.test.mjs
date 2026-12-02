@@ -56,3 +56,17 @@ test('public React routes receive physical entry documents without changing the 
     await assert.rejects(access(join(dir,'checkout/index.html')));
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('production phase one excludes post snapshots and their index',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-phase1-'));
+  try {
+    const origin='https://turivabrasil.com';
+    const appHtml='<html><head><title>Turiva</title></head><body><div id="root"></div></body></html>';
+    await generateSeo({dist:dir,origin,rows:[{id,title:'Publicação',is_published:true}],appHtml,includePosts:false});
+    const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+    assert.ok(sitemap.includes(origin+'/eventos/'));
+    assert.ok(!sitemap.includes('/descubra/'));
+    await assert.rejects(access(join(dir,'descubra/index.html')));
+    await assert.rejects(access(join(dir,'descubra/publicacao',id,'index.html')));
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
