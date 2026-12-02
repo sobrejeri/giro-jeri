@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { X, ImagePlus, Loader2, CalendarDays, BadgePercent, Film, ChevronLeft } from 'lucide-react'
 import { api } from '../lib/api'
+import { guidePlaces } from '../lib/guidePlaces.mjs'
 
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024 // 60 MB
 
@@ -57,6 +58,7 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
   const [eventDate,     setEventDate]     = useState(post?.event_date || '')
   const [eventTime,     setEventTime]     = useState(post?.event_time || '')
   const [location,      setLocation]      = useState(post?.location || '')
+  const [destinationSlug,setDestinationSlug]=useState(post?.destination_slug || '')
   const [discountLabel, setDiscountLabel] = useState(post?.discount_label || '')
   const [validUntil,    setValidUntil]    = useState(post?.valid_until || '')
 
@@ -130,6 +132,7 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
         image_url:      imageUrl || null,
         video_url:      videoUrl || null,
         location:       location.trim() || null,
+        ...(destinationSlug||post?.destination_slug?{destination_slug:destinationSlug||null}:{}),
         is_published:   true,
         event_date:     !isPromo ? (eventDate || null) : null,
         event_time:     !isPromo ? (eventTime.trim() || null) : null,
@@ -292,6 +295,8 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
               {/* Local */}
               <input value={location} onChange={e => setLocation(e.target.value)} placeholder={t('publisherCmp.field.locationPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-xl border border-gray-200 text-[14px] focus:outline-none focus:border-brand" />
+
+              <label className="block text-sm text-gray-700 font-semibold">Vincular destino (opcional)<select value={destinationSlug} onChange={e=>setDestinationSlug(e.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm"><option value="">Nenhum destino específico</option>{guidePlaces.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</select></label>
 
               {/* Descrição (opcional) — detalhe extra além da legenda. */}
               <textarea value={body} onChange={e => setBody(e.target.value)} rows={2}
