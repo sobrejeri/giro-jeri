@@ -453,7 +453,9 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     else navigate('/turiva')
   }
 
-  const destination = findPlace(post.destination_slug)
+  const fixedDestination = findPlace(post.destination_slug)
+  const dynamicUrl=typeof post.destination_url==='string'&&/^https:\/\/conteudo\.turivabrasil\.com\/destinos\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(post.destination_url)?post.destination_url:null
+  const destination = fixedDestination?{name:fixedDestination.name,url:placePath(fixedDestination.slug)}:dynamicUrl&&post.destination_name?{name:post.destination_name,url:dynamicUrl}:null
   const publicUrl = typeof post.public_url === 'string' && /^https:\/\/conteudo\.turivabrasil\.com\/descubra\/publicacao\/[0-9a-f-]{36}$/i.test(post.public_url) ? post.public_url : null
   function share() {
     const parts = [post.title]
@@ -578,7 +580,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           {post.event_time && <span className="flex items-center gap-1"><Clock size={12} className="text-brand" />{post.event_time}</span>}
           {validLabel && isPromo && <span className="flex items-center gap-1"><Calendar size={12} className="text-emerald-500" />{t('feedPg.validUntil', { date: validLabel })}</span>}
           {post.location && <span className="flex items-center gap-1"><MapPin size={12} className="text-brand" />{post.location}</span>}
-          {destination&&<a href={placePath(destination.slug)} className="flex items-center gap-1 font-semibold text-brand"><Globe size={13}/>{destination.name} · Guia Turiva</a>}
+          {destination&&<a href={destination.url} className="flex items-center gap-1 font-semibold text-brand"><Globe size={13}/>{destination.name} · Guia Turiva</a>}
         </div>
         {/* Link "ver comentários" (estilo Instagram) — abre o sheet ao tocar. */}
         {post.comment_count > 0 && (
