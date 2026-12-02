@@ -159,15 +159,17 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
   // antes a folha mostrava o texto cru do banco, ex.: "easy".
   const dif = dificuldade(tour.difficulty_level, t)
   const cap = Number(tour.max_people) || null
-  const compartilhado = mode === 'shared' && tour.shared_price_per_person
-  const preco = compartilhado ? Number(tour.shared_price_per_person) : Number(tour.from_price) || null
-  const precoLabel = compartilhado ? t('toursPg.card.perPerson') : t('toursPg.card.startingAt')
+  const quoteOnly = ehSobCotacao(tour)
+  const compartilhado = !quoteOnly && mode === 'shared' && tour.is_shared_enabled && Number(tour.shared_price_per_person) > 0
+  // Privativo depende do veículo selecionado no carrinho; não exibir mínimo genérico como preço da reserva.
+  const preco = compartilhado ? Number(tour.shared_price_per_person) : null
+  const precoLabel = t('toursPg.estimatedTotal')
 
   return createPortal(
     <>
-      <div className="fixed inset-0 bg-black/45 z-[70]" style={backdropStyle} onClick={onClose} />
+      <div className="fixed inset-0 bg-black/45 z-[70] lg:hidden" style={backdropStyle} onClick={onClose} />
       <div
-        className={`${visual2026 ? 't2026-tour-sheet ' : ''}fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white rounded-t-3xl z-[70] max-h-[88dvh] flex flex-col shadow-2xl`}
+        className={`${visual2026 ? 't2026-tour-sheet ' : ''}fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white rounded-t-3xl z-[70] max-h-[88dvh] flex flex-col shadow-2xl lg:hidden`}
         style={sheetStyle}
       >
         <div ref={dragRef} className="relative shrink-0" style={{ touchAction: 'none' }}>
@@ -298,7 +300,7 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
             className="t2026-tour-add flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform"
           >
             {inCart ? <Check size={16} strokeWidth={3} /> : <ShoppingCart size={16} />}
-            {compartilhado ? t('toursPg.actions.continue') : t('toursPg.actions.addToCart')}
+            {quoteOnly ? 'Solicitar cotação' : compartilhado ? t('toursPg.actions.continue') : t('toursPg.actions.addToCart')}
           </button>
         </div>
       </div>
@@ -450,7 +452,7 @@ export default function Tours({ visual2026 = false }) {
     ? savedCartItems.find((i) => i.id === locationState?.selectedId)
     : null
 
-  const [mode, setMode] = useState(locationState?.mode || 'private')
+  const [mode, setMode] = useState(locationState?.mode || (seoTourId ? 'shared' : 'private'))
   const [selectedId, setSelectedId] = useState(locationState?.selectedId || seoTourId || null)
   const [sheetTourId, setSheetTourId] = useState(locationState?.selectedId ? null : seoTourId)  // passeio aberto na folha
   const [people, setPeople] = useState(restoredItem?.people || 2)
@@ -669,7 +671,7 @@ export default function Tours({ visual2026 = false }) {
   // carrosseis de categoria — sem isto, um clique num carrossel lá embaixo faz
   // os veículos surgirem fora da tela e parece que nada aconteceu).
   useEffect(() => {
-    if (selectedId && vehiclesRef.current) {
+    if (selectedId && vehiclesRef.current && !window.matchMedia('(min-width: 1024px)').matches) {
       vehiclesRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }, [selectedId])
@@ -1211,6 +1213,7 @@ export default function Tours({ visual2026 = false }) {
         inCart={sheetTourFull ? cartIds.has(sheetTourFull.id) : false}
         onClose={() => setSheetTourId(null)}
         onAdd={() => {
+          if (sheetTourFull && ehSobCotacao(sheetTourFull)) { setSheetTourId(null); navigate(linkCotacaoDoPasseio(sheetTourFull)); return }
           // Todo passeio passa pelo carrinho — privativo e compartilhado. O
           // modo é escolhido lá, junto dos veículos, porque é ele que decide
           // se há veículo a escolher.

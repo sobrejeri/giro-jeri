@@ -315,6 +315,14 @@ export default function ToursDesktop() {
   }, [cutoffMinIso])
 
   const selectedTour = useMemo(() => tours.find((tr) => tr.id === selectedId) || null, [tours, selectedId])
+  const { data: landingDetail } = useQuery({
+    queryKey: ['tour', selectedId],
+    queryFn: () => api.getTour(selectedId),
+    enabled: !!seoTourId && !!selectedTour,
+    staleTime: 5 * 60 * 1000,
+  })
+  const landingTour = seoTourId && selectedTour ? { ...selectedTour, ...(landingDetail?.id === selectedTour.id ? landingDetail : {}) } : null
+  const quoteOnly = ehSobCotacao(selectedTour)
 
   // Modo inicial ao escolher um passeio: se só aceita um, usa esse; com os dois,
   // começa no compartilhado (mostra preço na hora) — igual ao TourDetail.
@@ -359,7 +367,7 @@ export default function ToursDesktop() {
 
   const canAddShared  = mode === 'shared'  && sharedPrice > 0
   const canAddPrivate = mode === 'private' && cartHasItems && cartCapacity >= people
-  const canAdd = canAddShared || canAddPrivate
+  const canAdd = !quoteOnly && (canAddShared || canAddPrivate)
 
   const grandTotal = mode === 'shared' ? sharedTotal : cartTotal
 
@@ -381,7 +389,8 @@ export default function ToursDesktop() {
   }
 
   function handleAddToCart() {
-    if (!token) { navigate('/login', { state: { from: '/passeios' } }); return }
+    if (quoteOnly && selectedTour) { navigate(linkCotacaoDoPasseio(selectedTour)); return }
+    if (!token) { navigate('/login', { state: { from: '/passeios' + urlSearch } }); return }
     if (!selectedTour || !canAdd) return
     // Mesma jornada do celular: entra no carrinho universal e o horário / local
     // de saída (se ainda faltarem) são cobrados lá antes de "Solicitar tudo".
@@ -449,6 +458,28 @@ export default function ToursDesktop() {
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 mt-6 items-start">
         {/* ── ESQUERDA: escolha seu passeio ── */}
         <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          {landingTour && (
+            <article className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white">
+              {landingTour.cover_image_url && <img src={landingTour.cover_image_url} alt={landingTour.name} className="w-full aspect-[16/7] object-cover"/>}
+              <div className="p-5 lg:p-6 space-y-4">
+                <div><p className="text-xs font-bold text-brand uppercase tracking-wide">Experiência Turiva</p><h2 className="text-2xl lg:text-3xl font-extrabold text-gray-900 mt-1">{landingTour.name}</h2></div>
+                <div className="flex flex-wrap gap-4 text-sm text-gray-600">
+                  {!!landingTour.duration_hours && <span className="flex items-center gap-1"><Clock size={16} className="text-brand"/>{duracao(landingTour.duration_hours)}</span>}
+                  {!!landingTour.max_people && <span className="flex items-center gap-1"><Users size={16} className="text-brand"/>{landingTour.max_people} pessoas</span>}
+                  <span className="flex items-center gap-1"><MapPin size={16} className="text-brand"/>{landingTour.regions?.name || region?.name || 'Jericoacoara'}</span>
+                </div>
+                <p className="text-sm leading-relaxed whitespace-pre-line text-gray-700">{landingTour.full_description || landingTour.short_description}</p>
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {[[landingTour.includes_text,t('tourDetailPg.included'),true],[landingTour.excludes_text,t('tourDetailPg.notIncluded'),false]].filter(([v])=>typeof v==='string'&&v.trim()).map(([v,label,included])=>(
+                    <section key={label} className="rounded-xl bg-gray-50 p-4">
+                      <h3 className="font-bold text-sm text-gray-900 mb-2">{label}</h3>
+                      <ul className="space-y-2">{v.split(',').map(x=>x.trim()).filter(Boolean).map((x,i)=><li key={i} className="flex gap-2 items-start text-sm text-gray-600">{included?<Check size={15} className="text-emerald-600 shrink-0 mt-0.5"/>:<X size={15} className="text-gray-400 shrink-0 mt-0.5"/>}{x}</li>)}</ul>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            </article>
+          )}
           <div className="flex items-baseline justify-between gap-4">
             <div>
               <h2 className="text-lg font-bold text-gray-900">{t('toursPg.chooseTour')}</h2>
@@ -577,6 +608,12 @@ export default function ToursDesktop() {
                 <p className="text-[13px] text-gray-500 max-w-[240px] mx-auto leading-relaxed">
                   {t('toursPg.selectTourPrompt')}
                 </p>
+              </div>
+            ) : quoteOnly ? (
+              <div className="space-y-3">
+                <h2 className="font-bold text-gray-900">{selectedTour.name}</h2>
+                <p className="text-sm text-gray-600">Passeio sob cotação. Consulte os detalhes do roteiro e solicite um orçamento personalizado.</p>
+                <button onClick={handleAddToCart} className="w-full rounded-xl py-3 bg-brand text-white font-bold">Solicitar cotação</button>
               </div>
             ) : (
               <>
