@@ -3,6 +3,7 @@ import { Newspaper, PlayCircle, MapPin } from 'lucide-react'
 import Feed from './Feed'
 import Stories from './Stories'
 import GuideContent from './GuideContent'
+import GuideDestinations from './GuideDestinations'
 
 // Conteúdo do app do turista reunido numa aba só, com sub-abas: Destaques/Stories
 // e Eventos/Promoções. Cada sub-aba renderiza a tela existente em modo `embedded`
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'stories', label: 'Stories & Destaques', Icon: PlayCircle },
   { id: 'feed',    label: 'Eventos & Promoções', Icon: Newspaper },
   { id: 'guide', label: 'Guia & Destinos', Icon: MapPin },
+  { id: 'destinations', label: 'Novos destinos', Icon: MapPin },
 ]
 
 export default function Conteudo() {
@@ -37,7 +39,7 @@ export default function Conteudo() {
         ))}
       </div>
 
-      {tab === 'stories' ? <Stories embedded /> : tab === 'feed' ? <Feed embedded /> : <GuideContent />}
+      {tab === 'stories' ? <Stories embedded /> : tab === 'feed' ? <Feed embedded /> : tab === 'guide' ? <GuideContent /> : <GuideDestinations /> }
     </div>
   )
 }
