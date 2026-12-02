@@ -150,7 +150,8 @@ export default function App() {
       <Route path="/" element={<Layout />}>
         <Route index                      element={<InicioPorPapel />} />
         <Route path="eventos"             element={<Feed />} />
-        <Route path="jericoacoara"        element={<JeriGuide />} />
+        <Route path="jericoacoara"        element={<JeriGuide key="jeri" initialDestination="jeri" />} />
+        <Route path="prea"                element={<JeriGuide key="prea" initialDestination="prea" />} />
         <Route path="turiva"              element={<PerfilPublico />} />
         <Route path="op/:id"              element={<PerfilOperador />} />
         <Route path="passeios"            element={<ToursVisualSwitcher />} />
