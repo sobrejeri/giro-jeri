@@ -1,0 +1,21 @@
+name: Guia Turiva - piloto de fotos Commons
+on:
+  push:
+    branches: [docs/banco-fotos-guia-20261202]
+    paths: ['.github/workflows/guide-photo-pilot.yml','scripts/guide-photo-pilot.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/guide-photo-pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guia-fotos-piloto-27
+          path: pilot-fotos/
+          retention-days: 1
