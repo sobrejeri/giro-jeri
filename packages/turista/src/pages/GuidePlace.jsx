@@ -12,7 +12,7 @@ export default function GuidePlace(){
   const q=normalize(query)
   const sections=place.sections.filter(s=>!q||normalize(s.title+' '+s.text).includes(q))
   return <main className="max-w-4xl mx-auto px-4 py-6 lg:py-10 space-y-5">
-    <nav className="text-sm text-gray-500"><a className="text-brand" href="/jericoacoara/">Guia Turiva</a> / {place.name}</nav>
+    <nav className="text-sm text-gray-500"><a className="text-brand" href="/eventos/?aba=guia">Descubra a Vila · Guia Turiva</a> / {place.name}</nav>
     <header className="bg-white rounded-3xl border border-gray-100 p-6 lg:p-10">
       <p className="flex items-center gap-2 text-brand font-semibold text-sm"><MapPin size={16}/>{place.municipality} · {place.type}</p>
       <h1 className="text-3xl lg:text-4xl font-extrabold text-gray-900 mt-3">{place.name}</h1>
