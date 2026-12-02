@@ -21,3 +21,23 @@ test('inactive tours and unrelated, disabled or incompatible vehicles never beco
  assert.equal(buildThingsToDoPreview([{...tour,shared_price_per_person:0}],[]).items[0].options.length,0);
  assert.equal(buildThingsToDoPreview([{...tour,cover_image_url:'javascript:alert(1)'}],[]).items[0].image,null);
 });
+
+const rid='0371bcc7-584e-4dbb-957f-b6ccf5ebd92b';
+const route={id:rid,origin_name:'Fortaleza',destination_name:'Jericoacoara',description:'Rota de teste',cover_image_url:'https://example.org/route.jpg',is_active:true,default_price:1,transfers:{is_active:true,modal:'terrestre'}};
+const trule={...rule,service_type:'transfer',service_id:rid,base_price:700,vehicles:{...rule.vehicles,is_transfer_allowed:true}};
+test('fixed routes have independent vehicle prices and links but never enter Things to Do',()=>{
+ const p=buildThingsToDoPreview([tour],[rule],[route],[trule]);
+ assert.equal(p.tour_count,1);assert.equal(p.transfer_count,1);
+ const x=p.items.find(i=>i.kind==='transfer');
+ assert.equal(x.channel,'organic_search');
+ assert.equal(x.ready_to_submit,false);
+ assert.equal(x.options[0].base_price,700);
+ assert.equal(x.link,'https://turivabrasil.com/transfers/?rota='+rid);
+ assert.equal(x.seo_url,'https://conteudo.turivabrasil.com/transfers/'+rid);
+});
+test('unpriced, quoted or inactive routes never offer guessed prices',()=>{
+ assert.equal(buildThingsToDoPreview([],[],[route],[]).items[0].options.length,0);
+ assert.equal(buildThingsToDoPreview([],[],[{...route,quote_only:true}],[trule]).items[0].options.length,0);
+ assert.equal(buildThingsToDoPreview([],[],[{...route,transfers:{is_active:false}}],[trule]).transfer_count,0);
+ for(const r of [{...trule,service_id:id},{...trule,vehicles:{...trule.vehicles,modal:'aereo'}},{...trule,vehicles:{...trule.vehicles,is_transfer_allowed:false}}])assert.equal(buildThingsToDoPreview([],[],[route],[r]).items[0].options.length,0);
+});
