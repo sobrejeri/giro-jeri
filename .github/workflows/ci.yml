@@ -19,6 +19,9 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Test public SEO route generator
+        run: node --test scripts/generate-feed-seo.test.mjs
+
       - name: Install dependencies
         run: npm install
 
