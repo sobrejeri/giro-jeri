@@ -35,3 +35,13 @@ test('Preá has its own knowledge and explicit destination searches',()=>{
   assert.ok(searchGuide(idx,'roteiro Preá e Jericoacoara').some(x=>x.id==='prea-jeri'));
   assert.ok(idx.find(x=>x.id==='prea-kite').source.startsWith('https://'));
 });
+
+test('tourist attractions are first-class results with distinct local identities',()=>{
+ const idx=buildIndex();
+ const r=searchGuide(idx,'Buraco Azul de Caiçara','local','todos');
+ assert.equal(r[0].placeSlug,'buraco-azul-caicara');
+ assert.equal(r[0].link,'/destinos/buraco-azul-caicara/');
+ assert.equal(searchGuide(idx,'Buraco Azul de Castelhano','local','todos')[0].placeSlug,'buraco-azul-castelhano');
+ assert.ok(searchGuide(idx,'Tatajuba','local','jeri').some(x=>x.placeSlug==='tatajuba'));
+ assert.ok(searchGuide(idx,'Pedra Furada','local','todos').some(x=>x.placeSlug==='pedra-furada'));
+});
