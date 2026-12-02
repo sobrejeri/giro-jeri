@@ -13,7 +13,7 @@ function imageUrl(v){
 }
 const catalogs = {
   passeios:{table:'tours',fields:'id,name,short_description,cover_image_url,duration_hours',filter:q=>q.eq('is_active',true)},
-  transfers:{table:'transfer_routes',fields:'id,origin_name,destination_name,transfers!inner(name,short_description)',filter:q=>q.eq('is_active',true).eq('transfers.is_active',true)},
+  transfers:{table:'transfer_routes',fields:'id,origin_name,destination_name,description,cover_image_url,transfers!inner(name,short_description,full_description)',filter:q=>q.eq('is_active',true).eq('transfers.is_active',true)},
 };
 function baseQuery(db,kind){
   const c=catalogs[kind];
@@ -32,7 +32,7 @@ export function catalogItem(kind,row){
   if(kind==='transfers'){
     const from=clean(row.origin_name),to=clean(row.destination_name);
     if(!from||!to||!row.transfers)return null;
-    return {id,title:'Transfer de '+from+' para '+to,body:clean(row.transfers.short_description),image:'',
+    return {id,title:'Transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
       detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/',ctaLabel:'Consultar rotas, veículos e preços'};
   }
   return null;
