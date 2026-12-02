@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Newspaper, PlayCircle } from 'lucide-react'
+import { Newspaper, PlayCircle, MapPin } from 'lucide-react'
 import Feed from './Feed'
 import Stories from './Stories'
+import GuideContent from './GuideContent'
 
 // Conteúdo do app do turista reunido numa aba só, com sub-abas: Destaques/Stories
 // e Eventos/Promoções. Cada sub-aba renderiza a tela existente em modo `embedded`
@@ -10,6 +11,7 @@ import Stories from './Stories'
 const TABS = [
   { id: 'stories', label: 'Stories & Destaques', Icon: PlayCircle },
   { id: 'feed',    label: 'Eventos & Promoções', Icon: Newspaper },
+  { id: 'guide', label: 'Guia & Destinos', Icon: MapPin },
 ]
 
 export default function Conteudo() {
@@ -18,10 +20,10 @@ export default function Conteudo() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold text-gray-100">Publicações</h2>
-        <p className="text-sm text-gray-500">Destaques, stories, eventos e promoções exibidos no app do turista.</p>
+        <p className="text-sm text-gray-500">Destaques, publicações e conhecimento turístico exibidos no app do turista.</p>
       </div>
 
-      <div className="flex gap-1 border-b border-gray-800">
+      <div className="flex gap-1 overflow-x-auto border-b border-gray-800">
         {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -35,7 +37,7 @@ export default function Conteudo() {
         ))}
       </div>
 
-      {tab === 'stories' ? <Stories embedded /> : <Feed embedded />}
+      {tab === 'stories' ? <Stories embedded /> : tab === 'feed' ? <Feed embedded /> : <GuideContent />}
     </div>
   )
 }
