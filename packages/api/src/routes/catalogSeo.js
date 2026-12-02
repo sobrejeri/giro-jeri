@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { dynamicGuideEnabled, destinationFields, publicDestination, missingGuideTable } from '../lib/guideDestination.js';
+import { guideSeoImageUrl, storedMediaType } from '../lib/guideResources.js';
 
 const HOST = 'conteudo.turivabrasil.com';
 const SITE = 'https://turivabrasil.com';
@@ -66,6 +68,40 @@ export function imageSitemapEntry(page, image) {
     return '<url><loc>'+esc(p.href)+'</loc><image:image><image:loc>'+esc(u.href)+'</image:loc></image:image></url>';
   } catch { return ''; }
 }
+// Dynamic guide media are served through an authorized image-only endpoint.
+// Group multiple gallery photographs under their single canonical destination.
+export function guideImageSitemapEntries(destinations, media) {
+  const places = new Map(destinations.map(publicDestination).filter(Boolean).map(p=>[p.slug,p]));
+  const grouped = new Map();
+  for (const row of media) {
+    if (!places.has(row.destination_slug) || row.media_type !== 'image' || !storedMediaType(row)?.startsWith('image/')) continue;
+    const url = guideSeoImageUrl(row.destination_slug,row.id);
+    if (!url) continue;
+    if (!grouped.has(row.destination_slug)) grouped.set(row.destination_slug,new Set());
+    grouped.get(row.destination_slug).add(url);
+  }
+  return [...grouped].map(([slug,images])=>{
+    if(images.size>1000)throw new Error('Galeria excede limite de 1000 imagens por URL');
+    return '<url><loc>'+esc(places.get(slug).url)+'</loc>'+[...images].map(url=>'<image:image><image:loc>'+esc(url)+'</image:loc></image:image>').join('')+'</url>';
+  });
+}
+async function readGuideSitemapRows(db,table,fields,key,filter) {
+  const rows=[];
+  let after=null;
+  for(;;) {
+    let query=filter(db.from(table).select(fields)).order(key,{ascending:true}).limit(PAGE);
+    if(after)query=query.gt(key,after);
+    const {data,error}=await query;
+    if(error)throw error;
+    if(!Array.isArray(data))throw new Error('Resposta do Guia inválida');
+    rows.push(...data);
+    if(rows.length>50000)throw new Error('Sitemap do Guia requer divisão');
+    if(data.length<PAGE)return rows;
+    const cursor=data.at(-1)?.[key];
+    if(!cursor||cursor===after)throw new Error('Cursor do Guia inválido');
+    after=cursor;
+  }
+}
 export function renderImageSitemap(entries) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries.filter(Boolean).join('')+'</urlset>';
 }
@@ -119,7 +155,8 @@ export function createCatalogSeoRouter(db){
     if(req.hostname!==HOST){res.set('X-Robots-Tag','noindex');return res.status(404).type('text').send('Sitemap indisponível neste domínio');}
     const catalogEnabled=process.env.PUBLIC_CATALOG_SEO_ENABLED==='true';
     const feedEnabled=process.env.PUBLIC_SEO_ENABLED==='true';
-    if(!catalogEnabled&&!feedEnabled)return res.status(503).type('text').send('SEO público desativado');
+    const guideEnabled=dynamicGuideEnabled();
+    if(!catalogEnabled&&!feedEnabled&&!guideEnabled)return res.status(503).type('text').send('SEO público desativado');
     try{
       const entries=[];
       const sources=[];
@@ -152,6 +189,19 @@ export function createCatalogSeoRouter(db){
           after=cursor;
         }
       }
+      if(guideEnabled){
+        try {
+          const [destinations,media]=await Promise.all([
+            readGuideSitemapRows(db,'guide_destinations',destinationFields,'slug',q=>q.eq('is_published',true)),
+            readGuideSitemapRows(db,'guide_public_destination_media','id,destination_slug,object_path,media_type','id',q=>q.eq('media_type','image')),
+          ]);
+          entries.push(...guideImageSitemapEntries(destinations,media));
+        } catch(error) {
+          // During a staged migration keep the already processed catalog sitemap available.
+          if(!missingGuideTable(error))throw error;
+        }
+      }
+      if(entries.length>50000)return res.status(503).type('text').send('Sitemap requer divisão');
       const xml=renderImageSitemap(entries);
       if(Buffer.byteLength(xml)>50*1024*1024)return res.status(503).type('text').send('Sitemap requer divisão');
       res.type('application/xml').send(xml);
