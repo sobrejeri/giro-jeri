@@ -469,10 +469,10 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
   }
 
   return (
-    <article className="-mx-4 bg-white">
+    <article className="-mx-4 bg-white turiva-feed-post">
       {/* ── Mídia full-bleed (estilo Instagram): preenche a largura toda; fundo
           desfocado completa as laterais sem cortar/ampliar a imagem ── */}
-      <div className="relative w-full aspect-[4/5] overflow-hidden bg-gray-900">
+      <div className="relative w-full aspect-[4/5] overflow-hidden bg-gray-900 turiva-feed-media">
         {post.video_url ? (
           <FeedVideo src={post.video_url} poster={post.image_url} />
         ) : post.image_url ? (
@@ -948,11 +948,11 @@ export default function Feed() {
   let content
   if (filter === 'eventos') {
     content = loadingFeed ? Loader
-      : events.length ? <div className="space-y-1.5">{events.map(renderPost)}</div>
+      : events.length ? <div className="space-y-1.5 turiva-feed-post-grid">{events.map(renderPost)}</div>
       : <EmptyState icon={CalendarDays} title={t('feedPg.emptyEvents.title')} sub={t('feedPg.emptyEvents.sub')} />
   } else if (filter === 'promocoes') {
     content = loadingFeed ? Loader
-      : promos.length ? <div className="space-y-1.5">{promos.map(renderPost)}</div>
+      : promos.length ? <div className="space-y-1.5 turiva-feed-post-grid">{promos.map(renderPost)}</div>
       : <EmptyState icon={BadgePercent} title={t('feedPg.emptyPromos.title')} sub={t('feedPg.emptyPromos.sub')} />
   } else if (allCatIds.includes(filter)) {
     const list = places.filter((p) => p.category === filter)
@@ -960,7 +960,7 @@ export default function Feed() {
     // (grid-rows-2 + grid-flow-col), em vez de uma grade vertical comprida.
     content = (loadingPlacesAll && !list.length) ? Loader
       : list.length ? (
-          <div className="grid grid-rows-2 grid-flow-col auto-cols-[46%] gap-3 overflow-x-auto -mx-4 px-4 pb-2 scrollbar-hide snap-x">
+          <div className="grid grid-rows-2 grid-flow-col auto-cols-[46%] gap-3 overflow-x-auto -mx-4 px-4 pb-2 scrollbar-hide snap-x turiva-feed-place-grid">
             {/* h-full + [&>div]:h-full: a célula estica na grade e o card preenche
                 a célula, então os botões ficam alinhados entre todos. */}
             {list.map((p) => <div key={p.id} className="snap-start h-full [&>div]:h-full">{renderPlace(p)}</div>)}
@@ -973,7 +973,7 @@ export default function Feed() {
     const renderCatSection = ({ catId, list }) => {
       const c = catInfo(catId)
       return (
-        <section key={catId} className="space-y-2">
+        <section key={catId} className="space-y-2 turiva-feed-category">
           <div className="flex items-center justify-between px-1">
             <SectionTitle>
               <span className="inline-flex items-center gap-1.5">
@@ -1011,7 +1011,7 @@ export default function Feed() {
     for (let i = 0; i < postEls.length; i += CHUNK) {
       blocks.push(
         <section key={`posts-${i}`} className="space-y-1.5">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 turiva-feed-post-grid">
             {postEls.slice(i, i + CHUNK)}
           </div>
         </section>
@@ -1029,12 +1029,12 @@ export default function Feed() {
   return (
     // `turiva-tours-visual2026 t2026-feed`: visual novo da Lojinha, só no celular
     // (as regras ficam num @media; o PC continua como estava).
-    <div className="min-h-full pb-4 lg:pb-10 bg-white turiva-tours-visual2026 t2026-feed">
+    <div className="min-h-full pb-4 lg:pb-10 bg-white turiva-tours-visual2026 t2026-feed turiva-feed-desktop">
       <header className="t2026-feed-header bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-30 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="max-w-2xl mx-auto">
-          <div className="relative flex items-center justify-center min-h-[32px]">
+          <div className="relative flex items-center justify-center min-h-[32px] turiva-feed-title-row">
             {/* Descubra é uma aba do menu (turista e operador) — sem seta de voltar. */}
-            <h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1>
+            <div className="turiva-feed-heading"><h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1><p className="hidden lg:block text-sm text-gray-600 mt-1">{t('feedPg.subtitle')}</p></div>
             {/* Lupa no topo: abre/fecha o buscador para economizar espaço. */}
             <button
               onClick={() => {
@@ -1051,7 +1051,7 @@ export default function Feed() {
         </div>
       </header>
 
-      <div className="max-w-2xl mx-auto px-4 pt-3"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span></Link></div>
+      <div className="max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className="t2026-stories lg:max-w-2xl lg:mx-auto" />
 
@@ -1107,7 +1107,7 @@ export default function Feed() {
           da tela. As pastilhas ficam soltas, como na home. */}
       <div className="t2026-feed-chips mt-3">
         <div className="max-w-2xl mx-auto px-4 py-2.5">
-          <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+          <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide turiva-feed-filters">
             {filtersAll.map(({ id, label, Icon }) => {
               const active = filter === id
               return (
