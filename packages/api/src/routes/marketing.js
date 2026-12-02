@@ -164,7 +164,17 @@ router.get('/things-to-do/preview', authenticate, requireAdmin, async (_req,res,
    if(!Array.isArray(q.data)||q.data.length>=1000)return res.status(503).json({error:'Matriz de preços precisa de paginação antes da exportação'});
    rules=q.data;
   }
-  res.set('Cache-Control','no-store').json(buildThingsToDoPreview(tours,rules));
+  const {data:routes,error:routeError}=await supabase.from('transfer_routes').select('id,origin_name,destination_name,description,cover_image_url,is_active,quote_only,transfers!inner(name,short_description,full_description,is_active,modal)').eq('is_active',true).eq('transfers.is_active',true).order('id').limit(1001);
+  if(routeError)throw routeError;
+  if(!Array.isArray(routes)||routes.length>=1000)return res.status(503).json({error:'Rotas precisam de paginação antes da exportação'});
+  let transferRules=[];
+  if(routes.length){
+   const q=await supabase.from('vehicle_pricing_rules').select('service_id,service_type,is_active,base_price,region_id,vehicles!inner(id,name,seat_capacity,is_active,is_transfer_allowed,is_transport,modal)').eq('service_type','transfer').eq('is_active',true).in('service_id',routes.map(r=>r.id)).order('id').limit(1001);
+   if(q.error)throw q.error;
+   if(!Array.isArray(q.data)||q.data.length>=1000)return res.status(503).json({error:'Matriz de translados precisa de paginação antes da exportação'});
+   transferRules=q.data;
+  }
+  res.set('Cache-Control','no-store').json(buildThingsToDoPreview(tours,rules,routes,transferRules));
  }catch(e){next(e)}
 });
 export default router;
