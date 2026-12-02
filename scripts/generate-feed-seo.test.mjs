@@ -73,3 +73,25 @@ test('production phase one excludes post snapshots and their index',async()=>{
     await assert.rejects(access(join(dir,'descubra/publicacao',id,'index.html')));
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+test('each tourist point has an independent canonical URL and visible HTML content',async()=>{
+ const {guidePlaces,placePath}=await import('../packages/turista/src/lib/guidePlaces.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'turiva-places-'));
+ try{
+  const origin='https://turivabrasil.com';
+  const appHtml='<html><head><title>Turiva</title></head><body><div id="root"></div></body></html>';
+  await generateSeo({dist:dir,origin,rows:[],appHtml,includePosts:false});
+  const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+  assert.equal(new Set(guidePlaces.map(p=>p.slug)).size,guidePlaces.length);
+  for(const p of guidePlaces){
+   const path=placePath(p.slug);
+   const html=await readFile(join(dir,path,'index.html'),'utf8');
+   assert.ok(html.includes('<h1>'+p.name+'</h1>'));
+   assert.ok(html.includes('href="'+origin+path+'"'));
+   assert.ok(html.includes(p.source.replaceAll('&','&amp;')));
+   assert.ok(sitemap.includes(origin+path));
+   assert.ok(p.related.every(slug=>guidePlaces.some(x=>x.slug===slug)));
+  }
+  await assert.rejects(access(join(dir,'destinos','desconhecido','index.html')));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
