@@ -3,12 +3,17 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
+import { guidePhotoCredit } from '../lib/guidePhotoCredit.mjs'
 import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
 import { destinationLink, itineraryLimit, itineraryStorage, reorderStop, restoreItinerary } from '../lib/guideItinerary.mjs'
 
 const panel = 'rounded-2xl border border-gray-200 bg-white p-5 sm:p-6'
 const action = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-200 px-3 font-semibold text-gray-800 hover:border-brand disabled:opacity-40'
 
+function PhotoCredit({ value }) {
+  const credit=guidePhotoCredit(value)
+  return credit.text ? <span> · {credit.text}{credit.source && <> · <a className="underline" href={credit.source} rel="noopener noreferrer">Fonte original</a> · <a className="underline" href={credit.license} rel="noopener noreferrer">Licença</a></>}</span> : null
+}
 export function GuidePlaceResources({ slug }) {
   const query = useQuery({ queryKey: ['guide-resources', slug], queryFn: () => api.getGuideResources(slug), staleTime: 30_000, retry: 1 })
   const { media = [], tours = [] } = query.data || {}
@@ -18,7 +23,7 @@ export function GuidePlaceResources({ slug }) {
       <div className="mt-4 grid gap-4 sm:grid-cols-2">{media.map(item => <figure key={item.id} className="min-w-0">
         {item.media_type === 'image' ? <img alt={item.caption} loading="lazy" src={item.url} className="max-h-80 w-full rounded-xl bg-gray-50 object-contain"/>
           : <video aria-label={item.caption} controls playsInline preload="none" src={item.url} className="max-h-80 w-full rounded-xl bg-black"/>}
-        <figcaption className="mt-2 text-sm text-gray-600 break-words">{item.caption}{item.credit && <span> · {item.credit}</span>}</figcaption>
+        <figcaption className="mt-2 text-sm text-gray-600 break-words">{item.caption}<PhotoCredit value={item.credit}/></figcaption>
       </figure>)}</div>
     </section>}
     <section className={panel}>
