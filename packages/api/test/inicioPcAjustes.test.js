@@ -15,23 +15,36 @@ const barra = ler('../../turista/src/components/InstallBar.jsx')
 const inicio = ler('../../turista/src/pages/HomeDesktop.jsx')
 const locais = Object.fromEntries(['pt', 'en', 'es'].map((l) => [l, JSON.parse(ler(`../../turista/src/i18n/locales/${l}.json`))]))
 
-test('menu: uma linha só em 1024px (sem quebrar itens nem rolar para o lado)', () => {
-  assert.match(menu, /`whitespace-nowrap text-\[13px\] xl:text-sm font-medium/)
-  assert.match(menu, /<nav className="flex items-center gap-3 xl:gap-5 2xl:gap-6 flex-1 min-w-0">/)
-  assert.match(menu, /<span className="hidden xl:inline text-sm text-gray-600 whitespace-nowrap">/, 'nome só onde cabe')
-  assert.match(menu, /aria-label=\{t\('nav\.logout'\)\}/, 'o "Sair" em ícone continua com nome acessível')
+const css = ler('../../turista/src/index.css')
+
+test('menu PC: lateral recolhível, itens acessíveis e layout isolado do celular', () => {
+  assert.match(menu, /hidden lg:block sticky top-0/)
+  assert.match(menu, /<aside className="turiva-sidebar"/)
+  assert.match(menu, /aria-expanded=\{!collapsed\}/)
+  assert.match(menu, /onClick=\{onToggle\}/)
+  assert.match(menu, /aria-label=\{label\}/)
+  assert.match(menu, /aria-label=\{t\('nav\.logout'\)\}/)
+  assert.match(layout, /data-sidebar-collapsed=\{sidebarCollapsed\}/)
+  assert.match(layout, /<BottomNav \/>/)
+  assert.match(css, /@media \(min-width: 1024px\) \{\s*\.turiva-desktop-shell/)
+  assert.match(css, /--turiva-sidebar-width: 232px/)
+  assert.match(css, /--turiva-sidebar-width: 72px/)
+  assert.match(css, /padding-left: var\(--turiva-sidebar-width\)/)
+  assert.match(css, /\.turiva-side-link \{[^}]*white-space:nowrap/)
 })
 
-test('"Sobre nós" com a mesma caixa dos outros itens (estava 2px abaixo)', () => {
-  assert.match(menu, /<a href="\/#sobre" onClick=\{irParaSobre\} className=\{navLinkClass\(\{ isActive: false \}\)\}>/)
+test('"Sobre nós" mantém a mesma caixa dos itens e navega à âncora da home', () => {
+  assert.match(menu, /<a href="\/#sobre" onClick=\{irParaSobre\} className="turiva-side-link"/)
+  assert.match(menu, /navigate\('\/#sobre'\)/)
+  assert.match(menu, /rolarAteAncora\('sobre'\)/)
 })
 
-test('região: nome inteiro a partir de 1280px e sem a faixa repetida na home', () => {
-  assert.match(menu, /max-w-\[90px\] xl:max-w-\[200px\] 2xl:max-w-\[260px\] truncate/)
-  assert.match(menu, /title=\{region\?\.name \|\| undefined\}/, 'nome completo ao passar o mouse quando corta')
+test('região: nome com truncamento seguro e sem a faixa repetida na home', () => {
+  assert.match(menu, /max-w-\[100px\] xl:max-w-\[200px\] truncate/)
+  assert.match(menu, /title=\{region\?\.name \|\| undefined\}/)
   assert.match(layout, /const mostraRegiao = pathname\.startsWith\('\/passeios'\) \|\| pathname\.startsWith\('\/transfers'\)/)
-  assert.doesNotMatch(inicio, /<MapPin size=\{13\} \/> \{placeName\}/, 'sem a legenda com o nome no canto da foto')
-  assert.match(inicio, /'grid-cols-\[1\.2fr_1\.2fr_1fr\]' : 'grid-cols-\[1\.45fr_1fr_1fr\]'/, '"Saindo de" da busca mais largo')
+  assert.doesNotMatch(inicio, /<MapPin size=\{13\} \/> \{placeName\}/)
+  assert.match(inicio, /'grid-cols-\[1\.2fr_1\.2fr_1fr\]' : 'grid-cols-\[1\.45fr_1fr_1fr\]'/)
 })
 
 test('título legível sobre qualquer banner: desfoque e véu na coluna do texto', () => {
