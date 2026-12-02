@@ -452,6 +452,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     else navigate('/turiva')
   }
 
+  const publicUrl = typeof post.public_url === 'string' && /^https:\/\/conteudo\.turivabrasil\.com\/descubra\/publicacao\/[0-9a-f-]{36}$/i.test(post.public_url) ? post.public_url : null
   function share() {
     const parts = [post.title]
     if (isPromo && post.discount_label) parts.push(`🏷️ ${post.discount_label}`)
@@ -459,8 +460,8 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     if (validLabel)    parts.push(t('feedPg.validUntil', { date: validLabel }))
     if (post.location) parts.push(`📍 ${post.location}`)
     const text = parts.join('\n')
-    if (navigator.share) navigator.share({ title: post.title, text }).catch(() => {})
-    else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+    if (navigator.share) navigator.share({ title: post.title, text, ...(publicUrl ? { url: publicUrl } : {}) }).catch(() => {})
+    else window.open(`https://wa.me/?text=${encodeURIComponent([text, publicUrl].filter(Boolean).join('\n'))}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -554,7 +555,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
       <div className="px-4 py-3 space-y-1.5">
         <p className="text-[14px] text-gray-900">
           <span className="font-bold">Turiva</span>{' '}
-          <span className="font-semibold">{post.title}</span>
+          {publicUrl ? <a href={publicUrl} className="font-semibold hover:underline">{post.title}</a> : <span className="font-semibold">{post.title}</span>}
         </p>
         {post.body && (
           <div>

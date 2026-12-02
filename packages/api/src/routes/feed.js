@@ -2,6 +2,7 @@
 // Feed de eventos da vila. Leitura pública; escrita só admin.
 // Likes e comentários para usuários autenticados.
 import { Router } from 'express';
+import { publicPostUrl } from './publicSeo.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
@@ -59,6 +60,7 @@ router.get('/', async (_req, res, next) => {
 
     res.json(posts.map((p) => ({
       ...p,
+      public_url: publicPostUrl(p.id),
       like_count:    likeMap[p.id] || 0,
       comment_count: commentMap[p.id] || 0,
       author_avatar: authorMap[p.created_by_user_id]?.profile_photo_url || null,
