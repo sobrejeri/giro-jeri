@@ -18,3 +18,38 @@ jobs:
         env:
           EXPECTED_RENDER_COMMIT: 'eb6a112a8f60134470a97dac10f524af559aab97'
           GUIDE_DYNAMIC_MODE: 'enabled'
+
+  isolated-database:
+    name: Validate migrations, restoration and concurrency (isolated PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: guide_test_empty
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d guide_test_empty"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: isolated-test-only
+      PGDATABASE: guide_test_empty
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure isolated PostgreSQL client
+        run: |
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          test "$(psql -XAtqc 'select current_database()')" = guide_test_empty
+      - name: Validate migrations, backup, restore and privileges
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/guide_release.sql
+      - name: Validate concurrent writes in both orders
+        run: bash supabase/tests/guide_release_concurrency.sh
