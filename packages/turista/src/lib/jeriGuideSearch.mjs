@@ -1,3 +1,4 @@
+import { editorial } from './guideEditorial.mjs';
 // Busca local: sem IA externa, sem envio da pergunta a terceiros.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const normalize = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -16,7 +17,7 @@ const list=(data,key)=>Array.isArray(data)?data:Array.isArray(data?.[key])?data[
 const str=v=>typeof v==='string'?v.trim():'';
 const media=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
 export function buildIndex({tours,transfers,posts}={}){
-  const result=[...knowledge];
+  const result=[...knowledge.map(x=>({...x,destination:['buggy','reserva'].includes(x.id)?'ambos':'jeri'})),...editorial];
   for(const t of list(tours,'tours')){
     if(!UUID.test(t?.id||'')||!str(t.name)||t.is_active===false)continue;
     result.push({id:'tour-'+t.id,kind:'passeio',title:str(t.name),text:str(t.short_description)||'Confira o roteiro e as condições no catálogo.',keywords:[str(t.categories?.name),str(t.regions?.name),...(Array.isArray(t.tags)?t.tags.filter(x=>typeof x==='string'):[])].join(' ')+' passeio roteiro',image:media(t.cover_image_url),link:'/passeios',state:{selectedId:t.id},action:'Ver passeio'});
@@ -30,12 +31,20 @@ export function buildIndex({tours,transfers,posts}={}){
     const external=p.public_url==='https://conteudo.turivabrasil.com/descubra/publicacao/'+p.id?p.public_url:null;
     result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind),image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
   }
-  return result;
+  return result.map(item=>{
+    if(item.destination)return item;
+    const text=normalize([item.title,item.text,item.keywords].join(' '));
+    const prea=/\bprea\b/.test(text), jeri=/\b(jeri|jericoacoara|jijoca)\b/.test(text);
+    return {...item,destination:prea&&jeri?'ambos':prea?'prea':jeri?'jeri':'indefinido'};
+  });
 }
-export function searchGuide(index,query,kind='todos'){
-  const q=normalize(query), words=tokens(q);
-  const eligible=index.filter(item=>kind==='todos'||item.kind===kind);
-  if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||item.kind==='guia').slice(0,12);
+export function searchGuide(index,query,kind='todos',destination='todos'){
+  const q=normalize(query);
+  const hasPrea=/\bprea\b/.test(q), hasJeri=/\b(jeri|jericoacoara|jijoca)\b/.test(q);
+  const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
+  const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
+  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'));
+  if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).slice(0,24);
   return eligible.map(item=>{
     const title=tokens(item.title), keys=tokens(item.keywords), body=tokens(item.text);
     let score=0,matched=0;
