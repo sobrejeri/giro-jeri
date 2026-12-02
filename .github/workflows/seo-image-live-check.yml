@@ -13,7 +13,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.error, xml.etree.ElementTree as ET
+          import urllib.request, urllib.error, xml.etree.ElementTree as ET, time
           from html.parser import HTMLParser
           base='https://conteudo.turivabrasil.com'
           class Page(HTMLParser):
@@ -26,13 +26,22 @@ jobs:
               with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Turiva SEO deployment validation'}),timeout=20) as r:
                   print(r.status, r.headers.get('Content-Type'), 'robots:',r.headers.get('X-Robots-Tag'),url,flush=True)
                   return r.read(5000000),r.headers
-          body,h=get(base+'/sitemap-imagens.xml')
-          root=ET.fromstring(body)
           ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9','i':'http://www.google.com/schemas/sitemap-image/1.1'}
+          # The configuration change triggers a deployment. Check the actual public response.
+          for attempt in range(12):
+              body,h=get(base+'/sitemap-imagens.xml')
+              root=ET.fromstring(body)
+              urls={u.findtext('s:loc',namespaces=ns) for u in root.findall('s:url',ns)}
+              if base+'/passeios/0910fa3a-2ff4-4101-b918-2c6e2a31068b' in urls and base+'/transfers/aa58ebd5-7379-4cac-83c8-fe71467c89f3' in urls: break
+              if attempt==11: raise AssertionError('Catalog images not enabled')
+              time.sleep(8)
+          print('Tours:',sum('/passeios/' in u for u in urls),'Transfers:',sum('/transfers/' in u for u in urls),'Posts:',sum('/descubra/publicacao/' in u for u in urls),flush=True)
+          assert 'noindex' not in h.get('X-Robots-Tag','').lower()
           assert root.tag=='{'+ns['s']+'}urlset'
           print('Sitemap entries:',len(root.findall('s:url',ns)),flush=True)
           for kind,ident,param in [('passeios','0910fa3a-2ff4-4101-b918-2c6e2a31068b','passeio'),('transfers','aa58ebd5-7379-4cac-83c8-fe71467c89f3','rota')]:
               b,h=get(base+'/'+kind+'/'+ident)
+              assert 'noindex' not in h.get('X-Robots-Tag','').lower(), 'Catalog still noindex'
               page=Page();page.feed(b.decode())
               expected='https://turivabrasil.com/'+kind+'/?'+param+'='+ident
               assert expected in page.links, 'Booking link missing'
