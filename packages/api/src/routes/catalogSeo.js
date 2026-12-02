@@ -40,9 +40,9 @@ export function catalogItem(kind,row){
 export function renderCatalogItem(item){
   const desc=(item.body||item.title).replace(/\s+/g,' ').slice(0,160);
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
-    '<title>'+esc(item.title)+' | Turiva</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
-    '<meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
-    (item.image?'<meta property="og:image" content="'+esc(item.image)+'">':'')+
+    '<title>'+esc(item.title)+' | Turiva Brasil</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
+    '<meta property="og:site_name" content="Turiva Brasil"><meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
+    (item.image?'<meta property="og:image" content="'+esc(item.image)+'"><meta property="og:image:alt" content="'+esc(item.title)+'">':'')+
     '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
     '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><h1>'+esc(item.title)+'</h1>'+
     (item.image?'<img src="'+esc(item.image)+'" alt="'+esc(item.title)+'">':'')+
@@ -50,6 +50,25 @@ export function renderCatalogItem(item){
     '<p>Consulte as condições, disponibilidade e valores atualizados na plataforma Turiva.</p><a class="cta" href="'+esc(item.cta)+'">'+esc(item.ctaLabel)+'</a></main>'+
     '<footer><a href="'+SITE+'/eventos/">Descubra a Vila</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
 }
+
+// URLs públicas do Storage do Turiva; não incluir objetos privados, assinados
+// ou imagens de terceiros sem validação. Não alterar nem copiar os originais.
+export function imageSitemapEntry(page, image) {
+  try {
+    const p = new URL(page), u = new URL(image);
+    if (p.origin !== ORIGIN || p.username || p.password || p.search || p.hash ||
+        !/^\/(?:passeios|transfers|descubra\/publicacao)\//.test(p.pathname) || !UUID.test(p.pathname.split('/').at(-1)) || p.pathname.split('/').length !== (p.pathname.startsWith('/descubra/')?4:3)) return '';
+    if (u.origin !== 'https://poqiioyadddbuxcohwjy.supabase.co' ||
+        u.username || u.password || u.search || u.hash ||
+        !u.pathname.startsWith('/storage/v1/object/public/') ||
+        !/\.(?:jpe?g|png|webp|gif|avif|svg|bmp)$/i.test(u.pathname)) return '';
+    return '<url><loc>'+esc(p.href)+'</loc><image:image><image:loc>'+esc(u.href)+'</image:loc></image:image></url>';
+  } catch { return ''; }
+}
+export function renderImageSitemap(entries) {
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+entries.filter(Boolean).join('')+'</urlset>';
+}
+
 export function createCatalogSeoRouter(db){
   const router=Router();
   const limit=rateLimit({windowMs:60_000,max:120,standardHeaders:true,legacyHeaders:false});
@@ -91,6 +110,50 @@ export function createCatalogSeoRouter(db){
         }
       }
       res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.join('')+'</urlset>');
+    }catch(e){next(e);}
+  });
+
+  router.get('/sitemap-imagens.xml',limit,async(req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    if(req.hostname!==HOST){res.set('X-Robots-Tag','noindex');return res.status(404).type('text').send('Sitemap indisponível neste domínio');}
+    const catalogEnabled=process.env.PUBLIC_CATALOG_SEO_ENABLED==='true';
+    const feedEnabled=process.env.PUBLIC_SEO_ENABLED==='true';
+    if(!catalogEnabled&&!feedEnabled)return res.status(503).type('text').send('SEO público desativado');
+    try{
+      const entries=[];
+      const sources=[];
+      if(catalogEnabled)for(const kind of Object.keys(catalogs)){
+        sources.push({query:()=>baseQuery(db,kind),entry:row=>{
+          const item=catalogItem(kind,row);
+          return item?imageSitemapEntry(item.url,item.image):'';
+        }});
+      }
+      if(feedEnabled)sources.push({
+        query:()=>db.from('feed_posts').select('id,title,image_url,video_url').eq('is_published',true),
+        entry:row=>UUID.test(row.id)&&clean(row.title)&&!clean(row.video_url)
+          ?imageSitemapEntry(ORIGIN+'/descubra/publicacao/'+row.id.toLowerCase(),row.image_url):''
+      });
+      let scanned=0;
+      for(const source of sources){
+        let after=null;
+        for(;;){
+          let q=source.query().order('id',{ascending:true}).limit(PAGE);
+          if(after)q=q.gt('id',after);
+          const {data,error}=await q;
+          if(error)throw error;
+          if(!Array.isArray(data))throw new Error('Dados de imagem inválidos');
+          scanned+=data.length;
+          if(scanned>50000)return res.status(503).type('text').send('Sitemap requer divisão');
+          for(const row of data){const entry=source.entry(row);if(entry)entries.push(entry);}
+          if(data.length<PAGE)break;
+          const cursor=data.at(-1)?.id;
+          if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');
+          after=cursor;
+        }
+      }
+      const xml=renderImageSitemap(entries);
+      if(Buffer.byteLength(xml)>50*1024*1024)return res.status(503).type('text').send('Sitemap requer divisão');
+      res.type('application/xml').send(xml);
     }catch(e){next(e);}
   });
   return router;
