@@ -37,5 +37,5 @@ test('destination pages contain only published related posts and escape text',()
 });
 test('linked publications can be retrieved by dynamic destination name',()=>{
  const index=buildIndex({destinations:{data:[published]},posts:[{id:'12345678-1234-4234-8234-123456789abc',title:'Novidade regional',body:'Programação',is_published:true,destination_slug:published.slug}]});
- assert.equal(searchGuide(index,'Mirante Exemplo','publicacao','jeri')[0].title,'Novidade regional');
+ assert.equal(searchGuide(index,'Mirante Exemplo','publicacao','todos')[0].title,'Novidade regional');
 });

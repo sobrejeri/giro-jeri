@@ -2,39 +2,93 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
-import { findPlace } from '../../../turista/src/lib/guidePlaces.mjs';
+import {
+  articleFields, guideContentSchema, isRegisteredDestination, missingGuideTable, publishedDestinationMap,
+  readGuidePages, readPublicArticles, resolvePublishedDestination,
+} from '../lib/guideDestination.js';
 
-const router=Router();
-const fields='id,destination_slug,category,title,body,source_url,image_url,video_url,is_published,created_at,updated_at';
-const httpsUrl=z.string().trim().max(2000).url().refine(v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}},'Use uma URL HTTPS pública').nullable().optional();
-export const guideContentSchema=z.object({
- destination_slug:z.string().max(100).refine(v=>!!findPlace(v),'Destino não cadastrado'),
- category:z.enum(['historia','curiosidade','natureza','cultura','visita','gastronomia','roteiro','faq']),
- title:z.string().trim().min(1).max(180),
- body:z.string().trim().min(1).max(12000),
- source_url:httpsUrl,image_url:httpsUrl,video_url:httpsUrl,
- is_published:z.boolean().default(false)
-}).strict().refine(v=>!v.is_published||!!v.source_url,{message:'Informe uma fonte para publicar',path:['source_url']});
-const missing=e=>['42P01','PGRST205'].includes(e?.code);
-function fail(e,res,next){if(e instanceof z.ZodError)return res.status(400).json({error:e.issues[0]?.message||'Dados inválidos'});if(missing(e))return res.status(503).json({error:'Editor de destinos ainda não habilitado no banco'});next(e)}
-router.get('/',async(req,res,next)=>{
- try{
-  let q=supabase.from('guide_place_content').select(fields).eq('is_published',true).order('updated_at',{ascending:false}).limit(500);
-  if(req.query.destination){if(typeof req.query.destination!=='string'||!findPlace(req.query.destination))return res.status(404).json({error:'Destino não cadastrado'});q=q.eq('destination_slug',req.query.destination)}
-  const {data,error}=await q;
-  if(missing(error))return res.json({data:[],available:false});
-  if(error)throw error;
-  res.set('Cache-Control','no-store').json({data:data||[],available:true});
- }catch(e){fail(e,res,next)}
+export { guideContentSchema };
+const router = Router();
+const notFound = res => res.status(404).json({ error: 'Conteúdo não encontrado' });
+
+router.use((_req, res, next) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  next();
 });
-router.use(authenticate,requireAdmin);
-router.get('/admin',async(_req,res,next)=>{
- try{const {data,error}=await supabase.from('guide_place_content').select(fields).order('updated_at',{ascending:false}).limit(500);if(error)throw error;res.json(data||[])}catch(e){fail(e,res,next)}
+
+router.get('/', async (req, res) => {
+  const slug = req.query.destination;
+  let destination;
+  if (slug !== undefined) {
+    destination = typeof slug === 'string' && await resolvePublishedDestination(supabase, slug);
+    if (!destination) return res.status(404).json({ error: 'Destino não encontrado' });
+  }
+
+  let articles;
+  try {
+    articles = await readPublicArticles(supabase, slug);
+  } catch (error) {
+    if (missingGuideTable(error)) return res.json({ data: [], available: false });
+    throw error;
+  }
+  const destinations = destination ? new Map([[slug, destination]]) :
+    await publishedDestinationMap(supabase, articles.map(a => a.destination_slug));
+  const data = [];
+  for (const article of articles) {
+    const place = destinations.get(article.destination_slug);
+    if (place) data.push({ ...article, destination_name: place.name, destination_url: place.url });
+  }
+  res.json({ data, available: true });
 });
-router.post('/admin',async(req,res,next)=>{
- try{const payload=guideContentSchema.parse(req.body);const {data,error}=await supabase.from('guide_place_content').insert(payload).select(fields).single();if(error)throw error;res.status(201).json(data)}catch(e){fail(e,res,next)}
+
+router.use('/admin', authenticate, requireAdmin);
+router.get('/admin', async (_req, res) => {
+  const data = await readGuidePages(() => supabase.from('guide_place_content').select(articleFields), 'id');
+  res.json(data.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))));
 });
-router.put('/admin/:id',async(req,res,next)=>{
- try{const id=z.string().uuid().parse(req.params.id);const payload=guideContentSchema.parse(req.body);const {data,error}=await supabase.from('guide_place_content').update({...payload,updated_at:new Date().toISOString()}).eq('id',id).select(fields).maybeSingle();if(error)throw error;if(!data)return res.status(404).json({error:'Conteúdo não encontrado'});res.json(data)}catch(e){fail(e,res,next)}
+
+async function validArticle(req, res, next) {
+  const payload = guideContentSchema.parse(req.body);
+  const registered = await isRegisteredDestination(supabase, payload.destination_slug, { publishedOnly: payload.is_published });
+  if (!registered) {
+    return res.status(400).json({ error: payload.is_published ? 'Publique o destino antes do artigo' : 'Destino não cadastrado' });
+  }
+  if (payload.image_url || payload.video_url) {
+    return res.status(400).json({ error: 'Remova as URLs de mídia e envie arquivos autorizados pela galeria do destino' });
+  }
+  req.guideArticle = payload;
+  next();
+}
+
+router.post('/admin', validArticle, async (req, res) => {
+  const { data, error } = await supabase.from('guide_place_content')
+    .insert({ ...req.guideArticle, created_by_user_id: req.user.id }).select(articleFields).single();
+  if (error) throw error;
+  res.status(201).json(data);
 });
+
+router.put('/admin/:id', validArticle, async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const { data, error } = await supabase.from('guide_place_content')
+    .update({ ...req.guideArticle, updated_at: new Date().toISOString() }).eq('id', id).select(articleFields).maybeSingle();
+  if (error) throw error;
+  if (!data) return notFound(res);
+  res.json(data);
+});
+
+router.delete('/admin/:id', async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const { data, error } = await supabase.from('guide_place_content').delete().eq('id', id).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) return notFound(res);
+  res.status(204).end();
+});
+
+router.use((error, _req, res, next) => {
+  if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0].message });
+  if (missingGuideTable(error)) return res.status(503).json({ error: 'Editor de destinos ainda não habilitado no banco' });
+  if (error.code === '23503' || error.code === '23514') return res.status(409).json({ error: 'Confira o destino e o estado de publicação' });
+  next(error);
+});
+
 export default router;
