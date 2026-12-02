@@ -47,15 +47,16 @@ function MediaRow({ item, path, save, busy }) {
   </li>
 }
 
-function ResourceEditor({ slug }) {
+function ResourceEditor({ slug, section = 'all' }) {
   const path = '/api/guide-resources/admin/' + encodeURIComponent(slug)
   const key = ['guide-admin-resources', slug]
   const client = useQueryClient()
   const [localError, setLocalError] = useState('')
+  const [uploadOpen, setUploadOpen] = useState(false)
   const [uploadId, setUploadId] = useState(() => crypto.randomUUID())
   const [tourId, setTourId] = useState('')
   const resources = useQuery({ queryKey: key, queryFn: () => adminRequest(path), retry: false })
-  const catalog = useQuery({ queryKey: ['guide-tour-options'], queryFn: () => api.getTours(), retry: false })
+  const catalog = useQuery({ queryKey: ['guide-tour-options'], queryFn: () => api.getTours(), retry: false, enabled: section === 'all' || section === 'tours' })
   const mutation = useMutation({ mutationFn: action => action(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
   const save = (action, onSuccess) => { setLocalError(''); mutation.mutate(action, { onSuccess }) }
   const busy = mutation.isPending
@@ -69,7 +70,7 @@ function ResourceEditor({ slug }) {
       return
     }
     const meta = new URLSearchParams({ upload_id: uploadId, caption: values.get('caption'), credit: values.get('credit'), rights_confirmed: String(values.has('rights')) })
-    save(() => adminRequest(path + '/media?' + meta, { method: 'POST', body: file }), () => { formElement.reset(); setUploadId(crypto.randomUUID()) })
+    save(() => adminRequest(path + '/media?' + meta, { method: 'POST', body: file }), () => { formElement.reset(); setUploadId(crypto.randomUUID()); setUploadOpen(false) })
   }
   if (resources.isLoading) return <p role="status">Carregando galeria e passeios...</p>
   if (resources.isError) return <p role="alert" className="text-red-400">{resources.error.message}</p>
@@ -78,8 +79,8 @@ function ResourceEditor({ slug }) {
   const available = catalogRows.filter(tour => !links.some(link => link.id === tour.id))
   return <div className="space-y-6">
     {(localError || mutation.isError) && <p role="alert" className="text-red-400">{localError || mutation.error.message}</p>}
-    <section className="space-y-4 rounded-2xl border border-gray-700 p-4 lg:p-5"><div className="flex flex-wrap justify-between items-center gap-2"><h3 className="font-bold text-gray-100 flex items-center gap-2"><Camera size={19} className="text-brand"/> Fotos e vídeos</h3><span className="text-sm text-gray-300">{resources.data?.media?.length || 0} arquivos</span></div>
-      <form onSubmit={upload} className="space-y-4 rounded-xl border border-gray-700 bg-gray-900/60 p-4">
+    <section hidden={section!=='all'&&section!=='media'} className="space-y-4 rounded-2xl border border-gray-700 p-4 lg:p-5"><div className="flex flex-wrap justify-between items-center gap-2"><h3 className="font-bold text-gray-100 flex items-center gap-2"><Camera size={19} className="text-brand"/> Fotos e vídeos <span className="text-sm text-gray-400">({resources.data?.media?.length || 0})</span></h3><Button type="button" disabled={busy} onClick={()=>setUploadOpen(value=>!value)} aria-expanded={uploadOpen}><UploadCloud size={16}/>{uploadOpen?'Cancelar envio':'Adicionar mídia'}</Button></div>
+      {uploadOpen&&<form onSubmit={upload} className="space-y-4 rounded-xl border border-gray-700 bg-gray-900/60 p-4">
         <p className="font-semibold text-gray-100 flex items-center gap-2"><UploadCloud size={18} className="text-brand"/> Adicionar mídia autorizada</p>
         <label className="block text-sm text-gray-300">Arquivo (JPEG, PNG, WebP, MP4 ou WebM, até 25 MiB)
           <input type="file" name="file" accept={formats} required onChange={() => setUploadId(crypto.randomUUID())} className="mt-2 block w-full max-w-full text-sm text-gray-200 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-700 file:px-3 file:py-2 file:text-gray-100"/></label>
@@ -87,11 +88,11 @@ function ResourceEditor({ slug }) {
         <Input label="Autor ou crédito de publicação" name="credit" required maxLength={150}/>
         <label className="flex items-start gap-2 text-sm text-gray-200"><input type="checkbox" name="rights" required/>Sou o autor ou tenho autorização para publicar este arquivo no Guia Turiva.</label>
         <Button type="submit" disabled={busy}>{busy ? 'Aguarde...' : 'Enviar como rascunho'}</Button>
-      </form>
+      </form>}
       {!resources.data?.media?.length && <p className="text-sm text-gray-400">Galeria vazia.</p>}
       <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">{resources.data?.media?.map(item => <MediaRow key={item.id} item={item} busy={busy} save={save} path={`${path}/media/${item.id}`}/>)}</ul>
     </section>
-    <section className="space-y-3 rounded-2xl border border-gray-700 p-4 lg:p-5"><h3 className="font-bold text-gray-100 flex items-center gap-2"><Compass size={19} className="text-brand"/> Passeios relacionados</h3>
+    <section hidden={section!=='all'&&section!=='tours'} className="space-y-3 rounded-2xl border border-gray-700 p-4 lg:p-5"><h3 className="font-bold text-gray-100 flex items-center gap-2"><Compass size={19} className="text-brand"/> Passeios relacionados</h3>
       {catalog.isError ? <p className="text-red-400">{catalog.error.message}</p> : <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault()
         if (tourId) save(() => adminRequest(`${path}/tours/${tourId}`, { method: 'PUT' }), () => setTourId(''))
@@ -109,6 +110,6 @@ function ResourceEditor({ slug }) {
   </div>
 }
 
-export default function GuideDestinationResources({ destinationSlug }) {
-  return destinationSlug ? <ResourceEditor key={destinationSlug} slug={destinationSlug}/> : null
+export default function GuideDestinationResources({ destinationSlug, section }) {
+  return destinationSlug ? <ResourceEditor key={destinationSlug} slug={destinationSlug} section={section}/> : null
 }

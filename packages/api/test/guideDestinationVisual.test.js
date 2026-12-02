@@ -14,3 +14,13 @@ test('destination presentation uses published gallery, actual catalog images and
  assert.match(admin,/text-gray-100">\{tour.name/);
  assert.match(editor,/setDestination\(form.destination_slug\)/);
 });
+
+test('admin guide displays one workspace at a time and opens upload only on demand',async()=>{
+ const [editor,resources]=await Promise.all(['packages/admin/src/pages/GuideContent.jsx','packages/admin/src/components/GuideDestinationResources.jsx'].map(read));
+ assert.match(editor,/activeTab==='articles'/);
+ assert.match(editor,/section=\{activeTab\}/);
+ assert.match(editor,/disabled=\{id!=='articles'&&!destination\}/);
+ assert.match(resources,/uploadOpen&&<form/);
+ assert.match(resources,/section!=='all'&&section!=='media'/);
+ assert.match(resources,/section!=='all'&&section!=='tours'/);
+});
