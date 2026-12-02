@@ -44,6 +44,7 @@ function documentHtml({ origin, path, title, description, image, body }) {
 // Somente rotas públicas conhecidas. Nunca copiar o shell para checkout,
 // reservas, perfil, admin, operador ou caminhos arbitrários.
 export const publicRoutes = [
+  {path:'/jericoacoara/', title:'Jericoacoara: o que fazer, passeios e transfers | Turiva', description:'Planeje sua viagem a Jericoacoara: compare passeios, veículos, transfers, estacionamento e novidades da vila.'},
   {path:'/eventos/', title:'Descubra a Vila: eventos e novidades em Jeri | Turiva', description:'Descubra eventos, promoções, bares, restaurantes e novidades de Jericoacoara no Turiva.'},
   {path:'/passeios/', title:'Passeios em Jericoacoara | Turiva', description:'Conheça as opções de passeios e experiências em Jericoacoara e reserve pelo Turiva.'},
   {path:'/transfers/', title:'Transfers em Jericoacoara | Turiva', description:'Consulte opções de transfer para Jericoacoara e região pelo Turiva.'},
@@ -90,6 +91,7 @@ export async function generateSeo({ rows, origin, dist, appHtml, includePosts = 
       body:'<article><h1>'+e(p.title)+'</h1>'+media+(p.location?'<p>'+e(p.location)+'</p>':'')+(p.body?'<p>'+e(p.body)+'</p>':'')+'</article>'}));
   }
   if (appHtml) {
+    await save('/', routeHtml(appHtml, origin, {path:'/',title:'Jericoacoara: passeios, transfers e experiências | Turiva',description:'Planeje sua viagem a Jericoacoara com o Turiva: consulte passeios, transfers, estacionamento e novidades da vila. Reserve com operadores locais.'}));
     for (const route of publicRoutes) await save(route.path, routeHtml(appHtml, origin, route));
   }
   const paths = ['/', ...(appHtml ? publicRoutes.map(r=>r.path) : []), ...(includePosts ? ['/descubra/', ...posts.map(postPath)] : [])];
