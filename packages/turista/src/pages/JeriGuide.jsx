@@ -61,6 +61,7 @@ export default function JeriGuide({ initialDestination='jeri' }) {
           {item.external?<a href={item.external} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:<Link to={item.link} state={item.state} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></Link>}
         </article>)}
       </div>
+      <nav aria-label="Guias por destino" className="flex flex-wrap justify-center gap-4 text-sm font-semibold text-brand"><a href="/jericoacoara/">Guia de Jericoacoara</a><a href="/prea/">Guia do Preá</a></nav>
       <p className="text-xs text-gray-500 text-center">Busca baseada em conteúdos cadastrados, não em respostas geradas por inteligência artificial. Consulte as condições atuais antes de reservar.</p>
     </main>
   )
