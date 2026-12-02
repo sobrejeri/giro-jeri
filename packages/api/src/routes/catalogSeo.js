@@ -25,27 +25,28 @@ export function catalogItem(kind,row){
   if(kind==='passeios'){
     const name=clean(row.name);
     if(!name)return null;
-    return {id,title:name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
+    return {id,title:name,imageAlt:'Foto de capa do passeio '+name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
       detail:Number(row.duration_hours)>0?'Duração estimada: '+Number(row.duration_hours)+' h':'',
       url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/?passeio='+id,ctaLabel:'Consultar opções e reservar passeio'};
   }
   if(kind==='transfers'){
     const from=clean(row.origin_name),to=clean(row.destination_name);
     if(!from||!to||!row.transfers)return null;
-    return {id,title:'Transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
+    return {id,title:'Transfer de '+from+' para '+to,imageAlt:'Foto de capa do transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
       detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/?rota='+id,ctaLabel:'Consultar rotas, veículos e preços'};
   }
   return null;
 }
 export function renderCatalogItem(item){
   const desc=(item.body||item.title).replace(/\s+/g,' ').slice(0,160);
+  const imageAlt=item.imageAlt||item.title;
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>'+esc(item.title)+' | Turiva Brasil</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
     '<meta property="og:site_name" content="Turiva Brasil"><meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
-    (item.image?'<meta property="og:image" content="'+esc(item.image)+'"><meta property="og:image:alt" content="'+esc(item.title)+'">':'')+
-    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
+    (item.image?'<meta property="og:image" content="'+esc(item.image)+'"><meta property="og:image:alt" content="'+esc(imageAlt)+'">':'')+
+    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}figure{margin:0}figcaption{font-size:.9rem;color:#555;margin-top:8px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
     '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><h1>'+esc(item.title)+'</h1>'+
-    (item.image?'<img src="'+esc(item.image)+'" alt="'+esc(item.title)+'">':'')+
+    (item.image?'<figure><img src="'+esc(item.image)+'" alt="'+esc(imageAlt)+'"><figcaption>'+esc(item.title)+' — Turiva Brasil</figcaption></figure>':'')+
     (item.body?'<p>'+esc(item.body)+'</p>':'')+(item.detail?'<p>'+esc(item.detail)+'</p>':'')+
     '<p>Consulte as condições, disponibilidade e valores atualizados na plataforma Turiva.</p><a class="cta" href="'+esc(item.cta)+'">'+esc(item.ctaLabel)+'</a></main>'+
     '<footer><a href="'+SITE+'/eventos/">Descubra a Vila</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
