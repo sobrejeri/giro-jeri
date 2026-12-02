@@ -41,6 +41,14 @@ jobs:
             packages/api/test/companyPayout.test.js \
             packages/api/test/relatorioEmpresa.test.js
 
+      - name: Install FFmpeg for real video poster tests
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+
       - name: Full API regression suite (mocked services)
         run: npm test --workspace=packages/api
         env:
