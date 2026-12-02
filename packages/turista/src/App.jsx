@@ -13,6 +13,7 @@ import CheckoutProcessando from './pages/checkout/CheckoutProcessando'
 import CheckoutSucesso     from './pages/checkout/CheckoutSucesso'
 import Home            from './pages/Home'
 import JeriGuide       from './pages/JeriGuide'
+import DiscoverVillage from './pages/DiscoverVillage'
 import GuidePlace      from './pages/GuidePlace'
 import Feed            from './pages/Feed'
 import PerfilPublico   from './pages/PerfilPublico'
@@ -150,7 +151,7 @@ export default function App() {
       {/* App — layout responsivo com nav */}
       <Route path="/" element={<Layout />}>
         <Route index                      element={<InicioPorPapel />} />
-        <Route path="eventos"             element={<Feed />} />
+        <Route path="eventos"             element={<DiscoverVillage />} />
         <Route path="jericoacoara"        element={<JeriGuide key="jeri" initialDestination="jeri" />} />
         <Route path="prea"                element={<JeriGuide key="prea" initialDestination="prea" />} />
         <Route path="destinos/:slug"      element={<GuidePlace />} />
