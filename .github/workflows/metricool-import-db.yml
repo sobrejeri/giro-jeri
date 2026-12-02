@@ -1,0 +1,30 @@
+name: Publicador Metricool — banco isolado
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+    paths:
+      - 'supabase/scripts/metricool_import_queue.sql'
+      - 'supabase/tests/metricool_import_queue.sql'
+      - '.github/workflows/metricool-import-db.yml'
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_test
+          POSTGRES_DB: guide_test_metricool
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Isolated PostgreSQL contract
+        env:
+          PGPASSWORD: local_test
+        run: psql -h 127.0.0.1 -U postgres -d guide_test_metricool -X -v ON_ERROR_STOP=1 -f supabase/tests/metricool_import_queue.sql

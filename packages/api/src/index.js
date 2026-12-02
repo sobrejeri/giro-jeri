@@ -247,6 +247,12 @@ if (executadoDireto) {
     console.log(`🚀 Turiva API v2 rodando na porta ${PORT}`);
     console.log(`   Ambiente: ${process.env.NODE_ENV || 'development'}`);
   });
+  // Fila privada do publicador; desativada até homologação do banco.
+  if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
+    import('./services/metricoolImport.js')
+      .then(m => m.startMetricoolImport(supabase))
+      .catch(() => console.error('[metricool-import] inicialização falhou'));
+  }
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
   import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())
