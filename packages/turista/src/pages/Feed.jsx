@@ -477,7 +477,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     <article className="-mx-4 bg-white turiva-feed-post">
       {compactDesktop ? <div className="turiva-premium-post-inner">
         <button type="button" className="turiva-premium-thumb" onClick={() => setDetailOpen(true)} aria-label={post.video_url ? `Assistir ${post.title}` : `Conhecer ${post.title}`}>
-          {post.image_url ? <img src={post.image_url} alt="" loading="lazy" /> : post.video_url ? <video src={post.video_url} preload="metadata" muted playsInline /> : <span className="turiva-premium-thumb-fallback"><Globe size={28}/></span>}
+          {post.image_url ? <img src={post.image_url} alt="" loading="lazy" /> : post.video_url ? <video key={post.video_url} src={post.video_url} preload="metadata" muted playsInline onLoadedMetadata={e => { const video = e.currentTarget; if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime === 0) video.currentTime = Math.min(0.5, video.duration / 2) }} /> : <span className="turiva-premium-thumb-fallback"><Globe size={28}/></span>}
           {post.video_url && <span className="turiva-premium-play"><Play size={18} fill="currentColor"/></span>}
         </button>
         <div className="turiva-premium-post-copy">
