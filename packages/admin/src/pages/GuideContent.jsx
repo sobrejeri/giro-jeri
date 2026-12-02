@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery,useMutation,useQueryClient } from '@tanstack/react-query'
 import { Plus,Pencil,MapPin,FileText,Camera,Compass } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, adminRequest } from '../lib/api'
 import { guidePlaces } from '../../../turista/src/lib/guidePlaces.mjs'
 import GuideDestinationResources from '../components/GuideDestinationResources'
 import Button from '../components/ui/Button'
@@ -22,9 +22,12 @@ export default function GuideContent(){
  const list=useQuery({queryKey:['guide-content-admin'],queryFn:()=>api.getGuideContent(),retry:false})
  const profiles=useQuery({queryKey:['guide-destinations-admin'],queryFn:()=>api.getGuideDestinations(),retry:false})
  const options=[...guidePlaces,...(Array.isArray(profiles.data)?profiles.data.filter(p=>!guidePlaces.some(fixed=>fixed.slug===p.slug)):[])]
- const change=(key,value)=>setForm(f=>({...f,[key]:value}))
+ const change=(key,value)=>setForm(f=>key==='destination_slug'?{...f,[key]:value,image_url:'',video_url:''}:{...f,[key]:value})
+ const mediaQuery=useQuery({queryKey:['guide-admin-resources',form.destination_slug],queryFn:()=>adminRequest('/api/guide-resources/admin/'+encodeURIComponent(form.destination_slug)),enabled:!!editing&&!!form.destination_slug,retry:false})
+ const media=(mediaQuery.data?.media||[]).filter(item=>item.is_published&&item.rights_confirmed&&!item.pending_delete)
+ const mediaUrl=item=>'https://conteudo.turivabrasil.com/api/guide-resources/'+form.destination_slug+'/media/'+item.id
  const edit=row=>{setEditing(row||{});setForm(row?Object.fromEntries(Object.keys(empty).map(k=>[k,row[k]??empty[k]])):{...empty,destination_slug:destination})}
- const save=useMutation({mutationFn:()=>{const body={...form,source_url:form.source_url.trim()||null,image_url:null,video_url:null};return editing?.id?api.updateGuideContent(editing.id,body):api.createGuideContent(body)},onSuccess:()=>{qc.invalidateQueries({queryKey:['guide-content-admin']});setDestination(form.destination_slug);setActiveTab('articles');setEditing(null)}})
+ const save=useMutation({mutationFn:()=>{const body={...form,source_url:form.source_url.trim()||null,image_url:form.image_url||null,video_url:form.video_url||null};return editing?.id?api.updateGuideContent(editing.id,body):api.createGuideContent(body)},onSuccess:()=>{qc.invalidateQueries({queryKey:['guide-content-admin']});setDestination(form.destination_slug);setActiveTab('articles');setEditing(null)}})
  const rows=(Array.isArray(list.data)?list.data:[]).filter(r=>!destination||r.destination_slug===destination)
  return <div className="space-y-4">
   <div className="rounded-2xl border border-gray-700 bg-gray-900/40 p-4 space-y-4"><div><h3 className="font-semibold text-gray-100">Gerenciar destinos</h3><p className="text-sm text-gray-400">Escolha um destino e o que deseja editar.</p></div>
@@ -42,7 +45,19 @@ export default function GuideContent(){
     <Input label="Título" required maxLength={180} value={form.title} onChange={e=>change('title',e.target.value)}/>
     <Textarea label="Conteúdo" required rows={6} maxLength={12000} value={form.body} onChange={e=>change('body',e.target.value)}/>
     <Input label="Fonte (HTTPS; obrigatória para publicar)" type="url" required={form.is_published} value={form.source_url} onChange={e=>change('source_url',e.target.value)}/>
-    <p className="text-xs text-gray-400">Fotos e vídeos gerais ficam na aba Fotos e vídeos.</p>
+    <details className="rounded-xl border border-gray-700 p-3" open={form.image_url||form.video_url?true:undefined}>
+      <summary className="cursor-pointer font-medium text-gray-100">Anexar foto ou vídeo (opcional)</summary>
+      <div className="mt-3 space-y-3">
+        {!form.destination_slug?<p className="text-sm text-gray-400">Escolha o destino primeiro.</p>:mediaQuery.isLoading?<p className="text-sm text-gray-400">Carregando galeria...</p>:mediaQuery.isError?<p role="alert" className="text-sm text-red-400">Não foi possível carregar a galeria.</p>:<>
+          {[['image_url','image','Foto'],['video_url','video','Vídeo']].map(([field,type,label])=><Select key={field} label={label} value={form[field]} onChange={e=>change(field,e.target.value)}>
+            <option value="">Sem {label.toLowerCase()}</option>
+            {form[field]&&!media.some(item=>item.media_type===type&&mediaUrl(item)===form[field])&&<option value={form[field]} disabled>Arquivo indisponível — remova ou substitua</option>}
+            {media.filter(item=>item.media_type===type).map(item=><option key={item.id} value={mediaUrl(item)}>{item.caption}</option>)}
+          </Select>)}
+          <p className="text-xs text-gray-400">Escolha arquivos publicados na galeria deste destino.</p>
+        </>}
+      </div>
+    </details>
     <label className="flex gap-2 text-sm text-gray-300"><input type="checkbox" checked={form.is_published} onChange={e=>change('is_published',e.target.checked)}/> Publicar no guia (opcional)</label>
     {save.isError&&<p className="text-red-400 text-sm">{save.error?.message}</p>}
     <Button type="submit" disabled={save.isPending} className="w-full">{save.isPending?'Salvando…':'Salvar conteúdo'}</Button>

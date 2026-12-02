@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import {
   articleFields, guideContentSchema, isRegisteredDestination, missingGuideTable, publishedDestinationMap,
-  readGuidePages, readPublicArticles, resolvePublishedDestination,
+  readGuidePages, readPublicArticles, resolvePublishedDestination, validateArticleAttachments,
 } from '../lib/guideDestination.js';
 
 export { guideContentSchema };
@@ -53,8 +53,8 @@ async function validArticle(req, res, next) {
   if (!registered) {
     return res.status(400).json({ error: payload.is_published ? 'Publique o destino antes do artigo' : 'Destino não cadastrado' });
   }
-  if (payload.image_url || payload.video_url) {
-    return res.status(400).json({ error: 'Remova as URLs de mídia e envie arquivos autorizados pela galeria do destino' });
+  if (!(await validateArticleAttachments(supabase,payload))) {
+    return res.status(400).json({ error: 'Selecione somente fotos e vídeos publicados e autorizados da galeria deste destino' });
   }
   req.guideArticle = payload;
   next();

@@ -83,9 +83,9 @@ function PlaceProfile({ place }) {
       {visibleArticles.map(a => <article key={a.id} id={'conteudo-' + a.id} className="scroll-mt-24 rounded-xl border border-gray-200 p-4 lg:p-5 space-y-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand">Guia Turiva · Artigo</p>
         <h3 className="font-bold text-lg">{a.title}</h3>
-        {httpsUrl(a.image_url) && <img loading="lazy" referrerPolicy="no-referrer" src={httpsUrl(a.image_url)} alt="" className="w-full max-h-80 object-contain rounded-xl"/>}
+        {httpsUrl(a.image_url) && <figure><img loading="lazy" referrerPolicy="no-referrer" src={httpsUrl(a.image_url)} alt={a.image_caption||a.title} className="w-full max-h-80 object-contain rounded-xl"/>{a.image_credit&&<figcaption className="text-xs text-gray-500 mt-1">{a.image_credit}</figcaption>}</figure>}
         <p className="text-gray-600 whitespace-pre-line break-words leading-relaxed">{a.body}</p>
-        {httpsUrl(a.video_url) && <a href={httpsUrl(a.video_url)} target="_blank" rel="noopener noreferrer" className="block text-brand font-semibold">Assistir ao vídeo</a>}
+        {httpsUrl(a.video_url) && <figure><video controls playsInline preload="metadata" src={httpsUrl(a.video_url)} aria-label={a.video_caption||a.title} className="w-full max-h-80 object-contain rounded-xl bg-black"/>{a.video_credit&&<figcaption className="text-xs text-gray-500 mt-1">{a.video_credit}</figcaption>}</figure>}
         <a href={httpsUrl(a.source_url)} target="_blank" rel="noopener noreferrer" className="text-sm underline text-gray-500">Fonte da informação</a>
       </article>)}
     </section>}

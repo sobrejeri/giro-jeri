@@ -62,6 +62,40 @@ export const destinationUrl = slug => ORIGIN + '/destinos/' + slug + '/';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const selectKeys = (row, keys) => Object.fromEntries(keys.map(key => [key, row[key]]));
 
+// Only stable public URLs issued by the existing gallery are valid attachments.
+// A signed preview URL or an external URL is never accepted.
+export function articleMediaRef(value, slug) {
+  if (!knownSlugFormat(slug) || typeof value !== 'string') return null;
+  const prefix = ORIGIN + '/api/guide-resources/' + slug + '/media/';
+  const id = value.startsWith(prefix) ? value.slice(prefix.length) : '';
+  return uuid.test(id) && id === id.toLowerCase() ? id : null;
+}
+const attachmentFields = [['image_url','image'], ['video_url','video']];
+export async function validateArticleAttachments(db, article) {
+  for (const [field,type] of attachmentFields) {
+    if (!article[field]) continue;
+    const id = articleMediaRef(article[field],article.destination_slug);
+    if (!id) return false;
+    const {data,error} = await db.from('guide_public_destination_media').select('id')
+      .eq('id',id).eq('destination_slug',article.destination_slug).eq('media_type',type).maybeSingle();
+    if (error) throw error;
+    if (!data) return false;
+  }
+  return true;
+}
+function attachVerifiedMedia(article, raw, media) {
+  for (const [field,type] of attachmentFields) {
+    const id = articleMediaRef(raw[field],article.destination_slug);
+    const item = id && media.find(m=>m.id===id && m.media_type===type && m.destination_slug===article.destination_slug);
+    if (item) {
+      article[field]=ORIGIN+'/api/guide-resources/'+article.destination_slug+'/media/'+id;
+      article[type+'_credit']=item.credit || '';
+      article[type+'_caption']=item.caption || '';
+    }
+  }
+  return article;
+}
+
 export function publicDestination(row) {
   if (row?.is_published !== true) return null;
   const result = destinationSchema.safeParse(selectKeys(row, destinationKeys));
@@ -142,8 +176,18 @@ export async function readPublicArticles(db, slug) {
     return query;
   };
   const rows = await readGuidePages(build, 'id');
-  return rows.map(publicArticle).filter(Boolean)
-    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || a.id.localeCompare(b.id));
+  const ids=[...new Set(rows.flatMap(row=>attachmentFields.map(([field])=>articleMediaRef(row[field],row.destination_slug)).filter(Boolean)))];
+  const media=[];
+  for(let i=0;i<ids.length;i+=40){
+    const {data,error}=await db.from('guide_public_destination_media').select('id,destination_slug,media_type,caption,credit').in('id',ids.slice(i,i+40));
+    if(missingGuideTable(error)) break;
+    if(error) throw error;
+    media.push(...(data||[]));
+  }
+  return rows.flatMap(row=>{
+    const article=publicArticle(row);
+    return article?[attachVerifiedMedia(article,row,media)]:[];
+  }).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || a.id.localeCompare(b.id));
 }
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
@@ -171,14 +215,20 @@ export function renderDestinationIndex(places = []) {
     'Escolha um destino para consultar informações e fontes sobre os atrativos da região.', ORIGIN + '/destinos/', body);
 }
 
-export function renderDestination(place, posts = [], articles = [], resourceHtml = '') {
+export function renderDestination(place, posts = [], articles = [], resourceHtml = '', resources = {}) {
   const intro = '<h1>' + esc(place.name) + '</h1><p>' + esc(place.municipality) + ' · ' + esc(place.type) +
     '</p><p>' + esc(place.summary) + '</p>';
   const sections = place.sections.map(s => '<section><h2>' + esc(s.title) + '</h2><p>' + esc(s.text) + '</p></section>').join('');
   const source = '<p><a href="' + esc(place.source_url) + '" rel="noopener noreferrer">Fonte da informação</a></p>';
-  const visibleArticles = articles.map(publicArticle).filter(a => a && a.destination_slug === place.slug);
+  const media=(resources.media||[]).map(item=>({...item,destination_slug:place.slug}));
+  const visibleArticles=articles.flatMap(raw=>{
+    const article=publicArticle(raw);
+    return article&&article.destination_slug===place.slug?[attachVerifiedMedia(article,raw,media)]:[];
+  });
   const editorial = visibleArticles.length ? '<h2>Histórias e informações deste destino</h2>' + visibleArticles.map(a =>
-    '<article id="conteudo-' + a.id + '"><h3>' + esc(a.title) + '</h3><p>' + esc(a.body) +
+    '<article id="conteudo-' + a.id + '"><h3>' + esc(a.title) + '</h3>' +
+    (a.image_url?'<figure><img loading="lazy" src="'+esc(a.image_url)+'" alt="'+esc(a.image_caption||a.title)+'"><figcaption>'+esc(a.image_credit)+'</figcaption></figure>':'') + '<p>' + esc(a.body) +
+    (a.video_url?'</p><figure><video controls playsinline preload="metadata" src="'+esc(a.video_url)+'" aria-label="'+esc(a.video_caption||a.title)+'"></video><figcaption>'+esc(a.video_credit)+'</figcaption></figure><p>':'') +
     '</p><a href="' + esc(a.source_url) + '" rel="noopener noreferrer">Fonte da informação</a></article>').join('') : '';
   const visiblePosts = posts.filter(post => post.is_published === true);
   const related = visiblePosts.length ? '<h2>Publicações deste destino</h2>' + visiblePosts.map(post => {

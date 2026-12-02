@@ -230,3 +230,37 @@ test('desligar a publicação dinâmica preserva a navegação dos perfis fixos'
   assert.equal((await request('/sitemap-destinos.xml')).status, 404);
   assert.equal((await request('/destinos/' + slug + '/')).status, 404);
 });
+
+test('artigos aceitam apenas mídia autorizada publicada do mesmo destino e ocultam anexos removidos',async t=>{
+ const {tables,request}=await environment(t);
+ await request(destAdmin,postAs('admin',published));
+ const id=randomUUID(), video=randomUUID(), other=randomUUID();
+ const origin='https://conteudo.turivabrasil.com/api/guide-resources/';
+ const imageUrl=origin+slug+'/media/'+id, videoUrl=origin+slug+'/media/'+video;
+ const payload={...article,is_published:true,image_url:imageUrl,video_url:videoUrl};
+ const image={id,destination_slug:slug,media_type:'image',caption:'Foto autorizada',credit:'Autor'};
+ const film={id:video,destination_slug:slug,media_type:'video',caption:'Vídeo autorizado',credit:'Autor'};
+ tables.guide_public_destination_media.push(image,film,{...image,id:other,destination_slug:'pedra-furada'});
+ assert.equal((await request(articleAdmin,postAs('operator',payload))).status,403);
+ for(const invalid of [
+  {...payload,image_url:'https://example.org/photo.jpg'},
+  {...payload,image_url:imageUrl+'?token=private'},
+  {...payload,image_url:origin+slug+'/media/'+other},
+  {...payload,image_url:videoUrl},
+  {...payload,image_url:origin+'pedra-furada/media/'+other},
+  {...payload,image_url:origin+slug+'/media/'+randomUUID()},
+ ])assert.equal((await request(articleAdmin,postAs('admin',invalid))).status,400);
+ const created=await request(articleAdmin,postAs('admin',payload));
+ assert.equal(created.status,201);
+ let visible=(await request('/api/guide-content?destination='+slug)).json.data[0];
+ assert.equal(visible.image_url,imageUrl);assert.equal(visible.video_url,videoUrl);assert.equal(visible.image_credit,'Autor');
+ let page=await request('/destinos/'+slug+'/');
+ assert.ok(page.text.includes('<article id="conteudo-'+created.json.id+'"><h3>'));
+ assert.ok(page.text.includes('src="'+imageUrl+'"'));assert.ok(page.text.includes('src="'+videoUrl+'"'));
+ tables.guide_public_destination_media.splice(0,2);
+ visible=(await request('/api/guide-content?destination='+slug)).json.data[0];
+ assert.equal(visible.image_url,null);assert.equal(visible.video_url,null);
+ page=await request('/destinos/'+slug+'/');
+ assert.ok(!page.text.includes(imageUrl)&&!page.text.includes(videoUrl));
+ assert.equal((await request(articleAdmin+'/'+created.json.id,putAs('admin',{...payload,image_url:null,video_url:null}))).status,200);
+});
