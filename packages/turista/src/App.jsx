@@ -13,6 +13,7 @@ import CheckoutProcessando from './pages/checkout/CheckoutProcessando'
 import CheckoutSucesso     from './pages/checkout/CheckoutSucesso'
 import Home            from './pages/Home'
 import JeriGuide       from './pages/JeriGuide'
+import GuidePlace      from './pages/GuidePlace'
 import Feed            from './pages/Feed'
 import PerfilPublico   from './pages/PerfilPublico'
 import PerfilOperador  from './pages/PerfilOperador'
@@ -152,6 +153,7 @@ export default function App() {
         <Route path="eventos"             element={<Feed />} />
         <Route path="jericoacoara"        element={<JeriGuide key="jeri" initialDestination="jeri" />} />
         <Route path="prea"                element={<JeriGuide key="prea" initialDestination="prea" />} />
+        <Route path="destinos/:slug"      element={<GuidePlace />} />
         <Route path="turiva"              element={<PerfilPublico />} />
         <Route path="op/:id"              element={<PerfilOperador />} />
         <Route path="passeios"            element={<ToursVisualSwitcher />} />
