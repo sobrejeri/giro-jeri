@@ -90,3 +90,7 @@
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-sidebar-brand { justify-content:center; padding-inline:0; }
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-sidebar-dunes { display:none; }
 }
+
+@media (min-width: 1024px) {
+  .turiva-guide-hero { background: linear-gradient(120deg,#fffdfa 45%,#fff0df 100%); }
+}
