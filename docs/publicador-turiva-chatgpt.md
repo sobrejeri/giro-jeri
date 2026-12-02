@@ -25,3 +25,7 @@ Servidor: https://conteudo.turivabrasil.com/api/publisher. Enviar Authorization:
 Não há integração de transporte de anexos ChatGPT neste commit: é preciso instalar/configurar o plugin privado e demonstrar que recebe bytes do anexo, sem colar tokens em chat, sem download de URLs arbitrárias no backend. A API inicial é para posts com destino cadastrado. Artigos exclusivos, posts genéricos sem destino, agendamento no Turiva e auditoria persistente da entrega Google são extensões separadas. Não expor service_role, reservas, pagamentos, usuários ou operações de administração geral.
 
 Testar em CI credencial inválida, escopo, mídia errada, idempotência, regressões. Depois ativar com credencial dedicada e confirmar publicação real de fotografia e vídeo autorizados em ambos os canais. Não publicar mídia fictícia nem enviar notificação em teste. Não afirmar 100% funcional até o teste ponta a ponta.
+
+## Alternativa provisória sem Work
+
+O painel autenticado dispõe de POST /api/admin-publisher/posts, com o mesmo contrato idempotente e exigência de mídia publicada. A rota usa autenticação normal Supabase + requireAdmin, não aceita credencial do plugin e não oferece upload ou edição de galeria. Em Guia & Destinos > Fotos e vídeos, uma mídia já publicada pode gerar uma publicação em Novidades e copiar os dados para a conversa de publicações. A publicação Google continua separada, pelo Metricool no ChatGPT; não é automática nem confirmada pelo painel. Essa alternativa não ativa a API privada e não depende de nova infraestrutura.

@@ -1,17 +1,25 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { adminRequest, api } from '../lib/api'
-import { Camera, Video, UploadCloud, Compass } from 'lucide-react'
+import { Camera, Video, UploadCloud, Compass, Newspaper, Copy } from 'lucide-react'
 import Button from './ui/Button'
-import Input from './ui/Input'
+import Input, { Textarea } from './ui/Input'
+import Modal from './ui/Modal'
 
 const formats = 'image/jpeg,image/png,image/webp,video/mp4,video/webm'
 const selectStyle = 'max-w-full rounded-lg border border-gray-700 bg-gray-900 p-2 text-gray-100'
 
-function MediaRow({ item, path, save, busy }) {
+function MediaRow({ item, path, save, busy, slug, onPublish }) {
   const [preview, setPreview] = useState('')
   const [edit, setEdit] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('')
+  const publicUrl = `https://conteudo.turivabrasil.com/api/guide-resources/${encodeURIComponent(slug)}/media/${item.id}`
+  const shareable = item.is_published && item.rights_confirmed && !item.pending_delete
+  async function copyMedia(){
+    try { await navigator.clipboard.writeText(publicUrl); setCopyStatus('Link copiado.') }
+    catch { setCopyStatus('Não foi possível copiar. Abra o arquivo e copie o endereço.') }
+  }
   const previewRequest = useMutation({ mutationFn: () => adminRequest(path + '/preview'), onSuccess: data => setPreview(data.url) })
   const change = body => save(() => adminRequest(path, { method: 'PATCH', body }), () => setEdit(false))
   return <li className="rounded-xl border border-gray-700 bg-gray-900/50 overflow-hidden space-y-3 pb-3">
@@ -28,6 +36,7 @@ function MediaRow({ item, path, save, busy }) {
       <Button type="button" variant="secondary" onClick={() => setEdit(!edit)}>{edit ? 'Cancelar edição' : 'Editar detalhes'}</Button>
       <Button type="button" disabled={busy} onClick={() => change({ is_published: !item.is_published })}>{item.is_published ? 'Ocultar' : 'Publicar'}</Button>
     </div>}
+    {shareable && !removing && <div className="space-y-2 border-t border-gray-700 pt-3"><div className="flex flex-wrap gap-2"><Button type="button" size="sm" onClick={()=>onPublish(item)}><Newspaper size={15}/> Publicar em Novidades</Button><Button type="button" size="sm" variant="secondary" onClick={copyMedia}><Copy size={15}/> Copiar link para Google</Button></div><a href={publicUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-brand">Abrir mídia pública</a>{copyStatus&&<p role="status" className="text-xs text-gray-300">{copyStatus}</p>}</div>}
     {edit && !item.pending_delete && <form className="space-y-2" onSubmit={event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
@@ -55,6 +64,17 @@ function ResourceEditor({ slug, section = 'all' }) {
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploadId, setUploadId] = useState(() => crypto.randomUUID())
   const [tourId, setTourId] = useState('')
+  const [post, setPost] = useState(null)
+  const [receipt, setReceipt] = useState(null)
+  const [copied, setCopied] = useState('')
+  const postMutation = useMutation({mutationFn: payload=>adminRequest('/api/admin-publisher/posts',{method:'POST',body:payload}),onSuccess:data=>{setReceipt(data);client.invalidateQueries({queryKey:['feed-admin']})}})
+  const startPost=item=>{postMutation.reset();setCopied('');setReceipt(null);setPost({request_id:crypto.randomUUID(),destination_slug:slug,media_id:item.id,title:item.caption.slice(0,200),body:'',kind:'event',is_published:true})}
+  const closePost=()=>{if(!postMutation.isPending){setPost(null);setReceipt(null)}}
+  async function copyForGoogle(){
+    if(!receipt?.media_url)return
+    try { await navigator.clipboard.writeText(['Publicar no Google Negócios — TURIVA BRASIL',post.title,post.body,receipt.media_url,receipt.url].filter(Boolean).join('\n'));setCopied('Copiado. Cole na conversa exclusiva de publicações.') }
+    catch { setCopied('Não foi possível copiar. Selecione o texto e o link abaixo.') }
+  }
   const resources = useQuery({ queryKey: key, queryFn: () => adminRequest(path), retry: false })
   const catalog = useQuery({ queryKey: ['guide-tour-options'], queryFn: () => api.getTours(), retry: false, enabled: section === 'all' || section === 'tours' })
   const mutation = useMutation({ mutationFn: action => action(), onSettled: () => client.invalidateQueries({ queryKey: key }) })
@@ -90,7 +110,7 @@ function ResourceEditor({ slug, section = 'all' }) {
         <Button type="submit" disabled={busy}>{busy ? 'Aguarde...' : 'Enviar como rascunho'}</Button>
       </form>}
       {!resources.data?.media?.length && <p className="text-sm text-gray-400">Galeria vazia.</p>}
-      <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">{resources.data?.media?.map(item => <MediaRow key={item.id} item={item} busy={busy} save={save} path={`${path}/media/${item.id}`}/>)}</ul>
+      <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">{resources.data?.media?.map(item => <MediaRow key={item.id} item={item} busy={busy} save={save} slug={slug} onPublish={startPost} path={`${path}/media/${item.id}`}/>)}</ul>
     </section>
     <section hidden={section!=='all'&&section!=='tours'} className="space-y-3 rounded-2xl border border-gray-700 p-4 lg:p-5"><h3 className="font-bold text-gray-100 flex items-center gap-2"><Compass size={19} className="text-brand"/> Passeios relacionados</h3>
       {catalog.isError ? <p className="text-red-400">{catalog.error.message}</p> : <form className="flex flex-wrap gap-2" onSubmit={event => {
@@ -107,6 +127,9 @@ function ResourceEditor({ slug, section = 'all' }) {
         <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => save(() => adminRequest(`${path}/tours/${tour.id}`, { method: 'DELETE' }))}>Desvincular</Button>
       </li>)}</ul>
     </section>
+    <Modal open={!!post} title={receipt?'Publicação no Turiva':'Publicar em Novidades'} onClose={closePost} size="lg">
+      {post && (receipt ? <div className="space-y-4"><p role="status" className="font-semibold text-emerald-400">Publicação criada no Turiva.</p>{receipt.url&&<a href={receipt.url} target="_blank" rel="noopener noreferrer" className="text-brand">Abrir publicação</a>}<div className="rounded-xl border border-gray-700 p-3 space-y-2 text-sm text-gray-300"><p>Google Negócios: ainda não publicado.</p><p>Copie os dados para a conversa de publicações do ChatGPT, que utiliza o Metricool.</p><p className="break-all select-all">{receipt.media_url}</p></div><Button type="button" onClick={copyForGoogle}><Copy size={16}/> Copiar para Google</Button>{copied&&<p role="status" className="text-sm text-gray-300">{copied}</p>}</div> : <form className="space-y-4" onSubmit={e=>{e.preventDefault();postMutation.mutate(post)}}><Input label="Título" required maxLength={200} value={post.title} disabled={postMutation.isPending||postMutation.isError} onChange={e=>setPost(p=>({...p,title:e.target.value}))}/><Textarea label="Legenda" rows={4} maxLength={5000} value={post.body} disabled={postMutation.isPending||postMutation.isError} onChange={e=>setPost(p=>({...p,body:e.target.value}))}/><p className="text-xs text-gray-400">A mídia já publicada na galeria será reutilizada. Nenhum novo arquivo será enviado.</p>{postMutation.isError&&<p role="alert" className="text-red-400 text-sm">{postMutation.error.message}. Tente novamente com os mesmos dados para evitar duplicidade.</p>}<Button type="submit" disabled={postMutation.isPending}>{postMutation.isPending?'Publicando…':postMutation.isError?'Tentar novamente':'Publicar no Turiva'}</Button></form>)}
+    </Modal>
   </div>
 }
 

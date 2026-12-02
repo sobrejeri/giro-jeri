@@ -217,6 +217,7 @@ app.use('/api/mp',        mpOauthRoutes);
 app.use('/api/settings',  settingsRoutes);
 app.use('/api/feed',      feedRoutes);
 app.use('/api/publisher', createPublisherRouter(supabase));
+app.use('/api/admin-publisher', createPublisherRouter(supabase, { adminSession: true }));
 app.use('/api/guide-content', guideContentRoutes);
 app.use('/api/guide-resources', createGuideResourcesRouter(supabase));
 app.use(createDestinationRouter(supabase));
