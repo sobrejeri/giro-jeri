@@ -53,3 +53,16 @@ test('linked posts are searchable by their exact attraction without exposing dra
  assert.equal(results[0].destinationSlug,'tatajuba');
  assert.equal(results[0].title,'Novo evento');
 });
+
+test('published editorial knowledge is searchable by destination and drafts remain private',()=>{
+ const idx=buildIndex({articles:{data:[
+ {id,destination_slug:'tatajuba',category:'historia',title:'Memória da comunidade',body:'Relatos históricos',source_url:'https://example.org/fonte',is_published:true},
+ {id:hidden,destination_slug:'tatajuba',category:'historia',title:'Rascunho',body:'Não publicado',is_published:false},
+ {id:'12345678-1234-4234-8234-123456789abe',destination_slug:'inexistente',category:'historia',title:'Inválido',body:'Local desconhecido',is_published:true}
+ ]}});
+ const found=searchGuide(idx,'Tatajuba memória','historia','todos');
+ assert.equal(found[0].id,'article-'+id);
+ assert.equal(found[0].link,'/destinos/tatajuba/#conteudo-'+id);
+ assert.ok(!idx.some(x=>x.id==='article-'+hidden));
+ assert.ok(!idx.some(x=>x.title==='Inválido'));
+});
