@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { MapPin, Search, ArrowRight } from 'lucide-react'
@@ -10,6 +10,9 @@ export default function GuidePlace(){
   const {slug}=useParams()
   const place=findPlace(slug)
   const [query,setQuery]=useState('')
+  const articles=useQuery({queryKey:['guide-content',slug],queryFn:()=>api.getGuideContent(slug),enabled:!!place,staleTime:30_000,retry:1})
+  const extra=(Array.isArray(articles.data?.data)?articles.data.data:[]).filter(a=>a.is_published===true&&a.destination_slug===slug)
+  useEffect(()=>{const hash=window.location.hash.slice(1);if(/^conteudo-[0-9a-f-]{36}$/i.test(hash))document.getElementById(hash)?.scrollIntoView({block:'start'})},[articles.data,slug])
   const feed=useQuery({queryKey:['feed'],queryFn:()=>api.getFeed(),enabled:!!place,staleTime:30_000})
   const relatedPosts=(Array.isArray(feed.data)?feed.data:feed.data?.data||[]).filter(p=>p.is_published===true&&p.destination_slug===slug);
   if(!place)return <main className="max-w-3xl mx-auto p-6"><h1 className="text-2xl font-bold">Local não encontrado</h1><Link to="/jericoacoara/" className="text-brand">Voltar ao Guia Turiva</Link></main>
@@ -29,6 +32,7 @@ export default function GuidePlace(){
       {!sections.length&&<p className="text-gray-600">Ainda não temos informação específica sobre essa pesquisa neste destino.</p>}
       <a href={place.source} target="_blank" rel="noopener noreferrer" className="text-sm underline text-gray-600">Fonte da informação</a>
     </section>
+    {!!extra.length&&<section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5"><h2 className="text-xl font-bold">Histórias e informações deste destino</h2>{extra.filter(a=>!q||normalize(a.title+' '+a.body+' '+a.category).includes(q)).map(a=><article key={a.id} id={'conteudo-'+a.id} className="scroll-mt-24 border-b border-gray-100 pb-4 space-y-3"><h3 className="font-bold text-lg">{a.title}</h3>{a.image_url&&<img loading="lazy" referrerPolicy="no-referrer" src={a.image_url} alt={a.title} className="w-full max-h-80 object-contain rounded-xl"/>}<p className="text-gray-600 whitespace-pre-line break-words leading-relaxed">{a.body}</p>{a.video_url&&<a href={a.video_url} target="_blank" rel="noopener noreferrer" className="block text-brand font-semibold">Assistir ao vídeo</a>}{a.source_url&&<a href={a.source_url} target="_blank" rel="noopener noreferrer" className="text-sm underline text-gray-500">Fonte da informação</a>}</article>)}</section>}
     <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-3">
       <h2 className="text-xl font-bold">Planeje a visita</h2><p className="text-gray-600">Consulte o roteiro, as condições de acesso e os serviços disponíveis. Confirme se a atração está incluída antes de reservar.</p>
       <div className="flex flex-wrap gap-4"><Link className="text-brand font-bold" to="/passeios">Consultar passeios <ArrowRight size={15} className="inline"/></Link><Link className="text-brand font-bold" to="/transfers">Consultar transfers</Link></div>
