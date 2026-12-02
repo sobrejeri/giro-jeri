@@ -1,0 +1,65 @@
+name: Publicador Turiva — verificacao SEO externa
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+    paths:
+      - '.github/workflows/publisher-seo-live-check.yml'
+permissions:
+  contents: read
+jobs:
+  public-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Validate published Lagun Beach media and sitemaps
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u
+          import xml.etree.ElementTree as ET
+          import json, re
+          origin = 'https://conteudo.turivabrasil.com'
+          uid = 'e1f8a928-b9cc-4baa-920a-3b29d86d7bb5'
+          page = origin + '/descubra/publicacao/' + uid
+          media = origin + '/midia-publicacao/' + uid + '/turiva-brasil-lagun-beach-club-'
+          def get(url, headers=None, limit=5*1024*1024):
+              with u.urlopen(u.Request(url,headers=headers or {}),timeout=25) as r:
+                  body=r.read(limit+1)
+                  assert len(body)<=limit, 'Response too large for smoke test'
+                  assert r.geturl().startswith(origin+'/'), 'Unexpected redirect'
+                  print(r.status, r.headers.get('Content-Type'), url)
+                  return r.status,r.headers,body
+          _,_,raw=get(origin+'/robots.txt')
+          robots=raw.decode()
+          assert 'Disallow: /api/' in robots and 'Sitemap: '+origin+'/sitemap.xml' in robots
+          assert 'Disallow: /midia-publicacao' not in robots
+          _,_,raw=get(origin+'/sitemap.xml')
+          index=ET.fromstring(raw)
+          locs={e.text for e in index.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
+          for name in ['sitemap-imagens.xml','sitemap-videos.xml']:
+              assert origin+'/'+name in locs, name
+          s='http://www.sitemaps.org/schemas/sitemap/0.9'
+          i='http://www.google.com/schemas/sitemap-image/1.1'
+          v='http://www.google.com/schemas/sitemap-video/1.1'
+          _,_,raw=get(origin+'/sitemap-imagens.xml')
+          root=ET.fromstring(raw)
+          assert any(e.findtext('{'+s+'}loc')==page and any(a.text==media+'capa.jpg' for a in e.findall('.//{'+i+'}loc')) for e in root)
+          print('PASS image sitemap: published page and JPEG')
+          _,_,raw=get(origin+'/sitemap-videos.xml')
+          root=ET.fromstring(raw)
+          assert any(e.findtext('{'+s+'}loc')==page and e.findtext('.//{'+v+'}thumbnail_loc')==media+'capa.jpg' and e.findtext('.//{'+v+'}content_loc')==media+'video' for e in root)
+          print('PASS video sitemap: published page, thumbnail and video')
+          _,h,jpg=get(media+'capa.jpg')
+          assert h.get_content_type()=='image/jpeg' and jpg[:2]==b'\xff\xd8'
+          print('PASS real JPEG',len(jpg),'bytes')
+          status,h,chunk=get(media+'video',{'Range':'bytes=0-1023'},2048)
+          assert status==206 and h.get_content_type()=='video/mp4' and b'ftyp' in chunk[:32]
+          print('PASS byte-range playback')
+          _,h,raw=get(page)
+          assert 'noindex' not in h.get('X-Robots-Tag','').lower()
+          html=raw.decode()
+          schemas=[json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',html,re.S)]
+          assert any(x.get('@type')=='VideoObject' and x.get('contentUrl')==media+'video' and media+'capa.jpg' in x.get('thumbnailUrl',[]) for x in schemas)
+          assert '@lagunbeach' in html and 'Turiva Brasil' in html
+          print('PASS crawlable HTML, credit and VideoObject')
+          PY
