@@ -74,7 +74,7 @@ export function createGuideSeoImageRouter(db) {
   return router;
 }
 
-export function createGuideResourcesRouter(db) {
+export function createGuideResourcesRouter(db, { scopedPublisher = false } = {}) {
   const router = Router();
   const bucket = () => db.storage.from(GUIDE_MEDIA_BUCKET);
   const media = () => db.from('guide_destination_media');
@@ -108,7 +108,7 @@ export function createGuideResourcesRouter(db) {
     await deliverFile(req, res, db, data);
   });
 
-  router.use('/admin/:slug', authenticate, requireAdmin, async (req, res, next) => {
+  router.use('/admin/:slug', ...(scopedPublisher ? [requireAdmin] : [authenticate, requireAdmin]), async (req, res, next) => {
     if (!await isRegisteredDestination(db, req.params.slug)) return notFound(res);
     next();
   });
@@ -174,7 +174,10 @@ export function createGuideResourcesRouter(db) {
   router.patch('/admin/:slug/media/:id', async (req, res) => {
     const id = uuid.parse(req.params.id);
     const changes = mediaUpdate.parse(req.body);
-    const filter = query => query.eq('destination_slug', req.params.slug).eq('id', id).eq('pending_delete', false);
+    const filter = query => {
+      const scoped = query.eq('destination_slug', req.params.slug).eq('id', id).eq('pending_delete', false);
+      return scopedPublisher ? scoped.eq('created_by_user_id', req.user.id) : scoped;
+    };
     if (changes.is_published) {
       if (!await isRegisteredDestination(db, req.params.slug, { publishedOnly: true })) {
         return res.status(409).json({ error: 'Publique o destino antes de publicar a mídia.' });

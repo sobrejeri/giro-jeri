@@ -1,0 +1,27 @@
+# Publicador Turiva — integração privada (Issue #110)
+
+O Metricool já tem a marca **TURIVA BRASIL**, ID 8523219, Google Business Profile. O ChatGPT deve coordenar os dois canais, sem pedir token do Metricool e sem contratar novo plano. Esta API é somente a parte Turiva.
+
+## Ativação (não ativada por padrão)
+
+- `TURIVA_PUBLISHER_ENABLED=true` após homologação.
+- `TURIVA_PUBLISHER_ACTOR_ID`: UUID de um administrador ativo, selecionado pelo responsável. Não use auth_id.
+- `TURIVA_PUBLISHER_TOKEN_SHA256`: SHA-256 hexadecimal de token aleatório de 32 bytes (base64url, 43 caracteres). Gere localmente; guarde o token apenas no cofre do plugin e o hash no Render. Nunca commit, chat, logs ou URL. Revogar: desabilitar ou trocar hash. Não utilizar JWT admin nem service_role como token do publicador.
+
+Servidor: https://conteudo.turivabrasil.com/api/publisher. Enviar Authorization: Bearer <token> em todas as rotas. O token não autentica em outros endpoints.
+
+## Operações
+
+1. GET /status verifica autenticação e limite 25 MiB.
+2. Consultar destinos publicados no Guia existente e escolher slug correto.
+3. POST /gallery/admin/{slug}/media?upload_id={uuid}&caption={texto}&credit={autor}&rights_confirmed=true. Corpo binário original; Content-Type image/jpeg, image/png, image/webp, video/mp4 ou video/webm. Não enviar link arbitrário. O upload retorna ID e fica em rascunho privado.
+4. PATCH /gallery/admin/{slug}/media/{id} com JSON {"is_published":true}, somente mídia do responsável configurado; não permite editar ou apagar.
+5. POST /posts com JSON {"request_id":"<uuid fixo para a operação>","destination_slug":"pedra-furada","media_id":"<uuid retornado>","title":"...","body":"...","kind":"event","is_published":true}. O tipo event é a categoria existente de novidades/eventos; use promo apenas para oferta real. is_published=false cria rascunho do post, mas não oculta mídia anteriormente publicada. Retorno inclui ID, status, URL pública e URL de mídia autorizada. Sem push automático. Reutilize o mesmo request_id em retry idêntico; 409 se conteúdo diferente.
+6. GET /posts/{request_id} verifica resultado; se mídia foi ocultada/removida, media_url=null. Não declara que o Google publicou.
+7. Metricool: usar exclusivamente marca 8523219. Para foto, selecionar publication com legenda até 1500 caracteres quando suportado ou photo para galeria; para vídeo, tipo photo (galeria, sem legenda própria), com atualização textual separada se solicitada. Registrar ID/UUID/horário/status de cada canal e não reenviar publicação já confirmada. Consultar o planejador ou o Perfil da Empresa para confirmação real.
+
+## Limites e homologação
+
+Não há integração de transporte de anexos ChatGPT neste commit: é preciso instalar/configurar o plugin privado e demonstrar que recebe bytes do anexo, sem colar tokens em chat, sem download de URLs arbitrárias no backend. A API inicial é para posts com destino cadastrado. Artigos exclusivos, posts genéricos sem destino, agendamento no Turiva e auditoria persistente da entrega Google são extensões separadas. Não expor service_role, reservas, pagamentos, usuários ou operações de administração geral.
+
+Testar em CI credencial inválida, escopo, mídia errada, idempotência, regressões. Depois ativar com credencial dedicada e confirmar publicação real de fotografia e vídeo autorizados em ambos os canais. Não publicar mídia fictícia nem enviar notificação em teste. Não afirmar 100% funcional até o teste ponta a ponta.
