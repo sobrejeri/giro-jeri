@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { api } from '../lib/api'
+import { guidePlaces } from '../../../turista/src/lib/guidePlaces.mjs'
 import { PageSpinner } from '../components/ui/Spinner'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
@@ -15,7 +16,7 @@ import Card, { CardBody } from '../components/ui/Card'
 const EMPTY = {
   kind: 'event',
   title: '', body: '', image_url: '',
-  event_date: '', event_time: '', location: '',
+  event_date: '', event_time: '', location: '', destination_slug: '',
   discount_label: '', valid_until: '',
   is_published: true,
 }
@@ -52,6 +53,8 @@ export default function Feed({ embedded = false }) {
   const [uploading, setUploading] = useState(false)
   const [imgError, setImgError]   = useState('')
   const qc = useQueryClient()
+  const destinations = useQuery({queryKey:['guide-destinations-public'],queryFn:()=>api.getPublicGuideDestinations(),retry:false})
+  const destinationOptions = [...guidePlaces,...(Array.isArray(destinations.data?.data)?destinations.data.data:[])]
 
   const { data, isLoading } = useQuery({
     queryKey: ['feed-admin'],
@@ -79,6 +82,7 @@ export default function Feed({ embedded = false }) {
       event_date:     p.event_date?.slice(0, 10) || '',
       event_time:     p.event_time || '',
       location:       p.location || '',
+      destination_slug: p.destination_slug || '',
       discount_label: p.discount_label || '',
       valid_until:    p.valid_until?.slice(0, 10) || '',
       is_published:   p.is_published ?? true,
@@ -118,6 +122,7 @@ export default function Feed({ embedded = false }) {
       event_date:     isPromo ? null : (form.event_date || null),
       event_time:     form.event_time || null,
       location:       form.location || null,
+      ...(form.destination_slug||modal?.destination_slug?{destination_slug:form.destination_slug||null}:{}),
       discount_label: isPromo ? (form.discount_label || null) : null,
       valid_until:    isPromo ? (form.valid_until || null) : null,
       is_published:   !!form.is_published,
@@ -254,6 +259,7 @@ export default function Feed({ embedded = false }) {
             </div>
           )}
 
+          <Select label="Destino vinculado (opcional)" value={form.destination_slug} onChange={e=>setForm({...form,destination_slug:e.target.value})}><option value="">Nenhum destino específico</option>{form.destination_slug&&!destinationOptions.some(p=>p.slug===form.destination_slug)&&<option value={form.destination_slug}>Destino indisponível — remova o vínculo para salvar</option>}{destinationOptions.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</Select>
           <Input label="Local" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Ex: Praça da Matriz, Jericoacoara" />
 
           <label className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer">

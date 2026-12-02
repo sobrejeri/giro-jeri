@@ -1,7 +1,9 @@
 // ── feed.js ────────────────────────────────────────────
-// Feed de eventos da vila. Leitura pública; escrita só admin.
+// Feed da vila. Operadores e administradores publicam e administram suas publicações.
 // Likes e comentários para usuários autenticados.
 import { Router } from 'express';
+import { findPlace } from '../../../turista/src/lib/guidePlaces.mjs';
+import { knownSlugFormat, publishedDestinationMap, resolvePublishedDestination } from '../lib/guideDestination.js';
 import { publicPostUrl } from './publicSeo.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -9,6 +11,10 @@ import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.
 import { notifyTourists } from '../services/notify.js';
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 
 const postSchema = z.object({
   title:          z.string().min(1).max(200),
@@ -18,6 +24,7 @@ const postSchema = z.object({
   event_date:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   event_time:     z.string().max(30).optional().nullable(),
   location:       z.string().max(200).optional().nullable(),
+  destination_slug: z.string().refine(knownSlugFormat, 'Destino inválido').nullable().optional(),
   is_published:   z.boolean().optional(),
   kind:           z.enum(['event', 'promo']).optional(),
   discount_label: z.string().max(60).optional().nullable(),
@@ -58,9 +65,20 @@ router.get('/', async (_req, res, next) => {
     const authorMap = {};
     (authors || []).forEach((u) => { authorMap[u.id] = u; });
 
+    const slugs = posts.map(p => p.destination_slug);
+    let destinations;
+    try {
+      destinations = await publishedDestinationMap(supabase, slugs);
+    } catch (error) {
+      console.warn('[feed] destinos indisponíveis:', error.code || 'erro');
+      destinations = await publishedDestinationMap(supabase, slugs.filter(slug => findPlace(slug)));
+    }
     res.json(posts.map((p) => ({
       ...p,
       public_url: publicPostUrl(p.id),
+      destination_slug: destinations.get(p.destination_slug)?.slug ?? null,
+      destination_name: destinations.get(p.destination_slug)?.name ?? null,
+      destination_url: destinations.get(p.destination_slug)?.url ?? null,
       like_count:    likeMap[p.id] || 0,
       comment_count: commentMap[p.id] || 0,
       author_avatar: authorMap[p.created_by_user_id]?.profile_photo_url || null,
@@ -71,14 +89,23 @@ router.get('/', async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
+async function requirePublishedPost(req, res, next) {
+  if (!z.string().uuid().safeParse(req.params.id).success) return res.status(404).json({ error: 'Post não encontrado' });
+  const { data, error } = await supabase.from('feed_posts').select('id')
+    .eq('id', req.params.id).eq('is_published', true).maybeSingle();
+  if (error) throw error;
+  if (!data) return res.status(404).json({ error: 'Post não encontrado' });
+  next();
+}
+
 // ── GET /api/feed/:id/comments ────────────────────────
 // Público: comentários de um post.
-router.get('/:id/comments', async (req, res, next) => {
+router.get('/:id/comments', requirePublishedPost, async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('post_comments')
-      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url)')
-      .eq('post_id', req.params.id)
+      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url), feed_posts!inner()')
+      .eq('feed_posts.is_published', true).eq('post_id', req.params.id)
       .order('created_at', { ascending: true });
     if (error) throw error;
     res.json(data || []);
@@ -93,8 +120,9 @@ router.get('/my-likes', async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('post_likes')
-      .select('post_id')
-      .eq('user_id', req.user.id);
+      .select('post_id, feed_posts!inner(is_published)')
+      .eq('user_id', req.user.id)
+      .eq('feed_posts.is_published', true);
     if (error) throw error;
     res.json((data || []).map((l) => l.post_id));
   } catch (err) { next(err); }
@@ -116,8 +144,9 @@ router.get('/admin', requireAdmin, async (_req, res, next) => {
 async function podeMexer(req, res, next) {
   try {
     if (req.user.user_type === 'admin') return next();
-    const { data: post } = await supabase
+    const { data: post, error } = await supabase
       .from('feed_posts').select('created_by_user_id').eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
     if (!post) return res.status(404).json({ error: 'Post não encontrado' });
     if (post.created_by_user_id !== req.user.id) return res.status(403).json({ error: 'Sem permissão' });
     next();
@@ -128,12 +157,17 @@ async function podeMexer(req, res, next) {
 router.post('/', requireOperator, async (req, res, next) => {
   try {
     const body = postSchema.parse(req.body);
+    if (body.destination_slug && !(await resolvePublishedDestination(supabase, body.destination_slug))) {
+      return res.status(400).json({ error: 'Destino não publicado ou indisponível' });
+    }
     const payload = clean({ ...body, created_by_user_id: req.user.id });
     // Garante o @ do operador antes de publicar (posts saem com o @).
     try { const { garantirUsername } = await import('../services/usernameService.js'); await garantirUsername(req.user.id); } catch { /* best-effort */ }
     const { data, error } = await supabase
       .from('feed_posts').insert(payload).select().single();
     if (error) throw error;
+
+    if (!data.is_published) return res.status(201).json(data);
 
     // Avisa os turistas da nova publicação (best-effort, não bloqueia a resposta).
     (async () => {
@@ -156,12 +190,13 @@ router.post('/', requireOperator, async (req, res, next) => {
     res.status(201).json(data);
   } catch (err) {
     if (err instanceof z.ZodError) return res.status(400).json({ error: 'Dados inválidos', details: err.errors });
+    if (err.code === '23503' || err.code === '23514') return res.status(409).json({ error: 'Confira o destino e os dados da publicação' });
     next(err);
   }
 });
 
 // POST /api/feed/:id/like — curtir / descurtir
-router.post('/:id/like', async (req, res, next) => {
+router.post('/:id/like', requirePublishedPost, async (req, res, next) => {
   try {
     const { data: existing } = await supabase
       .from('post_likes')
@@ -180,7 +215,7 @@ router.post('/:id/like', async (req, res, next) => {
 });
 
 // POST /api/feed/:id/comments — adicionar comentário
-router.post('/:id/comments', async (req, res, next) => {
+router.post('/:id/comments', requirePublishedPost, async (req, res, next) => {
   try {
     const body = req.body.body?.trim();
     if (!body || body.length > 500) {
@@ -202,13 +237,19 @@ router.post('/:id/comments', async (req, res, next) => {
 router.put('/:id', podeMexer, async (req, res, next) => {
   try {
     const body = postSchema.partial().parse(req.body);
+    if (body.destination_slug && !(await resolvePublishedDestination(supabase, body.destination_slug))) {
+      return res.status(400).json({ error: 'Destino não publicado ou indisponível' });
+    }
     const payload = clean({ ...body, updated_at: new Date().toISOString() });
-    const { data, error } = await supabase
-      .from('feed_posts').update(payload).eq('id', req.params.id).select().single();
-    if (error || !data) return res.status(404).json({ error: 'Post não encontrado' });
+    let query = supabase.from('feed_posts').update(payload).eq('id', req.params.id);
+    if (req.user.user_type !== 'admin') query = query.eq('created_by_user_id', req.user.id);
+    const { data, error } = await query.select().maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Post não encontrado' });
     res.json(data);
   } catch (err) {
     if (err instanceof z.ZodError) return res.status(400).json({ error: 'Dados inválidos', details: err.errors });
+    if (err.code === '23503' || err.code === '23514') return res.status(409).json({ error: 'Confira o destino e os dados da publicação' });
     next(err);
   }
 });
@@ -233,7 +274,9 @@ router.delete('/comments/:commentId', async (req, res, next) => {
 // DELETE /api/feed/:id — remove post (autor ou admin; admin remove qualquer um)
 router.delete('/:id', podeMexer, async (req, res, next) => {
   try {
-    const { error } = await supabase.from('feed_posts').delete().eq('id', req.params.id);
+    let query = supabase.from('feed_posts').delete().eq('id', req.params.id);
+    if (req.user.user_type !== 'admin') query = query.eq('created_by_user_id', req.user.id);
+    const { error } = await query;
     if (error) throw error;
     res.status(204).end();
   } catch (err) { next(err); }

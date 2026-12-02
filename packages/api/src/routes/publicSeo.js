@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { resolvePublishedDestination } from '../lib/guideDestination.js';
 
 const ORIGIN = 'https://conteudo.turivabrasil.com';
 const SITE = 'https://turivabrasil.com';
@@ -22,7 +23,7 @@ function validDate(value) {
   const d = new Date(value);
   return Number.isFinite(d.getTime()) ? d.toISOString() : '';
 }
-export function renderPublicPost(post) {
+export function renderPublicPost(post, destination = null) {
   const title = clean(post.title);
   const body = clean(post.body);
   const location = clean(post.location);
@@ -47,6 +48,7 @@ export function renderPublicPost(post) {
     '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818;background:white}header,main,footer{max-width:720px;margin:auto;padding:20px}header{border-bottom:1px solid #eee}a{color:#a73d00}h1{line-height:1.2}img,video{width:100%;max-height:80vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 20px;background:#ff6a00;color:#181818;border-radius:10px;font-weight:700;text-decoration:none}</style></head><body>'+
     '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><article><h1>'+esc(title)+'</h1>'+media+
     (location?'<p>'+esc(location)+'</p>':'')+(body?'<p>'+esc(body)+'</p>':'')+
+    (destination?'<p>Conheça o destino <a href="'+esc(destination.url)+'">'+esc(destination.name)+'</a>.</p>':'')+
     (uploaded?'<p>Publicado em <time datetime="'+esc(uploaded)+'">'+esc(uploaded.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
     (updated&&updated!==uploaded?'<p>Atualizado em <time datetime="'+esc(updated)+'">'+esc(updated.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
     '</article></main><footer><a class="cta" href="'+SITE+'/eventos/">Ver Descubra a Vila no Turiva</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
@@ -55,6 +57,27 @@ export function renderPublicPost(post) {
 export function createPublicSeoRouter(db) {
   const router = Router();
   const limit = rateLimit({windowMs:60_000,max:120,standardHeaders:true,legacyHeaders:false});
+  function enabledSitemaps() {
+    const maps = [];
+    if (publicSeoEnabled()) maps.push('sitemap-publicacoes.xml');
+    if (process.env.PUBLIC_DESTINATION_SEO_ENABLED === 'true') maps.push('sitemap-destinos.xml');
+    if (process.env.PUBLIC_CATALOG_SEO_ENABLED === 'true') maps.push('sitemap-servicos.xml');
+    return maps;
+  }
+  const isCanonicalHost = req => req.hostname === new URL(ORIGIN).hostname;
+  router.get('/robots.txt', (req, res) => {
+    const allow = isCanonicalHost(req) && enabledSitemaps().length;
+    res.set('Cache-Control','no-store').type('text/plain').send(allow ?
+      'User-agent: *\nDisallow: /api/\nSitemap: ' + ORIGIN + '/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n');
+  });
+  router.get('/sitemap.xml', (req, res) => {
+    res.set('Cache-Control','no-store');
+    const maps = enabledSitemaps();
+    if (!isCanonicalHost(req) || !maps.length) return res.set('X-Robots-Tag','noindex').status(404).end();
+    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      maps.map(name => '<sitemap><loc>' + ORIGIN + '/' + name + '</loc></sitemap>').join('') + '</sitemapindex>');
+  });
   function seoHeaders(req,res,next){
     // Nenhuma cópia persistente de posts: exclusão/despublicação vale imediatamente.
     res.set('Cache-Control','no-store');
@@ -65,10 +88,13 @@ export function createPublicSeoRouter(db) {
   router.get('/descubra/publicacao/:id',limit,seoHeaders,async(req,res,next)=>{
     try {
       if(!UUID.test(req.params.id)) return res.status(404).type('text').send('Publicação não encontrada');
-      const {data,error}=await db.from('feed_posts').select(FIELDS).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
+      const query = fields => db.from('feed_posts').select(fields).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
+      let {data,error} = await query(FIELDS + ',destination_slug');
+      if (['42703','PGRST204'].includes(error?.code)) ({data,error} = await query(FIELDS));
       if(error) throw error;
-      if(!data||!clean(data.title)) return res.status(404).type('text').send('Publicação não encontrada');
-      res.type('html').send(renderPublicPost(data));
+      if(!data||!clean(data.title)) return res.set('X-Robots-Tag','noindex').status(404).type('text').send('Publicação não encontrada');
+      const destination = data.destination_slug ? await resolvePublishedDestination(db, data.destination_slug).catch(() => null) : null;
+      res.type('html').send(renderPublicPost(data, destination));
     }catch(e){next(e);}
   });
   router.get('/sitemap-publicacoes.xml',limit,seoHeaders,async(_req,res,next)=>{

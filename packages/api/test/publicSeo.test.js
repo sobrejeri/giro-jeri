@@ -67,3 +67,46 @@ test('public URL is gated until deployment and DNS verification',()=>{
     else process.env.PUBLIC_SEO_ENABLED=old;
   }
 });
+
+test('content host advertises only enabled sitemaps and links a published post to its place', async () => {
+  const old={...process.env};
+  process.env.PUBLIC_DESTINATION_SEO_ENABLED='true';
+  process.env.PUBLIC_SEO_ENABLED='true';
+  delete process.env.PUBLIC_CATALOG_SEO_ENABLED;
+  const app=express();
+  app.use(createPublicSeoRouter(fakeDb([{...post,destination_slug:'pedra-furada'}])));
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try {
+    const base='http://127.0.0.1:'+server.address().port;
+    // Use Node HTTP to exercise the canonical host without resolving public DNS.
+    const {request}=await import('node:http');
+    const get=path=>new Promise((resolve,reject)=>{
+      const req=request(base+path,{headers:{host:'conteudo.turivabrasil.com'}},res=>{
+        res.setEncoding('utf8');
+        let body='';
+        res.on('data',chunk=>{body+=chunk});
+        res.on('end',()=>resolve({body,status:res.statusCode,headers:res.headers}));
+      });
+      req.on('error',reject);
+      req.end();
+    });
+    assert.match((await get('/robots.txt')).body,/https:\/\/conteudo\.turivabrasil\.com\/sitemap\.xml/);
+    const index=await get('/sitemap.xml');
+    assert.equal(index.status,200);
+    assert.match(index.body,/<sitemapindex/);
+    assert.match(index.body,/sitemap-destinos\.xml/);
+    assert.match(index.body,/sitemap-publicacoes\.xml/);
+    assert.doesNotMatch(index.body,/sitemap-servicos/);
+    assert.match((await get('/descubra/publicacao/'+id)).body,/href="https:\/\/turivabrasil\.com\/destinos\/pedra-furada\/"|href="\/destinos\/pedra-furada\/"/);
+    const missing=await get('/descubra/publicacao/'+hidden);
+    assert.equal(missing.status,404);
+    assert.equal(missing.headers['x-robots-tag'],'noindex');
+    assert.equal((await fetch(base+'/sitemap.xml')).status,404);
+  } finally {
+    for(const name of ['PUBLIC_DESTINATION_SEO_ENABLED','PUBLIC_SEO_ENABLED','PUBLIC_CATALOG_SEO_ENABLED']){
+      if(old[name]===undefined) delete process.env[name]; else process.env[name]=old[name];
+    }
+    await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.()});
+  }
+});

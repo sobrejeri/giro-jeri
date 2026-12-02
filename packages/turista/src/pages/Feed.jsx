@@ -1,9 +1,10 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
+import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import VerifiedBadge from '../components/VerifiedBadge'
@@ -452,6 +453,9 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     else navigate('/turiva')
   }
 
+  const fixedDestination = findPlace(post.destination_slug)
+  const dynamicUrl=typeof post.destination_url==='string'&&/^https:\/\/conteudo\.turivabrasil\.com\/destinos\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(post.destination_url)?post.destination_url:null
+  const destination = fixedDestination?{name:fixedDestination.name,url:placePath(fixedDestination.slug)}:dynamicUrl&&post.destination_name?{name:post.destination_name,url:dynamicUrl}:null
   const publicUrl = typeof post.public_url === 'string' && /^https:\/\/conteudo\.turivabrasil\.com\/descubra\/publicacao\/[0-9a-f-]{36}$/i.test(post.public_url) ? post.public_url : null
   function share() {
     const parts = [post.title]
@@ -576,6 +580,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           {post.event_time && <span className="flex items-center gap-1"><Clock size={12} className="text-brand" />{post.event_time}</span>}
           {validLabel && isPromo && <span className="flex items-center gap-1"><Calendar size={12} className="text-emerald-500" />{t('feedPg.validUntil', { date: validLabel })}</span>}
           {post.location && <span className="flex items-center gap-1"><MapPin size={12} className="text-brand" />{post.location}</span>}
+          {destination&&<a href={destination.url} className="flex items-center gap-1 font-semibold text-brand"><Globe size={13}/>{destination.name} · Guia Turiva</a>}
         </div>
         {/* Link "ver comentários" (estilo Instagram) — abre o sheet ao tocar. */}
         {post.comment_count > 0 && (
@@ -1046,6 +1051,7 @@ export default function Feed() {
         </div>
       </header>
 
+      <div className="max-w-2xl mx-auto px-4 pt-3"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className="t2026-stories lg:max-w-2xl lg:mx-auto" />
 
@@ -1092,6 +1098,7 @@ export default function Feed() {
             )}
           </div>
           <p className="text-[12px] text-gray-400 text-center mt-2">{t('feedPg.subtitle')}</p>
+          {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no Guia Turiva →</Link>}
         </div>
       )}
 

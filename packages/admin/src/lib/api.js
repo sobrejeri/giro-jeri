@@ -85,17 +85,18 @@ function refreshOnce() {
 }
 
 async function request(path, options = {}, isRetry = false) {
+  const binary = typeof Blob !== 'undefined' && options.body instanceof Blob
   if (!isRetry && tokenExpiringSoon()) await refreshOnce()
   const token = getToken()
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': binary ? options.body.type : 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       ...options,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: binary ? options.body : options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
     // fetch() só lança por falha de REDE (offline, DNS, servidor inalcançável),
@@ -124,6 +125,8 @@ async function request(path, options = {}, isRetry = false) {
   if (!res.ok) throw new Error(data.error || `Erro ${res.status}`)
   return data
 }
+
+export { request as adminRequest }
 
 export const api = {
   // Auth
@@ -327,6 +330,15 @@ export const api = {
   getStorageSignedUrl: (body) => request('/api/admin/storage-sign', { method: 'POST', body }),
 
   // Feed de eventos / promoções da vila
+  getPublicGuideDestinations: () => request('/api/guide-destinations'),
+  getGuideDestinations: () => request('/api/guide-destinations/admin'),
+  createGuideDestination: body => request('/api/guide-destinations/admin', {method:'POST',body}),
+  updateGuideDestination: (slug,body) => request('/api/guide-destinations/admin/'+encodeURIComponent(slug), {method:'PUT',body}),
+  deleteGuideDestination: slug => request('/api/guide-destinations/admin/'+encodeURIComponent(slug), {method:'DELETE'}),
+  getGuideContent: () => request('/api/guide-content/admin'),
+  createGuideContent: body => request('/api/guide-content/admin', {method:'POST',body}),
+  updateGuideContent: (id,body) => request(`/api/guide-content/admin/${encodeURIComponent(id)}`, {method:'PUT',body}),
+  deleteGuideContent: id => request(`/api/guide-content/admin/${encodeURIComponent(id)}`, {method:'DELETE'}),
   getFeedPosts:   ()         => request('/api/feed/admin'),
   createFeedPost: (body)     => request('/api/feed', { method: 'POST', body }),
   updateFeedPost: (id, body) => request(`/api/feed/${id}`, { method: 'PUT', body }),
