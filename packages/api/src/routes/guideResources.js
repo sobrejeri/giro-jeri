@@ -12,7 +12,7 @@ const slugSchema = z.string().max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const uuid = z.string().uuid();
 const metadata = z.object({
   caption: z.string().trim().min(1, 'Descreva a foto ou o vídeo.').max(300),
-  credit: z.string().trim().min(1, 'Informe o crédito da mídia.').max(150),
+  credit: z.string().trim().min(1, 'Informe o crédito da mídia.').max(300),
 });
 const uploadMeta = metadata.extend({ rights_confirmed: z.literal('true'), upload_id: uuid });
 const mediaUpdate = metadata.partial().extend({ is_published: z.boolean().optional(), sort_order: z.number().int().min(0).max(9999).optional() })

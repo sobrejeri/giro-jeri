@@ -1,4 +1,5 @@
 import { ORIGIN, SITE, esc, validSlug } from './guideDestination.js';
+import { guidePhotoCredit } from '../../../turista/src/lib/guidePhotoCredit.mjs';
 
 export const GUIDE_MEDIA_BUCKET = 'guide-media';
 export const MEDIA_LIMIT = 25 * 1024 * 1024;
@@ -61,7 +62,9 @@ export function renderGuideResources({ media = [], tours = [] } = {}, seoSlug = 
     const file = item.media_type === 'image'
       ? `<img loading="lazy" src="${esc(guideSeoImageUrl(seoSlug,item.id)||item.url)}" alt="${esc(item.caption)}">`
       : `<video controls playsinline preload="none" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video>`;
-    return `<figure>${file}<figcaption>${esc(item.caption)}${item.credit ? ' · ' + esc(item.credit) : ''}</figcaption></figure>`;
+    const credit=guidePhotoCredit(item.credit);
+    const attribution=credit.text ? ' · '+esc(credit.text)+(credit.source?' · <a href="'+esc(credit.source)+'" rel="noopener noreferrer">Fonte original</a> · <a href="'+esc(credit.license)+'" rel="noopener noreferrer">Licença</a>':''):'';
+    return `<figure>${file}<figcaption>${esc(item.caption)}${attribution}</figcaption></figure>`;
   }).join('') + '</section>' : '';
   const related = tours.length ? '<section><h2>Passeios relacionados</h2><ul>' + tours.map(tour =>
     `<li><a href="${esc(tour.url)}">${esc(tour.name)}</a></li>`).join('') + '</ul></section>' : '';

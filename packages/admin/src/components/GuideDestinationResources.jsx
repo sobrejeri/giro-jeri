@@ -29,7 +29,7 @@ function MediaRow({ item, path, save, busy }) {
       change({ caption: form.get('caption'), credit: form.get('credit'), sort_order: Number(form.get('sort_order')) })
     }}>
       <Input name="caption" label="Descrição" required maxLength={300} defaultValue={item.caption}/>
-      <Input name="credit" label="Crédito" required maxLength={150} defaultValue={item.credit}/>
+      <Input name="credit" label="Crédito (autor | fonte | licença)" required maxLength={300} defaultValue={item.credit}/>
       <Input name="sort_order" label="Ordem na galeria" type="number" min="0" max="9999" required defaultValue={item.sort_order}/>
       <Button disabled={busy}>Salvar detalhes</Button>
     </form>}
@@ -77,7 +77,8 @@ function ResourceEditor({ slug }) {
         <label className="block text-sm text-gray-300">Arquivo (JPEG, PNG, WebP, MP4 ou WebM, até 25 MiB)
           <input type="file" name="file" accept={formats} required onChange={() => setUploadId(crypto.randomUUID())} className="mt-1 block max-w-full text-sm"/></label>
         <Input label="Descrição da foto ou do vídeo" name="caption" required maxLength={300}/>
-        <Input label="Autor ou crédito de publicação" name="credit" required maxLength={150}/>
+        <Input label="Autor ou crédito de publicação" name="credit" required maxLength={300}/>
+        <p className="text-xs text-gray-400">Para fotos licenciadas: crédito completo | link do arquivo no Wikimedia Commons | link da licença Creative Commons.</p>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="rights" required/>Sou o autor ou tenho autorização para publicar este arquivo no Guia Turiva.</label>
         <Button type="submit" disabled={busy}>{busy ? 'Aguarde...' : 'Enviar como rascunho'}</Button>
       </form>
