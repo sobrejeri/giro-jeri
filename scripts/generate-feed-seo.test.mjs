@@ -91,6 +91,20 @@ test('each tourist point has an independent canonical URL and visible HTML conte
    assert.ok(html.includes(p.source.replaceAll('&','&amp;')));
    assert.ok(sitemap.includes(origin+path));
    assert.ok(p.related.every(slug=>guidePlaces.some(x=>x.slug===slug)));
+   const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+   assert.deepEqual([schema.name,schema.url,schema.description], [p.name,origin+path,p.summary]);
+   assert.equal(schema['@type'],'TouristAttraction');
+   assert.equal((html.match(/rel="canonical"/g)||[]).length,1);
+   for(const section of p.sections.filter(s=>s.source)) assert.ok(html.includes(section.source.replaceAll('&','&amp;')));
+  }
+  const directory=await readFile(join(dir,'eventos','index.html'),'utf8');
+  for(const p of guidePlaces) assert.ok(directory.includes('href="'+placePath(p.slug)+'"'));
+  assert.ok(directory.includes('href="https://conteudo.turivabrasil.com/destinos/"'));
+  for(const [path,region] of [['prea','prea'],['jericoacoara','jeri']]){
+   const hub=await readFile(join(dir,path,'index.html'),'utf8');
+   assert.ok(hub.includes('<h1>'));
+   assert.ok(hub.includes('<noscript><style>#splash'));
+   for(const place of guidePlaces.filter(p=>p.region===region)) assert.ok(hub.includes('href="'+placePath(place.slug)+'"'));
   }
   await assert.rejects(access(join(dir,'destinos','desconhecido','index.html')));
  }finally{await rm(dir,{recursive:true,force:true});}

@@ -4,6 +4,7 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { guidePlaces, placePath, findPlace } from '../packages/turista/src/lib/guidePlaces.mjs';
+import { editorial } from '../packages/turista/src/lib/guideEditorial.mjs';
 
 const escapeHtml = (v = '') => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -71,6 +72,58 @@ export function routeHtml(appHtml, origin, route) {
   html = html.replace(/<link\b[^>]*\brel="canonical"[^>]*>/gi,'');
   return html.replace('</head>',()=>'<link rel="canonical" href="'+e(origin+route.path)+'" />\n</head>');
 }
+
+const contentDirectory = 'https://conteudo.turivabrasil.com/destinos/';
+const guideLink = '<a href="/eventos/?aba=guia">Guia e destinos</a>';
+const sourceLink = (url, label) => {
+  const href = safeMedia(url);
+  return href ? '<a href="' + escapeHtml(href) + '" rel="external noreferrer">' +
+    escapeHtml(label || 'Fonte da informação') + '</a>' : '';
+};
+
+function placeList(places) {
+  return '<ul>' + places.map(place => '<li><a href="' + escapeHtml(placePath(place.slug)) + '">' +
+    escapeHtml(place.name) + '</a> · ' + escapeHtml(place.municipality) + '</li>').join('') + '</ul>';
+}
+
+function guideHubBody(path) {
+  const region = path === '/prea/' ? 'prea' : path === '/jericoacoara/' ? 'jeri' : null;
+  const title = region === 'prea' ? 'Guia da Praia do Preá' :
+    region === 'jeri' ? 'Guia de Jericoacoara' : 'Descubra a Vila';
+  const places = region ? guidePlaces.filter(place => place.region === region) : guidePlaces;
+  const articles = region ? editorial.filter(item => item.destination === region).slice(0, 3) : [];
+  return '<main><h1>' + title + '</h1><nav aria-label="Guia regional">' +
+    '<a href="/jericoacoara/">Jericoacoara</a> · <a href="/prea/">Preá</a> · ' + guideLink + '</nav>' +
+    '<h2>Pontos turísticos</h2>' + placeList(places) +
+    '<p><a href="' + contentDirectory + '">Consultar o cadastro de destinos da região</a></p>' +
+    articles.map(item => '<section><h2>' + escapeHtml(item.title) + '</h2><p>' + escapeHtml(item.text) +
+      '</p>' + sourceLink(item.source, item.sourceLabel) + '</section>').join('') +
+    '<p><a href="/passeios/">Passeios</a> · <a href="/transfers/">Transfers</a></p></main>';
+}
+
+function placeBody(place) {
+  const e = escapeHtml;
+  const sections = place.sections.map(section => '<section><h3>' + e(section.title) + '</h3><p>' +
+    e(section.text) + '</p>' + (section.source ? sourceLink(section.source, section.sourceLabel) : '') + '</section>').join('');
+  const related = place.related.map(findPlace).filter(Boolean);
+  return '<main><nav>' + guideLink + '</nav><h1>' + e(place.name) + '</h1><p>' + e(place.municipality) +
+    ' · ' + e(place.type) + '</p><p>' + e(place.summary) + '</p><h2>Conheça este lugar</h2>' + sections +
+    '<p>' + sourceLink(place.source, place.sourceLabel) + '</p><h2>Planeje a visita</h2>' +
+    '<p><a href="/passeios/">Consultar passeios</a> · <a href="/transfers/">Consultar transfers</a></p>' +
+    (related.length ? '<h2>Outros destinos relacionados</h2>' + placeList(related) : '') +
+    '<nav><a href="/jericoacoara/">Jericoacoara</a> · <a href="/prea/">Preá</a></nav></main>';
+}
+
+function readableAppPage(shell, origin, route, body, schema) {
+  const root = /<div id="root"\s*>\s*<\/div>/;
+  let html = routeHtml(shell, origin, route);
+  if (!root.test(html)) throw new Error('Raiz HTML não encontrada para ' + route.path);
+  html = html.replace(root, () => '<div id="root">' + body + '</div>');
+  // O splash do app depende de JavaScript. O guia também é legível com scripts desativados.
+  const json = schema ? '<script type="application/ld+json">' + JSON.stringify(schema).replace(/</g, '\\u003c') + '</script>' : '';
+  return html.replace('</head>', () => '<noscript><style>#splash{display:none!important}</style></noscript>' + json + '</head>');
+}
+
 export async function generateSeo({ rows, origin, dist, appHtml, includePosts = true }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Origem inválida');
@@ -94,14 +147,17 @@ export async function generateSeo({ rows, origin, dist, appHtml, includePosts = 
   }
   if (appHtml) {
     await save('/', routeHtml(appHtml, origin, {path:'/',title:'Jericoacoara: passeios, transfers e experiências | Turiva',description:'Planeje sua viagem a Jericoacoara com o Turiva: consulte passeios, transfers, estacionamento e novidades da vila. Reserve com operadores locais.'}));
-    for (const route of publicRoutes) await save(route.path, routeHtml(appHtml, origin, route));
-  }
-  if(appHtml) for(const place of guidePlaces){
-    const path=placePath(place.slug);
-    const body='<main><nav><a href="/jericoacoara/">Guia Turiva</a></nav><h1>'+e(place.name)+'</h1><p>'+e(place.municipality)+' — '+e(place.type)+'</p><p>'+e(place.summary)+'</p><h2>Conheça este lugar</h2>'+place.sections.map(s=>'<section><h3>'+e(s.title)+'</h3><p>'+e(s.text)+'</p></section>').join('')+'<p><a href="'+e(place.source)+'">Fonte da informação</a></p><h2>Planeje a visita</h2><p>Consulte o roteiro, as condições de acesso e os serviços disponíveis. Confirme se a atração está incluída antes de reservar.</p><a href="/passeios/">Consultar passeios</a> · <a href="/transfers/">Consultar transfers</a><h2>Outros destinos relacionados</h2>'+place.related.map(findPlace).filter(Boolean).map(p=>'<p><a href="'+e(placePath(p.slug))+'">'+e(p.name)+'</a></p>').join('')+'<nav><a href="/jericoacoara/">Jericoacoara</a> · <a href="/prea/">Preá</a></nav></main>';
-    const html=routeHtml(appHtml,origin,{path,title:place.name+': informações e curiosidades | Turiva',description:place.summary}).replace(/<div id="root"\s*>\s*<\/div>/,()=>'<div id="root">'+body+'</div>');
-    if(!html.includes(body))throw new Error('Raiz HTML não encontrada para '+path);
-    await save(path,html);
+    for (const route of publicRoutes) {
+      const isGuide = ['/prea/', '/jericoacoara/', '/eventos/'].includes(route.path);
+      await save(route.path, isGuide ? readableAppPage(appHtml, origin, route, guideHubBody(route.path)) : routeHtml(appHtml, origin, route));
+    }
+    for (const place of guidePlaces) {
+      const path = placePath(place.slug);
+      const route = {path, title:place.name + ' | Guia Turiva', description:place.summary};
+      const schema = {'@context':'https://schema.org', '@type':'TouristAttraction',
+        name:place.name, description:place.summary, url:origin + path};
+      await save(path, readableAppPage(appHtml, origin, route, placeBody(place), schema));
+    }
   }
   const paths = ['/', ...(appHtml ? [...publicRoutes.map(r=>r.path),...guidePlaces.map(p=>placePath(p.slug))] : []), ...(includePosts ? ['/descubra/', ...posts.map(postPath)] : [])];
   await writeFile(join(dist,'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+e(origin+p)+'</loc></url>').join('')+'</urlset>\n');
