@@ -53,6 +53,8 @@ export default function Feed({ embedded = false }) {
   const [uploading, setUploading] = useState(false)
   const [imgError, setImgError]   = useState('')
   const qc = useQueryClient()
+  const destinations = useQuery({queryKey:['guide-destinations-public'],queryFn:()=>api.getPublicGuideDestinations(),retry:false})
+  const destinationOptions = [...guidePlaces,...(Array.isArray(destinations.data?.data)?destinations.data.data:[])]
 
   const { data, isLoading } = useQuery({
     queryKey: ['feed-admin'],
@@ -257,7 +259,7 @@ export default function Feed({ embedded = false }) {
             </div>
           )}
 
-          <Select label="Destino vinculado (opcional)" value={form.destination_slug} onChange={e=>setForm({...form,destination_slug:e.target.value})}><option value="">Nenhum destino específico</option>{guidePlaces.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</Select>
+          <Select label="Destino vinculado (opcional)" value={form.destination_slug} onChange={e=>setForm({...form,destination_slug:e.target.value})}><option value="">Nenhum destino específico</option>{form.destination_slug&&!destinationOptions.some(p=>p.slug===form.destination_slug)&&<option value={form.destination_slug}>Destino indisponível — remova o vínculo para salvar</option>}{destinationOptions.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</Select>
           <Input label="Local" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Ex: Praça da Matriz, Jericoacoara" />
 
           <label className="flex items-center gap-2.5 text-sm text-gray-300 cursor-pointer">
