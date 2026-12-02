@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 
 const ORIGIN = 'https://conteudo.turivabrasil.com';
 const SITE = 'https://turivabrasil.com';
@@ -8,6 +9,8 @@ const PAGE_SIZE = 500;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean = value => String(value ?? '').trim();
 const postUrl = id => ORIGIN + '/descubra/publicacao/' + id.toLowerCase();
+export const publicSeoEnabled = () => process.env.PUBLIC_SEO_ENABLED === 'true';
+export const publicPostUrl = id => publicSeoEnabled() && typeof id === 'string' && UUID.test(id) ? postUrl(id) : null;
 function mediaUrl(value) {
   try {
     const u = new URL(value);
@@ -51,14 +54,15 @@ export function renderPublicPost(post) {
 
 export function createPublicSeoRouter(db) {
   const router = Router();
+  const limit = rateLimit({windowMs:60_000,max:120,standardHeaders:true,legacyHeaders:false});
   function seoHeaders(req,res,next){
     // Nenhuma cópia persistente de posts: exclusão/despublicação vale imediatamente.
     res.set('Cache-Control','no-store');
-    if(req.hostname !== new URL(ORIGIN).hostname) res.set('X-Robots-Tag','noindex');
+    if(!publicSeoEnabled() || req.hostname !== new URL(ORIGIN).hostname) res.set('X-Robots-Tag','noindex');
     res.set('Content-Security-Policy',"default-src 'none'; img-src https:; media-src https:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     next();
   }
-  router.get('/descubra/publicacao/:id',seoHeaders,async(req,res,next)=>{
+  router.get('/descubra/publicacao/:id',limit,seoHeaders,async(req,res,next)=>{
     try {
       if(!UUID.test(req.params.id)) return res.status(404).type('text').send('Publicação não encontrada');
       const {data,error}=await db.from('feed_posts').select(FIELDS).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
@@ -67,7 +71,7 @@ export function createPublicSeoRouter(db) {
       res.type('html').send(renderPublicPost(data));
     }catch(e){next(e);}
   });
-  router.get('/sitemap-publicacoes.xml',seoHeaders,async(_req,res,next)=>{
+  router.get('/sitemap-publicacoes.xml',limit,seoHeaders,async(_req,res,next)=>{
     try{
       const items=[];
       // Paginação por ID estável; não inclui dados privados nem usa a API de likes.
