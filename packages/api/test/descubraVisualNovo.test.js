@@ -47,3 +47,22 @@ test('desktop: grade editorial independente e mídia sem corte', () => {
   assert.match(feed, /turiva-feed-post-grid">\{promos\.map\(renderPost\)\}/)
   assert.match(feed, /postEls\.slice\(i, i \+ CHUNK\)/)
 })
+
+
+test('desktop premium: banner, navegação direta e publicação compacta com detalhe integral', () => {
+  const desktop = ler('../../turista/src/index.css')
+  const start = desktop.indexOf('/* Descubra a Vila — conceito premium aprovado')
+  assert.ok(start >= 0)
+  const scoped = desktop.slice(start)
+  assert.match(scoped, /@media \(min-width: 1024px\)/)
+  assert.match(scoped, /\.turiva-premium-post-inner \{[^}]*grid-template-columns:/)
+  assert.match(scoped, /\.turiva-premium-thumb \{[^}]*height: 112px/)
+  assert.match(feed, /compactDesktop=\{desktop\}/)
+  assert.match(feed, /home_banner_image_url/)
+  assert.match(feed, /<Link to="\/eventos\/\?aba=guia">Planejar minha viagem/)
+  assert.match(feed, /aria-label="Mais categorias"/)
+  assert.match(feed, /<dialog ref=\{detailRef\}/)
+  assert.match(feed, /detailRef\.current\.showModal\(\)/)
+  assert.match(feed, /controls autoPlay playsInline/)
+  assert.match(scoped, /\.turiva-premium-full-media \{[^}]*object-fit: contain/)
+})
