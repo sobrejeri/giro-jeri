@@ -16,7 +16,7 @@ jobs:
       - name: Validate public deployment without credentials
         run: node scripts/guide-production-smoke.mjs
         env:
-          EXPECTED_RENDER_COMMIT: 'eb6a112a8f60134470a97dac10f524af559aab97'
+          EXPECTED_RENDER_COMMIT: '9ea9dfd5f4d16d16b25a382cc6e05c885fd20dc4'
           GUIDE_DYNAMIC_MODE: 'enabled'
 
   isolated-database:
@@ -53,3 +53,16 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/guide_release.sql
       - name: Validate concurrent writes in both orders
         run: bash supabase/tests/guide_release_concurrency.sh
+
+  public-browser:
+    name: Real public guide in desktop and mobile browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/guide-live-browser.mjs
