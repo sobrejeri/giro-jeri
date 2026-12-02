@@ -41,7 +41,8 @@ export default function TopNav({ collapsed, onToggle }) {
       { to: '/perfil', label: t('nav.profile'), icon: User },
     ] : []),
   ]
-  const current = links.find(item => item.end ? pathname === '/' : pathname === item.to || pathname.startsWith(item.to + '/'))
+  const guideRoute = /^\/(destinos\/|jericoacoara\/?$|prea\/?$)/.test(pathname)
+  const current = links.find(item => item.end ? pathname === '/' : pathname === item.to || pathname.startsWith(item.to + '/') || (guideRoute && item.to === '/eventos'))
   const navClass = ({ isActive }) => 'turiva-side-link' + (isActive ? ' is-active' : '')
   return (
     <header className="hidden lg:block sticky top-0 z-50 bg-white border-b border-gray-100 turiva-desktop-topbar">
@@ -55,7 +56,7 @@ export default function TopNav({ collapsed, onToggle }) {
         </Link>
         <nav className="turiva-side-nav" aria-label="Navegação principal">
           {links.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={navClass} title={label} aria-label={label}>
+            <NavLink key={to} to={to} end={end} className={state => navClass({ ...state, isActive: state.isActive || (guideRoute && to === '/eventos') })} title={label} aria-label={label}>
               <Icon size={20} strokeWidth={1.8} className="shrink-0" />
               <span className="turiva-sidebar-label">{label}</span>
             </NavLink>
