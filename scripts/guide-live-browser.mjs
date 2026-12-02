@@ -9,6 +9,14 @@ try {
    const page=await context.newPage();
    page.setDefaultTimeout(30000);
    await page.goto(site+'/eventos/?aba=guia',{waitUntil:'domcontentloaded'});
+   // First-time visitors must choose a real registered service region.
+   const picker=page.locator('div.fixed.bottom-0').filter({has:page.locator('div[class*="max-h-[30vh]"]')});
+   const region=picker.locator('div[class*="max-h-[30vh]"] button').first();
+   await region.waitFor({state:'visible'});
+   await region.click();
+   await picker.waitFor({state:'hidden'});
+   assert.ok(await page.evaluate(()=>localStorage.getItem('giro_region')));
+   console.log('PASS: '+name+' first-visit region selection');
    const select=page.getByRole('combobox',{name:'Pesquisar em'});
    await select.locator('option[value="destino:arvore-da-preguica"]').waitFor({state:'attached'});
    await select.selectOption('destino:arvore-da-preguica');
