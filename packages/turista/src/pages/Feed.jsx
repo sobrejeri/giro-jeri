@@ -17,7 +17,7 @@ import {
   BadgePercent, BedDouble, UtensilsCrossed, ShoppingBag, Sparkles,
   Star, Instagram, Navigation, Globe, MessageCircle, Send, Trash2, X,
   Search, Pencil, Plus,
-  Wine, ShoppingCart, Pill, Scissors, Shirt, Wind, Volume2, VolumeX,
+  Wine, ShoppingCart, Pill, Scissors, Shirt, Wind, Volume2, VolumeX, Play, ArrowRight, ChevronDown, BookOpen, Compass,
 } from 'lucide-react'
 import './ToursVisual2026.css'
 
@@ -427,13 +427,18 @@ function FeedVideo({ src, poster }) {
   )
 }
 
-export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, onDelete }) {
+export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, onDelete, compactDesktop = false }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { grupoDe, bumpSeen } = useLiveStories()
   const [storyOpen, setStoryOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [expandido, setExpandido] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const detailRef = useRef(null)
+  useEffect(() => {
+    if (detailOpen && detailRef.current && !detailRef.current.open) detailRef.current.showModal()
+  }, [detailOpen])
   // Legenda longa fica recolhida (estilo Instagram) com "ver mais".
   const legendaLonga = (post.body || '').length > 120 || (post.body || '').split('\n').length > 3
   const isPromo  = post.kind === 'promo'
@@ -470,6 +475,21 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
 
   return (
     <article className="-mx-4 bg-white turiva-feed-post">
+      {compactDesktop ? <div className="turiva-premium-post-inner">
+        <button type="button" className="turiva-premium-thumb" onClick={() => setDetailOpen(true)} aria-label={post.video_url ? `Assistir ${post.title}` : `Conhecer ${post.title}`}>
+          {post.image_url ? <img src={post.image_url} alt="" loading="lazy" /> : post.video_url ? <video src={post.video_url} preload="metadata" muted playsInline /> : <span className="turiva-premium-thumb-fallback"><Globe size={28}/></span>}
+          {post.video_url && <span className="turiva-premium-play"><Play size={18} fill="currentColor"/></span>}
+        </button>
+        <div className="turiva-premium-post-copy">
+          <button className="turiva-premium-post-title" onClick={() => setDetailOpen(true)}>{post.title}</button>
+          {post.body && <p className="turiva-premium-excerpt">{post.body}</p>}
+          <div className="turiva-premium-actions">
+            <button className="turiva-premium-primary" onClick={() => setDetailOpen(true)}>{post.video_url ? <Play size={15}/> : <ArrowRight size={15}/>} {post.video_url ? "Assistir" : "Conhecer"}</button>
+            <button onClick={share} aria-label={t("feedPg.share")} title={t("feedPg.share")}><Share2 size={16}/><span className="turiva-premium-share-label">Compartilhar</span></button>
+          </div>
+        </div>
+      </div> : <>
+
       {/* ── Mídia full-bleed (estilo Instagram): preenche a largura toda; fundo
           desfocado completa as laterais sem cortar/ampliar a imagem ── */}
       <div className="relative w-full aspect-[4/5] overflow-hidden bg-gray-900 turiva-feed-media">
@@ -589,6 +609,31 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           </button>
         )}
       </div>
+
+      </>}
+      {compactDesktop && detailOpen && createPortal(
+        <dialog ref={detailRef} className="turiva-premium-dialog" aria-label={post.title} onClose={() => setDetailOpen(false)} onClick={e => { if(e.target === e.currentTarget) e.currentTarget.close() }}>
+          <div className="turiva-premium-dialog-content">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <button onClick={openAuthor} className="text-sm font-semibold text-gray-700">{authorName}</button>
+              <button aria-label="Fechar publicação" onClick={() => detailRef.current?.close()} className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center"><X size={20}/></button>
+            </div>
+            {post.video_url ? <video src={post.video_url} poster={post.image_url || undefined} controls autoPlay playsInline className="turiva-premium-full-media"/> : post.image_url && <img src={post.image_url} alt={post.title} className="turiva-premium-full-media"/>}
+            <h2 className="text-xl font-bold mt-4">{post.title}</h2>
+            {post.body && <p className="text-sm text-gray-700 whitespace-pre-line break-words mt-2">{post.body}</p>}
+            <div className="flex flex-wrap gap-3 text-xs text-gray-600 mt-3">{dateLabel && <span>{dateLabel}</span>}{post.event_time && <span>{post.event_time}</span>}{validLabel && isPromo && <span>{t('feedPg.validUntil', { date: validLabel })}</span>}{post.discount_label && <span>{post.discount_label}</span>}{post.location && <span>{post.location}</span>}</div>
+            {destination && <a href={destination.url} className="block text-brand font-semibold text-sm mt-3">{destination.name} · Guia Turiva</a>}
+            {publicUrl && <a href={publicUrl} className="block text-brand text-sm mt-2">Abrir publicação</a>}
+            <div className="flex flex-wrap items-center gap-4 mt-4 border-t pt-3">
+              <button onClick={onLike} aria-label={t('feedPg.like')} className="flex items-center gap-1"><Heart size={20} className={liked ? 'fill-red-500 text-red-500' : 'text-gray-700'}/>{post.like_count || 0}</button>
+              <button onClick={() => {detailRef.current?.close(); setCommentsOpen(true)}} aria-label={t('feedPg.comment')} className="flex items-center gap-1"><MessageCircle size={20}/>{post.comment_count || 0}</button>
+              <button onClick={share} aria-label={t('feedPg.share')}><Share2 size={20}/></button>
+              {showRing && <button onClick={() => {detailRef.current?.close(); setStoryOpen(true)}} className="text-sm text-brand">Stories</button>}
+              {canEdit && <><button onClick={() => {detailRef.current?.close(); onEdit?.(post)}} aria-label={t('feedPg.edit')}><Pencil size={19}/></button><button onClick={() => {detailRef.current?.close(); onDelete?.(post)}} aria-label={t('feedPg.delete')}><Trash2 size={19}/></button></>}
+            </div>
+          </div>
+        </dialog>, document.body
+      )}
 
       {/* Sheet de comentários — só monta quando aberto. */}
       <CommentsSection postId={post.id} commentCount={post.comment_count || 0} user={user}
@@ -745,6 +790,15 @@ export default function Feed() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [filter, setFilter]       = useState('tudo')
+  const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const sync = () => setDesktop(media.matches)
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  const { data: settings } = useQuery({ queryKey: ['public-settings'], queryFn: () => api.getPublicSettings(), staleTime: 5 * 60_000, enabled: desktop })
+  const featureImage = settings?.home_banner_image_url || null
   const [reviewPlace, setReviewPlace] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const { user } = useAuth()
@@ -929,7 +983,7 @@ export default function Feed() {
   )
 
   const renderPost = (p) => (
-    <PostCard key={p.id} post={p} liked={likedSet.has(p.id)} onLike={() => handleLike(p.id)} user={user}
+    <PostCard key={p.id} post={p} compactDesktop={desktop} liked={likedSet.has(p.id)} onLike={() => handleLike(p.id)} user={user}
       isAdmin={isAdmin}
       canEdit={isAdmin || (isOperator && p.created_by_user_id === user?.id)}
       onEdit={(post) => setComposerPost(post)} onDelete={handleDeletePost} />
@@ -1054,6 +1108,10 @@ export default function Feed() {
       <div className="max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className="t2026-stories lg:max-w-2xl lg:mx-auto" />
+      {desktop && <section className="turiva-premium-hero">
+        {featureImage && <img src={featureImage} alt="" className="turiva-premium-hero-image"/>}
+        <div className="turiva-premium-hero-copy"><span className="turiva-premium-eyebrow">Em destaque</span><h2>Sua viagem para<br/>Jericoacoara começa aqui</h2><p>Descubra o que fazer e planeje cada momento da sua viagem.</p><Link to="/eventos/?aba=guia">Planejar minha viagem <ArrowRight size={17}/></Link></div>
+      </section>}
 
       {/* ── Buscador — escondido por padrão; a lupa do topo mostra/esconde ─── */}
       {buscaAberta && (
@@ -1108,7 +1166,13 @@ export default function Feed() {
       <div className="t2026-feed-chips mt-3">
         <div className="max-w-2xl mx-auto px-4 py-2.5">
           <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide turiva-feed-filters">
-            {filtersAll.map(({ id, label, Icon }) => {
+            {desktop ? <>
+              <button onClick={() => setFilter('tudo')} aria-pressed={filter === 'tudo'} className={filter === 'tudo' ? 'bg-brand text-white' : 'bg-white text-gray-700'}>Tudo</button>
+              <Link to="/passeios"><Compass size={16}/> Passeios</Link>
+              <Link to="/eventos/?aba=guia"><BookOpen size={16}/> Dicas</Link>
+              <button onClick={() => setFilter('eventos')} aria-pressed={filter === 'eventos'} className={filter === 'eventos' ? 'bg-brand text-white' : 'bg-white text-gray-700'}><CalendarDays size={16}/> Eventos</button>
+              <label className="turiva-premium-more"><span className="sr-only">Mais categorias</span><select aria-label="Mais categorias" value={['tudo','eventos'].includes(filter) ? '' : filter} onChange={e => setFilter(e.target.value || 'tudo')}><option value="">Mais categorias</option>{filtersAll.filter(x => !['tudo','eventos'].includes(x.id)).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select><ChevronDown size={15}/></label>
+            </> : filtersAll.map(({ id, label, Icon }) => {
               const active = filter === id
               return (
                 <button
