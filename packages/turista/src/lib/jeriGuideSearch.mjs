@@ -33,7 +33,7 @@ export function buildIndex({tours,transfers,posts}={}){
   for(const p of list(posts,'data')){
     if(p?.is_published!==true||!UUID.test(p.id||'')||!str(p.title))continue;
     const external=p.public_url==='https://conteudo.turivabrasil.com/descubra/publicacao/'+p.id?p.public_url:null;
-    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(guidePlaces.find(x=>x.slug===p.destination_slug)?.name||''),destination:guidePlaces.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
+    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(guidePlaces.find(x=>x.slug===p.destination_slug)?.name||''),destinationSlug:guidePlaces.find(x=>x.slug===p.destination_slug)?.slug,destination:guidePlaces.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
   }
   return result.map(item=>{
     if(item.destination)return item;
@@ -48,7 +48,7 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
   const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
   const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
   const named=guidePlaces.filter(p=>q.includes(normalize(p.name)) || q.includes(normalize(p.slug)));
-  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug)));
+  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug||p.slug===item.destinationSlug)));
   if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).sort((a,b)=>scope==='todos'?0:Number(b.destination===scope)-Number(a.destination===scope)).slice(0,24);
   return eligible.map(item=>{
     const title=tokens(item.title), keys=tokens(item.keywords+' '+item.kind), body=tokens(item.text);
