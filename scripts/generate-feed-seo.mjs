@@ -50,9 +50,8 @@ export const publicRoutes = [
   {path:'/estacionamento/', title:'Estacionamento em Jericoacoara | Turiva', description:'Consulte as opções de estacionamento disponíveis pelo Turiva.'},
 ];
 export function routeHtml(appHtml, origin, route) {
-  // Preserva o bundle e o layout React; só altera os metadados do HTML de entrada.
   const e = escapeHtml;
-  let html = appHtml.replace(/<title>[\\s\\S]*?<\\/title>/i, () => '<title>'+e(route.title)+'</title>');
+  let html = appHtml.replace(/<title>[\s\S]*?<\/title>/i, () => '<title>'+e(route.title)+'</title>');
   const attrs = [
     ['name','description',route.description],
     ['property','og:title',route.title],
@@ -63,11 +62,11 @@ export function routeHtml(appHtml, origin, route) {
   ];
   for (const [key,name,value] of attrs) {
     const tag = '<meta '+key+'="'+name+'" content="'+e(value)+'" />';
-    const pattern = new RegExp('<meta\\\\b[^>]*\\\\b'+key+'="'+name+'"[^>]*>', 'i');
-    html = pattern.test(html) ? html.replace(pattern,()=>tag) : html.replace('</head>',()=>tag+'\\n</head>');
+    const pattern = new RegExp('<meta\\b[^>]*\\b'+key+'="'+name+'"[^>]*>', 'i');
+    html = pattern.test(html) ? html.replace(pattern,()=>tag) : html.replace('</head>',()=>tag+'\n</head>');
   }
-  html = html.replace(/<link\\b[^>]*\\brel="canonical"[^>]*>/gi,'');
-  return html.replace('</head>',()=>'<link rel="canonical" href="'+e(origin+route.path)+'" />\\n</head>');
+  html = html.replace(/<link\b[^>]*\brel="canonical"[^>]*>/gi,'');
+  return html.replace('</head>',()=>'<link rel="canonical" href="'+e(origin+route.path)+'" />\n</head>');
 }
 export async function generateSeo({ rows, origin, dist, appHtml }) {
   const url = new URL(origin);
