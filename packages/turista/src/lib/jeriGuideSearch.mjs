@@ -30,10 +30,11 @@ export function buildIndex({tours,transfers,posts,articles,destinations}={}){
     if(!UUID.test(r?.id||'')||!str(r.origin_name)||!str(r.destination_name)||r.is_active===false||r.transfers?.is_active===false)continue;
     result.push({id:'route-'+r.id,kind:'transfer',title:'Transfer de '+r.origin_name+' para '+r.destination_name,text:str(r.description)||str(r.transfers?.short_description)||'Consulte veículos, datas e valores da rota.',keywords:'transfer transporte '+str(r.transfers?.name),image:media(r.cover_image_url),external:'https://conteudo.turivabrasil.com/transfers/'+r.id,link:'/transfers',action:'Ver rota'});
   }
+  const knownDestinations=[...guidePlaces,...list(destinations,'data').filter(p=>p?.is_published===true&&typeof p.slug==='string'&&/^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug))];
   for(const p of list(posts,'data')){
     if(p?.is_published!==true||!UUID.test(p.id||'')||!str(p.title))continue;
     const external=p.public_url==='https://conteudo.turivabrasil.com/descubra/publicacao/'+p.id?p.public_url:null;
-    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(guidePlaces.find(x=>x.slug===p.destination_slug)?.name||''),destinationSlug:guidePlaces.find(x=>x.slug===p.destination_slug)?.slug,destination:guidePlaces.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
+    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(knownDestinations.find(x=>x.slug===p.destination_slug)?.name||''),destinationSlug:knownDestinations.find(x=>x.slug===p.destination_slug)?.slug,destination:knownDestinations.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
   }
   for(const a of list(articles,'data')){
     const place=guidePlaces.find(p=>p.slug===a.destination_slug);
@@ -59,7 +60,7 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
   const hasPrea=/\bprea\b/.test(q), hasJeri=/\b(jeri|jericoacoara|jijoca)\b/.test(q);
   const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
   const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
-  const named=guidePlaces.filter(p=>q.includes(normalize(p.name)) || q.includes(normalize(p.slug)));
+  const named=[...guidePlaces,...index.filter(i=>i.id.startsWith('dynamic-place-')).map(i=>({slug:i.id.slice('dynamic-place-'.length),name:i.title}))].filter(p=>q.includes(normalize(p.name)) || q.includes(normalize(p.slug)));
   const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug||p.slug===item.destinationSlug)|| (item.id.startsWith('dynamic-place-')&&!!q&&q.includes(normalize(item.title)))));
   if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).sort((a,b)=>scope==='todos'?0:Number(b.destination===scope)-Number(a.destination===scope)).slice(0,24);
   return eligible.map(item=>{
