@@ -3,7 +3,7 @@ import { editorial } from './guideEditorial.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const normalize = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const stop = new Set('a o as os um uma de da do das dos em no na nos nas para por com e ou que qual quais como onde quando quanto custa custam eu posso quero saber sobre me tem fica fazer ir jeri jericoacoara'.split(' '));
-const aliases={translado:'transfer',translados:'transfer',transfers:'transfer',passeios:'passeio',roteiros:'roteiro',lagoas:'lagoa',carros:'carro',veiculos:'veiculo',estacionar:'estacionamento',estacionamentos:'estacionamento',restaurantes:'restaurante',bares:'bar'};
+const aliases={curiosidades:'curiosidade',atrações:'atracao',atracoes:'atracao',esportes:'esporte',histórias:'historia',historias:'historia',translado:'transfer',translados:'transfer',transfers:'transfer',passeios:'passeio',roteiros:'roteiro',lagoas:'lagoa',carros:'carro',veiculos:'veiculo',estacionar:'estacionamento',estacionamentos:'estacionamento',restaurantes:'restaurante',bares:'bar'};
 const tokens = v => [...new Set(normalize(v).split(' ').filter(Boolean).map(w=>aliases[w]||w).filter(w=>!stop.has(w)))];
 export const knowledge = [
   {id:'roteiros',kind:'guia',title:'O que fazer em Jericoacoara',text:'Compare os roteiros Litoral Leste, Litoral Oeste e Barrinha. Confira as atrações e paradas de cada passeio, o tempo de duração, os itens incluídos e o tipo de veículo antes de reservar.',keywords:'roteiro roteiro de viagem passeio atrações lagoas praias litoral leste oeste barrinha',link:'/passeios',action:'Comparar passeios'},
@@ -44,9 +44,9 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
   const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
   const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
   const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'));
-  if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).slice(0,24);
+  if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).sort((a,b)=>scope==='todos'?0:Number(b.destination===scope)-Number(a.destination===scope)).slice(0,24);
   return eligible.map(item=>{
-    const title=tokens(item.title), keys=tokens(item.keywords), body=tokens(item.text);
+    const title=tokens(item.title), keys=tokens(item.keywords+' '+item.kind), body=tokens(item.text);
     let score=0,matched=0;
     for(const w of words){
       const s=title.includes(w)?8:keys.includes(w)?4:body.includes(w)?2:0;
