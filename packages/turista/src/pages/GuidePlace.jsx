@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, MapPin, Search, Camera, Compass } from 'lucide-react'
 import { api } from '../lib/api'
 import { findPlace, placePath } from '../lib/guidePlaces.mjs'
-import { httpsUrl, isPublicArticle, matchesGuideText, postLinks } from '../lib/jeriGuideSearch.mjs'
+import { directoryPlaces, httpsUrl, isPublicArticle, matchesGuideText, postLinks } from '../lib/jeriGuideSearch.mjs'
 import { GuidePlaceResources } from '../components/GuideResources'
 
 function UnknownPlace() {
@@ -37,7 +37,7 @@ function PlaceProfile({ place }) {
   const sections = place.sections.filter(s => matches(s.title, s.text))
   const visibleArticles = authored.filter(a => matches(a.title, a.body, a.category))
   const visiblePosts = posts.filter(p => matches(p.title, p.body, p.location))
-  const related = place.related.map(findPlace).filter(Boolean)
+  const related = (Array.isArray(place.related) ? place.related : []).map(findPlace).filter(Boolean)
 
   useEffect(() => {
     if (/^#conteudo-[0-9a-f-]{36}$/i.test(hash)) {
@@ -134,6 +134,18 @@ function PlaceProfile({ place }) {
 
 export default function GuidePlace() {
   const { slug } = useParams()
-  const place = findPlace(slug)
+  const fixed = findPlace(slug)
+  // O catálogo local contém somente perfis fixos; os demais são editoriais
+  // publicados no banco. Reuse a mesma validação do diretório público.
+  const valid = typeof slug === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length >= 2 && slug.length <= 100
+  const destinations = useQuery({
+    queryKey: ['guide-destinations'], queryFn: () => api.getGuideDestinations(),
+    enabled: !fixed && valid, retry: 1, staleTime: 0,
+  })
+  if (fixed) return <PlaceProfile key={fixed.slug} place={fixed}/>
+  if (!valid) return <UnknownPlace/>
+  if (destinations.isPending || destinations.isFetching) return <main className="max-w-3xl mx-auto p-6" role="status">Carregando destino…</main>
+  if (destinations.isError || destinations.data?.available === false) return <main className="max-w-3xl mx-auto p-6 space-y-3"><h1 className="text-xl font-bold">Não foi possível consultar o destino</h1><p>O Guia Turiva está temporariamente indisponível.</p><button type="button" className="text-brand font-semibold" onClick={() => destinations.refetch()}>Tentar novamente</button><Link to="/eventos/?aba=guia" className="block text-brand">Voltar ao Guia Turiva</Link></main>
+  const place = directoryPlaces(destinations.data).find(p => p.slug === slug)
   return place ? <PlaceProfile key={place.slug} place={place}/> : <UnknownPlace/>
 }
