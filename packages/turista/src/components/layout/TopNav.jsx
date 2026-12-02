@@ -80,7 +80,7 @@ export default function TopNav({ collapsed, onToggle }) {
           {token ? <>
             <NotificationBell />
             <Link to="/perfil" className="flex items-center gap-2 rounded-full border border-gray-200 px-3 h-9 hover:bg-orange-50" title={user?.full_name}>
-              <User size={18} className="text-brand" /><span className="text-sm max-w-[110px] truncate">{user?.full_name?.split(' ')[0]}</span>
+              {user?.profile_photo_url ? <img src={user.profile_photo_url} alt="" className="w-6 h-6 rounded-full object-cover" /> : <User size={18} className="text-brand" />}<span className="text-sm max-w-[110px] truncate">{user?.full_name?.split(' ')[0]}</span>
             </Link>
             <button onClick={handleLogout} aria-label={t('nav.logout')} title={t('nav.logout')} className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"><LogOut size={17} /></button>
           </> : <>
