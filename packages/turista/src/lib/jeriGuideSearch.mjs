@@ -17,7 +17,7 @@ export const knowledge = [
 const list=(data,key)=>Array.isArray(data)?data:Array.isArray(data?.[key])?data[key]:[];
 const str=v=>typeof v==='string'?v.trim():'';
 const media=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
-export function buildIndex({tours,transfers,posts}={}){
+export function buildIndex({tours,transfers,posts,articles}={}){
   const result=[...knowledge.map(x=>({...x,destination:['buggy','reserva'].includes(x.id)?'ambos':'jeri'})),...editorial.map(x=>{
     const slug=({'pedra-furada':'pedra-furada','lagoa-paraiso':'lagoa-do-paraiso','lagoas-dunas':'lagoa-do-amancio','malhada':'praia-da-malhada','igreja':'igreja-nossa-senhora-de-fatima','mangue':'mangue-seco'})[x.id];
     return slug?{...x,link:placePath(slug),placeSlug:slug,action:'Conhecer destino'}:x;
@@ -34,6 +34,13 @@ export function buildIndex({tours,transfers,posts}={}){
     if(p?.is_published!==true||!UUID.test(p.id||'')||!str(p.title))continue;
     const external=p.public_url==='https://conteudo.turivabrasil.com/descubra/publicacao/'+p.id?p.public_url:null;
     result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(guidePlaces.find(x=>x.slug===p.destination_slug)?.name||''),destinationSlug:guidePlaces.find(x=>x.slug===p.destination_slug)?.slug,destination:guidePlaces.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
+  }
+  for(const a of list(articles,'data')){
+    const place=guidePlaces.find(p=>p.slug===a.destination_slug);
+    if(!place||a.is_published!==true||!UUID.test(a.id||'')||!str(a.title)||!str(a.body))continue;
+    const kind=({visita:'guia',gastronomia:'cultura',roteiro:'guia',faq:'guia',historia:'historia',curiosidade:'curiosidade',natureza:'natureza',cultura:'cultura'})[a.category];
+    if(!kind)continue;
+    result.push({id:'article-'+a.id,kind,destination:place.region,destinationSlug:place.slug,title:str(a.title),text:str(a.body),keywords:place.name+' '+place.keywords+' '+a.category,image:media(a.image_url),source:media(a.source_url),link:placePath(place.slug)+'#conteudo-'+a.id,action:'Ler no destino'});
   }
   return result.map(item=>{
     if(item.destination)return item;
