@@ -538,13 +538,13 @@ export default function TransfersDesktop() {
   ]
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
       <nav className="flex items-center gap-1.5 text-[13px] text-gray-400 mb-1.5">
         <span>{t('transfersPg.breadcrumbHome', 'Início')}</span>
         <ChevronRight size={13} className="text-gray-300" />
         <span className="text-gray-500 font-medium">{t('transfersPg.breadcrumbTransfers', 'Transfers')}</span>
       </nav>
-      <h1 className="text-[30px] font-extrabold text-gray-900 leading-tight">{t('transfersPg.title')}</h1>
+      <h1 className="text-[28px] font-extrabold text-gray-900 leading-tight">{t('transfersPg.title')}</h1>
       <p className="text-gray-500 mt-1">{t('transfersPg.subtitleDesktop')}</p>
 
       {/* Toggle */}
@@ -565,7 +565,7 @@ export default function TransfersDesktop() {
 
       {/* ── ROTA DEFINIDA ─────────────────────────────────────── */}
       {mode === 'rota' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 mt-6 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
           {/* ── ESQUERDA: escolha sua rota ── */}
           <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
             <div className="flex items-baseline justify-between gap-4">

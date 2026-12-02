@@ -378,7 +378,7 @@ export default function EstacionamentoDesktop() {
   }
 
   return (
-    <div className="max-w-[1520px] mx-auto px-10 xl:px-16 py-8">
+    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
       <nav className="flex items-center gap-1.5 text-[13px] text-gray-400 mb-1.5">
         <button onClick={() => navigate('/passeios')} className="hover:text-gray-600">{t('estacionamentoPg.desktop.breadcrumbTours')}</button>
         <ChevronRight size={13} className="text-gray-300" />
@@ -387,7 +387,7 @@ export default function EstacionamentoDesktop() {
       <h1 className="text-[28px] font-extrabold text-gray-900 leading-tight">{t('estacionamentoPg.desktop.title', { region: region?.name || 'Jericoacoara' })}</h1>
       <p className="text-[13px] text-gray-500 mt-1">{t('estacionamentoPg.desktop.subtitle')}</p>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 mt-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
         {/* ESQUERDA: catálogo */}
         <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <div className="flex items-baseline justify-between gap-4">
@@ -425,7 +425,7 @@ export default function EstacionamentoDesktop() {
               {t('estacionamentoPg.desktop.empty')}
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
               {lots.map((lot) => (
                 <LotCard key={lot.id} lot={lot} active={selectedId === lot.id} onSelect={selectLot} />
               ))}

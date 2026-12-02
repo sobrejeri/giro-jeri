@@ -378,8 +378,8 @@ export default function HomeDesktop() {
       {/* z-30 (não overflow-hidden na section): o popover do calendário abre
           para baixo e precisa transbordar o hero sem ser cortado nem ficar
           atrás da seção seguinte. Só a CAMADA DE FUNDO recorta a imagem. */}
-      <section className="relative z-30 bg-fundo">
-        <div className="absolute inset-0 overflow-hidden">
+      <section className="relative z-30 bg-fundo mx-4 xl:mx-6 mt-4 rounded-2xl">
+        <div className="absolute inset-0 overflow-hidden rounded-2xl">
           {heroImg ? (
             <img src={heroImg} alt={placeName} className="absolute inset-0 w-full h-full object-cover" />
           ) : (
@@ -407,17 +407,17 @@ export default function HomeDesktop() {
           <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-fundo to-transparent" />
         </div>
 
-        <div className="relative z-10 max-w-[1520px] mx-auto px-10 xl:px-16 py-14 xl:py-16 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_480px] xl:grid-cols-[minmax(0,1fr)_520px] gap-10 items-center">
+        <div className="relative z-10 max-w-[1440px] mx-auto px-6 xl:px-8 py-8 xl:py-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_460px] gap-6 items-center">
           {/* ESQUERDA — convite */}
           <div>
             <p className="text-brand font-bold text-[13px] tracking-[0.22em] uppercase">
               {t('homePg.heroEyebrow', { place: placeName })}
             </p>
             <div className="relative inline-block mt-1">
-              <h1 className="font-script text-[#0d3b46] font-bold leading-[0.9] text-[64px] xl:text-[82px] drop-shadow-sm max-w-[620px]">
+              <h1 className="font-giro text-[#35251d] font-extrabold leading-[1.08] text-[32px] xl:text-[40px] 2xl:text-[46px] max-w-[620px] break-words">
                 {bannerTitle || t('homePg.heroHeadline', { place: placeName })}
               </h1>
-              <Sun size={44} className="absolute -top-1 -right-7 text-brand" strokeWidth={2.2} />
+              <Sun size={24} className="hidden 2xl:block absolute -top-1 -right-7 text-brand" strokeWidth={2.2} />
             </div>
             <div className="mt-3 max-w-[440px]">
               <p className="text-[#134e5e] text-[18px] font-semibold leading-relaxed">
@@ -445,7 +445,7 @@ export default function HomeDesktop() {
           </div>
 
           {/* DIREITA — cartão de busca */}
-          <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-6">
+          <div className="bg-white/95 rounded-2xl shadow-lg border border-white p-4 xl:p-5 min-w-0">
             <h2 className="text-[24px] font-extrabold text-gray-900 leading-tight">{t('homePg.searchCardTitle')}</h2>
             <p className="text-[13px] text-gray-500 mt-1">{t('homePg.searchCardSubtitle', { place: placeShort })}</p>
 
@@ -571,10 +571,10 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── SEU PRÓXIMO PASSEIO COMEÇA AQUI ─────────────────── */}
-      <section className="mt-12 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="flex items-end justify-between gap-6 mb-5">
           <div>
-            <h2 className="flex items-center gap-2.5 text-[28px] font-extrabold text-gray-900 leading-tight">
+            <h2 className="flex items-center gap-2.5 text-[22px] font-extrabold text-gray-900 leading-tight">
               {t('homePg.nextTourHeading')} <Sun size={26} className="text-brand shrink-0" strokeWidth={2.2} />
             </h2>
             <p className="text-[13px] text-gray-500 mt-1">{t('homePg.nextTourSubtitle')}</p>
@@ -623,7 +623,7 @@ export default function HomeDesktop() {
             {t('homePg.noToursInRegion')}
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
             {featuredList.map((tour, i) => (
               <FeaturedCard
                 key={tour.id}
@@ -640,7 +640,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── SERVIÇOS EM DESTAQUE (passeios + rotas de transfer) ── */}
-      <section className="mt-14 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="flex items-end justify-between mb-5">
           <div>
             <h2 className="text-[24px] font-extrabold text-gray-900">{t('homePg.featuredServicesTitle')}</h2>
@@ -655,7 +655,7 @@ export default function HomeDesktop() {
             {t('homePg.comingSoonTours')}
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
             {gridRest.map((tour, i) => (
               <MiniTourCard
                 key={tour.id}
@@ -704,7 +704,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── FAIXA DE TRANSFERS ──────────────────────────────── */}
-      <section className="mt-14 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d3b46] via-[#155e75] to-[#1c8ba3] p-10 lg:p-12">
           {/* Ornamentos */}
           <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-white/5" />
@@ -743,7 +743,7 @@ export default function HomeDesktop() {
       {/* ── BENEFÍCIOS ───────────────────────────────────────── */}
       {/* `scroll-mt-20` desconta o cabeçalho fixo: sem ele o topo da seção para
           EMBAIXO da barra e o clique em "Sobre nós" parece não ter feito nada. */}
-      <section id="sobre" className="scroll-mt-20 mt-14 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+      <section id="sobre" className="scroll-mt-20 mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="grid grid-cols-4 gap-4">
           {BENEFITS.map(({ icon: Icon, titleKey, descKey }) => (
             <div key={titleKey} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -759,7 +759,7 @@ export default function HomeDesktop() {
 
       {/* ── OPERADORES PARCEIRAS ───────────────────────────── */}
       {partners.length > 0 && (
-        <section className="mt-14 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+        <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-11 h-11 rounded-xl bg-teal-50 flex items-center justify-center shrink-0">
@@ -795,7 +795,7 @@ export default function HomeDesktop() {
 
       {/* ── DEPOIMENTOS (REAIS) ──────────────────────────────── */}
       {homeReviews.length > 0 && (
-        <section className="mt-16 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+        <section className="mt-10 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
           <div className="flex items-end justify-between mb-6">
             <div>
               <h2 className="text-[26px] font-extrabold text-gray-900">{t('homePg.testimonialsTitle')}</h2>
@@ -805,7 +805,7 @@ export default function HomeDesktop() {
               {t('homePg.viewMoreReviews')} <ArrowRight size={16} />
             </Link>
           </div>
-          <div className="grid grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
             {homeReviews.map((r) => (
               <div key={r.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col">
                 <div className="flex items-center gap-1 mb-3">
@@ -837,7 +837,7 @@ export default function HomeDesktop() {
       )}
 
       {/* ── CTA FINAL ────────────────────────────────────────── */}
-      <section className="mt-16 w-full max-w-[1520px] mx-auto px-10 xl:px-16">
+      <section className="mt-10 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1c8ba3] via-[#0d3b46] to-[#0a2e37] p-10 lg:p-12">
           <div className="absolute -top-16 -right-10 w-64 h-64 rounded-full bg-brand/20 blur-2xl" />
           <div className="relative flex items-center justify-between gap-8">
@@ -867,7 +867,7 @@ export default function HomeDesktop() {
 
       {/* ── FOOTER ───────────────────────────────────────────── */}
       <footer className="mt-16 border-t border-gray-100 pt-10 pb-8 bg-white">
-        <div className="max-w-[1520px] mx-auto px-10 xl:px-16">
+        <div className="max-w-[1440px] mx-auto px-4 xl:px-6">
         <div className="grid grid-cols-4 gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">

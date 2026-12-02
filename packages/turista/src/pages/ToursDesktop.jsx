@@ -424,7 +424,7 @@ export default function ToursDesktop() {
   }
 
   return (
-    <div className="max-w-[1520px] mx-auto px-10 xl:px-16 py-8">
+    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
       {/* ── Cabeçalho ─────────────────────────────────────── */}
       <nav className="flex items-center gap-1.5 text-[13px] text-gray-400 mb-1.5">
         <span>{t('toursPg.breadcrumbHome')}</span>
@@ -455,7 +455,7 @@ export default function ToursDesktop() {
       </div>
 
       {/* ── Duas colunas: lista à esquerda, detalhes à direita ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_420px] gap-6 mt-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
         {/* ── ESQUERDA: escolha seu passeio ── */}
         <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           {landingTour && (
@@ -552,7 +552,7 @@ export default function ToursDesktop() {
           ) : (
             <>
               {tradList.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
                   {tradList.map((tr, i) => (
                     <TourCard
                       key={tr.id}
@@ -574,7 +574,7 @@ export default function ToursDesktop() {
                     <h3 className="text-[17px] font-extrabold text-gray-900">{cat.nome}</h3>
                     <p className="text-[13px] text-gray-500 mt-0.5">{t('toursPg.categorySection.subtitle')}</p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-4">
                     {cat.passeios.map((tour, i) => (
                       <TourCard
                         key={tour.id}

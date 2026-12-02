@@ -1,17 +1,18 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
 import { useRegion } from '../../contexts/RegionContext'
 import { rolarAteAncora } from '../../lib/ancora'
 import { api } from '../../lib/api'
-import { MapPin, LogOut, User, ChevronDown } from 'lucide-react'
+import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, Square, BookOpen } from 'lucide-react'
 import NotificationBell from '../NotificationBell'
 
-export default function TopNav() {
+export default function TopNav({ collapsed, onToggle }) {
   const { user, token, logout } = useAuth()
   const { region, openPicker } = useRegion()
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   async function handleLogout() {
     await api.logout().catch(() => {})
@@ -29,77 +30,63 @@ export default function TopNav() {
     rolarAteAncora('sobre')
   }
 
-  // whitespace-nowrap: em 1024–1280px "Descubra a Vila" e "Sobre nós" quebravam
-  // em duas linhas e o cabeçalho estourava a largura (rolagem lateral na
-  // página). Fonte e espaços menores até 1280px; o tamanho cheio volta depois.
-  const navLinkClass = ({ isActive }) =>
-    `whitespace-nowrap text-[13px] xl:text-sm font-medium transition-colors px-1 pb-0.5 border-b-2 ${
-      isActive ? 'text-brand border-brand' : 'text-gray-500 border-transparent hover:text-gray-900'
-    }`
-
+  const links = [
+    { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
+    { to: '/passeios', label: t('nav.tours'), icon: Compass },
+    { to: '/transfers', label: t('nav.transfers'), icon: Car },
+    { to: '/estacionamento', label: 'Estacionamento', icon: Square },
+    { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
+    ...(token ? [
+      { to: '/minhas-reservas', label: t('nav.bookings'), icon: Calendar },
+      { to: '/perfil', label: t('nav.profile'), icon: User },
+    ] : []),
+  ]
+  const current = links.find(item => item.end ? pathname === '/' : pathname === item.to || pathname.startsWith(item.to + '/'))
+  const navClass = ({ isActive }) => 'turiva-side-link' + (isActive ? ' is-active' : '')
   return (
-    <header className="hidden lg:block sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-gray-100">
-      <div className="max-w-[1520px] mx-auto h-14 flex items-center px-4 xl:px-6 2xl:px-10">
-        <Link to="/" className="flex items-center gap-2 mr-5 2xl:mr-8 shrink-0">
-          <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-7 h-7 rounded-lg shrink-0" />
-          <div>
-            <p className="font-giro font-semibold text-[13px] text-gray-900 leading-tight tracking-[0.09em]">TURIVA</p>
-            <p className="text-[9px] text-gray-400 leading-none">Passeios & Transfers</p>
-          </div>
-        </Link>
-
-        <nav className="flex items-center gap-3 xl:gap-5 2xl:gap-6 flex-1 min-w-0">
-          <NavLink to="/passeios"          className={navLinkClass}>{t('nav.tours')}</NavLink>
-          <NavLink to="/transfers"         className={navLinkClass}>{t('nav.transfers')}</NavLink>
-          <NavLink to="/estacionamento"    className={navLinkClass}>Estacionamento</NavLink>
-          <NavLink to="/eventos"           className={navLinkClass}>{t('nav.discoverVillage')}</NavLink>
-          {token && <NavLink to="/minhas-reservas" className={navLinkClass}>{t('nav.bookings')}</NavLink>}
-          {token && <NavLink to="/perfil"          className={navLinkClass}>{t('nav.profile')}</NavLink>}
-          {/* Mesma caixa dos outros itens (inclusive a borda de 2px embaixo,
-              transparente): sem ela o "Sobre nós" ficava 2px mais baixo. */}
-          <a href="/#sobre" onClick={irParaSobre} className={navLinkClass({ isActive: false })}>{t('nav.about')}</a>
-        </nav>
-
-        {/* Chip de localização — desktop. O nome inteiro cabe a partir de
-            1280px; antes disso corta, e o nome completo fica no title. */}
-        <button
-          onClick={openPicker}
-          title={region?.name || undefined}
-          className="flex items-center gap-1.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-full px-3 py-1.5 transition-colors mr-3 shrink-0"
-        >
-          <MapPin size={13} className="text-brand shrink-0" />
-          <span className="text-[13px] font-semibold text-gray-700 max-w-[90px] xl:max-w-[200px] 2xl:max-w-[260px] truncate">
-            {region?.name ?? t('nav.selectRegion')}
+    <header className="hidden lg:block sticky top-0 z-50 bg-white border-b border-gray-100 turiva-desktop-topbar">
+      <aside className="turiva-sidebar" aria-label="Menu principal">
+        <Link to="/" className="turiva-sidebar-brand" aria-label="Turiva — início">
+          <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-9 h-9 rounded-xl shrink-0" />
+          <span className="turiva-sidebar-label min-w-0">
+            <span className="block font-giro font-bold text-lg tracking-wide leading-tight">TURIVA</span>
+            <span className="block text-[10px] text-gray-500 whitespace-nowrap">Passeios &amp; Transfers</span>
           </span>
-          <ChevronDown size={12} className="text-gray-400 shrink-0" />
+        </Link>
+        <nav className="turiva-side-nav" aria-label="Navegação principal">
+          {links.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={navClass} title={label} aria-label={label}>
+              <Icon size={20} strokeWidth={1.8} className="shrink-0" />
+              <span className="turiva-sidebar-label">{label}</span>
+            </NavLink>
+          ))}
+          <a href="/#sobre" onClick={irParaSobre} className="turiva-side-link" title={t('nav.about')} aria-label={t('nav.about')}>
+            <Info size={20} strokeWidth={1.8} className="shrink-0" /><span className="turiva-sidebar-label">{t('nav.about')}</span>
+          </a>
+        </nav>
+        <div className="turiva-sidebar-dunes" aria-hidden="true" />
+      </aside>
+      <div className="h-14 flex items-center gap-3 px-4 xl:px-6">
+        <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'} className="w-9 h-9 rounded-lg hover:bg-orange-50 flex items-center justify-center text-gray-600 shrink-0">
+          <Menu size={20} />
         </button>
-
+        <div className="min-w-0 flex-1 text-sm font-semibold text-gray-800 truncate">{current?.label || 'Turiva'}</div>
+        <button onClick={openPicker} title={region?.name || undefined} className="flex items-center gap-1.5 bg-white hover:bg-orange-50 border border-gray-200 rounded-full px-3 h-9 transition-colors shrink-0">
+          <MapPin size={16} className="text-brand shrink-0" />
+          <span className="text-[13px] font-semibold text-gray-700 max-w-[100px] xl:max-w-[200px] truncate">{region?.name ?? t('nav.selectRegion')}</span>
+          <ChevronDown size={14} className="text-gray-400 shrink-0" />
+        </button>
         <div className="flex items-center gap-3 shrink-0">
-          {token ? (
-            <>
-              <NotificationBell />
-              {/* Nome e o texto "Sair" só onde há espaço; até lá fica o ícone
-                  (com o nome acessível e o title). */}
-              <span className="hidden xl:inline text-sm text-gray-600 whitespace-nowrap">{user?.full_name?.split(' ')[0]}</span>
-              <button
-                onClick={handleLogout}
-                aria-label={t('nav.logout')}
-                title={t('nav.logout')}
-                className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-red-500 transition-colors whitespace-nowrap"
-              >
-                <LogOut size={14} /> <span className="hidden 2xl:inline">{t('nav.logout')}</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-gray-700 hover:text-gray-900 h-8 px-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                <User size={13} /> {t('nav.login')}
-              </Link>
-              <Link to="/passeios" className="inline-flex items-center gap-1.5 whitespace-nowrap h-8 px-4 bg-brand text-white text-sm font-semibold rounded-lg hover:bg-brand-600 transition-colors shadow-sm shadow-brand/30">
-                {t('nav.bookNow')}
-              </Link>
-            </>
-          )}
+          {token ? <>
+            <NotificationBell />
+            <Link to="/perfil" className="flex items-center gap-2 rounded-full border border-gray-200 px-3 h-9 hover:bg-orange-50" title={user?.full_name}>
+              {user?.profile_photo_url ? <img src={user.profile_photo_url} alt="" className="w-6 h-6 rounded-full object-cover" /> : <User size={18} className="text-brand" />}<span className="text-sm max-w-[110px] truncate">{user?.full_name?.split(' ')[0]}</span>
+            </Link>
+            <button onClick={handleLogout} aria-label={t('nav.logout')} title={t('nav.logout')} className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"><LogOut size={17} /></button>
+          </> : <>
+            <Link to="/login" className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-gray-700 h-9 px-3 border border-gray-200 rounded-lg hover:bg-gray-50"><User size={16} /> {t('nav.login')}</Link>
+            <Link to="/passeios" className="inline-flex items-center whitespace-nowrap h-9 px-4 bg-brand text-white text-sm font-semibold rounded-lg hover:bg-brand-600">{t('nav.bookNow')}</Link>
+          </>}
         </div>
       </div>
     </header>
