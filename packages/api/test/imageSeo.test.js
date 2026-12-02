@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import http from 'node:http';
 import {imageSitemapEntry,renderImageSitemap,createCatalogSeoRouter} from '../src/routes/catalogSeo.js';
 const origin='https://conteudo.turivabrasil.com';
 const storage='https://poqiioyadddbuxcohwjy.supabase.co/storage/v1/object/public/';
@@ -35,7 +36,16 @@ test('sitemap follows indexability and publication flags without leaking draft d
   await new Promise(resolve=>server.once('listening',resolve));
   try{
     const url='http://127.0.0.1:'+server.address().port+'/sitemap-imagens.xml';
-    const request=()=>fetch(url,{headers:{host:'conteudo.turivabrasil.com'}});
+    // Node fetch may override Host; use the native HTTP client to exercise the actual host guard.
+    const request=()=>new Promise((resolve,reject)=>{
+      http.get(url,{headers:{Host:'conteudo.turivabrasil.com'}},res=>{
+        let body='';
+        res.setEncoding('utf8');
+        res.on('data',chunk=>{body+=chunk;});
+        res.on('end',()=>resolve({status:res.statusCode,text:async()=>body}));
+        res.on('error',reject);
+      }).on('error',reject);
+    });
     process.env.PUBLIC_CATALOG_SEO_ENABLED='true';process.env.PUBLIC_SEO_ENABLED='true';
     let res=await request();assert.equal(res.status,200);
     let xml=await res.text();
