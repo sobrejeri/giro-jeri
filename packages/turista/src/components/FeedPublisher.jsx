@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { X, ImagePlus, Loader2, CalendarDays, BadgePercent, Film, ChevronLeft } from 'lucide-react'
 import { api } from '../lib/api'
@@ -39,6 +39,8 @@ function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
 export default function FeedPublisher({ post, onClose, onSaved }) {
   const { t } = useTranslation()
   const editing = !!post?.id
+  const destinations = useQuery({queryKey:['guide-destinations'],queryFn:()=>api.getGuideDestinations(),retry:false})
+  const destinationOptions=[...guidePlaces,...(Array.isArray(destinations.data?.data)?destinations.data.data:[])]
   const fileRef = useRef(null)
   const videoRef = useRef(null)
 
@@ -296,7 +298,7 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
               <input value={location} onChange={e => setLocation(e.target.value)} placeholder={t('publisherCmp.field.locationPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-xl border border-gray-200 text-[14px] focus:outline-none focus:border-brand" />
 
-              <label className="block text-sm text-gray-700 font-semibold">Vincular destino (opcional)<select value={destinationSlug} onChange={e=>setDestinationSlug(e.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm"><option value="">Nenhum destino específico</option>{guidePlaces.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</select></label>
+              <label className="block text-sm text-gray-700 font-semibold">Vincular destino (opcional)<select value={destinationSlug} onChange={e=>setDestinationSlug(e.target.value)} className="mt-1 w-full h-11 px-3 rounded-xl border border-gray-200 bg-white text-sm"><option value="">Nenhum destino específico</option>{destinationSlug&&!destinationOptions.some(p=>p.slug===destinationSlug)&&<option value={destinationSlug}>Destino indisponível — remova o vínculo para salvar</option>}{destinationOptions.map(p=><option key={p.slug} value={p.slug}>{p.name} — {p.municipality}</option>)}</select></label>
 
               {/* Descrição (opcional) — detalhe extra além da legenda. */}
               <textarea value={body} onChange={e => setBody(e.target.value)} rows={2}
