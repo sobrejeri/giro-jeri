@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import http from 'node:http';
-import {imageSitemapEntry,renderImageSitemap,createCatalogSeoRouter} from '../src/routes/catalogSeo.js';
+import {imageSitemapEntry,renderImageSitemap,createCatalogSeoRouter,guideImageSitemapEntries} from '../src/routes/catalogSeo.js';
 const origin='https://conteudo.turivabrasil.com';
 const storage='https://poqiioyadddbuxcohwjy.supabase.co/storage/v1/object/public/';
 const ids=Array.from({length:8},(_,i)=>'12345678-1234-4234-8234-123456789ab'+i);
@@ -61,4 +61,18 @@ test('sitemap follows indexability and publication flags without leaking draft d
     if(oldFeed===undefined)delete process.env.PUBLIC_SEO_ENABLED;else process.env.PUBLIC_SEO_ENABLED=oldFeed;
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
   }
+});
+
+test('guide images are grouped on valid public dynamic destinations only',()=>{
+  const slug='mirante-teste-seo';
+  const place={slug,name:'Mirante de teste',municipality:'Cruz',region:'regiao',type:'Mirante',summary:'Descrição de teste válida para o mirante.',sections:[{title:'História',text:'Descrição de teste.'},{title:'Visita',text:'Informações de teste.'}],source_url:'https://example.org/fonte',image_url:null,is_published:true};
+  const photo={id:ids[0],destination_slug:slug,object_path:slug+'/'+ids[0]+'.png',media_type:'image'};
+  const photo2={...photo,id:ids[1],object_path:slug+'/'+ids[1]+'.jpg'};
+  const xml=renderImageSitemap(guideImageSitemapEntries([place],[photo,photo,photo2,{...photo,id:ids[2],object_path:slug+'/'+ids[2]+'.mp4',media_type:'video'},{...photo,id:ids[3],object_path:'private.png'}]));
+  assert.equal((xml.match(/<url>/g)||[]).length,1);
+  assert.equal((xml.match(/<image:image>/g)||[]).length,2);
+  assert.ok(xml.includes(origin+'/destinos/'+slug+'/'));
+  assert.ok(xml.includes(origin+'/midia-guia/'+slug+'/'+ids[0]));
+  assert.ok(!xml.includes(ids[2])&&!xml.includes(ids[3]));
+  assert.deepEqual(guideImageSitemapEntries([{...place,is_published:false}],[photo]),[]);
 });

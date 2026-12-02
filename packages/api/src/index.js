@@ -26,7 +26,7 @@ import settingsRoutes from './routes/settings.js';
 import feedRoutes     from './routes/feed.js';
 import guideContentRoutes from './routes/guideContent.js';
 import { createDestinationRouter } from './routes/guideDestinations.js';
-import { createGuideResourcesRouter } from './routes/guideResources.js';
+import { createGuideResourcesRouter, createGuideSeoImageRouter } from './routes/guideResources.js';
 import { createPublicSeoRouter } from './routes/publicSeo.js';
 import { createCatalogSeoRouter } from './routes/catalogSeo.js';
 import storiesRoutes  from './routes/stories.js';
@@ -220,6 +220,7 @@ app.use('/api/guide-resources', createGuideResourcesRouter(supabase));
 app.use(createDestinationRouter(supabase));
 app.use(createPublicSeoRouter(supabase));
 app.use(createCatalogSeoRouter(supabase));
+app.use(createGuideSeoImageRouter(supabase));
 app.use('/api/stories',   storiesRoutes);
 app.use('/api/establishments', establishmentsRoutes);
 app.use('/api/explore',   exploreRoutes);    // Explorar Turiva (mapa) — só admin por enquanto

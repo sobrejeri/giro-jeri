@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import http from 'node:http';
 import { matchesMediaType, renderGuideResources } from '../src/lib/guideResources.js';
 import { restoreItinerary, reorderStop, destinationLink } from '../../turista/src/lib/guideItinerary.mjs';
 
 process.env.SUPABASE_URL = 'http://127.0.0.1:1';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'guia-local-de-teste';
 const { supabase } = await import('../src/supabase.js');
-const { createGuideResourcesRouter } = await import('../src/routes/guideResources.js');
+const { createGuideResourcesRouter, createGuideSeoImageRouter } = await import('../src/routes/guideResources.js');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE9sAAAAASUVORK5CYII=', 'base64');
 
 async function setup(t) {
@@ -61,6 +62,7 @@ async function setup(t) {
   const app = express();
   app.use(express.json());
   app.use('/api/guide-resources', createGuideResourcesRouter(supabase));
+  app.use(createGuideSeoImageRouter(supabase));
   app.get('/storage-simulado', (req, res) => {
     if (!files.has(req.query.path)) return res.sendStatus(404);
     const file = files.get(req.query.path);
@@ -84,7 +86,7 @@ async function setup(t) {
     method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
-  return { tables, tour, call, files, origin };
+  return { tables, tour, call, files, origin, base };
 }
 
 test('galeria via HTTP permite curadoria autenticada, guarda direitos e retira acesso aos bytes após ocultação ou remoção', async t => {
@@ -154,4 +156,31 @@ test('roteiro persiste apenas slugs válidos, respeita a ordem e galerias escapa
   assert.equal(matchesMediaType(Buffer.from('000000186674797069736f6d', 'hex'), 'video/mp4'), true);
   const html = renderGuideResources({ media: [{ media_type: 'video', caption: '<script>', credit: 'Autora', url: 'https://example.org/video' }] });
   assert.ok(html.includes('<video controls')); assert.ok(html.includes('&lt;script&gt;')); assert.ok(!html.includes('<script>'));
+});
+
+test('SEO image endpoint exposes only authorized published images and respects flag and canonical host', async t => {
+  const {tables,files,base}=await setup(t);
+  const old=process.env.PUBLIC_DESTINATION_SEO_ENABLED;
+  t.after(()=>{if(old===undefined)delete process.env.PUBLIC_DESTINATION_SEO_ENABLED;else process.env.PUBLIC_DESTINATION_SEO_ENABLED=old;});
+  const slug='mirante-teste-seo', id=randomUUID(), object_path=slug+'/'+id+'.png';
+  const destination={slug,name:'Mirante de teste',municipality:'Cruz',region:'regiao',type:'Mirante',summary:'Descrição de teste válida para o mirante.',sections:[{title:'História',text:'Descrição de teste.'},{title:'Visita',text:'Informações de teste.'}],source_url:'https://example.org/fonte',image_url:null,is_published:true};
+  tables.guide_destinations.push(destination);
+  const item={id,destination_slug:slug,object_path,media_type:'image',caption:'Foto autorizada',credit:'Autor',is_published:false,rights_confirmed:true,pending_delete:false};
+  tables.guide_destination_media.push(item);files.set(object_path,png);
+  const get=(host='conteudo.turivabrasil.com')=>new Promise((resolve,reject)=>{
+    http.get(base+'/midia-guia/'+slug+'/'+id,{headers:{Host:host}},res=>{
+      const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks)}));res.on('error',reject);
+    }).on('error',reject);
+  });
+  process.env.PUBLIC_DESTINATION_SEO_ENABLED='true';
+  assert.equal((await get()).status,404);
+  item.is_published=true;
+  const result=await get();
+  assert.equal(result.status,200);assert.equal(result.headers['content-type'],'image/png');assert.deepEqual(result.body,png);
+  assert.match(result.headers['cache-control'],/no-store/);
+  assert.equal((await get('outro.example')).status,404);
+  item.rights_confirmed=false;assert.equal((await get()).status,404);
+  item.rights_confirmed=true;item.pending_delete=true;assert.equal((await get()).status,404);
+  item.pending_delete=false;destination.is_published=false;assert.equal((await get()).status,404);
+  destination.is_published=true;process.env.PUBLIC_DESTINATION_SEO_ENABLED='false';assert.equal((await get()).status,404);
 });

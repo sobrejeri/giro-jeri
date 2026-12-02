@@ -62,6 +62,7 @@ export function createPublicSeoRouter(db) {
     if (publicSeoEnabled()) maps.push('sitemap-publicacoes.xml');
     if (process.env.PUBLIC_DESTINATION_SEO_ENABLED === 'true') maps.push('sitemap-destinos.xml');
     if (process.env.PUBLIC_CATALOG_SEO_ENABLED === 'true') maps.push('sitemap-servicos.xml');
+    if (maps.length) maps.push('sitemap-imagens.xml');
     return maps;
   }
   const isCanonicalHost = req => req.hostname === new URL(ORIGIN).hostname;
