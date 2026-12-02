@@ -51,14 +51,14 @@ export function renderPublicPost(post) {
 
 export function createPublicSeoRouter(db) {
   const router = Router();
-  router.use((req,res,next)=>{
+  function seoHeaders(req,res,next){
     // Nenhuma cópia persistente de posts: exclusão/despublicação vale imediatamente.
     res.set('Cache-Control','no-store');
     if(req.hostname !== new URL(ORIGIN).hostname) res.set('X-Robots-Tag','noindex');
     res.set('Content-Security-Policy',"default-src 'none'; img-src https:; media-src https:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     next();
-  });
-  router.get('/descubra/publicacao/:id',async(req,res,next)=>{
+  }
+  router.get('/descubra/publicacao/:id',seoHeaders,async(req,res,next)=>{
     try {
       if(!UUID.test(req.params.id)) return res.status(404).type('text').send('Publicação não encontrada');
       const {data,error}=await db.from('feed_posts').select(FIELDS).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
@@ -67,7 +67,7 @@ export function createPublicSeoRouter(db) {
       res.type('html').send(renderPublicPost(data));
     }catch(e){next(e);}
   });
-  router.get('/sitemap-publicacoes.xml',async(_req,res,next)=>{
+  router.get('/sitemap-publicacoes.xml',seoHeaders,async(_req,res,next)=>{
     try{
       const items=[];
       // Paginação por ID estável; não inclui dados privados nem usa a API de likes.
