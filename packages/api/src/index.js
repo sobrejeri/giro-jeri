@@ -253,6 +253,11 @@ if (executadoDireto) {
       .then(m => m.startMetricoolImport(supabase))
       .catch(() => console.error('[metricool-import] inicialização falhou'));
   }
+  if (process.env.TURIVA_PUBLISHER_POSTERS_ENABLED === 'true') {
+    import('./services/publisherVideoPoster.js')
+      .then(m => m.startPublisherVideoPosters(supabase))
+      .catch(() => console.error('[publisher-poster] inicialização falhou'));
+  }
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
   import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())

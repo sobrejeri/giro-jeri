@@ -235,3 +235,30 @@ test('publicador envia foto e vídeo binários, mantém rascunhos privados, publ
  publisherEnv.TURIVA_PUBLISHER_ENABLED='false';
  assert.equal((await publishCall('/status')).status,503);
 });
+
+test('crawlable publication aliases serve original and cover only while both post and gallery are public',async t=>{
+ const {tables,files,base}=await setup(t);
+ const old=process.env.PUBLIC_SEO_ENABLED;process.env.PUBLIC_SEO_ENABLED='true';
+ t.after(()=>{if(old===undefined)delete process.env.PUBLIC_SEO_ENABLED;else process.env.PUBLIC_SEO_ENABLED=old;});
+ const slug='pedra-furada',id=randomUUID();
+ const url='https://conteudo.turivabrasil.com/api/guide-resources/'+slug+'/media/'+id;
+ const prefix='/midia-publicacao/'+id+'/turiva-brasil-'+slug+'-';
+ const poster='https://conteudo.turivabrasil.com'+prefix+'capa.jpg';
+ const mp4=Buffer.from('000000186674797069736f6d0000000069736f6d6d703432','hex');
+ const jpg=Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,2,3,4]);
+ const row={id,destination_slug:slug,media_type:'video',object_path:slug+'/'+id+'.mp4',is_published:true,rights_confirmed:true,pending_delete:false};
+ const post={id,destination_slug:slug,video_url:url,image_url:poster,is_published:true};
+ tables.guide_destination_media.push(row);tables.feed_posts.push(post);files.set(row.object_path,mp4);files.set(slug+'/'+id+'.poster.jpg',jpg);
+ const get=(path,host='conteudo.turivabrasil.com')=>new Promise((resolve,reject)=>{
+  http.get(base+path,{headers:{Host:host}},res=>{const chunks=[];res.on('data',c=>chunks.push(c));res.on('end',()=>resolve({status:res.statusCode,type:res.headers['content-type'],body:Buffer.concat(chunks)}));}).on('error',reject);
+ });
+ let res=await get(prefix+'capa.jpg');assert.equal(res.status,200);assert.equal(res.type,'image/jpeg');assert.deepEqual(res.body,jpg);
+ res=await get(prefix+'video');assert.equal(res.status,200);assert.equal(res.type,'video/mp4');assert.deepEqual(res.body,mp4);
+ assert.equal((await get(prefix+'foto')).status,404);
+ assert.equal((await get(prefix+'video','example.com')).status,404);
+ post.is_published=false;assert.equal((await get(prefix+'capa.jpg')).status,404);post.is_published=true;
+ row.is_published=false;assert.equal((await get(prefix+'video')).status,404);row.is_published=true;
+ post.image_url=null;assert.equal((await get(prefix+'capa.jpg')).status,404);
+ post.video_url=null;post.image_url=url;row.media_type='image';row.object_path=slug+'/'+id+'.png';files.set(row.object_path,png);
+ res=await get(prefix+'foto');assert.equal(res.status,200);assert.deepEqual(res.body,png);
+});

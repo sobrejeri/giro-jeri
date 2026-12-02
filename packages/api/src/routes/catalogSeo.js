@@ -1,3 +1,4 @@
+import { mediaSeoForPost, isPublisherImageUrl, visiblePublisherSitemapRows } from '../lib/publisherMediaSeo.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { dynamicGuideEnabled, destinationFields, publicDestination, missingGuideTable } from '../lib/guideDestination.js';
@@ -61,6 +62,7 @@ export function imageSitemapEntry(page, image) {
     const p = new URL(page), u = new URL(image);
     if (p.origin !== ORIGIN || p.username || p.password || p.search || p.hash ||
         !/^\/(?:passeios|transfers|descubra\/publicacao)\//.test(p.pathname) || !UUID.test(p.pathname.split('/').at(-1)) || p.pathname.split('/').length !== (p.pathname.startsWith('/descubra/')?4:3)) return '';
+    if(p.pathname.startsWith('/descubra/publicacao/')&&isPublisherImageUrl(u.href,p.pathname.split('/').at(-1)))return '<url><loc>'+esc(p.href)+'</loc><image:image><image:loc>'+esc(u.href)+'</image:loc></image:image></url>';
     if (u.origin !== 'https://poqiioyadddbuxcohwjy.supabase.co' ||
         u.username || u.password || u.search || u.hash ||
         !u.pathname.startsWith('/storage/v1/object/public/') ||
@@ -168,8 +170,12 @@ export function createCatalogSeoRouter(db){
       }
       if(feedEnabled)sources.push({
         query:()=>db.from('feed_posts').select('id,title,image_url,video_url').eq('is_published',true),
-        entry:row=>UUID.test(row.id)&&clean(row.title)&&!clean(row.video_url)
-          ?imageSitemapEntry(ORIGIN+'/descubra/publicacao/'+row.id.toLowerCase(),row.image_url):''
+        publicFeed:true,
+        entry:row=>{
+          if(!UUID.test(row.id)||!clean(row.title))return '';
+          const seo=mediaSeoForPost(row);
+          return !clean(row.video_url)||seo.importedPoster?imageSitemapEntry(ORIGIN+'/descubra/publicacao/'+row.id.toLowerCase(),seo.image):'';
+        }
       });
       let scanned=0;
       for(const source of sources){
@@ -182,7 +188,7 @@ export function createCatalogSeoRouter(db){
           if(!Array.isArray(data))throw new Error('Dados de imagem inválidos');
           scanned+=data.length;
           if(scanned>50000)return res.status(503).type('text').send('Sitemap requer divisão');
-          for(const row of data){const entry=source.entry(row);if(entry)entries.push(entry);}
+          for(const row of source.publicFeed?await visiblePublisherSitemapRows(db,data):data){const entry=source.entry(row);if(entry)entries.push(entry);}
           if(data.length<PAGE)break;
           const cursor=data.at(-1)?.id;
           if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');

@@ -1,3 +1,4 @@
+import { mediaSeoForPost, videoSitemapEntry, visiblePublisherSitemapRows } from '../lib/publisherMediaSeo.js';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { resolvePublishedDestination } from '../lib/guideDestination.js';
@@ -29,19 +30,20 @@ export function renderPublicPost(post, destination = null) {
   const location = clean(post.location);
   const description = (body || [title, location].filter(Boolean).join(' — ')).replace(/\s+/g,' ').slice(0,160);
   const url = postUrl(post.id);
-  const image = mediaUrl(post.image_url);
-  const video = mediaUrl(post.video_url);
+  const seo = mediaSeoForPost(post);
+  const image = mediaUrl(seo.image);
+  const video = mediaUrl(seo.video);
   const uploaded = validDate(post.created_at);
   const updated = validDate(post.updated_at);
   const schema = video && image && uploaded ? {
     '@context':'https://schema.org','@type':'VideoObject',name:title,description,
-    thumbnailUrl:[image],uploadDate:uploaded,contentUrl:video,url,
+    thumbnailUrl:[image],uploadDate:uploaded,contentUrl:video,url,publisher:{'@type':'Organization',name:'Turiva Brasil',url:SITE+'/'},
   } : null;
-  const json = schema ? JSON.stringify(schema).replace(/</g,'\\u003c') : '';
+  const json = JSON.stringify(schema || {'@context':'https://schema.org','@type':'Article',headline:title,description,url,publisher:{'@type':'Organization',name:'Turiva Brasil',url:SITE+'/'},...(image?{image:[image]}:{}),...(uploaded?{datePublished:uploaded}:{})}).replace(/</g,'\\u003c');
   const media = video ? '<video controls playsinline preload="metadata" src="'+esc(video)+'"'+(image?' poster="'+esc(image)+'"':'')+'></video>' : image ? '<img src="'+esc(image)+'" alt="'+esc(title)+'">' : '';
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
-    '<title>'+esc(title)+' | Turiva</title><meta name="description" content="'+esc(description)+'">'+
-    '<link rel="canonical" href="'+esc(url)+'"><meta property="og:type" content="article"><meta property="og:site_name" content="Turiva">'+
+    '<title>'+esc(title)+' | Turiva Brasil</title><meta name="description" content="'+esc(description)+'">'+
+    '<link rel="canonical" href="'+esc(url)+'"><meta property="og:type" content="article"><meta property="og:site_name" content="Turiva Brasil">'+
     '<meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:url" content="'+esc(url)+'">'+
     (image?'<meta property="og:image" content="'+esc(image)+'">':'')+
     (json?'<script type="application/ld+json">'+json+'</script>':'')+
@@ -59,7 +61,7 @@ export function createPublicSeoRouter(db) {
   const limit = rateLimit({windowMs:60_000,max:120,standardHeaders:true,legacyHeaders:false});
   function enabledSitemaps() {
     const maps = [];
-    if (publicSeoEnabled()) maps.push('sitemap-publicacoes.xml');
+    if (publicSeoEnabled()) maps.push('sitemap-publicacoes.xml','sitemap-videos.xml');
     if (process.env.PUBLIC_DESTINATION_SEO_ENABLED === 'true') maps.push('sitemap-destinos.xml');
     if (process.env.PUBLIC_CATALOG_SEO_ENABLED === 'true') maps.push('sitemap-servicos.xml');
     if (maps.length) maps.push('sitemap-imagens.xml');
@@ -121,6 +123,26 @@ export function createPublicSeoRouter(db) {
         after=cursor;
       }
       res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+items.join('')+'</urlset>');
+    }catch(e){next(e);}
+  });
+  router.get('/sitemap-videos.xml',limit,seoHeaders,async(req,res,next)=>{
+    if(!publicSeoEnabled()||!isCanonicalHost(req))return res.status(404).end();
+    try{
+      const items=[];let after=null,scanned=0;
+      for(;;){
+        let q=db.from('feed_posts').select(FIELDS+',is_published').eq('is_published',true).order('id').limit(PAGE_SIZE);
+        if(after)q=q.gt('id',after);
+        const {data,error}=await q;
+        if(error)throw error;
+        if(!Array.isArray(data))throw new Error('Feed inválido');
+        scanned+=data.length;if(scanned>50000)return res.status(503).send('Sitemap requer divisão');
+        for(const p of await visiblePublisherSitemapRows(db,data)){const entry=videoSitemapEntry(p);if(entry)items.push(entry);}
+        if(data.length<PAGE_SIZE)break;
+        const cursor=data.at(-1)?.id;if(!UUID.test(cursor)||cursor===after)throw new Error('Cursor inválido');after=cursor;
+      }
+      const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">'+items.join('')+'</urlset>';
+      if(Buffer.byteLength(xml)>50*1024*1024)return res.status(503).send('Sitemap requer divisão');
+      res.type('application/xml').send(xml);
     }catch(e){next(e);}
   });
   return router;

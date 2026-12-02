@@ -1,3 +1,4 @@
+import { guideMediaSource, seoMediaUrl } from '../lib/publisherMediaSeo.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import express, { Router } from 'express';
@@ -21,12 +22,12 @@ const adminFields = 'id,media_type,caption,credit,rights_confirmed,is_published,
 const storedFields = 'id,destination_slug,media_type,object_path';
 const notFound = res => res.status(404).json({ error: 'Destino ou recurso não encontrado.' });
 
-async function deliverFile(req, res, db, row) {
-  const mime = storedMediaType(row);
+async function deliverFile(req, res, db, row, derivative = null) {
+  const mime = derivative?.mime || storedMediaType(row);
   if (!mime) return notFound(res);
   const range = req.get('range');
   if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) return res.sendStatus(416);
-  const { data, error } = await db.storage.from(GUIDE_MEDIA_BUCKET).createSignedUrl(row.object_path, 60);
+  const { data, error } = await db.storage.from(GUIDE_MEDIA_BUCKET).createSignedUrl(derivative?.path || row.object_path, 60);
   if (error || !data?.signedUrl) return res.status(503).end();
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -60,6 +61,26 @@ async function deliverFile(req, res, db, row) {
 export function createGuideSeoImageRouter(db) {
   const router = Router();
   const limit = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
+  // Published feed media outside /api/ so Googlebot can fetch it. A poster is
+  // a derivative of a currently authorized video, not a new public bucket.
+  router.get('/midia-publicacao/:id/:filename', limit, async (req,res) => {
+    res.set('Cache-Control','private, no-store');
+    const {id,filename}=req.params;
+    if(req.hostname!==new URL(ORIGIN).hostname||process.env.PUBLIC_SEO_ENABLED!=='true'||!uuid.safeParse(id).success)return notFound(res);
+    const {data:post,error}=await db.from('feed_posts').select('id,image_url,video_url,destination_slug').eq('id',id).eq('is_published',true).maybeSingle();
+    if(error)throw error;
+    if(!post)return notFound(res);
+    const source=guideMediaSource(post.video_url||post.image_url,id);
+    if(!source||source.slug!==post.destination_slug||!await resolvePublishedDestination(db,source.slug))return notFound(res);
+    const video=!!post.video_url;
+    const kind=video?(filename.endsWith('-capa.jpg')?'capa.jpg':'video'):'foto';
+    const expected=seoMediaUrl(source.slug,id,kind);
+    if(!expected||expected.split('/').at(-1)!==filename||(kind==='capa.jpg'&&post.image_url!==expected))return notFound(res);
+    const {data:row,error:rowError}=await db.from('guide_public_destination_media').select(storedFields).eq('destination_slug',source.slug).eq('id',id).eq('media_type',video?'video':'image').maybeSingle();
+    if(rowError)throw rowError;
+    if(!row||!storedMediaType(row))return notFound(res);
+    await deliverFile(req,res,db,row,kind==='capa.jpg'?{path:source.slug+'/'+id+'.poster.jpg',mime:'image/jpeg'}:null);
+  });
   router.get('/midia-guia/:slug/:id', limit, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     const {slug,id}=req.params;
