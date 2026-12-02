@@ -40,9 +40,9 @@ export function catalogItem(kind,row){
 export function renderCatalogItem(item){
   const desc=(item.body||item.title).replace(/\s+/g,' ').slice(0,160);
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
-    '<title>'+esc(item.title)+' | Turiva</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
-    '<meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
-    (item.image?'<meta property="og:image" content="'+esc(item.image)+'">':'')+
+    '<title>'+esc(item.title)+' | Turiva Brasil</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
+    '<meta property="og:site_name" content="Turiva Brasil"><meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
+    (item.image?'<meta property="og:image" content="'+esc(item.image)+'"><meta property="og:image:alt" content="'+esc(item.title)+'">':'')+
     '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
     '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><h1>'+esc(item.title)+'</h1>'+
     (item.image?'<img src="'+esc(item.image)+'" alt="'+esc(item.title)+'">':'')+
@@ -56,8 +56,8 @@ export function renderCatalogItem(item){
 export function imageSitemapEntry(page, image) {
   try {
     const p = new URL(page), u = new URL(image);
-    if (p.origin !== ORIGIN || p.search || p.hash ||
-        !/^\/(?:passeios|transfers|descubra\/publicacao)\/[0-9a-f-]{36}$/i.test(p.pathname)) return '';
+    if (p.origin !== ORIGIN || p.username || p.password || p.search || p.hash ||
+        !/^\/(?:passeios|transfers|descubra\/publicacao)\//.test(p.pathname) || !UUID.test(p.pathname.split('/').at(-1)) || p.pathname.split('/').length !== (p.pathname.startsWith('/descubra/')?4:3)) return '';
     if (u.origin !== 'https://poqiioyadddbuxcohwjy.supabase.co' ||
         u.username || u.password || u.search || u.hash ||
         !u.pathname.startsWith('/storage/v1/object/public/') ||
