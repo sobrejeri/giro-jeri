@@ -18,10 +18,11 @@ export default function JeriGuide({ initialDestination='jeri', initialQuery='', 
   const tours = useQuery({queryKey:['guide-public-tours'],queryFn:()=>api.getTours(),staleTime:60_000,retry:1})
   const transfers = useQuery({queryKey:['transfer-routes'],queryFn:()=>api.getTransferRoutes(),staleTime:60_000,retry:1})
   const posts = useQuery({queryKey:['feed'],queryFn:()=>api.getFeed(),staleTime:60_000,retry:1})
-  const index = useMemo(()=>buildIndex({tours:tours.data,transfers:transfers.data,posts:posts.data}),[tours.data,transfers.data,posts.data])
+  const articles=useQuery({queryKey:['guide-content'],queryFn:()=>api.getGuideContent(),staleTime:30_000,retry:1})
+  const index = useMemo(()=>buildIndex({tours:tours.data,transfers:transfers.data,posts:posts.data,articles:articles.data}),[tours.data,transfers.data,posts.data,articles.data])
   const results = useMemo(()=>searchGuide(index,query,kind,destination),[index,query,kind,destination])
   const loading = [tours,transfers,posts].some(q=>q.isLoading)
-  const partial = [tours,transfers,posts].some(q=>q.isError)
+  const partial = [tours,transfers,posts,articles].some(q=>q.isError)
   const search = value=>{setDraft(value);setQuery(value.trim().slice(0,200))}
   const reset=()=>{search('');setKind('todos')}
   return (
@@ -60,7 +61,7 @@ export default function JeriGuide({ initialDestination='jeri', initialQuery='', 
           <h3 className="text-lg font-bold text-gray-900 break-words">{item.title}</h3>
           <p className="text-sm leading-relaxed text-gray-600 whitespace-pre-line break-words">{item.text.length>450?item.text.slice(0,450)+'…':item.text}</p>
           {item.source&&<a href={item.source} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-600 underline">Consultar fonte oficial</a>}
-          {item.placeSlug?<a href={item.link} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:item.external?<a href={item.external} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:<Link to={item.link} state={item.state} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></Link>}
+          {(item.placeSlug||item.id.startsWith('article-'))?<a href={item.link} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:item.external?<a href={item.external} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></a>:<Link to={item.link} state={item.state} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15}/></Link>}
         </article>)}
       </div>
       <nav aria-label="Guias por destino" className="flex flex-wrap justify-center gap-4 text-sm font-semibold text-brand"><a href="/jericoacoara/">Guia de Jericoacoara</a><a href="/prea/">Guia do Preá</a></nav>
