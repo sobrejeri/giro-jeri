@@ -19,15 +19,15 @@ export function GuidePlaceResources({ slug }) {
     <section id="galeria-destino" className={panel + ' scroll-mt-24'}>
       <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Galeria do destino</h2><span className="text-xs text-gray-500">{media.length} {media.length === 1 ? 'arquivo' : 'arquivos'}</span></div>
       {query.isLoading ? <p className="mt-3 text-sm text-gray-500">Carregando galeria…</p> : !media.length ? <div className="mt-3 rounded-xl bg-gray-50 p-6 text-center text-gray-500"><Camera className="mx-auto mb-2" size={28}/><p className="text-sm">Ainda não há fotos ou vídeos publicados.</p></div> :
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">{media.map(item => <figure key={item.id} className="min-w-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
-        <div className="relative aspect-video bg-black overflow-hidden">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 turiva-guide-gallery-grid" data-count={media.length}>{media.map(item => <figure key={item.id} className="min-w-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
+        <div className="relative aspect-video bg-black overflow-hidden turiva-guide-gallery-media">
         {item.media_type === 'image' ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={'Ampliar ' + item.caption}><img alt={item.caption} loading="lazy" src={item.url} className="h-full w-full object-cover"/></a>
           : <video aria-label={item.caption} controls playsInline preload="metadata" src={item.url} className="h-full w-full object-contain"/>}
         <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-black/65 px-2 py-1 text-xs text-white flex items-center gap-1">{item.media_type === 'video' ? <><Video size={13}/> Vídeo</> : <><Camera size={13}/> Foto</>}</span>
-        </div><figcaption className="p-3 text-sm text-gray-700 break-words"><span className="font-medium block">{item.caption}</span>{item.credit && <span className="text-xs text-gray-500 block mt-1">{item.credit}</span>}</figcaption>
+        </div><figcaption className="p-3 text-sm text-gray-700 break-words"><span className="font-medium block">{item.caption}</span>{item.credit && <span className="text-xs text-gray-500 block mt-1 turiva-guide-media-credit">{item.credit}</span>}</figcaption>
       </figure>)}</div>}
     </section>
-    <section className={panel}>
+    <section className={panel + " turiva-guide-related-tours"}>
       <h2 className="text-xl font-bold">Passeios relacionados</h2>
       {tours.length > 0 ? <ul className="mb-4 mt-3 grid gap-3">{tours.map(tour => {
         const image = httpsUrl(catalogRows.find(row => row.id === tour.id)?.cover_image_url)
