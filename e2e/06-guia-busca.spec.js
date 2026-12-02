@@ -30,7 +30,7 @@ async function publicEndpoints(page) {
     }
     if (pathname === '/api/feed') return json([post])
     if (pathname === '/api/tours') return json([{ id: tourId, name: 'Passeio cadastrado', is_active: true, is_private_enabled: true }])
-    if (pathname === '/api/guide-resources/' + dynamic.slug) return json({ media: [], tours: [{ id: tourId, name: 'Passeio cadastrado' }] })
+    if (pathname === '/api/guide-resources/' + dynamic.slug) return json({ media: [{ id: articleId, media_type: 'video', caption: 'Vídeo autorizado do destino', credit: '@autor', url: 'https://conteudo.turivabrasil.com/api/guide-resources/'+dynamic.slug+'/media/'+articleId }], tours: [{ id: tourId, name: 'Passeio cadastrado' }] })
     if (pathname === '/api/guide-resources/' + fixedSlug) return json({ media: [], tours: [] })
     if (pathname === '/api/guide-resources/itinerary/tours') return json({ tours: [{ id: tourId, name: 'Passeio cadastrado', stops: [dynamic.slug] }] })
     return json([])
@@ -66,6 +66,19 @@ for (const [name, device] of [['desktop', devices['Desktop Chrome']], ['celular'
       await main.getByRole('button', { name: 'Buscar', exact: true }).click()
       await main.getByRole('button', { name: 'Passeios e roteiros' }).click()
       await expect(main.getByRole('link', { name: 'Ver passeio', exact: true })).toHaveAttribute('href', servicePath)
+    })
+
+    test('abre perfil dinâmico por link direto e mostra vídeo, crédito e artigo', async ({ page }) => {
+      await publicEndpoints(page)
+      await page.goto('/destinos/' + dynamic.slug + '/?utm_source=chatgpt.com')
+      const main = page.getByRole('main')
+      await expect(main.getByRole('heading', {name: dynamic.name, exact:true})).toBeVisible()
+      await expect(main.getByRole('heading', {name:'Local não encontrado'})).toHaveCount(0)
+      await expect(main.locator('#galeria-destino video')).toHaveAttribute('src','https://conteudo.turivabrasil.com/api/guide-resources/'+dynamic.slug+'/media/'+articleId)
+      await expect(main.locator('#galeria-destino').getByText('@autor',{exact:true})).toBeVisible()
+      await expect(main.getByRole('heading',{name:article.title})).toBeVisible()
+      await expect(main.getByText('Entrevista em rascunho')).toHaveCount(0)
+      await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(0)
     })
 
     test('abre o artigo fixo por âncora, filtra o perfil e alcança o post com SEO desligado', async ({ page }) => {
