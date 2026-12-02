@@ -530,7 +530,7 @@ export default function Transfers() {
   const { t } = useTranslation()
   const navigate  = useNavigate()
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
-  const { state: navState } = useLocation()
+  const { state: navState, search: urlSearch } = useLocation()
   const { upsertItem: saveCartItem, items: savedCartItems, removeItem: dropCartItem, count: cartCount } = useCart()
   const { token } = useAuth()
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
@@ -685,6 +685,18 @@ export default function Transfers() {
     const r = todasRotas.find((x) => x.id === navState.cotacaoRotaId)
     if (r && ehSobCotacao(r)) { cotacaoAberta.current = true; abrirCotacaoDaRota(r) }
   }, [navState?.cotacaoRotaId, todasRotas, abrirCotacaoDaRota])
+
+  // Links públicos abrem somente a rota encontrada no catálogo; não alteram o carrinho.
+  const rotaSeoAberta = useRef(null)
+  useEffect(() => {
+    const id = new URLSearchParams(urlSearch).get('rota')
+    if (!id || rotaSeoAberta.current === id || !todasRotas.length) return
+    const r = todasRotas.find(x => x.id === id)
+    if (!r) return
+    rotaSeoAberta.current = id
+    if (ehSobCotacao(r)) abrirCotacaoDaRota(r)
+    else setSheetRoute(r)
+  }, [urlSearch, todasRotas, abrirCotacaoDaRota])
 
   // Translado EXCLUSIVO (ex.: helicóptero) sai da lista comum e ganha carrossel
   // próprio: misturar um trecho de R$ 3.000 com um de R$ 200 na mesma lista

@@ -22,7 +22,7 @@ test('HTML escapes content and never invents a price or availability',()=>{
   assert.ok(html.includes('&lt;script&gt;'));
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('javascript:'));
-  assert.ok(html.includes('https://turivabrasil.com/passeios/'+id1));
+  assert.ok(html.includes('https://turivabrasil.com/passeios/?passeio='+id1));
   assert.ok(!html.includes('R$'));
   assert.equal(catalogItem('transfers',{id:id3,origin_name:'',destination_name:'Jeri'}),null);
 });
@@ -60,5 +60,6 @@ test('transfer metadata prefers route-specific public text and photo',()=>{
   assert.equal(item.body,'Trecho cadastrado');
   assert.equal(item.image,'https://example.com/route.jpg');
   assert.equal(item.title,'Transfer de Fortaleza para Jericoacoara');
+  assert.equal(item.cta,'https://turivabrasil.com/transfers/?rota='+id3);
   assert.ok(renderCatalogItem(item).includes('Trecho cadastrado'));
 });
