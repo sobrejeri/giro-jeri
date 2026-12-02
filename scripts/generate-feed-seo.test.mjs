@@ -44,7 +44,7 @@ test('public React routes receive physical entry documents without changing the 
     const appHtml='<!doctype html><html><head><title>Turiva</title><meta name="description" content="Original" /><meta property="og:url" content="https://turivabrasil.com/" /></head><body><div id="root"></div><script type="module" src="/assets/index.js"></script></body></html>';
     await generateSeo({dist:dir,origin,rows:[],appHtml});
     const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
-    for(const path of ['eventos','passeios','transfers','estacionamento','jericoacoara']){
+    for(const path of ['eventos','passeios','transfers','estacionamento','jericoacoara','prea']){
       const html=await readFile(join(dir,path,'index.html'),'utf8');
       assert.ok(html.includes('href="'+origin+'/'+path+'/"'));
       assert.ok(html.includes('src="/assets/index.js"'));
