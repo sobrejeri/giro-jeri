@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { generateSeo, publicPosts } from './generate-feed-seo.mjs';
+const id='12345678-1234-4234-8234-123456789abc';
+const draft='12345678-1234-4234-8234-123456789abd';
+test('only published posts with valid IDs, sanitized media and nonempty title',()=>{
+  const rows=[{id,title:'Noites de Jeri',is_published:true,image_url:'javascript:alert(1)'},{id:draft,title:'Rascunho',is_published:false},{id:'../../admin',title:'Inválido',is_published:true}];
+  assert.equal(publicPosts(rows).length,1);
+  assert.equal(publicPosts(rows)[0].image,'');
+  assert.throws(()=>publicPosts({data:[]}));
+});
+test('actual HTML, sitemap and robots use canonical paths and escape user content',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-seo-'));
+  try{
+    const origin='https://turivabrasil.com';
+    const path='/descubra/publicacao/'+id+'/';
+    const n=await generateSeo({dist:dir,origin,rows:[
+      {id,is_published:true,title:'Noites <script>alert(1)</script>',body:'Jeri & amigos',video_url:'https://example.com/video.mp4',image_url:'https://example.com/cover.jpg'},
+      {id:draft,is_published:false,title:'Rascunho privado'}
+    ]});
+    assert.equal(n,1);
+    const html=await readFile(join(dir,path,'index.html'),'utf8');
+    assert.ok(html.includes('<link rel="canonical" href="'+origin+path+'">'));
+    assert.ok(html.includes('&lt;script&gt;'));
+    assert.ok(!html.includes('<script>'));
+    assert.ok(html.includes('Jeri &amp; amigos'));
+    assert.ok(html.includes('<video controls'));
+    const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+    assert.ok(sitemap.includes(origin+path));
+    assert.ok(!sitemap.includes(draft));
+    assert.ok((await readFile(join(dir,'descubra/index.html'),'utf8')).includes(origin+path));
+    assert.ok((await readFile(join(dir,'robots.txt'),'utf8')).includes(origin+'/sitemap.xml'));
+    await assert.rejects(access(join(dir,'descubra/publicacao',draft,'index.html')));
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('public React routes receive physical entry documents without changing the app bundle',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-routes-'));
+  try{
+    const origin='https://turivabrasil.com';
+    const appHtml='<!doctype html><html><head><title>Turiva</title><meta name="description" content="Original" /><meta property="og:url" content="https://turivabrasil.com/" /></head><body><div id="root"></div><script type="module" src="/assets/index.js"></script></body></html>';
+    await generateSeo({dist:dir,origin,rows:[],appHtml});
+    const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+    for(const path of ['eventos','passeios','transfers','estacionamento']){
+      const html=await readFile(join(dir,path,'index.html'),'utf8');
+      assert.ok(html.includes('href="'+origin+'/'+path+'/"'));
+      assert.ok(html.includes('src="/assets/index.js"'));
+      assert.ok(!html.includes('<title>Turiva</title>'));
+      assert.ok(!html.includes('content="Original"'));
+      assert.equal((html.match(/name="description"/g)||[]).length,1);
+      assert.ok(sitemap.includes(origin+'/'+path+'/'));
+    }
+    await assert.rejects(access(join(dir,'checkout/index.html')));
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('production phase one excludes post snapshots and their index',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-phase1-'));
+  try {
+    const origin='https://turivabrasil.com';
+    const appHtml='<html><head><title>Turiva</title></head><body><div id="root"></div></body></html>';
+    await generateSeo({dist:dir,origin,rows:[{id,title:'Publicação',is_published:true}],appHtml,includePosts:false});
+    const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+    assert.ok(sitemap.includes(origin+'/eventos/'));
+    assert.ok(!sitemap.includes('/descubra/'));
+    await assert.rejects(access(join(dir,'descubra/index.html')));
+    await assert.rejects(access(join(dir,'descubra/publicacao',id,'index.html')));
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
