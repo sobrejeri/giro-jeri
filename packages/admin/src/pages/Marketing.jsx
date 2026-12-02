@@ -37,6 +37,7 @@ export default function Marketing() {
   const { data: settings = [], isLoading } = useQuery({ queryKey: ['settings'], queryFn: () => api.getSettings() })
   const { data: feed } = useQuery({ queryKey: ['marketing-feed'], queryFn: () => api.getMarketingFeed() })
 
+  const ttd = useQuery({ queryKey: ['things-to-do-preview'], queryFn: () => api.getThingsToDoPreview(), enabled: false, retry: false })
   const [form, setForm] = useState({})
   const [savedSection, setSavedSection] = useState(null)
   const [erro, setErro] = useState(null)
@@ -112,6 +113,16 @@ export default function Marketing() {
             ].map(([nome,url]) => <div key={url}><p className="text-xs text-gray-400 mb-1">{nome}</p><FeedUrlBox url={url} showCount={false} /></div>)}
           </div>
           <p className="text-xs text-amber-200/90">Não envie passeios e transfers como mercadorias físicas ao Merchant Center. A sincronização com Things to Do requer aprovação e validação dos preços e links de reserva. Nenhuma campanha paga é criada por esta tela.</p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-gray-100">Google Things to Do — prévia do catálogo</h2></CardHeader>
+        <CardBody className="space-y-3">
+          <p className="text-sm text-gray-300">Consulta os passeios ativos e a matriz de preços do Turiva. Valores são bases cadastradas, não preços finais validados. Nenhum dado é enviado ao Google por esta tela.</p>
+          <div className="flex flex-wrap gap-3 items-center"><Button onClick={()=>ttd.refetch()} disabled={ttd.isFetching}>{ttd.isFetching?'Consultando…':'Atualizar prévia'}</Button><a className="text-brand text-sm font-semibold" href="https://services.google.com/fb/forms/partnerintakeform-thingstodo/" target="_blank" rel="noopener noreferrer">Solicitar integração direta ↗</a></div>
+          {ttd.isError&&<p className="text-sm text-red-400">{ttd.error?.message||'Falha ao consultar catálogo'}</p>}
+          {ttd.data&&<><p className="text-sm text-gray-400">{ttd.data.count} passeios ativos · Prévia interna · Nenhum item enviado</p><div className="max-h-[480px] overflow-y-auto space-y-2">{(ttd.data.items||[]).map(item=><article key={item.id} className="rounded-lg border border-gray-700 p-3 space-y-2"><p className="text-gray-100 font-semibold">{item.title}</p><p className="text-xs text-gray-400">{item.category} · {item.duration_hours??'—'} h</p><p className="text-xs text-gray-400">{item.tags.join(', ')}</p>{item.options.map((o,i)=><p key={o.id+'-'+i} className="text-sm text-gray-300">{o.name} — {Number(o.base_price).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} / {o.unit}</p>)}<a className="text-xs text-brand" href={item.link} target="_blank" rel="noopener noreferrer">Conferir reserva</a><p className="text-xs text-amber-200">{item.issues.join(' · ')}</p></article>)}</div></>}
         </CardBody>
       </Card>
 
