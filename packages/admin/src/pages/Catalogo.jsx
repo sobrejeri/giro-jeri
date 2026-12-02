@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Route, ImagePlus, X, Car, Users, ChevronDown, ChevronUp, MapPin, Eye, EyeOff, ToggleLeft, ToggleRight, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
+import { imageSeoName } from '../lib/imageSeoName.mjs'
 import { PageSpinner } from '../components/ui/Spinner'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
@@ -824,11 +825,11 @@ export default function Catalogo() {
     setVehicleImagePreview(URL.createObjectURL(file))
   }
 
-  async function uploadImage(file, folder = 'tours') {
+  async function uploadImage(file, folder = 'tours', ...subjects) {
     // Converte qualquer formato (inclui HEIC do iPhone) para JPEG redimensionado
     // e envia em base64. Evita o bucket rejeitar formatos não suportados.
     const dataUrl = await fileToResizedDataUrl(file, 1280)
-    const result  = await api.uploadSiteImage(dataUrl, folder)
+    const result  = await api.uploadSiteImage(dataUrl, imageSeoName(folder, ...subjects))
     return result?.url || (typeof result === 'string' ? result : null)
   }
 
@@ -851,7 +852,7 @@ export default function Catalogo() {
     }
     if (imageFile) {
       setUploading(true)
-      try { body.cover_image_url = await uploadImage(imageFile, 'tours') }
+      try { body.cover_image_url = await uploadImage(imageFile, 'tours', form.name) }
       catch { alert('Erro ao fazer upload da imagem'); setUploading(false); return }
       setUploading(false)
     }
@@ -870,7 +871,7 @@ export default function Catalogo() {
     if (!routeForm.transfer_id) { alert('Escolha a categoria da rota.'); return }
     const body = { ...routeForm, default_price: Number(routeForm.default_price) }
     if (routeImageFile) {
-      try { body.cover_image_url = await uploadImage(routeImageFile, 'routes') }
+      try { body.cover_image_url = await uploadImage(routeImageFile, 'routes', routeForm.origin_name, routeForm.destination_name) }
       catch (err) { alert('Erro ao enviar a foto: ' + (err?.message || 'tente novamente')); return }
     }
     // Remove joins/campos read-only vindos do SELECT (o id do registro a
@@ -920,7 +921,7 @@ export default function Catalogo() {
     if (vehicleImageFile) {
       setUploading(true)
       try {
-        body.image_url = await uploadImage(vehicleImageFile, 'vehicles')
+        body.image_url = await uploadImage(vehicleImageFile, 'vehicles', vehicleForm.name)
       } catch {
         // Upload falhou — salva sem imagem
         console.warn('Upload de imagem falhou, salvando sem imagem')
