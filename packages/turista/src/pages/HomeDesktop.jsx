@@ -898,6 +898,7 @@ export default function HomeDesktop() {
           <div>
             <p className="text-[13px] font-bold text-gray-900 mb-3">{t('homePg.footerExploreTitle')}</p>
             <ul className="space-y-2 text-[13px] text-gray-500">
+              <li><a href="/jericoacoara/" className="hover:text-brand transition-colors">Guia de Jericoacoara</a></li>
               <li><Link to="/passeios"  className="hover:text-brand transition-colors">{t('homePg.toursCardTitle')}</Link></li>
               <li><Link to="/transfers" className="hover:text-brand transition-colors">{t('homePg.transfersCardTitle')}</Link></li>
               <li><Link to="/eventos"   className="hover:text-brand transition-colors">{t('homePg.discoverVillage')}</Link></li>

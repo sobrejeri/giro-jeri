@@ -539,6 +539,8 @@ export default function Home() {
             </span>
           </button>
 
+          <a href="/jericoacoara/" className="block rounded-2xl bg-white shadow-sm p-4 text-left"><h2 className="text-[16px] font-extrabold text-gray-900">Guia de Jericoacoara</h2><p className="text-[13px] text-gray-500 mt-1">O que fazer, passeios, transfers e dicas para planejar sua viagem.</p><span className="inline-block text-brand font-bold text-[13px] mt-2">Conhecer o guia →</span></a>
+
           {/* ── Contextual: próxima reserva ─────────────────── */}
           <button
             onClick={() => navigate(user ? (proxima ? '/minhas-reservas' : '/passeios') : '/login')}
