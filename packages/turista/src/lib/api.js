@@ -213,6 +213,7 @@ export const api = {
   createCoopReview:      (body)        => request('/api/reviews', { method: 'POST', body }),
 
   // Feed de eventos / promoções da vila
+  getGuideContent: (destination='') => request('/api/guide-content'+(destination?'?destination='+encodeURIComponent(destination):'')),
   getFeed: () => request('/api/feed'),
 
   // Diretório de estabelecimentos (Descubra a Vila)
