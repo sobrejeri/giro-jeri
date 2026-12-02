@@ -94,3 +94,106 @@
 @media (min-width: 1024px) {
   .turiva-guide-hero { background: linear-gradient(120deg,#fffdfa 45%,#fff0df 100%); }
 }
+
+
+/* Descubra a Vila — catálogo editorial para PC. Mobile conserva o feed original. */
+@media (min-width: 1024px) {
+  .turiva-feed-desktop {
+    max-width: 1440px;
+    margin-inline: auto;
+    padding: 16px 24px 40px;
+    background: transparent;
+    min-width: 0;
+  }
+  .turiva-feed-desktop .t2026-feed-header {
+    position: relative;
+    top: auto;
+    padding: 20px 24px;
+    border: 1px solid #eaded1;
+    border-radius: 16px;
+    background: linear-gradient(110deg,#fffdfa 35%,#ffead7);
+    box-shadow: 0 2px 8px #49352208;
+  }
+  .turiva-feed-desktop .max-w-2xl { max-width: none; }
+  .turiva-feed-desktop .turiva-feed-title-row {
+    justify-content: flex-start;
+    padding-right: 48px;
+  }
+  .turiva-feed-desktop .turiva-feed-heading { min-width: 0; }
+  .turiva-feed-desktop .turiva-feed-heading h1 {
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.025em;
+  }
+  .turiva-feed-desktop .turiva-feed-title-row > button {
+    width: 40px;
+    height: 40px;
+    border: 1px solid #eaded1;
+    border-radius: 12px;
+    background: white;
+  }
+  .turiva-feed-desktop .turiva-feed-guide { padding-inline: 0; padding-top: 16px; }
+  .turiva-feed-desktop .turiva-feed-guide > a {
+    padding: 16px 20px;
+    background: #fffaf4;
+    border-color: #ebdac8;
+    border-radius: 14px;
+  }
+  .turiva-feed-desktop .turiva-feed-guide > a:hover { border-color: #f28b44; }
+  .turiva-feed-desktop .turiva-feed-filters { flex-wrap: wrap; overflow: visible; gap: 8px; }
+  .turiva-feed-desktop .turiva-feed-filters button { min-height: 36px; font-size: 13px; padding-inline: 14px; }
+  .turiva-feed-desktop .t2026-feed-chips > div { padding-inline: 0; }
+  .turiva-feed-desktop .t2026-feed-main { padding-inline: 0; padding-top: 8px; }
+  .turiva-feed-desktop .turiva-feed-post-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .turiva-feed-desktop .turiva-feed-post-grid > :not([hidden]) {
+    margin: 0;
+    min-width: 0;
+  }
+  .turiva-feed-desktop .turiva-feed-post {
+    border: 1px solid #e8e0d8;
+    border-radius: 16px;
+    box-shadow: 0 3px 12px #49352209;
+  }
+  .turiva-feed-desktop .turiva-feed-media {
+    aspect-ratio: 4 / 3;
+    max-height: 350px;
+    border-radius: 15px 15px 0 0;
+  }
+  .turiva-feed-desktop .turiva-feed-media video { object-fit: contain; }
+  .turiva-feed-desktop .turiva-feed-post > div:nth-child(2) { gap: 16px; }
+  .turiva-feed-desktop .turiva-feed-post > div:nth-child(2) button { min-width: 36px; min-height: 36px; display: inline-flex; align-items:center; justify-content:center; }
+  .turiva-feed-desktop .turiva-feed-post > div:nth-child(2) svg { width: 20px; height: 20px; }
+  .turiva-feed-desktop .turiva-feed-category {
+    padding: 16px;
+    background: #fffaf5;
+    border: 1px solid #eaded1;
+    border-radius: 16px;
+  }
+  .turiva-feed-desktop .turiva-feed-category > div:last-child { margin-inline: 0; padding-inline: 0; }
+  .turiva-feed-desktop .turiva-feed-place-grid {
+    grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+    gap: 16px;
+  }
+  .turiva-feed-desktop .turiva-feed-post button:focus-visible,
+  .turiva-feed-desktop .turiva-feed-filters button:focus-visible {
+    outline: 2px solid #b94700;
+    outline-offset: 3px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .turiva-feed-desktop { padding-inline: 16px; }
+  .turiva-feed-desktop .turiva-feed-post-grid { gap: 12px; }
+  .turiva-feed-desktop .turiva-feed-media { max-height: 300px; }
+}
