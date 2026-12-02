@@ -15,7 +15,7 @@ const article = { id: articleId, category: 'historia', title: 'Memória da comun
 
 async function publicEndpoints(page) {
   await page.route('https://**', request => request.abort())
-  await page.route(url => url.hostname === '127.0.0.1' && url.pathname.startsWith('/api/'), route => {
+  await page.route(url => ['127.0.0.1', 'localhost'].includes(url.hostname) && url.pathname.startsWith('/api/'), route => {
     const { pathname, searchParams } = new URL(route.request().url())
     const json = data => route.fulfill({ json: data })
     if (pathname === '/api/guide-destinations') {

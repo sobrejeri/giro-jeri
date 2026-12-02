@@ -53,3 +53,12 @@ jobs:
 
       - name: Build admin interface (payout UI)
         run: npm run build --workspace=packages/admin
+
+      - name: Install Chromium for guide browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Test Guia Turiva in desktop and mobile browsers (mocked API)
+        run: npx playwright test e2e/06-guia-busca.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
