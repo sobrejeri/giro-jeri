@@ -36,3 +36,23 @@ test('actual HTML, sitemap and robots use canonical paths and escape user conten
     await assert.rejects(access(join(dir,'descubra/publicacao',draft,'index.html')));
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('public React routes receive physical entry documents without changing the app bundle',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-routes-'));
+  try{
+    const origin='https://turivabrasil.com';
+    const appHtml='<!doctype html><html><head><title>Turiva</title><meta name="description" content="Original" /><meta property="og:url" content="https://turivabrasil.com/" /></head><body><div id="root"></div><script type="module" src="/assets/index.js"></script></body></html>';
+    await generateSeo({dist:dir,origin,rows:[],appHtml});
+    const sitemap=await readFile(join(dir,'sitemap.xml'),'utf8');
+    for(const path of ['eventos','passeios','transfers','estacionamento']){
+      const html=await readFile(join(dir,path,'index.html'),'utf8');
+      assert.ok(html.includes('href="'+origin+'/'+path+'/"'));
+      assert.ok(html.includes('src="/assets/index.js"'));
+      assert.ok(!html.includes('<title>Turiva</title>'));
+      assert.ok(!html.includes('content="Original"'));
+      assert.equal((html.match(/name="description"/g)||[]).length,1);
+      assert.ok(sitemap.includes(origin+'/'+path+'/'));
+    }
+    await assert.rejects(access(join(dir,'checkout/index.html')));
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
