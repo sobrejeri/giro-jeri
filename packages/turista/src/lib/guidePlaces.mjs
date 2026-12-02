@@ -1,310 +1,318 @@
-// Catálogo editorial de pontos turísticos. Regiões de navegação não equivalem ao município.
+// A região agrupa a navegação. O município identifica o local do atrativo.
+const prefeituraJijoca = 'Prefeitura de Jijoca de Jericoacoara';
+const cadastroJijoca = 'https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=';
+const atrativosJijoca = 'https://www.jijocadejericoacoara.ce.gov.br/informa/1973/atrativos-tur-sticos';
+const relatorioParque = 'https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-de-jericoacoara/arquivos/relatorio_pesquisadores.pdf';
+const apuracaoBuracos = 'https://www.opovo.com.br/noticias/ceara/2019/10/05/entenda-por-que-a-cor-azul-turquesa-se-formou-em-duas-lagoas-proximas-de-jericoacoara.html';
+
 export const guidePlaces = [
   {
-    "slug": "pedra-furada",
-    "name": "Pedra Furada",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Formação rochosa",
-    "summary": "Arco natural esculpido pela ação do mar, na costa de Jericoacoara.",
-    "sections": [
+    slug: 'pedra-furada',
+    name: 'Pedra Furada',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Formação rochosa',
+    summary: 'Depois da Praia da Malhada, a costa da vila dá lugar a um trecho de rochas. Ali fica o arco da Pedra Furada.',
+    sections: [
       {
-        "title": "Como surgiu?",
-        "text": "A erosão marinha modelou a rocha ao longo do tempo."
+        title: 'O que abriu o arco?',
+        text: 'As ondas desgastaram a rocha ao longo do tempo, abrindo a passagem que dá nome à Pedra Furada.'
       },
       {
-        "title": "Como visitar?",
-        "text": "Consulte os acessos a pé autorizados e as condições de maré antes de sair."
+        title: 'Como é a caminhada?',
+        text: 'Há uma trilha pelo Serrote e um caminho pela praia que depende da maré baixa. Confira a maré para a ida e a volta antes de escolher o percurso.',
+        source: atrativosJijoca,
+        sourceLabel: prefeituraJijoca
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=10",
-    "keywords": "arco rocha trilha maré erosão",
-    "related": [
-      "praia-da-malhada",
-      "serrote"
-    ]
+    source: cadastroJijoca + '10',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'arco rocha trilha caminhada maré erosão ondas serrote',
+    related: ['praia-da-malhada', 'serrote']
   },
   {
-    "slug": "lagoa-do-paraiso",
-    "name": "Lagoa do Paraíso",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Lagoa",
-    "summary": "Porção norte da Lagoa de Jijoca, conhecida pela transparência da água e pelas redes de descanso.",
-    "sections": [
+    slug: 'lagoa-do-paraiso',
+    name: 'Lagoa do Paraíso',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Lagoa de água doce',
+    summary: 'Lagoa do Paraíso é o nome da porção norte da Lagoa de Jijoca. A areia clara aparece sob a água doce junto às margens.',
+    sections: [
       {
-        "title": "Como se formou?",
-        "text": "A movimentação de dunas costeiras contribuiu para represar cursos de água e formar a lagoa."
+        title: 'Como surgiu a lagoa?',
+        text: 'Na planície costeira, as dunas se deslocaram e represaram os córregos Paraguai e Mourão. A água acumulada faz parte da paisagem que se vê hoje.'
       },
       {
-        "title": "O que fazer?",
-        "text": "Conheça as áreas de lazer autorizadas; confirme as condições dos estabelecimentos e as atividades permitidas."
+        title: 'Onde ficam as redes na água?',
+        text: 'As redes e os restaurantes ficam em áreas de apoio à beira da lagoa. Para combinar o encontro com um motorista, informe a margem ou o estabelecimento que pretende visitar.',
+        source: 'https://www.jijocadejericoacoara.ce.gov.br/informa/1974/d-vidas-frequentes',
+        sourceLabel: prefeituraJijoca
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=6",
-    "keywords": "lagoa paraiso jijoca agua redes banho",
-    "related": [
-      "lagoa-azul",
-      "buraco-azul-caicara"
-    ]
+    source: cadastroJijoca + '6',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'lagoa paraíso jijoca água doce redes banho córregos lagoa de jijoca',
+    related: ['lagoa-azul', 'buraco-azul-caicara']
   },
   {
-    "slug": "lagoa-azul",
-    "name": "Lagoa Azul",
-    "municipality": "Região da APA da Lagoa de Jijoca",
-    "region": "regiao",
-    "type": "Lagoa",
-    "summary": "Atrativo da área de proteção ambiental que abrange Jijoca e Cruz.",
-    "sections": [
+    slug: 'lagoa-azul',
+    name: 'Lagoa Azul',
+    municipality: 'Cruz',
+    region: 'regiao',
+    type: 'Lagoa de água doce',
+    summary: 'A Lagoa Azul é um braço da Lagoa de Jijoca no município de Cruz. Integra a área de proteção ambiental que abrange Cruz e Jijoca de Jericoacoara.',
+    sections: [
       {
-        "title": "É a mesma que o Buraco Azul?",
-        "text": "Não. A Lagoa Azul integra o ambiente da Lagoa de Jijoca; as atrações chamadas Buraco Azul resultaram de escavações."
+        title: 'Qual é a relação com a Lagoa do Paraíso?',
+        text: 'O levantamento do parque identifica Lagoa Azul e Lagoa do Paraíso como partes da Lagoa de Jijoca. A Lagoa Azul fica do lado de Cruz.',
+        source: relatorioParque + '#page=87',
+        sourceLabel: 'ICMBio · levantamento dos atrativos'
       },
       {
-        "title": "O que observar?",
-        "text": "A paisagem lagunar e as possibilidades de lazer não motorizado, respeitando a regulamentação ambiental."
+        title: 'O que se pode fazer na área de proteção?',
+        text: 'A secretaria estadual lista a canoagem e o stand up paddle entre as atividades da APA. Consulte o ponto de acesso e a oferta no dia da visita.'
       }
     ],
-    "source": "https://www.ce.gov.br/sema/gestao-de-ucs/unidades-de-conservacao-uso-sustentavel/areas-de-protecao-ambiental/apa-da-lagoa-da-jijoca/",
-    "keywords": "lagoa azul agua canoagem sup",
-    "related": [
-      "lagoa-do-paraiso",
-      "buraco-azul-caicara"
-    ]
+    source: 'https://www.ce.gov.br/sema/gestao-de-ucs/unidades-de-conservacao-uso-sustentavel/areas-de-protecao-ambiental/apa-da-lagoa-da-jijoca/',
+    sourceLabel: 'Secretaria do Meio Ambiente e Mudança do Clima do Ceará',
+    keywords: 'lagoa azul água doce canoagem sup stand up paddle braço lagoa de jijoca',
+    related: ['lagoa-do-paraiso', 'buraco-azul-caicara']
   },
   {
-    "slug": "praia-da-malhada",
-    "name": "Praia da Malhada",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Praia",
-    "summary": "Trecho costeiro rochoso a leste da enseada da vila.",
-    "sections": [
+    slug: 'praia-da-malhada',
+    name: 'Praia da Malhada',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Praia',
+    summary: 'A leste da enseada de Jericoacoara, a Praia da Malhada reúne mar aberto e trechos de rocha. Também é procurada para o surfe.',
+    sections: [
       {
-        "title": "O que a diferencia?",
-        "text": "A presença de rochas caracteriza a paisagem da praia."
+        title: 'O que muda com a maré?',
+        text: 'Quando a água recua, podem aparecer piscinas entre as rochas. Consulte a maré local ao planejar a caminhada.',
+        source: atrativosJijoca,
+        sourceLabel: prefeituraJijoca
       },
       {
-        "title": "Como planejar a visita?",
-        "text": "Verifique maré, condições do mar e orientações locais antes de entrar na água."
+        title: 'Onde ela fica em relação à vila?',
+        text: 'A Malhada fica além da enseada, no lado leste da vila. Seguindo pela costa nessa direção, o trecho rochoso leva à região da Pedra Furada.',
+        source: cadastroJijoca + '10',
+        sourceLabel: prefeituraJijoca
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=4",
-    "keywords": "praia malhada pedras maré",
-    "related": [
-      "pedra-furada",
-      "serrote"
-    ]
+    source: cadastroJijoca + '14',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'praia malhada pedras maré piscinas naturais surfe surf mar aberto',
+    related: ['pedra-furada', 'serrote']
   },
   {
-    "slug": "serrote",
-    "name": "Serrote",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Mirante natural",
-    "summary": "Conjunto de elevações rochosas junto à vila.",
-    "sections": [
+    slug: 'serrote',
+    name: 'Serrote',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Mirante natural',
+    summary: 'Dois morros de rocha formam o Serrote, junto à Vila de Jericoacoara. Da trilha se veem a vila, o mar e os campos de dunas.',
+    sections: [
       {
-        "title": "O que se vê de lá?",
-        "text": "A caminhada permite observar o mar, os campos de dunas e a vila."
+        title: 'O que diferencia o Serrote das dunas?',
+        text: 'Os morros têm uma base rochosa e trechos com arbustos. A elevação serve de abrigo para a vila diante do vento e da areia que se desloca.'
       },
       {
-        "title": "Como se preparar?",
-        "text": "Use calçado adequado, leve água e confirme os trajetos autorizados no parque."
+        title: 'O que se encontra no caminho?',
+        text: 'O farol fica no alto do Serrote. A trilha pelo morro também é um dos caminhos para a Pedra Furada.',
+        source: atrativosJijoca,
+        sourceLabel: prefeituraJijoca
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=17",
-    "keywords": "serrote mirante caminhada trilha vista",
-    "related": [
-      "pedra-furada",
-      "praia-da-malhada"
-    ]
+    source: cadastroJijoca + '17',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'serrote morro mirante caminhada trilha farol vista dunas',
+    related: ['pedra-furada', 'praia-da-malhada', 'igreja-nossa-senhora-de-fatima']
   },
   {
-    "slug": "igreja-nossa-senhora-de-fatima",
-    "name": "Igreja de Nossa Senhora de Fátima",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Patrimônio cultural",
-    "summary": "Igreja histórica da vila, construída em 1945 conforme o cadastro turístico municipal.",
-    "sections": [
+    slug: 'igreja-nossa-senhora-de-fatima',
+    name: 'Igreja de Nossa Senhora de Fátima',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Igreja',
+    summary: 'Na Vila de Jericoacoara, a Igreja de Nossa Senhora de Fátima guarda uma ligação com a paisagem local. Suas paredes foram erguidas com pedras do Serrote.',
+    sections: [
       {
-        "title": "Qual a importância?",
-        "text": "Além de ponto de visitação, é espaço de fé e convivência da comunidade."
+        title: 'Quando a igreja foi construída?',
+        text: 'O cadastro municipal registra a construção em 1945 e relata que os padres da Paróquia de Santa Luzia de Jijoca de Jericoacoara celebram missas na vila.'
       },
       {
-        "title": "Como conhecer?",
-        "text": "Respeite celebrações e confirme os horários de acesso com a comunidade."
+        title: 'Que celebrações acontecem aqui?',
+        text: 'A comunidade celebra a Coroação de Maria, os festejos da padroeira e a Missa do Galo. Para participar, consulte a programação divulgada pela paróquia.'
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=4",
-    "keywords": "igreja capela historia fatima religião arquitetura",
-    "related": []
+    source: cadastroJijoca + '4',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'igreja capela história 1945 fátima religião arquitetura missa pedras tradição',
+    related: ['serrote']
   },
   {
-    "slug": "lagoa-do-amancio",
-    "name": "Lagoa do Amâncio",
-    "municipality": "Parque Nacional de Jericoacoara",
-    "region": "jeri",
-    "type": "Lagoa interdunar",
-    "summary": "A paisagem de lagoas interdunares muda com a estação chuvosa.",
-    "sections": [
+    slug: 'lagoa-do-amancio',
+    name: 'Lagoa do Amâncio',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Lagoa interdunar',
+    summary: 'O Amâncio fica entre as dunas do Parque Nacional de Jericoacoara. A paisagem acompanha o regime de chuvas.',
+    sections: [
       {
-        "title": "Por que a água varia?",
-        "text": "A chuva preenche depressões entre as dunas; a quantidade de água não é constante."
+        title: 'O que significa “interdunar”?',
+        text: 'A água ocupa as depressões entre as dunas, sobretudo no período chuvoso. A Lagoa do Amâncio é um dos exemplos registrados pela prefeitura.'
       },
       {
-        "title": "Como visitar?",
-        "text": "Confirme se há água e quais trajetos estão liberados antes de reservar."
+        title: 'Há água para banho na data da viagem?',
+        text: 'O nível depende das chuvas. Antes de incluir a parada no roteiro, pergunte ao condutor como está a lagoa e qual percurso está liberado.'
       }
     ],
-    "source": "https://www.jijocadejericoacoara.ce.gov.br/pontosturisticos.php?id=7",
-    "keywords": "amancio lagoa dunas chuva sazonal",
-    "related": [
-      "serrote"
-    ]
+    source: atrativosJijoca,
+    sourceLabel: prefeituraJijoca,
+    keywords: 'amâncio lagoa parque nacional dunas chuva sazonal lagoa interdunar',
+    related: ['serrote', 'lagoa-do-paraiso']
   },
   {
-    "slug": "mangue-seco",
-    "name": "Mangue Seco",
-    "municipality": "Jijoca de Jericoacoara",
-    "region": "jeri",
-    "type": "Comunidade e manguezal",
-    "summary": "Comunidade associada à visitação dos ambientes de mangue da região.",
-    "sections": [
+    slug: 'mangue-seco',
+    name: 'Mangue Seco',
+    municipality: 'Jijoca de Jericoacoara',
+    region: 'jeri',
+    type: 'Manguezal',
+    summary: 'No Mangue Seco, as canoas percorrem os canais do manguezal. Raízes expostas, caranguejos e cavalos-marinhos fazem parte desse ambiente.',
+    sections: [
       {
-        "title": "O que conhecer?",
-        "text": "O ecossistema reúne vegetação adaptada à água salobra e fauna associada."
+        title: 'O que observar no mangue?',
+        text: 'Há raízes que sustentam os troncos e outras que ajudam as plantas a respirar. Na lama entre elas vivem caranguejos e marias-farinhas. Observe os animais em seu ambiente.'
       },
       {
-        "title": "Como visitar com responsabilidade?",
-        "text": "Não capture nem manipule animais; procure condutores habilitados e siga as normas ambientais."
+        title: 'O que se come na região?',
+        text: 'O caranguejo também faz parte da cozinha de Mangue Seco. Barracas e restaurantes locais preparam pratos com o crustáceo. Confira o cardápio do dia.',
+        source: 'https://www.jijocadejericoacoara.ce.gov.br/informa/1974/d-vidas-frequentes',
+        sourceLabel: prefeituraJijoca
       }
     ],
-    "source": "https://revistaeletronica.icmbio.gov.br/BioBR/article/view/2644",
-    "keywords": "mangue seco manguezal cavalo marinho fauna",
-    "related": [
-      "guriu"
-    ]
+    source: cadastroJijoca + '8',
+    sourceLabel: prefeituraJijoca,
+    keywords: 'mangue seco manguezal cavalo marinho fauna canoa gastronomia caranguejo',
+    related: ['guriu']
   },
   {
-    "slug": "guriu",
-    "name": "Praia do Guriú",
-    "municipality": "Camocim",
-    "region": "regiao",
-    "type": "Praia e manguezal",
-    "summary": "Destino costeiro com paisagens de mangue e visitação turística.",
-    "sections": [
+    slug: 'guriu',
+    name: 'Praia do Guriú',
+    municipality: 'Camocim',
+    region: 'regiao',
+    type: 'Praia e manguezal',
+    summary: 'A praia fica junto ao Rio Guriú, em Camocim. A travessia do rio e a trilha do mangue são referências para quem monta o roteiro.',
+    sections: [
       {
-        "title": "O que a torna conhecida?",
-        "text": "O roteiro local inclui paisagens de raízes do mangue e observação da natureza."
+        title: 'O que se vê na trilha do mangue?',
+        text: 'As raízes secas expostas formam a paisagem da Trilha do Mangue do Guriú. A prefeitura também registra a observação de cavalos-marinhos na região.'
       },
       {
-        "title": "O que conferir?",
-        "text": "Planeje acessos e atividades com condutores locais; preserve a fauna e a vegetação."
+        title: 'Como é a travessia do rio?',
+        text: 'Balsas e canoas fazem a passagem. Pergunte ao operador por qual margem o passeio chega e se inclui travessia ou visita ao mangue.'
       }
     ],
-    "source": "https://camocim.ce.gov.br/pontos-turisticos/praia-do-guriu/",
-    "keywords": "guriu mangue praia travessia",
-    "related": [
-      "mangue-seco",
-      "tatajuba"
-    ]
+    source: 'https://camocim.ce.gov.br/pontos-turisticos/praia-do-guriu/',
+    sourceLabel: 'Prefeitura de Camocim',
+    keywords: 'guriú rio mangue praia travessia balsa canoa raízes trilha',
+    related: ['mangue-seco', 'tatajuba']
   },
   {
-    "slug": "tatajuba",
-    "name": "Tatajuba",
-    "municipality": "Camocim",
-    "region": "regiao",
-    "type": "Praia",
-    "summary": "Destino do litoral de Camocim entre a sede municipal e Jericoacoara.",
-    "sections": [
+    slug: 'tatajuba',
+    name: 'Tatajuba',
+    municipality: 'Camocim',
+    region: 'regiao',
+    type: 'Praia e comunidade',
+    summary: 'A leste da sede de Camocim, no caminho de Jericoacoara, a paisagem de Tatajuba reúne praia e dunas. O vento também atrai praticantes de kitesurf.',
+    sections: [
       {
-        "title": "O que atrai visitantes?",
-        "text": "A região é conhecida por suas paisagens costeiras e pela prática de kitesurf."
+        title: 'Por que se fala em Velha e Nova Tatajuba?',
+        text: 'O avanço das dunas cobriu a antiga vila e levou moradores a se deslocar. A Nova Tatajuba conserva no nome a memória dessa mudança.',
+        source: relatorioParque + '#page=91',
+        sourceLabel: 'ICMBio · levantamento das comunidades'
       },
       {
-        "title": "Como organizar o roteiro?",
-        "text": "Confirme o transporte, o acesso e as condições do vento e do mar com profissionais locais."
+        title: 'Que duna aparece nos roteiros?',
+        text: 'A prefeitura destaca a Duna do Funil, também chamada de Morro Branco. Consulte as paradas descritas no passeio para saber se ele passa por lá.'
       }
     ],
-    "source": "https://camocim.ce.gov.br/secretarias/turismo/",
-    "keywords": "tatajuba praia dunas kitesurf litoral oeste",
-    "related": [
-      "guriu"
-    ]
+    source: 'https://camocim.ce.gov.br/pontos-turisticos/praia-da-tatajuba/',
+    sourceLabel: 'Prefeitura de Camocim',
+    keywords: 'tatajuba praia dunas kitesurf litoral oeste velha nova tatajuba morro branco funil',
+    related: ['guriu']
   },
   {
-    "slug": "barrinha",
-    "name": "Praia da Barrinha",
-    "municipality": "Acaraú",
-    "region": "regiao",
-    "type": "Praia",
-    "summary": "Praia incluída no cadastro de atrativos do município de Acaraú.",
-    "sections": [
+    slug: 'barrinha',
+    name: 'Praia da Barrinha',
+    municipality: 'Acaraú',
+    region: 'regiao',
+    type: 'Praia',
+    summary: 'Na Praia da Barrinha, em Acaraú, a areia forma dunas à beira do litoral. Durante as chuvas, pode haver acúmulo de água nos espaços entre elas.',
+    sections: [
       {
-        "title": "Onde fica?",
-        "text": "No litoral de Acaraú, distinta de praias de mesmo nome em outros municípios."
+        title: 'O que a paisagem tem além do mar?',
+        text: 'Na estação chuvosa podem se formar piscinas entre as dunas. Se essa for a razão da visita, confirme as condições na comunidade antes de sair.'
       },
       {
-        "title": "Como planejar?",
-        "text": "Confirme o ponto exato de embarque e de visita, as condições de acesso e os serviços disponíveis."
+        title: 'Quais são os sabores da Barrinha?',
+        text: 'Peixes e crustáceos fazem parte dos pratos que a prefeitura descreve para a praia. Pergunte aos restaurantes o que há no cardápio do dia.'
       }
     ],
-    "source": "https://www.acarau.ce.gov.br/turismo.php?cat=102",
-    "keywords": "barrinha acarau praia roteiro",
-    "related": [
-      "buraco-azul-castelhano"
-    ]
+    source: 'https://www.acarau.ce.gov.br/pontosturisticos.php?id=2',
+    sourceLabel: 'Prefeitura de Acaraú',
+    keywords: 'barrinha acaraú praia dunas sazonal peixes crustáceos frutos do mar',
+    related: ['buraco-azul-castelhano']
   },
   {
-    "slug": "buraco-azul-caicara",
-    "name": "Buraco Azul de Caiçara",
-    "municipality": "Cruz",
-    "region": "prea",
-    "type": "Lagoa artificial",
-    "summary": "Atração de Caiçara formada após escavação de solo para obras viárias e acúmulo de água da chuva.",
-    "sections": [
+    slug: 'buraco-azul-caicara',
+    name: 'Buraco Azul de Caiçara',
+    municipality: 'Cruz',
+    region: 'prea',
+    type: 'Lagoa artificial',
+    summary: 'Em Caiçara, distrito de Cruz, a água das chuvas ocupou uma área escavada para a retirada de material usado na rodovia CE-182.',
+    sections: [
       {
-        "title": "É uma lagoa natural?",
-        "text": "Não. A origem está ligada à retirada de material do terreno."
+        title: 'Como a lagoa ganhou notoriedade?',
+        text: 'Em entrevista em 2019, um morador de Caiçara contou que a área já havia acumulado água em anos anteriores. Com as chuvas daquele ano, a cheia atraiu visitantes.',
+        source: apuracaoBuracos,
+        sourceLabel: 'O POVO · entrevista com morador de Caiçara'
       },
       {
-        "title": "O que saber antes de visitar?",
-        "text": "Confirme funcionamento e regras do estabelecimento. Não mergulhe em áreas não autorizadas."
+        title: 'Qual nome devo confirmar no passeio?',
+        text: 'Peça ao operador que confirme “Buraco Azul de Caiçara, em Cruz”. Castelhano, no município de Acaraú, tem outro local conhecido como Buraco Azul.'
       }
     ],
-    "source": "https://diariodonordeste.verdesmares.com.br/ceara/o-que-e-o-buraco-azul-veja-detalhes-do-local-em-que-turista-morreu-afogado-1.3207436",
-    "keywords": "buraco azul caicara cruz lago artificial",
-    "related": [
-      "buraco-azul-castelhano",
-      "lagoa-azul"
-    ]
+    source: 'https://repositorio.ufc.br/bitstream/riufc/71004/3/2022_dis_fffarias.pdf#page=76',
+    sourceLabel: 'Universidade Federal do Ceará · pesquisa sobre o município de Cruz',
+    keywords: 'buraco azul caiçara cruz lago artificial chuva escavação rodovia',
+    related: ['buraco-azul-castelhano', 'lagoa-azul']
   },
   {
-    "slug": "buraco-azul-castelhano",
-    "name": "Buraco Azul de Castelhano",
-    "municipality": "Acaraú",
-    "region": "regiao",
-    "type": "Lagoa artificial",
-    "summary": "Atração de Castelhano, distinta do Buraco Azul de Caiçara, em Cruz.",
-    "sections": [
+    slug: 'buraco-azul-castelhano',
+    name: 'Buraco Azul de Castelhano',
+    municipality: 'Acaraú',
+    region: 'regiao',
+    type: 'Lagoa artificial',
+    summary: 'Castelhano é a localidade de Acaraú onde uma escavação alagada pelas chuvas ficou conhecida como Buraco Azul.',
+    sections: [
       {
-        "title": "Por que existem dois nomes parecidos?",
-        "text": "São locais diferentes que ganharam notoriedade após escavações preenchidas por chuva."
+        title: 'O que se sabe sobre sua origem?',
+        text: 'Em 2019, a imprensa cearense registrou o acúmulo de água em áreas de retirada de material para uma estrada. Castelhano e Caiçara ganharam notoriedade na mesma época.',
+        source: apuracaoBuracos,
+        sourceLabel: 'O POVO · reportagem sobre a formação das lagoas'
       },
       {
-        "title": "Como evitar confusão?",
-        "text": "Confirme o município e o estabelecimento exato antes de contratar o roteiro."
+        title: 'Como planejar uma visita a Castelhano?',
+        text: 'Informe ao operador que o destino é Castelhano, em Acaraú, e confirme se o acesso está permitido na data pretendida. Horários e serviços de Caiçara se referem ao outro local.'
       }
     ],
-    "source": "https://www.opovo.com.br/noticias/ceara/2019/09/30/buraco-azul--se-torna-ponto-turistico-em-acarau.html",
-    "keywords": "buraco azul castelhano acarau lago artificial",
-    "related": [
-      "buraco-azul-caicara",
-      "barrinha"
-    ]
+    source: 'https://www.opovo.com.br/noticias/ceara/2019/09/30/buraco-azul--se-torna-ponto-turistico-em-acarau.html',
+    sourceLabel: 'O POVO · registro dos locais em Castelhano e Caiçara',
+    keywords: 'buraco azul castelhano acaraú lago artificial localização chuvas',
+    related: ['buraco-azul-caicara', 'barrinha']
   }
 ];
-export const placePath = slug => '/destinos/'+slug+'/';
-export const findPlace = slug => guidePlaces.find(p=>p.slug===slug);
+
+export const placePath = slug => '/destinos/' + slug + '/';
+export const findPlace = slug => guidePlaces.find(place => place.slug === slug);
