@@ -17,7 +17,7 @@ export const knowledge = [
 const list=(data,key)=>Array.isArray(data)?data:Array.isArray(data?.[key])?data[key]:[];
 const str=v=>typeof v==='string'?v.trim():'';
 const media=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}};
-export function buildIndex({tours,transfers,posts,articles}={}){
+export function buildIndex({tours,transfers,posts,articles,destinations}={}){
   const result=[...knowledge.map(x=>({...x,destination:['buggy','reserva'].includes(x.id)?'ambos':'jeri'})),...editorial.map(x=>{
     const slug=({'pedra-furada':'pedra-furada','lagoa-paraiso':'lagoa-do-paraiso','lagoas-dunas':'lagoa-do-amancio','malhada':'praia-da-malhada','igreja':'igreja-nossa-senhora-de-fatima','mangue':'mangue-seco'})[x.id];
     return slug?{...x,link:placePath(slug),placeSlug:slug,action:'Conhecer destino'}:x;
@@ -42,6 +42,11 @@ export function buildIndex({tours,transfers,posts,articles}={}){
     if(!kind)continue;
     result.push({id:'article-'+a.id,kind,destination:place.region,destinationSlug:place.slug,title:str(a.title),text:str(a.body),keywords:place.name+' '+place.keywords+' '+a.category,image:media(a.image_url),source:media(a.source_url),link:placePath(place.slug)+'#conteudo-'+a.id,action:'Ler no destino'});
   }
+  for(const p of list(destinations,'data')){
+    if(p?.is_published!==true||typeof p.slug!=='string'||!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug)||!str(p.name)||guidePlaces.some(x=>x.slug===p.slug)||!['jeri','prea','regiao'].includes(p.region))continue;
+    const url='https://conteudo.turivabrasil.com/destinos/'+p.slug+'/';
+    result.push({id:'dynamic-place-'+p.slug,kind:'local',destination:p.region,title:p.name,text:str(p.summary),keywords:[p.municipality,p.type,...(Array.isArray(p.sections)?p.sections.map(s=>str(s.title)+' '+str(s.text)):[])].join(' '),image:media(p.image_url),source:media(p.source_url),external:url,action:'Conhecer destino'});
+  }
   return result.map(item=>{
     if(item.destination)return item;
     const text=normalize([item.title,item.text,item.keywords].join(' '));
@@ -55,7 +60,7 @@ export function searchGuide(index,query,kind='todos',destination='todos'){
   const scope=hasPrea&&hasJeri?'todos':hasPrea?'prea':hasJeri?'jeri':destination;
   const words=tokens(q).filter(w=>w!=='prea'&&w!=='jijoca');
   const named=guidePlaces.filter(p=>q.includes(normalize(p.name)) || q.includes(normalize(p.slug)));
-  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug||p.slug===item.destinationSlug)));
+  const eligible=index.filter(item=>(kind==='todos'||item.kind===kind)&&(scope==='todos'||item.destination===scope||item.destination==='ambos'||named.some(p=>p.slug===item.placeSlug||p.slug===item.destinationSlug)|| (item.id.startsWith('dynamic-place-')&&!!q&&q.includes(normalize(item.title)))));
   if(!q||!words.length)return eligible.filter(item=>kind!=='todos'||!['passeio','transfer','publicacao'].includes(item.kind)).sort((a,b)=>scope==='todos'?0:Number(b.destination===scope)-Number(a.destination===scope)).slice(0,24);
   return eligible.map(item=>{
     const title=tokens(item.title), keys=tokens(item.keywords+' '+item.kind), body=tokens(item.text);
