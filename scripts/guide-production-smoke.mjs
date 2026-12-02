@@ -12,6 +12,15 @@ async function get(url,status=200){
  return {res,body:await res.text()};
 }
 function canonical(html,url){assert.ok(html.includes('rel="canonical" href="'+url+'"'),'Canonical: '+url);}
+// Allow the existing Render deploy to finish, without altering any production data.
+for(let attempt=0;attempt<24;attempt++){
+ try {
+  const [h,d]=await Promise.all([fetch(api+'/health',{signal:AbortSignal.timeout(10000)}),fetch(api+'/api/guide-destinations',{signal:AbortSignal.timeout(10000)})]);
+  if(h.ok&&d.ok&&(await h.json()).commit===expected&&(await d.json()).available===(mode==='enabled'))break;
+ }catch{}
+ if(attempt===23)throw Error('Expected deployment or flag not available');
+ await new Promise(resolve=>setTimeout(resolve,10000));
+}
 const health=JSON.parse((await get(api+'/health')).body);
 assert.equal(health.status,'ok');assert.equal(health.commit,expected);assert.equal(health.rls_bypass,true);
 const sitemap=(await get(site+'/sitemap.xml')).body;
