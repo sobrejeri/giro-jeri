@@ -2,8 +2,9 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import express, { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
-import { SITE, isRegisteredDestination, resolvePublishedDestination } from '../lib/guideDestination.js';
+import { SITE, ORIGIN, validSlug, dynamicGuideEnabled, isRegisteredDestination, resolvePublishedDestination } from '../lib/guideDestination.js';
 import { findPlace } from '../../../turista/src/lib/guidePlaces.mjs';
 import { GUIDE_MEDIA_BUCKET, MEDIA_LIMIT, listPublicGuideResources, matchesMediaType, mediaExtensions, orderedRows, storedMediaType } from '../lib/guideResources.js';
 
@@ -52,6 +53,25 @@ async function deliverFile(req, res, db, row) {
   } finally {
     res.off('close', abort);
   }
+}
+
+// Public image-only endpoint for search engines; same publication/rights checks
+// and private Storage delivery as the gallery. No signed URL leaves the server.
+export function createGuideSeoImageRouter(db) {
+  const router = Router();
+  const limit = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
+  router.get('/midia-guia/:slug/:id', limit, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const {slug,id}=req.params;
+    if(req.hostname!==new URL(ORIGIN).hostname || !dynamicGuideEnabled() || !validSlug(slug) ||
+      !uuid.safeParse(id).success || !await resolvePublishedDestination(db,slug)) return res.set('X-Robots-Tag','noindex').sendStatus(404);
+    const {data,error}=await db.from('guide_public_destination_media').select(storedFields)
+      .eq('destination_slug',slug).eq('id',id).eq('media_type','image').maybeSingle();
+    if(error)throw error;
+    if(!data || !storedMediaType(data)?.startsWith('image/'))return res.set('X-Robots-Tag','noindex').sendStatus(404);
+    await deliverFile(req,res,db,data);
+  });
+  return router;
 }
 
 export function createGuideResourcesRouter(db) {
