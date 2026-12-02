@@ -3,6 +3,7 @@
 // Likes e comentários para usuários autenticados.
 import { Router } from 'express';
 import { findPlace } from '../../../turista/src/lib/guidePlaces.mjs';
+import { validSlug, resolvePublishedDestination } from '../lib/guideDestination.js';
 import { publicPostUrl } from './publicSeo.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -19,7 +20,7 @@ const postSchema = z.object({
   event_date:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   event_time:     z.string().max(30).optional().nullable(),
   location:       z.string().max(200).optional().nullable(),
-  destination_slug: z.string().max(100).refine(v=>!!findPlace(v), 'Destino inválido').nullable().optional(),
+  destination_slug: z.string().max(100).refine(v=>!!findPlace(v)||validSlug(v), 'Destino inválido').nullable().optional(),
   is_published:   z.boolean().optional(),
   kind:           z.enum(['event', 'promo']).optional(),
   discount_label: z.string().max(60).optional().nullable(),
@@ -130,6 +131,7 @@ async function podeMexer(req, res, next) {
 router.post('/', requireOperator, async (req, res, next) => {
   try {
     const body = postSchema.parse(req.body);
+    if(body.destination_slug&&!(await resolvePublishedDestination(supabase,body.destination_slug)))return res.status(400).json({error:'Destino não publicado ou indisponível'});
     const payload = clean({ ...body, created_by_user_id: req.user.id });
     // Garante o @ do operador antes de publicar (posts saem com o @).
     try { const { garantirUsername } = await import('../services/usernameService.js'); await garantirUsername(req.user.id); } catch { /* best-effort */ }
@@ -204,6 +206,7 @@ router.post('/:id/comments', async (req, res, next) => {
 router.put('/:id', podeMexer, async (req, res, next) => {
   try {
     const body = postSchema.partial().parse(req.body);
+    if(body.destination_slug&&!(await resolvePublishedDestination(supabase,body.destination_slug)))return res.status(400).json({error:'Destino não publicado ou indisponível'});
     const payload = clean({ ...body, updated_at: new Date().toISOString() });
     const { data, error } = await supabase
       .from('feed_posts').update(payload).eq('id', req.params.id).select().single();
