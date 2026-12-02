@@ -25,6 +25,7 @@ import mpOauthRoutes  from './routes/mpOauth.js';
 import settingsRoutes from './routes/settings.js';
 import feedRoutes     from './routes/feed.js';
 import { createPublicSeoRouter } from './routes/publicSeo.js';
+import { createCatalogSeoRouter } from './routes/catalogSeo.js';
 import storiesRoutes  from './routes/stories.js';
 import establishmentsRoutes from './routes/establishments.js';
 import exploreRoutes  from './routes/explore.js';
@@ -212,6 +213,7 @@ app.use('/api/mp',        mpOauthRoutes);
 app.use('/api/settings',  settingsRoutes);
 app.use('/api/feed',      feedRoutes);
 app.use(createPublicSeoRouter(supabase));
+app.use(createCatalogSeoRouter(supabase));
 app.use('/api/stories',   storiesRoutes);
 app.use('/api/establishments', establishmentsRoutes);
 app.use('/api/explore',   exploreRoutes);    // Explorar Turiva (mapa) — só admin por enquanto
