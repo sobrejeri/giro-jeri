@@ -33,10 +33,11 @@ test('scoped HTTP publisher denies other mutations, validates media and prevents
    return q;
  }};
  const app=express();app.use(express.json());app.use('/api/publisher',createPublisherRouter(db,{env}));
+ app.use('/api/admin-publisher',createPublisherRouter(db,{adminSession:true,adminAuth:(req,res,next)=>{const role=req.get('authorization')?.slice(7);if(!['admin','operator'].includes(role))return res.status(401).json({error:'Login obrigatório'});req.user={id:actor,user_type:role};next()}}));
  app.use((err,_req,res,_next)=>res.status(500).json({error:err.message}));
  const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}));
- async function call(path,method='GET',body,auth=token){
-   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/publisher'+path,{method,headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ async function call(path,method='GET',body,auth=token,base='/api/publisher'){
+   const response=await fetch('http://127.0.0.1:'+server.address().port+base+path,{method,headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
    return{status:response.status,json:await response.json()};
  }
  assert.equal((await call('/status','GET',undefined,'bad')).status,401);
@@ -54,6 +55,15 @@ test('scoped HTTP publisher denies other mutations, validates media and prevents
  assert.equal(tables.feed_posts.length,1);
  assert.equal((await call('/posts','POST',{...payload,title:'Alterado'})).status,409);
  assert.equal((await call('/posts/'+requestId)).json.id,result.json.id);
+ const panel='/api/admin-publisher';
+ assert.equal((await call('/status','GET',undefined,token,panel)).status,401);
+ assert.equal((await call('/status','GET',undefined,'operator',panel)).status,403);
+ assert.deepEqual((await call('/status','GET',undefined,'admin',panel)).json.scope,['feed_create','feed_status']);
+ assert.equal((await call('/gallery/admin/pedra-furada/media/'+mediaId,'PATCH',{is_published:true},'admin',panel)).status,404);
+ const adminPayload={...payload,request_id:randomUUID()};
+ assert.equal((await call('/posts','POST',adminPayload,'admin',panel)).status,201);
+ assert.equal((await call('/posts','POST',adminPayload,'admin',panel)).status,200);
+ assert.equal(tables.feed_posts.length,2);
  tables.guide_public_destination_media.splice(0,1);
  assert.equal((await call('/posts/'+requestId)).json.media_url,null);
 });

@@ -7,6 +7,7 @@ import { ORIGIN, SITE, knownSlugFormat, resolvePublishedDestination } from '../l
 import { MEDIA_LIMIT } from '../lib/guideResources.js';
 import { createGuideResourcesRouter } from './guideResources.js';
 import { publicPostUrl } from './publicSeo.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const uuid=z.string().uuid();
 const sha256=value=>createHash('sha256').update(value).digest();
@@ -40,11 +41,12 @@ function receipt(row,media){
     media_url:media?(row.image_url||row.video_url):null,media_type:media?.media_type||null};
 }
 const same=(a,b)=>Object.keys(b).every(k=>a[k]===b[k]);
-export function createPublisherRouter(db,{env=process.env}={}){
+export function createPublisherRouter(db,{env=process.env,adminSession=false,adminAuth=authenticate}={}){
   const router=Router();
   router.use((_req,res,next)=>{res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex'});next();});
   router.use(rateLimit({windowMs:60000,max:30,standardHeaders:true,legacyHeaders:false}));
-  router.use(async(req,res,next)=>{
+  if(adminSession)router.use(adminAuth,requireAdmin);
+  else router.use(async(req,res,next)=>{
     const result=publisherCredential(req.get('authorization'),env);
     if(result==='disabled')return res.status(503).json({error:'Publicador não habilitado'});
     if(result!=='ok')return res.status(401).json({error:'Credencial de publicação inválida'});
@@ -54,9 +56,9 @@ export function createPublisherRouter(db,{env=process.env}={}){
     req.user=data;
     next();
   });
-  router.get('/status',(_req,res)=>res.json({enabled:true,scope:['guide_media_upload','guide_media_publish','feed_create','feed_status'],max_bytes:MEDIA_LIMIT}));
+  router.get('/status',(_req,res)=>res.json({enabled:true,scope:adminSession?['feed_create','feed_status']:['guide_media_upload','guide_media_publish','feed_create','feed_status'],max_bytes:MEDIA_LIMIT}));
   // Only two exact gallery operations. The normal admin router still uses Supabase JWT.
-  router.use('/gallery',(req,res,next)=>{
+  if(!adminSession)router.use('/gallery',(req,res,next)=>{
     const slug='[a-z0-9]+(?:-[a-z0-9]+)*';
     const id='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
     const upload=req.method==='POST'&&new RegExp('^/admin/'+slug+'/media$').test(req.path);
