@@ -66,7 +66,11 @@ async function environment(t) {
     }
     const query = {
       select(value) { fields = value; return this; },
-      eq(k, v) { filters.push(row => row[k] === v); return this; },
+      eq(k, v) {
+        filters.push(row => (k === 'feed_posts.is_published'
+          ? tables.feed_posts.find(post => post.id === row.post_id)?.is_published : row[k]) === v);
+        return this;
+      },
       in(k, values) { filters.push(row => values.includes(row[k])); return this; },
       gt(k, v) { filters.push(row => row[k] > v); return this; },
       order() { return this; },
@@ -187,6 +191,7 @@ test('feed do operador conserva autor, rascunhos privados e vínculos visíveis'
   assert.equal(created.status, 201);
   assert.equal(created.json.created_by_user_id, tables.users[1].id);
   const path = '/api/feed/' + created.json.id;
+  tables.post_comments.push({ id: randomUUID(), post_id: created.json.id, body: 'Comentário da publicação' });
   assert.deepEqual((await request('/api/feed')).json, []);
   const hiddenComments = await request(path + '/comments');
   assert.equal(hiddenComments.status, 404);
@@ -198,7 +203,9 @@ test('feed do operador conserva autor, rascunhos privados e vínculos visíveis'
   const feed = await request('/api/feed');
   assert.equal(feed.json[0].destination_url, 'https://conteudo.turivabrasil.com/destinos/' + slug + '/');
   assert.ok((await request('/destinos/' + slug + '/')).text.includes('/eventos/#publicacao-' + created.json.id));
-  assert.equal((await request(path + '/comments')).status, 200);
+  const comments = await request(path + '/comments');
+  assert.equal(comments.status, 200);
+  assert.equal(comments.json[0].body, 'Comentário da publicação');
   await request(destAdmin + '/' + slug, putAs('admin', draft));
   const detached = (await request('/api/feed')).json[0];
   assert.equal(detached.title, post.title);
