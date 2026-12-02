@@ -57,12 +57,12 @@ export function guideSeoImageUrl(slug, id) {
   return ORIGIN + '/midia-guia/' + slug + '/' + id;
 }
 export function renderGuideResources({ media = [], tours = [] } = {}, seoSlug = null) {
-  const gallery = media.length ? '<section><h2>Galeria do destino</h2>' + media.map(item => {
+  const gallery = media.length ? '<section><h2>Galeria do destino</h2><div class="guide-gallery-grid">' + media.map(item => {
     const file = item.media_type === 'image'
       ? `<img loading="lazy" src="${esc(guideSeoImageUrl(seoSlug,item.id)||item.url)}" alt="${esc(item.caption)}">`
-      : `<video controls playsinline preload="none" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video>`;
+      : `<video controls playsinline preload="metadata" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video>`;
     return `<figure>${file}<figcaption>${esc(item.caption)}${item.credit ? ' · ' + esc(item.credit) : ''}</figcaption></figure>`;
-  }).join('') + '</section>' : '';
+  }).join('') + '</div></section>' : '';
   const related = tours.length ? '<section><h2>Passeios relacionados</h2><ul>' + tours.map(tour =>
     `<li><a href="${esc(tour.url)}">${esc(tour.name)}</a></li>`).join('') + '</ul></section>' : '';
   return gallery + related;

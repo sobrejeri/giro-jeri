@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, MapPin, Search } from 'lucide-react'
+import { ArrowRight, MapPin, Search, Camera, Compass } from 'lucide-react'
 import { api } from '../lib/api'
 import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { httpsUrl, isPublicArticle, matchesGuideText, postLinks } from '../lib/jeriGuideSearch.mjs'
@@ -27,6 +27,8 @@ function PlaceProfile({ place }) {
   const [query, setQuery] = useState('')
   const articles = useQuery({ queryKey: ['guide-content', slug], queryFn: () => api.getGuideContent(slug), retry: 1 })
   const feed = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 30_000, retry: 1 })
+  const gallery = useQuery({ queryKey: ['guide-resources', slug], queryFn: () => api.getGuideResources(slug), staleTime: 30_000, retry: 1 })
+  const cover = gallery.data?.media?.find(item => item.media_type === 'image' && httpsUrl(item.url))
   const authored = (Array.isArray(articles.data?.data) ? articles.data.data : [])
     .filter(a => a?.destination_slug === slug && isPublicArticle(a))
   const posts = (Array.isArray(feed.data) ? feed.data : feed.data?.data || [])
@@ -43,11 +45,16 @@ function PlaceProfile({ place }) {
     }
   }, [articles.data, hash])
 
-  return <main className="max-w-4xl mx-auto px-4 py-6 lg:py-10 space-y-5">
+  return <main className="max-w-[1440px] mx-auto px-4 xl:px-6 py-5 lg:py-6 space-y-5">
     <nav aria-label="Localização" className="text-sm text-gray-500">
       <Link reloadDocument className="text-brand" to="/eventos/?aba=guia">Descubra a Vila · Guia Turiva</Link> / {place.name}
     </nav>
-    <header className="bg-white rounded-3xl border border-gray-100 p-6 lg:p-10">
+    <header className="overflow-hidden bg-white rounded-3xl border border-gray-100 shadow-sm lg:grid lg:grid-cols-2">
+      <div className="relative min-h-48 lg:min-h-72 bg-gradient-to-br from-orange-100 via-amber-50 to-orange-200 overflow-hidden flex items-center justify-center">
+        {cover ? <img src={cover.url} alt={cover.caption} className="absolute inset-0 h-full w-full object-cover" fetchPriority="high"/> : <div className="text-center px-8 py-10 text-orange-900"><Compass size={48} className="mx-auto mb-3 text-brand"/><p className="text-sm font-semibold tracking-widest uppercase">Guia Turiva</p><p className="text-lg font-bold mt-2">Descubra a região</p></div>}
+        {cover && <p className="absolute bottom-3 left-3 right-3 text-white text-xs rounded-lg bg-black/60 px-3 py-2 w-fit max-w-[calc(100%-1.5rem)]">{cover.credit ? `Foto: ${cover.credit}` : cover.caption}</p>}
+      </div>
+      <div className="p-6 lg:p-8 flex flex-col justify-center">
       <p className="flex items-center gap-2 text-brand font-semibold text-sm"><MapPin size={16} aria-hidden="true"/>{place.municipality} · {place.type}</p>
       <h1 className="text-3xl lg:text-4xl font-extrabold text-gray-900 mt-3">{place.name}</h1>
       <p className="text-gray-600 mt-3 leading-relaxed">{place.summary}</p>
@@ -59,17 +66,22 @@ function PlaceProfile({ place }) {
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={150} placeholder="Pesquisar neste destino"
           aria-label="Pesquisar neste destino" className="flex-1 min-w-0 outline-none"/>
       </label>
+      <div className="flex flex-wrap gap-3 mt-4"><a href="#galeria-destino" className="inline-flex items-center gap-2 text-sm text-brand font-semibold"><Camera size={17}/> Fotos e vídeos</a><Link to={'/eventos/?aba=guia&parada=' + slug + '#meu-roteiro'} className="inline-flex items-center gap-2 text-sm text-brand font-semibold"><Compass size={17}/> Montar roteiro</Link></div>
+      </div>
     </header>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-start">
+    <div className="min-w-0 space-y-5">
     {sections.length > 0 && <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5">
       <h2 className="text-xl font-bold">Conheça este lugar</h2>
-      {sections.map(s => <article key={s.title}>
+      <div className="grid gap-3 sm:grid-cols-2">{sections.map(s => <article key={s.title} className="rounded-xl border border-gray-100 bg-orange-50/30 p-4">
         <h3 className="font-bold text-gray-900">{s.title}</h3><p className="text-gray-600 mt-2 leading-relaxed">{s.text}</p>
         {s.source && <a href={s.source} target="_blank" rel="noopener noreferrer" className="text-sm underline text-gray-600">{s.sourceLabel || 'Consultar fonte'}</a>}
-      </article>)}
+      </article>)}</div>
     </section>}
     {visibleArticles.length > 0 && <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5">
       <h2 className="text-xl font-bold">Histórias e informações deste destino</h2>
-      {visibleArticles.map(a => <article key={a.id} id={'conteudo-' + a.id} className="scroll-mt-24 border-b border-gray-100 pb-4 space-y-3">
+      {visibleArticles.map(a => <article key={a.id} id={'conteudo-' + a.id} className="scroll-mt-24 rounded-xl border border-gray-200 p-4 lg:p-5 space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand">Guia Turiva · Artigo</p>
         <h3 className="font-bold text-lg">{a.title}</h3>
         {httpsUrl(a.image_url) && <img loading="lazy" referrerPolicy="no-referrer" src={httpsUrl(a.image_url)} alt="" className="w-full max-h-80 object-contain rounded-xl"/>}
         <p className="text-gray-600 whitespace-pre-line break-words leading-relaxed">{a.body}</p>
@@ -93,6 +105,8 @@ function PlaceProfile({ place }) {
     </section>
     {query && !articles.isLoading && !feed.isLoading && !sections.length && !visibleArticles.length && !visiblePosts.length &&
       <p role="status" className="text-gray-600">Nenhuma informação encontrada neste destino para “{query}”.</p>}
+    </div>
+    <aside className="min-w-0 space-y-5">
     <GuidePlaceResources slug={slug}/>
     <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-3">
       <h2 className="text-xl font-bold">Planeje a visita</h2>
@@ -110,6 +124,8 @@ function PlaceProfile({ place }) {
         </Link>)}
       </div>
     </section>}
+    </aside>
+    </div>
     <nav aria-label="Guias por destino" className="flex flex-wrap gap-4 text-brand font-semibold">
       <Link reloadDocument to="/jericoacoara/">Jericoacoara</Link><Link reloadDocument to="/prea/">Preá</Link>
     </nav>

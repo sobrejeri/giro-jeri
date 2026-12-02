@@ -22,7 +22,7 @@ export default function GuideContent(){
  const options=[...guidePlaces,...(Array.isArray(profiles.data)?profiles.data.filter(p=>!guidePlaces.some(fixed=>fixed.slug===p.slug)):[])]
  const change=(key,value)=>setForm(f=>({...f,[key]:value}))
  const edit=row=>{setEditing(row||{});setForm(row?Object.fromEntries(Object.keys(empty).map(k=>[k,row[k]??empty[k]])):{...empty,destination_slug:destination})}
- const save=useMutation({mutationFn:()=>{const body={...form,source_url:form.source_url.trim()||null,image_url:null,video_url:null};return editing?.id?api.updateGuideContent(editing.id,body):api.createGuideContent(body)},onSuccess:()=>{qc.invalidateQueries({queryKey:['guide-content-admin']});setEditing(null)}})
+ const save=useMutation({mutationFn:()=>{const body={...form,source_url:form.source_url.trim()||null,image_url:null,video_url:null};return editing?.id?api.updateGuideContent(editing.id,body):api.createGuideContent(body)},onSuccess:()=>{qc.invalidateQueries({queryKey:['guide-content-admin']});setDestination(form.destination_slug);setEditing(null)}})
  const rows=(Array.isArray(list.data)?list.data:[]).filter(r=>!destination||r.destination_slug===destination)
  return <div className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-gray-100">Conhecimento turístico por destino</h3><p className="text-sm text-gray-500">Adicione conteúdo exclusivo aos perfis já cadastrados. Selecione um destino para gerenciar artigos, fotos, vídeos e passeios.</p></div><Button onClick={()=>{save.reset();edit(null)}} disabled={list.isError||list.isLoading}><Plus size={16}/> Novo conteúdo</Button></div>
@@ -37,7 +37,7 @@ export default function GuideContent(){
     <Input label="Título ou pergunta" required maxLength={180} value={form.title} onChange={e=>change('title',e.target.value)}/>
     <Textarea label="Informação ou resposta" required rows={6} maxLength={12000} value={form.body} onChange={e=>change('body',e.target.value)}/>
     <Input label="Fonte (HTTPS; obrigatória para publicar)" type="url" required={form.is_published} value={form.source_url} onChange={e=>change('source_url',e.target.value)}/>
-    <p className="text-xs text-gray-400">Use a galeria do destino para enviar fotos e vídeos autorizados.</p>
+    <div className="rounded-xl border border-gray-700 bg-gray-900/70 p-3 text-sm text-gray-300"><p className="font-semibold text-gray-100">Fotos e vídeos do destino</p><p className="mt-1">Ao salvar, a galeria do destino selecionado será aberta automaticamente para enviar mídias autorizadas. Os arquivos da galeria são gerais do destino, não exclusivos deste artigo.</p></div>
     <label className="flex gap-2 text-sm text-gray-300"><input type="checkbox" checked={form.is_published} onChange={e=>change('is_published',e.target.checked)}/> Publicar no guia (desmarque para manter como rascunho)</label>
     {save.isError&&<p className="text-red-400 text-sm">{save.error?.message}</p>}
     <Button type="submit" disabled={save.isPending} className="w-full">{save.isPending?'Salvando…':'Salvar conteúdo'}</Button>

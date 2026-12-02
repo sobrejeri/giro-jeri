@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, X, Camera, Video, Compass } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
+import { directoryPlaces, httpsUrl } from '../lib/jeriGuideSearch.mjs'
 import { destinationLink, itineraryLimit, itineraryStorage, reorderStop, restoreItinerary } from '../lib/guideItinerary.mjs'
 
 const panel = 'rounded-2xl border border-gray-200 bg-white p-5 sm:p-6'
@@ -12,19 +12,30 @@ const action = 'inline-flex min-h-11 items-center justify-center rounded-lg bord
 export function GuidePlaceResources({ slug }) {
   const query = useQuery({ queryKey: ['guide-resources', slug], queryFn: () => api.getGuideResources(slug), staleTime: 30_000, retry: 1 })
   const { media = [], tours = [] } = query.data || {}
+  const catalog = useQuery({ queryKey: ['guide-public-tours'], queryFn: () => api.getTours(), staleTime: 60_000, retry: 1, enabled: tours.length > 0 })
+  const catalogRows = Array.isArray(catalog.data) ? catalog.data : Array.isArray(catalog.data?.data) ? catalog.data.data : []
   return <>
     {query.isError && <p role="status" className="text-sm text-gray-600">Galeria e passeios indisponíveis no momento.</p>}
-    {media.length > 0 && <section className={panel}><h2 className="text-xl font-bold">Galeria do destino</h2>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">{media.map(item => <figure key={item.id} className="min-w-0">
-        {item.media_type === 'image' ? <img alt={item.caption} loading="lazy" src={item.url} className="max-h-80 w-full rounded-xl bg-gray-50 object-contain"/>
-          : <video aria-label={item.caption} controls playsInline preload="none" src={item.url} className="max-h-80 w-full rounded-xl bg-black"/>}
-        <figcaption className="mt-2 text-sm text-gray-600 break-words">{item.caption}{item.credit && <span> · {item.credit}</span>}</figcaption>
-      </figure>)}</div>
-    </section>}
+    <section id="galeria-destino" className={panel + ' scroll-mt-24'}>
+      <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Galeria do destino</h2><span className="text-xs text-gray-500">{media.length} {media.length === 1 ? 'arquivo' : 'arquivos'}</span></div>
+      {query.isLoading ? <p className="mt-3 text-sm text-gray-500">Carregando galeria…</p> : !media.length ? <div className="mt-3 rounded-xl bg-gray-50 p-6 text-center text-gray-500"><Camera className="mx-auto mb-2" size={28}/><p className="text-sm">Ainda não há fotos ou vídeos publicados.</p></div> :
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">{media.map(item => <figure key={item.id} className="min-w-0 overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
+        <div className="relative aspect-video bg-black overflow-hidden">
+        {item.media_type === 'image' ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={'Ampliar ' + item.caption}><img alt={item.caption} loading="lazy" src={item.url} className="h-full w-full object-cover"/></a>
+          : <video aria-label={item.caption} controls playsInline preload="metadata" src={item.url} className="h-full w-full object-contain"/>}
+        <span className="pointer-events-none absolute top-2 left-2 rounded-md bg-black/65 px-2 py-1 text-xs text-white flex items-center gap-1">{item.media_type === 'video' ? <><Video size={13}/> Vídeo</> : <><Camera size={13}/> Foto</>}</span>
+        </div><figcaption className="p-3 text-sm text-gray-700 break-words"><span className="font-medium block">{item.caption}</span>{item.credit && <span className="text-xs text-gray-500 block mt-1">{item.credit}</span>}</figcaption>
+      </figure>)}</div>}
+    </section>
     <section className={panel}>
-      {tours.length > 0 && <><h2 className="text-xl font-bold">Passeios relacionados</h2>
-        <ul className="mb-4 mt-2 divide-y divide-gray-100">{tours.map(tour => <li key={tour.id}><Link className="flex items-center justify-between gap-3 py-3 font-semibold text-brand" to={'/passeios/?passeio=' + tour.id}>{tour.name}<ChevronRight size={16}/></Link></li>)}</ul></>}
-      <Link className="font-bold text-brand underline" to={'/eventos/?aba=guia&parada=' + encodeURIComponent(slug) + '#meu-roteiro'}>Planejar uma visita a este destino</Link>
+      <h2 className="text-xl font-bold">Passeios relacionados</h2>
+      {tours.length > 0 ? <ul className="mb-4 mt-3 grid gap-3">{tours.map(tour => {
+        const image = httpsUrl(catalogRows.find(row => row.id === tour.id)?.cover_image_url)
+        return <li key={tour.id}><Link className="flex items-center gap-3 rounded-xl border border-gray-200 overflow-hidden hover:border-brand transition-colors" to={'/passeios/?passeio=' + tour.id}>
+          <div className="w-28 shrink-0 aspect-[4/3] bg-orange-50 flex items-center justify-center">{image ? <img src={image} alt={tour.name} loading="lazy" className="w-full h-full object-cover"/> : <Compass size={28} className="text-brand"/>}</div>
+          <div className="min-w-0 flex-1 py-2"><p className="font-semibold text-gray-900 break-words">{tour.name}</p><p className="text-xs font-semibold text-brand mt-1">Ver passeio</p></div><ChevronRight size={18} className="mr-3 text-brand shrink-0"/>
+        </Link></li>})}</ul> : <p className="mt-2 mb-4 text-sm text-gray-500">Ainda não há passeios vinculados.</p>}
+      <Link className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand text-white font-semibold px-4 py-3 w-full" to={'/eventos/?aba=guia&parada=' + encodeURIComponent(slug) + '#meu-roteiro'}><Compass size={18}/> Planejar uma visita a este destino</Link>
     </section>
   </>
 }
