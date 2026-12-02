@@ -1,5 +1,5 @@
 // Descubra (feed) no visual novo da Lojinha, só no celular (aprovado pelo dono
-// em 12/11/2026). O PC não muda: todas as regras ficam no @media do CSS.
+// em 12/11/2026). As regras mobile continuam isoladas; o PC tem escopo próprio.
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ const feed = ler('../../turista/src/pages/Feed.jsx')
 const css = ler('../../turista/src/pages/ToursVisual2026.css')
 
 test('a Descubra usa o escopo do visual novo e importa o CSS dele', () => {
-  assert.match(feed, /className="min-h-full pb-4 lg:pb-10 bg-white turiva-tours-visual2026 t2026-feed"/)
+  assert.match(feed, /className="min-h-full pb-4 lg:pb-10 bg-white turiva-tours-visual2026 t2026-feed turiva-feed-desktop"/)
   assert.match(feed, /\} from 'lucide-react'\nimport '\.\/ToursVisual2026\.css'/, 'import fora de qualquer import { … } de várias linhas')
 })
 
@@ -25,10 +25,25 @@ test('cabeçalho laranja que rola com a página, stories em cartão, pastilhas e
   assert.match(css, /\.t2026-feed-main article \{[^}]*border-radius: 22px;/)
 })
 
-test('tudo isso vale só no celular (o PC continua igual)', () => {
+test('as regras originais permanecem isoladas no celular', () => {
   const inicioMedia = css.indexOf('@media (max-width: 1023px)')
   assert.notEqual(inicioMedia, -1)
   for (const c of ['.t2026-feed-header', '.t2026-stories', '.t2026-feed-chips', '.t2026-feed-main']) {
     assert.ok(css.indexOf(c) > inicioMedia, `${c} dentro do @media de celular`)
   }
+})
+
+test('desktop: grade editorial independente e mídia sem corte', () => {
+  const desktop = ler('../../turista/src/index.css')
+  const start = desktop.indexOf('/* Descubra a Vila — catálogo editorial para PC.')
+  assert.ok(start >= 0)
+  const scoped = desktop.slice(start)
+  assert.match(scoped, /@media \(min-width: 1024px\) \{\s*\.turiva-feed-desktop/)
+  assert.match(scoped, /\.turiva-feed-desktop \.turiva-feed-post-grid \{[^}]*grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/)
+  assert.match(scoped, /\.turiva-feed-desktop \.turiva-feed-media \{[^}]*max-height: 350px/)
+  assert.match(scoped, /\.turiva-feed-desktop \.turiva-feed-media video \{ object-fit: contain; \}/)
+  assert.match(feed, /object-contain" draggable=\{false\}/)
+  assert.match(feed, /turiva-feed-post-grid">\{events\.map\(renderPost\)\}/)
+  assert.match(feed, /turiva-feed-post-grid">\{promos\.map\(renderPost\)\}/)
+  assert.match(feed, /postEls\.slice\(i, i \+ CHUNK\)/)
 })
