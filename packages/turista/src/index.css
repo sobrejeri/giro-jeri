@@ -243,3 +243,58 @@
   .turiva-premium-share-label { display: none; }
   .turiva-premium-hero-copy { padding-inline: 24px; }
 }
+
+
+/* Guia Turiva — desktop editorial, sem blocos vazios ou excesso de informação. */
+@media (min-width: 1024px) {
+  .turiva-place-premium, .turiva-guide-premium { max-width: 1440px; padding: 20px 24px 40px; }
+  .turiva-place-premium > nav:first-child { font-size: 13px; }
+  .turiva-place-premium .turiva-place-hero { grid-template-columns: minmax(0, .95fr) minmax(0,1.05fr); border: 1px solid #e9dfd4; border-radius: 16px; }
+  .turiva-place-premium .turiva-place-hero[data-has-cover="false"] { display: block; background: linear-gradient(115deg,#fffdfa,#fff0df); }
+  .turiva-place-hero[data-has-cover="false"] .turiva-place-cover { display: none; }
+  .turiva-place-hero .turiva-place-cover { min-height: 240px; }
+  .turiva-place-intro { padding: 22px 26px; min-width: 0; }
+  .turiva-place-intro > h1 { margin-top: 8px; font-size: 30px; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .turiva-place-intro > p { font-size: 14px; line-height: 1.55; }
+  .turiva-place-hero[data-has-cover="false"] .turiva-place-intro > p { max-width: 850px; }
+  .turiva-place-source { font-size: 12px; overflow-wrap: anywhere; }
+  .turiva-place-search { padding: 0 12px; min-height: 40px; margin-top: 14px; max-width: 500px; background: #fffdfa; font-size: 14px; }
+  .turiva-place-actions { margin-top: 14px; gap: 10px; }
+  .turiva-place-actions > :is(a,button) { padding: 9px 14px; min-height: 40px; border: 1px solid #eaded1; border-radius: 10px; background: white; font-size: 13px; }
+  .turiva-place-actions > a:last-child { background: #d94e00; color: white; border-color: #d94e00; }
+  .turiva-place-columns { gap: 16px; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
+  .turiva-place-reading > section, .turiva-place-resources > section { padding: 20px; border-color: #e9dfd4; border-radius: 14px; }
+  .turiva-place-reading > section h2, .turiva-place-resources > section h2 { font-size: 18px; line-height: 1.35; }
+  .turiva-place-reading > section h3 { font-size: 15px; line-height: 1.4; }
+  .turiva-place-reading > section p, .turiva-place-resources > section p { font-size: 14px; line-height: 1.55; }
+  .turiva-place-facts { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .turiva-place-facts > article { border: 0; border-bottom: 1px solid #eee6dd; background: transparent; padding: 0 0 12px; border-radius: 0; }
+  .turiva-place-facts > article:last-child { border-bottom: 0; padding-bottom: 0; }
+  .turiva-place-facts > article p { margin-top: 6px; }
+  .turiva-place-publications[data-empty="true"] { display: none; }
+  .turiva-guide-gallery-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .turiva-guide-gallery-media { max-height: 260px; }
+  .turiva-guide-gallery-grid[data-count="1"] .turiva-guide-gallery-media { max-height: 300px; }
+  .turiva-guide-gallery-grid figcaption { padding: 10px 12px; font-size: 13px; }
+  .turiva-guide-related-tours > a { padding: 9px 12px; min-height: 40px; font-size: 13px; }
+  .turiva-guide-premium .turiva-guide-hero { padding: 24px; border: 1px solid #e9dfd4; background: linear-gradient(115deg,#fffdfa,#fff0df); }
+  .turiva-guide-premium .turiva-guide-hero h1 { font-size: 30px; line-height: 1.2; }
+  .turiva-guide-premium .turiva-guide-hero > p { font-size: 14px; }
+  .turiva-guide-premium .turiva-guide-suggestions > button { padding: 6px 12px; font-size: 12px; background: #fffdfa; }
+  .turiva-guide-premium .turiva-guide-directory, .turiva-guide-premium #meu-roteiro { padding: 16px 20px; border-color: #e9dfd4; border-radius: 14px; }
+  .turiva-guide-premium .turiva-guide-directory summary, .turiva-guide-premium #meu-roteiro h2 { font-size: 18px; }
+  .turiva-guide-premium .turiva-guide-subjects { align-items: center; flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+  .turiva-guide-premium .turiva-guide-subjects > button[data-primary="false"] { display: none; }
+  .turiva-guide-premium .turiva-guide-subjects > button, .turiva-guide-subject-select { padding: 7px 13px; min-height: 36px; font-size: 13px; border-radius: 99px; }
+  .turiva-guide-subject-select { border: 1px solid #e5ded6; background: white; align-items: center; }
+  .turiva-guide-subject-select select { background: transparent; max-width: 180px; font-size: 13px; cursor: pointer; }
+  .turiva-guide-premium .turiva-guide-results > article { padding: 16px; gap: 9px; border-color: #e9dfd4; border-radius: 14px; }
+  .turiva-guide-premium .turiva-guide-results h3 { font-size: 16px; line-height: 1.4; }
+  .turiva-guide-premium .turiva-guide-results img { height: 150px; }
+  .turiva-guide-premium .turiva-guide-excerpt { font-size: 13px; line-height: 1.5; }
+  .turiva-guide-premium a:focus-visible, .turiva-place-premium a:focus-visible, .turiva-guide-subject-select select:focus-visible { outline: 2px solid #b94700; outline-offset: 3px; }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .turiva-place-premium, .turiva-guide-premium { padding-inline: 16px; }
+  .turiva-place-columns { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+}

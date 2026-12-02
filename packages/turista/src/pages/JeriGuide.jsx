@@ -68,7 +68,7 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
   }
 
   return (
-    <main className="max-w-5xl lg:max-w-[1440px] mx-auto px-4 xl:px-6 py-5 lg:py-4 space-y-6 lg:space-y-4">
+    <main className="max-w-5xl lg:max-w-[1440px] mx-auto px-4 xl:px-6 py-5 lg:py-4 space-y-6 lg:space-y-4 turiva-guide-premium">
       {!embedded && <nav aria-label="Localização" className="text-sm text-gray-500">
         <Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / Guia Turiva
       </nav>}
@@ -96,12 +96,12 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
             <button type="submit" className="w-full sm:w-auto rounded-xl bg-brand text-white px-6 py-3 lg:py-2 font-bold">Buscar</button>
           </div>
         </form>
-        <div className="mt-4 flex flex-wrap gap-2" aria-label="Sugestões de pesquisa">
+        <div className="mt-4 flex flex-wrap gap-2 turiva-guide-suggestions" aria-label="Sugestões de pesquisa">
           {examples.map(example => <button key={example} type="button" onClick={() => { setKind('todos'); search(example) }}
             className="rounded-full border border-gray-200 px-3 py-2 text-xs sm:text-sm text-gray-700 hover:border-brand hover:text-brand">{example}</button>)}
         </div>
       </header>
-      {!query && <details className="rounded-2xl bg-white border border-gray-100 p-5">
+      {!query && <details className="rounded-2xl bg-white border border-gray-100 p-5 turiva-guide-directory">
         <summary className="cursor-pointer font-bold text-lg">Explore os destinos ({directory.length})</summary>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 mt-4">
           {directory.map(p => <GuideLink item={{ ...p, profile: true }} key={p.slug} className="min-w-0 rounded-xl border border-gray-200 p-3 hover:border-brand">
@@ -111,10 +111,11 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
         </div>
       </details>}
       {!query && <GuideItinerary destinations={destinations.data?.available !== false ? destinations.data?.data || [] : []}/>}
-      <div className="flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Filtrar resultados por assunto">
+      <div className="flex gap-2 overflow-x-auto pb-2 turiva-guide-subjects" role="group" aria-label="Filtrar resultados por assunto">
         {Object.entries(categories).map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id}
           onClick={() => { setKind(id); setVisibleCount(batch) }}
-          className={'shrink-0 rounded-full px-4 py-2 text-sm font-semibold border ' + (kind === id ? 'bg-brand text-white border-brand' : 'bg-white text-gray-700 border-gray-200')}>{label}</button>)}
+          data-primary={['todos','guia','local','passeio'].includes(id)} className={'shrink-0 rounded-full px-4 py-2 text-sm font-semibold border ' + (kind === id ? 'bg-brand text-white border-brand' : 'bg-white text-gray-700 border-gray-200')}>{label}</button>)}
+        <label className="hidden lg:flex turiva-guide-subject-select"><span className="sr-only">Mais assuntos</span><select aria-label="Mais assuntos" value={['todos','guia','local','passeio'].includes(kind) ? '' : kind} onChange={e => { setKind(e.target.value || 'todos'); setVisibleCount(batch) }}><option value="">Mais assuntos</option>{Object.entries(categories).filter(([id]) => !['todos','guia','local','passeio'].includes(id)).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       </div>
       <div aria-live="polite" aria-atomic="true">
         <h2 className="text-xl font-bold text-gray-900">{query ? 'Resultados para “' + query + '”' : kind === 'todos' ? 'Conheça a região' : categories[kind]}</h2>
@@ -130,7 +131,7 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
           <button type="button" onClick={reset} className="text-brand font-bold">Voltar às sugestões</button>
         </div>
       </section>}
-      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 turiva-guide-results">
         {results.slice(0, visibleCount).map(item => <article key={item.id} className="rounded-2xl bg-white border border-gray-100 p-5 flex flex-col gap-3 min-w-0">
           {item.image && <img loading="lazy" src={item.image} alt="" className="w-full h-40 object-cover rounded-xl" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true }}/>}
           <div className="flex flex-wrap gap-2 items-center text-xs text-gray-500">
@@ -139,7 +140,7 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
             {item.date && <time dateTime={item.date}>{item.date.split('-').reverse().join('/')}</time>}
           </div>
           <h3 className="text-lg font-bold text-gray-900 break-words">{item.title}</h3>
-          <p className="text-sm leading-relaxed text-gray-600 whitespace-pre-line break-words">{item.text.length > 450 ? item.text.slice(0, 450) + '…' : item.text}</p>
+          <p className="text-sm leading-relaxed text-gray-600 whitespace-pre-line break-words turiva-guide-excerpt">{item.text.length > 450 ? item.text.slice(0, 450) + '…' : item.text}</p>
           {item.source && <a href={item.source} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-600 underline">{item.sourceLabel || 'Consultar fonte'}</a>}
           <GuideLink item={item} className="inline-flex items-center gap-1 text-brand font-bold text-sm mt-auto">{item.action}<ArrowRight size={15} aria-hidden="true"/></GuideLink>
         </article>)}
