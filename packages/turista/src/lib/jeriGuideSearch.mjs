@@ -33,7 +33,7 @@ export function buildIndex({tours,transfers,posts}={}){
   for(const p of list(posts,'data')){
     if(p?.is_published!==true||!UUID.test(p.id||'')||!str(p.title))continue;
     const external=p.public_url==='https://conteudo.turivabrasil.com/descubra/publicacao/'+p.id?p.public_url:null;
-    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind),image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
+    result.push({id:'post-'+p.id,kind:'publicacao',title:str(p.title),text:str(p.body)||str(p.location)||'Veja a publicação no Descubra a Vila.',keywords:str(p.location)+' publicação novidade '+str(p.kind)+' '+(guidePlaces.find(x=>x.slug===p.destination_slug)?.name||''),destination:guidePlaces.find(x=>x.slug===p.destination_slug)?.region, image:media(p.image_url),date:str(p.event_date||p.created_at).slice(0,10),external,link:'/eventos',action:'Ver publicação'});
   }
   return result.map(item=>{
     if(item.destination)return item;
