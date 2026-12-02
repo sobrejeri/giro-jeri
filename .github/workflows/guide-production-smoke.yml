@@ -16,7 +16,7 @@ jobs:
       - name: Validate public deployment without credentials
         run: node scripts/guide-production-smoke.mjs
         env:
-          EXPECTED_RENDER_COMMIT: 'd7b1339bbb8384e2de82e05b01ac41b0f3a6f35a'
+          EXPECTED_RENDER_COMMIT: '2765d11fa943d0455bf108b0afbfce007afc7674'
           GUIDE_DYNAMIC_MODE: 'enabled'
 
   isolated-database:
