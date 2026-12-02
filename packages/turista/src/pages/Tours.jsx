@@ -427,7 +427,9 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
 export default function Tours({ visual2026 = false }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { state: locationState } = useLocation()
+  const { state: locationState, search: urlSearch } = useLocation()
+  const seoId = new URLSearchParams(urlSearch).get('passeio')
+  const seoTourId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seoId || '') ? seoId.toLowerCase() : null
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
 
   const { items: savedCartItems, upsertItem: saveCartItem, removeItem: dropCartItem, count: cartCount } = useCart()
@@ -449,8 +451,8 @@ export default function Tours({ visual2026 = false }) {
     : null
 
   const [mode, setMode] = useState(locationState?.mode || 'private')
-  const [selectedId, setSelectedId] = useState(locationState?.selectedId || null)
-  const [sheetTourId, setSheetTourId] = useState(null)  // passeio aberto na folha
+  const [selectedId, setSelectedId] = useState(locationState?.selectedId || seoTourId || null)
+  const [sheetTourId, setSheetTourId] = useState(locationState?.selectedId ? null : seoTourId)  // passeio aberto na folha
   const [people, setPeople] = useState(restoredItem?.people || 2)
   const [date, setDate] = useState(() => {
     // dateIso pode vir do rascunho do carrinho OU dos atalhos da home

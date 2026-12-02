@@ -27,13 +27,13 @@ export function catalogItem(kind,row){
     if(!name)return null;
     return {id,title:name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
       detail:Number(row.duration_hours)>0?'Duração estimada: '+Number(row.duration_hours)+' h':'',
-      url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/'+id,ctaLabel:'Consultar opções e reservar passeio'};
+      url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/?passeio='+id,ctaLabel:'Consultar opções e reservar passeio'};
   }
   if(kind==='transfers'){
     const from=clean(row.origin_name),to=clean(row.destination_name);
     if(!from||!to||!row.transfers)return null;
     return {id,title:'Transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
-      detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/',ctaLabel:'Consultar rotas, veículos e preços'};
+      detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/?rota='+id,ctaLabel:'Consultar rotas, veículos e preços'};
   }
   return null;
 }

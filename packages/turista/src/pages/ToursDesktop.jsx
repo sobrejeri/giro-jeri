@@ -225,7 +225,9 @@ function VehicleRow({ vehicle, qty, onAdd, onRemove }) {
 export default function ToursDesktop() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { state: navState } = useLocation()
+  const { state: navState, search: urlSearch } = useLocation()
+  const seoId = new URLSearchParams(urlSearch).get('passeio')
+  const seoTourId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seoId || '') ? seoId.toLowerCase() : null
   const { region, userCoords, getServiceQuery } = useRegion()
   const { token } = useAuth()
   const { upsertItem: saveCartItem, items: savedCartItems } = useCart()
@@ -239,7 +241,7 @@ export default function ToursDesktop() {
 
   // Passeio escolhido → configurador aparece à direita (não abre mais a página
   // de detalhe: serviço de um lado, detalhes do outro, antes do carrinho).
-  const [selectedId, setSelectedId] = useState(navState?.selectedId || null)
+  const [selectedId, setSelectedId] = useState(navState?.selectedId || seoTourId || null)
   const [mode, setMode]     = useState('shared')     // 'shared' | 'private'
   const [filter, setFilter] = useState('recommended')// filtro da sugestão de veículo
   const [cart, setCart]     = useState({})           // { [vehicleId]: qty }

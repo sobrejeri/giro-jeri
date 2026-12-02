@@ -119,7 +119,7 @@ export default function TransfersDesktop() {
   const { region } = useRegion()
   const pontos = pontosDaRegiao(region) // atalhos de pontos turísticos (translado personalizado)
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
-  const { state: navState } = useLocation()
+  const { state: navState, search: urlSearch } = useLocation()
   // Última sugestão auto-aplicada — permite seguir atualizações da sugestão
   // sem sobrescrever escolhas manuais do usuário (mesma regra do mobile).
   const autoAppliedRef = useRef(null)
@@ -228,6 +228,18 @@ export default function TransfersDesktop() {
     setDest(r.destination_name)
     setCart({})
   }
+
+  // Links públicos selecionam pelo ID, nunca pelo par de nomes (pode ser ambíguo).
+  const rotaSeoAberta = useRef(null)
+  useEffect(() => {
+    const id = new URLSearchParams(urlSearch).get('rota')
+    if (!id || rotaSeoAberta.current === id || !todasRotas.length) return
+    const r = todasRotas.find(x => x.id === id)
+    if (!r) return
+    rotaSeoAberta.current = id
+    if (ehSobCotacao(r)) abrirCotacaoDaRota(r)
+    else { setMode('rota'); setRouteId(r.id); setOrigin(r.origin_name); setDest(r.destination_name); setCart({}) }
+  }, [urlSearch, todasRotas, abrirCotacaoDaRota])
 
   // Inverte origem↔destino: limpa o id para o rotaEscolhida re-resolver pela
   // combinação de nomes (a volta costuma ser outra rota cadastrada).
