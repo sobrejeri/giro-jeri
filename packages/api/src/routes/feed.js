@@ -61,9 +61,16 @@ router.get('/', async (_req, res, next) => {
     const authorMap = {};
     (authors || []).forEach((u) => { authorMap[u.id] = u; });
 
+    const dynamicSlugs=[...new Set(posts.map(p=>p.destination_slug).filter(validSlug))];
+    const dynamicMap=new Map();
+    if(process.env.PUBLIC_DESTINATION_SEO_ENABLED==='true'&&dynamicSlugs.length){
+      try{for(let i=0;i<dynamicSlugs.length;i+=100){const {data:rows,error}=await supabase.from('guide_destinations').select('slug,name').eq('is_published',true).in('slug',dynamicSlugs.slice(i,i+100));if(error)throw error;for(const row of rows||[])if(validSlug(row.slug))dynamicMap.set(row.slug,row.name)}}catch(e){console.warn('[feed] destinos indisponíveis:',e.code||'erro');}
+    }
     res.json(posts.map((p) => ({
       ...p,
       public_url: publicPostUrl(p.id),
+      destination_name: findPlace(p.destination_slug)?.name||dynamicMap.get(p.destination_slug)||null,
+      destination_url: findPlace(p.destination_slug)?'https://turivabrasil.com/destinos/'+p.destination_slug+'/':dynamicMap.has(p.destination_slug)?'https://conteudo.turivabrasil.com/destinos/'+p.destination_slug+'/':null,
       like_count:    likeMap[p.id] || 0,
       comment_count: commentMap[p.id] || 0,
       author_avatar: authorMap[p.created_by_user_id]?.profile_photo_url || null,
