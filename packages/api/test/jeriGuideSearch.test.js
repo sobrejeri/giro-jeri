@@ -45,3 +45,11 @@ test('tourist attractions are first-class results with distinct local identities
  assert.ok(searchGuide(idx,'Tatajuba','local','jeri').some(x=>x.placeSlug==='tatajuba'));
  assert.ok(searchGuide(idx,'Pedra Furada','local','todos').some(x=>x.placeSlug==='pedra-furada'));
 });
+
+test('linked posts are searchable by their exact attraction without exposing drafts',()=>{
+ const idx=buildIndex({posts:[{id,title:'Novo evento',body:'Confira a programação',is_published:true,destination_slug:'tatajuba'},{id:hidden,title:'Rascunho vinculado',is_published:false,destination_slug:'tatajuba'}]});
+ const results=searchGuide(idx,'Tatajuba','publicacao','jeri');
+ assert.equal(results.length,1);
+ assert.equal(results[0].destinationSlug,'tatajuba');
+ assert.equal(results[0].title,'Novo evento');
+});
