@@ -27,3 +27,15 @@ test('public dynamic profiles are searchable without draft leakage or unsafe lin
  assert.equal(result.external,destinationUrl(published.slug));
  assert.ok(!index.some(x=>x.id==='dynamic-place-oculto'));
 });
+
+test('destination pages contain only published related posts and escape text',()=>{
+ const p=publicDestination(published);
+ const html=renderDestination(p,[{id:'12345678-1234-4234-8234-123456789abc',title:'Evento <script>',body:'Conteúdo público',is_published:true},{title:'Rascunho privado',is_published:false}]);
+ assert.ok(html.includes('Publicações deste destino'));
+ assert.ok(html.includes('Evento &lt;script&gt;'));
+ assert.ok(!html.includes('Rascunho privado'));
+});
+test('linked publications can be retrieved by dynamic destination name',()=>{
+ const index=buildIndex({destinations:{data:[published]},posts:[{id:'12345678-1234-4234-8234-123456789abc',title:'Novidade regional',body:'Programação',is_published:true,destination_slug:published.slug}]});
+ assert.equal(searchGuide(index,'Mirante Exemplo','publicacao','jeri')[0].title,'Novidade regional');
+});
