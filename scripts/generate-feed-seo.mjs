@@ -44,7 +44,8 @@ function documentHtml({ origin, path, title, description, image, body }) {
 // Somente rotas públicas conhecidas. Nunca copiar o shell para checkout,
 // reservas, perfil, admin, operador ou caminhos arbitrários.
 export const publicRoutes = [
-  {path:'/jericoacoara/', title:'Jericoacoara: o que fazer, passeios e transfers | Turiva', description:'Planeje sua viagem a Jericoacoara: compare passeios, veículos, transfers, estacionamento e novidades da vila.'},
+  {path:'/prea/', title:'Preá: guia, curiosidades, kitesurf e passeios | Turiva', description:'Descubra a Praia do Preá, cultura, história, esportes de vento, roteiros e transfers no guia turístico Turiva.'},
+  {path:'/jericoacoara/', title:'Jericoacoara: guia, curiosidades, passeios e transfers | Turiva', description:'Pesquise dúvidas, história, cultura, atrações e roteiros de Jericoacoara. Conheça os serviços turísticos do Turiva.'},
   {path:'/eventos/', title:'Descubra a Vila: eventos e novidades em Jeri | Turiva', description:'Descubra eventos, promoções, bares, restaurantes e novidades de Jericoacoara no Turiva.'},
   {path:'/passeios/', title:'Passeios em Jericoacoara | Turiva', description:'Conheça as opções de passeios e experiências em Jericoacoara e reserve pelo Turiva.'},
   {path:'/transfers/', title:'Transfers em Jericoacoara | Turiva', description:'Consulte opções de transfer para Jericoacoara e região pelo Turiva.'},
