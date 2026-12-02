@@ -10,10 +10,10 @@ const suggestions = {jeri:['O que fazer em Jeri?','Como surgiu a Pedra Furada?',
 const categories = [['todos','Tudo',Search],['guia','Dúvidas e dicas',BookOpen],['local','Locais',MapPin],['historia','História',BookOpen],['curiosidade','Curiosidades',BookOpen],['cultura','Cultura',BookOpen],['natureza','Natureza e esportes',Compass],['passeio','Passeios e roteiros',Compass],['transfer','Transfers',Car],['publicacao','Novidades e locais',Newspaper]]
 const labels = Object.fromEntries(categories.map(([id,name])=>[id,name]))
 
-export default function JeriGuide({ initialDestination='jeri' }) {
+export default function JeriGuide({ initialDestination='jeri', initialQuery='', embedded=false }) {
   const [destination,setDestination]=useState(initialDestination)
-  const [draft,setDraft] = useState('')
-  const [query,setQuery] = useState('')
+  const [draft,setDraft] = useState(initialQuery)
+  const [query,setQuery] = useState(initialQuery.trim())
   const [kind,setKind] = useState('todos')
   const tours = useQuery({queryKey:['guide-public-tours'],queryFn:()=>api.getTours(),staleTime:60_000,retry:1})
   const transfers = useQuery({queryKey:['transfer-routes'],queryFn:()=>api.getTransferRoutes(),staleTime:60_000,retry:1})
@@ -26,7 +26,7 @@ export default function JeriGuide({ initialDestination='jeri' }) {
   const reset=()=>{search('');setKind('todos')}
   return (
     <main className="max-w-5xl mx-auto px-4 py-5 lg:py-10 space-y-6">
-      <nav aria-label="Localização" className="text-sm text-gray-500"><Link to="/" className="text-brand">Início</Link> / Guia Turiva</nav>
+      {!embedded&&<nav aria-label="Localização" className="text-sm text-gray-500"><Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / Guia Turiva</nav>}
       <header className="rounded-3xl bg-white border border-gray-100 shadow-sm px-5 py-8 lg:px-12 lg:py-12 text-center">
         <p className="inline-flex items-center gap-1 text-sm font-bold text-brand"><MapPin size={16}/> Guia Turiva · Jericoacoara, Preá e região</p>
         <h1 className="text-2xl lg:text-4xl font-extrabold text-gray-900 mt-3">O que você quer descobrir?</h1>
