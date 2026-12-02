@@ -68,11 +68,11 @@ export function routeHtml(appHtml, origin, route) {
   html = html.replace(/<link\b[^>]*\brel="canonical"[^>]*>/gi,'');
   return html.replace('</head>',()=>'<link rel="canonical" href="'+e(origin+route.path)+'" />\n</head>');
 }
-export async function generateSeo({ rows, origin, dist, appHtml }) {
+export async function generateSeo({ rows, origin, dist, appHtml, includePosts = true }) {
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Origem inválida');
   origin = url.href.replace(/\/$/, '');
-  const posts = publicPosts(rows);
+  const posts = includePosts ? publicPosts(rows) : [];
   const e = escapeHtml;
   const save = async (path, html) => {
     const dir = join(dist, path.replace(/^\//, ''));
@@ -80,7 +80,7 @@ export async function generateSeo({ rows, origin, dist, appHtml }) {
     await writeFile(join(dir, 'index.html'), html);
   };
   const list = posts.map(p => '<li><a href="' + e(origin + postPath(p)) + '">' + e(p.title) + '</a></li>').join('');
-  await save('/descubra/', documentHtml({origin, path:'/descubra/', title:'Descubra a Vila | Turiva',
+  if (includePosts) await save('/descubra/', documentHtml({origin, path:'/descubra/', title:'Descubra a Vila | Turiva',
     description:'Publicações, novidades, eventos e promoções de Jericoacoara no Turiva.',
     body:'<h1>Descubra a Vila</h1><p>Publicações do Turiva.</p><ul>' + list + '</ul>'}));
   for (const p of posts) {
@@ -92,7 +92,7 @@ export async function generateSeo({ rows, origin, dist, appHtml }) {
   if (appHtml) {
     for (const route of publicRoutes) await save(route.path, routeHtml(appHtml, origin, route));
   }
-  const paths = ['/', ...(appHtml ? publicRoutes.map(r=>r.path) : []), '/descubra/', ...posts.map(postPath)];
+  const paths = ['/', ...(appHtml ? publicRoutes.map(r=>r.path) : []), ...(includePosts ? ['/descubra/', ...posts.map(postPath)] : [])];
   await writeFile(join(dist,'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+e(origin+p)+'</loc></url>').join('')+'</urlset>\n');
   // Não bloquear URLs privadas por robots: isso não é controle de acesso nem noindex.
   await writeFile(join(dist,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
@@ -104,10 +104,10 @@ async function main() {
     console.log('SEO de produção ignorado: domínio oficial não configurado.');
     return;
   }
-  const api = new URL(process.env.VITE_API_URL);
-  if (api.protocol !== 'https:' || api.username || api.password) throw new Error('API pública HTTPS obrigatória');
-  const response = await fetch(new URL('/api/feed',api), { signal: AbortSignal.timeout(30000), headers:{Accept:'application/json'} });
-  if (!response.ok) throw new Error('Feed público indisponível: HTTP '+response.status);
-  console.log('Páginas SEO geradas: '+await generateSeo({rows:await response.json(),origin:'https://'+domain,dist:'dist',appHtml:await readFile(join('dist','index.html'),'utf8')}));
+  // Primeira entrega: corrigir 404 sem depender da API nem congelar posts.
+  // Ativar publicação individual somente após sincronização de remoções.
+  const appHtml = await readFile(join('dist','index.html'),'utf8');
+  await generateSeo({rows:[],origin:'https://'+domain,dist:'dist',appHtml,includePosts:false});
+  console.log('Rotas públicas SEO e sitemap gerados: '+publicRoutes.length);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
