@@ -1084,7 +1084,7 @@ export default function Feed() {
     // `turiva-tours-visual2026 t2026-feed`: visual novo da Lojinha, só no celular
     // (as regras ficam num @media; o PC continua como estava).
     <div className="min-h-full pb-4 lg:pb-10 bg-white turiva-tours-visual2026 t2026-feed turiva-feed-desktop">
-      <header className="t2026-feed-header bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-30 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      {desktop && <header className="t2026-feed-header bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-30 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="max-w-2xl mx-auto">
           <div className="relative flex items-center justify-center min-h-[32px] turiva-feed-title-row">
             {/* Descubra é uma aba do menu (turista e operador) — sem seta de voltar. */}
@@ -1103,11 +1103,11 @@ export default function Feed() {
             </button>
           </div>
         </div>
-      </header>
+      </header>}
 
       <div className="max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
-      <LiveStoriesRow className="t2026-stories lg:max-w-2xl lg:mx-auto" />
+      <LiveStoriesRow className={`t2026-stories lg:max-w-2xl lg:mx-auto ${desktop ? '': '!mt-2'}`} />
       {desktop && <section className="turiva-premium-hero">
         {featureImage && <img src={featureImage} alt="" className="turiva-premium-hero-image"/>}
         <div className="turiva-premium-hero-copy"><span className="turiva-premium-eyebrow">Em destaque</span><h2>Sua viagem para<br/>Jericoacoara começa aqui</h2><p>Descubra o que fazer e planeje cada momento da sua viagem.</p><Link to="/eventos/?aba=guia">Planejar minha viagem <ArrowRight size={17}/></Link></div>
@@ -1166,6 +1166,10 @@ export default function Feed() {
       <div className="t2026-feed-chips mt-3">
         <div className="max-w-2xl mx-auto px-4 py-2.5">
           <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide turiva-feed-filters">
+            {!desktop && <button type="button" onClick={() => {
+              if (buscaAberta) { setSearchQuery(''); setSearchFocus(false) }
+              setBuscaAberta(v => !v)
+            }} className={`shrink-0 inline-flex items-center justify-center rounded-full ${buscaAberta ? 'bg-brand text-white' : 'bg-white text-gray-600'}`} aria-label={t('feedPg.searchPlaceholder')} aria-expanded={buscaAberta}><Search size={17}/></button>}
             {desktop ? <>
               <button onClick={() => setFilter('tudo')} aria-pressed={filter === 'tudo'} className={filter === 'tudo' ? 'bg-brand text-white' : 'bg-white text-gray-700'}>Tudo</button>
               <Link to="/passeios"><Compass size={16}/> Passeios</Link>
