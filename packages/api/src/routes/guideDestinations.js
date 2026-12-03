@@ -59,7 +59,7 @@ export function createDestinationRouter(db) {
       listPublicGuideResources(db, slug),
     ]);
     posts.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    res.type('html').send(renderDestination(place, posts, articles, renderGuideResources(resources, slug)));
+    res.type('html').send(renderDestination(place, posts, articles, renderGuideResources(resources, slug), resources));
   });
 
   router.get('/sitemap-destinos.xml', limit, seoHeaders, async (_req, res) => {
