@@ -1,0 +1,89 @@
+{
+  "reviewed_on": "2026-12-02",
+  "purpose": "Segundo lote de candidatos editoriais. Nenhuma publicação ou importação de binários.",
+  "rules": [
+    "Revisão visual e correspondência geográfica antes de publicar; preservar autoria, fonte, licença clicável e informar alterações.",
+    "Não usar fotografias históricas como evidência de condições atuais.",
+    "Não usar fotos de terceiros como prova dos serviços prestados pela empresa.",
+    "Excluir foto 18--Praia.da.Barrinha,Jericoacoara,Ce-Helio-Bastos-Salmon-130722.jpg até resolver divergência entre nome e descrição."
+  ],
+  "images": [
+    {
+      "destination": "lagoa-azul",
+      "title": "Lagoa de Jijoca",
+      "author": "Mauro Fernando Cardoso Peltier Freire",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_de_Jijoca_-_Jericoacara.jpg",
+      "suggested_filename": "lagoa-jijoca-2017.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Mauro Fernando Cardoso Peltier Freire — CC BY-SA 4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "lagoa-azul",
+      "title": "Águas da Lagoa Azul",
+      "author": "VanessaRPF",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Aguas_da_lagoa_azul.jpg",
+      "suggested_filename": "aguas-lagoa-azul-2011.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: VanessaRPF — CC BY-SA 4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "Praia de Jericoacoara — 2026",
+      "author": "Daniel BP BR",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Praia_de_Jericoacoara_2026.jpg",
+      "suggested_filename": "praia-jericoacoara-2026.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Daniel BP BR — CC BY-SA 4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "prea",
+      "title": "Praia do Preá",
+      "author": "Fabiobarros",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Praia_do_prea_-_cruz_-_ceara.jpg",
+      "suggested_filename": "praia-prea-cruz-2021.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Fabiobarros — CC BY-SA 4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "A caminho de Jericoacoara",
+      "author": "Cristiano Quintino",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:A_caminho_de_Jericoacoara.jpg",
+      "suggested_filename": "caminho-jericoacoara-2006.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Cristiano Quintino — CC BY-SA 3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "Praia de Jericoacoara — 2014",
+      "author": "Alessimary carlos da silva",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Praia_de_Jericoacoara_-_Cear%C3%A1_-_Brasil.JPG",
+      "suggested_filename": "praia-jericoacoara-2014.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Alessimary carlos da silva — CC BY-SA 3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "Praia de Jericoacoara",
+      "author": "Edson Geraldo Poiati Filho",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Praia_de_Jericoacoara.JPG",
+      "suggested_filename": "praia-jericoacoara-edson.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Edson Geraldo Poiati Filho — CC BY-SA 3.0 — Wikimedia Commons"
+    }
+  ]
+}

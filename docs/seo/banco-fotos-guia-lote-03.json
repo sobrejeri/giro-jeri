@@ -1,0 +1,132 @@
+{
+  "reviewed_on": "2026-12-02",
+  "purpose": "Terceiro lote de candidatos editoriais, com licenças verificadas na fonte; sem importação de arquivos.",
+  "rules": [
+    "Validar visualmente, eliminar fotos repetidas e confirmar localização antes de publicar.",
+    "Exibir autoria, link original e licença clicável junto da fotografia; declarar alterações; respeitar compartilhamento pela mesma licença quando aplicável.",
+    "Datas de captura são históricas; não sugerir condições atuais do destino.",
+    "Não usar imagem de terceiros como prova de serviço do Turiva."
+  ],
+  "images": [
+    {
+      "destination": "lagoa-do-paraiso",
+      "title": "Lagoa do Paraíso",
+      "author": "Leandro Soares Ratin",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_do_para%C3%ADso_-_Jericoacoara.JPG",
+      "suggested_filename": "lagoa-do-paraiso-jericoacoara-leandro-2014.jpg",
+      "captured_on": "2014-02-17",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Leandro Soares Ratin — CC-BY-SA-3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "lagoa-do-paraiso",
+      "title": "Lagoa do Paraíso — Jijoca",
+      "author": "C. R. Malaquias",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_do_Para%C3%ADso_Jijoca_de_Jericoacoara.jpg",
+      "suggested_filename": "lagoa-do-paraiso-jijoca-malaquias-2014.jpg",
+      "captured_on": "2014",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: C. R. Malaquias — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "lagoa-do-paraiso",
+      "title": "Redes na Lagoa do Paraíso",
+      "author": "Ana Paula Acioli",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_do_Para%C3%ADso_JERI.jpg",
+      "suggested_filename": "redes-lagoa-do-paraiso-2014.jpg",
+      "captured_on": "2014-08-19",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Ana Paula Acioli — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "lagoa-do-paraiso",
+      "title": "Panorâmica da Lagoa do Paraíso",
+      "author": "Cassio Gusson",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_Paraiso.jpg",
+      "suggested_filename": "lagoa-do-paraiso-panoramica-2017.jpg",
+      "captured_on": "2017-02-13",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Cassio Gusson — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "Dunas de Jericoacoara",
+      "author": "Cibarnabé",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Dunas_Jericoacoara.jpg",
+      "suggested_filename": "dunas-jericoacoara-cibarnabe-2010.jpg",
+      "captured_on": "2010-03-07",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Cibarnabé — CC-BY-SA-3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "praia-da-malhada",
+      "title": "Praia da Malhada",
+      "author": "HELIO BASTOS SALMON",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:21--Praia-da-Malhada-Jericoacoara%2CCe_Helio-Bastos-Salmon-120722.jpg",
+      "suggested_filename": "praia-da-malhada-jericoacoara-2022.jpg",
+      "captured_on": "2022-07-12",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: HELIO BASTOS SALMON — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "tatajuba",
+      "title": "Lagoa de Tatajuba",
+      "author": "Otávio Nogueira",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_de_Tatajuba_(53272693891).jpg",
+      "suggested_filename": "lagoa-tatajuba-otavio-2023-01.jpg",
+      "captured_on": "2023-09-12",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Otávio Nogueira — CC-BY-2.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "tatajuba",
+      "title": "Lagoa de Tatajuba — outra perspectiva",
+      "author": "Otávio Nogueira",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_de_Tatajuba-8_(53274203433).jpg",
+      "suggested_filename": "lagoa-tatajuba-otavio-2023-08.jpg",
+      "captured_on": "2023-09-12",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Otávio Nogueira — CC-BY-2.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "tatajuba",
+      "title": "Mangue próximo à Lagoa de Tatajuba",
+      "author": "Renata gimenes",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Tatajuba_parque_jericoacoara.jpg",
+      "suggested_filename": "mangue-lagoa-tatajuba-2006.jpg",
+      "captured_on": "2006-07-12",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Renata gimenes — CC-BY-SA-3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "tatajuba",
+      "title": "Pôr do sol em Tatajuba",
+      "author": "Mario Penner",
+      "license": "CC-BY-3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Por_do_sol_em_Tatajuba_-_panoramio.jpg",
+      "suggested_filename": "por-do-sol-tatajuba-2012.jpg",
+      "captured_on": "2012-11-24",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Mario Penner — CC-BY-3.0 — Wikimedia Commons"
+    }
+  ]
+}
