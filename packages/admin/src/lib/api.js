@@ -321,6 +321,7 @@ export const api = {
   setModalStandalone: (id, v)   => request(`/api/admin/service-modals/${id}`, { method: 'PUT', body: { is_standalone: v } }),
 
   // Marketing: prévia/contagem do feed de catálogo (passeios ativos com preço+imagem).
+  getThingsToDoPreview: () => request('/api/marketing/things-to-do/preview'),
   getMarketingFeed:   ()        => request('/api/marketing/catalog.json'),
 
   // Upload de imagens do site (banner da home etc.) → devolve { url }

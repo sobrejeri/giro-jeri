@@ -19,6 +19,8 @@
 
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
+import { buildThingsToDoPreview } from '../services/thingsToDoPreview.js';
 
 const router = Router();
 
@@ -149,4 +151,30 @@ router.get('/catalog.json', async (_req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Prévia autenticada: não envia dados ao Google nem cria campanhas.
+router.get('/things-to-do/preview', authenticate, requireAdmin, async (_req,res,next)=>{
+ try{
+  const {data:tours,error}=await supabase.from('tours').select('id,name,full_description,short_description,cover_image_url,tags,duration_hours,is_active,is_shared_enabled,is_private_enabled,shared_price_per_person,quote_only,region_id,region_ids,categories(name,modal)').eq('is_active',true).order('id').limit(1001);
+  if(error)throw error;
+  if(!Array.isArray(tours)||tours.length>=1000)return res.status(503).json({error:'Inventário precisa de paginação antes da exportação'});
+  let rules=[];
+  if(tours.length){
+   const q=await supabase.from('vehicle_pricing_rules').select('service_id,service_type,is_active,base_price,region_id,vehicles!inner(id,name,seat_capacity,is_active,is_tour_allowed,is_transport,modal)').eq('service_type','tour').eq('is_active',true).in('service_id',tours.map(t=>t.id)).order('id').limit(1001);
+   if(q.error)throw q.error;
+   if(!Array.isArray(q.data)||q.data.length>=1000)return res.status(503).json({error:'Matriz de preços precisa de paginação antes da exportação'});
+   rules=q.data;
+  }
+  const {data:routes,error:routeError}=await supabase.from('transfer_routes').select('id,origin_name,destination_name,description,cover_image_url,is_active,quote_only,transfers!inner(name,short_description,full_description,is_active,modal)').eq('is_active',true).eq('transfers.is_active',true).order('id').limit(1001);
+  if(routeError)throw routeError;
+  if(!Array.isArray(routes)||routes.length>=1000)return res.status(503).json({error:'Rotas precisam de paginação antes da exportação'});
+  let transferRules=[];
+  if(routes.length){
+   const q=await supabase.from('vehicle_pricing_rules').select('service_id,service_type,is_active,base_price,region_id,vehicles!inner(id,name,seat_capacity,is_active,is_transfer_allowed,is_transport,modal)').eq('service_type','transfer').eq('is_active',true).in('service_id',routes.map(r=>r.id)).order('id').limit(1001);
+   if(q.error)throw q.error;
+   if(!Array.isArray(q.data)||q.data.length>=1000)return res.status(503).json({error:'Matriz de translados precisa de paginação antes da exportação'});
+   transferRules=q.data;
+  }
+  res.set('Cache-Control','no-store').json(buildThingsToDoPreview(tours,rules,routes,transferRules));
+ }catch(e){next(e)}
+});
 export default router;
