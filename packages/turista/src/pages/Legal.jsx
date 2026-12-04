@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowLeft, FileText, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { AnalyticsPreferences } from '../components/AnalyticsConsent'
 
 function Section({ title, children }) {
   return (
@@ -78,6 +79,7 @@ function Privacidade() {
       <Section title={t('legalPg.privacy.section6.title')}>
         <p>{t('legalPg.privacy.section6.body')}</p>
       </Section>
+      <AnalyticsPreferences />
     </div>
   )
 }
