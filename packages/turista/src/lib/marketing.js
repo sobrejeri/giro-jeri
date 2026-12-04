@@ -1,12 +1,11 @@
 // ── marketing.js ───────────────────────────────────────
-// Pixels/tags de marketing (Meta Pixel + Google GA4/Ads). Os IDs vêm das
+// Pixels de publicidade (Meta Pixel + Google Ads). GA4 de navegação fica em analytics.mjs, com consentimento. Os IDs vêm das
 // settings públicas (admin → Marketing), então trocar um ID NÃO exige redeploy.
 //
 // Tudo é best-effort e silencioso: sem ID, nada carrega; qualquer erro é
 // engolido para nunca derrubar o app. Os eventos casam com o feed de catálogo
 // (content_ids = id do passeio), que é o que liga "quem viu X" ao "anúncio de X".
 
-let GA4_ID = null
 let ADS_ID = null
 let ADS_LABEL = null
 let inited = false
@@ -42,13 +41,12 @@ export function initMarketing(settings) {
   try {
     if (inited || !settings) return
     const meta = String(settings.marketing_meta_pixel_id || '').trim() || null
-    GA4_ID    = String(settings.marketing_ga4_id || '').trim() || null
     ADS_ID    = String(settings.marketing_google_ads_id || '').trim() || null
     ADS_LABEL = String(settings.marketing_google_ads_purchase_label || '').trim() || null
-    if (!meta && !GA4_ID && !ADS_ID) return   // nada configurado → não carrega nada
+    if (!meta && !ADS_ID) return   // nada configurado → não carrega nada
     inited = true
     if (meta) loadMetaPixel(meta)
-    const gids = [GA4_ID, ADS_ID].filter(Boolean)
+    const gids = [ADS_ID].filter(Boolean)
     if (gids.length) loadGtag(gids)
   } catch { /* silencioso */ }
 }
@@ -58,7 +56,6 @@ export function initMarketing(settings) {
 export function trackPageView() {
   try {
     if (window.fbq) window.fbq('track', 'PageView')
-    if (window.gtag && GA4_ID) window.gtag('event', 'page_view')
   } catch { /* silencioso */ }
 }
 
@@ -68,9 +65,6 @@ export function trackViewContent({ id, name, value, currency = 'BRL' } = {}) {
     if (window.fbq) window.fbq('track', 'ViewContent', {
       content_ids: id ? [id] : undefined, content_name: name, content_type: 'product', value: v, currency,
     })
-    if (window.gtag && GA4_ID) window.gtag('event', 'view_item', {
-      currency, value: v, items: id ? [{ item_id: id, item_name: name }] : undefined,
-    })
   } catch { /* silencioso */ }
 }
 
@@ -78,7 +72,6 @@ export function trackInitiateCheckout({ value, currency = 'BRL', ids } = {}) {
   try {
     const v = Number(value) || undefined
     if (window.fbq) window.fbq('track', 'InitiateCheckout', { value: v, currency, content_ids: ids })
-    if (window.gtag && GA4_ID) window.gtag('event', 'begin_checkout', { currency, value: v })
   } catch { /* silencioso */ }
 }
 
@@ -86,7 +79,6 @@ export function trackPurchase({ value, currency = 'BRL', ids, transactionId } = 
   try {
     const v = Number(value) || undefined
     if (window.fbq) window.fbq('track', 'Purchase', { value: v, currency, content_ids: ids, content_type: 'product' })
-    if (window.gtag && GA4_ID) window.gtag('event', 'purchase', { transaction_id: transactionId, value: v, currency })
     if (window.gtag && ADS_ID && ADS_LABEL) {
       const sendTo = ADS_LABEL.includes('/') ? ADS_LABEL : `${ADS_ID}/${ADS_LABEL}`
       window.gtag('event', 'conversion', { send_to: sendTo, value: v, currency, transaction_id: transactionId })

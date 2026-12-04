@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './contexts/AuthContext'
 import { api } from './lib/api'
 import { initMarketing, trackPageView } from './lib/marketing'
+import { AnalyticsConsent } from './components/AnalyticsConsent'
 import Layout              from './components/layout/Layout'
 import CheckoutLayout      from './components/layout/CheckoutLayout'
 import CheckoutSummary     from './pages/checkout/CheckoutSummary'
@@ -108,7 +109,7 @@ function MarketingTracker() {
     if (primeira.current) { primeira.current = false; return }
     trackPageView()
   }, [location.pathname])
-  return null
+  return <AnalyticsConsent id={settings?.marketing_ga4_id} />
 }
 
 // Tela inicial por papel: admin/operador abrem direto na Lojinha (Passeios);

@@ -14,13 +14,15 @@ test('a Descubra usa o escopo do visual novo e importa o CSS dele', () => {
   assert.match(feed, /\} from 'lucide-react'\nimport '\.\/ToursVisual2026\.css'/, 'import fora de qualquer import { … } de várias linhas')
 })
 
-test('cabeçalho laranja que rola com a página, stories em cartão, pastilhas e posts no padrão', () => {
-  assert.match(feed, /<header className="t2026-feed-header /)
-  assert.match(feed, /<LiveStoriesRow className="t2026-stories /)
+test('cabeçalho somente no desktop, stories sem sobreposição no celular, busca nos filtros e posts no padrão', () => {
+  // O layout aprovado no commit c1fdb56 removeu a faixa laranja do celular.
+  assert.match(feed, /\{desktop && <header className="t2026-feed-header /)
+  assert.ok(feed.includes("<LiveStoriesRow className={`t2026-stories lg:max-w-2xl lg:mx-auto ${desktop ? '': '!mt-2'}`} />"))
   assert.match(feed, /<div className="t2026-feed-chips /)
+  const filters = feed.slice(feed.indexOf('<div className="t2026-feed-chips '), feed.indexOf('<main className="t2026-feed-main '))
+  assert.match(filters, /\{!desktop && <button type="button"/)
+  assert.match(filters, /aria-expanded=\{buscaAberta\}/)
   assert.match(feed, /<main className="t2026-feed-main /)
-  assert.match(css, /\.t2026-feed-header \{\s*position: relative;\s*top: auto;/, 'no celular não fica preso no topo')
-  assert.match(css, /\.t2026-stories \{[^}]*margin: -22px 16px 0;/, 'stories sobre o cabeçalho, como o cartão de cidade')
   assert.match(css, /\.t2026-feed-chips button\.bg-brand \{[^}]*border-color: #ff6a00;/, 'ativa com contorno, como na Lojinha')
   assert.match(css, /\.t2026-feed-main article \{[^}]*border-radius: 22px;/)
 })
