@@ -57,3 +57,13 @@ essa rotina, preservando a assinatura do backend e restringindo sua execução
 ao servidor. O teste confirma o isolamento por unidade, a exigência de
 pagamento para entrada e o uso único do PIN dentro da validade. Ainda falta
 repetir o fluxo pelas telas em ambiente de homologação isolado.
+
+### Roteiro nas duas telas
+
+`npx playwright test -c playwright.operador.config.js` também abre o painel do
+operador e a tela do turista em dois servidores locais, isolados de rede
+externa. O roteiro passa pelas rotas reais de reserva, aceite e pagamento
+simulado; registra a entrada na tela do operador, solicita o PIN na tela do
+turista, recusa um PIN incorreto e conclui com o PIN válido. O PIN deixa de ser
+exibido assim que o app recebe o estado concluído. O teste anterior do
+PostgreSQL continua garantindo a rotina real do banco separadamente.
