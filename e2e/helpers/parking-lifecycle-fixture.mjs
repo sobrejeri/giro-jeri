@@ -17,6 +17,9 @@ const apiToken = actor => 'fixture-' + actor
 const makeJson = (data,status=200) => Response.json(data,{status})
 function filtered(rows,url) {
   return rows.filter(row=>[...url.searchParams].every(([field,predicate])=> {
+    if (field==='or' && predicate==='(policy_snapshot->>turiva_private_pilot.is.null,policy_snapshot->>turiva_private_pilot.neq.r1-v1)') {
+      return row.policy_snapshot?.turiva_private_pilot !== 'r1-v1'
+    }
     const value=field.split('.').reduce((obj,part)=>obj?.[part],row)
     if (predicate.startsWith('eq.')) return String(value)===predicate.slice(3)
     if (predicate==='is.null') return value==null
@@ -40,6 +43,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   const gateway=[]
   const rejectedNetwork=[]
   const pixGateway=[]
+  const notices=[]
   const nativeFetch=globalThis.fetch
   const profiles=Object.values(actors).map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
   if (split) {
@@ -97,6 +101,10 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
     if (!url.pathname.startsWith('/rest/v1/')) return makeJson({},404)
     const table=url.pathname.slice('/rest/v1/'.length)
     const body=['POST','PATCH'].includes(req.method) ? await req.json() : null
+    if (table==='notifications' && req.method==='POST') {
+      notices.push(...(Array.isArray(body)?body:[body]))
+      return makeJson(body,201)
+    }
     if (table==='rpc/parking_accept_reservation') {
       const r=reservations.find(a=>a.id===body.p_reservation_id)
       const lot=lots.find(l=>l.id===r?.lot_id)
@@ -191,7 +199,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
     }
     const data={users:profiles,parking_lots:lots,parking_tariffs:tariffs,system_settings:settings,
       parking_reservations:reservations.map(r=>({...r,parking_lots:lots.find(x=>x.id===r.lot_id),
-        users:profiles.find(x=>x.id===r.user_id)})),parking_payments:attempts,
+        users:profiles.find(x=>x.id===r.user_id)})),parking_payments:attempts.map(a=>({...a,parking_reservations:reservations.find(x=>x.id===a.reservation_id)})),
       parking_stays:stays,
       parking_withdrawals:withdrawals.map(w=>({...w,parking_reservations:reservations.find(r=>r.id===w.reservation_id)}))}
 
@@ -221,6 +229,6 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
     const replay=events=>request('/api/internal/dot-operator/replay',
       {bearer:shadowToken,method:'POST',body:{mode:'fixtures',events}})
-    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,reservations,attempts,stays,withdrawals}
+    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,notices,reservations,attempts,stays,withdrawals}
   } catch (error) { await close(); throw error }
 }

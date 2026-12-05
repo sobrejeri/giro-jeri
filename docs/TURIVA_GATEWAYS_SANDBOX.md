@@ -118,3 +118,12 @@ O rascunho inclui uma pré-checagem privada em
 que a unidade continue inativa, sem vagas públicas e com o operador fictício
 correto. Exibe somente a cotação validada e declara o pagamento indisponível.
 Ela não cria reservas, não autoriza pagamentos e não modifica o catálogo.
+
+O marcador interno `policy_snapshot.turiva_private_pilot = "r1-v1"` é
+persistido pelo servidor (nunca aceito do formulário). Enquanto o checkout
+assistido não for liberado separadamente, as rotas de cartão e Pix recusam
+reservas marcadas antes de criar uma tentativa. O marcador mantém os
+eventos do piloto fora dos avisos comerciais, da apuração comercial e da
+lista de valores a repassar, mesmo que a pré-checagem seja desligada.
+Recibos eventualmente existentes ficam disponíveis para auditoria; reembolso
+do piloto exige revisão humana. Não aplique o marcador em reservas existentes.

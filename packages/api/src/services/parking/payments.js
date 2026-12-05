@@ -8,6 +8,7 @@
 
 import { supabase } from '../../supabase.js'
 import { isParkingSandbox } from '../../lib/parkingSandbox.js'
+import { isPrivateParkingReservation, requireCommercialParkingPayment } from './pilotIsolation.js'
 
 // Lê as configurações de pagamento (mesma fonte do fluxo de passeios/translados).
 async function getPaymentSettings() {
@@ -29,6 +30,7 @@ export async function existeReciboAprovado(reservationId) {
 
 // O banco reserva a única tentativa inicial antes de qualquer chamada externa.
 export async function claimInitialParkingPayment(reserva, gateway, amount) {
+  requireCommercialParkingPayment(reserva)
   const { data, error } = await supabase.rpc('parking_claim_initial_payment', {
     p_reservation_id: reserva.id, p_buyer_id: reserva.user_id, p_gateway: gateway, p_amount: amount,
   })
@@ -82,8 +84,8 @@ export async function confirmarReserva(reservationId) {
 // Pagamento confirmado → avisa o DONO do lote e os ADMINS (best-effort).
 async function notificarReservaPaga(reservationId) {
   const { data: r } = await supabase.from('parking_reservations')
-    .select('id, code, lot_id, user_id, start_at, total_amount').eq('id', reservationId).maybeSingle()
-  if (!r) return
+    .select('id, code, lot_id, user_id, start_at, total_amount, policy_snapshot').eq('id', reservationId).maybeSingle()
+  if (!r || isPrivateParkingReservation(r)) return
   const { data: lot } = await supabase.from('parking_lots')
     .select('owner_user_id, name').eq('id', r.lot_id).maybeSingle()
   const { notifyUser, notifyAdmins } = await import('../notify.js')
@@ -153,6 +155,7 @@ async function splitPagarmeEstacionamento(reserva, cfg, chargedTotal = null) {
 // Divisão automática (split) quando habilitada e o operador tem recebedor
 // cadastrado no gateway; caso contrário, a plataforma recebe e repassa manual.
 export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parcelas = 1 }) {
+  requireCommercialParkingPayment(reserva)
   const cfg = await getPaymentSettings()
   const { chaveDoPagarme } = await import('../../routes/payments.js')
   const apiKey = chaveDoPagarme(cfg)
@@ -248,6 +251,7 @@ export async function aplicarExtensao({ reservationId, newEndAt, newUnits, newTo
 // Cobra a DIFERENÇA da extensão no cartão e, se aprovado, aplica a extensão.
 // Quando o delta é zero (mesma faixa de diária), aplica sem cobrar.
 export async function cobrarExtensaoEAplicar({ reserva, cliente, novo, cardToken, parcelas = 1, idempotencyKey }) {
+  requireCommercialParkingPayment(reserva)
   const delta = Math.round((Number(novo.total) - Number(reserva.total_amount)) * 100) / 100
   if (delta <= 0) {
     const ap = await aplicarExtensao({ reservationId: reserva.id, newEndAt: novo.end_at, newUnits: novo.units, newTotal: novo.total })

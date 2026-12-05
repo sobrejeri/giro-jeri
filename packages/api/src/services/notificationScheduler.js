@@ -11,6 +11,7 @@
 import { supabase } from '../supabase.js'
 import { notifyUser, getTemplate } from './notify.js'
 import { cancelExpiredUnpaidBookings } from './bookingExpiry.js'
+import { isPrivateParkingReservation } from './parking/pilotIsolation.js'
 
 const HORA = 60 * 60 * 1000
 
@@ -167,9 +168,9 @@ async function runParkingDeadlines() {
     .eq('status', 'awaiting_partner')
     .lte('acceptance_expires_at', agora)
     .not('acceptance_expires_at', 'is', null)
-    .select('id, user_id, code')
+    .select('id, user_id, code, policy_snapshot')
   for (const r of semAceite || []) {
-    if (r.user_id && await claim(r.user_id, 'parking_expired_answer', r.id)) {
+    if (r.user_id && !isPrivateParkingReservation(r) && await claim(r.user_id, 'parking_expired_answer', r.id)) {
       await notifyUser({
         userId: r.user_id, templateKey: 'parking_expired',
         title: 'Reserva de vaga expirada',
@@ -185,11 +186,11 @@ async function runParkingDeadlines() {
     .eq('status', 'accepted_awaiting_payment')
     .lte('payment_deadline_at', agora)
     .not('payment_deadline_at', 'is', null)
-    .select('id, user_id, code')
+    .select('id, user_id, code, policy_snapshot')
   for (const r of semPgto || []) {
     await supabase.from('parking_capacity_blocks')
       .update({ status: 'released' }).eq('reservation_id', r.id).eq('status', 'active')
-    if (r.user_id && await claim(r.user_id, 'parking_expired_payment', r.id)) {
+    if (r.user_id && !isPrivateParkingReservation(r) && await claim(r.user_id, 'parking_expired_payment', r.id)) {
       await notifyUser({
         userId: r.user_id, templateKey: 'parking_expired',
         title: 'Prazo de pagamento esgotado',
