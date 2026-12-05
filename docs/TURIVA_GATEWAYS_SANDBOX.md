@@ -44,3 +44,35 @@ bloqueia cadastro e mudanças administrativas no servidor de pagamentos.
 4. Não habilitar a operação comercial antes da homologação e da autorização
    do responsável. Uma checagem verde de configuração não representa
    homologação realizada.
+
+## Instalação separada em Render
+
+O arquivo `render.parking-sandbox.yaml` é um Blueprint separado. Use **esse
+caminho** ao criar um Blueprint novo a partir de
+`dot/turiva-release-operador-v1`. Não escolha `render.yaml` e não atualize o
+Blueprint do site no ar. Antes de aplicar, confira se o painel mostra um
+serviço **novo**, `turiva-estacionamento-homologacao`, e o plano **Free**;
+não continue se aparecer cobrança, atualização da produção ou associação a
+recurso existente. A quota e as condições do plano dependem do workspace.
+[Blueprints e arquivo personalizado](https://render.com/docs/infrastructure-as-code)
+· [Limites do Render Free](https://render.com/docs/free).
+
+O serviço único serve o turista em `/estacionamento`, o operador em
+`/operador/` e a API no mesmo domínio HTTPS. A página de entrada se identifica
+como homologação e as respostas pedem que buscadores não indexem o ambiente.
+Isso não substitui login ou permissões. As três variáveis de origem do
+Blueprint devem apontar para a mesma URL HTTPS nova. Só configure os
+webhooks e execute o roteiro oficial depois de confirmar o domínio e as
+chaves no painel do provedor. Não coloque chaves no Blueprint.
+
+O banco não faz parte do Blueprint: é preciso indicar/criar um projeto
+Supabase separado, aplicar as migrações do pacote e provisionar registros
+fictícios nele. Não transferir domínios, dados ou contas reais.
+[Limites de projetos gratuitos do Supabase](https://supabase.com/docs/guides/platform/billing-faq).
+
+Para conferir a embalagem localmente: `node scripts/build-parking-sandbox.mjs`
+e `node scripts/start-parking-sandbox.mjs` com ambiente de teste configurado.
+Os scripts recusam subir fora do modo isolado. O teste
+`node --test packages/api/test/parkingSandboxSite.test.js` verifica as duas
+rotas, arquivos estáticos, bloqueio administrativo e ausência de indexação
+sem chamar provedores. Validação do Blueprint e build local não criam recursos.
