@@ -49,9 +49,11 @@ jobs:
           fi
           ffmpeg -version
 
-      - name: Test two Dot queues in disposable PostgreSQL
+      - name: Test two Dot queues and HTTP decisions in disposable PostgreSQL
         run: |
           docker run --rm --network none --user postgres \
+            -e DOT_FIXTURE_WITH_HTTP=1 \
+            -v "$(command -v node):/usr/local/bin/node:ro" \
             -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
             bash scripts/test-dot-operator-queue.sh
 

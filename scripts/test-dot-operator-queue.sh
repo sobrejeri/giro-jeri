@@ -26,3 +26,7 @@ test "$(cat "$TMP/first" "$TMP/second")" = test_race_evt
 test "$("${Q[@]}" -c "select state from turiva_dot_fixture.work where event_id='test_race_evt'")" = leased
 test "$("${Q[@]}" -c "select count(*) from turiva_dot_fixture.work_log where event_id='test_race_evt' and action='claimed'")" = 1
 echo 'PASS: concurrent claim is unique and persisted across a PostgreSQL restart'
+if [ "${DOT_FIXTURE_WITH_HTTP:-0}" = 1 ]; then
+  TURIVA_DOT_QUEUE_SCENARIO=fixtures DOT_FIXTURE_PORT="$PORT" DOT_FIXTURE_PSQL="$PG_BIN/psql" \
+    node "$ROOT/scripts/dot-operator-queue-scenario.mjs"
+fi

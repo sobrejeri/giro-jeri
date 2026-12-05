@@ -39,6 +39,7 @@ test('cotação sem adivinhação, aguardando pagamento, despacho e conclusão',
   check(e(3,'payment.pending'),'wait','payment_not_verified');
   check(e(4,'payment.verified',{paymentVerified:true,paidCents:1}),'human_review','payment_mismatch');
   check(e(5,'dispatch.requested',{providerEligible:true}),'wait','payment_or_amount_not_verified');
+  check(e(55,'dispatch.requested',{paymentVerified:true,paidCents:1,providerEligible:true}),'human_review','payment_mismatch');
   const paid = {paymentVerified:true,paidCents:45000};
   check(e(6,'dispatch.requested',{...paid,providerEligible:false}),'human_review','eligible_provider_not_proven');
   check(e(7,'dispatch.requested',{...paid,providerEligible:true}),'propose_dispatch_and_service_order','paid_and_eligible_provider_proven');

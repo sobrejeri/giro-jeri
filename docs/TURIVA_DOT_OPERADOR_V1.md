@@ -86,11 +86,15 @@ uma decisão em curso, uma única entrega concorrente, recuperação de tarefa
 abandonada, rejeição de confirmação antiga, eventos duplicados, colisão de
 referência sem trocar de reserva e escalonamento humano após três tentativas.
 
-As filas ainda não recebem eventos reais e não chamam a API de decisões
-automaticamente. Próximo passo: conectar um consumidor de teste que busque
-referências da fila e evidências sintéticas no ambiente isolado, registre a
-proposta sem efeito e só depois conectar a origem de eventos do Turiva.
-Idempotência provada aqui para a fila de teste, não para efeitos comerciais.
+O ensaio integrado `DOT_FIXTURE_WITH_HTTP=1 bash scripts/test-dot-operator-queue.sh`
+leva seis eventos fictícios da fila PostgreSQL à rota de decisão HTTP
+do Express e grava o desfecho na fila. Cobre pedido e pagamento de teste,
+proposta de despacho, valor divergente que exige revisão e dois
+estacionamentos com resultados de PIN diferentes. A evidência é construída
+pelo ensaio, não lida de reservas reais. Não há consumidor residente.
+Próximo passo: fonte de eventos e contas segregadas para homologar o
+ciclo comercial completo em ambiente próprio. Idempotência provada aqui
+para a fila de teste, não para efeitos comerciais.
 
 ## Critério para avançar
 Em ambiente isolado com dados seed, criar contas de cliente, operador,

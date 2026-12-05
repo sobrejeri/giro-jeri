@@ -86,7 +86,8 @@ function decide(item, now) {
     case 'payment.verified': return paid(e) ? plan('consider_dispatch','payment_and_amount_proven') : handoff('payment_mismatch');
     case 'dispatch.requested': {
       if (isParking(item)) return handoff('parking_has_no_driver_dispatch');
-      if (!paid(e)) return wait('payment_or_amount_not_verified');
+      if (e.paymentVerified !== true) return wait('payment_or_amount_not_verified');
+      if (!paid(e)) return handoff('payment_mismatch');
       const problem = scheduleIssues(item, now);
       return problem || e.providerEligible !== true
         ? handoff(problem ?? 'eligible_provider_not_proven')
