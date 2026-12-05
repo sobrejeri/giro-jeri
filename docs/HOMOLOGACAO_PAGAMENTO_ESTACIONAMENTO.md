@@ -35,3 +35,36 @@ recebimento e a confirmação. Não serve como homologação do adquirente.
 Após a migração 145, antes de criar cartão ou Pix, a API reserva uma tentativa exclusiva no banco para o comprador e a reserva. Se o comprador tocar duas vezes ou trocar de método enquanto a primeira solicitação estiver em andamento, a segunda não chega ao gateway. Quando o Pix já tem um QR válido, a API devolve o mesmo código. A função de reserva da tentativa é executável somente pelo backend. A trava vale para a cobrança inicial, não para extensões.
 
 Se a conexão cair após iniciar a cobrança, se o QR expirar sem confirmação oficial ou se o gateway retornar estado indefinido, o sistema não libera uma nova tentativa automaticamente. Conferir o gateway antes de marcar falha definitiva. Não cancelar, estornar ou mover dinheiro automaticamente. Homologar os estados intermediários e o procedimento de conciliação com os provedores oficiais antes de publicar.
+
+## Piloto assistido com Pix real (Unidade B)
+
+Este piloto é separado do sandbox e não abre atendimento comercial. É de uma
+diária de carro, **R$ 1,00 no total**, para um comprador e um operador de teste
+específicos. A Unidade B continua inativa, com capacidade pública zero e fora
+do catálogo. Não envolve cartão, split, notificações a terceiros, estorno nem
+repasse. O responsável pelo Turiva paga pessoalmente. A automação não paga.
+
+### Antes de pedir o pagamento
+
+- Obter do responsável o ID numérico da conta Mercado Pago que deve receber.
+  Verificar com a credencial já configurada no ambiente seguro que a conta
+  corresponde ao ID e tem Pix ativo. Não registrar tokens no roteiro nem no
+  chat. Uma consulta de recebedor bem-sucedida **não** libera o checkout.
+- Verificar que a prévia privada devolve exatamente 100 centavos em BRL, que
+  apenas as contas aprovadas a veem e que o fluxo público não aceita a cobrança
+  piloto. Não adicionar a unidade ao catálogo para contornar um bloqueio.
+- Antes de habilitar a emissão, provar que só se cria uma cobrança para a
+  reserva autorizada, com chave de idempotência atribuída pelo servidor. Uma
+  resposta incerta não autoriza a emissão de outro Pix. Pagamentos e reservas
+  piloto ficam fora das filas e relatórios comerciais.
+- Não enviar QR até os requisitos anteriores passarem. A prévia e a checagem do
+  recebedor atuais são somente leitura e retornam `checkout_ready: false`.
+
+### Depois que o responsável pagar
+
+Consultar o registro oficial no Mercado Pago e conciliar ID do pagamento,
+recebedor, referência da reserva, aprovação, moeda e valor. Conferir que somente
+a reserva privada correspondente foi confirmada e que uma nova consulta não
+duplicou a confirmação. Se houver diferença ou dúvida, parar e encaminhar para
+revisão, sem novo QR. Ao terminar, desabilitar o piloto. Não ampliar permissões
+nem habilitar vendas sem autorização separada.
