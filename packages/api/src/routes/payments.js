@@ -20,6 +20,7 @@ import {
 } from '../services/paymentFlow.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
+import { isParkingSandbox } from '../lib/parkingSandbox.js'
 
 export const intentSchema = z.object({
   service_type:        z.enum(['tour', 'transfer']).optional(),
@@ -324,7 +325,7 @@ async function computeChargedTotal({ data, userId }) {
 // estiver expirando). Retorna { token, publicKey, platformPct } ou null quando
 // o operador não conectou a conta dela.
 export async function getOperatorMp(operatorId) {
-  if (!operatorId) return null
+  if (isParkingSandbox() || !operatorId) return null
   const { data: op } = await supabase
     .from('users')
     .select('mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, platform_split_pct')
@@ -1000,6 +1001,7 @@ export function acquirersDeCartao(cfg) {
 // sobre a causa. Só serve de reserva quando o Pagar.me É o gateway padrão, aí
 // aquele campo é mesmo a chave dele.
 export function chaveDoPagarme(cfg) {
+  if (isParkingSandbox()) return process.env.PAGARME_API_KEY || ''
   return String(
     cfg?.payment_pagarme_api_key
     || process.env.PAGARME_API_KEY

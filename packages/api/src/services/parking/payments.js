@@ -7,6 +7,7 @@
 // não confirmam duas vezes.
 
 import { supabase } from '../../supabase.js'
+import { isParkingSandbox } from '../../lib/parkingSandbox.js'
 
 // Lê as configurações de pagamento (mesma fonte do fluxo de passeios/translados).
 async function getPaymentSettings() {
@@ -110,6 +111,7 @@ async function notificarReservaRecusada(reserva, cliente, motivo) {
 // operador continua recebendo o líquido da BASE e o acréscimo fica inteiro com
 // a plataforma, que paga a taxa de parcelamento ao gateway.
 async function splitPagarmeEstacionamento(reserva, cfg, chargedTotal = null) {
+  if (isParkingSandbox()) return null
   try {
     if (String(cfg?.payment_split_single_operator ?? 'false') !== 'true') return null
     if (!reserva?.lot_id) return null

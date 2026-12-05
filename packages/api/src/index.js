@@ -43,7 +43,9 @@ import { partnerRouter } from './routes/partner.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { affiliateRouter } from './routes/affiliate.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
+import { assertParkingSandbox, parkingSandboxGate } from './lib/parkingSandbox.js';
 
+const parkingSandbox = assertParkingSandbox();
 const app  = express();
 const PORT = process.env.PORT || 3001;
 
@@ -102,6 +104,8 @@ app.use(cors({
   },
   credentials: true,
 }));
+
+if (parkingSandbox) app.use(parkingSandboxGate);
 
 // Webhook do gateway: precisa do body raw, não parseado
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
@@ -253,18 +257,18 @@ if (executadoDireto) {
     console.log(`   Ambiente: ${process.env.NODE_ENV || 'development'}`);
   });
   // Fila privada do publicador; desativada até homologação do banco.
-  if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
+  if (!parkingSandbox && process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
       .then(m => m.startMetricoolImport(supabase))
       .catch(() => console.error('[metricool-import] inicialização falhou'));
   }
-  if (process.env.TURIVA_PUBLISHER_POSTERS_ENABLED === 'true') {
+  if (!parkingSandbox && process.env.TURIVA_PUBLISHER_POSTERS_ENABLED === 'true') {
     import('./services/publisherVideoPoster.js')
       .then(m => m.startPublisherVideoPosters(supabase))
       .catch(() => console.error('[publisher-poster] inicialização falhou'));
   }
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
-  import('./services/notificationScheduler.js')
+  if (!parkingSandbox) import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())
     .catch((e) => console.error('[scheduler] não iniciou:', e.message));
 }

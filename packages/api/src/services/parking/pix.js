@@ -7,6 +7,7 @@
 // (conferirPix), então não depende do app ficar aberto.
 
 import { supabase } from '../../supabase.js'
+import { isParkingSandbox } from '../../lib/parkingSandbox.js'
 import { claimInitialParkingPayment, confirmarReserva, finishInitialParkingPayment } from './payments.js'
 
 export const PARKING_REF_PREFIX = 'parking:'
@@ -20,6 +21,7 @@ export const PARKING_REF_PREFIX = 'parking:'
 // que repassa pela tela de Repasses. Errar para "fica com a plataforma" se
 // corrige com repasse; mandar para conta de terceiro é irreversível.
 async function contextoSplit(reserva) {
+  if (isParkingSandbox()) return null
   try {
     if (!reserva?.lot_id) return null
     const { data: lot } = await supabase.from('parking_lots')
