@@ -15,4 +15,6 @@ const app=createParkingSandboxSite(api,{
   operadorDist:fileURLToPath(new URL('../packages/operador/dist/',import.meta.url)),
 })
 const port=Number(process.env.PORT||3001)
-app.listen(port,'0.0.0.0',()=>console.log('Homologação de estacionamento pronta na porta '+port))
+const server=app.listen(port,process.argv.includes('--local')?'127.0.0.1':'0.0.0.0',()=>{
+  console.log('Homologação de estacionamento iniciada na porta '+server.address().port)
+})

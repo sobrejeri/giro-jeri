@@ -92,3 +92,6 @@ jobs:
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Smoke the isolated Render package without cloud services
+        run: node scripts/smoke-parking-sandbox.mjs

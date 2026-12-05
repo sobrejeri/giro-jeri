@@ -82,3 +82,11 @@ Os scripts recusam subir fora do modo isolado. O teste
 `node --test packages/api/test/parkingSandboxSite.test.js` verifica as duas
 rotas, arquivos estáticos, bloqueio administrativo e ausência de indexação
 sem chamar provedores. Validação do Blueprint e build local não criam recursos.
+
+## Validação sem contratar infraestrutura
+
+Com as dependências do repositório instaladas, execute
+`node scripts/smoke-parking-sandbox.mjs`. O teste compila as duas interfaces
+com o comando do Blueprint, sobe o servidor apenas para o ensaio local e
+verifica as rotas, os arquivos compilados e os estados de prontidão. O banco é
+simulado neste teste e não há transação ou ligação com provedores oficiais.
