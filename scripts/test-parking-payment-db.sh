@@ -59,3 +59,19 @@ test "$(grep -h -c '"already": true' "$D"/pay-* | awk '{s+=$1} END {print s}')" 
 test "$(grep -h -c '"ok": true' "$D"/pay-* | awk '{s+=$1} END {print s}')" = 2
 test "$("${DB[@]}" -c "select count(*) from parking_capacity_blocks where reservation_id='$(rid 06)' and status='active' and kind='confirmed'")" = 1
 echo 'PASS: actual parking RPCs enforce partner/unit isolation, last spot, type-specific expiry, shared fallback and repeat confirmation'
+
+"${DB[@]}" -f "$ROOT/supabase/tests/parking-payment/initial-charge.sql"
+buyer="$(rid 03)"
+# Card and Pix contend on the same reservation row. Only the winner opens a charge.
+for method in pagarme mercadopago; do
+  "${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer','$method',35)->>'result'" >"$D/claim-$method" &
+  if [ "$method" = pagarme ]; then a=$!; else b=$!; fi
+done
+wait "$a"; wait "$b"
+test "$(cat "$D"/claim-* | sort | tr '\n' ' ')" = 'claimed pending '
+test "$("${DB[@]}" -c "select count(*) from parking_payments where reservation_id='$(rid 07)'")" = 1
+"${DB[@]}" -c "update parking_payments set status='failed' where reservation_id='$(rid 07)'"
+test "$("${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer','pagarme',35)->>'result'")" = claimed
+"${DB[@]}" -c "update parking_payments set status='approved' where reservation_id='$(rid 07)' and status='pending'"
+test "$("${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer','mercadopago',35)->>'result'")" = review
+echo 'PASS: initial charge contention is serialized across payment methods; owner, legacy pending and approved receipts are respected'

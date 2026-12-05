@@ -26,6 +26,16 @@ const avisoRevisaoPagamento = 'Pagamento recebido, mas a vaga ainda não foi con
 const pagamentoEmRevisao = (res, flags = {}) => res.status(409).json({
   error: avisoRevisaoPagamento, cliente: true, payment_review_required: true, ...flags,
 })
+const respostaTravaCheckout = (res, state) => {
+  if (state === 'already') return res.json({ ok:true, already:true })
+  if (state === 'review') return pagamentoEmRevisao(res)
+  if (state === 'pending') return res.status(409).json({
+    error:'Já existe uma cobrança em andamento nesta reserva. Não pague de novo. Se o pagamento não atualizar, fale com o suporte.',
+    checkout_in_progress:true,
+  })
+  if (state === 'failed') return res.status(402).json({ error:'Pagamento não aprovado.' })
+  return res.status(409).json({ error:'Esta reserva não está mais liberada para pagamento.' })
+}
 const ehAdmin = (u) => u?.user_type === 'admin'
 
 // true se o usuário é dono do lot (ou admin). Usado nas ações do parceiro.
@@ -851,9 +861,11 @@ router.post('/reservations/:id/pay', authenticate, async (req, res, next) => {
 
     const resultado = await cobrarCartaoEConfirmar({
       reserva: r, cliente, cardToken: parsed.data.card_token,
-      parcelas: parsed.data.parcelas || 1, idempotencyKey: parsed.data.idempotency_key,
+      parcelas: parsed.data.parcelas || 1,
     })
 
+    if (resultado.checkout) return respostaTravaCheckout(res, resultado.checkout)
+    if (resultado.estado === 'pending') return respostaTravaCheckout(res, 'pending')
     if (resultado.estado !== 'approved') {
       return res.status(402).json({ error: resultado.motivo || 'Pagamento não aprovado.', estado: resultado.estado })
     }
@@ -907,6 +919,7 @@ router.post('/reservations/:id/pay-pix', authenticate, async (req, res, next) =>
     const { data: cliente } = await supabase.from('users').select('full_name, email, document_number').eq('id', req.user.id).maybeSingle()
     const { criarPixEstacionamento } = await import('../services/parking/pix.js')
     const pix = await criarPixEstacionamento({ reserva: r, cliente, email: parsed.success ? parsed.data.email : undefined })
+    if (pix.checkout) return respostaTravaCheckout(res, pix.checkout)
     res.json({ ok: true, ...pix })
   } catch (err) {
     if (err?.status) return res.status(err.status).json({ error: err.message })

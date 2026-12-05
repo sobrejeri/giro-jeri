@@ -24,12 +24,13 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, rejectConfirmationForLot = null } = {}) {
+export async function parkingLifecycleFixture({ split = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const attempts=[]
   const gateway=[]
   const rejectedNetwork=[]
+  const pixGateway=[]
   const nativeFetch=globalThis.fetch
   const profiles=Object.values(actors).map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
   if (split) {
@@ -46,7 +47,7 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
     {setting_key:'payment_pagarme_platform_recipient_id',setting_value:'re_fixture_platform'},
   )
   const set = {NODE_ENV:'test',TURIVA_DOT_SHADOW_ENABLED:'true',TURIVA_DOT_SHADOW_TOKEN:shadowToken,SUPABASE_URL:origin,SUPABASE_ANON_KEY:'fixture-only',
-    SUPABASE_SERVICE_ROLE_KEY:'fixture-only',PAGARME_API_KEY:'',ZAPI_INSTANCE_ID:'',ZAPI_TOKEN:'',ZAPI_CLIENT_TOKEN:''}
+    SUPABASE_SERVICE_ROLE_KEY:'fixture-only',PAGARME_API_KEY:'',MERCADO_PAGO_ACCESS_TOKEN:'TEST-fixture-only',ZAPI_INSTANCE_ID:'',ZAPI_TOKEN:'',ZAPI_CLIENT_TOKEN:''}
   const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
   Object.assign(process.env,set)
   globalThis.fetch=async (input, init={})=>{
@@ -58,7 +59,16 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
       gateway.push({amount:body.items?.[0]?.amount, code:body.code,
         ...(split?{split:body.payments?.[0]?.split}:{}),
       })
+      await gatewayBeforeReply({gateway:'pagarme',count:gateway.length})
       return makeJson({id:'or_fixture_only',status:'paid',charges:[{id:'ch_fixture_only',status:'paid',last_transaction:{status:'captured'}}]})
+    }
+    if (url.origin==='https://api.mercadopago.com' && url.pathname==='/v1/payments' && req.method==='POST') {
+      if (req.headers.get('authorization')!=='Bearer TEST-fixture-only') throw new Error('A test Mercado Pago token is required')
+      const body=await req.json()
+      pixGateway.push(body)
+      await gatewayBeforeReply({gateway:'mercadopago',count:pixGateway.length})
+      return makeJson({id:1234,status:'pending',date_of_expiration:new Date(Date.now()+120000).toISOString(),
+        point_of_interaction:{transaction_data:{qr_code:'pix-fixture',qr_code_base64:'fixture'}}},201)
     }
     if (url.origin!==origin) {
       rejectedNetwork.push(url.origin)
@@ -83,6 +93,20 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
         && a.start_at<r.end_at && a.end_at>r.start_at)) return makeJson({ok:false,error:'no_capacity'})
       Object.assign(r,{status:'accepted_awaiting_payment',payment_deadline_at:new Date(Date.now()+900_000).toISOString()})
       return makeJson({ok:true,payment_deadline_at:r.payment_deadline_at})
+    }
+    if (table==='rpc/parking_claim_initial_payment') {
+      const r=reservations.find(a=>a.id===body.p_reservation_id&&a.user_id===body.p_buyer_id)
+      if (!r) return makeJson({result:'not_found'})
+      if (r.payment_status==='paid') return makeJson({result:'already'})
+      if (r.status!=='accepted_awaiting_payment') return makeJson({result:'unavailable'})
+      const found=attempts.find(a=>a.reservation_id===r.id&&a.status==='approved')||
+        attempts.find(a=>a.reservation_id===r.id&&a.status==='pending')
+      if (found) return makeJson({result:found.status==='approved'?'review':'pending',id:found.id,
+        gateway:found.gateway,external_ref:found.external_ref,
+        raw_response:found.gateway===body.p_gateway&&found.status==='pending'?found.raw_response:null})
+      const attempt={id:randomUUID(),reservation_id:r.id,gateway:body.p_gateway,amount:body.p_amount,status:'pending'}
+      attempts.push(attempt)
+      return makeJson({result:'claimed',id:attempt.id})
     }
     if (table==='rpc/parking_confirm_payment') {
       const r=reservations.find(a=>a.id===body.p_reservation_id)
@@ -110,7 +134,9 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
       return makeJson(data,201)
     }
     if (table==='parking_payments' && req.method==='PATCH') {
-      for (const a of filtered(attempts,url)) Object.assign(a,body)
+      const matching=filtered(attempts,url)
+      for (const a of matching) Object.assign(a,body)
+      if (url.searchParams.has('select')) return makeJson(req.headers.get('accept')?.includes('vnd.pgrst.object+json') ? (matching[0]||null) : matching)
       return new Response(null,{status:204})
     }
     const data={users:profiles,parking_lots:lots,parking_tariffs:tariffs,system_settings:settings,
@@ -141,6 +167,6 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
       {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
     const replay=events=>request('/api/internal/dot-operator/replay',
       {bearer:shadowToken,method:'POST',body:{mode:'fixtures',events}})
-    return {request,pay,replay,close,apiToken,gateway,rejectedNetwork,reservations,attempts}
+    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,reservations,attempts}
   } catch (error) { await close(); throw error }
 }

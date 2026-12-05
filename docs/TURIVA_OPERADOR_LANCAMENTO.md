@@ -34,3 +34,9 @@ seus usuários, configurações copiadas de pagamentos ou o banco de outro
 projeto. Manter envio de e-mail, push, WhatsApp e rotinas de repasse desligados.
 O botão de pausa e a auditoria do operador hospedado ainda precisam ser
 homologados nesse ambiente.
+
+A migração **145** precisa entrar junto às migrações antecedentes, antes da
+versão da API que passa a reservar uma tentativa exclusiva para a cobrança
+inicial de estacionamento. A migração não envia cobranças, não muda registros
+antigos e não ativa o operador. Verificar no sandbox a pendência sem resposta,
+a reentrega de webhook e a conciliação antes de habilitar fluxo comercial.

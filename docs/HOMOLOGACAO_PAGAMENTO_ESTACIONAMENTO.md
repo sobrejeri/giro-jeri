@@ -29,3 +29,9 @@ recebimento e a confirmação. Não serve como homologação do adquirente.
 
 [Chaves Pagar.me](https://docs.pagar.me/reference/autentica%C3%A7%C3%A3o-2) ·
 [Testes Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs)
+
+## Concorrência da cobrança inicial
+
+Após a migração 145, antes de criar cartão ou Pix, a API reserva uma tentativa exclusiva no banco para o comprador e a reserva. Se o comprador tocar duas vezes ou trocar de método enquanto a primeira solicitação estiver em andamento, a segunda não chega ao gateway. Quando o Pix já tem um QR válido, a API devolve o mesmo código. A função de reserva da tentativa é executável somente pelo backend. A trava vale para a cobrança inicial, não para extensões.
+
+Se a conexão cair após iniciar a cobrança, se o QR expirar sem confirmação oficial ou se o gateway retornar estado indefinido, o sistema não libera uma nova tentativa automaticamente. Conferir o gateway antes de marcar falha definitiva. Não cancelar, estornar ou mover dinheiro automaticamente. Homologar os estados intermediários e o procedimento de conciliação com os provedores oficiais antes de publicar.
