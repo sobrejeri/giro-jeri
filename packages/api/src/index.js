@@ -44,6 +44,7 @@ import { reviewsRouter } from './routes/reviews.js';
 import { affiliateRouter } from './routes/affiliate.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { assertParkingSandbox, parkingSandboxGate } from './lib/parkingSandbox.js';
+import { createParkingSandboxReadiness } from './lib/parkingSandboxReadiness.js';
 
 const parkingSandbox = assertParkingSandbox();
 const app  = express();
@@ -162,6 +163,7 @@ const otpLimiter = rateLimit({
 app.use('/api/auth/otp', otpLimiter);
 
 // ── Health check ───────────────────────────────────────
+if (parkingSandbox) app.get('/health', createParkingSandboxReadiness(supabase));
 // Além do status, verifica a CHAVE do Supabase de duas formas (sem expor nada
 // sensível): o papel declarado na chave e um teste REAL de bypass de RLS
 // (lê a contagem de `users`, tabela protegida — anon enxerga 0; service_role

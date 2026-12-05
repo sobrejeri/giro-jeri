@@ -35,7 +35,10 @@ bloqueia cadastro e mudanças administrativas no servidor de pagamentos.
 1. Rodar `node scripts/check-parking-sandbox.mjs` com os segredos já carregados
    no serviço isolado. A checagem é local, não gasta, não faz chamadas nem
    confirma validade das chaves junto ao provedor.
-2. Subir a API isolada e rodar a homologação com instrumentos e usuários
+2. Subir a API isolada. O `/health` retorna 503 se o serviço não conseguir
+   ler a estrutura básica de estacionamento no banco de teste. HTTP 200 não
+   comprova a existência de cadastros, a execução das funções SQL ou os gateways.
+   Rodar a homologação com instrumentos e usuários
    de teste fornecidos pelos provedores. Testar crédito à vista e parcelado,
    Pix, transição de pendente para aprovado e reentrega do webhook Pix.
 3. Conferir contabilização, duplicidade, revisão de pagamento sem vaga e PIN.
@@ -66,8 +69,11 @@ webhooks e execute o roteiro oficial depois de confirmar o domínio e as
 chaves no painel do provedor. Não coloque chaves no Blueprint.
 
 O banco não faz parte do Blueprint: é preciso indicar/criar um projeto
-Supabase separado, aplicar as migrações do pacote e provisionar registros
-fictícios nele. Não transferir domínios, dados ou contas reais.
+Supabase separado, preparar a estrutura de teste e provisionar registros
+fictícios nele. O histórico SQL também inclui dados de catálogo real,
+ativação de integrações e versões numéricas repetidas; não executar o
+histórico inteiro nem importar dumps de produção para montar o ambiente.
+Não transferir domínios, dados ou contas reais.
 [Limites de projetos gratuitos do Supabase](https://supabase.com/docs/guides/platform/billing-faq).
 
 Para conferir a embalagem localmente: `node scripts/build-parking-sandbox.mjs`
