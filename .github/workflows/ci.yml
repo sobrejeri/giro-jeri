@@ -49,6 +49,12 @@ jobs:
           fi
           ffmpeg -version
 
+      - name: Test two Dot queues in disposable PostgreSQL
+        run: |
+          docker run --rm --network none --user postgres \
+            -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
+            bash scripts/test-dot-operator-queue.sh
+
       - name: Full API regression suite (mocked services)
         run: npm test --workspace=packages/api
         env:

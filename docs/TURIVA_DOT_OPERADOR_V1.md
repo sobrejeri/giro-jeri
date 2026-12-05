@@ -70,6 +70,28 @@ deduplicação durável até a fase da fila.
 node --test packages/api/test/dotOperatorShadow.test.js
 ```
 
+## Um único Dot, duas filas no piloto
+A identidade de trabalho é única: `turiva_operador_ia`. O código de
+serviço define a fila no banco: `experiencias` (passeios, transfers e
+combos) ou `estacionamento`. A fila do estacionamento não usa a fila de
+despacho dos transfers. A conciliação financeira continua somente leitura;
+nenhum novo Dot, usuário operacional real, saque, repasse ou cobrança é
+criado pelo piloto.
+
+O ensaio `scripts/test-dot-operator-queue.sh` sobe um PostgreSQL novo, local
+e descartável; aceita somente referências fictícias. O esquema de teste
+fica fora das migrações de produção e exige banco e configuração de
+fixture. Prova persistência após reinício, pausa por padrão e durante
+uma decisão em curso, uma única entrega concorrente, recuperação de tarefa
+abandonada, rejeição de confirmação antiga, eventos duplicados, colisão de
+referência sem trocar de reserva e escalonamento humano após três tentativas.
+
+As filas ainda não recebem eventos reais e não chamam a API de decisões
+automaticamente. Próximo passo: conectar um consumidor de teste que busque
+referências da fila e evidências sintéticas no ambiente isolado, registre a
+proposta sem efeito e só depois conectar a origem de eventos do Turiva.
+Idempotência provada aqui para a fila de teste, não para efeitos comerciais.
+
 ## Critério para avançar
 Em ambiente isolado com dados seed, criar contas de cliente, operador,
 motorista, parceiro de estacionamento e administrador de teste. Provar
