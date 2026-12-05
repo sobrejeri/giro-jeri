@@ -18,6 +18,9 @@ const makeJson = (data,status=200) => Response.json(data,{status})
 function filtered(rows,url) {
   return rows.filter(row=>[...url.searchParams].every(([field,predicate])=> {
     if (predicate.startsWith('eq.')) return String(row[field])===predicate.slice(3)
+    if (predicate.startsWith('in.(') && predicate.endsWith(')')) {
+      return predicate.slice(4, -1).split(',').includes(String(row[field]))
+    }
     if (predicate.startsWith('lt.')) return row[field]<predicate.slice(3)
     if (predicate.startsWith('gt.')) return row[field]>predicate.slice(3)
     return true

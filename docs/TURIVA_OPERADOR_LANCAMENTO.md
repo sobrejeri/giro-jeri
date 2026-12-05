@@ -40,3 +40,20 @@ versão da API que passa a reservar uma tentativa exclusiva para a cobrança
 inicial de estacionamento. A migração não envia cobranças, não muda registros
 antigos e não ativa o operador. Verificar no sandbox a pendência sem resposta,
 a reentrega de webhook e a conciliação antes de habilitar fluxo comercial.
+
+### Escopo de reservas por conta e unidade
+
+`node --test packages/api/test/parkingReservationIsolation.test.js` envia
+duas reservas fictícias pela API: cada turista recebe apenas a sua na lista
+pessoal, e cada operador apenas a que pertence à sua unidade. O teste confirma
+as permissões de detalhe e aceite nas duas direções. O gateway não recebe
+nenhuma chamada. A Unidade B cadastrada no site fica inativa e não se usa
+para este teste automatizado.
+
+A validação de entrada e retirada usa o PostgreSQL descartável:
+`bash scripts/test-parking-payment-db.sh`. Uma retirada com PIN não podia
+concluir por referência de coluna ambígua no SQL. A migração **146** corrige
+essa rotina, preservando a assinatura do backend e restringindo sua execução
+ao servidor. O teste confirma o isolamento por unidade, a exigência de
+pagamento para entrada e o uso único do PIN dentro da validade. Ainda falta
+repetir o fluxo pelas telas em ambiente de homologação isolado.

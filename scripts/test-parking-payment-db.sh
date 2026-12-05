@@ -75,3 +75,5 @@ test "$("${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer'
 "${DB[@]}" -c "update parking_payments set status='approved' where reservation_id='$(rid 07)' and status='pending'"
 test "$("${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer','mercadopago',35)->>'result'")" = review
 echo 'PASS: initial charge contention is serialized across payment methods; owner, legacy pending and approved receipts are respected'
+"${DB[@]}" -f "$ROOT/supabase/tests/parking-payment/gate-lifecycle.sql"
+echo 'PASS: actual PostgreSQL gate requires payment, respects unit, and honors one-time and expiring PINs'
