@@ -1,0 +1,132 @@
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+
+export const actors = {
+  customer: { id:'00000000-0000-4000-8000-0000000000c1', user_type:'tourist', full_name:'Cliente de teste' },
+  outsider: { id:'00000000-0000-4000-8000-0000000000c2', user_type:'tourist', full_name:'Outro cliente de teste' },
+  ownerA: { id:'00000000-0000-4000-8000-0000000000a1', user_type:'operator', full_name:'Parceiro teste A' },
+  ownerB: { id:'00000000-0000-4000-8000-0000000000b1', user_type:'operator', full_name:'Parceiro teste B' },
+}
+export const sites = {
+  a: { id:'00000000-0000-4000-8000-0000000000aa', name:'Estacionamento Teste A', owner_user_id:actors.ownerA.id },
+  b: { id:'00000000-0000-4000-8000-0000000000bb', name:'Estacionamento Teste B', owner_user_id:actors.ownerB.id },
+}
+const origin='https://parking-fixture.invalid'
+const fakeCard='tok_fixture_never_sent'
+const apiToken = actor => 'fixture-' + actor
+const makeJson = (data,status=200) => Response.json(data,{status})
+function filtered(rows,url) {
+  return rows.filter(row=>[...url.searchParams].every(([field,predicate])=> {
+    if (predicate.startsWith('eq.')) return String(row[field])===predicate.slice(3)
+    if (predicate.startsWith('lt.')) return row[field]<predicate.slice(3)
+    if (predicate.startsWith('gt.')) return row[field]>predicate.slice(3)
+    return true
+  }))
+}
+
+export async function parkingLifecycleFixture() {
+  const reservations=[]
+  const attempts=[]
+  const gateway=[]
+  const rejectedNetwork=[]
+  const nativeFetch=globalThis.fetch
+  const profiles=Object.values(actors).map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
+  const lots=Object.values(sites).map(lot=>({...lot,is_active:true,capacity:1,commission_pct:15,
+    accept_deadline_min:30,photos:[],opening_hours:{is_24h:true}}))
+  const tariffs=lots.map((lot,i)=>({id:randomUUID(),lot_id:lot.id,is_active:true,vehicle_type:'moto',price_per_unit:i?55:35,min_units:1,hours_per_unit:24,unit:'daily',capacity:1,version:1}))
+  const settings=[{setting_key:'payment_pagarme_api_key',setting_value:'sk_test_fixture_do_not_send'}]
+
+  const set = {NODE_ENV:'test',SUPABASE_URL:origin,SUPABASE_ANON_KEY:'fixture-only',
+    SUPABASE_SERVICE_ROLE_KEY:'fixture-only',PAGARME_API_KEY:'',ZAPI_INSTANCE_ID:'',ZAPI_TOKEN:'',ZAPI_CLIENT_TOKEN:''}
+  const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
+  Object.assign(process.env,set)
+  globalThis.fetch=async (input, init={})=>{
+    const req=new Request(input,init)
+    const url=new URL(req.url)
+    if (url.origin==='https://api.pagar.me' && url.pathname==='/core/v5/orders' && req.method==='POST') {
+      const body=await req.json()
+      if (body.payments?.[0]?.credit_card?.card_token!==fakeCard) throw new Error('A test token is required; no external transmission')
+      gateway.push({amount:body.items?.[0]?.amount, code:body.code})
+      return makeJson({id:'or_fixture_only',status:'paid',charges:[{id:'ch_fixture_only',status:'paid',last_transaction:{status:'captured'}}]})
+    }
+    if (url.origin!==origin) {
+      rejectedNetwork.push(url.origin)
+      throw new Error('Outside network prohibited in parking fixtures')
+    }
+    if (url.pathname==='/auth/v1/user') {
+      const token=req.headers.get('authorization')?.replace(/^Bearer /,'')
+      const key=Object.keys(actors).find(k=>apiToken(k)===token)
+      return key ? makeJson({id:actors[key].id,email:'fixture@example.invalid',aud:'authenticated'})
+        : makeJson({message:'Invalid test token'},401)
+    }
+    if (!url.pathname.startsWith('/rest/v1/')) return makeJson({},404)
+    const table=url.pathname.slice('/rest/v1/'.length)
+    const body=['POST','PATCH'].includes(req.method) ? await req.json() : null
+    if (table==='rpc/parking_accept_reservation') {
+      const r=reservations.find(a=>a.id===body.p_reservation_id)
+      const lot=lots.find(l=>l.id===r?.lot_id)
+      if (!r || !lot) return makeJson({ok:false,error:'not_found'})
+      if (lot.owner_user_id!==body.p_actor) return makeJson({ok:false,error:'forbidden'})
+      if (r.status!=='awaiting_partner') return makeJson({ok:false,error:'bad_state'})
+      if (reservations.some(a=>a.id!==r.id && a.lot_id===r.lot_id && ['accepted_awaiting_payment','confirmed'].includes(a.status)
+        && a.start_at<r.end_at && a.end_at>r.start_at)) return makeJson({ok:false,error:'no_capacity'})
+      Object.assign(r,{status:'accepted_awaiting_payment',payment_deadline_at:new Date(Date.now()+900_000).toISOString()})
+      return makeJson({ok:true,payment_deadline_at:r.payment_deadline_at})
+    }
+    if (table==='rpc/parking_confirm_payment') {
+      const r=reservations.find(a=>a.id===body.p_reservation_id)
+      if (!r) return makeJson({ok:false,error:'not_found'})
+      if (r.payment_status==='paid') return makeJson({ok:true,already:true})
+      if (!attempts.some(a=>a.reservation_id===r.id && a.status==='approved')) return makeJson({ok:false,error:'not_paid'})
+      Object.assign(r,{status:'confirmed',payment_status:'paid'})
+      return makeJson({ok:true})
+    }
+    if (table==='parking_reservations' && req.method==='POST') {
+      if (body.request_key && reservations.some(r=>r.user_id===body.user_id && r.request_key===body.request_key)) {
+        return makeJson({code:'23505',message:'Fixture: duplicate scoped parking request key'},409)
+      }
+      const data={...body,id:randomUUID()}
+      reservations.push(data)
+      return makeJson(data,201)
+    }
+    if (table==='parking_payments' && req.method==='POST') {
+      let data=attempts.find(a=>a.idempotency_key===body.idempotency_key)
+      if (!data) {
+        data={...body,id:randomUUID()}
+        attempts.push(data)
+      } else Object.assign(data,body)
+      return makeJson(data,201)
+    }
+    if (table==='parking_payments' && req.method==='PATCH') {
+      for (const a of filtered(attempts,url)) Object.assign(a,body)
+      return new Response(null,{status:204})
+    }
+    const data={users:profiles,parking_lots:lots,parking_tariffs:tariffs,system_settings:settings,
+      parking_reservations:reservations.map(r=>({...r,parking_lots:lots.find(x=>x.id===r.lot_id)})),parking_payments:attempts}
+    if (req.method==='GET') {
+      const rows=filtered(data[table]||[],url)
+      return makeJson(req.headers.get('accept')?.includes('vnd.pgrst.object+json') ? (rows[0]||null) : rows)
+    }
+    return makeJson([])
+  }
+
+  let server
+  const close=async ()=>{
+    if (server) await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()))
+    globalThis.fetch=nativeFetch
+    for (const [k,v] of Object.entries(previous)) v===undefined ? delete process.env[k] : process.env[k]=v
+  }
+  try {
+    const {default: app}=await import('../../packages/api/src/index.js')
+    server=app.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    const base='http://127.0.0.1:'+server.address().port
+    const request=(path,{actor,method='GET',body}={})=>nativeFetch(base+path,{
+      method, headers:{...(actor ? {authorization:'Bearer '+apiToken(actor)} : {}),'content-type':'application/json'},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),
+    })
+    const pay=(id,actor='customer')=>request('/api/parking/reservations/'+id+'/pay',
+      {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
+    return {request,pay,close,apiToken,gateway,rejectedNetwork,reservations,attempts}
+  } catch (error) { await close(); throw error }
+}

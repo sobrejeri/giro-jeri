@@ -14,6 +14,7 @@ export default function EstacionamentoPagamento() {
   const navigate = useNavigate()
   const { user } = useAuth() || {}
   const idemKey = useMemo(() => `park-pay-${id}-${(crypto?.randomUUID?.() || Date.now())}`, [id])
+  const [paymentReview, setPaymentReview] = useState(false)
   const [metodo, setMetodo] = useState(null) // 'cartao' | 'pix'
 
   const { data: r, isLoading } = useQuery({ queryKey: ['parking-res', id], queryFn: () => api.parkingReservation(id) })
@@ -26,13 +27,18 @@ export default function EstacionamentoPagamento() {
 
   if (isLoading) return <p className="p-6 text-center text-gray-400 text-sm">Carregando…</p>
   if (!r) return <p className="p-6 text-center text-gray-400 text-sm">Reserva não encontrada.</p>
+  const emRevisao = paymentReview || r.payment_review_required
   const podePagar = r.status === 'accepted_awaiting_payment' && r.payment_status !== 'paid'
 
   async function onPagarCartao(fields) {
-    const resp = await api.parkingPay(id, { card_token: fields.card_token, parcelas: Number(fields.installments) || 1, idempotency_key: idemKey })
-    if (resp?.ok || resp?.already) { navigate('/minhas-reservas', { replace: true }); return { status: 'approved' } }
-    if (resp?.refund_pending) return { status: 'rejected', message_key: 'payment.rejected.generic' }
-    return { status: 'rejected' }
+    try {
+      const resp = await api.parkingPay(id, { card_token: fields.card_token, parcelas: Number(fields.installments) || 1, idempotency_key: idemKey })
+      if (resp?.confirmed || resp?.already) { navigate('/minhas-reservas', { replace: true }); return { status: 'approved' } }
+      return { status: 'rejected' }
+    } catch (error) {
+      if (error?.payload?.payment_review_required) { setPaymentReview(true); return { status: 'rejected' } }
+      throw error
+    }
   }
 
   return (
@@ -51,7 +57,9 @@ export default function EstacionamentoPagamento() {
           <p className="text-[18px] font-extrabold text-brand">{fmt(r.total_amount)}</p>
         </div>
 
-        {!podePagar ? (
+        {emRevisao ? (
+          <div role="alert" className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-[13px] text-amber-700">Pagamento recebido, mas a vaga ainda não foi confirmada. Não pague de novo. Entre em contato com o suporte para acompanhar.</div>
+        ) : !podePagar ? (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-[13px] text-amber-700">Esta reserva não está liberada para pagamento.</div>
         ) : (
           <div className="bg-white rounded-2xl p-4 shadow-sm space-y-3">
@@ -66,6 +74,7 @@ export default function EstacionamentoPagamento() {
                 precisaEmail={!user?.email}
                 aberto={metodo === 'pix'}
                 onAbrir={() => setMetodo(metodo === 'pix' ? null : 'pix')}
+                onReview={() => setPaymentReview(true)}
                 onPago={() => navigate('/minhas-reservas', { replace: true })}
               />
             )}
@@ -104,7 +113,7 @@ export default function EstacionamentoPagamento() {
 }
 
 // ── Bloco de Pix: escolhe, gera QR e fica consultando até confirmar ───────────
-function BlocoPix({ id, total, emailPadrao, precisaEmail, aberto, onAbrir, onPago }) {
+function BlocoPix({ id, total, emailPadrao, precisaEmail, aberto, onAbrir, onPago, onReview }) {
   const [email, setEmail] = useState(emailPadrao)
   const [pix, setPix] = useState(null) // { pix_code, qr_base64, expires_at }
   const [gerando, setGerando] = useState(false)
@@ -127,9 +136,19 @@ function BlocoPix({ id, total, emailPadrao, precisaEmail, aberto, onAbrir, onPag
       setPix(resp)
       // Polling do status até confirmar.
       pollRef.current = setInterval(async () => {
-        try { const s = await api.parkingPixStatus(id); if (s?.paid) { clearInterval(pollRef.current); pollRef.current = null; onPago?.() } } catch { /* tenta de novo */ }
+        try {
+          const s = await api.parkingPixStatus(id)
+          if (s?.payment_review_required || s?.paid) {
+            clearInterval(pollRef.current); pollRef.current = null
+            if (s.payment_review_required) onReview?.()
+            else onPago?.()
+          }
+        } catch { /* tenta de novo */ }
       }, 4000)
-    } catch (e) { setErro(e?.message || 'Não foi possível gerar o Pix.') }
+    } catch (e) {
+      if (e?.payload?.payment_review_required) onReview?.()
+      else setErro(e?.message || 'Não foi possível gerar o Pix.')
+    }
     finally { setGerando(false) }
   }
 
