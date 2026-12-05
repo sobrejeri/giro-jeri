@@ -17,6 +17,8 @@ services:
         value: production
       - key: TURIVA_PARKING_SANDBOX
         value: "true"
+      - key: TURIVA_PARKING_SANDBOX_READ_ONLY
+        value: "true"
       - key: TURIVA_SANDBOX_APP_ORIGIN
         sync: false
       - key: TURIVA_SANDBOX_API_ORIGIN
@@ -28,14 +30,6 @@ services:
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: PAGARME_API_KEY
-        sync: false
-      - key: PAGARME_PUBLIC_KEY
-        sync: false
-      - key: MERCADO_PAGO_ACCESS_TOKEN
-        sync: false
-      - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false
       - key: API_BASE_URL
         sync: false

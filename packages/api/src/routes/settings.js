@@ -1,4 +1,4 @@
-import { isParkingSandbox } from '../lib/parkingSandbox.js';
+import { isParkingSandbox, isParkingSandboxReadOnly } from '../lib/parkingSandbox.js';
 // ── settings.js ────────────────────────────────────────
 // Configurações públicas lidas pelo app do turista (sem autenticação).
 import { Router } from 'express';
@@ -65,6 +65,12 @@ const CHAVES_CARTAO = ['payment_card_acquirers', 'payment_gateway_card', 'paymen
 
 // ── GET /api/settings/public ───────────────────────────
 router.get('/public', async (_req, res, next) => {
+  if (isParkingSandboxReadOnly()) {
+    return res.json({
+      payment_method_pix: 'false', payment_method_credit: 'false', payment_method_debit: 'false',
+      payment_card_acquirers: '', parking_read_only: true,
+    });
+  }
   try {
     const { data, error } = await supabase
       .from('system_settings')

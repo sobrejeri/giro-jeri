@@ -1,5 +1,7 @@
 // Optional isolated mode: never infer test mode from a DB setting.
 export const isParkingSandbox = (env=process.env) => env.TURIVA_PARKING_SANDBOX === 'true'
+export const isParkingSandboxReadOnly = (env=process.env) =>
+  isParkingSandbox(env) && env.TURIVA_PARKING_SANDBOX_READ_ONLY === 'true'
 
 const productionRefs = new Set(['poqiioyadddbuxcohwjy','qadkqjfmmnxvovyyhqxw'])
 const productionHosts = new Set(['turivabrasil.com','sobrejeri.github.io','giro-jeri-api.onrender.com','vento-kitesurf.onrender.com'])
@@ -45,14 +47,25 @@ export function parkingSandboxProblems(env=process.env) {
       }
     } catch { fail('SUPABASE_SERVICE_ROLE_KEY','use uma chave de servidor do projeto de teste indicado.') }
   }
-  if (!matches(env.PAGARME_API_KEY,'sk_test_')) fail('PAGARME_API_KEY','exigida chave secreta de sandbox.')
-  if (!matches(env.PAGARME_PUBLIC_KEY,'pk_test_')) fail('PAGARME_PUBLIC_KEY','exigida chave pública de sandbox.')
-  const mp=env.MERCADO_PAGO_ACCESS_TOKEN||env.MP_ACCESS_TOKEN
-  if (!matches(mp,'TEST-') ||
-      (set(env.MP_ACCESS_TOKEN)&&set(env.MERCADO_PAGO_ACCESS_TOKEN)&&env.MP_ACCESS_TOKEN!==env.MERCADO_PAGO_ACCESS_TOKEN)) {
-    fail('MERCADO_PAGO_ACCESS_TOKEN','use um único Access Token de teste reconhecido (TEST-).')
+  if (set(env.TURIVA_PARKING_SANDBOX_READ_ONLY) &&
+      !['true','false'].includes(env.TURIVA_PARKING_SANDBOX_READ_ONLY)) {
+    fail('TURIVA_PARKING_SANDBOX_READ_ONLY','use true ou false.')
   }
-  if(!set(env.MERCADO_PAGO_WEBHOOK_SECRET)) fail('MERCADO_PAGO_WEBHOOK_SECRET','faltando assinatura exclusiva de teste.')
+  if (isParkingSandboxReadOnly(env)) {
+    for (const key of ['PAGARME_API_KEY','PAGARME_PUBLIC_KEY','MERCADO_PAGO_ACCESS_TOKEN',
+      'MP_ACCESS_TOKEN','MERCADO_PAGO_WEBHOOK_SECRET']) {
+      if (set(env[key])) fail(key,'remova a credencial de pagamento no modo somente leitura.')
+    }
+  } else {
+    if (!matches(env.PAGARME_API_KEY,'sk_test_')) fail('PAGARME_API_KEY','exigida chave secreta de sandbox.')
+    if (!matches(env.PAGARME_PUBLIC_KEY,'pk_test_')) fail('PAGARME_PUBLIC_KEY','exigida chave pública de sandbox.')
+    const mp=env.MERCADO_PAGO_ACCESS_TOKEN||env.MP_ACCESS_TOKEN
+    if (!matches(mp,'TEST-') ||
+        (set(env.MP_ACCESS_TOKEN)&&set(env.MERCADO_PAGO_ACCESS_TOKEN)&&env.MP_ACCESS_TOKEN!==env.MERCADO_PAGO_ACCESS_TOKEN)) {
+      fail('MERCADO_PAGO_ACCESS_TOKEN','use um único Access Token de teste reconhecido (TEST-).')
+    }
+    if(!set(env.MERCADO_PAGO_WEBHOOK_SECRET)) fail('MERCADO_PAGO_WEBHOOK_SECRET','faltando assinatura exclusiva de teste.')
+  }
   const app=httpsOrigin(env.TURIVA_SANDBOX_APP_ORIGIN)
   const api=httpsOrigin(env.TURIVA_SANDBOX_API_ORIGIN)
   if(!app) fail('TURIVA_SANDBOX_APP_ORIGIN','informe a origem HTTPS de uma interface de teste.')
@@ -103,7 +116,12 @@ const writes=[
 // account creation, payout, refund, OAuth, admin mutation or commercial routes.
 export function parkingSandboxGate(req,res,next) {
   const path=(req.path||'').replace(/\/+$/,'')
-  const list=req.method==='POST'?writes:(['GET','HEAD','OPTIONS'].includes(req.method)?reads:[])
+  const readOnly=isParkingSandboxReadOnly()
+  const allowedWrites=readOnly?[/^\/api\/auth\/(?:login|refresh|logout)$/]:writes
+  if(readOnly && /^\/api\/parking\/reservations\/[^/]+\/pix-status$/.test(path)) {
+    return res.status(404).json({error:'Rota indisponível neste ambiente de teste.'})
+  }
+  const list=req.method==='POST'?allowedWrites:(['GET','HEAD','OPTIONS'].includes(req.method)?reads:[])
   if(list.some(rule=>rule.test(path))) return next()
   return res.status(404).json({error:'Rota indisponível neste ambiente de teste.'})
 }

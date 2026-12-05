@@ -5,7 +5,16 @@ O ensaio abaixo exige **API, páginas, banco e contas fictícias separados**.
 Não copie o banco de produção. Não transfira integrações comerciais para o
 ambiente de teste. Este perfil inicial não homologa split de marketplace.
 
-## Configuração
+## Primeiro deploy: somente login e consulta
+
+O Blueprint separado sobe com `TURIVA_PARKING_SANDBOX_READ_ONLY=true`.
+Neste modo não informe chaves dos provedores. Login e leituras seguem
+restritos às permissões habituais; a API recusa criação e mudanças de
+reservas, Pix, cartão e webhooks. É o modo para conferir sessões e pátios
+sem enviar tráfego a um gateway. O roteiro de pagamentos de teste abaixo
+exige uma configuração separada, com o modo somente leitura desligado.
+
+## Configuração do ensaio com gateways de teste
 
 Guardar todas as credenciais em segredos do ambiente de teste, nunca no Git
 ou no chat. Usar estas variáveis no serviço de teste:

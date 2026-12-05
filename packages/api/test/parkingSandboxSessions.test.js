@@ -7,6 +7,7 @@ const origin = 'https://' + ref + '.supabase.co'
 const home = 'https://turiva-qa.example.invalid'
 const env = {
   TURIVA_PARKING_SANDBOX: 'true',
+  TURIVA_PARKING_SANDBOX_READ_ONLY: 'true',
   TURIVA_PARKING_PRIVATE_PILOT: 'false',
   TURIVA_SANDBOX_SUPABASE_REF: ref,
   TURIVA_SANDBOX_APP_ORIGIN: home,
@@ -14,13 +15,14 @@ const env = {
   TURISTA_URL: home,
   COOP_URL: home,
   API_BASE_URL: home,
+  MP_ACCESS_TOKEN: '',
+  MERCADO_PAGO_WEBHOOK_SECRET: '',
+  MERCADO_PAGO_ACCESS_TOKEN: '',
+  PAGARME_PUBLIC_KEY: '',
+  PAGARME_API_KEY: '',
   SUPABASE_URL: origin,
   SUPABASE_ANON_KEY: 'sb_publishable_session_fixture',
   SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_session_fixture',
-  PAGARME_API_KEY: 'sk_test_session_fixture',
-  PAGARME_PUBLIC_KEY: 'pk_test_session_fixture',
-  MERCADO_PAGO_ACCESS_TOKEN: 'TEST-session-fixture',
-  MERCADO_PAGO_WEBHOOK_SECRET: 'test-signature',
 }
 const id = n => '30000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const accounts = [
@@ -118,7 +120,16 @@ test('sandbox: login e APIs reais separam turistas, pátios e sessões com Supab
       assert.equal(status, 200)
       assert.deepEqual(data.map(r => r.code), expected)
     }
+    const [configStatus, config] = await call('/settings/public')
+    assert.equal(configStatus, 200)
+    assert.deepEqual(config, { payment_method_pix: 'false', payment_method_credit: 'false',
+      payment_method_debit: 'false', payment_card_acquirers: '', parking_read_only: true })
     const detail = '/parking/reservations/' + reservations[0].id
+    for (const denied of [detail + '/accept', detail + '/pay-pix', detail + '/pay', '/payments/webhook',
+      '/parking/reservations', '/parking/partner/entry']) {
+      assert.equal((await call(denied, oa, {}))[0], 404, denied)
+    }
+    assert.equal((await call(detail + '/pix-status', ta))[0], 404)
     assert.equal((await call(detail, ta))[0], 200)
     assert.equal((await call(detail, oa))[0], 200)
     assert.equal((await call(detail, tb))[0], 404)

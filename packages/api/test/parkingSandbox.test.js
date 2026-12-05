@@ -54,6 +54,15 @@ test('o ambiente isolado não inicia junto do piloto de pagamento real',()=>{
   assert.equal(assertParkingSandbox({...cfg,TURIVA_PARKING_PRIVATE_PILOT:'false'}),true)
 })
 
+test('modo somente leitura recusa credenciais de provedores e exige uma opção válida',()=>{
+  const off={...cfg,TURIVA_PARKING_SANDBOX_READ_ONLY:'true',PAGARME_API_KEY:'',
+    PAGARME_PUBLIC_KEY:'',MERCADO_PAGO_ACCESS_TOKEN:'',MERCADO_PAGO_WEBHOOK_SECRET:''}
+  assert.equal(assertParkingSandbox(off),true)
+  assert.throws(()=>assertParkingSandbox({...off,MP_ACCESS_TOKEN:'TEST-fixture'}),/MP_ACCESS_TOKEN/)
+  assert.throws(()=>assertParkingSandbox({...off,PAGARME_PUBLIC_KEY:'pk_test_fixture'}),/PAGARME_PUBLIC_KEY/)
+  assert.throws(()=>assertParkingSandbox({...cfg,TURIVA_PARKING_SANDBOX_READ_ONLY:'TRUE'}),/TURIVA_PARKING_SANDBOX_READ_ONLY/)
+})
+
 test('API do sandbox ignora chave do banco e bloqueia repasse, cadastro e disparos',async()=>{
   const previous=Object.fromEntries(Object.keys(cfg).map(k=>[k,process.env[k]]))
   Object.assign(process.env,cfg)
