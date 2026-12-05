@@ -139,3 +139,12 @@ responsável; não é token nem chave Pix) e verifica se Pix está ativo.
 Não retorna nome, ID de conta ou dados de pagamento; não cria cobrança.
 O resultado positivo não libera o checkout e não substitui a conferência
 do beneficiário que aparecerá no banco do pagador.
+
+## Ensaio SQL sem banco hospedado
+
+O script `scripts/test-parking-payment-db.sh` também monta uma segunda
+base PostgreSQL vazia, apenas em loopback, com a lista explícita das
+migrações de estacionamento. O ensaio cria dois pátios fictícios e
+testa aceite por unidade e a trava de uma única tentativa de R$ 1,00.
+Tudo é revertido e a base descartada. Não cria logins do Supabase,
+não gera cobrança e não substitui a homologação autenticada no Render.

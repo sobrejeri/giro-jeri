@@ -77,3 +77,19 @@ test "$("${DB[@]}" -c "select parking_claim_initial_payment('$(rid 07)','$buyer'
 echo 'PASS: initial charge contention is serialized across payment methods; owner, legacy pending and approved receipts are respected'
 "${DB[@]}" -f "$ROOT/supabase/tests/parking-payment/gate-lifecycle.sql"
 echo 'PASS: actual PostgreSQL gate requires payment, respects unit, and honors one-time and expiring PINs'
+
+# Separately rehearse installation from a blank database. Never use a
+# production dump or run the general migration directory wholesale.
+"${Q[@]}" -d postgres -c 'create database turiva_park_pay_fixture_bootstrap'
+CLEAN=("${Q[@]}" -d turiva_park_pay_fixture_bootstrap)
+"${CLEAN[@]}" -c 'set turiva_parking.fixture=on' -f "$ROOT/supabase/tests/parking-payment/seed.sql"
+for m in 107_parking_foundation 108_parking_accept_fn 109_parking_payment \
+  110_parking_entry_withdrawal 111_parking_reviews 112_parking_extension \
+  113_parking_refund 115_parking_walkin 116_parking_change_requests \
+  117_parking_address 118_parking_overstay_fee 119_parking_stay_withdrawal_pin \
+  120_parking_capacity_by_vehicle 121_parking_season_rules 143_parking_confirm_capacity_by_vehicle \
+  144_parking_request_replay 145_parking_initial_payment_claim 146_parking_withdrawal_disambiguate; do
+  "${CLEAN[@]}" -f "$ROOT/supabase/migrations/$m.sql"
+done
+"${CLEAN[@]}" -c 'set turiva_parking.fixture=on' -f "$ROOT/supabase/tests/parking-payment/bootstrap.sql"
+echo 'PASS: blank parking schema boots with two synthetic lots and an isolated R$1 payment claim'
