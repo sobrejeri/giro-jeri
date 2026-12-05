@@ -20,6 +20,7 @@ import adminRoutes    from './routes/admin.js';
 import vehiclesRoutes from './routes/vehicles.js';
 import catalogRoutes  from './routes/catalog.js';
 import operatorRoutes from './routes/operator.js';
+import { createDotOperatorShadowRouter } from './routes/dotOperatorShadow.js';
 import companyRoutes from './routes/company.js';
 import mpOauthRoutes  from './routes/mpOauth.js';
 import settingsRoutes from './routes/settings.js';
@@ -108,6 +109,10 @@ app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 // 8mb: o maior corpo é a OS em PDF (base64) que o operador envia no
 // WhatsApp. O app já reduz o logo e refaz sem ele quando passa de ~3mb — este
 // limite é só a folga para o caso de um PDF fora do padrão.
+// Fixture-only: smaller parser, distinct credential, no production route.
+if (process.env.NODE_ENV === 'test') {
+  app.use('/api/internal/dot-operator', createDotOperatorShadowRouter());
+}
 app.use(express.json({ limit: '8mb' }));
 app.use(express.urlencoded({ extended: true }));
 
