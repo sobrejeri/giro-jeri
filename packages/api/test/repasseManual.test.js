@@ -23,3 +23,14 @@ test('a fila continua chamando mpGate (o ponto de decisão segue existindo)', ()
   // Mantido para reversão fácil no futuro; hoje sempre libera.
   assert.ok(/await mpGate\(/.test(operador), 'o aceite ainda passa pelo porteiro (desativado)')
 })
+
+test('painel administrativo não trata conta de recebimento como bloqueio de aceite', () => {
+  const admin = fs.readFileSync(new URL('../../admin/src/pages/Configuracoes.jsx', import.meta.url), 'utf8')
+  const start = admin.indexOf('function SplitPorOperador(')
+  const end = admin.indexOf('function TabPagamentos(', start)
+  assert.ok(start >= 0 && end > start)
+  const painel = admin.slice(start, end)
+  assert.match(painel, /Mercado Pago não conectado/)
+  assert.match(painel, /Não ter Mercado Pago conectado não impede o aceite de corridas/)
+  assert.doesNotMatch(painel, /não aceita(?:m)? corridas|exigir MP/i)
+})
