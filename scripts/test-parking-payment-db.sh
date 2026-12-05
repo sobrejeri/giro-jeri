@@ -93,3 +93,17 @@ for m in 107_parking_foundation 108_parking_accept_fn 109_parking_payment \
 done
 "${CLEAN[@]}" -c 'set turiva_parking.fixture=on' -f "$ROOT/supabase/tests/parking-payment/bootstrap.sql"
 echo 'PASS: blank parking schema boots with two synthetic lots and an isolated R$1 payment claim'
+
+"${CLEAN[@]}" -f "$ROOT/supabase/migrations/147_parking_private_pix_claim.sql"
+"${CLEAN[@]}" -c 'set turiva_parking.fixture=on' -f "$ROOT/supabase/tests/parking-payment/private-pix-claim.sql"
+# Separate connections race even with two individually valid reservations.
+for i in 11 12; do
+  "${CLEAN[@]}" -c "select parking_claim_private_pix('30000000-0000-4000-8000-0000000000$i','30000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-0000000000b1','30000000-0000-4000-8000-000000000001','123456')->>'result'" >"$D/pilot-$i" &
+  if [ "$i" = 11 ]; then a=$!; else b=$!; fi
+done
+wait "$a"; wait "$b"
+test "$(cat "$D"/pilot-* | sort | tr '\n' ' ')" = 'already_claimed claimed '
+test "$("${CLEAN[@]}" -c "select count(*) from parking_private_pix_pilot where amount_cents=100 and currency='BRL' and idempotency_key is not null")" = 1
+test "$("${CLEAN[@]}" -c 'select count(*) from parking_payments')" = 0
+test "$("${CLEAN[@]}" -c "select count(*) from parking_reservations where payment_status<>'none'")" = 0
+echo 'PASS: private pilot accepts one claim for R$1 and cannot mark any reservation paid'
