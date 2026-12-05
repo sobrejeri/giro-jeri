@@ -31,7 +31,7 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
+export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const stays=[]
@@ -48,7 +48,7 @@ export async function parkingLifecycleFixture({ split = false, rejectConfirmatio
   }
   const lots=Object.values(sites).map(lot=>({...lot,is_active:true,capacity:1,commission_pct:15,
     accept_deadline_min:30,photos:[],opening_hours:{is_24h:true}}))
-  const tariffs=lots.map((lot,i)=>({id:randomUUID(),lot_id:lot.id,is_active:true,vehicle_type:'moto',price_per_unit:i?55:35,min_units:1,hours_per_unit:24,unit:'daily',capacity:1,version:1}))
+  const tariffs=lots.map((lot,i)=>({id:randomUUID(),lot_id:lot.id,is_active:true,vehicle_type:testVehicle,price_per_unit:testRate??(i?55:35),min_units:1,hours_per_unit:24,unit:'daily',capacity:1,version:1}))
   const settings=[{setting_key:'payment_pagarme_api_key',setting_value:'sk_test_fixture_do_not_send'}]
 
   if (split) settings.push(

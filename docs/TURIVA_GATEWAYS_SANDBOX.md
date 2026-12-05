@@ -90,3 +90,22 @@ Com as dependências do repositório instaladas, execute
 com o comando do Blueprint, sobe o servidor apenas para o ensaio local e
 verifica as rotas, os arquivos compilados e os estados de prontidão. O banco é
 simulado neste teste e não há transação ou ligação com provedores oficiais.
+
+## Ensaio assistido de R$ 1,00 no site oficial
+
+Este ensaio é separado do sandbox: qualquer pagamento confirmado aqui é
+real. Usar exclusivamente um comprador e um operador de teste e a unidade
+marcada como teste, sem ativá-la no catálogo público. Se a instância não
+oferecer acesso privado para essa unidade, não usar uma unidade comercial
+nem alterar seu preço como atalho. Manter o operador virtual comercial pausado.
+
+- Pré-checagem: uma diária de carro, exatamente R$ 1,00 no servidor e na tela,
+  sem adicionais; conferir o destino do pagamento, a prevenção de cobranças
+  duplicadas e que nenhuma notificação é enviada a clientes ou prestadores
+  reais. O sandbox simulado verifica o valor, não a aceitação pelo provedor.
+- O responsável abre o checkout da reserva de teste e efetua o pagamento.
+  Não salvar cartão, não cobrar automaticamente e não tentar um segundo meio
+  de pagamento enquanto houver uma tentativa pendente ou indeterminada.
+- Só seguir para entrada/retirada depois de conferir a confirmação do
+  provedor e o lançamento no Turiva. Não executar repasse ou estorno
+  automáticos. Identificar a operação como teste no registro de homologação.
