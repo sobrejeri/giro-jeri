@@ -132,19 +132,18 @@ async function splitPagarmeEstacionamento(reserva, cfg, chargedTotal = null) {
     const commissionPct = lot.commission_pct != null ? Number(lot.commission_pct)
       : (op?.platform_split_pct != null ? Number(op.platform_split_pct) : Number(cfg?.payment_split_admin_pct)) || 0
 
-    // Sem acréscimo → percentual direto da comissão. Com acréscimo, ajusta o
-    // percentual para o operador receber EXATAMENTE o líquido da base.
-    const base  = Number(reserva.total_amount)
-    const total = Number(chargedTotal) > 0 ? Number(chargedTotal) : base
-    let pctPlataforma = commissionPct
-    if (total > base + 0.001 && base > 0) {
-      const liquidoOperador = base * (100 - commissionPct) / 100
-      pctPlataforma = (1 - liquidoOperador / total) * 100
-    }
+    if (!Number.isFinite(commissionPct) || commissionPct < 0 || commissionPct > 100) return null
+    const baseCentavos = Math.round(Number(reserva.total_amount) * 100)
+    const totalCentavos = chargedTotal == null ? baseCentavos : Math.round(Number(chargedTotal) * 100)
+    if (!Number.isSafeInteger(baseCentavos) || baseCentavos <= 0 || totalCentavos < baseCentavos) return null
 
-    const { montarSplit } = await import('../../payments/pagarmeSplit.js')
-    const split = montarSplit({ pctPlataforma, recebedorPlataforma, recebedorOperador })
-    return split || null
+    // A comissão usa o mesmo arredondamento do relatório do estacionamento.
+    // A parcela do pátio não muda quando há acréscimo ao cliente.
+    const comissaoCentavos = Math.round(baseCentavos * commissionPct / 100)
+    const { montarSplitFixo } = await import('../../payments/pagarmeSplit.js')
+    return montarSplitFixo({
+      totalCentavos, operadorCentavos: baseCentavos - comissaoCentavos, recebedorPlataforma, recebedorOperador,
+    })
   } catch (e) {
     console.error('[parking split pagarme] falhou, caindo na plataforma:', e.message)
     return null

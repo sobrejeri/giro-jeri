@@ -27,7 +27,7 @@ test('operador em teste distingue duas unidades, split por parceiro e pagamento 
       assert.equal(receipt?.status,'approved')
       const charge=rig.gateway.find(order=>order.code===r.code)
       assert.equal(charge.amount,cents)
-      assert.deepEqual(charge.split.map(x=>[x.recipient_id,x.amount]),[['re_fixture_platform',15],[payout,85]])
+      assert.deepEqual(charge.split.map(x=>[x.recipient_id,x.amount]),[['re_fixture_platform',Math.round(cents*0.15)],[payout,Math.round(cents*0.85)]])
       // Feed only synthetic aliases and minimum facts observed in the real test routes.
       views.push({eventId:'test_event_'+actor.toLowerCase(),subjectId:'test_subject_'+actor.toLowerCase(),
         kind:'payment.verified',service:'parking',fixture:{

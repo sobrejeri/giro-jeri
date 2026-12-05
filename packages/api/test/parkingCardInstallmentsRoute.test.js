@@ -6,9 +6,9 @@ test('cartão à vista e parcelado mantêm preço do pátio e split correto', as
   const rig = await parkingLifecycleFixture({ split: true })
   try {
     const start = Date.now() + 5 * 86400000
-    for (const [site, owner, recipient, installments, base, cents, platformPct] of [
-      [sites.a, 'ownerA', 're_fixture_a', 1, 35, 3500, 15],
-      [sites.b, 'ownerB', 're_fixture_b', 2, 55, 5668, 18],
+    for (const [site, owner, recipient, installments, base, cents, partnerCents] of [
+      [sites.a, 'ownerA', 're_fixture_a', 1, 35, 3500, 2975],
+      [sites.b, 'ownerB', 're_fixture_b', 2, 55, 5668, 4675],
     ]) {
       const created = await rig.request('/api/parking/reservations', { actor: 'customer', method: 'POST', body: {
         lot_id: site.id, vehicle_type: 'moto',
@@ -35,9 +35,11 @@ test('cartão à vista e parcelado mantêm preço do pátio e split correto', as
       const [order] = sent()
       assert.equal(order.installments, installments)
       assert.equal(order.amount, cents)
-      // The gateway receives rounded percentage shares, not exact settlement cents.
-      assert.deepEqual(order.split.map(x => [x.recipient_id, x.amount]),
-        [['re_fixture_platform', platformPct], [recipient, 100 - platformPct]])
+      assert.deepEqual(order.split.map(x => [x.recipient_id, x.type, x.amount]),
+        [['re_fixture_platform', 'flat', cents - partnerCents], [recipient, 'flat', partnerCents]])
+      assert.equal(order.split.reduce((total, row) => total + row.amount, 0), cents)
+      assert.deepEqual(order.split[0].options, { liable: true, charge_processing_fee: true, charge_remainder_fee: true })
+      assert.deepEqual(order.split[1].options, { liable: false, charge_processing_fee: false, charge_remainder_fee: false })
       const receipt = rig.attempts.find(attempt => attempt.reservation_id === id)
       assert.equal(receipt.amount, cents / 100)
       assert.equal(receipt.status, 'approved')

@@ -231,3 +231,16 @@ test('a listagem não devolve conta bancária nem chave PIX', () => {
       `a listagem não pode expor ${campo} numa tela de configuração`)
   }
 })
+
+test('split fixo em centavos preserva o líquido e não muda a responsabilidade pelas taxas', async () => {
+  const { montarSplitFixo } = await import('../src/payments/pagarmeSplit.js')
+  const ids = { recebedorPlataforma: 're_platform', recebedorOperador: 're_parking' }
+  const split = montarSplitFixo({ ...ids, totalCentavos: 101, operadorCentavos: 85 })
+  assert.deepEqual(split.map(({ type, amount, options }) => [type, amount, options.charge_processing_fee]), [
+    ['flat', 16, true], ['flat', 85, false],
+  ])
+  for (const op of [0, 101, 102, 9.99, NaN]) {
+    assert.equal(montarSplitFixo({ ...ids, totalCentavos: 101, operadorCentavos: op }), null)
+  }
+  assert.equal(montarSplitFixo({ ...ids, recebedorOperador: ids.recebedorPlataforma, totalCentavos: 101, operadorCentavos: 85 }), null)
+})
