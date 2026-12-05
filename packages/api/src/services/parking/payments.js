@@ -17,6 +17,15 @@ async function getPaymentSettings() {
   return Object.fromEntries((data || []).map((s) => [s.setting_key, s.setting_value]))
 }
 
+// Uma cobrança já aprovada não deve abrir outra cobrança, mesmo que a
+// confirmação operacional tenha falhado depois (vaga expirada, cancelamento etc.).
+export async function existeReciboAprovado(reservationId) {
+  const { data, error } = await supabase.from('parking_payments')
+    .select('id').eq('reservation_id', reservationId).eq('status', 'approved').limit(1).maybeSingle()
+  if (error) throw error
+  return Boolean(data)
+}
+
 // Registra/atualiza uma tentativa de pagamento de forma idempotente pela chave.
 export async function registrarTentativa({ reservationId, gateway, amount, idempotencyKey }) {
   const { data, error } = await supabase

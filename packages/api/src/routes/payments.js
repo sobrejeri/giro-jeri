@@ -3395,7 +3395,7 @@ router.post('/webhook', async (req, res, next) => {
         parkId = String(reservaId).slice('parking:'.length)
       } else if (!reservaId) {
         const { data: pp } = await supabase.from('parking_payments')
-          .select('reservation_id, raw_response').eq('external_ref', gatewayId).maybeSingle()
+          .select('reservation_id, raw_response').eq('external_ref', gatewayId).eq('gateway', 'mercadopago').maybeSingle()
         if (pp) {
           parkId = pp.reservation_id
           const opId = pp.raw_response?.split_operator_id
@@ -3411,8 +3411,9 @@ router.post('/webhook', async (req, res, next) => {
         if (parkOficial?.status === 'approved') {
           try {
             const { confirmarPixAprovado } = await import('../services/parking/pix.js')
-            await confirmarPixAprovado(parkId)
-            console.log('[webhook] Pix de estacionamento %s confirmado (reserva %s)', gatewayId, parkId)
+            const conf = await confirmarPixAprovado(parkId, parkOficial)
+            if (conf.ok) console.log('[webhook] Pix de estacionamento confirmado (reserva %s)', parkId)
+            else console.warn('[webhook] Pix de estacionamento exige revisão: %s (reserva %s)', conf.error || 'unknown', parkId)
           } catch (err) {
             console.error('[webhook] falha ao confirmar Pix de estacionamento: %s', err.message)
           }

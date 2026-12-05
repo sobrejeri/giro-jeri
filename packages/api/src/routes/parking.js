@@ -15,12 +15,16 @@ import { supabase } from '../supabase.js'
 import { authenticate } from '../middleware/auth.js'
 import { cotarComTarifa } from '../services/parking/pricing.js'
 import { temVaga, blocoDe } from '../services/parking/capacity.js'
-import { cobrarCartaoEConfirmar, cobrarExtensaoEAplicar } from '../services/parking/payments.js'
+import { cobrarCartaoEConfirmar, cobrarExtensaoEAplicar, existeReciboAprovado } from '../services/parking/payments.js'
 import { registrarEntrada, garantirCodigoEntrada, abrirRetirada, consumirRetirada, definirPinStay, verificarPinStay } from '../services/parking/entry.js'
 
 const router = Router()
 
 const novoCodigo = () => `PK${Date.now().toString(36).toUpperCase().slice(-6)}`
+const avisoRevisaoPagamento = 'Pagamento recebido, mas a vaga ainda não foi confirmada. Não pague de novo. Entre em contato com o suporte para acompanhar.'
+const pagamentoEmRevisao = (res, flags = {}) => res.status(409).json({
+  error: avisoRevisaoPagamento, cliente: true, payment_review_required: true, ...flags,
+})
 const ehAdmin = (u) => u?.user_type === 'admin'
 
 // true se o usuário é dono do lot (ou admin). Usado nas ações do parceiro.
@@ -690,7 +694,9 @@ router.get('/reservations/:id', authenticate, async (req, res, next) => {
       parceiro = lot?.owner_user_id === req.user.id
     }
     if (!dono && !parceiro) return res.status(404).json({ error: 'Reserva não encontrada.' })
-    res.json(r)
+    const paymentReview = r.status === 'accepted_awaiting_payment' && r.payment_status !== 'paid'
+      && await existeReciboAprovado(r.id)
+    res.json({ ...r, ...(paymentReview ? { payment_review_required: true } : {}) })
   } catch (err) { next(err) }
 })
 
@@ -799,6 +805,7 @@ router.post('/reservations/:id/pay', authenticate, async (req, res, next) => {
     if (r.status !== 'accepted_awaiting_payment') {
       return res.status(409).json({ error: 'Esta reserva ainda não está liberada para pagamento.' })
     }
+    if (await existeReciboAprovado(r.id)) return pagamentoEmRevisao(res)
     if (r.payment_deadline_at && new Date(r.payment_deadline_at).getTime() <= Date.now()) {
       return res.status(409).json({ error: 'O prazo de pagamento expirou. Solicite novamente.' })
     }
@@ -814,12 +821,8 @@ router.post('/reservations/:id/pay', authenticate, async (req, res, next) => {
     if (resultado.estado !== 'approved') {
       return res.status(402).json({ error: resultado.motivo || 'Pagamento não aprovado.', estado: resultado.estado })
     }
-    if (!resultado.ok && resultado.no_capacity) {
-      // Pagou, mas a vaga foi comprometida: pagamento registrado, encaminhar estorno.
-      return res.status(409).json({
-        error: 'O pagamento foi recebido, mas a vaga não está mais disponível. Vamos processar o estorno.',
-        refund_pending: true,
-      })
+    if (!resultado.ok) {
+      return pagamentoEmRevisao(res, resultado.no_capacity ? { refund_pending: true } : {})
     }
     res.json({ ok: true, confirmed: true })
   } catch (err) {
@@ -862,6 +865,7 @@ router.post('/reservations/:id/pay-pix', authenticate, async (req, res, next) =>
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (r.payment_status === 'paid' || ['confirmed', 'in_lot', 'completed'].includes(r.status)) return res.json({ ok: true, already: true })
     if (r.status !== 'accepted_awaiting_payment') return res.status(409).json({ error: 'Esta reserva ainda não está liberada para pagamento.' })
+    if (await existeReciboAprovado(r.id)) return pagamentoEmRevisao(res)
     if (r.payment_deadline_at && new Date(r.payment_deadline_at).getTime() <= Date.now()) return res.status(409).json({ error: 'O prazo de pagamento expirou. Solicite novamente.' })
 
     const { data: cliente } = await supabase.from('users').select('full_name, email, document_number').eq('id', req.user.id).maybeSingle()
