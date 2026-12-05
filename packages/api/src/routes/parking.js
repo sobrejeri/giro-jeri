@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
 import { supabase } from '../supabase.js'
-import { authenticate } from '../middleware/auth.js'
+import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { cotarComTarifa } from '../services/parking/pricing.js'
 import { createPrivateParkingPreview } from '../services/parking/privatePilot.js'
 import { isPrivateParkingReservation, onlyCommercialParking } from '../services/parking/pilotIsolation.js'
@@ -52,6 +52,28 @@ const LOT_PUBLIC = 'id, name, description, photos, region_id, lat, lng, timezone
 
 // Preview privada, não aparece no catálogo e não inicia reserva ou pagamento.
 router.get('/pilot/:id', authenticate, createPrivateParkingPreview({ db: supabase, quote: cotarComTarifa }))
+
+// Staff-only provider check. This is not the checkout and creates no QR.
+router.get('/pilot/:id/pix-receiver', authenticate, requireAdmin, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store')
+    if (process.env.TURIVA_PARKING_PRIVATE_PILOT !== 'true' ||
+        req.params.id !== process.env.TURIVA_PILOT_LOT_ID ||
+        !process.env.TURIVA_PILOT_OPERATOR_ID) {
+      return res.status(404).json({ error: 'Piloto indisponível.' })
+    }
+    const { data: lot, error } = await supabase.from('parking_lots')
+      .select('name,is_active,capacity,owner_user_id').eq('id', req.params.id).maybeSingle()
+    if (error) throw error
+    if (lot?.name !== '[TESTE DOT] Unidade B' || lot.is_active !== false ||
+        lot.capacity !== 0 || lot.owner_user_id !== process.env.TURIVA_PILOT_OPERATOR_ID) {
+      return res.status(404).json({ error: 'Piloto indisponível.' })
+    }
+    const { verificarRecebedorPixPiloto } = await import('../services/mercadoPago.js')
+    const result = await verificarRecebedorPixPiloto()
+    return res.json({ ...result, checkout_ready: false })
+  } catch (err) { next(err) }
+})
 
 // ── Catálogo ─────────────────────────────────────────────────────────────────
 router.get('/lots', authenticate, async (req, res, next) => {

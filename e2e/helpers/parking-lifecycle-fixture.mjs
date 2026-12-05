@@ -4,6 +4,7 @@ import { once } from 'node:events'
 export const actors = {
   customer: { id:'00000000-0000-4000-8000-0000000000c1', user_type:'tourist', full_name:'Cliente de teste' },
   outsider: { id:'00000000-0000-4000-8000-0000000000c2', user_type:'tourist', full_name:'Outro cliente de teste' },
+  staff: { id:'00000000-0000-4000-8000-0000000000de', user_type:'admin', full_name:'Admin de teste' },
   ownerA: { id:'00000000-0000-4000-8000-0000000000a1', user_type:'operator', full_name:'Parceiro teste A' },
   ownerB: { id:'00000000-0000-4000-8000-0000000000b1', user_type:'operator', full_name:'Parceiro teste B' },
 }
@@ -34,7 +35,7 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
+export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, pilotReceiver = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const stays=[]
@@ -42,10 +43,11 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   const attempts=[]
   const gateway=[]
   const rejectedNetwork=[]
+  const mockReceiverCalls=[]
   const pixGateway=[]
   const notices=[]
   const nativeFetch=globalThis.fetch
-  const profiles=Object.values(actors).map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
+  const profiles=Object.values(actors).filter(a=>pilotReceiver||a.user_type!=='admin').map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
   if (split) {
     profiles.find(user=>user.id===actors.ownerA.id).gateway_recipient_id='re_fixture_a'
     profiles.find(user=>user.id===actors.ownerB.id).gateway_recipient_id='re_fixture_b'
@@ -66,6 +68,9 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
     TURIVA_PARKING_PRIVATE_PILOT:'true', TURIVA_PILOT_LOT_ID:sites.b.id,
     TURIVA_PILOT_BUYER_ID:actors.customer.id, TURIVA_PILOT_OPERATOR_ID:actors.ownerB.id,
   })
+  if (pilotReceiver) Object.assign(set,{
+    MERCADO_PAGO_ACCESS_TOKEN:'APP_USR-fixture-only', TURIVA_PILOT_PIX_COLLECTOR_ID:'123456',
+  })
   const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
   Object.assign(process.env,set)
   globalThis.fetch=async (input, init={})=>{
@@ -79,6 +84,12 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       })
       await gatewayBeforeReply({gateway:'pagarme',count:gateway.length})
       return makeJson({id:'or_fixture_only',status:'paid',charges:[{id:'ch_fixture_only',status:'paid',last_transaction:{status:'captured'}}]})
+    }
+    if (pilotReceiver && url.origin==='https://api.mercadopago.com' && req.method==='GET' &&
+        ['/users/me','/v1/payment_methods'].includes(url.pathname)) {
+      if (req.headers.get('authorization')!=='Bearer APP_USR-fixture-only') throw new Error('Explicit test credential required')
+      mockReceiverCalls.push(url.pathname)
+      return makeJson(url.pathname==='/users/me' ? {id:123456,site_id:'MLB'} : [{id:'pix',status:'active'}])
     }
     if (url.origin==='https://api.mercadopago.com' && url.pathname==='/v1/payments' && req.method==='POST') {
       if (req.headers.get('authorization')!=='Bearer TEST-fixture-only') throw new Error('A test Mercado Pago token is required')
@@ -229,6 +240,6 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
     const replay=events=>request('/api/internal/dot-operator/replay',
       {bearer:shadowToken,method:'POST',body:{mode:'fixtures',events}})
-    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,notices,reservations,attempts,stays,withdrawals}
+    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,mockReceiverCalls,notices,reservations,attempts,stays,withdrawals}
   } catch (error) { await close(); throw error }
 }

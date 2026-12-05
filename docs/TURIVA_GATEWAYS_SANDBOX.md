@@ -127,3 +127,12 @@ eventos do piloto fora dos avisos comerciais, da apuração comercial e da
 lista de valores a repassar, mesmo que a pré-checagem seja desligada.
 Recibos eventualmente existentes ficam disponíveis para auditoria; reembolso
 do piloto exige revisão humana. Não aplique o marcador em reservas existentes.
+
+O diagnóstico administrativo em
+`GET /api/parking/pilot/:id/pix-receiver` usa somente leituras no Mercado
+Pago: compara a conta brasileira vinculada ao token de plataforma com
+`TURIVA_PILOT_PIX_COLLECTOR_ID` (ID da conta recebedora aprovado pelo
+responsável; não é token nem chave Pix) e verifica se Pix está ativo.
+Não retorna nome, ID de conta ou dados de pagamento; não cria cobrança.
+O resultado positivo não libera o checkout e não substitui a conferência
+do beneficiário que aparecerá no banco do pagador.
