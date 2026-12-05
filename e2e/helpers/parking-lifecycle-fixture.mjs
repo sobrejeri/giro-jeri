@@ -31,7 +31,7 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
+export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const stays=[]
@@ -48,6 +48,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   }
   const lots=Object.values(sites).map(lot=>({...lot,is_active:true,capacity:1,commission_pct:15,
     accept_deadline_min:30,photos:[],opening_hours:{is_24h:true}}))
+  if (privatePilot) Object.assign(lots[1],{ name:'[TESTE DOT] Unidade B', is_active:false, capacity:0 })
   const tariffs=lots.map((lot,i)=>({id:randomUUID(),lot_id:lot.id,is_active:true,vehicle_type:testVehicle,price_per_unit:testRate??(i?55:35),min_units:1,hours_per_unit:24,unit:'daily',capacity:1,version:1}))
   const settings=[{setting_key:'payment_pagarme_api_key',setting_value:'sk_test_fixture_do_not_send'}]
 
@@ -57,6 +58,10 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   )
   const set = {NODE_ENV:'test',TURIVA_DOT_SHADOW_ENABLED:'true',TURIVA_DOT_SHADOW_TOKEN:shadowToken,SUPABASE_URL:origin,SUPABASE_ANON_KEY:'fixture-only',
     SUPABASE_SERVICE_ROLE_KEY:'fixture-only',PAGARME_API_KEY:'',MERCADO_PAGO_ACCESS_TOKEN:'TEST-fixture-only',ZAPI_INSTANCE_ID:'',ZAPI_TOKEN:'',ZAPI_CLIENT_TOKEN:''}
+  if (privatePilot) Object.assign(set,{
+    TURIVA_PARKING_PRIVATE_PILOT:'true', TURIVA_PILOT_LOT_ID:sites.b.id,
+    TURIVA_PILOT_BUYER_ID:actors.customer.id, TURIVA_PILOT_OPERATOR_ID:actors.ownerB.id,
+  })
   const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
   Object.assign(process.env,set)
   globalThis.fetch=async (input, init={})=>{

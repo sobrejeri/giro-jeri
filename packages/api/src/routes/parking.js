@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { supabase } from '../supabase.js'
 import { authenticate } from '../middleware/auth.js'
 import { cotarComTarifa } from '../services/parking/pricing.js'
+import { createPrivateParkingPreview } from '../services/parking/privatePilot.js'
 import { temVaga, blocoDe } from '../services/parking/capacity.js'
 import { cobrarCartaoEConfirmar, cobrarExtensaoEAplicar, existeReciboAprovado } from '../services/parking/payments.js'
 import { registrarEntrada, garantirCodigoEntrada, abrirRetirada, consumirRetirada, definirPinStay, verificarPinStay } from '../services/parking/entry.js'
@@ -47,6 +48,9 @@ async function podeOperarLot(user, lotId) {
 
 // Campos públicos do catálogo (sem dados de cliente/placa/equipe).
 const LOT_PUBLIC = 'id, name, description, photos, region_id, lat, lng, timezone, opening_hours, capacity, is_active, created_at'
+
+// Preview privada, não aparece no catálogo e não inicia reserva ou pagamento.
+router.get('/pilot/:id', authenticate, createPrivateParkingPreview({ db: supabase, quote: cotarComTarifa }))
 
 // ── Catálogo ─────────────────────────────────────────────────────────────────
 router.get('/lots', authenticate, async (req, res, next) => {

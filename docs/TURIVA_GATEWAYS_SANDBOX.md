@@ -109,3 +109,12 @@ nem alterar seu preço como atalho. Manter o operador virtual comercial pausado.
 - Só seguir para entrada/retirada depois de conferir a confirmação do
   provedor e o lançamento no Turiva. Não executar repasse ou estorno
   automáticos. Identificar a operação como teste no registro de homologação.
+
+O rascunho inclui uma pré-checagem privada em
+`GET /api/parking/pilot/:id`, desligada por padrão. Configurar
+`TURIVA_PARKING_PRIVATE_PILOT=true` e os três IDs de teste
+(`TURIVA_PILOT_LOT_ID`, `TURIVA_PILOT_BUYER_ID` e
+`TURIVA_PILOT_OPERATOR_ID`) só no ambiente aprovado. A pré-checagem exige
+que a unidade continue inativa, sem vagas públicas e com o operador fictício
+correto. Exibe somente a cotação validada e declara o pagamento indisponível.
+Ela não cria reservas, não autoriza pagamentos e não modifica o catálogo.
