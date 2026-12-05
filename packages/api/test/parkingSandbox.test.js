@@ -48,6 +48,12 @@ test('homologação falha com hosts, chaves, assinatura ou notificações inadeq
   assert.doesNotMatch(capture,/fixture_do_not_show|fake-mail-credential|fake-whatsapp-credential|APP_USR-FIXTURE/)
 })
 
+test('o ambiente isolado não inicia junto do piloto de pagamento real',()=>{
+  assert.throws(()=>assertParkingSandbox({...cfg,TURIVA_PARKING_PRIVATE_PILOT:'true'}),/TURIVA_PARKING_PRIVATE_PILOT/)
+  assert.throws(()=>assertParkingSandbox({...cfg,TURIVA_PARKING_PRIVATE_PILOT:'TRUE'}),/TURIVA_PARKING_PRIVATE_PILOT/)
+  assert.equal(assertParkingSandbox({...cfg,TURIVA_PARKING_PRIVATE_PILOT:'false'}),true)
+})
+
 test('API do sandbox ignora chave do banco e bloqueia repasse, cadastro e disparos',async()=>{
   const previous=Object.fromEntries(Object.keys(cfg).map(k=>[k,process.env[k]]))
   Object.assign(process.env,cfg)

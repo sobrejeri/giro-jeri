@@ -64,6 +64,14 @@ const run = async (dbAvailable) => {
     assert.deepEqual(await health.json(), { status: dbAvailable ? 'ok' : 'not_ready', environment: 'parking-sandbox' })
     if (!dbAvailable) return
 
+    const landing = await request('/')
+    assert.equal(landing.status, 200)
+    assert.match(landing.headers.get('x-robots-tag'), /noindex/)
+    const home = await landing.text()
+    assert.match(home, /href="\/estacionamento"/)
+    assert.match(home, /href="\/operador\/"/)
+    assert.match(await (await request('/robots.txt')).text(), /Disallow: \//)
+
     for (const [route, prefix] of [['/estacionamento', '/assets/'], ['/operador/estacionamento/meu-local', '/operador/assets/']]) {
       const page = await request(route)
       assert.equal(page.status, 200)
@@ -78,7 +86,18 @@ const run = async (dbAvailable) => {
       assert.doesNotMatch(code, /must-not-be-in-the-sandbox|sk_test_fixture|sb_secret_fixture/)
     }
     assert.equal((await request('/api/parking/reservations')).status, 401)
-    assert.equal((await request('/api/admin/payouts', { method: 'POST' })).status, 404)
+    const denied = { error: 'Rota indisponível neste ambiente de teste.' }
+    for (const [path, method] of [
+      ['/api/admin/payouts', 'POST'],
+      ['/api/payments/intent', 'POST'],
+      ['/api/auth/register', 'POST'],
+      ['/api/parking/pilot/fixture', 'GET'],
+      ['/api/parking/pilot/fixture/pix-receiver', 'GET'],
+    ]) {
+      const r = await request(path, { method })
+      assert.equal(r.status, 404, path)
+      assert.deepEqual(await r.json(), denied, path)
+    }
   } finally {
     child.kill()
     await exited

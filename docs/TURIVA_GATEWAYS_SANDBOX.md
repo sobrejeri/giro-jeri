@@ -26,6 +26,9 @@ ou no chat. Usar estas variáveis no serviço de teste:
   para o endpoint `/api/payments/webhook` da API isolada.
   [Credenciais de teste do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/integration-test/make-test-purchase).
 
+Não habilitar `TURIVA_PARKING_PRIVATE_PILOT` neste serviço. O manifesto
+isolado recusa iniciar se o piloto de pagamento real estiver ligado.
+
 Não conectar WhatsApp, envio de e-mail, push, publicador ou OAuth de parceiros.
 Carregar só cadastros fictícios e migrações no banco próprio; o modo de testes
 bloqueia cadastro e mudanças administrativas no servidor de pagamentos.
