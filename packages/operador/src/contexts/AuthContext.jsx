@@ -32,6 +32,24 @@ export function AuthProvider({ children }) {
     try { localStorage.setItem(STORAGE.adminPanel, m) } catch { /* ignore */ }
   }, [])
 
+  // Login e logout em outra aba mudam as credenciais que a API lê. Atualize
+  // também a identidade renderizada para invalidar a árvore e o cache antigos.
+  useEffect(() => {
+    const sync = (event) => {
+      if (event.storageArea !== localStorage ||
+          (event.key !== null && ![STORAGE.user, STORAGE.token, STORAGE.refresh].includes(event.key))) return
+      const nextToken = localStorage.getItem(STORAGE.token)
+      let nextUser
+      try { nextUser = JSON.parse(localStorage.getItem(STORAGE.user)) } catch { /* sessão incompleta */ }
+      const ready = nextToken && nextUser?.id
+      setUser(ready ? nextUser : null)
+      setToken(ready ? nextToken : null)
+      setRefresh(ready ? localStorage.getItem(STORAGE.refresh) : null)
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+
   // Ao abrir com sessão ativa, re-hidrata o perfil (/me) para pegar campos que o
   // login pode não ter trazido — ex.: operator_segment, que define o menu.
   useEffect(() => {

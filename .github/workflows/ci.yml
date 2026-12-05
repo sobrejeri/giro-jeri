@@ -84,3 +84,11 @@ jobs:
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Build operator interface and test session isolation
+        run: |
+          npm run build --workspace=packages/operador
+          npx playwright test -c playwright.operador.config.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
