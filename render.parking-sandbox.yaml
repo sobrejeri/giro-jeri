@@ -1,0 +1,41 @@
+# Use este caminho deliberadamente. Não sincronizar o render.yaml de produção.
+services:
+  - type: web
+    name: turiva-estacionamento-homologacao
+    runtime: node
+    plan: free
+    region: virginia
+    branch: dot/turiva-release-operador-v1
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    buildCommand: npm ci --include=dev && node scripts/build-parking-sandbox.mjs
+    startCommand: node scripts/start-parking-sandbox.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TURIVA_PARKING_SANDBOX
+        value: "true"
+      - key: TURIVA_SANDBOX_APP_ORIGIN
+        sync: false
+      - key: TURIVA_SANDBOX_API_ORIGIN
+        sync: false
+      - key: TURIVA_SANDBOX_SUPABASE_REF
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PAGARME_API_KEY
+        sync: false
+      - key: PAGARME_PUBLIC_KEY
+        sync: false
+      - key: MERCADO_PAGO_ACCESS_TOKEN
+        sync: false
+      - key: MERCADO_PAGO_WEBHOOK_SECRET
+        sync: false
+      - key: API_BASE_URL
+        sync: false

@@ -7,7 +7,8 @@
 // (conferirPix), então não depende do app ficar aberto.
 
 import { supabase } from '../../supabase.js'
-import { confirmarReserva } from './payments.js'
+import { isParkingSandbox } from '../../lib/parkingSandbox.js'
+import { claimInitialParkingPayment, confirmarReserva, finishInitialParkingPayment } from './payments.js'
 
 export const PARKING_REF_PREFIX = 'parking:'
 
@@ -20,6 +21,7 @@ export const PARKING_REF_PREFIX = 'parking:'
 // que repassa pela tela de Repasses. Errar para "fica com a plataforma" se
 // corrige com repasse; mandar para conta de terceiro é irreversível.
 async function contextoSplit(reserva) {
+  if (isParkingSandbox()) return null
   try {
     if (!reserva?.lot_id) return null
     const { data: lot } = await supabase.from('parking_lots')
@@ -60,20 +62,21 @@ export async function criarPixEstacionamento({ reserva, cliente, email }) {
   const payerEmail = email || cliente?.email
   if (!payerEmail) { const e = new Error('Informe um e-mail para emitir o Pix.'); e.status = 400; throw e }
 
-  const idem = `park-pix-${reserva.id}`
-  // Reusa uma tentativa Pix pendente ainda válida (mesmo QR), em vez de abrir outra.
-  const { data: existente } = await supabase.from('parking_payments')
-    .select('id, status, external_ref, raw_response').eq('idempotency_key', idem).maybeSingle()
-  if (existente?.status === 'pending' && existente.raw_response?.pix_code) {
-    const raw = existente.raw_response
-    if (!raw.expires_at || new Date(raw.expires_at).getTime() > Date.now()) {
-      return { pix_code: raw.pix_code, qr_base64: raw.qr_base64, expires_at: raw.expires_at, mp_id: existente.external_ref }
+  // Uma tentativa em andamento bloqueia outro Pix ou cartão. Se já existir
+  // um QR válido, devolva exatamente o mesmo, sem consultar o gateway.
+  const tentativa = await claimInitialParkingPayment(reserva, 'mercadopago', Number(reserva.total_amount))
+  if (tentativa?.result !== 'claimed') {
+    const existing = tentativa?.raw_response
+    if (tentativa?.result === 'pending' && tentativa.gateway === 'mercadopago' &&
+        existing?.pix_code && tentativa.external_ref &&
+        (!existing.expires_at || Date.parse(existing.expires_at) > Date.now())) {
+      return { pix_code: existing.pix_code, qr_base64: existing.qr_base64,
+        expires_at: existing.expires_at, mp_id: tentativa.external_ref }
     }
+    return { checkout: tentativa?.result || 'unavailable' }
   }
 
-  // Divisão automática: cobra na conta do operador com a comissão retida, se elegível.
   const split = await contextoSplit(reserva)
-
   const { createPixPayment } = await import('../../services/mercadoPago.js')
   const pix = await createPixPayment({
     amount: Number(reserva.total_amount),
@@ -84,23 +87,51 @@ export async function criarPixEstacionamento({ reserva, cliente, email }) {
     externalRef: `${PARKING_REF_PREFIX}${reserva.id}`,
     sellerAccessToken: split?.sellerAccessToken,
     applicationFee: split?.applicationFee,
+  }).catch(() => {
+    console.warn('[parking] resultado inicial do Pix indeterminado; tentativa preservada', tentativa.id)
+    return null
   })
-  // split_operator_id permite ao polling/webhook consultar o pagamento na conta
-  // certa (quando a cobrança nasceu na conta do operador).
+  if (!pix) return { checkout:'pending' }
   const raw = { pix_code: pix.pix_code, qr_base64: pix.qr_base64, expires_at: pix.expires_at, split_operator_id: split?.operatorId || null }
-  await supabase.from('parking_payments').upsert({
-    reservation_id: reserva.id, gateway: 'mercadopago', amount: reserva.total_amount,
-    status: 'pending', external_ref: pix.mp_id, idempotency_key: idem, raw_response: raw,
-  }, { onConflict: 'idempotency_key' })
+  const failed = ['rejected','cancelled'].includes(pix.status)
+  const recorded = await finishInitialParkingPayment(tentativa.id, {
+    status: failed ? 'failed' : 'pending', external_ref: pix.mp_id, raw_response: raw,
+  })
+  if (!recorded || (!failed && !pix.pix_code)) return { checkout:'pending' }
+  if (failed) return { checkout:'failed' }
   return { pix_code: pix.pix_code, qr_base64: pix.qr_base64, expires_at: pix.expires_at, mp_id: pix.mp_id }
 }
 
-// Confirma a reserva a partir de um pagamento MP já aprovado (usado pelo webhook).
-export async function confirmarPixAprovado(reservationId) {
-  const conf = await confirmarReserva(reservationId)
+// Registra uma única cobrança oficial antes da confirmação. Se a capacidade
+// acabou ou o processo falhou depois de registrar, preserva o recibo para
+// revisão humana; nunca transforma outra tentativa pendente em aprovada.
+export async function confirmarPixAprovado(reservationId, mp) {
+  if (mp?.status !== 'approved' || !mp.id || mp.currency_id !== 'BRL'
+      || mp.external_reference !== PARKING_REF_PREFIX + reservationId) {
+    return { ok: false, error: 'unmatched_payment' }
+  }
+  const paymentQuery = () => supabase.from('parking_payments')
+  const { data: attempt, error: readError } = await paymentQuery()
+    .select('id, amount, status').eq('reservation_id', reservationId)
+    .eq('gateway', 'mercadopago').eq('external_ref', String(mp.id)).maybeSingle()
+  if (readError) throw readError
+  const received = Math.round(Number(mp.transaction_amount) * 100)
+  if (!attempt || received <= 0 || received !== Math.round(Number(attempt.amount) * 100)) {
+    return { ok: false, error: 'unmatched_payment' }
+  }
+  if (attempt.status === 'approved') return { ok: false, error: 'payment_review_required' }
+
+  const { data: receipt, error: writeError } = await paymentQuery()
+    .update({ status: 'approved', updated_at: new Date().toISOString() })
+    .eq('id', attempt.id).eq('status', 'pending').select('id').maybeSingle()
+  if (writeError) throw writeError
+  if (!receipt) return { ok: false, error: 'payment_review_required' }
+
+  let conf
+  try { conf = await confirmarReserva(reservationId) } catch {
+    return { ok: false, error: 'payment_review_required' }
+  }
   if (conf.ok) {
-    await supabase.from('parking_payments').update({ status: 'approved', updated_at: new Date().toISOString() })
-      .eq('reservation_id', reservationId).eq('gateway', 'mercadopago').eq('status', 'pending')
     try { const { garantirCodigoEntrada } = await import('./entry.js'); await garantirCodigoEntrada(reservationId) } catch { /* melhor-esforço */ }
   }
   return conf
@@ -116,6 +147,7 @@ export async function conferirPix(reservationId) {
   const { data: pay } = await supabase.from('parking_payments')
     .select('external_ref, status, raw_response').eq('reservation_id', reservationId).eq('gateway', 'mercadopago')
     .order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (pay?.status === 'approved') return { paid: false, payment_review_required: true }
   if (!pay?.external_ref) return { paid: false }
 
   try {
@@ -132,8 +164,8 @@ export async function conferirPix(reservationId) {
     }
     const mp = await getMpPaymentCompleto(pay.external_ref, sellerToken)
     if (mp?.status === 'approved') {
-      await confirmarPixAprovado(reservationId)
-      return { paid: true }
+      const conf = await confirmarPixAprovado(reservationId, mp)
+      return conf.ok ? { paid: true } : { paid: false, payment_review_required: true }
     }
     return { paid: false, status: mp?.status || 'pending' }
   } catch {

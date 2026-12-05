@@ -7,6 +7,8 @@
 // não confirmam duas vezes.
 
 import { supabase } from '../../supabase.js'
+import { isParkingSandbox } from '../../lib/parkingSandbox.js'
+import { isPrivateParkingReservation, requireCommercialParkingPayment } from './pilotIsolation.js'
 
 // Lê as configurações de pagamento (mesma fonte do fluxo de passeios/translados).
 async function getPaymentSettings() {
@@ -17,7 +19,36 @@ async function getPaymentSettings() {
   return Object.fromEntries((data || []).map((s) => [s.setting_key, s.setting_value]))
 }
 
-// Registra/atualiza uma tentativa de pagamento de forma idempotente pela chave.
+// Uma cobrança já aprovada não deve abrir outra cobrança, mesmo que a
+// confirmação operacional tenha falhado depois (vaga expirada, cancelamento etc.).
+export async function existeReciboAprovado(reservationId) {
+  const { data, error } = await supabase.from('parking_payments')
+    .select('id').eq('reservation_id', reservationId).eq('status', 'approved').limit(1).maybeSingle()
+  if (error) throw error
+  return Boolean(data)
+}
+
+// O banco reserva a única tentativa inicial antes de qualquer chamada externa.
+export async function claimInitialParkingPayment(reserva, gateway, amount) {
+  requireCommercialParkingPayment(reserva)
+  const { data, error } = await supabase.rpc('parking_claim_initial_payment', {
+    p_reservation_id: reserva.id, p_buyer_id: reserva.user_id, p_gateway: gateway, p_amount: amount,
+  })
+  if (error) throw error
+  return data
+}
+
+// Em caso de falha de rede ou estado desconhecido, não solte a tentativa por
+// tempo nem abra outra cobrança. Só um resultado terminal pode liberá-la.
+export async function finishInitialParkingPayment(id, patch) {
+  const { data, error } = await supabase.from('parking_payments')
+    .update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).eq('status','pending')
+    .select('id').maybeSingle()
+  if (error) throw error
+  return Boolean(data)
+}
+
+// Registra/atualiza uma tentativa de extensão pela chave.
 export async function registrarTentativa({ reservationId, gateway, amount, idempotencyKey }) {
   const { data, error } = await supabase
     .from('parking_payments')
@@ -53,8 +84,8 @@ export async function confirmarReserva(reservationId) {
 // Pagamento confirmado → avisa o DONO do lote e os ADMINS (best-effort).
 async function notificarReservaPaga(reservationId) {
   const { data: r } = await supabase.from('parking_reservations')
-    .select('id, code, lot_id, user_id, start_at, total_amount').eq('id', reservationId).maybeSingle()
-  if (!r) return
+    .select('id, code, lot_id, user_id, start_at, total_amount, policy_snapshot').eq('id', reservationId).maybeSingle()
+  if (!r || isPrivateParkingReservation(r)) return
   const { data: lot } = await supabase.from('parking_lots')
     .select('owner_user_id, name').eq('id', r.lot_id).maybeSingle()
   const { notifyUser, notifyAdmins } = await import('../notify.js')
@@ -82,6 +113,7 @@ async function notificarReservaRecusada(reserva, cliente, motivo) {
 // operador continua recebendo o líquido da BASE e o acréscimo fica inteiro com
 // a plataforma, que paga a taxa de parcelamento ao gateway.
 async function splitPagarmeEstacionamento(reserva, cfg, chargedTotal = null) {
+  if (isParkingSandbox()) return null
   try {
     if (String(cfg?.payment_split_single_operator ?? 'false') !== 'true') return null
     if (!reserva?.lot_id) return null
@@ -122,7 +154,8 @@ async function splitPagarmeEstacionamento(reserva, cfg, chargedTotal = null) {
 // Cobra no cartão (Pagar.me inline) e, se aprovado, confirma a reserva.
 // Divisão automática (split) quando habilitada e o operador tem recebedor
 // cadastrado no gateway; caso contrário, a plataforma recebe e repassa manual.
-export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parcelas = 1, idempotencyKey }) {
+export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parcelas = 1 }) {
+  requireCommercialParkingPayment(reserva)
   const cfg = await getPaymentSettings()
   const { chaveDoPagarme } = await import('../../routes/payments.js')
   const apiKey = chaveDoPagarme(cfg)
@@ -142,14 +175,11 @@ export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parc
     chargedTotal = totalComJuros(chargedTotal, nParc, tabelaDeParcelas(cfg?.payment_installment_fees)).total
   }
 
-  const tentativa = await registrarTentativa({
-    reservationId: reserva.id, gateway: 'pagarme', amount: chargedTotal, idempotencyKey,
-  })
-  // Já aprovada antes (reenvio): não cobra de novo, só garante a confirmação.
-  if (tentativa.status === 'approved') {
-    const conf = await confirmarReserva(reserva.id)
-    return { estado: 'approved', ...conf, reused: true }
+  if (!cliente?.email) {
+    throw Object.assign(new Error('Adicione um e-mail ao seu perfil antes de pagar.'), { status:422 })
   }
+  const tentativa = await claimInitialParkingPayment(reserva, 'pagarme', chargedTotal)
+  if (tentativa?.result !== 'claimed') return { checkout: tentativa?.result || 'unavailable' }
 
   const split = await splitPagarmeEstacionamento(reserva, cfg, chargedTotal)
 
@@ -167,14 +197,19 @@ export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parc
     parcelas:      nParc,
     split,
     item: { id: reserva.id, title: `Estacionamento ${reserva.code}` },
+  }).catch(() => {
+    console.warn('[parking] resultado inicial do cartão indeterminado; tentativa preservada', tentativa.id)
+    return null
   })
+  if (!cobranca) return { checkout:'pending' }
 
-  await marcarTentativa(tentativa.id, {
+  const gravou = await finishInitialParkingPayment(tentativa.id, {
     status: cobranca.estado === 'approved' ? 'approved' : (cobranca.estado === 'failed' ? 'failed' : 'pending'),
     external_ref: cobranca.pedido_id,
     raw_response: cobranca.raw,
   })
 
+  if (!gravou) return { checkout: 'review' }
   if (cobranca.estado !== 'approved') {
     // Só a recusa de fato ('failed') vira aviso ao admin — 'pending'/'in_process'
     // ainda podem aprovar no polling/webhook, então não são recusa.
@@ -216,6 +251,7 @@ export async function aplicarExtensao({ reservationId, newEndAt, newUnits, newTo
 // Cobra a DIFERENÇA da extensão no cartão e, se aprovado, aplica a extensão.
 // Quando o delta é zero (mesma faixa de diária), aplica sem cobrar.
 export async function cobrarExtensaoEAplicar({ reserva, cliente, novo, cardToken, parcelas = 1, idempotencyKey }) {
+  requireCommercialParkingPayment(reserva)
   const delta = Math.round((Number(novo.total) - Number(reserva.total_amount)) * 100) / 100
   if (delta <= 0) {
     const ap = await aplicarExtensao({ reservationId: reserva.id, newEndAt: novo.end_at, newUnits: novo.units, newTotal: novo.total })

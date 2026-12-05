@@ -49,6 +49,20 @@ jobs:
           fi
           ffmpeg -version
 
+      - name: Test two Dot queues and HTTP decisions in disposable PostgreSQL
+        run: |
+          docker run --rm --network none --user postgres \
+            -e DOT_FIXTURE_WITH_HTTP=1 \
+            -v "$(command -v node):/usr/local/bin/node:ro" \
+            -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
+            bash scripts/test-dot-operator-queue.sh
+
+      - name: PostgreSQL parking acceptance and payment confirmation
+        run: |
+          docker run --rm --network none --user postgres \
+            -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
+            bash scripts/test-parking-payment-db.sh
+
       - name: Full API regression suite (mocked services)
         run: npm test --workspace=packages/api
         env:
@@ -65,8 +79,19 @@ jobs:
       - name: Install Chromium for guide browser tests
         run: npx playwright install --with-deps chromium
 
-      - name: Test Guia Turiva in desktop and mobile browsers (mocked API)
-        run: npx playwright test e2e/06-guia-busca.spec.js --reporter=line
+      - name: Test Guia and parking in desktop and mobile browsers (mocked API)
+        run: npx playwright test e2e/06-guia-busca.spec.js e2e/07-estacionamento-capacidade.spec.js e2e/08-estacionamento-homologacao.spec.js --reporter=line
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Build operator interface and test session isolation
+        run: |
+          npm run build --workspace=packages/operador
+          npx playwright test -c playwright.operador.config.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
+
+      - name: Smoke the isolated Render package without cloud services
+        run: node scripts/smoke-parking-sandbox.mjs

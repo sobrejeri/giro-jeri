@@ -31,8 +31,8 @@ export default function EstacionamentoReserva() {
   const { data: lot } = useQuery({ queryKey: ['parking-lot', r?.lot_id], queryFn: () => api.parkingLot(r.lot_id), enabled: !!r?.lot_id })
 
   const pedirRetirada = useMutation({
-    mutationFn: () => api.parkingWithdrawal(id),
-    onSuccess: (res) => setPin({ pin: res.pin, expires_at: res.expires_at }),
+    mutationFn: (reservationId) => api.parkingWithdrawal(reservationId),
+    onSuccess: (res, reservationId) => setPin({ reservationId, pin: res.pin, expires_at: res.expires_at }),
   })
 
   if (isLoading) return <p className="p-6 text-center text-gray-400 text-sm">Carregando…</p>
@@ -102,7 +102,7 @@ export default function EstacionamentoReserva() {
         {noPatio && <Estadia endAt={r.end_at} lot={lot} />}
 
         {podeRetirar && (
-          <button onClick={() => pedirRetirada.mutate()} disabled={pedirRetirada.isPending}
+          <button onClick={() => pedirRetirada.mutate(id)} disabled={pedirRetirada.isPending}
             className="w-full flex items-center justify-center gap-2 bg-gray-900 text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] disabled:opacity-60">
             {pedirRetirada.isPending ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
             {r.status === 'withdrawal_requested' ? 'Ver PIN de retirada' : 'Pedir retirada'}
@@ -154,7 +154,7 @@ export default function EstacionamentoReserva() {
         )}
       </main>
 
-      {pin && <PinModal data={pin} onClose={() => setPin(null)} />}
+      {pin?.reservationId === id && podeRetirar && <PinModal data={pin} onClose={() => setPin(null)} />}
       {qr && <QrEntradaModal code={r.entry_code} reserva={r.code} onClose={() => setQr(false)} />}
     </div>
   )

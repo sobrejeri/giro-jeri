@@ -11,11 +11,26 @@ const STORAGE_KEY = 'turiva_cart_v1'
 
 const CartContext = createContext(null)
 
+// A chave acompanha este rascunho até o envio, mesmo após recarregar a página.
+function withParkingRequestId(item) {
+  if (item?.kind !== 'parking' || item.parkingRequestId) return item
+  const crypto = globalThis.crypto
+  const newId = () => {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 15) | 64
+    bytes[8] = (bytes[8] & 63) | 128
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+  }
+  return { ...item, parkingRequestId: newId() }
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed) ? parsed.map(withParkingRequestId) : []
   } catch { return [] }
 }
 
@@ -45,9 +60,12 @@ export function CartProvider({ children }) {
   // Cria/atualiza o rascunho de um serviço (upsert pela chave id)
   const upsertItem = useCallback((item) => {
     if (!item?.id) return
+    const draft = withParkingRequestId(item)
     setItems((prev) => {
+      const prior = prev.find((i) => i.id === item.id)
       const rest = prev.filter((i) => i.id !== item.id)
-      return [...rest, { ...item, savedAt: Date.now() }]
+      const identity = prior?.parkingRequestId ? { parkingRequestId: prior.parkingRequestId } : {}
+      return [...rest, { ...draft, ...identity, savedAt: Date.now() }]
     })
   }, [])
 
