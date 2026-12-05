@@ -85,11 +85,13 @@ async function cotarEDisponibilidade({ lot_id, vehicle_type, start_at, end_at })
   const cot = await cotarComTarifa({ lotId: lot_id, vehicleType: vehicle_type, startMs, endMs })
 
   // Disponibilidade INDICATIVA (não é um hold): pico de ocupação no intervalo.
-  const { data: lot } = await supabase.from('parking_lots').select('capacity').eq('id', lot_id).maybeSingle()
+  const { data: lot, error: lotError } = await supabase.from('parking_lots').select('capacity').eq('id', lot_id).maybeSingle()
+  if (lotError) throw lotError
   // Capacidade por TIPO (migração 120): se definida, conta só blocos do tipo.
   let typeCap = null
   const { data: tar, error: tErr } = await supabase.from('parking_tariffs')
     .select('capacity').eq('lot_id', lot_id).eq('vehicle_type', vehicle_type).eq('is_active', true).maybeSingle()
+  if (tErr && tErr.code !== '42703') throw tErr
   if (!tErr && tar && tar.capacity != null) typeCap = Number(tar.capacity)
 
   let bq = supabase
@@ -98,14 +100,16 @@ async function cotarEDisponibilidade({ lot_id, vehicle_type, start_at, end_at })
     .eq('lot_id', lot_id).eq('status', 'active')
     .lt('start_at', end_at).gt('end_at', start_at)
   if (typeCap != null) bq = bq.eq('vehicle_type', vehicle_type)
-  const { data: blocksRaw } = await bq
+  const { data: blocksRaw, error: blocksError } = await bq
+  if (blocksError) throw blocksError
   const agora = Date.now()
   const blocks = (blocksRaw || [])
     .filter((b) => b.kind !== 'temp_hold' || !b.expires_at || new Date(b.expires_at).getTime() > agora)
     .map((b) => blocoDe(b))
   const capacidade = typeCap != null ? typeCap : (lot?.capacity ?? 0)
   const disp = temVaga({ capacidade, blocks, start: startMs, end: endMs, want: 1 })
-  return { cot, disp: { disponivel: Math.max(0, disp.disponivel), tem_vaga: disp.cabe } }
+  return { cot, capacityScope: typeCap != null ? 'vehicle_type' : 'lot',
+    disp: { disponivel: Math.max(0, disp.disponivel), tem_vaga: disp.cabe } }
 }
 
 router.post('/quote', authenticate, async (req, res, next) => {
@@ -115,11 +119,11 @@ router.post('/quote', authenticate, async (req, res, next) => {
     if (Date.parse(parsed.data.end_at) <= Date.parse(parsed.data.start_at)) {
       return res.status(400).json({ error: 'A saída precisa ser depois da entrada.' })
     }
-    const { cot, disp } = await cotarEDisponibilidade(parsed.data)
+    const { cot, disp, capacityScope } = await cotarEDisponibilidade(parsed.data)
     res.json({
       diarias: cot.diarias, unit_price: cot.unit_price, total: cot.total,
       base_total: cot.base_total, surcharge: cot.surcharge,
-      disponibilidade: disp, policy_snapshot: cot.policy_snapshot,
+      disponibilidade: disp, capacity_scope: capacityScope, policy_snapshot: cot.policy_snapshot,
     })
   } catch (err) {
     if (err?.status === 422) return res.status(422).json({ error: err.message })
