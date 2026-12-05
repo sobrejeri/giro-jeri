@@ -12,7 +12,12 @@ const mig     = fs.readFileSync(new URL('../../../supabase/migrations/110_parkin
 const rota = (assinatura) => {
   const i = rotas.indexOf(assinatura)
   assert.notEqual(i, -1, `rota não encontrada: ${assinatura}`)
-  return rotas.slice(i, i + 2200)
+  // O fechamento sem indentação delimita o callback de nível superior.
+  const trecho = rotas.slice(i)
+  const fim = /^\}\)$/m.exec(trecho)
+  const proxima = /^router\./m.exec(trecho.slice(1))
+  assert.ok(fim && (!proxima || fim.index < proxima.index + 1), `fim da rota não encontrado: ${assinatura}`)
+  return trecho.slice(0, fim.index + fim[0].length)
 }
 
 test('registrar entrada: só parceiro/admin do lot, via função atômica', () => {
@@ -53,7 +58,7 @@ test('estender: recalcula no servidor, cobra só a diferença, aplica atômico',
   assert.match(r, /cotarComTarifa/, 'novo preço vem do servidor')
   assert.match(r, /delta > 0 && !parsed\.data\.card_token/, 'exige cartão só quando há diferença')
   assert.match(r, /cobrarExtensaoEAplicar/, 'cobra a diferença e aplica')
-  assert.match(r, /refund_pending/, 'sem vaga após cobrar → encaminha estorno')
+  assert.match(r, /res\.status\(409\)\.json\(\{[^\n]*refund_pending: delta > 0/, 'sem vaga após cobrar → encaminha estorno')
 })
 
 test('aplicar extensão revalida capacidade e cresce o bloqueio (atômico)', () => {
