@@ -13,3 +13,24 @@ Cada veículo do rascunho tem uma chave estável, persistida no navegador. Se o 
 - Testar migrações **143** e **144** em ambiente descartável e depois em homologação. Aplicá-las antes de qualquer API dependente, somente com autorização e plano de reversão. A 144 é aditiva e mantém clientes antigos compatíveis.
 - Planejar **uma versão coordenada** para GitHub Pages, API no Render e banco no Supabase. Um merge pode disparar Pages e Render em paralelo. Não presumir publicação atômica: confirmar que a migração e a API nova entram antes da interface que depende da proteção de reenvio, inclusive se for necessário bloquear temporariamente a publicação da interface. Usar o mesmo commit de lançamento e verificar as versões após a janela.
 - Iniciar com automação comercial desativada. Ativar gradualmente apenas após a homologação e autorização do responsável, com checagem pós-deploy e mecanismo de pausa testado. Este pacote não ativa atendimento, repasses nem pagamentos em produção.
+
+## Ensaio integrado: pagamentos de duas unidades
+
+```sh
+node --test packages/api/test/dotParkingLifecycle.test.js
+```
+
+O ensaio usa dois estacionamentos fictícios com valores e recebedores
+diferentes. A API rejeita o operador da outra unidade, emite cobranças
+**simuladas** com o split da unidade correta e reaproveita a tentativa aprovada
+no reenvio. O Dot recebe apenas fatos derivados do ensaio: segue o fluxo de
+estacionamento sem motorista quando a reserva está confirmada, mas pede revisão
+humana se o pagamento foi aprovado e a vaga não foi confirmada. Nenhum repasse
+é executado ou validado externamente por esse ensaio.
+
+Para homologar on-line, conectar apenas uma API isolada, um banco com dados
+fictícios e as credenciais oficiais de teste. Não usar a aplicação de produção,
+seus usuários, configurações copiadas de pagamentos ou o banco de outro
+projeto. Manter envio de e-mail, push, WhatsApp e rotinas de repasse desligados.
+O botão de pausa e a auditoria do operador hospedado ainda precisam ser
+homologados nesse ambiente.

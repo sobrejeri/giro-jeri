@@ -36,10 +36,13 @@ const fixtures = [
   { id:'test_flow_mismatch', subject:'test_transfer_b', kind:'dispatch.requested', service:'transfer_private',
     fixture:{...baseEvidence,paymentVerified:true,paidCents:44000,providerEligible:true}, action:'human_review', reason:'payment_mismatch', result:'human_review' },
   { id:'test_flow_parking_a', subject:'test_parking_a', kind:'parking.exit_requested', service:'parking',
-    fixture:{...baseEvidence,paymentVerified:true,paidCents:45000,onsiteConfirmed:true,pinVerified:true},
+    fixture:{...baseEvidence,paymentVerified:true,paidCents:45000,parkingReservationConfirmed:true,onsiteConfirmed:true,pinVerified:true},
     action:'record_verified_parking_movement', reason:'onsite_evidence_proven', result:'finished' },
+  { id:'test_flow_parking_no_capacity', subject:'test_parking_b', kind:'payment.verified', service:'parking',
+    fixture:{...baseEvidence,paymentVerified:true,paidCents:45000,parkingReservationConfirmed:false},
+    action:'human_review', reason:'parking_reservation_not_confirmed', result:'human_review' },
   { id:'test_flow_parking_b', subject:'test_parking_b', kind:'parking.exit_requested', service:'parking',
-    fixture:{...baseEvidence,paymentVerified:true,paidCents:45000,onsiteConfirmed:true,pinVerified:false},
+    fixture:{...baseEvidence,paymentVerified:true,paidCents:45000,parkingReservationConfirmed:true,onsiteConfirmed:true,pinVerified:false},
     action:'human_review', reason:'pin_not_verified', result:'human_review' },
 ];
 
@@ -77,7 +80,7 @@ try {
       {id:f.id,lease:claimed.lease_id,decision:result.decisions[0].action==='human_review'?'needs_human':'proposal_only'}),f.result);
     assert.equal(sql("select state from turiva_dot_fixture.work where event_id=:'id';",{id:f.id}),f.result);
   }
-  console.log('PASS: 6 fixture events traveled through PostgreSQL, the live test HTTP route and durable decision acknowledgement; 0 commercial effects');
+  console.log('PASS: '+fixtures.length+' fixture events traveled through PostgreSQL, the live test HTTP route and durable decision acknowledgement; 0 commercial effects');
 } finally {
   await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve()));
 }

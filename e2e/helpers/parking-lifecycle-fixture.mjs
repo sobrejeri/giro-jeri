@@ -24,19 +24,28 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture() {
+export async function parkingLifecycleFixture({ split = false, rejectConfirmationForLot = null } = {}) {
+  const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const attempts=[]
   const gateway=[]
   const rejectedNetwork=[]
   const nativeFetch=globalThis.fetch
   const profiles=Object.values(actors).map(a=>({...a,auth_id:a.id,email:'fixture@example.invalid', is_active:true}))
+  if (split) {
+    profiles.find(user=>user.id===actors.ownerA.id).gateway_recipient_id='re_fixture_a'
+    profiles.find(user=>user.id===actors.ownerB.id).gateway_recipient_id='re_fixture_b'
+  }
   const lots=Object.values(sites).map(lot=>({...lot,is_active:true,capacity:1,commission_pct:15,
     accept_deadline_min:30,photos:[],opening_hours:{is_24h:true}}))
   const tariffs=lots.map((lot,i)=>({id:randomUUID(),lot_id:lot.id,is_active:true,vehicle_type:'moto',price_per_unit:i?55:35,min_units:1,hours_per_unit:24,unit:'daily',capacity:1,version:1}))
   const settings=[{setting_key:'payment_pagarme_api_key',setting_value:'sk_test_fixture_do_not_send'}]
 
-  const set = {NODE_ENV:'test',SUPABASE_URL:origin,SUPABASE_ANON_KEY:'fixture-only',
+  if (split) settings.push(
+    {setting_key:'payment_split_single_operator',setting_value:'true'},
+    {setting_key:'payment_pagarme_platform_recipient_id',setting_value:'re_fixture_platform'},
+  )
+  const set = {NODE_ENV:'test',TURIVA_DOT_SHADOW_ENABLED:'true',TURIVA_DOT_SHADOW_TOKEN:shadowToken,SUPABASE_URL:origin,SUPABASE_ANON_KEY:'fixture-only',
     SUPABASE_SERVICE_ROLE_KEY:'fixture-only',PAGARME_API_KEY:'',ZAPI_INSTANCE_ID:'',ZAPI_TOKEN:'',ZAPI_CLIENT_TOKEN:''}
   const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
   Object.assign(process.env,set)
@@ -46,7 +55,9 @@ export async function parkingLifecycleFixture() {
     if (url.origin==='https://api.pagar.me' && url.pathname==='/core/v5/orders' && req.method==='POST') {
       const body=await req.json()
       if (body.payments?.[0]?.credit_card?.card_token!==fakeCard) throw new Error('A test token is required; no external transmission')
-      gateway.push({amount:body.items?.[0]?.amount, code:body.code})
+      gateway.push({amount:body.items?.[0]?.amount, code:body.code,
+        ...(split?{split:body.payments?.[0]?.split}:{}),
+      })
       return makeJson({id:'or_fixture_only',status:'paid',charges:[{id:'ch_fixture_only',status:'paid',last_transaction:{status:'captured'}}]})
     }
     if (url.origin!==origin) {
@@ -78,6 +89,7 @@ export async function parkingLifecycleFixture() {
       if (!r) return makeJson({ok:false,error:'not_found'})
       if (r.payment_status==='paid') return makeJson({ok:true,already:true})
       if (!attempts.some(a=>a.reservation_id===r.id && a.status==='approved')) return makeJson({ok:false,error:'not_paid'})
+      if (r.lot_id===rejectConfirmationForLot) return makeJson({ok:false,error:'no_capacity'})
       Object.assign(r,{status:'confirmed',payment_status:'paid'})
       return makeJson({ok:true})
     }
@@ -121,12 +133,14 @@ export async function parkingLifecycleFixture() {
     server=app.listen(0,'127.0.0.1')
     await once(server,'listening')
     const base='http://127.0.0.1:'+server.address().port
-    const request=(path,{actor,method='GET',body}={})=>nativeFetch(base+path,{
-      method, headers:{...(actor ? {authorization:'Bearer '+apiToken(actor)} : {}),'content-type':'application/json'},
+    const request=(path,{actor,bearer,method='GET',body}={})=>nativeFetch(base+path,{
+      method, headers:{...(actor||bearer ? {authorization:'Bearer '+(bearer??apiToken(actor))} : {}),'content-type':'application/json'},
       ...(body===undefined?{}:{body:JSON.stringify(body)}),
     })
     const pay=(id,actor='customer')=>request('/api/parking/reservations/'+id+'/pay',
       {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
-    return {request,pay,close,apiToken,gateway,rejectedNetwork,reservations,attempts}
+    const replay=events=>request('/api/internal/dot-operator/replay',
+      {bearer:shadowToken,method:'POST',body:{mode:'fixtures',events}})
+    return {request,pay,replay,close,apiToken,gateway,rejectedNetwork,reservations,attempts}
   } catch (error) { await close(); throw error }
 }

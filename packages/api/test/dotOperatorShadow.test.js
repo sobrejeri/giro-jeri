@@ -46,12 +46,23 @@ test('cotação sem adivinhação, aguardando pagamento, despacho e conclusão',
   check(e(8,'service.completion_requested',{...paid,serviceInProgress:true,executionConfirmed:true,pinRequired:true}),'human_review','pin_not_verified');
   check(e(9,'service.completion_requested',{...paid,serviceInProgress:true,executionConfirmed:true,pinRequired:true,pinVerified:true}),'propose_completion','execution_and_required_pin_proven');
   check(e(10,'parking.entry_requested',paid,'parking'),'human_review','onsite_confirmation_missing');
-  check(e(11,'parking.exit_requested',{...paid,onsiteConfirmed:true},'parking'),'human_review','pin_not_verified');
-  check(e(12,'parking.exit_requested',{...paid,onsiteConfirmed:true,pinVerified:true},'parking'),'record_verified_parking_movement','onsite_evidence_proven');
+  check(e(11,'parking.exit_requested',{...paid,parkingReservationConfirmed:true,onsiteConfirmed:true},'parking'),'human_review','pin_not_verified');
+  check(e(12,'parking.exit_requested',{...paid,parkingReservationConfirmed:true,onsiteConfirmed:true,pinVerified:true},'parking'),'record_verified_parking_movement','onsite_evidence_proven');
   check(e(13,'parking.extension_requested',{},'parking'),'propose_parking_extension','parking_and_rate_proven');
   check(e(14,'message.received'),'draft_reply','no_messaging_side_effect');
   check(e(15,'cancellation.requested'),'human_review','review_policy_and_financial_effects');
   check(e(16,'finance.pending'),'human_review','financial_review_no_mutation');
+});
+
+test('pagamento de estacionamento nunca encaminha motorista ou confirma vaga por si só',()=>{
+  const paid={paymentVerified:true,paidCents:45000};
+  check(e(17,'payment.verified',paid,'parking'),'human_review','parking_reservation_not_confirmed');
+  check(e(18,'payment.verified',{...paid,parkingReservationConfirmed:true},'parking'),
+    'continue_parking_flow','paid_and_parking_confirmed');
+  check(e(19,'dispatch.requested',{...paid,parkingReservationConfirmed:true},'parking'),
+    'human_review','parking_has_no_driver_dispatch');
+  check(e(20,'parking.exit_requested',{...paid,onsiteConfirmed:true,pinVerified:true},'parking'),
+    'human_review','parking_reservation_not_confirmed');
 });
 
 test('repetição no lote não duplica proposta e colisão suprime a decisão',()=>{

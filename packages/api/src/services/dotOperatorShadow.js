@@ -22,6 +22,7 @@ const evidence = z.object({
   pinRequired: z.boolean().optional(),
   pinVerified: z.boolean().optional(),
   onsiteConfirmed: z.boolean().optional(),
+  parkingReservationConfirmed: z.boolean().optional(),
 }).strict();
 const event = z.object({
   eventId: fixtureId,
@@ -83,7 +84,12 @@ function decide(item, now) {
       return plan('propose_acceptance','required_fixture_evidence_present');
     }
     case 'payment.pending': return wait('payment_not_verified');
-    case 'payment.verified': return paid(e) ? plan('consider_dispatch','payment_and_amount_proven') : handoff('payment_mismatch');
+    case 'payment.verified':
+      if (!paid(e)) return handoff('payment_mismatch');
+      if (!isParking(item)) return plan('consider_dispatch','payment_and_amount_proven');
+      return e.parkingReservationConfirmed === true
+        ? plan('continue_parking_flow','paid_and_parking_confirmed')
+        : handoff('parking_reservation_not_confirmed');
     case 'dispatch.requested': {
       if (isParking(item)) return handoff('parking_has_no_driver_dispatch');
       if (e.paymentVerified !== true) return wait('payment_or_amount_not_verified');
@@ -106,6 +112,7 @@ function decide(item, now) {
     case 'parking.entry_requested':
     case 'parking.exit_requested':
       if (!isParking(item) || !paid(e) || e.onsiteConfirmed !== true) return handoff('onsite_confirmation_missing');
+      if (e.parkingReservationConfirmed !== true) return handoff('parking_reservation_not_confirmed');
       if (item.kind === 'parking.exit_requested' && e.pinVerified !== true) return handoff('pin_not_verified');
       return plan('record_verified_parking_movement','onsite_evidence_proven');
     case 'message.received': return plan('draft_reply','no_messaging_side_effect');
