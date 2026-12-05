@@ -35,7 +35,7 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, pilotReceiver = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {} } = {}) {
+export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, pilotReceiver = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {}, pixStatus = null } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
   const stays=[]
@@ -98,6 +98,10 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       await gatewayBeforeReply({gateway:'mercadopago',count:pixGateway.length})
       return makeJson({id:1234,status:'pending',date_of_expiration:new Date(Date.now()+120000).toISOString(),
         point_of_interaction:{transaction_data:{qr_code:'pix-fixture',qr_code_base64:'fixture'}}},201)
+    }
+    if (pixStatus && url.origin==='https://api.mercadopago.com' && url.pathname==='/v1/payments/1234' && req.method==='GET') {
+      if (req.headers.get('authorization')!=='Bearer TEST-fixture-only') throw new Error('A test Mercado Pago token is required')
+      return makeJson(await pixStatus())
     }
     if (url.origin!==origin) {
       rejectedNetwork.push(url.origin)
