@@ -148,3 +148,9 @@ migrações de estacionamento. O ensaio cria dois pátios fictícios e
 testa aceite por unidade e a trava de uma única tentativa de R$ 1,00.
 Tudo é revertido e a base descartada. Não cria logins do Supabase,
 não gera cobrança e não substitui a homologação autenticada no Render.
+
+O teste \`parkingSandboxSessions.test.js\` usa o servidor HTTP real e
+simula o Supabase para entrar com dois turistas e dois operadores.
+Confere separação das reservas e dos pátios, recusa sessões inválidas
+e não faz nenhuma chamada externa. Resta repetir no ambiente hospedado
+com contas fictícias do Supabase e as interfaces no navegador.
