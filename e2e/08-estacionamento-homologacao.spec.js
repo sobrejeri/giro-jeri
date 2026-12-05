@@ -46,7 +46,7 @@ test('carrinho, aceite por unidade e pagamento de teste sem acesso a serviços e
     expect(r.status).toBe('confirmed')
     expect(r.payment_status).toBe('paid')
     expect(await (await fixture.pay(r.id)).json()).toMatchObject({ok:true,already:true})
-    expect(fixture.gateway).toEqual([{amount:3500,code:r.code}])
+    expect(fixture.gateway).toEqual([{amount:3500,code:r.code,installments:1}])
     expect(fixture.attempts).toHaveLength(1)
     expect(fixture.rejectedNetwork).toEqual([])
   } finally { await fixture.close() }
