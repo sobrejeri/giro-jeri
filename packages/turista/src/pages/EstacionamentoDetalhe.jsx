@@ -8,6 +8,8 @@ import { ptBR, enUS, es as esLocale } from 'date-fns/locale'
 import { api } from '../lib/api'
 import { useCart } from '../contexts/CartContext'
 import DateSheet from '../components/DateSheet'
+import ParkingAvailabilityNotice from '../components/ParkingAvailabilityNotice'
+import { parkingAvailability } from '../lib/parkingAvailability'
 
 const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 // Período no fuso de Jeri (UTC−3, sem horário de verão).
@@ -87,9 +89,8 @@ export default function EstacionamentoDetalhe() {
   // Derivados da seleção de veículos.
   const selecionados = tarifas.filter((t) => (qtys[t.vehicle_type] || 0) > 0)
   const totalVagas = tarifas.reduce((s, t) => s + (qtys[t.vehicle_type] || 0), 0)
-  const anyQuote = quotes ? Object.values(quotes)[0] : null
-  const diarias = anyQuote?.diarias
-  const disponivel = anyQuote?.disponibilidade?.disponivel
+  const diarias = quotes?.[selecionados[0]?.vehicle_type]?.diarias
+  const availability = parkingAvailability(quotes, Object.fromEntries(selecionados.map(t => [t.vehicle_type, qtys[t.vehicle_type]])))
   const totalGeral = useMemo(() => {
     if (!quotes) return 0
     return selecionados.reduce((s, t) => s + (Number(quotes[t.vehicle_type]?.total) || 0) * (qtys[t.vehicle_type] || 0), 0)
@@ -103,7 +104,7 @@ export default function EstacionamentoDetalhe() {
     const arr = plates[t.vehicle_type] || []
     return arr.length === (qtys[t.vehicle_type] || 0) && arr.every((p) => (p || '').trim().length >= PLACA_MIN)
   })
-  const vagasOk = disponivel == null ? true : totalVagas <= disponivel
+  const vagasOk = availability.state === 'available'
 
   const coberto = lot?.opening_hours?.coberto
 
@@ -145,7 +146,8 @@ export default function EstacionamentoDetalhe() {
     if (!quotes) { setErro(t('estacionamentoPg.errQuote')); return }
     if (totalVagas < 1) { setErro(t('estacionamentoPg.errVehicle')); return }
     if (!placasOk) { setErro(t('estacionamentoPg.errPlates')); return }
-    if (!vagasOk) { setErro(t('estacionamentoPg.errNoSpots', { count: disponivel })); return }
+    if (availability.state === 'unknown') { setErro(t('estacionamentoPg.errQuote')); return }
+    if (!vagasOk) { setErro(t('estacionamentoPg.errNoSpots', { count: availability.available ?? 0 })); return }
 
     // Expande a seleção em uma lista de veículos (1 vaga por veículo).
     const vehiclesList = []
@@ -349,23 +351,7 @@ export default function EstacionamentoDetalhe() {
           </div>
         )}
 
-        {/* Disponibilidade do período escolhido */}
-        {periodoOk && quotes && (
-          disponivel != null && disponivel <= 0 ? (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-[13px] text-red-700 font-semibold flex items-center gap-2">
-              <Sun size={15} className="shrink-0" /> {t('estacionamentoPg.soldOut')}
-            </div>
-          ) : disponivel != null && totalVagas > disponivel ? (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-[13px] text-amber-700 font-semibold flex items-center gap-2">
-              <Info size={15} className="shrink-0" /> {t('estacionamentoPg.onlyNSpots', { count: disponivel })}
-            </div>
-          ) : (
-            <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-3 text-[12px] text-emerald-700 font-semibold flex items-center gap-2">
-              <ParkingSquare size={14} className="shrink-0" />
-              {Number(disponivel) > 0 ? t('estacionamentoPg.nSpotsAvailable', { count: disponivel }) : t('estacionamentoPg.spotsAvailable')}
-            </div>
-          )
-        )}
+        {periodoOk && <ParkingAvailabilityNotice availability={availability} />}
 
         {/* Resumo da cotação */}
         {periodoOk && quotes && totalVagas > 0 && (
@@ -393,7 +379,7 @@ export default function EstacionamentoDetalhe() {
         else if (!periodoOk) faltam.push(t('estacionamentoPg.missing.exitAfterEntry'))
         if (totalVagas < 1) faltam.push(t('estacionamentoPg.missing.vehicle'))
         else if (!placasOk) faltam.push(t('estacionamentoPg.missing.plates'))
-        else if (!vagasOk) faltam.push(t('estacionamentoPg.missing.reduce'))
+        else if (availability.state === 'shortage') faltam.push(t('estacionamentoPg.missing.reduce'))
         return (
           <div className="fixed inset-x-0 bottom-[68px] px-4 pointer-events-none">
             <div className="max-w-[430px] mx-auto pointer-events-auto">

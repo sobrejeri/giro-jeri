@@ -65,8 +65,8 @@ jobs:
       - name: Install Chromium for guide browser tests
         run: npx playwright install --with-deps chromium
 
-      - name: Test Guia Turiva in desktop and mobile browsers (mocked API)
-        run: npx playwright test e2e/06-guia-busca.spec.js --reporter=line
+      - name: Test Guia and parking in desktop and mobile browsers (mocked API)
+        run: npx playwright test e2e/06-guia-busca.spec.js e2e/07-estacionamento-capacidade.spec.js e2e/08-estacionamento-homologacao.spec.js --reporter=line
         env:
           CI: 'true'
           VITE_API_URL: ''
