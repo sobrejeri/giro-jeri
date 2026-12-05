@@ -154,3 +154,28 @@ simula o Supabase para entrar com dois turistas e dois operadores.
 Confere separação das reservas e dos pátios, recusa sessões inválidas
 e não faz nenhuma chamada externa. Resta repetir no ambiente hospedado
 com contas fictícias do Supabase e as interfaces no navegador.
+
+## Conferir sessões no ambiente hospedado
+
+Depois de verificar no painel que o domínio
+`https://turiva-estacionamento-homologacao.onrender.com` pertence ao
+serviço isolado do Turiva, prepare no Supabase exclusivo de teste:
+
+- Dois turistas (e-mail já verificado) e dois operadores ativos; os quatro
+  e-mails começam respectivamente com `qa-parking-buyer-a@`,
+  `qa-parking-buyer-b@`, `qa-parking-owner-a@` e `qa-parking-owner-b@`.
+- Um pátio por operador. Crie uma reserva fictícia pendente em cada pátio
+  para o turista correspondente, com códigos `TEST-HML-A` e
+  `TEST-HML-B`. Não use reservas comerciais nem execute pagamentos.
+- Configure `TURIVA_HML_ORIGIN`, `TURIVA_HML_LOT_A_ID`,
+  `TURIVA_HML_LOT_B_ID` e `TURIVA_HML_<ATOR>_{EMAIL,PASSWORD,ID}`,
+  substituindo `<ATOR>` por `BUYER_A`, `BUYER_B`, `OWNER_A` e `OWNER_B`.
+  O ID é o identificador do perfil Turiva, não o identificador do Auth.
+  Carregue senhas por armazenamento privado, nunca por chat ou Git.
+
+Execute `node scripts/check-parking-hosted-auth.mjs`. A única escrita HTTP
+permitida pelo comando é a abertura das quatro sessões. O roteiro recusa
+outro domínio, redirecionamentos e um servidor que não declare o modo
+isolado. O resultado não imprime tokens ou dados das reservas. Em seguida,
+repita no navegador em quatro contextos separados; o comando valida a API,
+não as telas. Esta checagem não habilita o piloto real.
