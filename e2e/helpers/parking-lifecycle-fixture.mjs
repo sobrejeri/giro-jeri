@@ -80,6 +80,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       const body=await req.json()
       if (body.payments?.[0]?.credit_card?.card_token!==fakeCard) throw new Error('A test token is required; no external transmission')
       gateway.push({amount:body.items?.[0]?.amount, code:body.code,
+        installments:body.payments?.[0]?.credit_card?.installments,
         ...(split?{split:body.payments?.[0]?.split}:{}),
       })
       await gatewayBeforeReply({gateway:'pagarme',count:gateway.length})
