@@ -18,3 +18,10 @@ ao terminar. Nunca aponte o ensaio para o banco comercial.
 Antes de integrar ao painel: cadastrar e validar capacidade real por saída,
 ligar o aceite à retenção em uma transação, reconciliar pagamento e cancelamento
 sem liberar vaga por prazo sozinho, e testar essas regras em homologação.
+
+O ensaio de ciclo de pagamento usa somente recibos sintéticos no próprio banco.
+Compara referência, valor e horário. Mesmo com cancelamento, uma cobrança
+pendente não libera a vaga. Só depois de o teste registrar vencimento sem
+pagamento é que a vaga volta a ficar disponível. Pagamento no prazo mantém a
+vaga; pagamento fora do prazo ou com valor diferente fica para revisão. Não
+há integração com gateway, despacho ou mensagem.

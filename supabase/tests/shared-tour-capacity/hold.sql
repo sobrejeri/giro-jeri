@@ -7,7 +7,8 @@ CREATE TABLE public.shared_tour_capacity_holds (
   booking_id uuid PRIMARY KEY REFERENCES public.bookings(id) ON DELETE RESTRICT,
   availability_id uuid NOT NULL REFERENCES public.services_availability(id) ON DELETE RESTRICT,
   people_count int NOT NULL CHECK (people_count BETWEEN 1 AND 200),
-  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  released_at timestamptz
 );
 CREATE INDEX shared_tour_capacity_holds_departure ON public.shared_tour_capacity_holds(availability_id);
 ALTER TABLE public.shared_tour_capacity_holds ENABLE ROW LEVEL SECURITY;
@@ -57,11 +58,11 @@ BEGIN
 
   SELECT * INTO h FROM public.shared_tour_capacity_holds WHERE booking_id=b.id;
   IF FOUND THEN
-    IF h.availability_id=a.id AND h.people_count=b.people_count THEN RETURN 'already_held'; END IF;
+    IF h.released_at IS NULL AND h.availability_id=a.id AND h.people_count=b.people_count THEN RETURN 'already_held'; END IF;
     RETURN 'manual_review';
   END IF;
   SELECT COALESCE(sum(people_count),0) INTO held_people
-    FROM public.shared_tour_capacity_holds WHERE availability_id=a.id;
+    FROM public.shared_tour_capacity_holds WHERE availability_id=a.id AND released_at IS NULL;
   IF (a.used_capacity::bigint + held_people + b.people_count)>a.total_capacity THEN RETURN 'capacity_exceeded'; END IF;
 
   INSERT INTO public.shared_tour_capacity_holds(booking_id,availability_id,people_count)

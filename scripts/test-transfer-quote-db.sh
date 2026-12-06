@@ -107,3 +107,5 @@ test "$(shared_claim "$shared_winner")" = 'already_held'
 test "$("${Q[@]}" -c "select count(*) from public.shared_tour_capacity_holds h join public.bookings b on b.id=h.booking_id where h.people_count=1 and b.status_commercial='awaiting_acceptance' and b.payment_status='pending'")" = 1
 test "$("${Q[@]}" -c "select used_capacity from public.services_availability where id='83000000-0000-4000-8000-000000000021'")" = 9
 echo 'PASS: exactly one last-seat hold, retry is idempotent, and no acceptance or payment is changed'
+"${Q[@]}" -f "$ROOT/supabase/tests/shared-tour-capacity/lifecycle.sql" -f "$ROOT/supabase/tests/shared-tour-capacity/lifecycle-cases.sql"
+echo 'PASS: shared tour hold binds to checkout, pending preserves seat, verified unpaid releases, matched payment retains'
