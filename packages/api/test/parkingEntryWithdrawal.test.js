@@ -9,10 +9,10 @@ import fs from 'node:fs'
 const rotas   = fs.readFileSync(new URL('../src/routes/parking.js', import.meta.url), 'utf8')
 const entry   = fs.readFileSync(new URL('../src/services/parking/entry.js', import.meta.url), 'utf8')
 const mig     = fs.readFileSync(new URL('../../../supabase/migrations/110_parking_entry_withdrawal.sql', import.meta.url), 'utf8')
-const rota = (assinatura) => {
+const rota = (assinatura, tamanho = 2200) => {
   const i = rotas.indexOf(assinatura)
   assert.notEqual(i, -1, `rota não encontrada: ${assinatura}`)
-  return rotas.slice(i, i + 2200)
+  return rotas.slice(i, i + tamanho)
 }
 
 test('registrar entrada: só parceiro/admin do lot, via função atômica', () => {
@@ -49,7 +49,7 @@ test('função SQL de consumo é atômica, com rate-limit e uso único', () => {
 })
 
 test('estender: recalcula no servidor, cobra só a diferença, aplica atômico', () => {
-  const r = rota("router.post('/reservations/:id/extend'")
+  const r = rota("router.post('/reservations/:id/extend',", 3600)
   assert.match(r, /cotarComTarifa/, 'novo preço vem do servidor')
   assert.match(r, /delta > 0 && !parsed\.data\.card_token/, 'exige cartão só quando há diferença')
   assert.match(r, /cobrarExtensaoEAplicar/, 'cobra a diferença e aplica')

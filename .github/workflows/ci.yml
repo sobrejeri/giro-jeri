@@ -49,6 +49,12 @@ jobs:
           fi
           ffmpeg -version
 
+      - name: PostgreSQL private card one-shot claim
+        run: >-
+          docker run --rm --network none --user postgres
+          -v "$PWD:/workspace:ro" -w /workspace postgres:17
+          bash scripts/test-private-card-db.sh
+
       - name: Full API regression suite (mocked services)
         run: npm test --workspace=packages/api
         env:

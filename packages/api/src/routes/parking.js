@@ -24,8 +24,12 @@ import { confirmPrivateParkingPix } from '../services/parking/pilotPixConfirmati
 import { acknowledgePrivatePixNotification, PILOT_PIX_WEBHOOK_PATH, privatePixAccess } from '../services/parking/pilotPixAccess.js'
 import { createPrivateParkingPreview } from '../services/parking/privatePilot.js'
 import { isPrivateParkingReservation, onlyCommercialParking } from '../services/parking/pilotIsolation.js'
+import { privateCardRoutes } from '../services/parking/pilotCardCheckout.js'
 
 const router = Router()
+const privateCard = privateCardRoutes({db:supabase,env:()=>process.env})
+router.get('/pilot/card-r1', authenticate, privateCard('preview'))
+router.post('/pilot/card-r1/pay', authenticate, privateCard('charge'))
 
 const novoCodigo = () => `PK${Date.now().toString(36).toUpperCase().slice(-6)}`
 const ehAdmin = (u) => u?.user_type === 'admin'
