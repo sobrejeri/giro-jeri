@@ -1,6 +1,7 @@
 // Private service component. No HTTP route is registered here. A future
 // caller must supply an authenticated buyer, the authoritative server config,
 // and a payer profile loaded with that buyer's ID, not request-body values.
+import { PILOT_PIX_WEBHOOK_URL } from './pilotPixAccess.js'
 import { checkPilotPixReceiver } from './pilotPixReceiver.js'
 import { privateParkingPixReference, reconcilePrivateParkingPix } from './pilotPixReconciliation.js'
 
@@ -46,7 +47,7 @@ export async function issuePrivateParkingPix({ db, config, buyer, payer, token, 
       headers: { ...headers, 'Content-Type': 'application/json', 'X-Idempotency-Key': key },
       body: JSON.stringify({
         transaction_amount: 1, external_reference: ref, payment_method_id: 'pix',
-        description: 'Turiva - piloto privado de estacionamento',
+        description: 'Turiva - piloto privado de estacionamento', notification_url: PILOT_PIX_WEBHOOK_URL,
         date_of_expiration: new Date(expires).toISOString().replace('Z', '+00:00'),
         payer: { email, identification: { type: document.length === 14 ? 'CNPJ' : 'CPF', number: document } },
       }),

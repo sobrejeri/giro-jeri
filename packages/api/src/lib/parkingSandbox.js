@@ -26,6 +26,9 @@ export function parkingSandboxProblems(env=process.env) {
   if (env.RENDER_SERVICE_ID==='srv-d7jnvqiqqhas738iu8ig' || env.RENDER_SERVICE_NAME==='giro-jeri-api') {
     fail('RENDER_SERVICE','serviço de produção proibido.')
   }
+  if (set(env.TURIVA_PARKING_PRIVATE_PIX) && env.TURIVA_PARKING_PRIVATE_PIX !== 'false') {
+    fail('TURIVA_PARKING_PRIVATE_PIX','a emissão de Pix real não pode ser usada na homologação isolada.')
+  }
   if (set(env.TURIVA_PARKING_PRIVATE_PILOT) && env.TURIVA_PARKING_PRIVATE_PILOT !== 'false') {
     fail('TURIVA_PARKING_PRIVATE_PILOT','o piloto com pagamento real não pode ser usado na homologação isolada.')
   }

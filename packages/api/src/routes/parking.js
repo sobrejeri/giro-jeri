@@ -15,6 +15,9 @@ import { z } from 'zod'
 import { supabase } from '../supabase.js'
 import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { cotarComTarifa } from '../services/parking/pricing.js'
+import { issuePrivateParkingPix } from '../services/parking/pilotPixIssuance.js'
+import { confirmPrivateParkingPix } from '../services/parking/pilotPixConfirmation.js'
+import { acknowledgePrivatePixNotification, PILOT_PIX_WEBHOOK_PATH, privatePixAccess } from '../services/parking/pilotPixAccess.js'
 import { createPrivateParkingPreview } from '../services/parking/privatePilot.js'
 import { isPrivateParkingReservation, onlyCommercialParking } from '../services/parking/pilotIsolation.js'
 import { temVaga, blocoDe } from '../services/parking/capacity.js'
@@ -74,6 +77,39 @@ router.get('/pilot/:id/pix-receiver', authenticate, requireAdmin, async (req, re
     return res.json({ ...result, checkout_ready: false })
   } catch (err) { next(err) }
 })
+
+// Private pilot surfaces are dark unless both explicit runtime flags are on.
+router.post(PILOT_PIX_WEBHOOK_PATH, acknowledgePrivatePixNotification)
+function pilotPixRoute(action) {
+  return async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
+    const config = privatePixAccess(process.env, req.params.id, req.user)
+    if (!config) return res.status(404).json({ error: 'Piloto indisponível.' })
+    if (req.body != null && (Array.isArray(req.body) || typeof req.body !== 'object' || Object.keys(req.body).length)) {
+      return res.status(400).json({ error: 'A solicitação do piloto não recebe dados externos.' })
+    }
+    const token = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN
+    try {
+      const params = { db: supabase, config, buyer: req.user, token }
+      let result
+      if (action === 'issue') {
+        const { data: profile, error } = await supabase.from('users')
+          .select('id,email,document_number').eq('id', config.buyerId).maybeSingle()
+        if (error) throw error
+        result = await issuePrivateParkingPix({ ...params,
+          payer: { userId: profile?.id, email: profile?.email, document: profile?.document_number },
+        })
+      } else {
+        result = await confirmPrivateParkingPix(params)
+      }
+      if (result.state === 'unavailable') return res.status(404).json({ error: 'Piloto indisponível.' })
+      if (result.state === 'manual_review') return res.status(409).json({ state: 'manual_review' })
+      return res.json(result)
+    } catch (err) { next(err) }
+  }
+}
+router.post('/pilot/:id/pix', authenticate, pilotPixRoute('issue'))
+router.post('/pilot/:id/pix/check', authenticate, pilotPixRoute('check'))
 
 // ── Catálogo ─────────────────────────────────────────────────────────────────
 router.get('/lots', authenticate, async (req, res, next) => {

@@ -75,7 +75,7 @@ test('duas chamadas só emitem um Pix de R$1, usam a conta da plataforma e regis
   assert.equal(body.payment_method_id, 'pix')
   assert.equal(body.application_fee, undefined)
   assert.equal(body.split, undefined)
-  assert.equal(body.notification_url, undefined)
+  assert.equal(body.notification_url, 'https://giro-jeri-api.onrender.com/api/parking/pilot/pix-notifications')
   assert.deepEqual(f.rpc.find(a => a.name === 'parking_record_private_pix')?.params, {
     p_reservation_id: config.reservationId, p_idempotency_key: chargeKey, p_payment_id: '111',
   })

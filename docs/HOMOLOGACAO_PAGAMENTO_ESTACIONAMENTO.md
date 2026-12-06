@@ -68,3 +68,20 @@ a reserva privada correspondente foi confirmada e que uma nova consulta não
 duplicou a confirmação. Se houver diferença ou dúvida, parar e encaminhar para
 revisão, sem novo QR. Ao terminar, desabilitar o piloto. Não ampliar permissões
 nem habilitar vendas sem autorização separada.
+
+### Acesso preparado no código, ainda desligado
+
+A API restringe a emissão e a conferência à conta compradora e ao identificador
+da reserva definidos no servidor. Exige as duas chaves de habilitação, estar
+no serviço Render oficial e uma janela de autorização de até 24 horas. Não
+aceita preço, identificação do pagador ou recibo fornecido pelo cliente. O
+aviso do Pix do piloto tem rota dedicada que somente o recebe; o pagamento
+é conferido ao consultar diretamente o Mercado Pago. Não altere o webhook
+comercial da aplicação no painel do provedor.
+
+Antes de qualquer implantação, conferir o CI, preparar somente a reserva
+privada com prazo suficiente para pagar e um perfil de teste com dados
+autorizados no cadastro, e confirmar que as migrações estão disponíveis.
+Revisar a versão que será publicada para não ativar operação comercial nem
+aplicar mudanças alheias ao piloto. Manter as chaves de habilitação desligadas
+até essa revisão e desligá-las depois da conciliação.

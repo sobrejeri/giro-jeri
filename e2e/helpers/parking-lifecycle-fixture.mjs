@@ -35,9 +35,12 @@ function filtered(rows,url) {
   }))
 }
 
-export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, pilotReceiver = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {}, pixStatus = null } = {}) {
+export async function parkingLifecycleFixture({ split = false, testRate = null, testVehicle = 'moto', privatePilot = false, pilotReceiver = false, rejectConfirmationForLot = null, gatewayBeforeReply = async () => {}, pixStatus = null, privatePixStatus = null } = {}) {
   const shadowToken=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','')
   const reservations=[]
+  const pilotSlots=[]
+  const pilotReservationId='00000000-0000-4000-8000-0000000000f1'
+  let pilotSubmitted
   const stays=[]
   const withdrawals=[]
   const attempts=[]
@@ -71,6 +74,12 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   if (pilotReceiver) Object.assign(set,{
     MERCADO_PAGO_ACCESS_TOKEN:'APP_USR-fixture-only', TURIVA_PILOT_PIX_COLLECTOR_ID:'123456',
   })
+  if (privatePixStatus) {
+    if (!privatePilot || !pilotReceiver) throw new Error('Private Pix fixture must enable both approved flags')
+    Object.assign(set,{ TURIVA_PARKING_PRIVATE_PIX:'true', TURIVA_PILOT_RESERVATION_ID:pilotReservationId,
+      RENDER_SERVICE_ID:'srv-d7jnvqiqqhas738iu8ig', TURIVA_PILOT_PIX_AUTHORIZED_UNTIL:new Date(Date.now()+3600_000).toISOString() })
+    profiles.find(p=>p.id===actors.customer.id).document_number='12345678901'
+  }
   const previous = Object.fromEntries(Object.keys(set).map(k=>[k,process.env[k]]))
   Object.assign(process.env,set)
   globalThis.fetch=async (input, init={})=>{
@@ -91,6 +100,23 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       if (req.headers.get('authorization')!=='Bearer APP_USR-fixture-only') throw new Error('Explicit test credential required')
       mockReceiverCalls.push(url.pathname)
       return makeJson(url.pathname==='/users/me' ? {id:123456,site_id:'MLB'} : [{id:'pix',status:'active'}])
+    }
+    if (privatePixStatus && url.origin==='https://api.mercadopago.com' &&
+        req.headers.get('authorization')==='Bearer APP_USR-fixture-only') {
+      if (url.pathname==='/v1/payments' && req.method==='POST') {
+        const body=await req.json()
+        if (body.external_reference!=='turiva-parking-pilot-v1:'+pilotReservationId ||
+          req.headers.get('x-idempotency-key')!==pilotSlots[0]?.idempotency_key) throw new Error('Invalid private Pix fixture')
+        pixGateway.push(body)
+        pilotSubmitted=body
+        return makeJson({id:777,external_reference:body.external_reference},201)
+      }
+      if (url.pathname==='/v1/payments/777' && req.method==='GET' && pilotSubmitted) {
+        return makeJson({id:777,external_reference:pilotSubmitted.external_reference,collector_id:123456,
+          live_mode:true,payment_method_id:'pix',currency_id:'BRL',transaction_amount:1,
+          transaction_amount_refunded:0,refunds:[],date_of_expiration:pilotSubmitted.date_of_expiration,
+          point_of_interaction:{transaction_data:{qr_code:'000201fixture-not-payable'}},...privatePixStatus()})
+      }
     }
     if (url.origin==='https://api.mercadopago.com' && url.pathname==='/v1/payments' && req.method==='POST') {
       if (req.headers.get('authorization')!=='Bearer TEST-fixture-only') throw new Error('A test Mercado Pago token is required')
@@ -120,6 +146,31 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
     if (table==='notifications' && req.method==='POST') {
       notices.push(...(Array.isArray(body)?body:[body]))
       return makeJson(body,201)
+    }
+    if (privatePixStatus && table==='rpc/parking_claim_private_pix') {
+      if (body.p_reservation_id!==pilotReservationId || body.p_buyer_id!==actors.customer.id ||
+          body.p_lot_id!==sites.b.id || body.p_operator_id!==actors.ownerB.id || body.p_collector_id!=='123456') {
+        return makeJson({result:'unavailable'})
+      }
+      if (pilotSlots.length) return makeJson({result:'already_claimed'})
+      const slot={slot:'r1-v1',reservation_id:pilotReservationId,collector_id:'123456',amount_cents:100,currency:'BRL',idempotency_key:randomUUID()}
+      pilotSlots.push(slot)
+      return makeJson({result:'claimed',idempotency_key:slot.idempotency_key})
+    }
+    if (privatePixStatus && table==='rpc/parking_record_private_pix') {
+      const slot=pilotSlots[0]
+      if (!slot || slot.idempotency_key!==body.p_idempotency_key || slot.reservation_id!==body.p_reservation_id ||
+          body.p_payment_id!=='777') return makeJson(false)
+      slot.payment_id=body.p_payment_id
+      return makeJson(true)
+    }
+    if (privatePixStatus && table==='rpc/parking_confirm_private_pix') {
+      const slot=pilotSlots[0]
+      if (!slot || slot.payment_id!==body.p_payment_id || slot.reservation_id!==body.p_reservation_id ||
+          body.p_collector_id!==slot.collector_id || body.p_buyer_id!==actors.customer.id) return makeJson('manual_review')
+      if (slot.confirmed) return makeJson('already_confirmed')
+      slot.confirmed=true
+      return makeJson('confirmed')
     }
     if (table==='rpc/parking_accept_reservation') {
       const r=reservations.find(a=>a.id===body.p_reservation_id)
@@ -213,7 +264,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       if (url.searchParams.has('select')) return makeJson(req.headers.get('accept')?.includes('vnd.pgrst.object+json') ? (matching[0]||null) : matching)
       return new Response(null,{status:204})
     }
-    const data={users:profiles,parking_lots:lots,parking_tariffs:tariffs,system_settings:settings,
+    const data={users:profiles,parking_private_pix_pilot:pilotSlots,parking_lots:lots,parking_tariffs:tariffs,system_settings:settings,
       parking_reservations:reservations.map(r=>({...r,parking_lots:lots.find(x=>x.id===r.lot_id),
         users:profiles.find(x=>x.id===r.user_id)})),parking_payments:attempts.map(a=>({...a,parking_reservations:reservations.find(x=>x.id===a.reservation_id)})),
       parking_stays:stays,
@@ -245,6 +296,6 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       {actor,method:'POST',body:{card_token:fakeCard,parcelas:1,idempotency_key:'fixture-payment-'+id}})
     const replay=events=>request('/api/internal/dot-operator/replay',
       {bearer:shadowToken,method:'POST',body:{mode:'fixtures',events}})
-    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,mockReceiverCalls,notices,reservations,attempts,stays,withdrawals}
+    return {request,pay,replay,close,apiToken,gateway,pixGateway,rejectedNetwork,mockReceiverCalls,notices,reservations,attempts,stays,withdrawals,pilotSlots}
   } catch (error) { await close(); throw error }
 }
