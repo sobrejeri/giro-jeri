@@ -1,6 +1,6 @@
 CREATE ROLE anon;
 CREATE ROLE authenticated;
-CREATE ROLE service_role;
+CREATE ROLE service_role BYPASSRLS;
 CREATE TABLE public.users(id uuid PRIMARY KEY,user_type text,is_active boolean);
 CREATE TABLE public.parking_lots(id uuid PRIMARY KEY,name text,is_active boolean,capacity int);
 CREATE TABLE public.parking_reservations(id uuid PRIMARY KEY,user_id uuid,lot_id uuid,status text,payment_status text,policy_snapshot jsonb);

@@ -13,7 +13,9 @@ SQL="set role service_role; select public.parking_claim_private_card('10000000-0
 "${Q[@]}" -c "$SQL" > "$TMP/a" & a=$!
 "${Q[@]}" -c "$SQL" > "$TMP/b" & b=$!
 wait "$a"; wait "$b"
+echo 'Checking simultaneous claim results'
 test "$(cat "$TMP/a" "$TMP/b" | sort | tr '\n' ' ')" = 'already_claimed claimed '
+echo 'Checking service-role receipt write and immutable order ID'
 test "$("${Q[@]}" -c "set role service_role; select public.parking_record_private_card_order(claim_key,'or_first123') from public.parking_private_card_pilot")" = t
 test "$("${Q[@]}" -c "set role service_role; select public.parking_record_private_card_order(claim_key,'or_other456') from public.parking_private_card_pilot")" = f
 test "$("${Q[@]}" -c "select count(*) from public.parking_private_card_pilot where amount_cents=100 and installments=1 and order_id='or_first123'")" = 1
