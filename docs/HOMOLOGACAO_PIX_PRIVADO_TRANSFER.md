@@ -38,3 +38,14 @@ publicação e abertura de uma janela privada autorizada.
   enquanto o pagamento estiver pendente. Não soltar vaga pendente/inconclusiva
   na mão; revisar a situação com o provedor. A reversão operacional começa por
   desligar emissão, sem apagar o identificador ou a evidência do recebimento.
+
+## Depois do Pix
+
+O ensaio `fleet-post-payment-lifecycle.sql` usa uma nova cotação fictícia
+em um banco descartável; não despacha a reserva de R$ 1 do piloto. Esse
+ensaio verifica que a confirmação do gateway corresponde à tentativa
+correta, uma única atribuição sai para o operador certo, o PIN só aparece
+para o comprador depois de iniciar e o encerramento grava reserva, ordem
+e registro de auditoria juntos. Alterar o status diretamente não pula o
+PIN. A aprovação deste ensaio não ativa despacho comercial nem representa
+uma viagem de verdade.
