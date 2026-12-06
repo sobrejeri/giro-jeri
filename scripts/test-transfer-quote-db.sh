@@ -80,5 +80,6 @@ echo 'PASS: inconclusive Pix keeps its seat, verified unpaid releases, paid disp
 "${Q[@]}" -f "$ROOT/supabase/migrations/162_private_transfer_pix_pilot.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/private-pix-pilot.sql"
 echo 'PASS: private transfer Pix claim is default-off, R$1-only, one-shot and unable to dispatch'
+"${Q[@]}" -f "$ROOT/supabase/migrations/163_transfer_fleet_dispatch_option.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-post-payment-lifecycle.sql"
 echo 'PASS: one simulated transfer from matching Pix evidence through dispatch and private PIN, with atomic audit'

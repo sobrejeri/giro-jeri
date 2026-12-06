@@ -20,7 +20,7 @@ import { papelValido } from '../lib/papelExecutor.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../services/payoutQueue.js';
 import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
-import { createTransferFleetDispatch } from '../services/transferFleetDispatch.js';
+import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
 
 const router = Router();
 router.use(authenticate);
@@ -1582,6 +1582,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
 });
 
 // ── POST /api/admin/operational/:id/assign ─────────────
+router.get('/operational/:id/fleet-dispatch', requireOperator, createTransferFleetDispatchOption({ db: supabase }));
 router.post('/operational/:id/fleet-dispatch', requireOperator, createTransferFleetDispatch({ db: supabase }));
 
 router.post('/operational/:id/assign', requireOperator, async (req, res, next) => {
@@ -1603,7 +1604,7 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // telefone informado por ela. Admin passa direto.
     const { data: alvo } = await supabase
       .from('bookings')
-      .select('id, operator_id, status_commercial, payment_status')
+      .select('id, operator_id, service_type, status_commercial, payment_status')
       .eq('id', bookingId)
       .maybeSingle();
     if (!alvo) return res.status(404).json({ error: 'Reserva não encontrada' });
@@ -1613,6 +1614,14 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
 
     if (alvo.status_commercial !== 'paid' || alvo.payment_status !== 'approved') {
       return res.status(409).json({ error: 'Aguardando pagamento para despachar a reserva.' });
+    }
+
+    if (alvo.service_type === 'transfer') {
+      const { data: option, error } = await supabase.rpc('read_transfer_fleet_dispatch_option', {
+        p_booking: bookingId, p_actor: req.user.id,
+      });
+      if (error || !option) return res.status(503).json({ error: 'Não foi possível consultar a agenda do transfer.' });
+      if (option.state !== 'legacy') return res.status(409).json({ error: 'Use o despacho pela agenda para este transfer.' });
     }
 
     const payload   = {
@@ -1694,6 +1703,9 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       console.error('[despacho] assign: regravando sem campos de repasse — code=%s msg=%s details=%s',
         gravaErr.code, gravaErr.message, gravaErr.details);
       ({ data: result, error: gravaErr } = await gravar(semExtras(payload)));
+    }
+    if (gravaErr?.code === 'P0001' && ['transfer_fleet_hold_requires_managed_dispatch', 'transfer_fleet_assignment_locked'].includes(gravaErr.message)) {
+      return res.status(409).json({ error: 'Use o despacho pela agenda para este transfer.' });
     }
     if (gravaErr?.code === 'P0001' && gravaErr.message === 'dispatch_requires_paid_booking') {
       return res.status(409).json({ error: 'Aguardando pagamento para despachar a reserva.' });

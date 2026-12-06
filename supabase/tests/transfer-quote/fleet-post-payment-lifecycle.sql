@@ -35,6 +35,9 @@ BEGIN
 
   b:=(public.accept_transfer_quote_with_hold(q,buyer,d,v)->>'booking_id')::uuid;
   IF b IS NULL THEN RAISE EXCEPTION 'Could not hold quote'; END IF;
+  IF public.read_transfer_fleet_dispatch_option(b,foreign_op)->>'state' IS DISTINCT FROM 'not_eligible'
+     OR public.read_transfer_fleet_dispatch_option(b,op)->>'state' IS DISTINCT FROM 'payment_not_approved'
+  THEN RAISE EXCEPTION 'Wrong dispatch option before payment'; END IF;
   key:=(public.plan_transfer_fleet_pix_window(b,buyer)->>'request_key')::uuid;
   IF key IS NULL THEN RAISE EXCEPTION 'Could not set Pix window'; END IF;
   IF public.arm_transfer_pix_agenda(b,buyer) IS DISTINCT FROM 'armed'
@@ -50,9 +53,30 @@ BEGIN
   IF public.dispatch_paid_transfer_fleet(b,op,d,v) IS DISTINCT FROM 'manual_review'
      OR public.settle_transfer_pix_agenda(b,'555020','verified_paid',clock_timestamp()) IS DISTINCT FROM 'not_found'
   THEN RAISE EXCEPTION 'Missing or different receipt permitted dispatch'; END IF;
+  IF public.read_transfer_fleet_dispatch_option(b,op)->>'state' IS DISTINCT FROM 'manual_review'
+  THEN RAISE EXCEPTION 'Pix without receipt displayed a dispatch option'; END IF;
+  BEGIN
+    INSERT INTO public.operational_assignments
+      (booking_id,assigned_operator_user_id,assigned_driver_user_id,real_vehicle_text,assignment_status)
+    VALUES(b,op,NULL,'OTHER','assigned');
+    RAISE EXCEPTION 'Legacy dispatch ignored the calendar';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM IS DISTINCT FROM 'transfer_fleet_hold_requires_managed_dispatch' THEN RAISE; END IF;
+  END;
   paid_at:=clock_timestamp();
   IF public.settle_transfer_pix_agenda(b,'555021','verified_paid',paid_at) IS DISTINCT FROM 'verified_paid'
   THEN RAISE EXCEPTION 'Could not confirm simulated Pix'; END IF;
+  UPDATE public.system_settings SET setting_value='false' WHERE setting_key='transfer_fleet_dispatch_enabled';
+  IF public.read_transfer_fleet_dispatch_option(b,op)->>'state' IS DISTINCT FROM 'disabled'
+  THEN RAISE EXCEPTION 'Closed dispatch gate exposed a pair'; END IF;
+  UPDATE public.system_settings SET setting_value='true' WHERE setting_key='transfer_fleet_dispatch_enabled';
+  UPDATE public.transfer_fleet_resources SET active=false WHERE id=v;
+  IF public.read_transfer_fleet_dispatch_option(b,op)->>'state' IS DISTINCT FROM 'resource_unavailable'
+  THEN RAISE EXCEPTION 'Inactive vehicle listed for dispatch'; END IF;
+  UPDATE public.transfer_fleet_resources SET active=true WHERE id=v;
+  IF public.read_transfer_fleet_dispatch_option(b,op)->>'vehicle_resource_id' IS DISTINCT FROM v::text
+     OR public.read_transfer_fleet_dispatch_option(b,op)->>'driver_resource_id' IS DISTINCT FROM d::text
+  THEN RAISE EXCEPTION 'Wrong dispatch pair after verified payment'; END IF;
   IF public.dispatch_paid_transfer_fleet(b,foreign_op,d,v) IS DISTINCT FROM 'not_eligible'
   THEN RAISE EXCEPTION 'Unrelated operator could dispatch'; END IF;
   IF public.dispatch_paid_transfer_fleet(b,op,d,v) IS DISTINCT FROM 'dispatched'
@@ -60,6 +84,8 @@ BEGIN
   IF public.dispatch_paid_transfer_fleet(b,op,d,v) IS DISTINCT FROM 'already_dispatched'
      OR (SELECT count(*) FROM public.operational_assignments WHERE booking_id=b)<>1
   THEN RAISE EXCEPTION 'Dispatch retry created a duplicate'; END IF;
+  IF public.read_transfer_fleet_dispatch_option(b,op)->>'state' IS DISTINCT FROM 'already_dispatched'
+  THEN RAISE EXCEPTION 'Previously dispatched transfer exposed a second action'; END IF;
   SELECT assignment_id INTO STRICT assignment FROM public.transfer_fleet_allocations WHERE booking_id=b;
   IF assignment IS NULL OR public.read_managed_transfer_completion_pin(b,buyer)->>'state' IS DISTINCT FROM 'unavailable'
   THEN RAISE EXCEPTION 'Wrong initial assignment or early PIN'; END IF;

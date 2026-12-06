@@ -4,6 +4,8 @@ import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {fleetCompletionErrors,managedTransferComplete,managedTransferOwnerPin} from '../packages/api/src/services/transferFleetCompletion.js'
 
+import {createTransferFleetDispatch,createTransferFleetDispatchOption} from '../packages/api/src/services/transferFleetDispatch.js'
+
 const dir=process.env.PGLITE_FIXTURE_DIR
 test.use({launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}})
 const buyer='70000000-0000-4000-8000-000000000001'
@@ -12,9 +14,9 @@ const op='81000000-0000-4000-8000-000000000001'
 const d='81000000-0000-4000-8000-000000000013'
 const v='81000000-0000-4000-8000-000000000015'
 const quote='81000000-0000-4000-8000-000000000192'
-const booking='81000000-0000-4000-8000-000000000092'
+let booking
 const operatorUrl='http://127.0.0.1:5174/dashboard'
-const path='/minhas-reservas/'+booking
+const bookingPath=()=>'/minhas-reservas/'+booking
 
 async function setup(){
   const root=join(process.cwd(),'supabase')
@@ -26,25 +28,34 @@ async function setup(){
   await load('tests/transfer-quote/schema.sql')
   await db.exec("SET turiva_transfers.fixture='on'")
   await load('tests/transfer-quote/seed.sql')
-  for(const n of [151,152,154,155]){
+  for(const n of [150,151,152,154,155,156,157,158,159,160,163]){
     const p=readdirSync(join(root,'migrations')).find(f=>f.startsWith(n+'_'))
     await load('migrations/'+p)
   }
   await load('tests/transfer-quote/fleet.sql')
   await db.exec(`
-    INSERT INTO public.system_settings VALUES('transfer_fleet_dispatch_enabled','true');
+    INSERT INTO public.system_settings VALUES('transfer_fleet_dispatch_enabled','true'),
+      ('transfer_quote_fleet_hold_enabled','true'),('transfer_fleet_pix_window_test_enabled','true'),
+      ('transfer_fleet_pix_test_collector_id','500000')
+    ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
     INSERT INTO public.transfer_fleet_availability(resource_id,available_during)
     SELECT id,tstzrange('2099-01-09 11:00:00+00','2099-01-09 22:00:00+00','[)')
     FROM (VALUES('${d}'::uuid),('${v}'::uuid)) s(id);
-    INSERT INTO public.bookings(id,booking_code,user_id,operator_id,service_type,service_id,booking_mode,
-      service_date,service_time,people_count,total_amount,status_commercial,status_operational,payment_status)
-    VALUES('${booking}','TEST-UI-TRANSFER','${buyer}','${op}','transfer','${quote}','private',
-      '2099-01-09','09:00',1,149.50,'paid','awaiting_dispatch','approved');
-    INSERT INTO public.transfer_quotes(id,user_id,route_id,status,booking_id)
-    VALUES('${quote}','${buyer}','81000000-0000-4000-8000-000000000011','accepted','${booking}');
+    UPDATE public.users SET full_name='Motorista de teste'
+    WHERE id=(SELECT driver_user_id FROM public.transfer_fleet_resources WHERE id='${d}');
+    INSERT INTO public.transfer_quotes(id,user_id,route_id,status,expires_at,service_date,service_time,
+      quoted_price,people_count,quoted_by_user_id)
+    VALUES('${quote}','${buyer}','81000000-0000-4000-8000-000000000011','quoted',clock_timestamp()+interval '1 day',
+      '2099-01-09','09:00',149.50,1,'${op}');
+    INSERT INTO public.transfer_quote_fleet_candidates VALUES('${quote}','${d}','${v}');
   `)
-  const o=await db.query('select public.dispatch_paid_transfer_fleet($1,$2,$3,$4) as state',[booking,op,d,v])
-  expect(o.rows[0].state).toBe('dispatched')
+  booking=(await db.query("select public.accept_transfer_quote_with_hold($1,$2,$3,$4)->>'booking_id' as id",[quote,buyer,d,v])).rows[0].id
+  expect(booking).toBeTruthy()
+  const key=(await db.query("select public.plan_transfer_fleet_pix_window($1,$2)->>'request_key' as key",[booking,buyer])).rows[0].key
+  expect(key).toBeTruthy()
+  expect((await db.query("select public.arm_transfer_pix_agenda($1,$2) as state",[booking,buyer])).rows[0].state).toBe('armed')
+  expect((await db.query("select public.bind_transfer_pix_agenda($1,$2,'555026') as state",[booking,key])).rows[0].state).toBe('bound')
+  await db.query("update public.bookings set booking_code='TEST-UI-TRANSFER',status_commercial='paid',payment_status='approved',status_operational='awaiting_dispatch' where id=$1",[booking])
   return db
 }
 
@@ -52,7 +63,7 @@ const users={buyer:{id:buyer,full_name:'Cliente de teste',user_type:'tourist',is
   other:{id:other,full_name:'Outro cliente de teste',user_type:'tourist',is_active:true},
   operator:{id:op,full_name:'Operador de teste',user_type:'operator',operator_segment:'tours',is_active:true}}
 
-test('tourist and operator screens share the same private completion PIN lifecycle',async({browser},info)=>{
+test('operator dispatches the paid calendar pair then completes with the tourist PIN',async({browser},info)=>{
   test.skip(!dir||process.env.PLAYWRIGHT_TRANSFER_OPERATOR!=='true','Requires two local apps and a disposable DB')
   test.setTimeout(60_000)
   const db=await setup()
@@ -60,10 +71,13 @@ test('tourist and operator screens share the same private completion PIN lifecyc
   const queries=[]
   const changes=[]
   const rpc={rpc:async(name,args)=>{
-    const casts={read_managed_transfer_completion_pin:'$1::uuid,$2::uuid',complete_managed_transfer_pin:'$1::uuid,$2::uuid,$3::text'}
+    const casts={read_transfer_fleet_dispatch_option:'$1::uuid,$2::uuid',dispatch_paid_transfer_fleet:'$1::uuid,$2::uuid,$3::uuid,$4::uuid',read_managed_transfer_completion_pin:'$1::uuid,$2::uuid',complete_managed_transfer_pin:'$1::uuid,$2::uuid,$3::text'}
     if(!casts[name])throw Error('RPC outside fixture')
     return {data:(await db.query('select public.'+name+'('+casts[name]+') as result',Object.values(args))).rows[0].result}
   }}
+  const env=()=>({TURIVA_TRANSFER_FLEET_DISPATCH_ENABLED:'true'})
+  const getOption=createTransferFleetDispatchOption({db:rpc,env})
+  const confirmDispatch=createTransferFleetDispatch({db:rpc,env})
   const bookingFor=async u=>{
     const x=(await db.query('select * from public.bookings where id=$1::uuid',[booking])).rows[0]
     delete x.completion_pin
@@ -102,6 +116,18 @@ test('tourist and operator screens share the same private completion PIN lifecyc
         const x=await bookingFor(u);queries.push([name,Boolean(x.completion_pin)])
         return json({columns:{technical:[x]},cancelled:[]})
       }
+      if(p==='/api/admin/operational/'+booking+'/fleet-dispatch'){
+        const post=r.request().method()==='POST'
+        let status=200
+        if(post)changes.push('dispatch')
+        return (post?confirmDispatch:getOption)({user:identity,params:{id:booking},body:post?r.request().postDataJSON():null},{
+          set(){},status(code){status=code;return this},json(value){return json(value,status)}
+        })
+      }
+      if(p==='/api/admin/operational/'+booking+'/assign'||p.includes('/os-')){
+        changes.push('unexpected_legacy_write')
+        return json({error:'Legacy write forbidden in fixture'},409)
+      }
       if(p==='/api/operator/bookings/'+booking+'/start'){
         if(u.id!==op)return json({error:'Sem permissão'},403)
         changes.push('start')
@@ -128,11 +154,21 @@ test('tourist and operator screens share the same private completion PIN lifecyc
   }
   try{
     const tourist=await session('buyer'), operator=await session('operator'), stranger=await session('other')
-    await tourist.goto(path,{waitUntil:'domcontentloaded'})
+    await tourist.goto(bookingPath(),{waitUntil:'domcontentloaded'})
     const pinTitle=tourist.getByText('Código de conclusão',{exact:true})
     await expect(tourist.getByText('TEST-UI-TRANSFER',{exact:true}).first()).toBeVisible()
     await expect(pinTitle).toHaveCount(0)
     await operator.goto(operatorUrl,{waitUntil:'commit'})
+    await operator.getByRole('button',{name:'Despachar',exact:true}).click()
+    await expect(operator.getByText('Esta reserva precisa de revisão antes do despacho.')).toBeVisible()
+    await expect(operator.getByRole('button',{name:'Confirmar despacho'})).toHaveCount(0)
+    expect(changes).toEqual([])
+    const paid=await db.query("select public.settle_transfer_pix_agenda($1,'555026','verified_paid',clock_timestamp()) as state",[booking])
+    expect(paid.rows[0].state).toBe('verified_paid')
+    await operator.getByRole('button',{name:'Consultar novamente'}).click()
+    await expect(operator.getByText('Motorista de teste',{exact:true})).toBeVisible()
+    await expect(operator.getByText(/lugares/)).toBeVisible()
+    await operator.getByRole('button',{name:'Confirmar despacho'}).click()
     await operator.getByRole('button',{name:'Iniciar',exact:true}).click()
     await operator.getByRole('button',{name:'Iniciar corrida',exact:true}).click()
     await expect(operator.getByRole('button',{name:'Concluir',exact:true})).toBeVisible()
@@ -141,7 +177,7 @@ test('tourist and operator screens share the same private completion PIN lifecyc
     const digits=await pinTitle.locator('xpath=../..').locator('span.font-mono').allTextContents()
     const pin=digits.join('')
     expect(pin).toMatch(/^\d{4}$/)
-    await stranger.goto(path,{waitUntil:'domcontentloaded'})
+    await stranger.goto(bookingPath(),{waitUntil:'domcontentloaded'})
     await expect(stranger.getByText('Reserva não encontrada',{exact:false}).first()).toBeVisible()
     await expect(stranger.getByText('Código de conclusão',{exact:true})).toHaveCount(0)
     await operator.getByRole('button',{name:'Concluir',exact:true}).click()
@@ -160,7 +196,7 @@ test('tourist and operator screens share the same private completion PIN lifecyc
     await expect(pinTitle).toHaveCount(0)
     expect(queries.some(([role,has])=>role==='buyer'&&has)).toBe(true)
     expect(queries.filter(([role,has])=>role!=='buyer'&&has)).toEqual([])
-    expect(changes).toEqual(['start','pin_mismatch','completed'])
+    expect(changes).toEqual(['dispatch','start','pin_mismatch','completed'])
     const audit=(await db.query(`select b.status_operational,a.completion_secret is null as pin_removed,
       o.assignment_status from public.bookings b join public.transfer_fleet_allocations a on a.booking_id=b.id
       join public.operational_assignments o on o.id=a.assignment_id where b.id=$1::uuid`,[booking])).rows[0]

@@ -41,3 +41,32 @@ export function createTransferFleetDispatch({ db, env = () => process.env }) {
     }
   };
 }
+
+const optionStates = new Set(['legacy', 'already_dispatched', 'disabled', 'payment_not_approved', 'manual_review', 'resource_unavailable']);
+
+export function createTransferFleetDispatchOption({ db, env = () => process.env }) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!['operator', 'admin'].includes(req.user?.user_type) || !idPattern.test(req.user.id || '')) {
+      return res.status(403).json({ error: 'Consulta reservada à operação da reserva.' });
+    }
+    if (!idPattern.test(req.params.id || '')) return res.status(400).json({ error: 'Reserva inválida.' });
+    try {
+      const { data, error } = await db.rpc('read_transfer_fleet_dispatch_option', {
+        p_booking: req.params.id, p_actor: req.user.id,
+      });
+      if (error || !data) return res.status(503).json(unavailable);
+      if (data.state === 'not_eligible') return res.status(404).json({ error: 'Reserva não encontrada para esta operação.' });
+      if (optionStates.has(data.state)) return res.json({ state: data.state });
+      if (data.state !== 'ready' || ![data.driver_resource_id, data.vehicle_resource_id].every(x => typeof x === 'string' && idPattern.test(x)))
+        return res.status(503).json(unavailable);
+      if (env().TURIVA_TRANSFER_FLEET_DISPATCH_ENABLED !== 'true') return res.json({ state: 'disabled' });
+      return res.json({
+        state: 'ready', driver_resource_id: data.driver_resource_id, vehicle_resource_id: data.vehicle_resource_id,
+        driver_name: data.driver_name, vehicle_plate: data.vehicle_plate, seats: data.seats,
+      });
+    } catch {
+      return res.status(503).json(unavailable);
+    }
+  };
+}
