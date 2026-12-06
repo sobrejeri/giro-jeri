@@ -20,3 +20,9 @@ CREATE TABLE public.transfer_quotes(
   quoted_price numeric(10,2), people_count int, quoted_by_user_id uuid, origin_place_name text,
   destination_place_name text, origin_latitude numeric, origin_longitude numeric, client_responded_at timestamptz
 );
+CREATE TABLE public.operational_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  booking_id uuid NOT NULL REFERENCES public.bookings(id),
+  assignment_status text NOT NULL,
+  driver_name text
+);

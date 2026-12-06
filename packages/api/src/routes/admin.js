@@ -1452,20 +1452,24 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
     const { data: bk } = await supabase.from('bookings')
       .select(`id, booking_code, user_id, operator_id, service_type, booking_mode,
                service_date, service_time, people_count, origin_text, destination_text,
-               pickup_place_name, destination_place_name`)
+               pickup_place_name, destination_place_name, status_commercial, payment_status`)
       .eq('id', req.params.id).maybeSingle();
     if (!bk) return res.status(404).json({ error: 'Reserva não encontrada.' });
 
     // Operador só reenvia OS da própria reserva; admin pode qualquer uma.
-    if (req.user.user_type !== 'admin' && bk.operator_id && bk.operator_id !== req.user.id) {
+    if (req.user.user_type !== 'admin' && bk.operator_id !== req.user.id) {
       return res.status(403).json({ error: 'Reserva de outro operador.' });
     }
 
+    if (bk.status_commercial !== 'paid' || bk.payment_status !== 'approved') {
+      return res.status(409).json({ error: 'Aguardando pagamento para enviar a ordem de serviço.' });
+    }
     const { data: assignment } = await supabase.from('operational_assignments')
       .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes')
       .eq('booking_id', bk.id).maybeSingle();
 
-    const r = await notifyDispatchOS(supabase, { booking: bk, assignment: assignment || null });
+    if (!assignment) return res.status(409).json({ error: 'Registre o despacho antes de enviar a ordem de serviço.' });
+    const r = await notifyDispatchOS(supabase, { booking: bk, assignment });
     res.json(r || { sent: true });
   } catch (err) { next(err); }
 });
@@ -1596,12 +1600,16 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // telefone informado por ela. Admin passa direto.
     const { data: alvo } = await supabase
       .from('bookings')
-      .select('id, operator_id')
+      .select('id, operator_id, status_commercial, payment_status')
       .eq('id', bookingId)
       .maybeSingle();
     if (!alvo) return res.status(404).json({ error: 'Reserva não encontrada' });
     if (req.user.user_type !== 'admin' && alvo.operator_id !== req.user.id) {
       return res.status(403).json({ error: 'Esta reserva não é da sua operação.' });
+    }
+
+    if (alvo.status_commercial !== 'paid' || alvo.payment_status !== 'approved') {
+      return res.status(409).json({ error: 'Aguardando pagamento para despachar a reserva.' });
     }
 
     const payload   = {
@@ -1684,6 +1692,9 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
         gravaErr.code, gravaErr.message, gravaErr.details);
       ({ data: result, error: gravaErr } = await gravar(semExtras(payload)));
     }
+    if (gravaErr?.code === 'P0001' && gravaErr.message === 'dispatch_requires_paid_booking') {
+      return res.status(409).json({ error: 'Aguardando pagamento para despachar a reserva.' });
+    }
     if (gravaErr) {
       console.error('[despacho] assign FALHOU booking=%s code=%s msg=%s details=%s hint=%s',
         bookingId, gravaErr.code, gravaErr.message, gravaErr.details, gravaErr.hint);
@@ -1696,10 +1707,12 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     }
 
     // Atualiza status operacional da reserva
-    await supabase
+    const { data: atualizadas, error: statusErr } = await supabase
       .from('bookings')
       .update({ status_operational: 'assigned' })
-      .eq('id', bookingId);
+      .eq('id', bookingId).eq('status_commercial', 'paid').eq('payment_status', 'approved').select('id');
+    if (statusErr) throw statusErr;
+    if (!atualizadas?.length) return res.status(409).json({ error: 'O pagamento mudou. Confira a reserva antes de despachar.' });
 
     // OS automática (item 12): envia para cliente e motorista via Z-API.
     // Best-effort — nunca derruba a resposta do despacho.

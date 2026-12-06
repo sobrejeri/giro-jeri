@@ -100,7 +100,7 @@ test('cotação de passeio leva a etiqueta do passeio — e cai nas observaçõe
 
 test('cotação de translado leva a etiqueta da rota — e cai nas observações sem a migração', () => {
   assert.match(transfers, /route_id:\s+z\.string\(\)\.uuid\(\)\.optional\(\)\.nullable\(\)/)
-  assert.match(transfers, /\.eq\('id', body\.route_id\)\.eq\('is_active', true\)\.maybeSingle\(\)/)
+  assert.match(transfers, /\.eq\('id', body\.route_id\)\.eq\('is_active', true\)\.eq\('transfers\.is_active', true\)\.maybeSingle\(\)/)
   assert.match(transfers, /colunaFaltante\(error\) === 'route_id'/)
   assert.match(transfers, /`Rota da vitrine: \$\{rotuloDaRota\(rota\)\}`/)
   assert.match(transfers, /res\.json\(esconderContatoDaCotacao\(await comEtiquetaDaRota\(data\)\)\)/)

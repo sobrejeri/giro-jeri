@@ -19,3 +19,6 @@ test "$(cat "$TMP/a" "$TMP/b" | sort | tr '\n' ' ')" = 'accepted already_accepte
 test "$("${Q[@]}" -c 'select count(*) from bookings')" = 1
 test "$("${Q[@]}" -c "select count(*) from bookings b join transfer_quotes q on q.booking_id=b.id where q.status='accepted' and b.total_amount=183.25 and b.status_commercial='awaiting_payment' and b.payment_status='pending' and b.acceptance_expires_at<= (b.service_date+b.service_time) at time zone 'America/Fortaleza'")" = 1
 echo 'PASS: blocked ineligible transfers; atomic retry and no duplicate bookings'
+"${Q[@]}" -f "$ROOT/supabase/migrations/151_require_paid_dispatch.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/dispatch.sql"
+echo 'PASS: unpaid dispatch and redispatch after refund rejected'
