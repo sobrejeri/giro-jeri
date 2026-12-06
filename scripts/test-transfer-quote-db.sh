@@ -33,3 +33,5 @@ wait "$a"; wait "$b"
 test "$(cat "$TMP/fleet-a" "$TMP/fleet-b" | sort | tr '\n' ' ')" = 'reserved schedule_conflict '
 test "$("${Q[@]}" -c 'select count(*) from public.transfer_fleet_allocations')" = 4
 echo 'PASS: fleet owner, paid status, capacity, availability, and two concurrent allocations'
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-release.sql"
+echo 'PASS: future unused resources released on cancellation/full refund, retained after dispatch'

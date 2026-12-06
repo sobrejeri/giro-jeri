@@ -40,12 +40,15 @@ CREATE TABLE public.transfer_fleet_allocations (
   vehicle_id uuid NOT NULL REFERENCES public.transfer_fleet_resources(id),
   booked_during tstzrange NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  released_at timestamptz,
+  release_reason text CHECK (release_reason IN ('cancelled_before_dispatch','refunded_before_dispatch')),
+  CHECK ((released_at IS NULL) = (release_reason IS NULL)),
   CHECK (driver_id <> vehicle_id),
   CHECK (NOT isempty(booked_during) AND lower_inc(booked_during) AND NOT upper_inc(booked_during)
          AND isfinite(lower(booked_during)) AND isfinite(upper(booked_during))
          AND NOT lower_inf(booked_during) AND NOT upper_inf(booked_during)),
-  EXCLUDE USING gist (driver_id WITH =, booked_during WITH &&),
-  EXCLUDE USING gist (vehicle_id WITH =, booked_during WITH &&)
+  EXCLUDE USING gist (driver_id WITH =, booked_during WITH &&) WHERE (released_at IS NULL),
+  EXCLUDE USING gist (vehicle_id WITH =, booked_during WITH &&) WHERE (released_at IS NULL)
 );
 
 ALTER TABLE public.transfer_fleet_resources ENABLE ROW LEVEL SECURITY;
@@ -80,6 +83,7 @@ BEGIN
 
   SELECT * INTO a FROM public.transfer_fleet_allocations WHERE booking_id=b.id;
   IF FOUND THEN
+    IF a.released_at IS NOT NULL THEN RETURN 'manual_review'; END IF;
     IF a.operator_id=p_operator_id AND a.driver_id=p_driver_id AND a.vehicle_id=p_vehicle_id
     THEN RETURN 'already_reserved'; END IF;
     RETURN 'manual_review';
@@ -127,3 +131,37 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.reserve_paid_transfer_fleet(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.reserve_paid_transfer_fleet(uuid,uuid,uuid,uuid) TO service_role;
+
+-- Release an unused future allocation on cancellation or full refund only.
+-- Dispatch and allocation lock the booking row before proceeding, so neither
+-- can cross a terminal booking change unnoticed. Already-dispatched work is
+-- kept on the calendar until operations confirms the real-world outcome.
+CREATE OR REPLACE FUNCTION public.release_unused_transfer_fleet()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+AS $$
+BEGIN
+  IF NEW.service_type IS DISTINCT FROM 'transfer'
+    OR NOT COALESCE(NEW.status_commercial IN ('cancelled','refunded') OR NEW.payment_status='refunded', false)
+    OR OLD.status_operational IN ('en_route','in_progress','completed','occurrence')
+    OR NEW.status_operational IN ('en_route','in_progress','completed','occurrence')
+    OR EXISTS (SELECT 1 FROM public.operational_assignments
+       WHERE booking_id=NEW.id AND assignment_status IS DISTINCT FROM 'pending')
+  THEN RETURN NEW; END IF;
+
+  UPDATE public.transfer_fleet_allocations SET
+    released_at=clock_timestamp(),
+    release_reason=CASE WHEN NEW.status_commercial='cancelled' THEN 'cancelled_before_dispatch'
+                        ELSE 'refunded_before_dispatch' END
+  WHERE booking_id=NEW.id AND released_at IS NULL AND lower(booked_during)>clock_timestamp();
+  RETURN NEW;
+END $$;
+
+REVOKE ALL ON FUNCTION public.release_unused_transfer_fleet() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER trg_release_unused_transfer_fleet
+AFTER UPDATE OF status_commercial, payment_status ON public.bookings
+FOR EACH ROW WHEN (
+  OLD.status_commercial IS DISTINCT FROM NEW.status_commercial
+  OR OLD.payment_status IS DISTINCT FROM NEW.payment_status
+)
+EXECUTE FUNCTION public.release_unused_transfer_fleet();

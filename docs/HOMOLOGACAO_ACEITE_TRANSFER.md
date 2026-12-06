@@ -40,3 +40,9 @@ cancelamentos, testar o PIN e os caminhos de falha; manter ida/volta, grupos
 com mais de um veículo e cotações sem rota confirmada em revisão humana.
 O aceite automático anterior ao pagamento precisa verificar disponibilidade
 por conta própria e não está homologado por este teste.
+
+Na agenda, um cancelamento ou estorno integral libera a alocação futura somente
+se ainda não houve despacho, sem apagar o histórico. Estorno parcial, serviço já
+despachado ou horário já iniciado não liberam automaticamente os recursos.
+O caso despachado requer conferência operacional para não ocupar o mesmo
+motorista/veículo duas vezes. Não há cobrança nem estorno iniciado pela agenda.
