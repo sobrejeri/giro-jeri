@@ -65,3 +65,11 @@ echo 'PASS: one fleet hold on concurrent conflicting accepts; expiration and pai
 "${Q[@]}" -f "$ROOT/supabase/migrations/158_transfer_fleet_checkout_gate.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-checkout.sql"
 echo 'PASS: managed transfer checkout gate is owner-scoped, read-only and deadline-aware'
+"${Q[@]}" -f "$ROOT/supabase/migrations/159_transfer_pix_window.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-pix-window.sql"
+PQ="select public.plan_transfer_fleet_pix_window(booking_id,user_id)->>'state' from public.transfer_quotes where id='81000000-0000-4000-8000-000000000193'"
+"${Q[@]}" -c "$PQ" >"$TMP/pix-a" & a=$!
+"${Q[@]}" -c "$PQ" >"$TMP/pix-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/pix-a" "$TMP/pix-b" | sort | tr '\n' ' ')" = 'already_planned planned '
+echo 'PASS: one Pix window, 31-minute expiry, five-minute calendar buffer, no gateway calls'
