@@ -107,3 +107,6 @@ test "$("${CLEAN[@]}" -c "select count(*) from parking_private_pix_pilot where a
 test "$("${CLEAN[@]}" -c 'select count(*) from parking_payments')" = 0
 test "$("${CLEAN[@]}" -c "select count(*) from parking_reservations where payment_status<>'none'")" = 0
 echo 'PASS: private pilot accepts one claim for R$1 and cannot mark any reservation paid'
+"${CLEAN[@]}" -f "$ROOT/supabase/migrations/148_parking_private_pix_receipt.sql"
+"${CLEAN[@]}" -f "$ROOT/supabase/tests/parking-payment/private-pix-receipt.sql"
+echo 'PASS: private pilot receipt is bound to the original claim, and cannot be replaced'
