@@ -40,3 +40,16 @@ export function createPrivateSharedTourAcceptance({ accept, env = () => process.
     return res.status(503).json({ error: 'Aceite de homologação indisponível.' });
   };
 }
+
+export function createPrivateSharedTourRpcAcceptance({ db, env }) {
+  return createPrivateSharedTourAcceptance({
+    env,
+    async accept(bookingId, operatorId) {
+      const { data, error } = await db.rpc('accept_private_shared_tour_homologation', {
+        p_booking_id: bookingId, p_operator_id: operatorId,
+      });
+      if (error) throw error;
+      return data;
+    },
+  });
+}

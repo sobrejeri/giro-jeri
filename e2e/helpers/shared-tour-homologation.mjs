@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 import express from 'express'
-import {createPrivateSharedTourAcceptance} from '../../packages/api/src/services/privateSharedTourAcceptance.js'
+import {createPrivateSharedTourAcceptance,createPrivateSharedTourRpcAcceptance} from '../../packages/api/src/services/privateSharedTourAcceptance.js'
 
 export const sharedFixtures=['83000000-0000-4000-8000-000000000031','83000000-0000-4000-8000-000000000032']
 export const sharedNames=['Passeio compartilhado A','Passeio compartilhado B']
@@ -16,7 +16,7 @@ const firstWindow=['2099-02-28T12:00:00-03:00','2099-02-28T12:30:00-03:00']
 const secondWindow=['2099-02-28T12:36:00-03:00','2099-02-28T13:06:00-03:00']
 const reference=i=>'synthetic-shared-http-'+i
 
-async function database(fixtureDir) {
+async function database(fixtureDir, useRpc) {
   if(!fixtureDir)throw new Error('A disposable fixture library is required')
   const require=createRequire(join(fixtureDir,'package.json'))
   const {PGlite}=require('@electric-sql/pglite')
@@ -30,12 +30,21 @@ async function database(fixtureDir) {
     for(const p of ['tests/tour-quote/fixture.sql','tests/shared-tour-capacity/fixture.sql',
       'tests/shared-tour-capacity/hold.sql','tests/shared-tour-capacity/lifecycle.sql']) await load(p)
     await db.exec("INSERT INTO public.system_settings VALUES('shared_tour_capacity_rehearsal_enabled','true'); SET turiva_shared_tour.fixture='on'")
+    if(useRpc){
+      await db.exec('ALTER TABLE public.bookings ADD COLUMN IF NOT EXISTS order_group_id uuid')
+      await load('migrations/165_private_shared_tour_acceptance.sql')
+      await db.query('UPDATE public.tours SET is_active=false WHERE id=(SELECT service_id FROM public.bookings WHERE id=$1)',[sharedFixtures[0]])
+      for(let i=0;i<sharedFixtures.length;i++){
+        await db.query("UPDATE public.bookings SET acceptance_expires_at=clock_timestamp()+interval '1 hour' WHERE id=$1",[sharedFixtures[i]])
+        await db.query("INSERT INTO public.private_shared_tour_acceptance_scope(booking_id,operator_id,availability_id,enabled_until) VALUES($1,$2,'83000000-0000-4000-8000-000000000021',clock_timestamp()+interval '1 hour')",[sharedFixtures[i],operatorIds[i]])
+      }
+    }
     return db
   }catch(error){await db.close();throw error}
 }
 
-export async function createSharedTourHomologation(fixtureDir) {
-  const db=await database(fixtureDir)
+export async function createSharedTourHomologation(fixtureDir, {useRpc=false}={}) {
+  const db=await database(fixtureDir,useRpc)
   const sessions=operatorIds.map((id,i)=>({token:randomUUID(),user:{
     id,full_name:'Operador de teste '+i,user_type:'operator',operator_segment:'tours',is_active:true,
   }}))
@@ -69,13 +78,26 @@ export async function createSharedTourHomologation(fixtureDir) {
     const b=await getBooking(req.fixtureOperator)
     res.json({pending:b.status_commercial==='awaiting_acceptance'?[b]:[],mine:b.operator_id?[b]:[]})
   })
-  app.post('/api/operator/bookings/:id/accept',createPrivateSharedTourAcceptance({
-    env:()=>({
-      TURIVA_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
-      TURIVA_SHARED_TOUR_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
-      TURIVA_SHARED_TOUR_HOMOLOGATION:'true',
-      TURIVA_SHARED_TOUR_HOMOLOGATION_PAIRS:sharedFixtures.map((id,i)=>id+':'+operatorIds[i]).join(','),
-    }),
+  const env=()=>({
+    TURIVA_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
+    TURIVA_SHARED_TOUR_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
+    TURIVA_SHARED_TOUR_HOMOLOGATION:'true',
+    TURIVA_SHARED_TOUR_HOMOLOGATION_PAIRS:sharedFixtures.map((id,i)=>id+':'+operatorIds[i]).join(','),
+  })
+  const acceptWithRpc=createPrivateSharedTourRpcAcceptance({
+    env,
+    db:{async rpc(name,args){
+      if(name!=='accept_private_shared_tour_homologation') throw new Error('Unexpected routine')
+      const data=await db.transaction(async tx=>{
+        await tx.exec('SET LOCAL ROLE service_role')
+        return (await tx.query('SELECT public.accept_private_shared_tour_homologation($1,$2) AS result',[args.p_booking_id,args.p_operator_id])).rows[0].result
+      })
+      attempts.push({i:sharedFixtures.indexOf(args.p_booking_id),outcome:data.state})
+      return {data}
+    }},
+  })
+  app.post('/api/operator/bookings/:id/accept',useRpc?acceptWithRpc:createPrivateSharedTourAcceptance({
+    env,
     async accept(bookingId,operatorId){
       const i=sharedFixtures.indexOf(bookingId)
       const outcome=await db.transaction(async tx=>{

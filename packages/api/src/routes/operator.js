@@ -23,7 +23,7 @@ import {
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
 import { createSharedTourCapacityPreview, sharedCapacityPreviewEnabled } from '../services/sharedTourCapacityPreview.js';
-import { createPrivateSharedTourAcceptance } from '../services/privateSharedTourAcceptance.js';
+import { createPrivateSharedTourRpcAcceptance } from '../services/privateSharedTourAcceptance.js';
 import { isHomologationBooking } from '../services/homologationBookings.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
@@ -1598,15 +1598,7 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', createPrivateSharedTourAcceptance({
-  async accept(bookingId, operatorId) {
-    const { data, error } = await supabase.rpc('accept_private_shared_tour_homologation', {
-      p_booking_id: bookingId, p_operator_id: operatorId,
-    });
-    if (error) throw error;
-    return data;
-  },
-}), async (req, res, next) => {
+router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({db:supabase}), async (req, res, next) => {
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
 
