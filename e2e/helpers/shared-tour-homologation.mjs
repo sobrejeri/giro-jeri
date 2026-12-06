@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 import express from 'express'
+import {createPrivateSharedTourAcceptance} from '../../packages/api/src/services/privateSharedTourAcceptance.js'
 
 export const sharedFixtures=['83000000-0000-4000-8000-000000000031','83000000-0000-4000-8000-000000000032']
 export const sharedNames=['Passeio compartilhado A','Passeio compartilhado B']
@@ -55,6 +56,7 @@ export async function createSharedTourHomologation(fixtureDir) {
     const i=sessions.findIndex(s=>req.get('authorization')==='Bearer '+s.token)
     if(i<0)return res.status(401).json({error:'Sessão de homologação inválida.'})
     req.fixtureOperator=i
+    req.user=sessions[i].user
     next()
   })
   app.use(express.json({limit:'1kb'}))
@@ -67,27 +69,29 @@ export async function createSharedTourHomologation(fixtureDir) {
     const b=await getBooking(req.fixtureOperator)
     res.json({pending:b.status_commercial==='awaiting_acceptance'?[b]:[],mine:b.operator_id?[b]:[]})
   })
-  app.post('/api/operator/bookings/:id/accept',async(req,res)=>{
-    const i=req.fixtureOperator
-    if(req.params.id!==sharedFixtures[i])return res.status(404).json({error:'Solicitação fora desta sessão.'})
-    if(!req.body || typeof req.body!=='object' || Array.isArray(req.body) || Object.keys(req.body).length)
-      return res.status(400).json({error:'O aceite não recebe valores ou dados de pagamento.'})
-
-    const outcome=await db.transaction(async tx=>{
-      const previous=(await tx.query('select exists(select 1 from public.shared_tour_test_checkout where settled_state=$1) as second',['released_unpaid'])).rows[0].second
-      const [opened,deadline]=previous?secondWindow:firstWindow
-      const result=(await tx.query('select public.rehearse_shared_tour_accept($1,$2,$3,$4) as state',[sharedFixtures[i],reference(i),opened,deadline])).rows[0].state
-      if(result==='accepted'){
-        const updated=await tx.query('update public.bookings set operator_id=$1 where id=$2 and operator_id is null returning id',[sessions[i].user.id,sharedFixtures[i]])
-        if(updated.rows.length!==1)throw new Error('Booking did not acquire the fixture operator')
-      }
-      return result
-    })
-    attempts.push({i,outcome})
-    if(outcome==='capacity_exceeded')return res.status(409).json({error:'Sem vaga para este grupo nesta saída.'})
-    if(!['accepted','already_accepted'].includes(outcome))return res.status(409).json({error:'Solicitação encaminhada para revisão.'})
-    res.json({ok:true,booking:await getBooking(i)})
-  })
+  app.post('/api/operator/bookings/:id/accept',createPrivateSharedTourAcceptance({
+    env:()=>({
+      TURIVA_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
+      TURIVA_SHARED_TOUR_HOMOLOGATION_BOOKING_IDS:sharedFixtures.join(','),
+      TURIVA_SHARED_TOUR_HOMOLOGATION:'true',
+      TURIVA_SHARED_TOUR_HOMOLOGATION_PAIRS:sharedFixtures.map((id,i)=>id+':'+operatorIds[i]).join(','),
+    }),
+    async accept(bookingId,operatorId){
+      const i=sharedFixtures.indexOf(bookingId)
+      const outcome=await db.transaction(async tx=>{
+        const previous=(await tx.query('select exists(select 1 from public.shared_tour_test_checkout where settled_state=$1) as second',['released_unpaid'])).rows[0].second
+        const [opened,deadline]=previous?secondWindow:firstWindow
+        const result=(await tx.query('select public.rehearse_shared_tour_accept($1,$2,$3,$4) as state',[bookingId,reference(i),opened,deadline])).rows[0].state
+        if(result==='accepted'){
+          const updated=await tx.query('update public.bookings set operator_id=$1 where id=$2 and operator_id is null returning id',[operatorId,bookingId])
+          if(updated.rows.length!==1)throw new Error('Booking did not acquire the fixture operator')
+        }
+        return result
+      })
+      attempts.push({i,outcome})
+      return {state:outcome,booking:await getBooking(i)}
+    },
+  }))
   app.use('/api',(req,res)=>req.method==='GET'?res.json([]):res.status(405).json({error:'Operação não oferecida no ensaio.'}))
   app.use((error,_req,res,_next)=>{
     res.status(error.status===400||error.status===413?error.status:500).json({error:'Solicitação inválida no ensaio.'})

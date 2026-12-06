@@ -23,6 +23,8 @@ import {
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
 import { createSharedTourCapacityPreview, sharedCapacityPreviewEnabled } from '../services/sharedTourCapacityPreview.js';
+import { createPrivateSharedTourAcceptance } from '../services/privateSharedTourAcceptance.js';
+import { isHomologationBooking } from '../services/homologationBookings.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
 import { ensurePaymentDeadlineAndNotify } from '../services/legFlow.js';
@@ -1526,6 +1528,10 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
     }
 
     // Itens vivos do pedido (ignora cancelados/expirados).
+    if (groupRows.some(b => isHomologationBooking(b.id))) {
+      return res.status(409).json({ error: 'Pedido de homologação: aceite apenas a reserva individual.' })
+    }
+
     const alive = groupRows.filter(
       (b) => !['cancelled', 'expired'].includes(b.status_commercial) && b.status_operational !== 'cancelled'
     )
@@ -1592,7 +1598,15 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', async (req, res, next) => {
+router.post('/bookings/:id/accept', createPrivateSharedTourAcceptance({
+  async accept(bookingId, operatorId) {
+    const { data, error } = await supabase.rpc('accept_private_shared_tour_homologation', {
+      p_booking_id: bookingId, p_operator_id: operatorId,
+    });
+    if (error) throw error;
+    return data;
+  },
+}), async (req, res, next) => {
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
 
