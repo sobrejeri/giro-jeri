@@ -425,7 +425,7 @@ const soDigitos = (s) => String(s || '').replace(/\D/g, '')
 // o checkout hospedado. Tokeniza no navegador e chama o MESMO handler de cartão
 // (onPagar = handleCardPayment), que já roteia por status (aprovado → sucesso,
 // recusado → mensagem). Não redireciona: a cobrança é síncrona.
-export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, onPagar, installmentFees }) {
+export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, onPagar, installmentFees, useProfileDocument = false, skipCepLookup = false }) {
   const { t } = useTranslation()
   const [cpf,    setCpf]    = useState('')
   const [number, setNumber] = useState('')
@@ -490,7 +490,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
     const cepD = soDigitos(cep)
     // Todos os campos são obrigatórios — cada um com uma mensagem específica de
     // "confira/informe", para o cliente saber exatamente o que corrigir.
-    if (!docOk)                     { setErro('Confira o CPF do pagador — informe os 11 dígitos.'); return }
+    if (!useProfileDocument && !docOk) { setErro('Confira o CPF do pagador — informe os 11 dígitos.'); return }
     if (num.length < 13)            { setErro('Confira o número do cartão — ele parece incompleto.'); return }
     if (!holder.trim())             { setErro('Informe o nome impresso no cartão.'); return }
     if (!mm || !aa || Number(mm) < 1 || Number(mm) > 12) { setErro('Confira a validade do cartão (MM/AA).'); return }
@@ -568,10 +568,10 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
       <p className="text-[11px] text-gray-500 leading-relaxed">
         Preencha <strong>todos os campos</strong> — são obrigatórios para aprovar o cartão.
       </p>
-      <div>
+      {!useProfileDocument && <div>
         <label className="block text-[12px] font-semibold text-gray-700 mb-1">CPF do pagador</label>
         <input inputMode="numeric" value={cpf} onChange={(e) => setCpf(fmtCpf(e.target.value))} placeholder="000.000.000-00" className={campo} />
-      </div>
+      </div>}
       <div>
         <label className="block text-[12px] font-semibold text-gray-700 mb-1">Número do cartão</label>
         <input inputMode="numeric" autoComplete="cc-number" value={number} onChange={(e) => setNumber(fmtCartao(e.target.value))} placeholder="0000 0000 0000 0000" className={campo} />
@@ -620,7 +620,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
               onChange={(e) => {
                 const v = soDigitos(e.target.value).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2')
                 setCep(v)
-                if (soDigitos(v).length === 8) buscarCep(v)
+                if (!skipCepLookup && soDigitos(v).length === 8) buscarCep(v)
               }}
               placeholder="00000-000"
               className={campo}

@@ -25,6 +25,7 @@ import PasseioPersonalizado from './pages/PasseioPersonalizado'
 import Estacionamento        from './pages/Estacionamento'
 import EstacionamentoDetalhe from './pages/EstacionamentoDetalhe'
 import EstacionamentoPagamento from './pages/EstacionamentoPagamento'
+import EstacionamentoPilotoCartao from './pages/EstacionamentoPilotoCartao'
 import EstacionamentoEstender from './pages/EstacionamentoEstender'
 import EstacionamentoReserva from './pages/EstacionamentoReserva'
 import Bookings        from './pages/Bookings'
@@ -162,6 +163,7 @@ export default function App() {
         <Route path="passeios/:id"        element={<TourDetail />} />
         <Route path="transfers"           element={<Transfers />} />
         <Route path="estacionamento"      element={<Estacionamento />} />
+        <Route path="estacionamento/piloto-cartao" element={<PrivateRoute><EstacionamentoPilotoCartao /></PrivateRoute>} />
         <Route path="estacionamento/:id"  element={<EstacionamentoDetalhe />} />
         <Route path="estacionamento/:id/pagar" element={<PrivateRoute><EstacionamentoPagamento /></PrivateRoute>} />
         <Route path="estacionamento/:id/estender" element={<PrivateRoute><EstacionamentoEstender /></PrivateRoute>} />
