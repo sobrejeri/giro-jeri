@@ -49,6 +49,13 @@ test('private pilot stays out of notifications and commercial accounting and can
     assert.deepEqual(finance.itens.map(i => i.id), [commercial.id])
     assert.equal(f.attempts.length, 2)
     pilot.status = 'confirmed'
+    const listPartner = await f.request('/api/parking/partner/reservations', { actor: 'ownerA' })
+    assert.deepEqual((await listPartner.json()).data.map(row => row.id), [commercial.id])
+    assert.equal((await f.request('/api/parking/partner/reservations/' + pilot.id + '/entry', {
+      actor: 'ownerA', method: 'POST', body: {},
+    })).status, 409)
+    assert.equal(pilot.entry_code, undefined)
+    assert.deepEqual(f.stays, [])
     const refund = await f.request('/api/parking/reservations/' + pilot.id + '/refund-preview', { actor: 'customer' })
     assert.deepEqual(await refund.json(), { pago: true, elegivel: false, valor: 0, manual_review: true })
     assert.equal((await f.request('/api/parking/reservations/' + pilot.id + '/cancel', {

@@ -110,3 +110,6 @@ echo 'PASS: private pilot accepts one claim for R$1 and cannot mark any reservat
 "${CLEAN[@]}" -f "$ROOT/supabase/migrations/148_parking_private_pix_receipt.sql"
 "${CLEAN[@]}" -f "$ROOT/supabase/tests/parking-payment/private-pix-receipt.sql"
 echo 'PASS: private pilot receipt is bound to the original claim, and cannot be replaced'
+"${CLEAN[@]}" -f "$ROOT/supabase/migrations/149_parking_private_pix_confirm.sql"
+"${CLEAN[@]}" -f "$ROOT/supabase/tests/parking-payment/private-pix-confirm.sql"
+echo 'PASS: verified private Pix confirms the claimed fixture only, without operational or financial effects'

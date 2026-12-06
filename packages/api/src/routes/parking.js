@@ -737,9 +737,9 @@ router.get('/partner/reservations', authenticate, async (req, res, next) => {
     if (lotIds.length === 0) return res.json({ data: [] })
     const COLS = 'id, code, lot_id, user_id, vehicle_type, plate, start_at, end_at, units, total_amount, commission_pct, status, payment_status, accepted_at, entered_at, completed_at, acceptance_expires_at, payment_deadline_at, created_at'
     const mk = (withJoin) => {
-      let q = supabase.from('parking_reservations')
+      let q = onlyCommercialParking(supabase.from('parking_reservations')
         .select(withJoin ? `${COLS}, users(full_name)` : COLS)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }))
       if (req.query.status) q = q.eq('status', req.query.status)
       if (lotIds) q = q.in('lot_id', lotIds)
       return q
@@ -1273,11 +1273,12 @@ router.post('/partner/entry', authenticate, async (req, res, next) => {
 router.post('/partner/reservations/:id/entry', authenticate, async (req, res, next) => {
   try {
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, lot_id').eq('id', req.params.id).maybeSingle()
+      .select('id, lot_id, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (!(await podeOperarLot(req.user, r.lot_id))) {
       return res.status(403).json({ error: 'Este estacionamento não é seu.' })
     }
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado não libera entrada no pátio.' })
     const code = await garantirCodigoEntrada(r.id)
     if (!code) return res.status(409).json({ error: 'Reserva sem código de entrada.' })
     const spot  = (req.body?.spot  || '').toString().trim().slice(0, 20) || null
