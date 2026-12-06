@@ -1237,7 +1237,7 @@ export default function CartPage() {
     const el = footerRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     // `innerHeight - top` é o quanto o rodapé come da tela por baixo — vale
-    // tanto no celular (bottom-16, acima do menu) quanto no desktop (bottom-0).
+    // tanto no celular (acima do menu e do botão central) quanto no desktop (bottom-0).
     const medir = () => setFooterH(Math.max(0, window.innerHeight - el.getBoundingClientRect().top))
     medir()
     const ro = new ResizeObserver(medir)
@@ -1373,6 +1373,7 @@ export default function CartPage() {
               start_at: start, end_at: end,
               plate: v.plate || undefined,
               batch_ref: `${grupo}#${i + 1}`.slice(0, 64),
+              request_key: `${it.parkingRequestId}:${i + 1}`,
             })
           }
           res[it.id] = { status: 'ok' }
@@ -1720,7 +1721,7 @@ export default function CartPage() {
       {(items.length > 0 || done) && createPortal(
         <div
           ref={footerRef}
-          className="t2026-cart-footer fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] z-30 pointer-events-none lg:max-w-2xl lg:px-0 lg:pb-5"
+          className="t2026-cart-footer fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] z-30 pointer-events-none lg:max-w-2xl lg:px-0 lg:pb-5"
         >
         <div className="pointer-events-auto bg-white rounded-3xl border border-gray-100 shadow-[0_10px_34px_rgba(0,0,0,0.16)] px-3.5 py-3 space-y-2">
           {done ? (

@@ -1,3 +1,4 @@
+import { isParkingSandbox, isParkingSandboxReadOnly } from '../lib/parkingSandbox.js';
 // ── settings.js ────────────────────────────────────────
 // Configurações públicas lidas pelo app do turista (sem autenticação).
 import { Router } from 'express';
@@ -64,6 +65,12 @@ const CHAVES_CARTAO = ['payment_card_acquirers', 'payment_gateway_card', 'paymen
 
 // ── GET /api/settings/public ───────────────────────────
 router.get('/public', async (_req, res, next) => {
+  if (isParkingSandboxReadOnly()) {
+    return res.json({
+      payment_method_pix: 'false', payment_method_credit: 'false', payment_method_debit: 'false',
+      payment_card_acquirers: '', parking_read_only: true,
+    });
+  }
   try {
     const { data, error } = await supabase
       .from('system_settings')
@@ -78,7 +85,7 @@ router.get('/public', async (_req, res, next) => {
     // A chave pública do Pagar.me pode vir do banco (campo do admin) ou do
     // ambiente (Render) — o mesmo espelho da Secret Key. Sem nenhuma das duas,
     // o app simplesmente não mostra o formulário inline do Pagar.me.
-    if (!map.payment_pagarme_public_key && process.env.PAGARME_PUBLIC_KEY) {
+    if (isParkingSandbox() || (!map.payment_pagarme_public_key && process.env.PAGARME_PUBLIC_KEY)) {
       map.payment_pagarme_public_key = process.env.PAGARME_PUBLIC_KEY;
     }
     // Blindagem: esta rota é PÚBLICA. Só expõe a chave se ela for realmente
@@ -103,7 +110,8 @@ router.get('/public', async (_req, res, next) => {
       if (g === 'asaas')   return false;   // sem integração
       return true;                          // mercado_pago: as credenciais já são exigidas no /intent
     });
-    map.payment_card_acquirers = prontos.join(',');
+    map.payment_card_acquirers = isParkingSandbox() ? 'pagarme' : prontos.join(',');
+    if (isParkingSandbox()) for (const key of Object.keys(map)) if (key.startsWith('marketing_')) delete map[key];
 
     res.json(map);
   } catch (err) { next(err); }

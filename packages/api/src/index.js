@@ -20,6 +20,7 @@ import adminRoutes    from './routes/admin.js';
 import vehiclesRoutes from './routes/vehicles.js';
 import catalogRoutes  from './routes/catalog.js';
 import operatorRoutes from './routes/operator.js';
+import { createDotOperatorShadowRouter } from './routes/dotOperatorShadow.js';
 import companyRoutes from './routes/company.js';
 import mpOauthRoutes  from './routes/mpOauth.js';
 import settingsRoutes from './routes/settings.js';
@@ -42,7 +43,10 @@ import { partnerRouter } from './routes/partner.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { affiliateRouter } from './routes/affiliate.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
+import { assertParkingSandbox, parkingSandboxGate } from './lib/parkingSandbox.js';
+import { createParkingSandboxReadiness } from './lib/parkingSandboxReadiness.js';
 
+const parkingSandbox = assertParkingSandbox();
 const app  = express();
 const PORT = process.env.PORT || 3001;
 
@@ -102,12 +106,18 @@ app.use(cors({
   credentials: true,
 }));
 
+if (parkingSandbox) app.use(parkingSandboxGate);
+
 // Webhook do gateway: precisa do body raw, não parseado
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 
 // 8mb: o maior corpo é a OS em PDF (base64) que o operador envia no
 // WhatsApp. O app já reduz o logo e refaz sem ele quando passa de ~3mb — este
 // limite é só a folga para o caso de um PDF fora do padrão.
+// Fixture-only: smaller parser, distinct credential, no production route.
+if (process.env.NODE_ENV === 'test') {
+  app.use('/api/internal/dot-operator', createDotOperatorShadowRouter());
+}
 app.use(express.json({ limit: '8mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -153,6 +163,7 @@ const otpLimiter = rateLimit({
 app.use('/api/auth/otp', otpLimiter);
 
 // ── Health check ───────────────────────────────────────
+if (parkingSandbox) app.get('/health', createParkingSandboxReadiness(supabase));
 // Além do status, verifica a CHAVE do Supabase de duas formas (sem expor nada
 // sensível): o papel declarado na chave e um teste REAL de bypass de RLS
 // (lê a contagem de `users`, tabela protegida — anon enxerga 0; service_role
@@ -248,18 +259,18 @@ if (executadoDireto) {
     console.log(`   Ambiente: ${process.env.NODE_ENV || 'development'}`);
   });
   // Fila privada do publicador; desativada até homologação do banco.
-  if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
+  if (!parkingSandbox && process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
       .then(m => m.startMetricoolImport(supabase))
       .catch(() => console.error('[metricool-import] inicialização falhou'));
   }
-  if (process.env.TURIVA_PUBLISHER_POSTERS_ENABLED === 'true') {
+  if (!parkingSandbox && process.env.TURIVA_PUBLISHER_POSTERS_ENABLED === 'true') {
     import('./services/publisherVideoPoster.js')
       .then(m => m.startPublisherVideoPosters(supabase))
       .catch(() => console.error('[publisher-poster] inicialização falhou'));
   }
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
-  import('./services/notificationScheduler.js')
+  if (!parkingSandbox) import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())
     .catch((e) => console.error('[scheduler] não iniciou:', e.message));
 }

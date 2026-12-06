@@ -20,6 +20,7 @@ import {
 } from '../services/paymentFlow.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
+import { isParkingSandbox } from '../lib/parkingSandbox.js'
 
 export const intentSchema = z.object({
   service_type:        z.enum(['tour', 'transfer']).optional(),
@@ -324,7 +325,7 @@ async function computeChargedTotal({ data, userId }) {
 // estiver expirando). Retorna { token, publicKey, platformPct } ou null quando
 // o operador não conectou a conta dela.
 export async function getOperatorMp(operatorId) {
-  if (!operatorId) return null
+  if (isParkingSandbox() || !operatorId) return null
   const { data: op } = await supabase
     .from('users')
     .select('mp_access_token, mp_refresh_token, mp_token_expires_at, mp_public_key, platform_split_pct')
@@ -1000,6 +1001,7 @@ export function acquirersDeCartao(cfg) {
 // sobre a causa. Só serve de reserva quando o Pagar.me É o gateway padrão, aí
 // aquele campo é mesmo a chave dele.
 export function chaveDoPagarme(cfg) {
+  if (isParkingSandbox()) return process.env.PAGARME_API_KEY || ''
   return String(
     cfg?.payment_pagarme_api_key
     || process.env.PAGARME_API_KEY
@@ -3321,6 +3323,15 @@ router.post('/webhook', async (req, res, next) => {
       return res.status(401).json({ error: 'Assinatura inválida' })
     }
 
+    if (process.env.TURIVA_PARKING_PRIVATE_PIX === 'true' && gatewayId) {
+      const [{ isPrivatePixCommercialNotice }, { getMpPaymentCompleto }] = await Promise.all([
+        import('../services/parking/pilotPixAccess.js'), import('../services/mercadoPago.js'),
+      ])
+      if (await isPrivatePixCommercialNotice({ db: supabase, paymentId: gatewayId, lookup: getMpPaymentCompleto })) {
+        return res.json({ ok: true })
+      }
+    }
+
     // Busca o pagamento pelo gatewayId para associar o evento
     let paymentForEvent = null
     if (gatewayId) {
@@ -3395,7 +3406,7 @@ router.post('/webhook', async (req, res, next) => {
         parkId = String(reservaId).slice('parking:'.length)
       } else if (!reservaId) {
         const { data: pp } = await supabase.from('parking_payments')
-          .select('reservation_id, raw_response').eq('external_ref', gatewayId).maybeSingle()
+          .select('reservation_id, raw_response').eq('external_ref', gatewayId).eq('gateway', 'mercadopago').maybeSingle()
         if (pp) {
           parkId = pp.reservation_id
           const opId = pp.raw_response?.split_operator_id
@@ -3411,8 +3422,9 @@ router.post('/webhook', async (req, res, next) => {
         if (parkOficial?.status === 'approved') {
           try {
             const { confirmarPixAprovado } = await import('../services/parking/pix.js')
-            await confirmarPixAprovado(parkId)
-            console.log('[webhook] Pix de estacionamento %s confirmado (reserva %s)', gatewayId, parkId)
+            const conf = await confirmarPixAprovado(parkId, parkOficial)
+            if (conf.ok) console.log('[webhook] Pix de estacionamento confirmado (reserva %s)', parkId)
+            else console.warn('[webhook] Pix de estacionamento exige revisão: %s (reserva %s)', conf.error || 'unknown', parkId)
           } catch (err) {
             console.error('[webhook] falha ao confirmar Pix de estacionamento: %s', err.message)
           }

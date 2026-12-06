@@ -1,4 +1,5 @@
 import { MercadoPagoConfig, Payment } from 'mercadopago'
+import { checkPilotPixReceiver } from './parking/pilotPixReceiver.js'
 
 const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN || ''
 const testMode    = !accessToken || accessToken.startsWith('TEST-')
@@ -11,6 +12,10 @@ const mp = accessToken
 // Credenciais do aplicativo marketplace (criado pelo lojista no painel MP).
 const OAUTH_CLIENT_ID     = process.env.MP_CLIENT_ID || process.env.MP_MARKETPLACE_CLIENT_ID || ''
 const OAUTH_CLIENT_SECRET = process.env.MP_CLIENT_SECRET || process.env.MP_MARKETPLACE_CLIENT_SECRET || ''
+
+export function verificarRecebedorPixPiloto() {
+  return checkPilotPixReceiver({ token: accessToken, expectedCollector: process.env.TURIVA_PILOT_PIX_COLLECTOR_ID })
+}
 
 export function isMarketplaceConfigured() {
   return !!(OAUTH_CLIENT_ID && OAUTH_CLIENT_SECRET)

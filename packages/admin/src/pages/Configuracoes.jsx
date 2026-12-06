@@ -596,10 +596,9 @@ function clearOverride(op) {
     updateMut.mutate({ id: op.id, pct: null })
   }
 
-  // Resumo da seção recolhida: quantos operadores, quantos com percentual
-  // próprio e quantos ainda sem Mercado Pago (esses não aceitam corridas).
+  // Resumo de configuração de recebimento, não de elegibilidade para aceitar corridas.
   const proprios = operators.filter((op) => op.platform_split_pct != null).length
-  const semMP    = operators.filter((op) => !op.mp_user_id && !op.mp_payout_exempt).length
+  const semMP    = operators.filter((op) => !op.mp_user_id).length
   const resumo = isLoading ? 'Carregando operadores…' : [
     `${operators.length} operador${operators.length === 1 ? '' : 'es'}`,
     `${proprios} com percentual próprio`,
@@ -612,6 +611,9 @@ function clearOverride(op) {
       <div>
         <p className="text-xs text-gray-500 mb-4">
           Percentual da plataforma por operador. Quando não definido, usa o padrão global ({globalAdminPct}%).
+        </p>
+        <p className="text-xs text-gray-500 mb-4">
+          Não ter Mercado Pago conectado não impede o aceite de corridas. O recebimento depende do meio de pagamento e da conta configurada.
         </p>
         {isLoading ? (
           <p className="text-xs text-gray-600">Carregando operadores…</p>
@@ -641,12 +643,11 @@ function clearOverride(op) {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-200 truncate">{op.full_name}</p>
                     <p className="text-xs text-gray-600 truncate">{op.email || op.phone || '—'}</p>
-                    {/* Sem Mercado Pago o operador não consegue aceitar corridas
-                        (a não ser que esteja isento — operação própria). */}
+                    {/* Os selos mostram o cadastro para recebimento, não o status operacional. */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                       {op.mp_payout_exempt ? (
                         <span className="text-[10px] font-semibold text-sky-400 bg-sky-900/30 px-1.5 py-0.5 rounded">
-                          isento de MP · repasse manual
+                          Isenção de MP registrada
                         </span>
                       ) : op.mp_user_id ? (
                         <span className="text-[10px] font-semibold text-green-400 bg-green-900/30 px-1.5 py-0.5 rounded">
@@ -654,7 +655,7 @@ function clearOverride(op) {
                         </span>
                       ) : (
                         <span className="text-[10px] font-semibold text-amber-400 bg-amber-900/30 px-1.5 py-0.5 rounded">
-                          sem MP · não aceita corridas
+                          Mercado Pago não conectado
                         </span>
                       )}
                       <button
@@ -662,7 +663,7 @@ function clearOverride(op) {
                         disabled={exemptMut.isPending}
                         className="text-[10px] text-gray-500 hover:text-gray-300 underline disabled:opacity-50"
                       >
-                        {op.mp_payout_exempt ? 'exigir MP' : 'isentar'}
+                        {op.mp_payout_exempt ? 'remover isenção' : 'registrar isenção'}
                       </button>
                       {op.mp_user_id && (
                         <button

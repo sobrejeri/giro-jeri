@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
+import { canOpenOperatorSession, operatorLoginRequest } from '../lib/loginAccess'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 
@@ -22,6 +23,8 @@ function formatDoc(v) {
     .replace(/\.(\d{3})(\d)/, '.$1/$2')
     .replace(/(\d{4})(\d)/, '$1-$2')
 }
+
+const sandboxLogin = import.meta.env.VITE_TURIVA_PARKING_QA_LOGIN === 'true'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -73,14 +76,14 @@ export default function Login() {
     setError('')
     setLoading(true)
     try {
-      const data = await api.login(companyLogin ? { email: companyEmail.trim(), password: form.password } : { cnpj: form.cnpj, password: form.password })
+      const data = await api.login(operatorLoginRequest({ sandbox: sandboxLogin, company: companyLogin, email: companyEmail, ...form }))
       if (!data) throw new Error('Credenciais inválidas')
 
       const user = data.user
       if (!user) {
         throw new Error('Perfil não encontrado. Contate o administrador.')
       }
-      if (!(companyLogin ? user.user_type === 'company' : ['operator', 'admin'].includes(user.user_type))) {
+      if (!canOpenOperatorSession(user, { sandbox: sandboxLogin, company: companyLogin })) {
         throw new Error(`Acesso restrito a operadores. (tipo atual: ${user.user_type})`)
       }
 
@@ -108,7 +111,7 @@ export default function Login() {
           {view === 'login' ? (
             <>
               <form onSubmit={handleSubmit} className="space-y-4">
-                {companyLogin ? <Input label="E-mail da empresa" type="email" value={companyEmail} onChange={(e) => setCompanyEmail(e.target.value)} required autoFocus /> : <Input label="CNPJ ou CPF" value={form.cnpj} onChange={handleDoc} placeholder="CNPJ do operador ou seu CPF" inputMode="numeric" required autoFocus />}
+                {(sandboxLogin || companyLogin) ? <Input label={sandboxLogin ? "E-mail do operador de teste" : "E-mail da empresa"} type="email" value={companyEmail} onChange={(e) => setCompanyEmail(e.target.value)} required autoFocus /> : <Input label="CNPJ ou CPF" value={form.cnpj} onChange={handleDoc} placeholder="CNPJ do operador ou seu CPF" inputMode="numeric" required autoFocus />}
                 <Input
                   label="Senha"
                   type="password"
@@ -123,10 +126,10 @@ export default function Login() {
                   {loading ? 'Entrando…' : 'Entrar'}
                 </Button>
               </form>
-              <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>
-              <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Acesso com o CNPJ ou CPF cadastrado pelo administrador da plataforma.'}</p>
+              {!sandboxLogin && <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>}
+              <p className="mt-3 text-center text-xs text-gray-400">{sandboxLogin ? 'Ambiente de homologação. Use somente contas fictícias.' : companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Acesso com o CNPJ ou CPF cadastrado pelo administrador da plataforma.'}</p>
 
-              {!companyLogin && <button
+              {!sandboxLogin && !companyLogin && <button
                 type="button"
                 onClick={() => {
                   setForgotDoc(form.cnpj)

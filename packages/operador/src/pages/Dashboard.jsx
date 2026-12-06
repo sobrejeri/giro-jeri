@@ -438,9 +438,6 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
 const PER_PAGE = 8
 
 // ── Página principal ───────────────────────────────────
-// Sem Mercado Pago conectado o operador não consegue aceitar corridas — é por
-// ele que o split manda a parte dele de cada reserva. O aviso explica o
-// bloqueio antes da tentativa, em vez de deixar o erro aparecer só no clique.
 export default function Dashboard() {
   const [searchParams] = useSearchParams()
   const [date, setDate]        = useState('all')

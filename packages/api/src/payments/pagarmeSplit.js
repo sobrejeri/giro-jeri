@@ -50,8 +50,8 @@ export function montarSplit({ pctPlataforma, recebedorPlataforma, recebedorOpera
   if (!Number.isFinite(pct) || pct < 0 || pct > CEM) return null
 
   // Percentual inteiro: a API aceita só número, e 9.7 viraria arredondamento
-  // silencioso do lado deles. Arredondar aqui deixa a conta explícita — e o
-  // que a plataforma perde ou ganha no arredondamento é dela, não do operador.
+  // silencioso do lado deles. Para garantir os centavos de cada parte, use
+  // montarSplitFixo em vez de dividir por percentual.
   const daPlataforma = Math.round(pct)
   const doOperador   = CEM - daPlataforma
 
@@ -60,10 +60,24 @@ export function montarSplit({ pctPlataforma, recebedorPlataforma, recebedorOpera
   // mandar um pedido que o gateway rejeita no meio do checkout.
   if (daPlataforma <= 0 || doOperador <= 0) return null
 
+  return regrasDeSplit(plataforma, operador, daPlataforma, doOperador, 'percentage')
+}
+
+/** Divide valores inteiros em centavos; o acréscimo não altera a parte do pátio. */
+export function montarSplitFixo({ totalCentavos, operadorCentavos, recebedorPlataforma, recebedorOperador }) {
+  const plataforma = String(recebedorPlataforma || '').trim()
+  const operador = String(recebedorOperador || '').trim()
+  if (!plataforma || !operador || plataforma === operador) return null
+  if (!Number.isSafeInteger(totalCentavos) || !Number.isSafeInteger(operadorCentavos)
+      || operadorCentavos <= 0 || operadorCentavos >= totalCentavos) return null
+  return regrasDeSplit(plataforma, operador, totalCentavos - operadorCentavos, operadorCentavos, 'flat')
+}
+
+function regrasDeSplit(plataforma, operador, daPlataforma, doOperador, tipo) {
   return [
     {
       amount:       daPlataforma,
-      type:         'percentage',
+      type:         tipo,
       recipient_id: plataforma,
       options: {
         // A plataforma é a recebedora principal: responde pelo chargeback,
@@ -75,7 +89,7 @@ export function montarSplit({ pctPlataforma, recebedorPlataforma, recebedorOpera
     },
     {
       amount:       doOperador,
-      type:         'percentage',
+      type:         tipo,
       recipient_id: operador,
       options: {
         // O operador recebe a fatia dele LIMPA. É o mesmo resultado que o
