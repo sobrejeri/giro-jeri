@@ -249,6 +249,12 @@ if (executadoDireto) {
     console.log(`🚀 Turiva API v2 rodando na porta ${PORT}`);
     console.log(`   Ambiente: ${process.env.NODE_ENV || 'development'}`);
   });
+  if (process.env.TURIVA_TRANSFER_PIX_PILOT_DIAGNOSTIC_ON_START === 'true') {
+    import('./services/privateTransferPixPilotDiagnostics.js')
+      .then(m => m.inspectPrivateTransferPix({db:supabase,env:process.env}))
+      .then(result => console.info('[private-transfer-pix-diagnostic]', JSON.stringify(result)))
+      .catch(() => console.info('[private-transfer-pix-diagnostic] unavailable'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
