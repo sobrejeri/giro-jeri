@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
 import { api } from '../lib/api'
 import TempoServico, { PrazoAceite } from './TempoServico'
+import SharedTourCapacityPreview from './SharedTourCapacityPreview'
 
 // ── Pop-up flutuante de NOVA SOLICITAÇÃO ────────────────────────────────────
 //
@@ -393,6 +394,9 @@ export default function NovaSolicitacaoPopup() {
             <p className="text-[13px] text-gray-500 font-medium">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
             <p className="text-[38px] leading-none font-extrabold text-brand mt-1">{fmtBRL(valor)}</p>
           </div>
+
+          {!isLeg && item.shared_capacity_preview === true
+            && <SharedTourCapacityPreview key={item.id} bookingId={item.id} />}
 
           {aviso && (
             <p className={`text-center text-[12px] font-semibold ${aviso.tipo === 'ok' ? 'text-green-700' : 'text-red-600'}`}>

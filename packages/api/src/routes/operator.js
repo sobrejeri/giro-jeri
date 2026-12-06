@@ -22,6 +22,7 @@ import {
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
+import { createSharedTourCapacityPreview, sharedCapacityPreviewEnabled } from '../services/sharedTourCapacityPreview.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
 import { ensurePaymentDeadlineAndNotify } from '../services/legFlow.js';
@@ -1320,10 +1321,15 @@ router.get('/bookings', async (req, res, next) => {
       attachCustomers(mineAll).then(attachServiceNames),
     ])
 
+    const feedPending = sharedCapacityPreviewEnabled()
+      ? pending.map(b => b.service_type === 'tour' && b.booking_mode === 'shared' && b.status_commercial === 'awaiting_acceptance'
+        ? { ...b, shared_capacity_preview: true } : b)
+      : pending;
+
     // ── Flag OFF: resposta idêntica à de hoje (zero regressão). ───────────
     const legsEngineOn = await isBookingLegsEngineEnabled();
     if (!legsEngineOn) {
-      return res.json({ pending, mine });
+      return res.json({ pending: feedPending, mine });
     }
 
     // ── Flag ON: pedidos com pernas (privativo/transfer de rota, Onda A)
@@ -1346,7 +1352,7 @@ router.get('/bookings', async (req, res, next) => {
       console.error('[operator/bookings] checagem de pedidos com pernas falhou — fail-open (mantém legacy):', err.message);
     }
 
-    const legacyPending = pending
+    const legacyPending = feedPending
       .filter((b) => !legacyExclude.has(b.id))
       .map((b) => ({ kind: 'booking', ...b }));
 
@@ -1357,6 +1363,10 @@ router.get('/bookings', async (req, res, next) => {
     });
   } catch (err) { next(err) }
 })
+
+router.get('/bookings/:id/shared-capacity', createSharedTourCapacityPreview({
+  db: supabase, mayAccept: operatorMayAcceptBookingsInRegions,
+}));
 
 // ── POST /api/operator/legs/:legId/accept ──────────────
 // Aceite atômico POR PERNA (Etapa 2 / Onda A) — atrás da flag. UPDATE

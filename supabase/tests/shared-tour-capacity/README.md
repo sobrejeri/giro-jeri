@@ -25,3 +25,13 @@ pendente não libera a vaga. Só depois de o teste registrar vencimento sem
 pagamento é que a vaga volta a ficar disponível. Pagamento no prazo mantém a
 vaga; pagamento fora do prazo ou com valor diferente fica para revisão. Não
 há integração com gateway, despacho ou mensagem.
+
+## Consulta no painel de homologação
+
+O painel de **Novas** pode mostrar **Consultar lotação** para um passeio
+compartilhado que ainda aguarda aceite. A API não apresenta a opção por
+padrão: `TURIVA_SHARED_TOUR_CAPACITY_PREVIEW=true` é para homologação.
+A consulta usa a saída exata do cadastro (passeio, município, data e
+horário), respeita a área de atuação e não revela dados do cliente.
+É apenas um retrato do cadastro. Nem mesmo um resultado positivo garante
+vaga ou permite ignorar a retenção atômica antes de aceitar.

@@ -271,6 +271,7 @@ export const api = {
   parkingRejectChange:   (id) => request('/api/parking/partner/change-requests/' + id + '/reject', { method: 'POST', body: {} }),
 
   getOperatorBookings: ()   => request('/api/operator/bookings'),
+  getSharedTourCapacity: (id) => request(`/api/operator/bookings/${id}/shared-capacity`),
   acceptBooking:       (id) => request(`/api/operator/bookings/${id}/accept`,   { method: 'POST', body: {} }),
   // Carrinho universal: aceita o PEDIDO inteiro de uma vez (atômico, tudo-ou-nada).
   acceptGroup:         (gid) => request(`/api/operator/bookings/group/${gid}/accept`, { method: 'POST', body: {} }),

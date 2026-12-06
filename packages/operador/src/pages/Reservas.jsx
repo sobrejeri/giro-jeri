@@ -10,6 +10,7 @@ import { ptBR } from 'date-fns/locale'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import ChatReserva from '../components/ChatReserva'
+import SharedTourCapacityPreview from '../components/SharedTourCapacityPreview'
 import Modal from '../components/ui/Modal'
 import Input, { Textarea } from '../components/ui/Input'
 import { elevatedModeCopy } from '../copy/fleet'
@@ -182,6 +183,9 @@ function PendingCard({ booking, onAccept, accepting }) {
             </div>
           )}
         </div>
+
+        {!isLeg && !alreadyPaid && booking.shared_capacity_preview === true
+          && <SharedTourCapacityPreview key={booking.id} bookingId={booking.id} />}
 
         {/* Valor + botão */}
         <div className="flex items-center justify-between pt-1 border-t border-gray-100 gap-3">
