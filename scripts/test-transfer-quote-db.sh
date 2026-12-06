@@ -22,3 +22,14 @@ echo 'PASS: blocked ineligible transfers; atomic retry and no duplicate bookings
 "${Q[@]}" -f "$ROOT/supabase/migrations/151_require_paid_dispatch.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/dispatch.sql"
 echo 'PASS: unpaid dispatch and redispatch after refund rejected'
+"${Q[@]}" -f "$ROOT/supabase/migrations/152_transfer_fleet_calendar.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet.sql"
+calendar_claim() {
+  "${Q[@]}" -c "SELECT public.reserve_paid_transfer_fleet('81000000-0000-4000-8000-0000000000$1','81000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000013','81000000-0000-4000-8000-000000000015')"
+}
+calendar_claim 28 >"$TMP/fleet-a" & a=$!
+calendar_claim 29 >"$TMP/fleet-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/fleet-a" "$TMP/fleet-b" | sort | tr '\n' ' ')" = 'reserved schedule_conflict '
+test "$("${Q[@]}" -c 'select count(*) from public.transfer_fleet_allocations')" = 4
+echo 'PASS: fleet owner, paid status, capacity, availability, and two concurrent allocations'

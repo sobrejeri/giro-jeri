@@ -21,3 +21,22 @@ Esta versão foi preparada sobre o commit em produção do Turiva e não altera 
 - A migração 151 também bloqueia a atribuição no banco, protegendo outros caminhos que gravem na mesma tabela.
 - A suíte PostgreSQL exercita bloqueio sem pagamento, atribuição após pagamento e bloqueio de nova atribuição após estorno. Os testes usam dados fictícios e não enviam notificações.
 - A disponibilidade da agenda de um motorista/veículo físico ainda exige homologação separada. Cotador ativo, rota ativa e aceite único não garantem que um recurso específico esteja livre.
+
+## Agenda da frota (rascunho)
+
+A migração 152 cria uma agenda privada com cadastro inequívoco de motorista e
+veículo, janelas de disponibilidade e duração/folga confirmadas por rota.
+O banco reserva os dois recursos ao mesmo tempo, impede sobreposição inclusive
+com concorrência e recusa pedidos acima da lotação. Se não houver uma janela
+completa ou duração confirmada, não faz alocação. Uma repetição idêntica
+devolve o mesmo resultado, sem duplicar. A suíte usa reservas e frota fictícias.
+
+Este passo se limita a **cotações de transfers privativos com uma rota
+configurada, aceitas e pagas**. Não envia ordem de serviço, não altera a
+reserva e ainda não é chamado pelo painel ou pelo Dot. Antes de ligar, cadastrar
+a frota real e uma fonte de agenda que inclua os compromissos manuais, ligar
+os conflitos ao despacho, garantir que liberações de agenda acompanhem
+cancelamentos, testar o PIN e os caminhos de falha; manter ida/volta, grupos
+com mais de um veículo e cotações sem rota confirmada em revisão humana.
+O aceite automático anterior ao pagamento precisa verificar disponibilidade
+por conta própria e não está homologado por este teste.
