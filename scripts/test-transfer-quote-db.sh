@@ -92,3 +92,18 @@ wait "$a"; wait "$b"
 test "$(cat "$TMP/tour-a" "$TMP/tour-b" | sort | tr '\n' ' ')" = 'accepted already_accepted '
 test "$("${Q[@]}" -c "select count(*) from public.bookings where service_type='tour' and service_id='82000000-0000-4000-8000-000000000031'")" = 1
 echo 'PASS: private tour quote eligibility, failed-insert rollback, and a single booking on concurrent acceptance'
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/shared-tour-capacity/fixture.sql"
+"${Q[@]}" -f "$ROOT/supabase/tests/shared-tour-capacity/hold.sql" -f "$ROOT/supabase/tests/shared-tour-capacity/cases.sql"
+shared_claim() {
+  "${Q[@]}" -c "SET turiva_shared_tour.fixture='on'; select public.rehearse_shared_tour_capacity_hold('83000000-0000-4000-8000-0000000000$1')"
+}
+shared_claim 31 >"$TMP/shared-a" & a=$!
+shared_claim 32 >"$TMP/shared-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/shared-a" "$TMP/shared-b" | sort | tr '\n' ' ')" = 'capacity_exceeded held '
+shared_winner=31
+if grep -qx capacity_exceeded "$TMP/shared-a"; then shared_winner=32; fi
+test "$(shared_claim "$shared_winner")" = 'already_held'
+test "$("${Q[@]}" -c "select count(*) from public.shared_tour_capacity_holds h join public.bookings b on b.id=h.booking_id where h.people_count=1 and b.status_commercial='awaiting_acceptance' and b.payment_status='pending'")" = 1
+test "$("${Q[@]}" -c "select used_capacity from public.services_availability where id='83000000-0000-4000-8000-000000000021'")" = 9
+echo 'PASS: exactly one last-seat hold, retry is idempotent, and no acceptance or payment is changed'
