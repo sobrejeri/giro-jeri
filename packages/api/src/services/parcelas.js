@@ -35,3 +35,21 @@ export function totalComJuros(base, n, tabela = DEFAULT_INSTALLMENT_FEES) {
   const total = round2(Number(base) * (1 + pct / 100));
   return { pct, total, parcela: round2(total / (Number(n) || 1)), acrescimo: round2(total - Number(base)) };
 }
+
+// O seletor é conveniência, não autoridade. O Pagar.me inline recebe a opção
+// escolhida, então o servidor precisa aplicar o limite de configuração ANTES
+// de criar reserva, registrar tentativa ou enviar o pedido ao adquirente.
+export function validarParcelasPagarmeInline(parcelas, config) {
+  const raw = config?.payment_max_installments;
+  const normalized = typeof raw === 'string' ? raw.trim() : raw;
+  const absent = normalized == null || normalized === '';
+  const max = absent ? 12
+    : (typeof normalized === 'number' || (typeof normalized === 'string' && /^\d{1,2}$/.test(normalized)) ? Number(normalized) : NaN);
+  if (!Number.isInteger(max) || max < 1 || max > 12) {
+    return { status: 503, error: 'Não foi possível conferir o limite de parcelas do cartão agora.' };
+  }
+  if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > max) {
+    return { status: 422, error: max === 1 ? 'Este cartão está disponível apenas à vista.' : `Escolha entre 1 e ${max} parcelas.` };
+  }
+  return null;
+}
