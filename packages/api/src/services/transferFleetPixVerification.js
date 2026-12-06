@@ -21,8 +21,11 @@ const cents = value => {
 export const transferFleetPixReference = bookingId =>
   typeof bookingId === 'string' && uuid.test(bookingId) ? 'turiva-transfer-hold-test-v1:' + bookingId : null
 
-function context(attempt) {
-  const reference = transferFleetPixReference(attempt?.bookingId)
+export const privateTransferPixReference = bookingId =>
+  typeof bookingId === 'string' && uuid.test(bookingId) ? 'turiva-transfer-private-r1:' + bookingId : null
+
+function context(attempt, privatePilot = false) {
+  const reference = (privatePilot ? privateTransferPixReference : transferFleetPixReference)(attempt?.bookingId)
   const paymentId = id(attempt?.paymentId)
   const collector = id(attempt?.collectorId)
   const started = time(attempt?.plannedAt)
@@ -34,11 +37,12 @@ function context(attempt) {
   return { reference, paymentId, collector, started, expiry, hold }
 }
 
-export function assessTransferFleetPix({ attempt, official, observedAt }) {
-  const c = context(attempt)
+function assess({ attempt, official, observedAt }, privatePilot) {
+  const c = context(attempt, privatePilot)
+  if (privatePilot && attempt?.amountCents!==100) return review('invalid_attempt')
   if (!c || !Number.isFinite(observedAt) || observedAt<c.started) return review('invalid_attempt')
   if (id(official?.id)!==c.paymentId || id(official?.collector_id)!==c.collector
-      || official?.external_reference!==c.reference || official?.live_mode!==false
+      || official?.external_reference!==c.reference || official?.live_mode!==privatePilot
       || official?.payment_method_id!=='pix' || official?.currency_id!=='BRL'
       || cents(official?.transaction_amount)!==attempt.amountCents) return review('receipt_mismatch')
   const issued = time(official.date_created)
@@ -67,6 +71,9 @@ export function assessTransferFleetPix({ attempt, official, observedAt }) {
   }
   return review('unverified_terminal_status')
 }
+
+export const assessTransferFleetPix = input => assess(input, false)
+export const assessPrivateTransferPixPilot = input => assess(input, true)
 
 export async function verifyTransferFleetPixSandbox({ enabled, attempt, token, fetchFn = fetch, clock = Date.now }) {
   if (enabled!==true || typeof token!=='string' || !/^TEST-[A-Za-z0-9_-]+$/.test(token)) return { state: 'disabled' }
