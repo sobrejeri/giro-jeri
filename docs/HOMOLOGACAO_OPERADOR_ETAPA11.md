@@ -1,61 +1,46 @@
-# Turiva: passagem do ensaio local para a homologação
+# Turiva: homologação controlada do operador (etapa 11)
 
-O painel, o transporte HTTP de teste e o banco descartável já têm cenário de
-duas solicitações para a última vaga de um passeio compartilhado. Isso não é
-aceite comercial, não testa um recebedor real e não autoriza publicação.
+O titular autorizou usar o Supabase atual do Turiva e confirmou que as contas
+de clientes cadastradas são de teste. Isso não autoriza ativação comercial,
+mensagens externas, novas cobranças nem publicação geral. O ambiente de
+estacionamento separado continua intacto; não é necessário outro banco.
+O ensaio em banco descartável segue como verificação prévia.
 
-## Verificação antes de montar o piloto hospedado
+## Critérios antes de gravar no banco atual
 
-```sh
-node scripts/check-operator-homologation.mjs
-# Para outro serviço de homologação Turiva, passe a origem HTTPS dele.
-```
+1. Escolher uma conta de teste e uma saída que não faça parte do catálogo
+   público. Criar IDs exclusivos para serviço, horário e reservas da rodada;
+   usar uma vaga conhecida. Não reutilizar preço, lotação ou agenda públicos.
+   Se o código atual não puder ocultar essa saída e restringir o acesso,
+   não gravar a massa nem liberar o checkout.
+2. Confirmar que o escopo dos testes é imposto pelo servidor, não só pela
+   tela. Para as reservas de teste, bloquear chamadas aos gateways e todos
+   os canais externos de notificação, inclusive rotinas assíncronas. Não
+   usar confirmação simulada para liberar despacho real. Não enviar PIN,
+   comprovantes nem dados de clientes para logs.
+3. Ensaiar com os gatilhos do banco atual: controle de disponibilidade,
+   auditoria, pagamento de itinerários e liberação de agenda. A inspeção
+   inicial encontrou zero vagas futuras disponíveis e uma trava vinculada
+   a piloto privado sem atribuição. Preservar essa trava e a prova do Pix.
+4. Depois de demonstrar isolamento, testar duas solicitações pela última
+   vaga, repetição, cancelamento e tentativa fora do escopo. No transfer,
+   provar confirmação, despacho fictício e conclusão com PIN de quatro
+   dígitos. Registrar IDs técnicos, resultados e procedimento de limpeza
+   somente dos registros da rodada.
+5. Registrar evidências de pagamento separadamente. O Pix privado de transfer
+   já foi conciliado; o parcelado em duas vezes do Turiva não teve teste
+   real. Os testes simulados não contam como captura real. Não solicitar
+   código de uma compra inexistente nem gerar nova cobrança.
+6. Manter a publicação e a ativação comercial na etapa 12, sob autorização
+   explícita. Antes de qualquer aplicação no banco atual, revisar o impacto
+   em outros fluxos e comprovar o plano de recuperação.
 
-A checagem faz um GET em `/health`, sem credenciais ou redirecionamento. O
-serviço atual de estacionamento responde como `parking-sandbox`. Não troque
-sua branch, não use o banco de produção e não habilite gateways nele para
-contornar esse resultado. A futura API do operador deve declarar
-`operator-sandbox`, com banco isolado confirmado, notificações desativadas,
-pagamentos desativados/simulados, e os recursos
-`shared_tour_inventory` e `shared_tour_operator_acceptance`. Isso é uma
-barreira contra ambiente incorreto, não substitui o teste de acesso, estoque ou
-conciliação.
+## Verificação dos ambientes
 
-## Critérios para fechar a homologação
-
-1. Verificar acesso ao projeto Supabase de homologação na organização correta
-   sem copiar dados privados, apontar para produção ou colar chaves no chat.
-2. Cadastrar uma saída fictícia com lotação conhecida e duas solicitações de
-   teste. Validar a última vaga, bloqueio por falta de lotação, repetição, e
-   cancelamento com pagamento ainda inconclusivo. Sem abrir operação comercial.
-3. Conferir transfer e passeio no servidor isolado, incluindo o vínculo da
-   confirmação com o pedido, o despacho de teste e o PIN aplicável. O teste
-   local de cada tela não substitui a autenticação e a configuração hospedadas.
-4. Conciliar com registros existentes o parcelado em duas vezes. O recebimento
-   relatado pelo titular no Pagar.me não comprova, por si só, que o checkout
-   Turiva gerou a compra. Não reemitir cobrança para obter evidência.
-5. Revisar os resultados e registrar o que ainda exigir intervenção humana.
-   A etapa 12 (publicação e ativação comercial) é separada e depende do titular.
-
-### Conferência de uma compra em duas vezes já realizada
-
-Localize no painel Pagar.me o ID do **pedido** (prefixo `or_`), sem exportar
-dados de cartão, CPF ou credenciais. Qualquer conferência deve começar por um
-registro de checkout Turiva vinculado a esse pedido; uma venda avulsa na
-mesma conta ou um valor igual não estabelece vínculo. No cartão em linha,
-`payments.installments` reflete o número solicitado pelo checkout, não
-prova sozinho o número capturado.
-
-O verificador em `packages/api/src/payments/pagarmeInstallmentEvidence.js`
-recebe um registro já vinculado pelo servidor e uma função exclusiva para
-consultar um pedido existente. Exige o mesmo código do checkout, BRL, valor,
-uma cobrança paga e uma transação de crédito capturada no número esperado
-de parcelas. Se as informações faltam ou houver reprocessamento ou
-divergência, devolve revisão, sem exibir dados pessoais nem gravar nada.
-Equívoco de conciliação não autoriza nova cobrança ou estorno.
-
-Referências: [Pedidos no Pagar.me](https://docs.pagar.me/reference/pedidos-1)
-e [Cartão de crédito](https://docs.pagar.me/reference/cart%C3%A3o-de-cr%C3%A9dito-1).
+`scripts/check-operator-homologation.mjs` é uma checagem somente de leitura
+para um eventual ambiente isolado. A exigência de banco separado desse
+script não deve ser burlada nem tratada como aprovação para usar o banco
+atual. O serviço de estacionamento dedicado não será reaproveitado.
 
 ## Candidato único de implantação (não publicado)
 
@@ -66,9 +51,9 @@ Inclui o limite de parcelas da diária e da diferença de extensão do
 estacionamento, sem alterar o piloto privado de cartão à vista.
 
 Não redeployar a branch de testes de transfers por cima do que está ativo.
-Antes de qualquer publicação, confira o último commit servido, aponte o
-candidato para o banco de homologação autorizado e execute a lista de
-migrações sobre esse banco, não este histórico inteiro na produção. A
+Antes de qualquer publicação, confira o último commit servido, confira o
+escopo dos testes no banco atual e revise as migrações pendentes, sem
+reaplicar o histórico inteiro ou alterar os controles de produção. A
 migração 154 aceita a coluna `assignment_id` do piloto apenas se tipo,
 unicidade e chave estrangeira corresponderem. O teste cobre instalação
 nova e base que já recebeu a coluna.
