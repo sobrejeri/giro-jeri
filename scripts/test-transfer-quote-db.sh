@@ -51,3 +51,14 @@ echo 'PASS: managed transfer completion is owner-PIN verified, atomic and limite
 "${Q[@]}" -f "$ROOT/supabase/migrations/156_transfer_quote_availability_precheck.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-precheck.sql"
 echo 'PASS: quote fleet precheck verifies candidate, capacity, turnaround and conflicts without allocating'
+"${Q[@]}" -f "$ROOT/supabase/migrations/157_transfer_quote_fleet_hold.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-hold.sql"
+hold_claim() {
+  "${Q[@]}" -c "select public.accept_transfer_quote_with_hold('81000000-0000-4000-8000-00000000018$1','70000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000013','81000000-0000-4000-8000-000000000015')->>'state'"
+}
+hold_claim 3 >"$TMP/hold-a" & a=$!
+hold_claim 4 >"$TMP/hold-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/hold-a" "$TMP/hold-b" | sort | tr '\n' ' ')" = 'accepted schedule_conflict '
+test "$("${Q[@]}" -c "select count(*) from public.transfer_quotes q join public.transfer_fleet_allocations a on a.booking_id=q.booking_id where q.id IN ('81000000-0000-4000-8000-000000000183','81000000-0000-4000-8000-000000000184') and a.released_at is null and a.hold_expires_at is not null")" = 1
+echo 'PASS: one fleet hold on concurrent conflicting accepts; expiration and paid promotion verified'
