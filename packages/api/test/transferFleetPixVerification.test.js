@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  assessTransferFleetPix, transferFleetPixReference, verifyTransferFleetPixSandbox,
+  assessTransferFleetPix, transferFleetPixReference, verifyTransferFleetPixSandbox, reconcileTransferFleetPixAgendaSandbox,
 } from '../src/services/transferFleetPixVerification.js'
 
 const at = (minute, seconds=0) => new Date(Date.UTC(2099,0,5,10,minute,seconds)).toISOString()
@@ -55,4 +55,26 @@ test('only performs a GET with a test credential; unknown provider result does n
   assert.equal((await verifyTransferFleetPixSandbox({enabled:true,token:'TEST-example',attempt,fetchFn,clock:()=>Date.parse(at(32))})).state,'verified_paid')
   assert.equal(calls,1)
   assert.equal((await verifyTransferFleetPixSandbox({enabled:true,token:'TEST-example',attempt,fetchFn:async()=>({ok:false})})).reason,'provider_unavailable')
+})
+
+test('the sandbox worker reads a trusted attempt then records only normalized evidence', async () => {
+  const calls=[]
+  const db={rpc:async (method,args)=>{
+    calls.push([method,args])
+    return method==='read_transfer_pix_agenda_attempt' ? {data:{ ...attempt,
+      plannedAt:at(0).replace('000Z','000017+00:00'), pixExpiresAt:at(31).replace('000Z','000017+00:00'),
+      holdUntil:at(36).replace('000Z','000017+00:00'),
+    }} : {data:'verified_paid'}
+  }}
+  const result=await reconcileTransferFleetPixAgendaSandbox({
+    enabled:true,db,bookingId:attempt.bookingId,token:'TEST-example',
+    fetchFn:async()=>({ok:true,json:async()=>({...paid,payer:{email:'not-persisted@example.test'}})}),
+    clock:()=>Date.parse(at(32)),
+  })
+  assert.deepEqual(result,{state:'verified_paid'})
+  assert.deepEqual(calls,[
+    ['read_transfer_pix_agenda_attempt',{p_booking:attempt.bookingId}],
+    ['settle_transfer_pix_agenda',{p_booking:attempt.bookingId,p_payment_id:attempt.paymentId,
+      p_outcome:'verified_paid',p_paid_at:at(20)}],
+  ])
 })

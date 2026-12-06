@@ -10,7 +10,7 @@ const id = value => {
   return /^[1-9][0-9]{0,19}$/.test(s) ? s : null
 }
 const time = value => typeof value === 'string'
-  && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
   ? Date.parse(value) : NaN
 const cents = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return null
@@ -81,5 +81,28 @@ export async function verifyTransferFleetPixSandbox({ enabled, attempt, token, f
     return assessTransferFleetPix({ attempt, official: await response.json(), observedAt: clock() })
   } catch {
     return review('provider_unavailable')
+  }
+}
+
+// Internal sandbox worker entry point. The only input is the booking to
+// reconcile; the trusted identity and deadlines come from the DB.
+export async function reconcileTransferFleetPixAgendaSandbox({ enabled, db, bookingId, token, fetchFn, clock }) {
+  if (enabled!==true || typeof token!=='string' || !/^TEST-[A-Za-z0-9_-]+$/.test(token)) return { state: 'disabled' }
+  if (!transferFleetPixReference(bookingId)) return review('invalid_attempt')
+  try {
+    const loaded = await db.rpc('read_transfer_pix_agenda_attempt', {p_booking:bookingId})
+    if (loaded.error || loaded.data?.bookingId!==bookingId) return review('attempt_unavailable')
+    const result = await verifyTransferFleetPixSandbox({enabled,attempt:loaded.data,token,fetchFn,clock})
+    if (result.state==='disabled') return result
+    const saved = await db.rpc('settle_transfer_pix_agenda', {
+      p_booking:bookingId, p_payment_id:String(loaded.data.paymentId),
+      p_outcome:result.state, p_paid_at:result.paidAt || null,
+    })
+    if (saved.error || !['verified_paid','verified_unpaid','already_recorded','unresolved','manual_review'].includes(saved.data)) {
+      return review('agenda_unavailable')
+    }
+    return {state:saved.data}
+  } catch {
+    return review('agenda_unavailable')
   }
 }
