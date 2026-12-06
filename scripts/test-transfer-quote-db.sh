@@ -62,3 +62,6 @@ wait "$a"; wait "$b"
 test "$(cat "$TMP/hold-a" "$TMP/hold-b" | sort | tr '\n' ' ')" = 'accepted schedule_conflict '
 test "$("${Q[@]}" -c "select count(*) from public.transfer_quotes q join public.transfer_fleet_allocations a on a.booking_id=q.booking_id where q.id IN ('81000000-0000-4000-8000-000000000183','81000000-0000-4000-8000-000000000184') and a.released_at is null and a.hold_expires_at is not null")" = 1
 echo 'PASS: one fleet hold on concurrent conflicting accepts; expiration and paid promotion verified'
+"${Q[@]}" -f "$ROOT/supabase/migrations/158_transfer_fleet_checkout_gate.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-checkout.sql"
+echo 'PASS: managed transfer checkout gate is owner-scoped, read-only and deadline-aware'

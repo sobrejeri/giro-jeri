@@ -18,6 +18,7 @@ import {
   statusInicialDoPagamento,
   MARCA_FALHA_MP,
 } from '../services/paymentFlow.js'
+import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGate.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
@@ -1427,6 +1428,14 @@ router.post('/intent', authenticate, async (req, res, next) => {
       if (vehicles.length > 0) {
         await insertBookingVehicles(booking.id, vehicles)
       }
+    }
+
+    // A transfer with a managed hold may not reach ANY gateway until its
+    // payment validity is guaranteed not to outlast the fleet reservation.
+    // This covers both a retry of an existing booking and group checkout.
+    if (existing_booking_id || isGroup) {
+      const blocked = await checkTransferFleetCheckout(supabase, groupBookings || [booking], req.user.id)
+      if (blocked) return res.status(blocked.status).json(blocked.body)
     }
 
     // ── 5. Processa pagamento conforme gateway ─────────
