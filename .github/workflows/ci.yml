@@ -22,6 +22,9 @@ jobs:
       - name: Test public SEO route generator
         run: node --test scripts/generate-feed-seo.test.mjs
 
+      - name: Validate read-only operator homologation preflight
+        run: node --test scripts/check-operator-homologation.test.mjs
+
       - name: Install dependencies
         run: npm install
 
