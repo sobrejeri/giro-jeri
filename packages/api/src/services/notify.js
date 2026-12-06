@@ -8,6 +8,7 @@
 // push). O envio de Web Push só acontece se VAPID estiver configurado.
 
 import { supabase } from '../supabase.js'
+import { isHomologationBooking } from './homologationBookings.js'
 
 // Textos padrão das notificações automáticas — usados como fallback caso a
 // tabela notification_templates ainda não exista (migração 092 não aplicada).
@@ -76,7 +77,7 @@ async function firePush(userId, payload) {
 
 // Notifica UM usuário (turista, em geral).
 export async function notifyUser({ userId, bookingId = null, templateKey = null, title, body, onlyApps = null, image = null, url = null }) {
-  if (!userId || !body) return
+  if (!userId || !body || isHomologationBooking(bookingId)) return
   try {
     await supabase.from('notifications').insert({
       user_id:      userId,
@@ -133,7 +134,7 @@ export async function podeNotificarPublicacao(operatorId, isAdmin) {
 // Notifica só os ADMINs ativos (avisos internos: novo cadastro, recebimento
 // aprovado/recusado). Respeita o toggle "ativa/desativada" do modelo no admin.
 export async function notifyAdmins({ bookingId = null, templateKey = null, title, body }) {
-  if (!body) return
+  if (!body || isHomologationBooking(bookingId)) return
   try {
     // Se houver um modelo com este key desligado no admin, não dispara nada.
     if (templateKey) {
@@ -170,7 +171,7 @@ export async function notifyAdmins({ bookingId = null, templateKey = null, title
 
 // Notifica TODAS os operadores ativos + admins (ex.: nova solicitação).
 export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = null, title, body, fleetBookingId = null, fleetModalSlug = null }) {
-  if (!body) return
+  if (!body || isHomologationBooking(bookingId) || isHomologationBooking(fleetBookingId)) return
   try {
     let recipients
     if (fleetModalSlug) {

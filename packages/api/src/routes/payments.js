@@ -1,3 +1,4 @@
+import { blocksHomologationCheckout, isHomologationBooking } from '../services/homologationBookings.js'
 import { Router }    from 'express'
 import crypto        from 'node:crypto'
 import { z }         from 'zod'
@@ -1310,6 +1311,9 @@ router.post('/intent', authenticate, async (req, res, next) => {
       if (!all || all.length === 0) {
         return res.status(404).json({ error: 'Grupo não encontrado nesta conta.' })
       }
+      if (blocksHomologationCheckout(all)) {
+        return res.status(409).json({ error: 'Este grupo contém uma reserva de homologação e não pode ser cobrado.' })
+      }
       // Só cobra as reservas aguardando pagamento; ignora canceladas/pagas.
       // Inclui a que teve pagamento recusado — senão o combo inteiro trava
       // depois de uma recusa num único item.
@@ -1354,6 +1358,9 @@ router.post('/intent', authenticate, async (req, res, next) => {
         return res.status(404).json({
           error: 'Reserva não encontrada nesta conta. Entre com a mesma conta que fez a reserva.',
         })
+      }
+      if (blocksHomologationCheckout([existing])) {
+        return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
       }
       if (!PODE_PAGAR.includes(existing.status_commercial)) {
         const s = existing.status_commercial
@@ -4056,7 +4063,7 @@ function avisarAdminRecusa({ bookingId = null, code = null, valor = null, motivo
 }
 
 function notifyBookingPaid(booking, payment = null) {
-  if (!booking) return
+  if (!booking || isHomologationBooking(booking.id)) return
 
   // Pontos de fidelidade (item 9): 1 ponto por R$ 1 pago. Idempotente.
   import('../services/loyalty.js')
@@ -4321,7 +4328,7 @@ function fmtDateBR(iso) {
 }
 
 async function sendConfirmationEmail(booking) {
-  if (!booking?.user_id) return
+  if (!booking?.user_id || isHomologationBooking(booking.id)) return
 
   const { data: user } = await supabase
     .from('users')
