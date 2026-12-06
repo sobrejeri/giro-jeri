@@ -9,6 +9,7 @@ import {
   validateTransferAdvance,
 } from '../services/priceEngine.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
+import { requireActiveTour } from '../services/activeTour.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { sweepExpiredLegBookings } from '../services/legFlow.js';
 import { cancelExpiredUnpaidBookings } from '../services/bookingExpiry.js';
@@ -161,6 +162,10 @@ const createBookingSchema = z.object({
 router.post('/', authenticate, async (req, res, next) => {
   try {
     const body = createBookingSchema.parse(req.body);
+
+    if (body.service_type === 'tour' && !await requireActiveTour(supabase, body.service_id)) {
+      return res.status(404).json({ error: 'Passeio não encontrado' });
+    }
 
     // Sob cotação (128): passeio/rota sem valor fixo não se reserva por aqui.
     const cotacaoErr = await checkQuoteOnly({

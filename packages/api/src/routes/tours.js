@@ -7,6 +7,7 @@ import {
   suggestVehicles,
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
+import { activeTourOnly } from '../services/activeTour.js';
 
 const router = Router();
 
@@ -197,7 +198,7 @@ router.get('/:id', async (req, res, next) => {
 });
 
 // ── GET /api/tours/:id/vehicles — veículos disponíveis ─
-router.get('/:id/vehicles', async (req, res, next) => {
+router.get('/:id/vehicles', activeTourOnly(supabase), async (req, res, next) => {
   try {
     // Só os veículos ATIVOS para ESTE passeio (regra específica no Motor de
     // Preços, com o toggle ligado). Sem regras globais e sem fallback de
@@ -325,7 +326,7 @@ router.get('/:id/vehicles', async (req, res, next) => {
 });
 
 // ── POST /api/tours/:id/suggest-vehicles ───────────────
-router.post('/:id/suggest-vehicles', async (req, res, next) => {
+router.post('/:id/suggest-vehicles', activeTourOnly(supabase), async (req, res, next) => {
   try {
     const { region_id, people_count } = req.body;
 
@@ -345,7 +346,7 @@ router.post('/:id/suggest-vehicles', async (req, res, next) => {
 
 // ── POST /api/tours/:id/calculate ─────────────────────
 // Calcula o preço antes de criar a reserva
-router.post('/:id/calculate', async (req, res, next) => {
+router.post('/:id/calculate', activeTourOnly(supabase), async (req, res, next) => {
   try {
     const {
       region_id, mode, service_date, people_count,
