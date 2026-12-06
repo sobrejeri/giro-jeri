@@ -91,3 +91,26 @@ test('a pilot can verify after issuance is paused, without another POST',async()
   assert.deepEqual(calls[1],['settle_transfer_pix_agenda',{
     p_booking:bookingId,p_payment_id:'123400',p_outcome:'verified_paid',p_paid_at:at(20)}])
 })
+
+test('the existing pilot QR survives subsecond gateway truncation, not earlier or longer receipts',async()=>{
+  const f=fixture()
+  const calls=[]
+  const db={rpc:async(name,args)=>{
+    calls.push([name,args])
+    if(name==='read_private_transfer_pix_pilot_attempt')return {data:{bookingId,paymentId:'123400',collectorId:'500000',
+      amountCents:100,currency:'BRL',provider:'mercadopago',plannedAt:at(0).replace('.000Z','.028784+00:00'),
+      pixExpiresAt:at(31).replace('.000Z','.028784+00:00'),holdUntil:at(36).replace('.000Z','.028784+00:00')}}
+    return {data:args.p_outcome==='unresolved'?'unresolved':'manual_review'}
+  }}
+  const official={id:123400,collector_id:'500000',external_reference:ref,live_mode:true,payment_method_id:'pix',
+      currency_id:'BRL',transaction_amount:1,transaction_amount_refunded:0,refunds:[],status:'pending',
+      status_detail:'pending_waiting_transfer',date_created:at(0),date_last_updated:at(0,1),date_approved:null,
+      date_of_expiration:at(31),point_of_interaction:{transaction_data:{qr_code:'000201existing-fixture'}}}
+  const verify=async overrides=>confirmPrivateTransferPixPilot({...f.input,db,now:()=>Date.parse(at(4)),
+    fetchFn:async (_url,opt)=>{assert.equal(opt.method,'GET');return response({...official,...overrides})},
+    config:{...f.input.config,enabled:false,verificationEnabled:true}})
+  assert.deepEqual(await verify({}),{state:'unresolved',pixCode:'000201existing-fixture',expiresAt:at(31)})
+  assert.deepEqual(await verify({date_created:new Date(Date.parse(at(0))-1000).toISOString()}),{state:'manual_review'})
+  assert.deepEqual(await verify({date_of_expiration:at(31,1)}),{state:'manual_review'})
+  assert.equal(calls.filter(c=>c[0]==='settle_transfer_pix_agenda').length,3)
+})

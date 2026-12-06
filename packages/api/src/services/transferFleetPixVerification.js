@@ -47,7 +47,12 @@ function assess({ attempt, official, observedAt }, privatePilot) {
       || cents(official?.transaction_amount)!==attempt.amountCents) return review('receipt_mismatch')
   const issued = time(official.date_created)
   const expiry = time(official.date_of_expiration)
-  if (!Number.isFinite(issued) || !Number.isFinite(expiry) || issued<c.started || issued>observedAt
+  // Payments can report creation rounded down to the second, while the DB
+  // stores the claim at finer precision. This tolerance applies only to
+  // live private pilot creation; the provider's expiry still cannot exceed
+  // the planned deadline or change the binding/account/amount checks.
+  const earliestCreation = c.started - (privatePilot ? 999 : 0)
+  if (!Number.isFinite(issued) || !Number.isFinite(expiry) || issued<earliestCreation || issued>observedAt
       || expiry-issued<30*60_000 || expiry>c.expiry) return review('expiry_mismatch')
   if (cents(official.transaction_amount_refunded)!==0
       || !Array.isArray(official.refunds) || official.refunds.length>0) return review('refund_or_missing_evidence')
