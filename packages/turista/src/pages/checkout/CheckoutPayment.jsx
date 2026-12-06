@@ -433,6 +433,9 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
   const [exp,    setExp]    = useState('')   // MM/AA
   const [cvv,    setCvv]    = useState('')
   const [inst,   setInst]   = useState(1)
+  const limiteParcelas = Math.max(1, Math.min(Math.trunc(Number(maxParcelas)) || 1, 12))
+  const parcelasSelecionadas = Math.min(inst, limiteParcelas)
+  const totalSelecionado = totalComJuros(amount, parcelasSelecionadas, installmentFees).total
   const [busy,   setBusy]   = useState(false)
   const [erro,   setErro]   = useState('')
   // Endereço de cobrança — exigido pelo antifraude da conta Pagar.me.
@@ -521,7 +524,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
         payment_method: 'credit_card',
         card_acquirer:  'pagarme',
         card_token:     token,
-        installments:   Number(inst) || 1,
+        installments:   parcelasSelecionadas,
         payer_doc:      cpfDigitos,
         // O antifraude lê o endereço no pedido (customer.address), não só no
         // token — por isso vai também pro backend.
@@ -555,7 +558,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
   }
 
   const campo = 'w-full rounded-xl border border-gray-200 px-3 py-2.5 text-[14px] outline-none focus:border-brand'
-  const parcelas = Array.from({ length: Math.max(1, Math.min(Number(maxParcelas) || 1, 12)) }, (_, i) => i + 1)
+  const parcelas = Array.from({ length: limiteParcelas }, (_, i) => i + 1)
 
   return (
     <div className="rounded-2xl border border-gray-100 bg-gray-50/50 p-3 space-y-3">
@@ -592,7 +595,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
       </div>
       <div>
         <label className="block text-[12px] font-semibold text-gray-700 mb-1">Parcelas</label>
-        <select value={inst} onChange={(e) => setInst(Number(e.target.value))} className={`${campo} bg-white`}>
+        <select value={parcelasSelecionadas} disabled={busy} onChange={(e) => setInst(Number(e.target.value))} className={`${campo} bg-white`}>
           {parcelas.map((n) => {
             const { total, parcela, pct } = totalComJuros(amount, n, installmentFees)
             return (
@@ -654,7 +657,7 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
         className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-60"
       >
         {busy && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
-        {busy ? 'Processando…' : `Pagar R$ ${fmt(amount)}`}
+        {busy ? 'Processando…' : `Pagar R$ ${fmt(totalSelecionado)}`}
       </button>
       <p className="text-[11px] text-gray-500 text-center leading-relaxed">
         Seus dados de cartão são enviados com segurança ao Pagar.me e não passam pelos nossos servidores.
