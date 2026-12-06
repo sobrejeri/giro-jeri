@@ -48,3 +48,6 @@ echo 'PASS: two concurrent dispatches return a single assignment'
 "${Q[@]}" -f "$ROOT/supabase/migrations/155_transfer_fleet_completion_pin.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-pin.sql"
 echo 'PASS: managed transfer completion is owner-PIN verified, atomic and limited'
+"${Q[@]}" -f "$ROOT/supabase/migrations/156_transfer_quote_availability_precheck.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-precheck.sql"
+echo 'PASS: quote fleet precheck verifies candidate, capacity, turnaround and conflicts without allocating'
