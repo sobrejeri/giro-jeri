@@ -77,3 +77,6 @@ echo 'PASS: one Pix window, 31-minute expiry, five-minute calendar buffer, no ga
 "${Q[@]}" -f "$ROOT/supabase/migrations/161_transfer_pix_test_issuance_context.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-pix-agenda.sql"
 echo 'PASS: inconclusive Pix keeps its seat, verified unpaid releases, paid dispatch needs matched evidence'
+"${Q[@]}" -f "$ROOT/supabase/migrations/162_private_transfer_pix_pilot.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/private-pix-pilot.sql"
+echo 'PASS: private transfer Pix claim is default-off, R$1-only, one-shot and unable to dispatch'
