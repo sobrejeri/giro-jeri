@@ -84,3 +84,11 @@ jobs:
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Test transfer completion in tourist and operator screens
+        run: PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-transfer-pix-db" npx playwright test e2e/08-transfer-completion-ui.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
+          PLAYWRIGHT_TRANSFER_OPERATOR: 'true'
+          PLAYWRIGHT_LOOPBACK: '127.0.0.1'

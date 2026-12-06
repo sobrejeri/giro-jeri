@@ -23,10 +23,18 @@ export default defineConfig({
       use: { ...devices['Pixel 5'] },
     },
   ],
-  webServer: {
-    command: ipv4Only ? 'npm run dev -w packages/turista -- --host 127.0.0.1' : 'npm run dev:turista',
-    url: baseURL,
-    reuseExistingServer: true,
-    timeout: 30000,
-  },
+  webServer: [
+    {
+      command: ipv4Only ? 'npm run dev -w packages/turista -- --host 127.0.0.1' : 'npm run dev:turista',
+      url: baseURL,
+      reuseExistingServer: true,
+      timeout: 30000,
+    },
+    ...(process.env.PLAYWRIGHT_TRANSFER_OPERATOR === 'true' ? [{
+      command: 'npm run dev -w packages/operador -- --host 127.0.0.1',
+      url: 'http://127.0.0.1:5174',
+      reuseExistingServer: false,
+      timeout: 30000,
+    }] : []),
+  ],
 })
