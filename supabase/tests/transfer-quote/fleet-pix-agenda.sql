@@ -35,11 +35,18 @@ BEGIN
      OR public.arm_transfer_pix_agenda(b1,buyer) IS DISTINCT FROM 'armed'
      OR public.arm_transfer_pix_agenda(b2,buyer) IS DISTINCT FROM 'armed'
   THEN RAISE EXCEPTION 'Wrong owner or failed arm'; END IF;
+  IF public.read_transfer_pix_test_issuance(b1,op) IS NOT NULL
+     OR public.read_transfer_pix_test_issuance(b1,buyer)->>'requestKey' IS DISTINCT FROM key1::text
+     OR public.read_transfer_pix_test_issuance(b1,buyer)->>'amountCents' IS DISTINCT FROM '15000'
+     OR has_function_privilege('authenticated','public.read_transfer_pix_test_issuance(uuid,uuid)','EXECUTE')
+  THEN RAISE EXCEPTION 'Invalid ownership, grants or amount in issuance fixture'; END IF;
   IF public.bind_transfer_pix_agenda(b1,key1,'500001') IS DISTINCT FROM 'bound'
      OR public.bind_transfer_pix_agenda(b2,key2,'500002') IS DISTINCT FROM 'bound'
      OR public.bind_transfer_pix_agenda(b2,key2,'500003') IS DISTINCT FROM 'manual_review'
      OR public.settle_transfer_pix_agenda(b1,'500002','verified_unpaid',NULL) IS DISTINCT FROM 'not_found'
   THEN RAISE EXCEPTION 'Provider link not unique'; END IF;
+  IF public.read_transfer_pix_test_issuance(b1,buyer) IS NOT NULL
+  THEN RAISE EXCEPTION 'A bound payment must not be issuable again'; END IF;
   IF public.read_transfer_pix_agenda_attempt(b1)->>'collectorId' IS DISTINCT FROM '500000'
      OR public.read_transfer_pix_agenda_attempt(b1)->>'amountCents' IS DISTINCT FROM '15000'
   THEN RAISE EXCEPTION 'Incorrect trusted attempt'; END IF;
