@@ -94,3 +94,17 @@ painel é somente leitura. Não usar o ensaio como prova de aceite hospedado.
 O próximo item de implementação é ligar uma rota privada à retenção atômica
 por saída, com corte no servidor por conta e registros de teste. Sem isso,
 não cadastrar a saída de teste no banco atual nem ativar aceite automático.
+
+## Situação verificada após os pilotos privados de 06/12
+
+- A API publicada no Render está em `4e95ed1` (implantação `dep-dcapclm7bikc73dahh1g`). Esta é a referência de retorno; não trocar de branch nem ativar auto-deploy.
+- Lotação: migração 165 instalada no Supabase. O piloto privado aceitou um dos dois pedidos, recusou o segundo e não duplicou a retenção no retry. Reverteram-se os registros de teste e a rotina ficou desativada.
+- Transfer: no Supabase, as rotinas 154/155/163 só existiram enquanto o teste estava aberto, numa transação revertida. O fluxo barrou despacho sem pagamento confirmado, criou uma única atribuição fictícia, não revelou PIN cedo e concluiu com o PIN correto. Não houve cobrança, mensagens ou despacho físico, e o Pix anterior ficou preservado.
+- O ensaio da API rodou localmente com a rotina SQL de lotação; a nova versão ainda não está no painel publicado. A aprovação dos pilotos não autoriza publicar nem ativar o operador.
+
+### Validação pelo painel sem ampliação de escopo
+
+1. Preparar um pacote de homologação menor, restrito aos fluxos privados e controles de isolamento. Não promover automaticamente o ramo integrado (inclui mudanças em pagamentos, catálogo e outros fluxos).
+2. Validar a versão exata, a dependência das migrações não permanentes, a lista de contas e reservas permitidas e o desligamento dos fluxos comerciais, dos gateways e dos avisos para essas reservas. Não alterar tudo para bloquear um teste.
+3. Após autorização separada para a versão escolhida, publicar API e painel como uma única entrega coordenada, mantendo a automação comercial desligada. Criar apenas registros identificados, validar pelo painel e desativar/remover o escopo de teste. Se a verificação falhar, manter os controles desligados e restaurar as versões registradas, sem apagar pagamentos nem voltar o banco inteiro.
+4. Ativação comercial permanece uma decisão à parte. Se não for possível provar isolamento no servidor, não executar o piloto pelo painel público.
