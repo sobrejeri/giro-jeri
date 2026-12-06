@@ -27,10 +27,10 @@ O ensaio em banco descartável segue como verificação prévia.
    provar confirmação, despacho fictício e conclusão com PIN de quatro
    dígitos. Registrar IDs técnicos, resultados e procedimento de limpeza
    somente dos registros da rodada.
-5. Registrar evidências de pagamento separadamente. O Pix privado de transfer
-   já foi conciliado; o parcelado em duas vezes do Turiva não teve teste
-   real. Os testes simulados não contam como captura real. Não solicitar
-   código de uma compra inexistente nem gerar nova cobrança.
+5. Cartão e Pix já foram testados em produção e aprovados pelo titular.
+   Não repetir o gateway, solicitar comprovante nem fazer nova cobrança.
+   Não há evidência de uma compra específica em 2x e isso não bloqueia a
+   homologação operacional.
 6. Manter a publicação e a ativação comercial na etapa 12, sob autorização
    explícita. Antes de qualquer aplicação no banco atual, revisar o impacto
    em outros fluxos e comprovar o plano de recuperação.
@@ -78,3 +78,19 @@ criada cobrança nem atribuição e que a consulta privada antiga permanece
 compatível para o dono. Também usa os tipos de status encontrados na versão
 publicada, não apenas campos de texto. Não é migração em produção ou prova
 de capacidade hospedada.
+
+## Verificação operacional no candidato de 06/12
+
+Na execução local do commit `51c0191`, 18 testes passaram.
+A API de teste recusou despacho e envio da ordem sem pagamento confirmado.
+Agenda e PIN passaram em testes com dados fictícios, inclusive recusa de
+operador fora do escopo e entrega do PIN somente no estado apropriado.
+
+O teste existente da última vaga usa duas reservas distintas e o servidor
+Express criado pelo ensaio. A rota comum do operador só evita que o mesmo
+pedido seja aceito duas vezes: ela ainda não conecta o aceite e a retenção
+da última vaga de uma saída na mesma transação. A consulta de lotação no
+painel é somente leitura. Não usar o ensaio como prova de aceite hospedado.
+O próximo item de implementação é ligar uma rota privada à retenção atômica
+por saída, com corte no servidor por conta e registros de teste. Sem isso,
+não cadastrar a saída de teste no banco atual nem ativar aceite automático.
