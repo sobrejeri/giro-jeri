@@ -12,6 +12,7 @@ import broadcastRoutes from './routes/broadcast.js';
 import osRoutes       from './routes/os.js';
 import toursRoutes    from './routes/tours.js';
 import transfersRoutes from './routes/transfers.js';
+import privateTransferPixPilot from './routes/privateTransferPixPilot.js';
 import tourQuotesRoutes from './routes/tourQuotes.js';
 import tourStopsRoutes from './routes/tourStops.js';
 import bookingsRoutes from './routes/bookings.js';
@@ -197,6 +198,7 @@ app.use('/api/auth',      authRoutes);
 app.use('/api/auth/otp',  otpRoutes);
 app.use('/api/tours',     toursRoutes);
 app.use('/api/transfers', transfersRoutes);
+app.use('/api/private-transfer-pix', privateTransferPixPilot);
 app.use('/api/tour-quotes', tourQuotesRoutes);
 app.use('/api/tour-stops', tourStopsRoutes);   // paradas do Montar meu passeio (lista do admin)
 app.use('/api/bookings',  bookingsRoutes);

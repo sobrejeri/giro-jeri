@@ -12,6 +12,7 @@ import CheckoutSolicitado  from './pages/checkout/CheckoutSolicitado'
 import CheckoutPayment     from './pages/checkout/CheckoutPayment'
 import CheckoutProcessando from './pages/checkout/CheckoutProcessando'
 import CheckoutSucesso     from './pages/checkout/CheckoutSucesso'
+import PrivateTransferPixPilot from './pages/PrivateTransferPixPilot'
 import Home            from './pages/Home'
 import JeriGuide       from './pages/JeriGuide'
 import DiscoverVillage from './pages/DiscoverVillage'
@@ -96,6 +97,11 @@ function SpaRedirectHandler() {
 // registra a visita a cada troca de rota. O carregamento inicial já conta 1
 // PageView dentro do initMarketing, então pulamos a 1ª execução do efeito de
 // rota para não contar a landing duas vezes. Best-effort: sem IDs, é no-op.
+function MarketingUnlessPrivatePilot() {
+  const {pathname}=useLocation()
+  return pathname.startsWith('/piloto-transfer-pix/') ? null : <MarketingTracker />
+}
+
 function MarketingTracker() {
   const location = useLocation()
   const primeira = useRef(true)
@@ -125,7 +131,7 @@ export default function App() {
   return (
     <>
     <SpaRedirectHandler />
-    <MarketingTracker />
+    <MarketingUnlessPrivatePilot />
     <SeloDoApp />
     <Routes>
       {/* Auth — full screen, sem layout */}
@@ -138,6 +144,8 @@ export default function App() {
       {/* Links das ofertas enviadas por WhatsApp — abrem sem login */}
       <Route path="/oferta/:code"            element={<Oferta />} />
       <Route path="/nao-quero-ofertas/:token" element={<SairDasOfertas />} />
+
+      <Route path="/piloto-transfer-pix/:id" element={<PrivateRoute><PrivateTransferPixPilot /></PrivateRoute>} />
 
       {/* Checkout — frame 430px, sem nav bars */}
       <Route path="/checkout" element={<PrivateRoute><CheckoutLayout /></PrivateRoute>}>

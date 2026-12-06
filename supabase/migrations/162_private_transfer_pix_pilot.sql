@@ -117,3 +117,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp A
 $$;
 REVOKE ALL ON FUNCTION public.read_private_transfer_pix_pilot_attempt(uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.read_private_transfer_pix_pilot_attempt(uuid,uuid) TO service_role;
+
+-- Safe preview before the buyer clicks. Returns no account or payer data.
+CREATE FUNCTION public.read_private_transfer_pix_pilot_preview(p_booking uuid,p_buyer uuid,p_collector text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+  SELECT jsonb_build_object('claimed',p.claimed_at IS NOT NULL,'can_issue',
+    p.claimed_at IS NULL AND p.authorized_at<=statement_timestamp()
+    AND p.authorized_until>statement_timestamp()+interval '36 minutes'
+    AND b.status_commercial='awaiting_payment' AND b.payment_status='pending'
+    AND EXISTS (SELECT 1 FROM public.system_settings WHERE setting_key='private_transfer_pix_pilot_enabled' AND setting_value='true'))
+  FROM public.transfer_private_pix_pilot p JOIN public.bookings b ON b.id=p.booking_id AND b.user_id=p.buyer_id
+  WHERE p.booking_id=p_booking AND p.buyer_id=p_buyer AND p.collector_id=p_collector
+    AND b.service_type='transfer' AND b.total_amount=1.00
+$$;
+REVOKE ALL ON FUNCTION public.read_private_transfer_pix_pilot_preview(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.read_private_transfer_pix_pilot_preview(uuid,uuid,text) TO service_role;

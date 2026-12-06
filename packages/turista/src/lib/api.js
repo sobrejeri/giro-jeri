@@ -177,6 +177,9 @@ async function request(path, options = {}, isRetry = false) {
 }
 
 export const api = {
+  privateTransferPixPreview: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)),
+  privateTransferPixIssue: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)+'/issue', {method:'POST',body:{}}),
+  privateTransferPixCheck: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)+'/check', {method:'POST',body:{}}),
   // Auth
   login:          (body) => request('/api/auth/login',           { method: 'POST', body }),
   register:       (body) => request('/api/auth/register',        { method: 'POST', body }),

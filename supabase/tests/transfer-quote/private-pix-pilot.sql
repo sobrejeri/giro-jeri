@@ -38,6 +38,10 @@ BEGIN
   IF public.claim_private_transfer_pix_pilot(b,op,'500000')->>'state' IS DISTINCT FROM 'unavailable'
      OR public.claim_private_transfer_pix_pilot(b,buyer,'500001')->>'state' IS DISTINCT FROM 'unavailable'
   THEN RAISE EXCEPTION 'Pilot accepted wrong buyer or collector'; END IF;
+  IF public.read_private_transfer_pix_pilot_preview(b,op,'500000') IS NOT NULL
+     OR public.read_private_transfer_pix_pilot_preview(b,buyer,'500001') IS NOT NULL
+     OR public.read_private_transfer_pix_pilot_preview(b,buyer,'500000')->>'can_issue' IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'Wrong pilot preview scope'; END IF;
   UPDATE public.bookings SET total_amount=2 WHERE id=b;
   IF public.claim_private_transfer_pix_pilot(b,buyer,'500000')->>'state' IS DISTINCT FROM 'unavailable'
   THEN RAISE EXCEPTION 'Pilot accepted wrong total'; END IF;
@@ -52,6 +56,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.transfer_fleet_pix_verifications WHERE booking_id=b AND state='checking')
      OR EXISTS (SELECT 1 FROM public.payments WHERE booking_id=b)
   THEN RAISE EXCEPTION 'Claim not protected or created a payment'; END IF;
+  IF public.read_private_transfer_pix_pilot_preview(b,buyer,'500000')->>'claimed' IS DISTINCT FROM 'true'
+     OR public.read_private_transfer_pix_pilot_preview(b,buyer,'500000')->>'can_issue' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'Consumed pilot must not advertise new Pix'; END IF;
   IF public.read_private_transfer_pix_pilot_attempt(b,buyer) IS NOT NULL
      OR public.bind_transfer_pix_agenda(b,(claim->>'request_key')::uuid,'599991') IS DISTINCT FROM 'bound'
   THEN RAISE EXCEPTION 'Invalid binding for private pilot'; END IF;

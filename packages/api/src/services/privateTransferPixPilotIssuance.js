@@ -92,7 +92,19 @@ export async function confirmPrivateTransferPixPilot({db, config, buyer, token, 
     const result=await db.rpc('settle_transfer_pix_agenda',{
       p_booking:bookingId,p_payment_id:paymentId,p_outcome:verdict.state,p_paid_at:verdict.paidAt||null,
     })
-    return !result.error && ['verified_paid','verified_unpaid','unresolved','already_recorded'].includes(result.data)
+    if(result.error)return review()
+    if(result.data==='unresolved' && verdict.state==='unresolved' && official.status==='pending'
+      && official.status_detail==='pending_waiting_transfer'){
+      const code=official.point_of_interaction?.transaction_data?.qr_code
+      const expiresAt=Date.parse(official.date_of_expiration)
+      if(typeof code==='string' && code.startsWith('000201') && code.length<=1024 && expiresAt>now()){
+        return {state:'unresolved',pixCode:code,expiresAt:new Date(expiresAt).toISOString()}
+      }
+    }
+    if(result.data==='already_recorded' && ['verified_paid','verified_unpaid'].includes(verdict.state)) {
+      return {state:verdict.state}
+    }
+    return ['verified_paid','verified_unpaid','unresolved'].includes(result.data)
       ? {state:result.data} : review()
   } catch {
     return review()
