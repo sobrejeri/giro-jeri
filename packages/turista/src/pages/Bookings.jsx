@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
 import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
@@ -633,12 +634,26 @@ const PARK_STATUS = {
 }
 function ParkingReservas({ tab = 'todos' }) {
   const navigate = useNavigate()
+  const { user } = useAuth() || {}
   const [pinModal, setPinModal] = useState(null) // { code, pin, expires_at }
   const queryClient = useQueryClient()
   const [cancelTarget, setCancelTarget] = useState(null)
   const [qrModal, setQrModal] = useState(null)
   const { data } = useQuery({ queryKey: ['parking-my'], queryFn: () => api.parkingMyReservations(), refetchInterval: 15000 })
   const todas = data?.data || []
+  // This is an entry link only, not a reservation or permission grant.
+  // The private API independently verifies the account before revealing it.
+  const pixPilot = todas.some(r => r.code === 'PKPILOTOR1' && r.payment_status === 'paid')
+  const { data: cardPilot } = useQuery({
+    queryKey: ['private-parking-card-bookings', user?.id],
+    queryFn: api.privateParkingCardPreview,
+    enabled: Boolean(user?.id && pixPilot),
+    gcTime: 0,
+    retry: false,
+  })
+  const cardReady = pixPilot && cardPilot?.state === 'ready' && cardPilot?.amount_cents === 100
+    && cardPilot?.currency === 'BRL' && cardPilot?.installments === 1 && cardPilot?.recipient_verified === true
+  const cardAlreadyStarted = pixPilot && cardPilot?.state === 'claimed'
   // Cada seção respeita a aba selecionada (antes aparecia em todas).
   const ativas = (tab === 'todos' || tab === 'ativos')
     ? todas.filter((r) => !['completed', 'cancelled', 'rejected', 'expired_no_answer', 'expired_no_payment'].includes(r.status))
@@ -666,6 +681,11 @@ function ParkingReservas({ tab = 'todos' }) {
   return (
     <div className="space-y-2">
       <p className="text-[12px] font-bold text-gray-500 flex items-center gap-1.5"><ParkingSquare size={14} className="text-brand" /> Estacionamento</p>
+      {(cardReady || cardAlreadyStarted) && (
+        <Link to="/estacionamento/piloto-cartao" className="block rounded-xl border border-orange-200 p-3 text-sm font-semibold text-orange-800">
+          {cardReady ? 'Abrir teste privado de cartão · R$ 1,00' : 'Consultar teste privado de cartão'}
+        </Link>
+      )}
       {ativas.map((r) => {
         const st = PARK_STATUS[r.status] || { label: r.status, cls: 'bg-gray-100 text-gray-600' }
         const mostraEntrada = r.entry_code && ['confirmed', 'in_lot', 'withdrawal_requested'].includes(r.status)

@@ -3580,6 +3580,10 @@ router.post('/webhook/pagarme', async (req, res, next) => {
     // `code` é o id da RESERVA — foi assim que o pedido foi criado.
     const codigo = dados.code || dados.order?.code || null
 
+    if (typeof codigo === 'string' && /^TURIVA-CARD-PILOT-[A-Z0-9]{12,36}$/.test(codigo)) {
+      return res.status(200).end()
+    }
+
     console.log('[pagarme-webhook] tipo=%s pedido=%s code=%s', tipo, pedidoId || '—', codigo || '—')
 
     // ── Acha a nossa linha ────────────────────────────────────────────────

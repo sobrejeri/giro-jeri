@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const isProd  = process.env.NODE_ENV === 'production'
@@ -36,6 +36,12 @@ function emitVersionJson() {
     apply: 'build',
     writeBundle(opts) {
       writeFileSync(join(opts.dir, 'version.json'), JSON.stringify({ buildId }))
+      // Give the private route a real HTML entrypoint. The router and API
+      // still require login; this only avoids a 404 + sessionStorage redirect
+      // for new tabs, in-app browsers, and links opened on a phone.
+      const pilot = join(opts.dir, 'estacionamento', 'piloto-cartao')
+      mkdirSync(pilot, { recursive: true })
+      copyFileSync(join(opts.dir, 'index.html'), join(pilot, 'index.html'))
     },
   }
 }
