@@ -66,6 +66,17 @@ router.get('/pilot/:id/pix-receiver', authenticate, requireAdmin, async (req, re
 
 // Private pilot surfaces are dark unless both explicit runtime flags are on.
 router.post(PILOT_PIX_WEBHOOK_PATH, acknowledgePrivatePixNotification)
+async function runPilotPix(req, config, action) {
+  const token = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN
+  const params = { db: supabase, config, buyer: req.user, token }
+  if (action === 'check') return confirmPrivateParkingPix(params)
+  const { data: profile, error } = await supabase.from('users')
+    .select('id,email,document_number').eq('id', config.buyerId).maybeSingle()
+  if (error) throw error
+  return issuePrivateParkingPix({ ...params,
+    payer: { userId: profile?.id, email: profile?.email, document: profile?.document_number },
+  })
+}
 function pilotPixRoute(action) {
   return async (req, res, next) => {
     res.set('Cache-Control', 'private, no-store')
@@ -74,25 +85,30 @@ function pilotPixRoute(action) {
     if (req.body != null && (Array.isArray(req.body) || typeof req.body !== 'object' || Object.keys(req.body).length)) {
       return res.status(400).json({ error: 'A solicitação do piloto não recebe dados externos.' })
     }
-    const token = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN
     try {
-      const params = { db: supabase, config, buyer: req.user, token }
-      let result
-      if (action === 'issue') {
-        const { data: profile, error } = await supabase.from('users')
-          .select('id,email,document_number').eq('id', config.buyerId).maybeSingle()
-        if (error) throw error
-        result = await issuePrivateParkingPix({ ...params,
-          payer: { userId: profile?.id, email: profile?.email, document: profile?.document_number },
-        })
-      } else {
-        result = await confirmPrivateParkingPix(params)
-      }
+      const result = await runPilotPix(req, config, action)
       if (result.state === 'unavailable') return res.status(404).json({ error: 'Piloto indisponível.' })
       if (result.state === 'manual_review') return res.status(409).json({ state: 'manual_review' })
       return res.json(result)
     } catch (err) { next(err) }
   }
+}
+
+// Adapter for the already-authenticated reservation screen. This branch never
+// calls the ordinary parking gateway route or accepts payer input from the screen.
+async function privateReservationPix(req, res, reservation, action) {
+  res.set('Cache-Control', 'private, no-store')
+  const config = privatePixAccess(process.env, reservation.lot_id, req.user, action)
+  if (!config || config.reservationId !== reservation.id) {
+    return res.status(409).json({ error: 'Piloto privado: Pix ainda indisponível.' })
+  }
+  const result = await runPilotPix(req, config, action)
+  if (result.state === 'unavailable') return res.status(409).json({ error: 'Piloto privado: Pix ainda indisponível.' })
+  if (result.state === 'manual_review') {
+    return res.status(409).json({ error: 'Pix do teste em revisão. Não tente pagar de novo.', payment_review_required: true })
+  }
+  if (action === 'check') return res.json({ paid: result.state === 'confirmed' })
+  return res.json({ ok: true, pix_code: result.pixCode, expires_at: result.expiresAt })
 }
 router.post('/pilot/:id/pix', authenticate, pilotPixRoute('issue'))
 router.post('/pilot/:id/pix/check', authenticate, pilotPixRoute('check'))
@@ -934,7 +950,7 @@ router.post('/reservations/:id/pay-pix', authenticate, async (req, res, next) =>
       .select('id, code, user_id, status, payment_status, total_amount, payment_deadline_at, lot_id, policy_snapshot')
       .eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
-    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
+    if (isPrivateParkingReservation(r)) return await privateReservationPix(req, res, r, 'issue')
     if (r.payment_status === 'paid' || ['confirmed', 'in_lot', 'completed'].includes(r.status)) return res.json({ ok: true, already: true })
     if (r.status !== 'accepted_awaiting_payment') return res.status(409).json({ error: 'Esta reserva ainda não está liberada para pagamento.' })
     if (r.payment_deadline_at && new Date(r.payment_deadline_at).getTime() <= Date.now()) return res.status(409).json({ error: 'O prazo de pagamento expirou. Solicite novamente.' })
@@ -952,8 +968,9 @@ router.post('/reservations/:id/pay-pix', authenticate, async (req, res, next) =>
 // Status do Pix (polling) — confirma se o MP já aprovou.
 router.get('/reservations/:id/pix-status', authenticate, async (req, res, next) => {
   try {
-    const { data: r } = await supabase.from('parking_reservations').select('id, user_id').eq('id', req.params.id).maybeSingle()
+    const { data: r } = await supabase.from('parking_reservations').select('id, user_id, lot_id, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return await privateReservationPix(req, res, r, 'check')
     const { conferirPix } = await import('../services/parking/pix.js')
     res.json(await conferirPix(req.params.id))
   } catch (err) { next(err) }
