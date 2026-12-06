@@ -83,3 +83,12 @@ echo 'PASS: private transfer Pix claim is default-off, R$1-only, one-shot and un
 "${Q[@]}" -f "$ROOT/supabase/migrations/163_transfer_fleet_dispatch_option.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-post-payment-lifecycle.sql"
 echo 'PASS: one simulated transfer from matching Pix evidence through dispatch and private PIN, with atomic audit'
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/tour-quote/fixture.sql"
+"${Q[@]}" -f "$ROOT/supabase/migrations/164_accept_tour_quote_atomic.sql" -f "$ROOT/supabase/tests/tour-quote/cases.sql"
+TQ="select public.accept_tour_quote('82000000-0000-4000-8000-000000000031','70000000-0000-4000-8000-000000000001')->>'state'"
+"${Q[@]}" -c "$TQ" >"$TMP/tour-a" & a=$!
+"${Q[@]}" -c "$TQ" >"$TMP/tour-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/tour-a" "$TMP/tour-b" | sort | tr '\n' ' ')" = 'accepted already_accepted '
+test "$("${Q[@]}" -c "select count(*) from public.bookings where service_type='tour' and service_id='82000000-0000-4000-8000-000000000031'")" = 1
+echo 'PASS: private tour quote eligibility, failed-insert rollback, and a single booking on concurrent acceptance'

@@ -16,6 +16,7 @@ import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady } from '../serv
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
+import { createTourQuoteAcceptance } from '../services/tourQuoteAcceptance.js'
 
 const router = Router()
 
@@ -213,97 +214,7 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
 })
 
 // ── POST /api/tour-quotes/:id/accept — cliente aceita → vira RESERVA ─────────
-router.post('/:id/accept', authenticate, async (req, res, next) => {
-  try {
-    const { data: quote, error } = await supabase
-      .from('tour_quotes').select('*').eq('id', req.params.id).eq('user_id', req.user.id).eq('status', 'quoted').single()
-    if (error || !quote) return res.status(404).json({ error: 'Cotação não encontrada ou não disponível' })
-
-    if (quote.expires_at && dayjs().isAfter(dayjs(quote.expires_at))) {
-      await supabase.from('tour_quotes').update({ status: 'expired' }).eq('id', quote.id)
-      return res.status(400).json({ error: 'Esta cotação expirou. Solicite uma nova.' })
-    }
-
-    // Não transforma uma cotação em reserva se o prazo de antecedência ou
-    // cutoff venceu durante a negociação do preço. Checar antes de gravar
-    // status='accepted', para não deixar cotação aceita sem reserva.
-    let passeioDoAceite = null
-    if (quote.tour_id) {
-      const { data: t, error: eTour } = await supabase.from('tours')
-        .select('id, min_advance_hours, booking_cutoff_time, service_window_start, service_window_end')
-        .eq('id', quote.tour_id).eq('is_active', true).maybeSingle()
-      if (eTour) throw eTour
-      if (!t) return res.status(409).json({ error: 'O passeio não está mais disponível. Solicite uma nova cotação.' })
-      passeioDoAceite = t
-    }
-    const prazo = avaliarPrazoCotacaoPasseio({
-      date: quote.service_date, time: String(quote.service_time || '').slice(0, 5),
-      tour: passeioDoAceite,
-    })
-    if (!prazo.ok) return res.status(409).json({ error: `${prazo.error} Solicite uma nova cotação para outra data.` })
-
-    await supabase.from('tour_quotes')
-      .update({ status: 'accepted', client_responded_at: new Date().toISOString() }).eq('id', quote.id)
-
-    // Reserva já atribuída ao operador que cotou (preço e prestador negociados).
-    const bookingCode = `GJ${Date.now().toString(36).toUpperCase().slice(-6)}`
-    // Passeio sob cotação: o nome segue para a reserva (motorista e operador
-    // veem qual passeio é, não só o roteiro).
-    let nomePasseio = null
-    if (quote.tour_id) {
-      const { data: t } = await supabase.from('tours').select('name').eq('id', quote.tour_id).maybeSingle()
-      nomePasseio = t?.name || null
-    }
-    const notes = [
-      nomePasseio ? `Passeio: ${nomePasseio}` : null,
-      quote.vehicle_type ? `Veículo: ${quote.vehicle_type}` : null,
-      quote.special_notes,
-    ].filter(Boolean).join(' · ') || null
-    const baseBooking = {
-      booking_code:       bookingCode,
-      user_id:            req.user.id,
-      region_id:          quote.region_id,
-      service_type:       'tour',
-      service_id:         quote.id,
-      operator_id:        quote.quoted_by_user_id,
-      booking_mode:       'private',
-      service_date:       quote.service_date,
-      service_time:       quote.service_time,
-      people_count:       quote.people_count,
-      origin_text:        quote.origin_place_name,
-      destination_text:   roteiroTexto(quote),
-      // Coordenadas do embarque → pin de localização do motorista/turista.
-      pickup_latitude:    quote.origin_latitude ?? null,
-      pickup_longitude:   quote.origin_longitude ?? null,
-      pickup_place_name:  quote.origin_place_name || null,
-      special_notes:      notes,
-      total_amount:       quote.quoted_price,
-      status_commercial:  'awaiting_payment',
-      status_operational: 'assigned',
-      payment_status:     'pending',
-    }
-    let { data: booking, error: bErr } = await supabase
-      .from('bookings')
-      .insert({ ...baseBooking, acceptance_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() })
-      .select('id, booking_code')
-      .single()
-    if (bErr?.code === '42703') {
-      const retry = await supabase.from('bookings').insert(baseBooking).select('id, booking_code').single()
-      booking = retry.data; bErr = retry.error
-    }
-    if (bErr) throw bErr
-
-    await supabase.from('tour_quotes').update({ booking_id: booking.id }).eq('id', quote.id)
-
-    res.json({
-      message:      'Cotação aceita! Prossiga para o pagamento.',
-      quoted_price: quote.quoted_price,
-      quote_id:     quote.id,
-      booking_id:   booking.id,
-      booking_code: booking.booking_code,
-    })
-  } catch (err) { next(err) }
-})
+router.post('/:id/accept', authenticate, createTourQuoteAcceptance(supabase))
 
 // ── POST /api/tour-quotes/:id/reject — cliente recusa o preço ────────────────
 router.post('/:id/reject', authenticate, async (req, res, next) => {

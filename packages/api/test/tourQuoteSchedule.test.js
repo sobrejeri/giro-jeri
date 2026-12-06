@@ -61,15 +61,15 @@ test('datas impossíveis ou horas fora de 00:00-23:59 são rejeitadas', () => {
   assert.equal(avaliar('2026-11-28', '08:90').ok, false)
 })
 
-test('cotação API exige veículo e verifica prazos ANTES de inserir ou aceitar', () => {
+test('cotação API exige veículo, verifica prazos e delega o aceite à operação atômica', () => {
   const s = fs.readFileSync(new URL('../src/routes/tourQuotes.js', import.meta.url), 'utf8')
   assert.match(s, /vehicle_type:\s+z\.string\(\)\.trim\(\)\.min\(2/)
   const criar = s.slice(s.indexOf("router.post('/', authenticate"), s.indexOf("router.get('/', authenticate"))
   assert.ok(criar.indexOf('avaliarPrazoCotacaoPasseio(') > 0)
   assert.ok(criar.indexOf('avaliarPrazoCotacaoPasseio(') < criar.indexOf(".from('tour_quotes')\n      .insert("))
   const aceitar = s.slice(s.indexOf("router.post('/:id/accept'"), s.indexOf("router.post('/:id/reject'"))
-  assert.ok(aceitar.indexOf('avaliarPrazoCotacaoPasseio(') > 0)
-  assert.ok(aceitar.indexOf('avaliarPrazoCotacaoPasseio(') < aceitar.indexOf("status: 'accepted'"))
+  assert.match(aceitar, /authenticate, createTourQuoteAcceptance\(supabase\)/)
+  assert.doesNotMatch(aceitar, /from\('bookings'\)/)
 })
 
 test('formulário Turista exige veículo, mostra antecedência e bloqueia data/hora inválidas', () => {
