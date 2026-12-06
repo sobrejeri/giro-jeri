@@ -42,6 +42,9 @@ function emitVersionJson() {
       const pilot = join(opts.dir, 'estacionamento', 'piloto-cartao')
       mkdirSync(pilot, { recursive: true })
       copyFileSync(join(opts.dir, 'index.html'), join(pilot, 'index.html'))
+      const transferPilot = join(opts.dir, 'piloto-transfer-pix')
+      mkdirSync(transferPilot, { recursive: true })
+      copyFileSync(join(opts.dir, 'index.html'), join(transferPilot, 'index.html'))
     },
   }
 }

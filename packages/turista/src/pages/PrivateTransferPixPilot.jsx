@@ -1,9 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
-import {useParams} from 'react-router-dom'
+import {useParams,useSearchParams} from 'react-router-dom'
 import {api} from '../lib/api'
 
 export default function PrivateTransferPixPilot(){
-  const {id}=useParams()
+  const params=useParams()
+  const [search]=useSearchParams()
+  const id=params.id || search.get('reserva') || ''
   const [preview,setPreview]=useState(null)
   const [payment,setPayment]=useState(null)
   const [busy,setBusy]=useState(false)
@@ -14,6 +16,10 @@ export default function PrivateTransferPixPilot(){
   useEffect(()=>{
     let active=true
     setPreview(null);setPayment(null);setMessage('')
+    if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)){
+      setMessage('Este piloto privado está indisponível para esta conta.')
+      return undefined
+    }
     api.privateTransferPixPreview(id).then(data=>{if(active)setPreview(data)}).catch(()=>{
       if(active)setMessage('Este piloto privado está indisponível para esta conta.')
     })

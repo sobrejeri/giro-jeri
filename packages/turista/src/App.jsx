@@ -100,7 +100,7 @@ function SpaRedirectHandler() {
 // rota para não contar a landing duas vezes. Best-effort: sem IDs, é no-op.
 function MarketingUnlessPrivatePilot() {
   const {pathname}=useLocation()
-  return pathname.startsWith('/piloto-transfer-pix/') ? null : <MarketingTracker />
+  return (pathname === '/piloto-transfer-pix' || pathname.startsWith('/piloto-transfer-pix/')) ? null : <MarketingTracker />
 }
 
 function MarketingTracker() {
@@ -146,6 +146,7 @@ export default function App() {
       <Route path="/oferta/:code"            element={<Oferta />} />
       <Route path="/nao-quero-ofertas/:token" element={<SairDasOfertas />} />
 
+      <Route path="/piloto-transfer-pix" element={<PrivateRoute><PrivateTransferPixPilot /></PrivateRoute>} />
       <Route path="/piloto-transfer-pix/:id" element={<PrivateRoute><PrivateTransferPixPilot /></PrivateRoute>} />
 
       {/* Checkout — frame 430px, sem nav bars */}

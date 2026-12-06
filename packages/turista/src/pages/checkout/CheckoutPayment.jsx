@@ -671,6 +671,27 @@ export default function CheckoutPayment() {
   // O e-mail da conta decide se o PIX precisa pedir um: cadastro só por
   // telefone é permitido, e o Mercado Pago exige e-mail do pagador.
   const { user }   = useAuth() || {}
+  // Only a prompt for a single R$1 existing transfer is eligible for this
+  // read-only check. The server still decides whether this account owns
+  // the actual pilot; the regular checkout never generates its Pix.
+  const possiblePilot = state?.existing_booking_id && state.service_type === 'transfer'
+    && !state.order_group_id && Number(state.total_price) === 1 ? state.existing_booking_id : null
+  const [pilotProbeDone, setPilotProbeDone] = useState(null)
+  useEffect(() => {
+    if (!possiblePilot) return undefined
+    let current = true
+    const timeout = setTimeout(() => { if (current) setPilotProbeDone(possiblePilot) }, 4500)
+    api.privateTransferPixPreview(possiblePilot).then((preview) => {
+      if (current && preview?.amount === 1 && preview.currency === 'BRL') {
+        navigate('/piloto-transfer-pix/?reserva=' + encodeURIComponent(possiblePilot), { replace: true })
+      }
+    }).catch(() => {}).finally(() => {
+      clearTimeout(timeout)
+      if (current) setPilotProbeDone(possiblePilot)
+    })
+    return () => { current = false; clearTimeout(timeout) }
+  }, [navigate, possiblePilot])
+
   // Formas de pagamento configuradas pelo dono no admin.
   //
   // COM PRAZO. Isto é preferência de exibição — NÃO pode segurar a tela de
@@ -913,15 +934,16 @@ export default function CheckoutPayment() {
   // alimenta o funil e o retargeting de "iniciou mas não pagou". Uma vez só.
   const checkoutFired = useRef(false)
   useEffect(() => {
-    if (checkoutFired.current || !state) return
+    if (checkoutFired.current || !state || possiblePilot) return
     checkoutFired.current = true
     const val = Number(state.total_price)
     trackInitiateCheckout({
       value: isNaN(val) ? undefined : val,
       ids:   state.service_id ? [state.service_id] : undefined,
     })
-  }, [state])
+  }, [state, possiblePilot])
 
+  if (possiblePilot && pilotProbeDone !== possiblePilot) return <p role="status" className="p-6">Conferindo a forma de pagamento…</p>
   if (!state) { navigate(-1); return null }
 
   const {

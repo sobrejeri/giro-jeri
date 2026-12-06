@@ -119,7 +119,17 @@ test('private transfer Pix: accept, issue once, recover QR, verify payment, neve
     expect(posts).toBe(0)
 
     await page.evaluate(({u})=>{localStorage.setItem('giro_user',JSON.stringify(u));localStorage.setItem('giro_token','fixture-buyer')},{u:user(buyer)})
-    await page.goto(route)
+    const directPath='/piloto-transfer-pix/?reserva='+booking
+    await page.goto(directPath)
+    await expect(page.getByRole('heading',{name:'Pix de teste do transfer'})).toBeVisible()
+    expect(posts).toBe(0)
+    await page.addInitScript(({id})=>{
+      if(location.pathname==='/checkout/pagamento') history.replaceState({usr:{
+        existing_booking_id:id,service_type:'transfer',booking_mode:'private',total_price:1,
+      }},'')
+    },{id:booking})
+    await page.goto('/checkout/pagamento')
+    await expect(page).toHaveURL(new RegExp('/piloto-transfer-pix/\\?reserva='+booking+'$'))
     await expect(page.getByRole('heading',{name:'Pix de teste do transfer'})).toBeVisible()
     await expect(page.getByRole('button',{name:'Gerar Pix de R$ 1'})).toBeEnabled()
     expect(posts).toBe(0)
