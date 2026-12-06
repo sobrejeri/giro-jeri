@@ -3321,6 +3321,15 @@ router.post('/webhook', async (req, res, next) => {
       return res.status(401).json({ error: 'Assinatura inválida' })
     }
 
+    if (process.env.TURIVA_PARKING_PRIVATE_PIX === 'true' && gatewayId) {
+      const [{ isPrivatePixCommercialNotice }, { getMpPaymentCompleto }] = await Promise.all([
+        import('../services/parking/pilotPixAccess.js'), import('../services/mercadoPago.js'),
+      ])
+      if (await isPrivatePixCommercialNotice({ db: supabase, paymentId: gatewayId, lookup: getMpPaymentCompleto })) {
+        return res.json({ ok: true })
+      }
+    }
+
     // Busca o pagamento pelo gatewayId para associar o evento
     let paymentForEvent = null
     if (gatewayId) {

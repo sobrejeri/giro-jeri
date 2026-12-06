@@ -14,15 +14,16 @@
 // endpoints embrulham em try/catch e seguem sem o estacionamento se falhar).
 
 import { supabase } from '../../supabase.js'
+import { onlyCommercialParking, isPrivateParkingReservation } from './pilotIsolation.js'
 
 const centavos = (v) => Math.round(Number(v || 0) * 100)
 
 // Totais num intervalo [from, to). `from`/`to` são ISO/date string (ou null).
 // → { brutoC, comissaoC, liquidoC, qtd } em centavos.
 export async function parkingFinanceiro({ from = null, to = null } = {}) {
-  let q = supabase.from('parking_reservations')
+  let q = onlyCommercialParking(supabase.from('parking_reservations')
     .select('total_amount, commission_pct, created_at')
-    .eq('payment_status', 'paid')
+    .eq('payment_status', 'paid'))
   if (from) q = q.gte('created_at', from)
   if (to)   q = q.lt('created_at', to)
   const { data, error } = await q
@@ -44,7 +45,7 @@ export async function parkingFinanceiro({ from = null, to = null } = {}) {
 // → { '<gateway>': { brutoC, comissaoC, liquidoC, taxaC, qtd } } em centavos.
 export async function parkingFinanceiroPorGateway({ from = null, to = null, lotIds = null } = {}) {
   let q = supabase.from('parking_payments')
-    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id)')
+    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
     .eq('status', 'approved')
   if (from) q = q.gte('created_at', from)
   if (to)   q = q.lt('created_at', to)
@@ -55,7 +56,7 @@ export async function parkingFinanceiroPorGateway({ from = null, to = null, lotI
   const out = {}
   for (const p of data || []) {
     const r = p.parking_reservations
-    if (!r || r.payment_status !== 'paid') continue
+    if (!r || r.payment_status !== 'paid' || isPrivateParkingReservation(r)) continue
     if (lotSet && !lotSet.has(r.lot_id)) continue // só os lotes pedidos (operador)
     const g = String(p.gateway || 'outros')
     const b = centavos(p.amount ?? r.total_amount)
@@ -71,9 +72,9 @@ export async function parkingFinanceiroPorGateway({ from = null, to = null, lotI
 
 // Série diária para o gráfico de faturamento: { 'YYYY-MM-DD': { brutoC, comissaoC } }.
 export async function parkingFaturamentoDiario({ since } = {}) {
-  let q = supabase.from('parking_reservations')
+  let q = onlyCommercialParking(supabase.from('parking_reservations')
     .select('total_amount, commission_pct, created_at')
-    .eq('payment_status', 'paid')
+    .eq('payment_status', 'paid'))
   if (since) q = q.gte('created_at', since)
   const { data, error } = await q
   if (error) throw error
@@ -98,7 +99,7 @@ export async function parkingFaturamentoDiario({ since } = {}) {
 // (operador); sem ele, todos. → { 'YYYY-MM-DD': { '<gateway>': { brutoC, comissaoC } } }.
 export async function parkingDiarioPorGateway({ since, lotIds = null } = {}) {
   let q = supabase.from('parking_payments')
-    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id)')
+    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
     .eq('status', 'approved')
   if (since) q = q.gte('created_at', since)
   const { data, error } = await q
@@ -108,7 +109,7 @@ export async function parkingDiarioPorGateway({ since, lotIds = null } = {}) {
   const porDia = {}
   for (const p of data || []) {
     const r = p.parking_reservations
-    if (!r || r.payment_status !== 'paid') continue
+    if (!r || r.payment_status !== 'paid' || isPrivateParkingReservation(r)) continue
     if (lotSet && !lotSet.has(r.lot_id)) continue // só os lotes pedidos (operador)
     const dia = String(p.created_at || '').slice(0, 10)
     if (!dia) continue

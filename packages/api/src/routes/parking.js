@@ -12,11 +12,17 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { supabase } from '../supabase.js'
-import { authenticate } from '../middleware/auth.js'
+import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { cotarComTarifa } from '../services/parking/pricing.js'
 import { temVaga, blocoDe } from '../services/parking/capacity.js'
 import { cobrarCartaoEConfirmar, cobrarExtensaoEAplicar } from '../services/parking/payments.js'
 import { registrarEntrada, garantirCodigoEntrada, abrirRetirada, consumirRetirada, definirPinStay, verificarPinStay } from '../services/parking/entry.js'
+
+import { issuePrivateParkingPix } from '../services/parking/pilotPixIssuance.js'
+import { confirmPrivateParkingPix } from '../services/parking/pilotPixConfirmation.js'
+import { acknowledgePrivatePixNotification, PILOT_PIX_WEBHOOK_PATH, privatePixAccess } from '../services/parking/pilotPixAccess.js'
+import { createPrivateParkingPreview } from '../services/parking/privatePilot.js'
+import { isPrivateParkingReservation, onlyCommercialParking } from '../services/parking/pilotIsolation.js'
 
 const router = Router()
 
@@ -32,6 +38,64 @@ async function podeOperarLot(user, lotId) {
 
 // Campos públicos do catálogo (sem dados de cliente/placa/equipe).
 const LOT_PUBLIC = 'id, name, description, photos, region_id, lat, lng, timezone, opening_hours, capacity, is_active, created_at'
+
+// Preview privada, não aparece no catálogo e não inicia reserva ou pagamento.
+router.get('/pilot/:id', authenticate, createPrivateParkingPreview({ db: supabase, quote: cotarComTarifa }))
+
+// Staff-only provider check. This is not the checkout and creates no QR.
+router.get('/pilot/:id/pix-receiver', authenticate, requireAdmin, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store')
+    if (process.env.TURIVA_PARKING_PRIVATE_PILOT !== 'true' ||
+        req.params.id !== process.env.TURIVA_PILOT_LOT_ID ||
+        !process.env.TURIVA_PILOT_OPERATOR_ID) {
+      return res.status(404).json({ error: 'Piloto indisponível.' })
+    }
+    const { data: lot, error } = await supabase.from('parking_lots')
+      .select('name,is_active,capacity,owner_user_id').eq('id', req.params.id).maybeSingle()
+    if (error) throw error
+    if (lot?.name !== '[TESTE DOT] Unidade B' || lot.is_active !== false ||
+        lot.capacity !== 0 || lot.owner_user_id !== process.env.TURIVA_PILOT_OPERATOR_ID) {
+      return res.status(404).json({ error: 'Piloto indisponível.' })
+    }
+    const { verificarRecebedorPixPiloto } = await import('../services/mercadoPago.js')
+    const result = await verificarRecebedorPixPiloto()
+    return res.json({ ...result, checkout_ready: false })
+  } catch (err) { next(err) }
+})
+
+// Private pilot surfaces are dark unless both explicit runtime flags are on.
+router.post(PILOT_PIX_WEBHOOK_PATH, acknowledgePrivatePixNotification)
+function pilotPixRoute(action) {
+  return async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
+    const config = privatePixAccess(process.env, req.params.id, req.user, action)
+    if (!config) return res.status(404).json({ error: 'Piloto indisponível.' })
+    if (req.body != null && (Array.isArray(req.body) || typeof req.body !== 'object' || Object.keys(req.body).length)) {
+      return res.status(400).json({ error: 'A solicitação do piloto não recebe dados externos.' })
+    }
+    const token = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN
+    try {
+      const params = { db: supabase, config, buyer: req.user, token }
+      let result
+      if (action === 'issue') {
+        const { data: profile, error } = await supabase.from('users')
+          .select('id,email,document_number').eq('id', config.buyerId).maybeSingle()
+        if (error) throw error
+        result = await issuePrivateParkingPix({ ...params,
+          payer: { userId: profile?.id, email: profile?.email, document: profile?.document_number },
+        })
+      } else {
+        result = await confirmPrivateParkingPix(params)
+      }
+      if (result.state === 'unavailable') return res.status(404).json({ error: 'Piloto indisponível.' })
+      if (result.state === 'manual_review') return res.status(409).json({ state: 'manual_review' })
+      return res.json(result)
+    } catch (err) { next(err) }
+  }
+}
+router.post('/pilot/:id/pix', authenticate, pilotPixRoute('issue'))
+router.post('/pilot/:id/pix/check', authenticate, pilotPixRoute('check'))
 
 // ── Catálogo ─────────────────────────────────────────────────────────────────
 router.get('/lots', authenticate, async (req, res, next) => {
@@ -112,6 +176,10 @@ router.post('/quote', authenticate, async (req, res, next) => {
   try {
     const parsed = quoteSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos para cotação.' })
+    const { data: lot, error: lotError } = await supabase.from('parking_lots')
+      .select('is_active').eq('id', parsed.data.lot_id).maybeSingle()
+    if (lotError) throw lotError
+    if (!lot?.is_active) return res.status(404).json({ error: 'Estacionamento não encontrado.' })
     if (Date.parse(parsed.data.end_at) <= Date.parse(parsed.data.start_at)) {
       return res.status(400).json({ error: 'A saída precisa ser depois da entrada.' })
     }
@@ -257,7 +325,7 @@ router.get('/partner/financial', authenticate, async (req, res, next) => {
 
     const SEL = 'id, code, lot_id, user_id, total_amount, commission_pct, status, completed_at, created_at'
     const mk = (withJoin) => {
-      let q = supabase.from('parking_reservations').select(withJoin ? `${SEL}, users(full_name)` : SEL).eq('payment_status', 'paid')
+      let q = onlyCommercialParking(supabase.from('parking_reservations').select(withJoin ? `${SEL}, users(full_name)` : SEL).eq('payment_status', 'paid'))
       if (lotIds) q = q.in('lot_id', lotIds)
       if (from) q = q.gte('created_at', from)
       if (to) q = q.lte('created_at', to)
@@ -334,7 +402,7 @@ router.get('/partner/overview', authenticate, async (req, res, next) => {
 
     const [patio, entradas, saidasRes, saidasStay] = await Promise.all([
       supabase.from('parking_stays').select('id', { count: 'exact', head: true }).in('lot_id', lotIds).is('exited_at', null),
-      supabase.from('parking_reservations').select('id', { count: 'exact', head: true }).in('lot_id', lotIds).eq('status', 'confirmed').gte('start_at', diaIni).lte('start_at', diaFim),
+      onlyCommercialParking(supabase.from('parking_reservations').select('id', { count: 'exact', head: true }).in('lot_id', lotIds).eq('status', 'confirmed').gte('start_at', diaIni).lte('start_at', diaFim)),
       supabase.from('parking_reservations').select('id', { count: 'exact', head: true }).in('lot_id', lotIds).eq('status', 'in_lot').gte('end_at', diaIni).lte('end_at', diaFim),
       supabase.from('parking_stays').select('id', { count: 'exact', head: true }).in('lot_id', lotIds).is('exited_at', null).gte('expected_exit_at', diaIni).lte('expected_exit_at', diaFim),
     ])
@@ -660,9 +728,9 @@ router.get('/partner/reservations', authenticate, async (req, res, next) => {
     if (lotIds.length === 0) return res.json({ data: [] })
     const COLS = 'id, code, lot_id, user_id, vehicle_type, plate, start_at, end_at, units, total_amount, commission_pct, status, payment_status, accepted_at, entered_at, completed_at, acceptance_expires_at, payment_deadline_at, created_at'
     const mk = (withJoin) => {
-      let q = supabase.from('parking_reservations')
+      let q = onlyCommercialParking(supabase.from('parking_reservations')
         .select(withJoin ? `${COLS}, users(full_name)` : COLS)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }))
       if (req.query.status) q = q.eq('status', req.query.status)
       if (lotIds) q = q.in('lot_id', lotIds)
       return q
@@ -698,6 +766,10 @@ router.get('/reservations/:id', authenticate, async (req, res, next) => {
 // Aceitar — parceiro/admin. Atômico via função SQL (anti-overbooking).
 router.post('/reservations/:id/accept', authenticate, async (req, res, next) => {
   try {
+    const { data: scope, error: scopeError } = await supabase.from('parking_reservations')
+      .select('policy_snapshot').eq('id', req.params.id).maybeSingle()
+    if (scopeError) throw scopeError
+    if (isPrivateParkingReservation(scope)) return res.status(404).json({ error: 'Reserva não encontrada.' })
     const { data, error } = await supabase.rpc('parking_accept_reservation', {
       p_reservation_id: req.params.id,
       p_actor: req.user.id,
@@ -709,8 +781,8 @@ router.post('/reservations/:id/accept', authenticate, async (req, res, next) => 
       try {
         const { notifyUser } = await import('../services/notify.js')
         const { data: r } = await supabase.from('parking_reservations')
-          .select('id, user_id, lot_id, code, start_at, total_amount').eq('id', req.params.id).maybeSingle()
-        if (r?.user_id) {
+          .select('id, user_id, lot_id, code, start_at, total_amount, policy_snapshot').eq('id', req.params.id).maybeSingle()
+        if (r?.user_id && !isPrivateParkingReservation(r)) {
           await notifyUser({
             userId: r.user_id, templateKey: 'parking_accepted',
             title: 'Vaga aceita! Pague para confirmar ✅',
@@ -718,7 +790,7 @@ router.post('/reservations/:id/accept', authenticate, async (req, res, next) => 
           })
         }
         // Mesmo aviso no WhatsApp, com botão de pagar (no-op se Z-API off).
-        if (r) {
+        if (r && !isPrivateParkingReservation(r)) {
           const { notifyParkingClientAccepted } = await import('../services/whatsapp.js')
           notifyParkingClientAccepted(supabase, r).catch((e) =>
             console.error('[parking] whatsapp aceite falhou (ignorado):', e?.message))
@@ -742,8 +814,8 @@ router.post('/reservations/:id/accept', authenticate, async (req, res, next) => 
 // Recusar — parceiro/admin. Encerra só esta solicitação.
 router.post('/reservations/:id/reject', authenticate, async (req, res, next) => {
   try {
-    const { data: r } = await supabase.from('parking_reservations').select('id, lot_id, status, user_id, code').eq('id', req.params.id).maybeSingle()
-    if (!r) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    const { data: r } = await supabase.from('parking_reservations').select('id, lot_id, status, user_id, code, policy_snapshot').eq('id', req.params.id).maybeSingle()
+    if (!r || isPrivateParkingReservation(r)) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (!ehAdmin(req.user)) {
       const { data: lot } = await supabase.from('parking_lots').select('owner_user_id').eq('id', r.lot_id).maybeSingle()
       if (lot?.owner_user_id !== req.user.id) return res.status(403).json({ error: 'Esta reserva não é do seu estacionamento.' })
@@ -755,7 +827,7 @@ router.post('/reservations/:id/reject', authenticate, async (req, res, next) => 
     if (error) throw error
 
     // Avisa o CLIENTE que a reserva foi recusada (best-effort).
-    if (r.user_id) {
+    if (r.user_id && !isPrivateParkingReservation(r)) {
       try {
         const { notifyUser } = await import('../services/notify.js')
         await notifyUser({
@@ -789,10 +861,11 @@ router.post('/reservations/:id/pay', authenticate, async (req, res, next) => {
     if (!parsed.success) return res.status(400).json({ error: 'Dados de pagamento inválidos.' })
 
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, code, user_id, status, payment_status, total_amount, payment_deadline_at, lot_id')
+      .select('id, code, user_id, status, payment_status, total_amount, payment_deadline_at, lot_id, policy_snapshot')
       .eq('id', req.params.id).maybeSingle()
     if (!r) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     if (r.payment_status === 'paid' || ['confirmed', 'in_lot', 'completed'].includes(r.status)) {
       return res.json({ ok: true, already: true })
     }
@@ -832,7 +905,7 @@ router.post('/reservations/:id/pay', authenticate, async (req, res, next) => {
 router.get('/reservations/:id/refund-preview', authenticate, async (req, res, next) => {
   try {
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, user_id, lot_id, status, payment_status, total_amount, start_at').eq('id', req.params.id).maybeSingle()
+      .select('id, user_id, lot_id, status, payment_status, total_amount, start_at, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r || (r.user_id !== req.user.id && !ehAdmin(req.user))) return res.status(404).json({ error: 'Reserva não encontrada.' })
     res.json(await avaliarReembolso(r))
   } catch (err) { next(err) }
@@ -841,6 +914,7 @@ router.get('/reservations/:id/refund-preview', authenticate, async (req, res, ne
 // Avalia a elegibilidade de reembolso por ANTECEDÊNCIA (cutoff configurável por
 // lot; sem número mágico). Não move dinheiro — só calcula.
 async function avaliarReembolso(r) {
+  if (isPrivateParkingReservation(r)) return { pago: r.payment_status === 'paid', elegivel: false, valor: 0, manual_review: true }
   if (r.payment_status !== 'paid') return { pago: false, elegivel: false, valor: 0 }
   const { data: lot } = await supabase.from('parking_lots').select('refund_cutoff_min').eq('id', r.lot_id).maybeSingle()
   const cutoffMin = Number(lot?.refund_cutoff_min ?? 1440)
@@ -857,9 +931,10 @@ router.post('/reservations/:id/pay-pix', authenticate, async (req, res, next) =>
   try {
     const parsed = payPixSchema.safeParse(req.body || {})
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, code, user_id, status, payment_status, total_amount, payment_deadline_at, lot_id')
+      .select('id, code, user_id, status, payment_status, total_amount, payment_deadline_at, lot_id, policy_snapshot')
       .eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     if (r.payment_status === 'paid' || ['confirmed', 'in_lot', 'completed'].includes(r.status)) return res.json({ ok: true, already: true })
     if (r.status !== 'accepted_awaiting_payment') return res.status(409).json({ error: 'Esta reserva ainda não está liberada para pagamento.' })
     if (r.payment_deadline_at && new Date(r.payment_deadline_at).getTime() <= Date.now()) return res.status(409).json({ error: 'O prazo de pagamento expirou. Solicite novamente.' })
@@ -889,9 +964,10 @@ router.get('/reservations/:id/pix-status', authenticate, async (req, res, next) 
 router.post('/reservations/:id/cancel', authenticate, async (req, res, next) => {
   try {
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, user_id, lot_id, code, status, payment_status, total_amount, start_at').eq('id', req.params.id).maybeSingle()
+      .select('id, user_id, lot_id, code, status, payment_status, total_amount, start_at, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (r.user_id !== req.user.id && !ehAdmin(req.user)) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     const CANCELAVEL = ['awaiting_partner', 'accepted_awaiting_payment', 'confirmed']
     if (!CANCELAVEL.includes(r.status)) return res.status(409).json({ error: 'Esta reserva não pode ser cancelada agora.' })
 
@@ -952,8 +1028,9 @@ router.post('/reservations/:id/extend', authenticate, async (req, res, next) => 
     const parsed = extendSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos para a extensão.' })
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, code, user_id, lot_id, vehicle_type, start_at, end_at, total_amount, status, payment_status').eq('id', req.params.id).maybeSingle()
+      .select('id, code, user_id, lot_id, vehicle_type, start_at, end_at, total_amount, status, payment_status, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     if (!['confirmed', 'in_lot'].includes(r.status) || r.payment_status !== 'paid') {
       return res.status(409).json({ error: 'Só dá para estender uma reserva confirmada.' })
     }
@@ -995,8 +1072,9 @@ router.post('/reservations/:id/change-request', authenticate, async (req, res, n
     const parsed = extendQuoteSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Informe o novo horário de saída.' })
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, user_id, lot_id, code, vehicle_type, start_at, end_at, total_amount, status, payment_status').eq('id', req.params.id).maybeSingle()
+      .select('id, user_id, lot_id, code, vehicle_type, start_at, end_at, total_amount, status, payment_status, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     if (!['confirmed', 'in_lot'].includes(r.status) || r.payment_status !== 'paid') {
       return res.status(409).json({ error: 'Só dá para alterar uma reserva confirmada.' })
     }
@@ -1088,8 +1166,9 @@ router.post('/reservations/:id/change-pay', authenticate, async (req, res, next)
     const parsed = extendSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos.' })
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, code, user_id, lot_id, vehicle_type, start_at, end_at, total_amount, status, payment_status').eq('id', req.params.id).maybeSingle()
+      .select('id, code, user_id, lot_id, vehicle_type, start_at, end_at, total_amount, status, payment_status, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado: use a rota privada.' })
     const { data: cr } = await supabase.from('parking_change_requests')
       .select('id, new_end_at, new_units, new_total, delta, status').eq('reservation_id', r.id).eq('status', 'approved').maybeSingle()
     if (!cr) return res.status(409).json({ error: 'Não há alteração aprovada para pagar.' })
@@ -1187,11 +1266,12 @@ router.post('/partner/entry', authenticate, async (req, res, next) => {
 router.post('/partner/reservations/:id/entry', authenticate, async (req, res, next) => {
   try {
     const { data: r } = await supabase.from('parking_reservations')
-      .select('id, lot_id').eq('id', req.params.id).maybeSingle()
+      .select('id, lot_id, policy_snapshot').eq('id', req.params.id).maybeSingle()
     if (!r) return res.status(404).json({ error: 'Reserva não encontrada.' })
     if (!(await podeOperarLot(req.user, r.lot_id))) {
       return res.status(403).json({ error: 'Este estacionamento não é seu.' })
     }
+    if (isPrivateParkingReservation(r)) return res.status(409).json({ error: 'Piloto privado não libera entrada no pátio.' })
     const code = await garantirCodigoEntrada(r.id)
     if (!code) return res.status(409).json({ error: 'Reserva sem código de entrada.' })
     const spot  = (req.body?.spot  || '').toString().trim().slice(0, 20) || null
@@ -1295,16 +1375,16 @@ router.get('/admin/lots', authenticate, soAdmin, async (req, res, next) => {
 // Todas as reservas (admin) — com nome do lot e do cliente; filtro por status.
 router.get('/admin/reservations', authenticate, soAdmin, async (req, res, next) => {
   try {
-    let q = supabase.from('parking_reservations')
+    let q = onlyCommercialParking(supabase.from('parking_reservations')
       .select('id, code, lot_id, user_id, vehicle_type, plate, start_at, end_at, units, total_amount, status, payment_status, refund_status, refund_amount, created_at, parking_lots(name), users(full_name)')
-      .order('created_at', { ascending: false }).limit(200)
+      .order('created_at', { ascending: false }).limit(200))
     if (req.query.status) q = q.eq('status', req.query.status)
     let { data, error } = await q
     // Tolera ausência das colunas de reembolso (migration 113).
     if (error && (error.code === '42703' || error.code === 'PGRST200' || error.code === 'PGRST204')) {
-      ;({ data, error } = await supabase.from('parking_reservations')
+      ;({ data, error } = await onlyCommercialParking(supabase.from('parking_reservations')
         .select('id, code, lot_id, user_id, vehicle_type, plate, start_at, end_at, units, total_amount, status, payment_status, created_at, parking_lots(name), users(full_name)')
-        .order('created_at', { ascending: false }).limit(200))
+        .order('created_at', { ascending: false }).limit(200)))
     }
     if (error) throw error
     const out = (data || []).map(({ parking_lots, users, ...r }) => ({
@@ -1318,9 +1398,9 @@ router.get('/admin/reservations', authenticate, soAdmin, async (req, res, next) 
 router.get('/admin/financial', authenticate, soAdmin, async (req, res, next) => {
   try {
     const from = req.query.from ? new Date(req.query.from).toISOString() : null
-    let q = supabase.from('parking_reservations')
+    let q = onlyCommercialParking(supabase.from('parking_reservations')
       .select('lot_id, total_amount, commission_pct, parking_lots(name, owner_user_id)')
-      .eq('payment_status', 'paid')
+      .eq('payment_status', 'paid'))
     if (from) q = q.gte('created_at', from)
     const { data, error } = await q
     if (error) throw error

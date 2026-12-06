@@ -19,6 +19,7 @@ import { verificarSegredosDeCadastro, verificarColunas, verificarTabela } from '
 import { papelValido } from '../lib/papelExecutor.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../services/payoutQueue.js';
+import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 
 const router = Router();
 router.use(authenticate);
@@ -119,13 +120,13 @@ router.get('/stats', requireAdmin, async (req, res, next) => {
       const amanha = dayjs().add(1, 'day').format('YYYY-MM-DD');
       const mortos = ['cancelled', 'rejected', 'expired_no_answer', 'expired_no_payment'];
       const [rHoje, rPag, rOp, rCancel] = await Promise.all([
-        supabase.from('parking_reservations').select('*', { count: 'exact', head: true })
+        onlyCommercialParking(supabase.from('parking_reservations').select('*', { count: 'exact', head: true }))
           .gte('start_at', today).lt('start_at', amanha).not('status', 'in', `(${mortos.join(',')})`),
-        supabase.from('parking_reservations').select('*', { count: 'exact', head: true })
+        onlyCommercialParking(supabase.from('parking_reservations').select('*', { count: 'exact', head: true }))
           .eq('status', 'accepted_awaiting_payment'),
-        supabase.from('parking_reservations').select('*', { count: 'exact', head: true })
+        onlyCommercialParking(supabase.from('parking_reservations').select('*', { count: 'exact', head: true }))
           .eq('status', 'awaiting_partner'),
-        supabase.from('parking_reservations').select('*', { count: 'exact', head: true })
+        onlyCommercialParking(supabase.from('parking_reservations').select('*', { count: 'exact', head: true }))
           .in('status', ['cancelled', 'rejected']).gte('created_at', today),
       ]);
       pkResHoje = rHoje.count || 0; pkAgPag = rPag.count || 0;
