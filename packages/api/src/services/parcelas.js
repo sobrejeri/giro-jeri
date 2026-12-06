@@ -35,3 +35,17 @@ export function totalComJuros(base, n, tabela = DEFAULT_INSTALLMENT_FEES) {
   const total = round2(Number(base) * (1 + pct / 100));
   return { pct, total, parcela: round2(total / (Number(n) || 1)), acrescimo: round2(total - Number(base)) };
 }
+
+// O estacionamento usa o mesmo limite que publica na tela. Validar antes de
+// registrar tentativa ou consultar o adquirente, tanto na diária como na extensão.
+export function prepararParcelamentoEstacionamento(base, parcelas = 1, cfg = {}) {
+  const raw = cfg.payment_max_installments
+  const max = raw == null || raw === '' ? 12 : Number(raw)
+  if (!Number.isInteger(max) || max < 1 || max > 12) {
+    throw Object.assign(new Error('Parcelamento indisponível no momento.'), { status: 503 })
+  }
+  if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > max) {
+    throw Object.assign(new Error(`Escolha de 1 a ${max} parcela(s).`), { status: 422 })
+  }
+  return { parcelas, ...totalComJuros(base, parcelas, tabelaDeParcelas(cfg.payment_installment_fees)) }
+}
