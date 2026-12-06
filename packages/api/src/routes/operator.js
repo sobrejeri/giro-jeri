@@ -25,6 +25,7 @@ import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
 import { ensurePaymentDeadlineAndNotify } from '../services/legFlow.js';
+import { advanceBookingIfComboComplete } from '../services/advanceComboBooking.js';
 
 // Porteiro do Mercado Pago (desativado): os repasses a operadores e motoristas
 // são MANUAIS (decisão de produto). Não há split automático, então o operador
@@ -1090,40 +1091,6 @@ async function attachLegContext(legs) {
   });
 }
 
-// Se o combo fechou (todas as pernas não-canceladas aceitas), avança o pedido
-// para 'awaiting_payment' e notifica o cliente para pagar. Faz o papel que o
-// design da 042 atribui a um trigger `recompute_booking_from_legs` — esse
-// trigger NÃO existe na migration aplicada (conferido em 042); só existe
-// `enforce_pay_after_all_legs`, que BLOQUEIA o avanço quando falta aceite, mas
-// não o DISPARA sozinho. Ver Riscos/Objeções no handoff.
-async function advanceBookingIfComboComplete(bookingId) {
-  const { data: legs, error } = await supabase
-    .from('booking_legs')
-    .select('status_leg')
-    .eq('booking_id', bookingId);
-  if (error) throw error;
-
-  const relevant = (legs || []).filter((l) => l.status_leg !== 'cancelled');
-  const allAccepted = relevant.length > 0 && relevant.every((l) => l.status_leg === 'accepted');
-  if (!allAccepted) return { advanced: false };
-
-  const { data: booking, error: bErr } = await supabase
-    .from('bookings')
-    .select('id, user_id, booking_code, service_type, status_commercial, origin_text, destination_text, service_date, total_amount')
-    .eq('id', bookingId)
-    .single();
-  if (bErr) throw bErr;
-  if (booking.status_commercial !== 'awaiting_acceptance') return { advanced: false, booking };
-
-  const { error: upErr } = await supabase
-    .from('bookings')
-    .update({ status_commercial: 'awaiting_payment' })
-    .eq('id', bookingId);
-  if (upErr) throw upErr;
-
-  return { advanced: true, booking };
-}
-
 // ── GET /api/operator/bookings ─────────────────────────
 // Retorna corridas disponíveis (sem operador) + corridas do operador logado.
 //
@@ -1494,7 +1461,7 @@ router.post('/legs/:legId/accept', async (req, res, next) => {
     // o prazo são idempotentes: só disparam no PRIMEIRO aceite do pedido.
     let comboComplete = false;
     try {
-      const { advanced, booking } = await advanceBookingIfComboComplete(leg.booking_id);
+      const { advanced, booking } = await advanceBookingIfComboComplete(supabase, leg.booking_id);
       comboComplete = advanced;
 
       // Prazo de pagamento + notificação (parcial ou completo) — idempotente.
