@@ -159,7 +159,7 @@ export default function NovaSolicitacaoPopup() {
       // Leva ao cockpit (Operações) — a corrida aceita está no pipeline (Ativas).
       navigate('/dashboard')
     } catch (err) {
-      const jaAceita = err?.message?.includes('já foi aceita') || err?.message?.includes('já foi aceito') || err?.status === 409
+      const jaAceita = err?.message?.includes('já foi aceita') || err?.message?.includes('já foi aceito')
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
       setAviso({
         tipo: 'erro',
