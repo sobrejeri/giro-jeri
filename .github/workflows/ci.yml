@@ -64,6 +64,12 @@ jobs:
           -v "$PWD:/workspace:ro" -w /workspace postgres:17
           bash scripts/test-private-card-db.sh
 
+      - name: Rehearse operator database upgrade over the existing private pilot
+        run: >-
+          docker run --rm --network none --user postgres
+          -v "$PWD:/workspace:ro" -w /workspace postgres:17
+          bash scripts/test-operator-upgrade-db.sh
+
       - name: Full API regression suite (mocked services)
         run: npm test --workspace=packages/api
         env:

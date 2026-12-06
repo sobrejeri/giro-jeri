@@ -81,3 +81,15 @@ ativação comercial. Uma implantação coordenada não é uma transação únic
 se uma peça falhar, mantenha o operador desativado, preserve escrita de
 pagamento e retorne o código às versões registradas. Não apague o banco para
 reverter código.
+
+### Ensaio da atualização do banco
+
+`scripts/test-operator-upgrade-db.sh` reproduz em um banco descartável a
+ordem específica do piloto publicado: instala a base de Pix com a coluna de
+atribuição já existente, grava um piloto **sintético** conciliado e desliga
+emissão. Só então aplica os controles pendentes de despacho, PIN e cotação.
+O teste compara a prova de pagamento antes/depois, confirma que não foi
+criada cobrança nem atribuição e que a consulta privada antiga permanece
+compatível para o dono. Também usa os tipos de status encontrados na versão
+publicada, não apenas campos de texto. Não é migração em produção ou prova
+de capacidade hospedada.
