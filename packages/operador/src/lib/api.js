@@ -181,6 +181,8 @@ export const api = {
   // Painel operacional (Kanban)
   getOperational:       (params = {}) => request(`/api/admin/operational?${new URLSearchParams(params)}`),
   updateBookingStatus:  (id, body)    => request(`/api/bookings/${id}/status`, { method: 'PATCH', body }),
+  getFleetDispatch:     (id)          => request(`/api/admin/operational/${id}/fleet-dispatch`),
+  dispatchFleet:        (id, body)    => request(`/api/admin/operational/${id}/fleet-dispatch`, { method: 'POST', body }),
   assignBooking:        (id, body)    => request(`/api/admin/operational/${id}/assign`, { method: 'POST', body }),
   sendOsLink:           (id)          => request(`/api/admin/operational/${id}/os-link`, { method: 'POST', body: {} }),
 

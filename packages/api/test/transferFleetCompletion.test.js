@@ -11,7 +11,7 @@ test('completion preserves state, fails closed on errors, and permits legacy onl
 });
 test('only the explicit active result supplies a four-digit PIN', async () => {
   const who={rpc:async(name,args)=>{
-    assert.equal(name,'read_managed_transfer_completion_pin');
+    assert.equal(name,'read_private_transfer_operation_pin');
     assert.deepEqual(args,{p_booking_id:'booking',p_buyer_id:'buyer'});
     return {data:{state:'active',pin:'1234',extra:'ignored'}};
   }};

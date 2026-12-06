@@ -1,3 +1,4 @@
+import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
 import crypto        from 'node:crypto'
 import { z }         from 'zod'
@@ -1305,6 +1306,9 @@ router.post('/intent', authenticate, async (req, res, next) => {
       if (!all || all.length === 0) {
         return res.status(404).json({ error: 'Grupo não encontrado nesta conta.' })
       }
+      if (blocksHomologationCheckout(all)) {
+        return res.status(409).json({ error: 'Este grupo contém uma reserva de homologação e não pode ser cobrado.' })
+      }
       // Só cobra as reservas aguardando pagamento; ignora canceladas/pagas.
       // Inclui a que teve pagamento recusado — senão o combo inteiro trava
       // depois de uma recusa num único item.
@@ -1349,6 +1353,9 @@ router.post('/intent', authenticate, async (req, res, next) => {
         return res.status(404).json({
           error: 'Reserva não encontrada nesta conta. Entre com a mesma conta que fez a reserva.',
         })
+      }
+      if (blocksHomologationCheckout([existing])) {
+        return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
       }
       if (!PODE_PAGAR.includes(existing.status_commercial)) {
         const s = existing.status_commercial
@@ -2886,6 +2893,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
 // para pagar só o que já foi aceito. Nunca há reembolso — só se cobra o que
 // já está aceito (o total é recalculado para a soma das pernas aceitas).
 router.post('/booking/:id/checkout-accepted', authenticate, async (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
   try {
     if (!(await isBookingLegsEngineEnabled())) {
       return res.status(404).json({ error: 'Motor de pernas não habilitado' })
@@ -3653,6 +3661,8 @@ router.post('/:id/simulate', authenticate, async (req, res, next) => {
 
     if (!payment) return res.status(404).json({ error: 'Pagamento não encontrado' })
 
+    if (isPrivateOperatorFixture(payment.booking_id)) return res.status(409).json({ error: 'Reserva de homologação não aceita pagamento.' })
+
     // Só funciona quando gateway é manual (sem integração real)
     if (payment.gateway_name !== 'manual') {
       return res.status(403).json({ error: 'Simulação disponível apenas no modo manual' })
@@ -3682,6 +3692,7 @@ router.post('/manual-confirm', authenticate, async (req, res, next) => {
 
     const { booking_id, notes } = req.body
     if (!booking_id) return res.status(400).json({ error: 'booking_id obrigatório' })
+    if (isPrivateOperatorFixture(booking_id)) return res.status(409).json({ error: 'Reserva de homologação não aceita pagamento manual.' })
 
     // Busca ou cria registro de pagamento
     let { data: payment } = await supabase.from('payments').select('*').eq('booking_id', booking_id).single()
@@ -4051,7 +4062,7 @@ function avisarAdminRecusa({ bookingId = null, code = null, valor = null, motivo
 }
 
 function notifyBookingPaid(booking, payment = null) {
-  if (!booking) return
+  if (!booking || isPrivateOperatorFixture(booking.id)) return
 
   // Pontos de fidelidade (item 9): 1 ponto por R$ 1 pago. Idempotente.
   import('../services/loyalty.js')
@@ -4316,7 +4327,7 @@ function fmtDateBR(iso) {
 }
 
 async function sendConfirmationEmail(booking) {
-  if (!booking?.user_id) return
+  if (!booking?.user_id || isPrivateOperatorFixture(booking.id)) return
 
   const { data: user } = await supabase
     .from('users')

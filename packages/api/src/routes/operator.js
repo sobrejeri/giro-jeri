@@ -145,6 +145,10 @@ const profileSchema = z.object({
   recipient_kyc:       recipientKycSchema.optional().nullable(),
 });
 
+import { canRunTransferFixture, isPrivateOperatorFixture } from '../services/homologationBookings.js';
+import { createPrivateSharedTourRpcAcceptance, canAcceptPrivateSharedTour } from '../services/privateSharedTourAcceptance.js';
+import { fleetCompletionErrors, managedTransferComplete } from '../services/transferFleetCompletion.js';
+
 const router = Router();
 
 // ── GET /api/operator/partners ─────────────────────────
@@ -1317,6 +1321,7 @@ router.get('/bookings', async (req, res, next) => {
       dispFiltrado = dispFiltrado.filter((b) => serveMunicipio(b, fb));
     }
     const pendingRaw = [...acceptanceRows, ...dispFiltrado]
+      .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
     // Minhas corridas: aceitas, confirmadas/despachadas ou em andamento.
@@ -1347,7 +1352,8 @@ router.get('/bookings', async (req, res, next) => {
     }
 
     const [pending, mine] = await Promise.all([
-      attachCustomers(pendingRaw).then(attachServiceNames),
+      attachCustomers(pendingRaw).then(attachServiceNames).then(rows => rows.map(b =>
+        canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
       attachCustomers(mineAll).then(attachServiceNames),
     ])
 
@@ -1547,6 +1553,9 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
     }
 
     // Itens vivos do pedido (ignora cancelados/expirados).
+    if (groupRows.some(b => isPrivateOperatorFixture(b.id))) {
+      return res.status(409).json({ error: 'Não é possível aceitar um grupo desta homologação.' });
+    }
     const alive = groupRows.filter(
       (b) => !['cancelled', 'expired'].includes(b.status_commercial) && b.status_operational !== 'cancelled'
     )
@@ -1613,7 +1622,8 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', async (req, res, next) => {
+router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(404).json({ error: 'Solicitação fora desta sessão.' });
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
 
@@ -1750,6 +1760,17 @@ router.post('/bookings/:id/accept', async (req, res, next) => {
 // ── POST /api/operator/bookings/:id/start ──────────────
 router.post('/bookings/:id/start', async (req, res, next) => {
   try {
+    if (isPrivateOperatorFixture(req.params.id)) {
+      res.set('Cache-Control', 'private, no-store');
+      if (!canRunTransferFixture(req.params.id, req.user)) return res.status(404).json({ error: 'Reserva fora deste piloto.' });
+      const { data: state, error } = await supabase.rpc('start_private_transfer_operation', {
+        p_booking: req.params.id, p_actor: req.user.id,
+      });
+      if (error) return res.status(503).json({ error: 'Não foi possível consultar a autorização para iniciar o transfer.' });
+      if (state === 'not_eligible') return res.status(404).json({ error: 'Reserva fora deste piloto.' });
+      if (state !== 'started') return res.status(409).json({ error: 'Registre o despacho do piloto antes de iniciar.' });
+      return res.json({ ok: true });
+    }
     // Marca a corrida como em andamento.
     const { data, error } = await supabase
       .from('bookings')
@@ -1817,6 +1838,7 @@ router.post('/bookings/:id/start', async (req, res, next) => {
 // Operador confirma com o cliente → booking vai para a fila de despacho.
 // Só é permitido após o pagamento do cliente.
 router.post('/bookings/:id/confirm', async (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
     const { data, error } = await supabase
       .from('bookings')
@@ -1959,6 +1981,21 @@ router.get('/executores', async (req, res, next) => {
 // quem foi escalado — e o que interessa para o repasse é quem rodou.
 router.post('/bookings/:id/complete', async (req, res, next) => {
   try {
+    if (isPrivateOperatorFixture(req.params.id)) {
+      res.set('Cache-Control', 'private, no-store');
+      if (!canRunTransferFixture(req.params.id, req.user)) return res.status(404).json({ error: 'Reserva fora deste piloto.' });
+      let state;
+      try {
+        state = await managedTransferComplete(supabase, req.params.id, req.user.id,
+          typeof req.body?.pin === 'string' ? req.body.pin.trim() : '');
+      } catch {
+        return res.status(503).json({ error: 'Não foi possível verificar o PIN do piloto.' });
+      }
+      if (state === 'completed' || state === 'already_completed') return res.json({ ok: true, already: state === 'already_completed' });
+      const [status, error] = Object.hasOwn(fleetCompletionErrors, state) ? fleetCompletionErrors[state]
+        : [503, 'Não foi possível verificar o PIN do piloto.'];
+      return res.status(status).json({ error });
+    }
     // Trava do PIN (096): busca a reserva do operador e confere o código.
     // Se a coluna não existir (migração pendente), `alvo.completion_pin` vem
     // undefined e a conclusão segue sem trava, como antes.

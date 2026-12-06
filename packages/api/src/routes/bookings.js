@@ -19,6 +19,9 @@ import { checkQuoteOnly } from '../services/sobCotacao.js';
 
 const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
 
+import { isHomologationBooking, isPrivateOperatorFixture } from '../services/homologationBookings.js';
+import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
+
 const router = Router();
 
 // ── POST /api/bookings/cart-snapshot ───────────────────
@@ -489,6 +492,16 @@ router.get('/:id', authenticate, async (req, res, next) => {
     // turista dono da reserva recebe o código.
     const donoTurista = req.user.user_type === 'tourist' && data.user_id === req.user.id;
     if (!donoTurista) delete data.completion_pin;
+    else if (isPrivateOperatorFixture(data.id)) {
+      res.set('Cache-Control', 'private, no-store');
+      delete data.completion_pin;
+      if (data.service_type === 'transfer' && isHomologationBooking(data.id)
+        && isHomologationBooking(data.id, { TURIVA_HOMOLOGATION_BOOKING_IDS: process.env.TURIVA_TRANSFER_HOMOLOGATION_BOOKING_IDS })
+        && process.env.TURIVA_TRANSFER_FLEET_DISPATCH_ENABLED === 'true') {
+        const result = await managedTransferOwnerPin(supabase, data.id, req.user.id);
+        if (result.pin) data.completion_pin = result.pin;
+      }
+    }
     // Mesma identificação visual da lista (nome + foto do serviço) no detalhe.
     await enrichServiceInfo([data]).catch(() => {});
 
@@ -685,6 +698,10 @@ router.patch('/:id/status', authenticate, requireOperator, async (req, res, next
       return res.status(400).json({ error: 'Status inválido' });
     }
 
+    if (isPrivateOperatorFixture(req.params.id)) {
+      return res.status(409).json({ error: 'Use as ações do piloto para iniciar ou concluir.' });
+    }
+
     const updates = { status_operational };
     if (status_operational === 'completed') {
       updates.completed_at = new Date().toISOString();
@@ -721,6 +738,7 @@ router.patch('/:id/status', authenticate, requireOperator, async (req, res, next
       });
     }
 
+    if (isPrivateOperatorFixture(data.id)) delete data.completion_pin;
     res.json(data);
   } catch (err) { next(err); }
 });

@@ -1,7 +1,7 @@
 const unavailable = new Set(['PGRST202', '42883']);
 
 export async function managedTransferComplete(db, bookingId, operatorId, pin) {
-  const { data, error } = await db.rpc('complete_managed_transfer_pin', {
+  const { data, error } = await db.rpc('complete_private_transfer_operation', {
     p_booking_id: bookingId, p_operator_id: operatorId, p_pin: pin,
   });
   if (unavailable.has(error?.code)) return 'not_managed';
@@ -11,7 +11,7 @@ export async function managedTransferComplete(db, bookingId, operatorId, pin) {
 
 export async function managedTransferOwnerPin(db, bookingId, userId) {
   try {
-    const { data, error } = await db.rpc('read_managed_transfer_completion_pin', {
+    const { data, error } = await db.rpc('read_private_transfer_operation_pin', {
       p_booking_id: bookingId, p_buyer_id: userId,
     });
     if (unavailable.has(error?.code) || (!error && data?.state === 'not_managed')) return { legacy: true };

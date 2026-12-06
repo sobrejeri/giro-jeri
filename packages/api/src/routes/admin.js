@@ -21,6 +21,9 @@ import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../services/payoutQueue.js';
 import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 
+import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
+import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture } from '../services/homologationBookings.js';
+
 const router = Router();
 router.use(authenticate);
 
@@ -1448,6 +1451,7 @@ router.post('/financial/reconcile-pagarme-fees', requireAdmin, async (req, res, 
 // depender do envio. Substituiu o /os-pdf, que mandava o PDF em base64 e
 // esbarrava no limite de corpo da API.
 router.post('/operational/:id/os-link', requireOperator, async (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
     const { data: bk } = await supabase.from('bookings')
       .select(`id, booking_code, user_id, operator_id, service_type, booking_mode,
@@ -1562,7 +1566,8 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     for (const s of statuses) grouped[s] = [];
     for (const b of ativos) {
       const key = b.status_operational || 'new';
-      if (grouped[key]) grouped[key].push(b);
+      if (grouped[key]) grouped[key].push(canRunTransferFixture(b.id, req.user)
+        ? { ...b, private_fleet_dispatch: true } : b);
     }
 
     res.json({
@@ -1576,8 +1581,12 @@ router.get('/operational', requireOperator, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.get('/operational/:id/fleet-dispatch', requireOperator, onlyPrivateTransferFixture, createTransferFleetDispatchOption({ db: supabase }));
+router.post('/operational/:id/fleet-dispatch', requireOperator, onlyPrivateTransferFixture, createTransferFleetDispatch({ db: supabase }));
+
 // ── POST /api/admin/operational/:id/assign ─────────────
 router.post('/operational/:id/assign', requireOperator, async (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
     const {
       assigned_driver_user_id,

@@ -10,6 +10,7 @@
 
 import { supabase } from '../supabase.js'
 import { notifyUser, getTemplate } from './notify.js'
+import { isPrivateOperatorFixture } from './homologationBookings.js'
 import { cancelExpiredUnpaidBookings } from './bookingExpiry.js'
 import { isPrivateParkingReservation, onlyCommercialParking } from './parking/pilotIsolation.js'
 
@@ -58,6 +59,7 @@ async function runCartReminders() {
     .eq('status_commercial', 'awaiting_payment')
     .gte('created_at', min).lte('created_at', max)
   for (const b of bookings || []) {
+    if (isPrivateOperatorFixture(b.id)) continue
     if (!b.user_id) continue
     if (!(await claim(b.user_id, 'cart_reminder', b.id))) continue
     await notifyUser({ userId: b.user_id, bookingId: b.id, templateKey: 'cart_reminder', title: tpl.title, body: tpl.body })
@@ -126,6 +128,7 @@ async function runServiceReminders() {
     .eq('status_commercial', 'paid')
     .in('service_date', datasProximas())
   for (const b of bookings || []) {
+    if (isPrivateOperatorFixture(b.id)) continue
     if (!b.service_time) continue
     if (['completed', 'cancelled'].includes(b.status_operational)) continue
     const alvo = new Date(`${b.service_date}T${String(b.service_time).slice(0, 5)}:00-03:00`).getTime()

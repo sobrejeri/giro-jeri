@@ -4,6 +4,7 @@
 // derruba o fluxo de cadastro/verificação.
 
 import { papelDe } from '../lib/papelExecutor.js';
+import { isPrivateOperatorFixture } from './homologationBookings.js';
 
 const ZAPI_BASE = process.env.ZAPI_BASE_URL || 'https://api.z-api.io';
 
@@ -246,6 +247,7 @@ export async function sendTestMessage(phone) {
  * mesmo evento. Fire-and-forget: erros logados, nunca derrubam a aprovação.
  */
 export async function notifyAffiliateCommission(supabase, { affiliateId, booking, amount }) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !affiliateId || !booking) return { skipped: true }
 
   const phone = await userPhone(supabase, affiliateId)
@@ -274,6 +276,7 @@ export async function notifyAffiliateCommission(supabase, { affiliateId, booking
  * Fire-and-forget: erros logados, nunca derrubam o cancelamento.
  */
 export async function notifyAffiliateCommissionCancelled(supabase, { affiliateId, booking, amount }) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !affiliateId || !booking) return { skipped: true }
 
   const phone = await userPhone(supabase, affiliateId)
@@ -301,6 +304,7 @@ export async function notifyAffiliateCommissionCancelled(supabase, { affiliateId
  * Fire-and-forget: erros logados, nunca derrubam o fluxo.
  */
 export async function notifyOperatorsNewBooking(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
 
   // Item 17: só os operadores com a FROTA compatível (não desabilitaram os
@@ -426,6 +430,7 @@ export async function notifyClientTourQuoteReady(supabase, quote) {
  * ainda sem aviso (flag bookings.admin_notified_expired_at).
  */
 export async function notifyAdminExpiredBooking(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
 
   const { data: admins } = await supabase
@@ -463,6 +468,7 @@ async function adminPhones(supabase) {
 // pode ter um operador diferente), espelhando o aviso interno. O valor é o do
 // SERVIÇO (booking.total_amount), não o total do carrinho.
 export async function notifyAdminPaymentApproved(supabase, { booking, payment = null }) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const fones = await adminPhones(supabase)
   if (!fones.length) return { skipped: true }
@@ -494,6 +500,7 @@ export async function notifyAdminPaymentApproved(supabase, { booking, payment = 
 // o booking em mãos — por isso aceita bookingId e busca o resto). `valor` chega
 // já formatado (ex.: "R$ 350,00").
 export async function notifyAdminPaymentRejected(supabase, { booking = null, bookingId = null, code = null, valor = null, motivo = null }) {
+  if (isPrivateOperatorFixture(booking?.id) || isPrivateOperatorFixture(bookingId)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled()) return { skipped: true }
   const fones = await adminPhones(supabase)
   if (!fones.length) return { skipped: true }
@@ -538,6 +545,7 @@ export async function notifyAdminPaymentRejected(supabase, { booking = null, boo
 // O PDF é gerado no app do operador (orderPDF.js) e chega em base64, então o
 // documento enviado é exatamente o que a coop vê, sem duplicar layout aqui.
 export async function sendOsPdf(supabase, { booking, driverPhone, pdfBase64 }) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled()) return { skipped: true, reason: 'whatsapp desligado' }
   if (!booking || !pdfBase64) return { skipped: true, reason: 'sem PDF' }
 
@@ -574,6 +582,7 @@ export async function sendOsPdf(supabase, { booking, driverPhone, pdfBase64 }) {
 }
 
 export async function notifyDispatchOS(supabase, { booking, assignment }) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   // Link da OS (não o PDF): o anexo em base64 estourava o limite de corpo da
   // API. O link abre a OS no navegador, com opção de baixar em PDF.
@@ -645,6 +654,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
 // despacho (tabela operational_assignments), então aqui só carregamos o
 // telefone. Best-effort: sem motorista ou sem coordenada, no-op.
 export async function notifyDriverRideStarted(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const { data: asg } = await supabase.from('operational_assignments')
     .select('driver_phone').eq('booking_id', booking.id).maybeSingle()
@@ -690,6 +700,7 @@ export async function notifyPasswordReset(phone, token) {
 // Operador aceitou → cliente precisa PAGAR pra confirmar. Gatilho de
 // conversão mais crítico: sem isso o cliente não sabe que pode pagar.
 export async function notifyClientBookingAccepted(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
@@ -711,6 +722,7 @@ export async function notifyClientBookingAccepted(supabase, booking) {
 // ── CICLO DA CORRIDA (operador) ─────────────────────
 // Item 3: ao INICIAR a corrida, avisa o cliente que o motorista está a caminho.
 export async function notifyClientRideStarted(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
@@ -726,6 +738,7 @@ export async function notifyClientRideStarted(supabase, booking) {
 
 // Item 4: ao CONCLUIR, avisa o cliente que a corrida foi finalizada.
 export async function notifyClientRideCompleted(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
@@ -740,6 +753,7 @@ export async function notifyClientRideCompleted(supabase, booking) {
 
 // Item 5: ao CONCLUIR, convida o cliente a AVALIAR (botão para a reserva).
 export async function notifyClientReviewRequest(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
@@ -789,6 +803,7 @@ async function enviarEmbarquePinCliente(supabase, booking, phone) {
 
 // Pagamento confirmado → segurança pro cliente de que deu tudo certo.
 export async function notifyClientPaymentConfirmed(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
@@ -812,6 +827,7 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
 // Cliente pagou → a coop que aceitou precisa confirmar/despachar. Momento
 // em que a coop tem que AGIR, por isso vale o WhatsApp (além da central).
 export async function notifyOperatorPaymentReceived(supabase, booking) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking?.operator_id) return { skipped: true }
   const phone = await userPhone(supabase, booking.operator_id)
   if (!phone) return { skipped: true }
@@ -834,6 +850,7 @@ export async function notifyOperatorPaymentReceived(supabase, booking) {
 // aviso que a central do app dá, agora também no telefone. Vai só para o
 // operador dono do link.
 export async function notifyOperatorDirectSale(supabase, booking, operatorId) {
+  if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   const alvo = operatorId || booking?.operator_id
   if (!isWhatsappEnabled() || !alvo) return { skipped: true }
   const phone = await userPhone(supabase, alvo)
