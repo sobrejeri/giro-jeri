@@ -36,3 +36,23 @@ conciliação.
    Turiva gerou a compra. Não reemitir cobrança para obter evidência.
 5. Revisar os resultados e registrar o que ainda exigir intervenção humana.
    A etapa 12 (publicação e ativação comercial) é separada e depende do titular.
+
+### Conferência de uma compra em duas vezes já realizada
+
+Localize no painel Pagar.me o ID do **pedido** (prefixo `or_`), sem exportar
+dados de cartão, CPF ou credenciais. Qualquer conferência deve começar por um
+registro de checkout Turiva vinculado a esse pedido; uma venda avulsa na
+mesma conta ou um valor igual não estabelece vínculo. No cartão em linha,
+`payments.installments` reflete o número solicitado pelo checkout, não
+prova sozinho o número capturado.
+
+O verificador em `packages/api/src/payments/pagarmeInstallmentEvidence.js`
+recebe um registro já vinculado pelo servidor e uma função exclusiva para
+consultar um pedido existente. Exige o mesmo código do checkout, BRL, valor,
+uma cobrança paga e uma transação de crédito capturada no número esperado
+de parcelas. Se as informações faltam ou houver reprocessamento ou
+divergência, devolve revisão, sem exibir dados pessoais nem gravar nada.
+Equívoco de conciliação não autoriza nova cobrança ou estorno.
+
+Referências: [Pedidos no Pagar.me](https://docs.pagar.me/reference/pedidos-1)
+e [Cartão de crédito](https://docs.pagar.me/reference/cart%C3%A3o-de-cr%C3%A9dito-1).
