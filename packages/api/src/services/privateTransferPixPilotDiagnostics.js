@@ -8,7 +8,8 @@ const delay=(a,b)=>{
 }
 const decimalId=x=>(typeof x==='string'||Number.isSafeInteger(x))&&/^[1-9][0-9]{0,19}$/.test(String(x)) ? String(x) : null
 
-// One temporary read at service startup. The authoritative provider ID can
+// One temporary read at service startup, optionally recording verified paid evidence.
+// The authoritative provider ID can
 // only come from the already bound, exact private pilot. Never POST or log
 // a raw provider response, Pix code, account, payment ID, document or key.
 export async function inspectPrivateTransferPix({db,env,fetchFn=fetch,clock=Date.now}){
@@ -32,7 +33,17 @@ export async function inspectPrivateTransferPix({db,env,fetchFn=fetch,clock=Date
     const official=await response.json()
     const now=clock()
     const verdict=assessPrivateTransferPixPilot({attempt:a,official,observedAt:now})
-    return {state:verdict.state,reason:verdict.reason??null,
+    let settlement=null
+    // Explicitly armed for one exact booking. GET is still the only gateway
+    // action. Pending/review/expired observations cannot write through here.
+    if(env.TURIVA_TRANSFER_PIX_PILOT_RECORD_PAID_BOOKING_ID===bookingId && verdict.state==='verified_paid'){
+      const saved=await db.rpc('settle_transfer_pix_agenda',{
+        p_booking:bookingId,p_payment_id:decimalId(a.paymentId),p_outcome:'verified_paid',p_paid_at:verdict.paidAt,
+      })
+      settlement=!saved.error && ['verified_paid','already_recorded'].includes(saved.data) ? saved.data : 'not_recorded'
+    }
+
+    return {state:verdict.state,reason:verdict.reason??null,settlement,
       status:safeStatus(official?.status),detail:safeStatus(official?.status_detail),
       expiryAfterIssueMs:delay(official?.date_of_expiration,official?.date_created),
       expiryAfterPlanMs:delay(official?.date_of_expiration,a.pixExpiresAt),
