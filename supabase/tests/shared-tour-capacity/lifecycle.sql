@@ -57,6 +57,7 @@ RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public
 DECLARE
   b public.bookings%ROWTYPE;
   h public.shared_tour_capacity_holds%ROWTYPE;
+  a public.services_availability%ROWTYPE;
   c public.shared_tour_test_checkout%ROWTYPE;
   r public.shared_tour_test_gateway_receipt%ROWTYPE;
 BEGIN
@@ -82,7 +83,25 @@ BEGIN
   IF r.state='verified_paid' THEN
     IF r.paid_at<c.opened_at OR r.paid_at>c.deadline OR r.paid_at>r.checked_at OR b.status_commercial<>'awaiting_payment'
     THEN RETURN 'manual_review'; END IF;
+    -- Serialize conversion with a competing hold on this departure. The
+    -- legacy trigger books paid occupancy; retire the pending hold in the
+    -- same transaction, so the seat is never counted twice or freed early.
+    SELECT * INTO a FROM public.services_availability WHERE id=h.availability_id FOR UPDATE;
+    IF NOT FOUND OR a.service_type IS DISTINCT FROM b.service_type OR a.service_id IS DISTINCT FROM b.service_id
+      OR a.region_id IS DISTINCT FROM b.region_id OR a.schedule_id IS DISTINCT FROM b.schedule_id
+      OR a.avail_date IS DISTINCT FROM b.service_date OR a.avail_time IS DISTINCT FROM b.service_time
+      OR a.is_blocked OR a.used_capacity<0 OR a.used_capacity+h.people_count>a.total_capacity
+      OR h.people_count IS DISTINCT FROM b.people_count
+      OR (SELECT count(*) FROM public.services_availability
+          WHERE service_type=b.service_type AND service_id=b.service_id
+          AND avail_date=b.service_date AND schedule_id=b.schedule_id)<>1
+    THEN RETURN 'manual_review'; END IF;
     UPDATE public.bookings SET status_commercial='paid',payment_status='approved' WHERE id=p_booking;
+    IF (SELECT used_capacity FROM public.services_availability WHERE id=a.id)
+       IS DISTINCT FROM a.used_capacity+h.people_count THEN
+      RAISE EXCEPTION 'Fixture: paid occupancy changed by an unexpected amount';
+    END IF;
+    UPDATE public.shared_tour_capacity_holds SET released_at=p_now WHERE booking_id=p_booking;
     UPDATE public.shared_tour_test_checkout SET settled_state='confirmed_paid' WHERE booking_id=p_booking;
     RETURN 'confirmed_paid';
   END IF;

@@ -53,11 +53,22 @@ BEGIN
   IF public.rehearse_shared_tour_reconcile(next_id,r2,second_checked) IS DISTINCT FROM 'manual_review'
   THEN RAISE EXCEPTION 'Late payment was automatically approved'; END IF;
   UPDATE public.shared_tour_test_gateway_receipt SET paid_at=second_deadline-interval '1 minute' WHERE payment_reference=r2;
+  -- The deployed trigger omits the schedule hour and region in its key.
+  -- Refuse conversion when it would also increment a different departure.
+  INSERT INTO public.services_availability VALUES
+    ('83000000-0000-4000-8000-000000000024','tour','82000000-0000-4000-8000-000000000011',
+     '83000000-0000-4000-8000-000000000020','83000000-0000-4000-8000-000000000011','2099-03-01','10:00',10,0,false);
+  IF public.rehearse_shared_tour_reconcile(next_id,r2,second_checked) IS DISTINCT FROM 'manual_review'
+    OR (SELECT sum(used_capacity) FROM public.services_availability WHERE id IN
+         ('83000000-0000-4000-8000-000000000021','83000000-0000-4000-8000-000000000024'))<>9
+  THEN RAISE EXCEPTION 'Ambiguous trigger key changed occupancy'; END IF;
+  DELETE FROM public.services_availability WHERE id='83000000-0000-4000-8000-000000000024';
   states:=ARRAY[public.rehearse_shared_tour_reconcile(next_id,r2,second_checked)];
   states:=array_append(states,public.rehearse_shared_tour_reconcile(next_id,r2,second_checked));
   IF states IS DISTINCT FROM ARRAY['confirmed_paid','confirmed_paid']
     OR NOT EXISTS(SELECT 1 FROM public.bookings WHERE id=next_id AND status_commercial='paid' AND payment_status='approved')
-    OR (SELECT count(*) FROM public.shared_tour_capacity_holds WHERE booking_id IN(a,b) AND released_at IS NULL)<>1
+    OR (SELECT count(*) FROM public.shared_tour_capacity_holds WHERE booking_id IN(a,b) AND released_at IS NULL)<>0
+    OR (SELECT used_capacity FROM public.services_availability WHERE id='83000000-0000-4000-8000-000000000021')<>10
     OR EXISTS(SELECT 1 FROM public.operational_assignments WHERE booking_id IN(a,b))
   THEN RAISE EXCEPTION 'Verified payment did not preserve one slot without dispatch: %',states; END IF;
 END $$;

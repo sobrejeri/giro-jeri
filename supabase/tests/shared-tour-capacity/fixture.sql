@@ -35,3 +35,23 @@ SELECT ('83000000-0000-4000-8000-0000000000'||n)::uuid,'SHARED-QA-'||n,
  CASE WHEN n=35 THEN time '11:00' WHEN n=40 THEN time '15:00' ELSE time '09:00' END,
  CASE WHEN n=36 THEN 2 ELSE 1 END,70,'awaiting_acceptance','new','pending'
 FROM generate_series(31,40) n;
+
+-- Mirror the hosted booking trigger's match keys under a disposable name.
+CREATE FUNCTION public.rehearse_shared_tour_legacy_occupancy() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status_commercial='paid' AND OLD.status_commercial<>'paid'
+    AND NEW.booking_mode='shared' AND NEW.schedule_id IS NOT NULL THEN
+    UPDATE public.services_availability SET used_capacity=used_capacity+NEW.people_count
+    WHERE service_type=NEW.service_type AND service_id=NEW.service_id
+      AND avail_date=NEW.service_date AND schedule_id=NEW.schedule_id;
+  ELSIF NEW.status_commercial='cancelled' AND OLD.status_commercial='paid'
+    AND NEW.booking_mode='shared' AND NEW.schedule_id IS NOT NULL THEN
+    UPDATE public.services_availability SET used_capacity=greatest(0,used_capacity-NEW.people_count)
+    WHERE service_type=NEW.service_type AND service_id=NEW.service_id
+      AND avail_date=NEW.service_date AND schedule_id=NEW.schedule_id;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER rehearse_shared_tour_legacy_occupancy AFTER UPDATE ON public.bookings
+FOR EACH ROW EXECUTE FUNCTION public.rehearse_shared_tour_legacy_occupancy();
