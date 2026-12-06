@@ -1,6 +1,5 @@
 import { supabase } from '../supabase.js';
 import dayjs from 'dayjs';
-import { transferDepartureMs } from './transferAdvance.js';
 import { calcularSubtotalVeiculosTransfer } from './transferRoutePricing.js';
 
 // =============================================================================
@@ -448,13 +447,7 @@ export async function validateAdvance(tipo, serviceDate, serviceTime, opts = {})
 
   if (minHours == null) {
     if (tipo !== 'transfer') return;   // passeio sem regra própria: nada a exigir
-    const configured = await getSetting('transfer_min_advance_hours', '3');
-    minHours = /^[0-9]{1,4}([.][0-9]{1,6})?$/.test(String(configured)) ? Number(configured) : 3;
-  }
-  if (tipo === 'transfer') {
-    const departure = transferDepartureMs(serviceDate, serviceTime);
-    if (departure == null) throw { status: 400, message: 'Informe uma data e um horário válidos para o transfer.' };
-    if (departure <= Date.now()) throw { status: 400, message: 'O transfer precisa ser agendado para um horário futuro.' };
+    minHours = parseInt(await getSetting('transfer_min_advance_hours', '3'));
   }
   if (!Number.isFinite(minHours) || minHours <= 0) return;
 

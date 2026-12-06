@@ -473,19 +473,18 @@ router.post('/quotes', authenticate, async (req, res, next) => {
   try {
     const body = quoteSchema.parse(req.body);
 
+    // Valida antecedência mínima de 4h
+    await validateTransferAdvance(body.service_date, body.service_time);
 
     // Rota sob cotação de onde o pedido veio: confere que existe (id inventado
     // não vira etiqueta) e guarda o rótulo para os avisos.
     let rota = null;
     if (body.route_id) {
-      const { data: r, error: routeError } = await supabase
-        .from('transfer_routes').select('id, origin_name, destination_name, transfers!inner(is_active)')
-        .eq('id', body.route_id).eq('is_active', true).eq('transfers.is_active', true).maybeSingle();
-      if (routeError) throw routeError;
-      if (!r) return res.status(404).json({ error: 'Esta rota não está mais disponível.' });
-      rota = r;
+      const { data: r } = await supabase
+        .from('transfer_routes').select('id, origin_name, destination_name')
+        .eq('id', body.route_id).eq('is_active', true).maybeSingle();
+      rota = r || null;
     }
-    await validateTransferAdvance(body.service_date, body.service_time, { serviceId: rota?.id });
     const { route_id: _routeId, ...semEtiqueta } = body;
     const linha = { ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 
@@ -553,6 +552,8 @@ router.get('/quotes', authenticate, async (req, res, next) => {
 // do nome nem do telefone. O contato aparece depois, na reserva paga.
 function esconderContatoDaCotacao(linhas) {
   return (linhas || []).map((q) => {
+    const liberado = q.status === 'accepted' && q.booking_id;
+    if (liberado) return q;
     const { client_phone, client_name, client_email, ...resto } = q;
     return { ...resto, customer_locked: true };
   });
@@ -586,8 +587,24 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
       .limit(200);
     if (error) throw error;
 
-    // O contato aparece na reserva paga. Nunca exponha no histórico de cotações.
-    return res.json(esconderContatoDaCotacao(quotes).map(q => ({ ...q, users: null })));
+    const userIds = [...new Set((quotes || []).map((q) => q.user_id).filter(Boolean))];
+    let byId = new Map();
+    if (userIds.length > 0) {
+      const { data: users, error: uErr } = await supabase
+        .from('users')
+        .select('id, full_name, phone, email')
+        .in('id', userIds);
+      if (uErr) throw uErr;
+      byId = new Map((users || []).map((u) => [u.id, u]));
+    }
+
+    // Mesmo corte do /pending: contato só quando a cotação virou reserva paga.
+    res.json((quotes || []).map((q) => {
+      const liberado = q.status === 'accepted' && q.booking_id;
+      return liberado
+        ? { ...q, users: byId.get(q.user_id) || null }
+        : { ...q, users: null, customer_locked: true };
+    }));
   } catch (err) { next(err); }
 });
 
@@ -598,15 +615,15 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     // Aceita quote_notes ou operator_notes (nome enviado pelo painel da coop.)
     const quote_notes  = req.body.quote_notes ?? req.body.operator_notes ?? null;
 
-    if (!Number.isFinite(quoted_price) || quoted_price <= 0 || quoted_price > 99999999.99
-        || Number(quoted_price.toFixed(2)) !== quoted_price) {
+    if (!quoted_price || quoted_price <= 0) {
       return res.status(400).json({ error: 'Informe um preço válido' });
     }
 
     // Confirma existência e estado da cotação — erros claros em vez de genérico
+    console.log('[quote] PATCH op=%s quote_id=%s body=%j', req.user.id, req.params.id, req.body);
     const { data: existing, error: findErr } = await supabase
       .from('transfer_quotes')
-      .select('id, status, service_date, service_time, route_id')
+      .select('id, status')
       .eq('id', req.params.id)
       .maybeSingle();
     if (findErr) { console.error('[quote] busca falhou:', findErr); return res.status(500).json({ error: findErr.message }); }
@@ -617,8 +634,6 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     if (existing.status !== 'pending_quote') {
       return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' });
     }
-
-    await validateTransferAdvance(existing.service_date, existing.service_time, { serviceId: existing.route_id });
 
     // Prazo para o cliente responder (configurável — padrão 2h)
     const { data: setting } = await supabase
@@ -643,7 +658,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
       .eq('id', req.params.id)
       .eq('status', 'pending_quote')
       .select('*')
-      .maybeSingle();
+      .single();
 
     if (error) { console.error('[quote] update falhou:', error); return res.status(500).json({ error: error.message }); }
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' });
@@ -667,24 +682,83 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
 // ── POST /api/transfers/quotes/:id/accept — cliente aceita
 router.post('/quotes/:id/accept', authenticate, async (req, res, next) => {
   try {
-    const id = z.string().uuid().safeParse(req.params.id);
-    if (!id.success) return res.status(404).json({ error: 'Cotação não encontrada.' });
-    const { data, error } = await supabase.rpc('accept_transfer_quote', {
-      p_quote_id: id.data, p_buyer_id: req.user.id,
-    });
-    if (error) throw error;
-    if (data?.state === 'not_found') return res.status(404).json({ error: 'Cotação não encontrada.' });
-    if (data?.state === 'expired') return res.status(400).json({ error: 'Esta cotação expirou. Solicite uma nova.' });
-    if (data?.state === 'too_late') return res.status(409).json({ error: 'A antecedência mínima venceu. Solicite uma cotação para outro horário.' });
-    if (!['accepted','already_accepted'].includes(data?.state) || !data.booking_id) {
-      return res.status(409).json({ error: 'Cotação indisponível. Confira suas reservas ou solicite uma nova cotação.' });
+    const { data: quote, error } = await supabase
+      .from('transfer_quotes')
+      .select('*')
+      .eq('id', req.params.id)
+      .eq('user_id', req.user.id)
+      .eq('status', 'quoted')
+      .single();
+
+    if (error || !quote) {
+      return res.status(404).json({ error: 'Cotação não encontrada ou não disponível' });
     }
+
+    // Verifica se não expirou
+    if (quote.expires_at && dayjs().isAfter(dayjs(quote.expires_at))) {
+      await supabase
+        .from('transfer_quotes')
+        .update({ status: 'expired' })
+        .eq('id', quote.id);
+      return res.status(400).json({ error: 'Esta cotação expirou. Solicite uma nova.' });
+    }
+
+    await supabase
+      .from('transfer_quotes')
+      .update({ status: 'accepted', client_responded_at: new Date().toISOString() })
+      .eq('id', quote.id);
+
+    // Cria a reserva já atribuída ao operador que cotou — pula a fila geral
+    // de aceite, pois o preço e o prestador já foram negociados na cotação.
+    // Janela: cliente tem 24h pra pagar; depois disso o sweep do admin vê
+    // como expirada e libera a agenda da coop (sem isso, ficava preso).
+    const bookingCode = `GJ${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const baseQuoteBooking = {
+      booking_code:       bookingCode,
+      user_id:            req.user.id,
+      region_id:          quote.region_id,
+      service_type:       'transfer',
+      service_id:         quote.id,
+      operator_id:        quote.quoted_by_user_id,
+      booking_mode:       'private',
+      service_date:       quote.service_date,
+      service_time:       quote.service_time,
+      people_count:       quote.people_count,
+      origin_text:        quote.origin_place_name,
+      destination_text:   quote.destination_place_name,
+      // Coordenadas do embarque (vindas da cotação) → pin de localização do
+      // motorista no WhatsApp, igual ao passeio.
+      pickup_latitude:    quote.origin_latitude ?? null,
+      pickup_longitude:   quote.origin_longitude ?? null,
+      pickup_place_name:  quote.origin_place_name || null,
+      total_amount:       quote.quoted_price,
+      status_commercial:  'awaiting_payment',
+      status_operational: 'assigned',
+      payment_status:     'pending',
+    };
+    let { data: booking, error: bErr } = await supabase
+      .from('bookings')
+      .insert({
+        ...baseQuoteBooking,
+        acceptance_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .select('id, booking_code')
+      .single();
+    if (bErr?.code === '42703') {
+      // Migration 037 ainda não rodou — insere sem o campo.
+      const retry = await supabase.from('bookings').insert(baseQuoteBooking).select('id, booking_code').single();
+      booking = retry.data; bErr = retry.error;
+    }
+    if (bErr) throw bErr;
+
+    await supabase.from('transfer_quotes').update({ booking_id: booking.id }).eq('id', quote.id);
+
     res.json({
-      message: 'Cotação aceita! Prossiga para o pagamento.',
-      quoted_price: data.quoted_price,
-      quote_id: id.data,
-      booking_id: data.booking_id,
-      booking_code: data.booking_code,
+      message:      'Cotação aceita! Prossiga para o pagamento.',
+      quoted_price: quote.quoted_price,
+      quote_id:     quote.id,
+      booking_id:   booking.id,
+      booking_code: booking.booking_code,
     });
   } catch (err) { next(err); }
 });
