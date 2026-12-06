@@ -12,7 +12,8 @@ CREATE TABLE public.bookings(
   booking_mode text, service_date date, service_time time, people_count int,
   origin_text text, destination_text text, pickup_latitude numeric, pickup_longitude numeric,
   pickup_place_name text, total_amount numeric(10,2), status_commercial text, status_operational text,
-  payment_status text, acceptance_expires_at timestamptz
+  payment_status text, acceptance_expires_at timestamptz, completed_at timestamptz,
+  completion_pin text, completion_confirmed_via text, completion_confirmed_by uuid
 );
 CREATE TABLE public.transfer_quotes(
   id uuid PRIMARY KEY, user_id uuid NOT NULL, region_id uuid, route_id uuid, status text NOT NULL,
@@ -24,6 +25,6 @@ CREATE TABLE public.operational_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id uuid NOT NULL REFERENCES public.bookings(id),
   assignment_status text NOT NULL,
-  assigned_operator_user_id uuid, assigned_driver_user_id uuid, real_vehicle_text text,
+  assigned_operator_user_id uuid, assigned_driver_user_id uuid, real_vehicle_text text, completed_at timestamptz,
   driver_name text
 );

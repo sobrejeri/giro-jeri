@@ -45,3 +45,6 @@ wait "$a"; wait "$b"
 test "$(cat "$TMP/dispatch-a" "$TMP/dispatch-b" | sort | tr '\n' ' ')" = 'already_dispatched dispatched '
 test "$("${Q[@]}" -c "select count(*) from operational_assignments a join bookings b on b.id=a.booking_id where b.booking_code='DISPATCH35'")" = 1
 echo 'PASS: two concurrent dispatches return a single assignment'
+"${Q[@]}" -f "$ROOT/supabase/migrations/155_transfer_fleet_completion_pin.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-pin.sql"
+echo 'PASS: managed transfer completion is owner-PIN verified, atomic and limited'

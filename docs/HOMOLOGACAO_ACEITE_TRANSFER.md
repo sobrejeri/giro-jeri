@@ -58,3 +58,16 @@ nem confirma o fim da corrida. A rota opera só com cotações privativas já
 aceitas de uma rota configurada, sem interferir no fluxo manual não gerenciado.
 Ainda faltam cadastro e homologação da frota, interface do operador, verificação
 de agenda no aceite anterior ao pagamento e teste autenticado do PIN.
+
+## Conclusão com PIN para transfers da agenda
+
+Ao iniciar um transfer pago que foi despachado pela agenda, o banco cria
+o PIN na tabela privada da operação. Só o cliente dono da reserva pode vê-lo,
+no detalhe do serviço em andamento. O operador informa o código recebido do
+cliente. Cinco PINs incorretos encaminham a corrida para revisão humana.
+
+Só a primeira confirmação correta conclui a reserva e o despacho na mesma
+operação. Repetir não conclui nem notifica de novo. A rotina não gera cobrança,
+não estorna e não confirma um serviço ainda não iniciado. O fluxo legado
+permanece separado. Antes de habilitar o despacho gerenciado, instale e
+homologue o despacho (154) e o PIN (155) juntos; teste em duas contas isoladas.
