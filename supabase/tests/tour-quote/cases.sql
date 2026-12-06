@@ -32,7 +32,8 @@ BEGIN
   IF b.user_id IS DISTINCT FROM buyer OR b.total_amount<>198.50 OR b.subtotal_amount<>198.50
      OR b.status_commercial IS DISTINCT FROM 'awaiting_payment' OR b.payment_status IS DISTINCT FROM 'pending'
      OR b.operator_id IS DISTINCT FROM '81000000-0000-4000-8000-000000000001'::uuid OR b.destination_text IS NULL
-     OR length(b.destination_text)>300 OR b.special_notes NOT LIKE '%Parada QA%'
+     OR length(b.destination_text)>300 OR COALESCE(b.special_notes,'') NOT LIKE '%Parada QA%'
+     OR COALESCE(b.special_notes,'') NOT LIKE '%Passeio: Litoral de teste%'
   THEN RAISE EXCEPTION 'Accepted tour did not preserve trusted values and itinerary'; END IF;
   IF public.accept_tour_quote(blocked,buyer)->>'booking_id' IS DISTINCT FROM b.id::text
   THEN RAISE EXCEPTION 'Retry did not reuse booking'; END IF;

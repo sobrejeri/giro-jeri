@@ -95,7 +95,9 @@ test('cotação de passeio leva a etiqueta do passeio — e cai nas observaçõe
   assert.match(tourQ, /colunaFaltante\(error\) === 'tour_id'/)
   assert.match(tourQ, /`Passeio escolhido: \$\{passeio\.name\}`/)
   assert.match(tourQ, /res\.json\(esconderContato\(await comEtiquetaDoPasseio\(data\)\)\)/, 'a fila da cooperativa recebe o nome')
-  assert.match(tourQ, /nomePasseio \? `Passeio: \$\{nomePasseio\}` : null/, 'e a reserva gerada também')
+  const aceitar = fs.readFileSync(new URL('../../../supabase/migrations/164_accept_tour_quote_atomic.sql', import.meta.url), 'utf8')
+  assert.match(aceitar, /CASE WHEN t\.name IS NOT NULL THEN 'Passeio: '\|\|t\.name END/, 'a reserva atômica preserva o nome')
+  assert.match(aceitar, /q\.special_notes\),/, 'preserva também a etiqueta que foi salva nas observações')
 })
 
 test('cotação de translado leva a etiqueta da rota — e cai nas observações sem a migração', () => {
