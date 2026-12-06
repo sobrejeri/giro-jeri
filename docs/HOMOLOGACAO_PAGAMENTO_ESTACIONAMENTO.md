@@ -86,3 +86,35 @@ autorizados no cadastro, e confirmar que as migrações estão disponíveis.
 Revisar a versão que será publicada para não ativar operação comercial nem
 aplicar mudanças alheias ao piloto. Manter as chaves de habilitação desligadas
 até essa revisão e desligá-las depois da conciliação.
+
+## Etapa 11: cartão real após encerramento do Pix
+
+O Pix privado já foi confirmado; não reutilizar a reserva paga nem reabrir a
+emissão. Um ensaio de **crédito em 1x por R$ 1,00** é separado do Pix. Precisa
+de autorização própria e não autoriza parcelamento real nem ativação comercial.
+
+1. Reservar um novo identificador privado e configurar o checkout para uma
+   única conta compradora, uma unidade fora do catálogo, 100 centavos no
+   servidor e uma única tentativa. Provar bloqueio de concorrência e de
+   qualquer segundo pedido após resposta incerta. Não usar o endpoint
+   comercial nem reabrir o piloto Pix.
+2. Confirmar o recebedor da plataforma na conta oficial do Pagar.me. Nenhum
+   recebedor de operador, split, lançamento comercial, repasse ou notificação.
+3. O responsável preenche o cartão no checkout e conclui pessoalmente.
+   Nunca registrar cartão, token ou chave no chat, nos logs ou no banco.
+4. Comparar a referência do pedido registrado pelo checkout com a consulta
+   oficial. `readPrivateParkingCardProof` valida o pedido, a única cobrança,
+   os 100 centavos capturados, a modalidade e o único recebível vinculado à
+   plataforma. Se o recebível ainda não apareceu, ficar com a etapa em aberto
+   e consultar de novo sem criar pedido. Recebível visto não significa
+   dinheiro depositado na conta bancária.
+5. Guardar somente evidência técnica sem dados pessoais, desligar a emissão
+   e confirmar que nenhuma reserva, aviso ou recebível comercial foi criado
+   pelo piloto. Verificar o parcelamento separadamente: o teste à vista não
+   homologa o parcelado no provedor.
+
+Este código de conferência faz apenas GET e ainda não expõe checkout,
+não registra pagamento no Turiva e não está implantado.
+
+[Documentação de pedidos do Pagar.me](https://docs.pagar.me/reference/pedidos-1) ·
+[Consulta de recebíveis por cobrança](https://docs.pagar.me/reference/retornando-receb%C3%ADveis)
