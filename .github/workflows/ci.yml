@@ -22,6 +22,9 @@ jobs:
       - name: Test public SEO route generator
         run: node --test scripts/generate-feed-seo.test.mjs
 
+      - name: Validate read-only operator homologation preflight
+        run: node --test scripts/check-operator-homologation.test.mjs
+
       - name: Install dependencies
         run: npm install
 
@@ -68,8 +71,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: chave-de-teste-invalida-sem-acesso
           SUPABASE_ANON_KEY: chave-de-teste-invalida-sem-acesso
 
-      - name: Build turista interface (quote itinerary UI)
-        run: npm run build --workspace=packages/turista
+      - name: Build turista interface without test fixtures
+        run: |
+          npm run build --workspace=packages/turista
+          test ! -e packages/turista/dist/fixture-tests
 
       - name: Build admin interface (payout UI)
         run: npm run build --workspace=packages/admin
@@ -90,3 +95,11 @@ jobs:
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Test payments and operator flows in mobile screens
+        run: PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-transfer-pix-db" npx playwright test e2e/08-transfer-completion-ui.spec.js e2e/09-shared-tour-capacity-ui.spec.js e2e/10-shared-tour-acceptance.spec.js e2e/11-pagarme-inline-installments.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
+          PLAYWRIGHT_TRANSFER_OPERATOR: 'true'
+          PLAYWRIGHT_LOOPBACK: '127.0.0.1'

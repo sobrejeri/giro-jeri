@@ -181,6 +181,8 @@ export const api = {
   // Painel operacional (Kanban)
   getOperational:       (params = {}) => request(`/api/admin/operational?${new URLSearchParams(params)}`),
   updateBookingStatus:  (id, body)    => request(`/api/bookings/${id}/status`, { method: 'PATCH', body }),
+  getFleetDispatch:     (id)          => request(`/api/admin/operational/${id}/fleet-dispatch`),
+  dispatchFleet:        (id, body)    => request(`/api/admin/operational/${id}/fleet-dispatch`, { method: 'POST', body }),
   assignBooking:        (id, body)    => request(`/api/admin/operational/${id}/assign`, { method: 'POST', body }),
   sendOsLink:           (id)          => request(`/api/admin/operational/${id}/os-link`, { method: 'POST', body: {} }),
 
@@ -269,6 +271,7 @@ export const api = {
   parkingRejectChange:   (id) => request('/api/parking/partner/change-requests/' + id + '/reject', { method: 'POST', body: {} }),
 
   getOperatorBookings: ()   => request('/api/operator/bookings'),
+  getSharedTourCapacity: (id) => request(`/api/operator/bookings/${id}/shared-capacity`),
   acceptBooking:       (id) => request(`/api/operator/bookings/${id}/accept`,   { method: 'POST', body: {} }),
   // Carrinho universal: aceita o PEDIDO inteiro de uma vez (atômico, tudo-ou-nada).
   acceptGroup:         (gid) => request(`/api/operator/bookings/group/${gid}/accept`, { method: 'POST', body: {} }),

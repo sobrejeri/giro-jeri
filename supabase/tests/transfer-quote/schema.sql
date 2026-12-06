@@ -3,6 +3,7 @@ CREATE ROLE anon;
 CREATE ROLE authenticated;
 CREATE ROLE service_role;
 CREATE TABLE public.users(id uuid PRIMARY KEY, user_type text, is_active boolean);
+ALTER TABLE public.users ADD COLUMN full_name text;
 CREATE TABLE public.system_settings(setting_key text PRIMARY KEY, setting_value text);
 CREATE TABLE public.transfers(id uuid PRIMARY KEY, is_active boolean, min_advance_hours numeric);
 CREATE TABLE public.transfer_routes(id uuid PRIMARY KEY, transfer_id uuid, is_active boolean);

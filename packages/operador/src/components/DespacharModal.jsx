@@ -39,7 +39,76 @@ function veiculoDaReserva(b) {
 
 // Modal de despacho compartilhado entre a tela Despacho e a tela Operações
 // (Dashboard) — mesmas informações, campos e botões.
-export default function DespacharModal({ booking, operador, onClose, onDone }) {
+export default function DespacharModal(props) {
+  const { booking } = props
+  if (!booking) return null
+  if (booking.service_type !== 'transfer') return <ManualDispatchModal key={booking.id} {...props} />
+  return <TransferDispatchModal key={booking.id} {...props} />
+}
+
+const fleetMessage = {
+  already_dispatched: 'Este transfer já foi despachado pela agenda.',
+  disabled: 'O despacho pela agenda está desativado.',
+  payment_not_approved: 'Aguardando confirmação do pagamento.',
+  manual_review: 'Esta reserva precisa de revisão antes do despacho.',
+  resource_unavailable: 'O motorista ou veículo reservado não está mais disponível.',
+}
+
+function TransferDispatchModal(props) {
+  const { booking, onClose, onDone } = props
+  const option = useQuery({
+    queryKey: ['transfer-fleet-option', booking.id], queryFn: () => api.getFleetDispatch(booking.id),
+    retry: false, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false,
+  })
+  const dispatch = useMutation({
+    mutationFn: ({ driver_resource_id, vehicle_resource_id }) => api.dispatchFleet(booking.id, { driver_resource_id, vehicle_resource_id }),
+    onSuccess: (result) => {
+      if (!['dispatched', 'already_dispatched'].includes(result?.state)) return
+      onDone?.()
+      onClose?.()
+    },
+  })
+  const value = option.data
+  if (!option.isFetching && !option.isError && value?.state === 'legacy') return <ManualDispatchModal {...props} />
+  const ready = !option.isError && !option.isFetching && value?.state === 'ready'
+
+  return (
+    <Modal open onClose={() => { if (!dispatch.isPending) onClose?.() }} title={`Despacho pela agenda — ${booking.booking_code || ''}`} size="sm">
+      <div className="space-y-4">
+        {option.isFetching && <p className="text-sm text-gray-600" role="status">Consultando a agenda…</p>}
+        {option.isError && <p className="text-sm text-red-700" role="alert">Não foi possível consultar a agenda. Nenhum despacho foi feito.</p>}
+        {!option.isError && !option.isFetching && !ready && <p className="text-sm text-amber-800" role="status">{fleetMessage[value?.state] || 'Não foi possível confirmar o despacho pela agenda.'}</p>}
+        {ready && (
+          <>
+            <dl className="rounded-lg bg-slate-50 p-3 text-sm">
+              <dt className="text-gray-500">Motorista reservado</dt>
+              <dd className="font-medium">{value.driver_name || 'Motorista cadastrado'}</dd>
+              <dt className="mt-2 text-gray-500">Veículo reservado</dt>
+              <dd className="font-medium">{value.vehicle_plate} · {value.seats} lugares</dd>
+            </dl>
+            <p className="text-sm text-gray-600">A disponibilidade será conferida novamente ao confirmar. Este passo não envia ordem de serviço.</p>
+          </>
+        )}
+        {dispatch.isError && <p className="text-sm text-red-700" role="alert">{dispatch.error?.message || 'Não foi possível despachar.'}</p>}
+        {dispatch.isSuccess && !['dispatched', 'already_dispatched'].includes(dispatch.data?.state) && (
+          <p className="text-sm text-red-700" role="alert">O despacho não foi confirmado. Confira a agenda antes de tentar novamente.</p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          {(!ready || dispatch.isError || dispatch.isSuccess) && (
+            <Button type="button" variant="secondary" disabled={option.isFetching || dispatch.isPending}
+              onClick={() => { dispatch.reset(); option.refetch() }}>Consultar novamente</Button>
+          )}
+          {ready && (
+            <Button type="button" disabled={dispatch.isPending || dispatch.isError || dispatch.isSuccess}
+              onClick={() => dispatch.mutate(value)}>{dispatch.isPending ? 'Confirmando…' : 'Confirmar despacho'}</Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function ManualDispatchModal({ booking, operador, onClose, onDone }) {
   const [form, setForm]     = useState(FORM_VAZIO)
   const [errMsg, setErrMsg] = useState('')
   // Confirmação ao tentar fechar (X, backdrop ou Esc): abrir o despacho já

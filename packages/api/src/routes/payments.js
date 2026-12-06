@@ -8,6 +8,7 @@ import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperator
 import { notifyUser, notifyOperatorsAndAdmin, notifyAdmins } from '../services/notify.js'
 import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAdvance, applyCoupon } from '../services/priceEngine.js'
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
+import { validarParcelasPagarmeInline } from '../services/parcelas.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
 import { sweepExpiredLegBookings } from '../services/legFlow.js'
 import { hojeJeri } from '../services/bookingExpiry.js'
@@ -1290,6 +1291,10 @@ router.post('/intent', authenticate, async (req, res, next) => {
     // cliente na tela — validado contra a lista, nunca aceito de olhos
     // fechados.
     const gateway = gatewayDoMetodo(cfg, payment_method, card_acquirer)
+    if (gateway === 'pagarme' && payment_method === 'credit_card' && card_token) {
+      const limiteParcelas = validarParcelasPagarmeInline(installments, cfg)
+      if (limiteParcelas) return res.status(limiteParcelas.status).json({ error: limiteParcelas.error })
+    }
     console.log('[intent] método=%s gateway=%s (pedido=%s) env=%s',
       payment_method, gateway, card_acquirer || '—', cfg.payment_gateway_env)
 

@@ -7,13 +7,15 @@
 // não confirmam duas vezes.
 
 import { supabase } from '../../supabase.js'
+import { prepararParcelamentoEstacionamento } from '../parcelas.js'
 
 // Lê as configurações de pagamento (mesma fonte do fluxo de passeios/translados).
 async function getPaymentSettings() {
-  const { data = [] } = await supabase
+  const { data = [], error } = await supabase
     .from('system_settings')
     .select('setting_key, setting_value')
     .like('setting_key', 'payment_%')
+  if (error) throw Object.assign(new Error('Pagamento por cartão indisponível no momento.'), { status: 503 })
   return Object.fromEntries((data || []).map((s) => [s.setting_key, s.setting_value]))
 }
 
@@ -132,15 +134,9 @@ export async function cobrarCartaoEConfirmar({ reserva, cliente, cardToken, parc
     throw e
   }
 
-  // Juros do parcelamento repassado ao cliente (crédito 2x+). O servidor
-  // recalcula o total — nunca confia em valor do cliente — e bate com o que o
-  // checkout mostrou (WYSIWYG). 1x não tem acréscimo.
-  const nParc = Number(parcelas) || 1
-  let chargedTotal = Number(reserva.total_amount)
-  if (nParc >= 2) {
-    const { totalComJuros, tabelaDeParcelas } = await import('../../services/parcelas.js')
-    chargedTotal = totalComJuros(chargedTotal, nParc, tabelaDeParcelas(cfg?.payment_installment_fees)).total
-  }
+  // Usa o valor congelado da reserva e o limite publicado na tela.
+  const { parcelas: nParc, total: chargedTotal } =
+    prepararParcelamentoEstacionamento(reserva.total_amount, parcelas, cfg)
 
   const tentativa = await registrarTentativa({
     reservationId: reserva.id, gateway: 'pagarme', amount: chargedTotal, idempotencyKey,
@@ -227,13 +223,9 @@ export async function cobrarExtensaoEAplicar({ reserva, cliente, novo, cardToken
   const apiKey = chaveDoPagarme(cfg)
   if (!apiKey) { const e = new Error('Pagamento por cartão indisponível no momento.'); e.status = 503; throw e }
 
-  // Juros do parcelamento sobre o DELTA da extensão (crédito 2x+).
-  const nParc = Number(parcelas) || 1
-  let chargedDelta = delta
-  if (nParc >= 2) {
-    const { totalComJuros, tabelaDeParcelas } = await import('../../services/parcelas.js')
-    chargedDelta = totalComJuros(delta, nParc, tabelaDeParcelas(cfg?.payment_installment_fees)).total
-  }
+  // Extensão parcela apenas a diferença, não a diária já paga.
+  const { parcelas: nParc, total: chargedDelta } =
+    prepararParcelamentoEstacionamento(delta, parcelas, cfg)
 
   const tentativa = await registrarTentativa({ reservationId: reserva.id, gateway: 'pagarme', amount: chargedDelta, idempotencyKey })
   if (tentativa.status === 'approved') {

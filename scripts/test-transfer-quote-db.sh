@@ -35,6 +35,9 @@ test "$("${Q[@]}" -c 'select count(*) from public.transfer_fleet_allocations')" 
 echo 'PASS: fleet owner, paid status, capacity, availability, and two concurrent allocations'
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-release.sql"
 echo 'PASS: future unused resources released on cancellation/full refund, retained after dispatch'
+# Model the already-live private pilot's narrow schema first. Browser fixtures
+# also run migration 154 on a fresh table without this compatibility column.
+"${Q[@]}" -c 'ALTER TABLE public.transfer_fleet_allocations ADD COLUMN assignment_id uuid UNIQUE REFERENCES public.operational_assignments(id) ON DELETE RESTRICT'
 "${Q[@]}" -f "$ROOT/supabase/migrations/154_transfer_fleet_dispatch.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-dispatch.sql"
 echo 'PASS: one atomic fleet dispatch for a paid booking; allocation rolled back after write failure'
@@ -80,3 +83,32 @@ echo 'PASS: inconclusive Pix keeps its seat, verified unpaid releases, paid disp
 "${Q[@]}" -f "$ROOT/supabase/migrations/162_private_transfer_pix_pilot.sql"
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/private-pix-pilot.sql"
 echo 'PASS: private transfer Pix claim is default-off, R$1-only, one-shot and unable to dispatch'
+"${Q[@]}" -f "$ROOT/supabase/migrations/163_transfer_fleet_dispatch_option.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-post-payment-lifecycle.sql"
+echo 'PASS: one simulated transfer from matching Pix evidence through dispatch and private PIN, with atomic audit'
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/tour-quote/fixture.sql"
+"${Q[@]}" -f "$ROOT/supabase/migrations/164_accept_tour_quote_atomic.sql" -f "$ROOT/supabase/tests/tour-quote/cases.sql"
+TQ="select public.accept_tour_quote('82000000-0000-4000-8000-000000000031','70000000-0000-4000-8000-000000000001')->>'state'"
+"${Q[@]}" -c "$TQ" >"$TMP/tour-a" & a=$!
+"${Q[@]}" -c "$TQ" >"$TMP/tour-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/tour-a" "$TMP/tour-b" | sort | tr '\n' ' ')" = 'accepted already_accepted '
+test "$("${Q[@]}" -c "select count(*) from public.bookings where service_type='tour' and service_id='82000000-0000-4000-8000-000000000031'")" = 1
+echo 'PASS: private tour quote eligibility, failed-insert rollback, and a single booking on concurrent acceptance'
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/shared-tour-capacity/fixture.sql"
+"${Q[@]}" -f "$ROOT/supabase/tests/shared-tour-capacity/hold.sql" -f "$ROOT/supabase/tests/shared-tour-capacity/cases.sql"
+shared_claim() {
+  "${Q[@]}" -c "SET turiva_shared_tour.fixture='on'; select public.rehearse_shared_tour_capacity_hold('83000000-0000-4000-8000-0000000000$1')"
+}
+shared_claim 31 >"$TMP/shared-a" & a=$!
+shared_claim 32 >"$TMP/shared-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/shared-a" "$TMP/shared-b" | sort | tr '\n' ' ')" = 'capacity_exceeded held '
+shared_winner=31
+if grep -qx capacity_exceeded "$TMP/shared-a"; then shared_winner=32; fi
+test "$(shared_claim "$shared_winner")" = 'already_held'
+test "$("${Q[@]}" -c "select count(*) from public.shared_tour_capacity_holds h join public.bookings b on b.id=h.booking_id where h.people_count=1 and b.status_commercial='awaiting_acceptance' and b.payment_status='pending'")" = 1
+test "$("${Q[@]}" -c "select used_capacity from public.services_availability where id='83000000-0000-4000-8000-000000000021'")" = 9
+echo 'PASS: exactly one last-seat hold, retry is idempotent, and no acceptance or payment is changed'
+"${Q[@]}" -f "$ROOT/supabase/tests/shared-tour-capacity/lifecycle.sql" -f "$ROOT/supabase/tests/shared-tour-capacity/lifecycle-cases.sql"
+echo 'PASS: shared tour hold binds to checkout, pending preserves seat, verified unpaid releases, matched payment retains'

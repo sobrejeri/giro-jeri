@@ -19,6 +19,8 @@ import { checkQuoteOnly } from '../services/sobCotacao.js';
 
 const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
 
+import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
+
 const router = Router();
 
 // ── POST /api/bookings/cart-snapshot ───────────────────
@@ -489,6 +491,17 @@ router.get('/:id', authenticate, async (req, res, next) => {
     // turista dono da reserva recebe o código.
     const donoTurista = req.user.user_type === 'tourist' && data.user_id === req.user.id;
     if (!donoTurista) delete data.completion_pin;
+    else if (data.service_type === 'transfer') {
+      const managedPin = await managedTransferOwnerPin(supabase, data.id, req.user.id);
+      if (!managedPin.legacy) {
+        delete data.completion_pin;
+        if (managedPin.pin) {
+          res.set('Cache-Control', 'private, no-store');
+          data.completion_pin = managedPin.pin;
+        }
+      }
+    }
+
     // Mesma identificação visual da lista (nome + foto do serviço) no detalhe.
     await enrichServiceInfo([data]).catch(() => {});
 

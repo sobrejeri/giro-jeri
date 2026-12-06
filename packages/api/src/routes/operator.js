@@ -22,9 +22,11 @@ import {
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
+import { createSharedTourCapacityPreview, sharedCapacityPreviewEnabled } from '../services/sharedTourCapacityPreview.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
 import { ensurePaymentDeadlineAndNotify } from '../services/legFlow.js';
+import { advanceBookingIfComboComplete } from '../services/advanceComboBooking.js';
 
 // Porteiro do Mercado Pago (desativado): os repasses a operadores e motoristas
 // são MANUAIS (decisão de produto). Não há split automático, então o operador
@@ -144,6 +146,8 @@ const profileSchema = z.object({
   bank_document:       z.string().max(30).optional().nullable(),
   recipient_kyc:       recipientKycSchema.optional().nullable(),
 });
+
+import { fleetCompletionErrors, managedTransferComplete } from '../services/transferFleetCompletion.js';
 
 const router = Router();
 
@@ -1088,40 +1092,6 @@ async function attachLegContext(legs) {
   });
 }
 
-// Se o combo fechou (todas as pernas não-canceladas aceitas), avança o pedido
-// para 'awaiting_payment' e notifica o cliente para pagar. Faz o papel que o
-// design da 042 atribui a um trigger `recompute_booking_from_legs` — esse
-// trigger NÃO existe na migration aplicada (conferido em 042); só existe
-// `enforce_pay_after_all_legs`, que BLOQUEIA o avanço quando falta aceite, mas
-// não o DISPARA sozinho. Ver Riscos/Objeções no handoff.
-async function advanceBookingIfComboComplete(bookingId) {
-  const { data: legs, error } = await supabase
-    .from('booking_legs')
-    .select('status_leg')
-    .eq('booking_id', bookingId);
-  if (error) throw error;
-
-  const relevant = (legs || []).filter((l) => l.status_leg !== 'cancelled');
-  const allAccepted = relevant.length > 0 && relevant.every((l) => l.status_leg === 'accepted');
-  if (!allAccepted) return { advanced: false };
-
-  const { data: booking, error: bErr } = await supabase
-    .from('bookings')
-    .select('id, user_id, booking_code, service_type, status_commercial, origin_text, destination_text, service_date, total_amount')
-    .eq('id', bookingId)
-    .single();
-  if (bErr) throw bErr;
-  if (booking.status_commercial !== 'awaiting_acceptance') return { advanced: false, booking };
-
-  const { error: upErr } = await supabase
-    .from('bookings')
-    .update({ status_commercial: 'awaiting_payment' })
-    .eq('id', bookingId);
-  if (upErr) throw upErr;
-
-  return { advanced: true, booking };
-}
-
 // ── GET /api/operator/bookings ─────────────────────────
 // Retorna corridas disponíveis (sem operador) + corridas do operador logado.
 //
@@ -1351,10 +1321,15 @@ router.get('/bookings', async (req, res, next) => {
       attachCustomers(mineAll).then(attachServiceNames),
     ])
 
+    const feedPending = sharedCapacityPreviewEnabled()
+      ? pending.map(b => b.service_type === 'tour' && b.booking_mode === 'shared' && b.status_commercial === 'awaiting_acceptance'
+        ? { ...b, shared_capacity_preview: true } : b)
+      : pending;
+
     // ── Flag OFF: resposta idêntica à de hoje (zero regressão). ───────────
     const legsEngineOn = await isBookingLegsEngineEnabled();
     if (!legsEngineOn) {
-      return res.json({ pending, mine });
+      return res.json({ pending: feedPending, mine });
     }
 
     // ── Flag ON: pedidos com pernas (privativo/transfer de rota, Onda A)
@@ -1377,7 +1352,7 @@ router.get('/bookings', async (req, res, next) => {
       console.error('[operator/bookings] checagem de pedidos com pernas falhou — fail-open (mantém legacy):', err.message);
     }
 
-    const legacyPending = pending
+    const legacyPending = feedPending
       .filter((b) => !legacyExclude.has(b.id))
       .map((b) => ({ kind: 'booking', ...b }));
 
@@ -1388,6 +1363,10 @@ router.get('/bookings', async (req, res, next) => {
     });
   } catch (err) { next(err) }
 })
+
+router.get('/bookings/:id/shared-capacity', createSharedTourCapacityPreview({
+  db: supabase, mayAccept: operatorMayAcceptBookingsInRegions,
+}));
 
 // ── POST /api/operator/legs/:legId/accept ──────────────
 // Aceite atômico POR PERNA (Etapa 2 / Onda A) — atrás da flag. UPDATE
@@ -1492,7 +1471,7 @@ router.post('/legs/:legId/accept', async (req, res, next) => {
     // o prazo são idempotentes: só disparam no PRIMEIRO aceite do pedido.
     let comboComplete = false;
     try {
-      const { advanced, booking } = await advanceBookingIfComboComplete(leg.booking_id);
+      const { advanced, booking } = await advanceBookingIfComboComplete(supabase, leg.booking_id);
       comboComplete = advanced;
 
       // Prazo de pagamento + notificação (parcial ou completo) — idempotente.
@@ -1957,8 +1936,43 @@ router.get('/executores', async (req, res, next) => {
 // e chave PIX. É o que a tela de repasses mostra para o admin saber a quem
 // pagar. Vem aqui, e não só no despacho, porque quem foi a campo pode não ser
 // quem foi escalado — e o que interessa para o repasse é quem rodou.
+async function notificarConclusaoOperador(req, b) {
+    await registrarExecutor(req, b?.id).catch((err) =>
+      console.error('[executor] registro na conclusão falhou:', err.message))
+    if (b) notifyUser({
+      userId:      b.user_id,
+      bookingId:   b.id,
+      templateKey: 'booking_completed',
+      title:       'Serviço finalizado ✅',
+      body:        `Seu ${serviceLabel(b.service_type)} (${b.booking_code}) foi concluído. Conte como foi: avalie sua experiência!`,
+    })
+    // Itens 4 e 5: WhatsApp de conclusão + convite para avaliar (best-effort).
+    if (b) {
+      notifyClientRideCompleted(supabase, b).catch((err) =>
+        console.error('[whatsapp] aviso concluída falhou:', err.message))
+      notifyClientReviewRequest(supabase, b).catch((err) =>
+        console.error('[whatsapp] convite de avaliação falhou:', err.message))
+    }
+}
+
 router.post('/bookings/:id/complete', async (req, res, next) => {
   try {
+    const fleetState = await managedTransferComplete(supabase, req.params.id, req.user.id,
+      String(req.body?.pin || '').trim())
+    if (fleetState === 'already_completed') return res.json({ ok: true, already: true })
+    if (fleetState === 'completed') {
+      // Only the first successful transaction reaches these post-commit effects.
+      const { data: booking } = await supabase.from('bookings')
+        .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name')
+        .eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle()
+      if (booking) await notificarConclusaoOperador(req, booking)
+      return res.json({ ok: true })
+    }
+    if (fleetState !== 'not_managed') {
+      const [status, error] = Object.hasOwn(fleetCompletionErrors, fleetState)
+        ? fleetCompletionErrors[fleetState] : [503, 'Não foi possível verificar a conclusão do transfer.']
+      return res.status(status).json({ error, code: Object.hasOwn(fleetCompletionErrors, fleetState) ? fleetState : 'manual_review' })
+    }
     // Trava do PIN (096): busca a reserva do operador e confere o código.
     // Se a coluna não existir (migração pendente), `alvo.completion_pin` vem
     // undefined e a conclusão segue sem trava, como antes.
@@ -2021,25 +2035,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     }
     const b = data?.[0]
 
-    // Best-effort de propósito: a corrida JÁ foi concluída acima e o cliente já
-    // foi avisado. Falhar em gravar o executor não pode desfazer isso — o dado
-    // que se perde o admin consegue lançar na mão, a conclusão não.
-    await registrarExecutor(req, b?.id).catch((err) =>
-      console.error('[executor] registro na conclusão falhou:', err.message))
-    if (b) notifyUser({
-      userId:      b.user_id,
-      bookingId:   b.id,
-      templateKey: 'booking_completed',
-      title:       'Serviço finalizado ✅',
-      body:        `Seu ${serviceLabel(b.service_type)} (${b.booking_code}) foi concluído. Conte como foi: avalie sua experiência!`,
-    })
-    // Itens 4 e 5: WhatsApp de conclusão + convite para avaliar (best-effort).
-    if (b) {
-      notifyClientRideCompleted(supabase, b).catch((err) =>
-        console.error('[whatsapp] aviso concluída falhou:', err.message))
-      notifyClientReviewRequest(supabase, b).catch((err) =>
-        console.error('[whatsapp] convite de avaliação falhou:', err.message))
-    }
+    await notificarConclusaoOperador(req, b)
     res.json({ ok: true })
   } catch (err) { next(err) }
 })

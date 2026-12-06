@@ -1,7 +1,34 @@
 -- Draft integration: activate only with an explicit backend AND database flag.
 -- No charge, outbound order of service, notification, or finalization is sent.
-ALTER TABLE public.transfer_fleet_allocations
-  ADD COLUMN assignment_id uuid UNIQUE REFERENCES public.operational_assignments(id) ON DELETE RESTRICT;
+-- The scoped private-Pix release added this column and both constraints
+-- without enabling dispatch. Accept that exact schema, not arbitrary drift.
+DO $$
+DECLARE
+  alloc regclass:='public.transfer_fleet_allocations'::regclass;
+  assignments regclass:='public.operational_assignments'::regclass;
+  column_number smallint;
+  target_number smallint;
+  nullable_uuid boolean;
+BEGIN
+  SELECT attnum,atttypid='uuid'::regtype AND NOT attnotnull
+    INTO column_number,nullable_uuid FROM pg_attribute
+    WHERE attrelid=alloc AND attname='assignment_id' AND NOT attisdropped;
+  IF NOT FOUND THEN
+    ALTER TABLE public.transfer_fleet_allocations
+      ADD COLUMN assignment_id uuid UNIQUE REFERENCES public.operational_assignments(id) ON DELETE RESTRICT;
+    RETURN;
+  END IF;
+  SELECT attnum INTO STRICT target_number FROM pg_attribute
+    WHERE attrelid=assignments AND attname='id' AND NOT attisdropped;
+  IF nullable_uuid IS DISTINCT FROM true
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint
+      WHERE conrelid=alloc AND contype='u' AND convalidated AND NOT condeferrable
+        AND conkey=ARRAY[column_number])
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint
+      WHERE conrelid=alloc AND contype='f' AND convalidated AND NOT condeferrable
+        AND confrelid=assignments AND confdeltype='r' AND conkey=ARRAY[column_number] AND confkey=ARRAY[target_number])
+  THEN RAISE EXCEPTION 'Existing transfer assignment column does not match the private pilot schema'; END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.dispatch_paid_transfer_fleet(
   p_booking_id uuid, p_operator_id uuid, p_driver_id uuid, p_vehicle_id uuid
