@@ -19,7 +19,7 @@ INSERT INTO parking_reservations
     commission_pct,status,payment_deadline_at,policy_snapshot)
 SELECT id,code,'30000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-0000000000b1',
   'carro',now()+interval '48 hours',now()+interval '72 hours',1,amount,amount,0,
-  'accepted_awaiting_payment',now()+interval '20 minutes',marker::jsonb
+  'accepted_awaiting_payment',now()+interval '60 minutes',marker::jsonb
 FROM (VALUES
   ('30000000-0000-4000-8000-000000000011'::uuid,'PILOT-VALID-A',1,'{"turiva_private_pilot":"r1-v1"}'),
   ('30000000-0000-4000-8000-000000000012'::uuid,'PILOT-VALID-B',1,'{"turiva_private_pilot":"r1-v1"}'),
@@ -55,4 +55,10 @@ BEGIN
     RAISE EXCEPTION 'Public unit must be rejected';
   END IF;
   UPDATE parking_lots SET is_active=false WHERE id=lot;
+  UPDATE parking_reservations SET payment_deadline_at=clock_timestamp()+interval '20 minutes' WHERE id=booking;
+  IF parking_claim_private_pix(booking,buyer,lot,operator,'123456')->>'result' <> 'unavailable' THEN
+    RAISE EXCEPTION 'A claim with too little time for the QR was accepted';
+  END IF;
+  UPDATE parking_reservations SET payment_deadline_at=clock_timestamp()+interval '60 minutes' WHERE id=booking;
+
 END $$;

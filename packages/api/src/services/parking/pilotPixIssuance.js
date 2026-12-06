@@ -1,7 +1,7 @@
 // Private service component. No HTTP route is registered here. A future
 // caller must supply an authenticated buyer, the authoritative server config,
 // and a payer profile loaded with that buyer's ID, not request-body values.
-import { PILOT_PIX_WEBHOOK_URL } from './pilotPixAccess.js'
+import { PILOT_PIX_QR_MS, PILOT_PIX_WEBHOOK_URL } from './pilotPixAccess.js'
 import { checkPilotPixReceiver } from './pilotPixReceiver.js'
 import { privateParkingPixReference, reconcilePrivateParkingPix } from './pilotPixReconciliation.js'
 
@@ -14,10 +14,10 @@ const paymentId = value => (typeof value === 'string' || Number.isSafeInteger(va
   ? String(value) : null
 
 export async function issuePrivateParkingPix({ db, config, buyer, payer, token, fetchFn = fetch, now = Date.now }) {
-  const { enabled, reservationId, lotId, buyerId, operatorId, collectorId } = config || {}
+  const { enabled, reservationId, lotId, buyerId, operatorId, collectorId, authorizationEnds } = config || {}
   const ref = privateParkingPixReference(reservationId)
   const ids = [reservationId, lotId, buyerId, operatorId]
-  if (enabled !== true || !ids.every(privateParkingPixReference) || new Set(ids).size !== ids.length
+  if (enabled !== true || !(authorizationEnds > now() + PILOT_PIX_QR_MS) || !ids.every(privateParkingPixReference) || new Set(ids).size !== ids.length
       || buyer?.id !== buyerId || buyer?.user_type !== 'tourist' || buyer?.is_active !== true
       || payer?.userId !== buyerId) return blocked()
 
@@ -37,7 +37,8 @@ export async function issuePrivateParkingPix({ db, config, buyer, payer, token, 
     if (claimed.data?.result === 'unavailable') return blocked()
     if (claimed.data?.result !== 'claimed' || !uuidV4.test(claimed.data.idempotency_key || '')) return review()
     const key = claimed.data.idempotency_key
-    const expires = now() + 30 * 60 * 1000
+    const expires = Date.parse(claimed.data.expires_at)
+    if (!(expires > now() + 31 * 60 * 1000 && expires <= authorizationEnds)) return review()
 
     // Irrespective of transport errors there is at most one POST. The database
     // claim remains consumed until reviewed by a human; no automatic retry.

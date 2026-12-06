@@ -23,6 +23,7 @@ DECLARE
   r public.parking_reservations%ROWTYPE;
   lot public.parking_lots%ROWTYPE;
   claim_key uuid;
+  qr_expiry timestamptz := clock_timestamp() + interval '35 minutes';
 BEGIN
   IF p_reservation_id IS NULL OR p_lot_id IS NULL OR p_operator_id IS NULL OR p_buyer_id IS NULL
      OR p_buyer_id = p_operator_id OR p_collector_id IS NULL
@@ -36,9 +37,9 @@ BEGIN
      OR r.commission_pct<>0 OR r.vehicle_type<>'carro' OR r.units<>1
      OR r.total_amount<>1.00 OR r.unit_price<>1.00
      OR r.end_at - r.start_at <> interval '24 hours'
-     OR r.start_at<=clock_timestamp()
+     OR r.start_at<=qr_expiry
      OR r.status<>'accepted_awaiting_payment' OR r.payment_status<>'none'
-     OR r.payment_deadline_at IS NULL OR r.payment_deadline_at<=clock_timestamp() THEN
+     OR r.payment_deadline_at IS NULL OR r.payment_deadline_at<=qr_expiry THEN
     RETURN jsonb_build_object('result','unavailable');
   END IF;
 
@@ -57,7 +58,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN jsonb_build_object('result','already_claimed');
   END IF;
-  RETURN jsonb_build_object('result','claimed','idempotency_key',claim_key);
+  RETURN jsonb_build_object('result','claimed','idempotency_key',claim_key,'expires_at',qr_expiry);
 END $$;
 
 REVOKE ALL ON FUNCTION public.parking_claim_private_pix(uuid,uuid,uuid,uuid,text) FROM PUBLIC, anon, authenticated;

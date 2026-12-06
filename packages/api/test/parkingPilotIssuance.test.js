@@ -3,7 +3,7 @@ import test from 'node:test'
 import { issuePrivateParkingPix } from '../src/services/parking/pilotPixIssuance.js'
 
 const base = '40000000-0000-4000-8000-00000000000'
-const config = { enabled: true, reservationId: base+'1', lotId: base+'2', buyerId: base+'3', operatorId: base+'4', collectorId: '123456' }
+const config = { enabled: true, reservationId: base+'1', lotId: base+'2', buyerId: base+'3', operatorId: base+'4', collectorId: '123456', authorizationEnds: Date.parse('2027-01-01T13:00:00Z') }
 const now = () => Date.parse('2027-01-01T12:00:00.000Z')
 const token = 'APP_USR-private-fixture'
 const qr = '000201fixture-not-payable'
@@ -19,7 +19,7 @@ function rig({ create, patch = {}, save = true } = {}) {
     if (name === 'parking_claim_private_pix') {
       if (key) return { data: { result: 'already_claimed' } }
       key = chargeKey
-      return { data: { result: 'claimed', idempotency_key: key } }
+      return { data: { result: 'claimed', idempotency_key: key, expires_at: '2027-01-01T12:35:00.000Z' } }
     }
     assert.equal(name, 'parking_record_private_pix')
     return { data: save }
@@ -39,7 +39,7 @@ function rig({ create, patch = {}, save = true } = {}) {
       id: 111, external_reference: ref, collector_id: 123456, live_mode: true, payment_method_id: 'pix',
       currency_id: 'BRL', transaction_amount: 1, transaction_amount_refunded: 0, refunds: [],
       status: 'pending', status_detail: 'pending_waiting_transfer',
-      date_of_expiration: '2027-01-01T12:30:00.000Z',
+      date_of_expiration: '2027-01-01T12:35:00.000Z',
       point_of_interaction: { transaction_data: { qr_code: qr } }, ...patch,
     })
   }
@@ -64,7 +64,7 @@ test('piloto desligado ou ator fora do teste não consulta nem cobra', async () 
 test('duas chamadas só emitem um Pix de R$1, usam a conta da plataforma e registram apenas o ID', async () => {
   const f = rig()
   const [issued, retry] = await Promise.all([f.issue(), f.issue()])
-  assert.deepEqual(issued, { state: 'awaiting_payment', pixCode: qr, expiresAt: '2027-01-01T12:30:00.000Z' })
+  assert.deepEqual(issued, { state: 'awaiting_payment', pixCode: qr, expiresAt: '2027-01-01T12:35:00.000Z' })
   assert.deepEqual(retry, { state: 'manual_review' })
   assert.equal(f.posts().length, 1)
   const [{ request }] = f.posts()

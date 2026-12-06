@@ -4,7 +4,7 @@ import { actors, sites, parkingLifecycleFixture } from '../../../e2e/helpers/par
 import { PARKING_PILOT_FIELD, PARKING_PILOT_MARKER } from '../src/services/parking/pilotIsolation.js'
 
 test('private pilot stays out of notifications and commercial accounting and cannot open a payment', async () => {
-  const f = await parkingLifecycleFixture({ testRate: 1, testVehicle: 'carro', split: true })
+  const f = await parkingLifecycleFixture({ testRate: 1, testVehicle: 'carro', split: true, pilotReceiver: true })
   try {
     const create = async (actor, start) => {
       const r = await f.request('/api/parking/reservations', { actor, method: 'POST', body: {
@@ -24,7 +24,15 @@ test('private pilot stays out of notifications and commercial accounting and can
     pilot.policy_snapshot[PARKING_PILOT_FIELD] = PARKING_PILOT_MARKER
     const accept = (id) => f.request('/api/parking/reservations/' + id + '/accept', { actor: 'ownerA', method: 'POST', body: {} })
     assert.equal((await accept(commercial.id)).status, 200)
-    assert.equal((await accept(pilot.id)).status, 200)
+    assert.equal((await accept(pilot.id)).status, 404)
+    assert.equal((await f.request('/api/parking/reservations/' + pilot.id + '/reject', {
+      actor: 'ownerA', method: 'POST', body: {},
+    })).status, 404)
+    assert.equal((await f.request('/api/parking/reservations/' + pilot.id + '/cancel', {
+      actor: 'customer', method: 'POST', body: {},
+    })).status, 409)
+    // The one scheduled test reservation is prepared outside public transitions.
+    pilot.status = 'accepted_awaiting_payment'
     assert.ok(f.notices.some(n => n.user_id === actors.outsider.id && n.template_key === 'parking_accepted'))
     assert.ok(!f.notices.some(n => n.user_id === actors.customer.id && n.template_key === 'parking_accepted'))
 
@@ -47,6 +55,12 @@ test('private pilot stays out of notifications and commercial accounting and can
     const finance = await list.json()
     assert.equal(finance.resumo.bruto, 1)
     assert.deepEqual(finance.itens.map(i => i.id), [commercial.id])
+    const adminFinance = await f.request('/api/parking/admin/financial', { actor: 'staff' })
+    assert.equal(adminFinance.status, 200)
+    assert.deepEqual((await adminFinance.json()).parceiros.map(x => [x.qtd,x.bruto]), [[1,1]])
+    const adminList = await f.request('/api/parking/admin/reservations', { actor: 'staff' })
+    assert.equal(adminList.status, 200)
+    assert.deepEqual((await adminList.json()).data.map(x => x.id), [commercial.id])
     assert.equal(f.attempts.length, 2)
     pilot.status = 'confirmed'
     const listPartner = await f.request('/api/parking/partner/reservations', { actor: 'ownerA' })

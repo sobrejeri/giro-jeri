@@ -76,7 +76,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
   })
   if (privatePixStatus) {
     if (!privatePilot || !pilotReceiver) throw new Error('Private Pix fixture must enable both approved flags')
-    Object.assign(set,{ TURIVA_PARKING_PRIVATE_PIX:'true', TURIVA_PILOT_RESERVATION_ID:pilotReservationId,
+    Object.assign(set,{ TURIVA_PARKING_PRIVATE_PIX:'true', TURIVA_PARKING_PRIVATE_PIX_ISSUE:'true', TURIVA_PILOT_RESERVATION_ID:pilotReservationId,
       RENDER_SERVICE_ID:'srv-d7jnvqiqqhas738iu8ig', TURIVA_PILOT_PIX_AUTHORIZED_UNTIL:new Date(Date.now()+3600_000).toISOString() })
     profiles.find(p=>p.id===actors.customer.id).document_number='12345678901'
   }
@@ -155,7 +155,7 @@ export async function parkingLifecycleFixture({ split = false, testRate = null, 
       if (pilotSlots.length) return makeJson({result:'already_claimed'})
       const slot={slot:'r1-v1',reservation_id:pilotReservationId,collector_id:'123456',amount_cents:100,currency:'BRL',idempotency_key:randomUUID()}
       pilotSlots.push(slot)
-      return makeJson({result:'claimed',idempotency_key:slot.idempotency_key})
+      return makeJson({result:'claimed',idempotency_key:slot.idempotency_key,expires_at:new Date(Date.now()+35*60000).toISOString()})
     }
     if (privatePixStatus && table==='rpc/parking_record_private_pix') {
       const slot=pilotSlots[0]

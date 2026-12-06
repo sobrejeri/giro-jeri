@@ -72,8 +72,9 @@ nem habilitar vendas sem autorização separada.
 ### Acesso preparado no código, ainda desligado
 
 A API restringe a emissão e a conferência à conta compradora e ao identificador
-da reserva definidos no servidor. Exige as duas chaves de habilitação, estar
-no serviço Render oficial e uma janela de autorização de até 24 horas. Não
+da reserva definidos no servidor. Exige as chaves de habilitação do piloto e o serviço Render oficial. Para emitir,
+requer autorização de até 24 horas e uma janela suficiente para cobrir o QR.
+Fechar só a emissão mantém disponível a consulta da cobrança já existente. Não
 aceita preço, identificação do pagador ou recibo fornecido pelo cliente. O
 aviso do Pix do piloto tem rota dedicada que somente o recebe; o pagamento
 é conferido ao consultar diretamente o Mercado Pago. Não altere o webhook
