@@ -76,3 +76,11 @@ jobs:
         env:
           CI: 'true'
           VITE_API_URL: ''
+
+      - name: Test private transfer Pix from browser through isolated database
+        run: |
+          npm install --prefix "$RUNNER_TEMP/turiva-transfer-pix-db" --no-audit --no-fund @electric-sql/pglite@0.6.1
+          PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-transfer-pix-db" npx playwright test e2e/07-transfer-pix-pilot.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''

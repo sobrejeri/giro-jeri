@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test'
 import { config } from 'dotenv'
 config({ path: '.env.test' })
 
+const ipv4Only = process.env.PLAYWRIGHT_LOOPBACK === '127.0.0.1'
+const baseURL = ipv4Only ? 'http://127.0.0.1:5173' : 'http://localhost:5173'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -9,7 +12,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     locale: 'pt-BR',
@@ -21,8 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev:turista',
-    url: 'http://localhost:5173',
+    command: ipv4Only ? 'npm run dev -w packages/turista -- --host 127.0.0.1' : 'npm run dev:turista',
+    url: baseURL,
     reuseExistingServer: true,
     timeout: 30000,
   },
