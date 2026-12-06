@@ -18,6 +18,7 @@ import { temVaga, blocoDe } from '../services/parking/capacity.js'
 import { cobrarCartaoEConfirmar, cobrarExtensaoEAplicar } from '../services/parking/payments.js'
 import { registrarEntrada, garantirCodigoEntrada, abrirRetirada, consumirRetirada, definirPinStay, verificarPinStay } from '../services/parking/entry.js'
 
+import { encodePrivatePixQr } from '../services/parking/pilotPixQr.js'
 import { issuePrivateParkingPix } from '../services/parking/pilotPixIssuance.js'
 import { confirmPrivateParkingPix } from '../services/parking/pilotPixConfirmation.js'
 import { acknowledgePrivatePixNotification, PILOT_PIX_WEBHOOK_PATH, privatePixAccess } from '../services/parking/pilotPixAccess.js'
@@ -108,7 +109,8 @@ async function privateReservationPix(req, res, reservation, action) {
     return res.status(409).json({ error: 'Pix do teste em revisão. Não tente pagar de novo.', payment_review_required: true })
   }
   if (action === 'check') return res.json({ paid: result.state === 'confirmed' })
-  return res.json({ ok: true, pix_code: result.pixCode, expires_at: result.expiresAt })
+  const image = await encodePrivatePixQr(result.pixCode)
+  return res.json({ ok: true, pix_code: result.pixCode, ...(image ? { qr_base64: image } : {}), expires_at: result.expiresAt })
 }
 router.post('/pilot/:id/pix', authenticate, pilotPixRoute('issue'))
 router.post('/pilot/:id/pix/check', authenticate, pilotPixRoute('check'))
