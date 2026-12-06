@@ -20,6 +20,7 @@ import { papelValido } from '../lib/papelExecutor.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../services/payoutQueue.js';
 import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
+import { createTransferFleetDispatch } from '../services/transferFleetDispatch.js';
 
 const router = Router();
 router.use(authenticate);
@@ -1581,6 +1582,8 @@ router.get('/operational', requireOperator, async (req, res, next) => {
 });
 
 // ── POST /api/admin/operational/:id/assign ─────────────
+router.post('/operational/:id/fleet-dispatch', requireOperator, createTransferFleetDispatch({ db: supabase }));
+
 router.post('/operational/:id/assign', requireOperator, async (req, res, next) => {
   try {
     const {

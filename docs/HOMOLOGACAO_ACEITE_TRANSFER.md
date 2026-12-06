@@ -46,3 +46,15 @@ se ainda não houve despacho, sem apagar o histórico. Estorno parcial, serviço
 despachado ou horário já iniciado não liberam automaticamente os recursos.
 O caso despachado requer conferência operacional para não ocupar o mesmo
 motorista/veículo duas vezes. Não há cobrança nem estorno iniciado pela agenda.
+
+## Integração da agenda ao despacho (rascunho)
+
+O endpoint de homologação `POST /api/admin/operational/:id/fleet-dispatch`
+é fechado por padrão no servidor e no banco. O operador autenticado escolhe
+dois recursos cadastrados; a reserva precisa pertencer a ele e estar paga.
+O banco grava motorista, veículo e despacho juntos, recusa sobreposição e
+retorna o despacho existente sem duplicar. A rotina não envia ordem de serviço
+nem confirma o fim da corrida. A rota opera só com cotações privativas já
+aceitas de uma rota configurada, sem interferir no fluxo manual não gerenciado.
+Ainda faltam cadastro e homologação da frota, interface do operador, verificação
+de agenda no aceite anterior ao pagamento e teste autenticado do PIN.

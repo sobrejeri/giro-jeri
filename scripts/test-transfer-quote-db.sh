@@ -35,3 +35,13 @@ test "$("${Q[@]}" -c 'select count(*) from public.transfer_fleet_allocations')" 
 echo 'PASS: fleet owner, paid status, capacity, availability, and two concurrent allocations'
 "${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-release.sql"
 echo 'PASS: future unused resources released on cancellation/full refund, retained after dispatch'
+"${Q[@]}" -f "$ROOT/supabase/migrations/154_transfer_fleet_dispatch.sql"
+"${Q[@]}" -c "SET turiva_transfers.fixture='on'" -f "$ROOT/supabase/tests/transfer-quote/fleet-dispatch.sql"
+echo 'PASS: one atomic fleet dispatch for a paid booking; allocation rolled back after write failure'
+DQ="SELECT public.dispatch_paid_transfer_fleet('81000000-0000-4000-8000-000000000035','81000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000014','81000000-0000-4000-8000-000000000016')"
+"${Q[@]}" -c "$DQ" >"$TMP/dispatch-a" & a=$!
+"${Q[@]}" -c "$DQ" >"$TMP/dispatch-b" & b=$!
+wait "$a"; wait "$b"
+test "$(cat "$TMP/dispatch-a" "$TMP/dispatch-b" | sort | tr '\n' ' ')" = 'already_dispatched dispatched '
+test "$("${Q[@]}" -c "select count(*) from operational_assignments a join bookings b on b.id=a.booking_id where b.booking_code='DISPATCH35'")" = 1
+echo 'PASS: two concurrent dispatches return a single assignment'

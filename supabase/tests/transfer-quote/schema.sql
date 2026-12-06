@@ -24,5 +24,6 @@ CREATE TABLE public.operational_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id uuid NOT NULL REFERENCES public.bookings(id),
   assignment_status text NOT NULL,
+  assigned_operator_user_id uuid, assigned_driver_user_id uuid, real_vehicle_text text,
   driver_name text
 );
