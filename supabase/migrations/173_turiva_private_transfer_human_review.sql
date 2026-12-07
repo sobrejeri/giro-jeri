@@ -73,6 +73,7 @@ BEGIN
   JOIN public.users op ON op.id=sc.operator_id AND op.is_active AND op.user_type='operator'
   WHERE b.id=p_booking_id AND b.service_type='transfer' AND b.booking_mode='private'
     AND b.order_group_id IS NULL AND b.status_commercial='awaiting_acceptance'
+    AND b.service_date+b.service_time > (clock_timestamp() AT TIME ZONE 'America/Fortaleza')
     AND b.status_operational NOT IN ('cancelled','completed') AND b.payment_status='pending'
     AND b.user_id=sc.buyer_id AND b.operator_id=sc.operator_id AND viewer NOT IN(sc.buyer_id,sc.operator_id)
     AND sc.revoked_at IS NULL AND sc.authorized_at<=clock_timestamp() AND sc.enabled_until>clock_timestamp()

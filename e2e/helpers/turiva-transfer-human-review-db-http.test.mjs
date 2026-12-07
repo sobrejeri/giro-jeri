@@ -106,6 +106,9 @@ test('review uses signed-session identity, one enrolled real-shaped private tran
   assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
   assert.ok((await request()).data.decision);
   assert.deepEqual((await db.query('SELECT count(*)::int AS n FROM turiva_transfer_review.transfer_review_verdicts')).rows,[{n:1}]);
+  await db.query("UPDATE public.bookings SET service_date='2000-01-01' WHERE id=$1",[booking]);
+  assert.equal((await request()).status,404);
+  await db.query("UPDATE public.bookings SET service_date='2040-01-15' WHERE id=$1",[booking]);
   await db.query('INSERT INTO public.payments VALUES ($1)',[booking]);
   assert.equal((await request()).status,404);
   await db.query('DELETE FROM public.payments WHERE booking_id=$1',[booking]);
