@@ -24,4 +24,6 @@ Em 07/12, as quatro direções tinham apenas valor genérico da rota, sem regra 
 | Jericoacoara → Preá | A confirmar | A confirmar |
 | Preá → Jericoacoara | A confirmar | A confirmar |
 
-No pacote interno de revisão, price identifica catalogVehicleId e vehicleResourceId. A origem catalog_vehicle_rate exige linha ativa e compatível na consulta; individual_price_approved exige approvedForThisBooking=true, de confirmação do responsável. Em ambos os casos o valor final deve casar com a reserva. O código não muda preços, não usa o preço-padrão como aprovação, não cancela e não cobra. Revisar a correspondência entre veículo cadastrado e veículo real, e diferenças de bagagem/capacidade, manualmente.
+No pacote interno de revisão, price identifica catalogVehicleId e vehicleResourceId. A origem catalog_vehicle_rate exige uma única tarifa ativa e compatível no nível aplicável (região exata antes da geral) e o mesmo valor unitário gravado na reserva; individual_price_approved exige approvedForThisBooking=true, de confirmação do responsável. Em ambos os casos o valor final deve casar com a reserva. O código não muda preços, não usa o preço-padrão como aprovação, não cancela e não cobra. Revisar a correspondência entre veículo cadastrado e veículo real, e diferenças de bagagem/capacidade, manualmente.
+
+Se houver duas tarifas vigentes no mesmo nível, alteração no preço-base ou divergência na linha do veículo, o parecer não trata a tabela como prova. A regra não substitui a conferência humana do total final e não muda o checkout.

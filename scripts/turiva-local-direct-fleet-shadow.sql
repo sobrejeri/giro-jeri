@@ -16,14 +16,21 @@ WITH inputs AS (
     b.service_date+b.service_time AS local_departure,CASE WHEN t.id IS NOT NULL THEN r.id END matched_route,
     rr.duration_minutes,rr.turnaround_minutes,d.id matched_driver,v.id matched_vehicle,v.seats,
     model.id AS catalog_vehicle_id,
-    EXISTS (
-      SELECT 1 FROM public.vehicle_pricing_rules p
-      WHERE p.vehicle_id=model.id AND p.service_type='transfer' AND p.service_id=r.id
-        AND p.is_active AND p.base_price>0 AND p.base_price::text NOT IN ('NaN','Infinity','-Infinity')
-        AND (p.region_id IS NULL OR p.region_id=b.region_id)
-        AND (p.valid_from IS NULL OR p.valid_from<=b.service_date)
-        AND (p.valid_until IS NULL OR p.valid_until>=b.service_date)
-    ) AS catalog_vehicle_price_current,
+    COALESCE((
+      SELECT count(*)=1 AND bool_and(p.base_price>0 AND p.base_price<10000000
+        AND trunc(p.base_price*100)=p.base_price*100
+        AND p.base_price=bv.unit_price AND bv.unit_price=bv.total_price)
+      FROM (
+        SELECT rule.base_price,
+          dense_rank() OVER (ORDER BY (rule.region_id IS NOT NULL) DESC) AS precedence
+        FROM public.vehicle_pricing_rules rule
+        WHERE rule.vehicle_id=model.id AND rule.service_type='transfer' AND rule.service_id=r.id
+          AND rule.is_active AND (rule.region_id IS NULL OR rule.region_id=b.region_id)
+          AND (rule.valid_from IS NULL OR rule.valid_from<=b.service_date)
+          AND (rule.valid_until IS NULL OR rule.valid_until>=b.service_date)
+      ) p
+      WHERE p.precedence=1
+    ), false) AS catalog_vehicle_price_current,
     CASE WHEN b.service_date IS NOT NULL AND isfinite(b.service_date) AND b.service_time IS NOT NULL
          THEN (b.service_date+b.service_time) AT TIME ZONE 'America/Fortaleza' END AS departure
   FROM inputs i
