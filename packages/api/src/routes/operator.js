@@ -1224,7 +1224,8 @@ router.get('/bookings', async (req, res, next) => {
       .filter(b => b.service_type === 'tour' && b.booking_mode === 'shared' && !b.order_group_id)
       .map(b => b.id));
     const agendaPending = (await Promise.all(acceptanceRows.filter(b=>agendaRows.has(b.id)).map(async b=>
-      isAdmin || await getScopedAgendaOperator(supabase,agendaRows.get(b.id),req.user.id) ? b : null)))
+      isAdmin || await getScopedAgendaOperator(supabase,agendaRows.get(b.id),req.user.id)
+        ? {...b, shared_tour_agenda_only:true} : null)))
       .filter(Boolean);
     acceptanceRows = acceptanceRows.filter(b=>!agendaRows.has(b.id));
 

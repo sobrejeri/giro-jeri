@@ -419,8 +419,9 @@ export default function NovaSolicitacaoPopup() {
 
           {/* Recusar não cancela a corrida — deixa claro para não assustar. */}
           <p className="text-[11px] text-gray-400 text-center leading-snug">
-            Recusar só esconde este aviso para você. A corrida continua disponível
-            para os demais operadores na aba Solicitações.
+            {item.shared_tour_agenda_only
+              ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
+              : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores na aba Solicitações.'}
           </p>
         </div>
       </div>

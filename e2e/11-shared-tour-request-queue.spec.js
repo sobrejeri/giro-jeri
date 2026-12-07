@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test'
+import { startSharedAgendaFixture } from './helpers/shared-tour-agenda-http.mjs'
 
 const local = new Set(['127.0.0.1', 'localhost'])
 const tourId = '47000000-0000-4000-8000-000000000011'
@@ -19,11 +20,14 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
   test(`passeio compartilhado: ${entry} e fila do operador (${label}, sem cobrança)`, async ({ browser }) => {
     test.skip(process.env.PLAYWRIGHT_TRANSFER_OPERATOR !== 'true', 'Requer os dois aplicativos locais')
     test.setTimeout(55_000)
+    const rig = process.env.PGLITE_FIXTURE_DIR
+      ? await startSharedAgendaFixture(process.env.PGLITE_FIXTURE_DIR) : null
     const bookings = []
     const forbidden = []
     const contexts = []
     const queueCalls = []
     const submittedVia = []
+    let stopping = false
     const { defaultBrowserType, ...device } = profile
     const accounts = {
       buyer: user('tourist','47000000-0000-4000-8000-000000000021'),
@@ -47,6 +51,7 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
         dateIso:'2090-01-06',time:'09:30',origin_text:'Embarque de teste',vehicles:[],pricePerPerson:80,total:8000,
       } : null })
       await context.route('**/*', async route => {
+        if (stopping) return route.abort('blockedbyclient')
         const request = route.request()
         const url = new URL(request.url())
         if (!local.has(url.hostname) || url.port !== String(port)) return route.abort('blockedbyclient')
@@ -60,6 +65,23 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
         if (url.pathname === '/api/tours/' + tourId) return json(tour)
         if (url.pathname === '/api/tours/' + tourId + '/calculate' && method === 'POST' && identity === 'buyer')
           return json({ totalAmount: 80 * request.postDataJSON().people_count })
+        const isRequest = ['/api/payments/request','/api/payments/cart-request'].includes(url.pathname)
+        if (rig && (isRequest ||
+          url.pathname === '/api/operator/bookings' || /^\/api\/operator\/bookings\/[^/]+\/accept$/.test(url.pathname))) {
+          if (isRequest) submittedVia.push(url.pathname)
+          if (url.pathname === '/api/operator/bookings') queueCalls.push(identity)
+          const response = await fetch(rig.origin+url.pathname,{
+            method, body:request.postData() ?? undefined,
+            headers:{authorization:request.headers().authorization??'', 'content-type':'application/json'},
+          })
+          const body = await response.json()
+          if (isRequest && response.ok) {
+            const id = body.booking_id || body.bookings?.[0]?.booking_id
+            const record = (await rig.db.query('SELECT * FROM bookings WHERE id=$1',[id])).rows[0]
+            bookings.push({...record,total_amount:Number(record.total_amount)})
+          }
+          return json(body,response.status)
+        }
         if (url.pathname === '/api/bookings/cart-snapshot' && method === 'POST' && identity === 'buyer' && isActor)
           return json({ok:true})
         if (['/api/payments/request','/api/payments/cart-request'].includes(url.pathname) && method === 'POST' && identity === 'buyer' && isActor) {
@@ -116,15 +138,27 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
         payment_status:'pending',status_commercial:'awaiting_acceptance'})
       expect(bookings[0].vehicles ?? []).toHaveLength(0)
       const operator = await open('local', 5174)
+      operator.setDefaultTimeout(6500)
       await operator.goto('http://127.0.0.1:5174/dashboard?tab=novas')
       await expect(operator.getByText('201 pessoas',{exact:true}).first()).toBeVisible()
       const outsider = await open('other', 5174)
       await outsider.goto('http://127.0.0.1:5174/dashboard?tab=novas')
       await expect.poll(() => queueCalls.includes('other')).toBe(true)
       await expect(outsider.getByText('201 pessoas',{exact:true})).toHaveCount(0)
+      if (rig) expect(bookings[0].shared_tour_agenda_only).toBe(entry === 'resumo')
+      if (rig && entry === 'resumo') {
+        const popup = operator.getByRole('alert').filter({has:operator.getByRole('button',{name:'Recusar',exact:true})})
+        await popup.getByRole('button',{name:'Aceitar',exact:true}).click()
+        await expect.poll(async()=> (await rig.db.query(
+          'SELECT status_commercial FROM bookings WHERE id=$1',[bookings[0].id])).rows[0].status_commercial).toBe('awaiting_payment')
+        expect((await rig.db.query('SELECT count(*)::int AS n FROM payments')).rows[0].n).toBe(0)
+        expect((await rig.db.query('SELECT used_capacity FROM services_availability')).rows[0].used_capacity).toBe(3)
+      }
       expect(forbidden).toEqual([])
     } finally {
-      await Promise.all(contexts.map(context => context.close()))
+      stopping = true
+      if (rig) await rig.close()
+      await Promise.allSettled(contexts.map(context => context.close()))
     }
   })
   }
