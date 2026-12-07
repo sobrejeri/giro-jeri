@@ -227,6 +227,7 @@ export const api = {
   deleteCategory:   (id)        => request(`/api/catalog/categories/${id}`, { method: 'DELETE' }),
   getTransferRoutes:   (params = {}) => request(`/api/catalog/transfer-routes?${new URLSearchParams(params)}`),
   createTransferRoute: (body)        => request('/api/catalog/transfer-routes', { method: 'POST', body }),
+  saveFirstVehicleMatrix: (id, body) => request(`/api/admin/transfer-routes/${id}/first-vehicle-matrix`, { method: 'POST', body }),
   updateTransferRoute: (id, body)    => request(`/api/catalog/transfer-routes/${id}`, { method: 'PUT', body }),
   deleteTransferRoute: (id)          => request(`/api/catalog/transfer-routes/${id}`, { method: 'DELETE' }),
 

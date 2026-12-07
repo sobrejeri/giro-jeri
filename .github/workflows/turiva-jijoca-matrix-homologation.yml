@@ -1,0 +1,37 @@
+name: Turiva · tarifas juntas (homologação)
+
+on:
+  push:
+    branches: [homologation/turiva-direct-transfer-agenda]
+    paths:
+      - .github/workflows/turiva-jijoca-matrix-homologation.yml
+      - packages/admin/src/**
+      - packages/api/src/**
+      - scripts/turiva-jijoca-matrix-*
+      - supabase/migrations/174_jijoca_first_vehicle_matrix.sql
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Validate admin panel and API
+        run: |
+          npm run build:admin
+          node --check packages/api/src/routes/admin.js
+          export PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-matrix"
+          npm install --prefix "$PGLITE_FIXTURE_DIR" @electric-sql/pglite@0.3.16
+          node --test scripts/turiva-jijoca-matrix-panel.test.mjs
+      - name: Verify concurrent saves on disposable PostgreSQL 17
+        run: |
+          docker run --rm --network none --user postgres \
+            -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
+            bash scripts/turiva-jijoca-matrix-concurrency.sh

@@ -57,3 +57,9 @@ protótipo **exclusivo de banco descartável** para salvar os dois valores de
 uma vez. O ensaio com falha de gravação em uma entrada exige zero valores
 persistidos. Não substitui o editor publicado; faltam integração com o
 painel e teste de concorrência antes de qualquer adoção ou deploy.
+
+### Primeiro cadastro conjunto no painel (somente branch de homologação)
+
+Em **Catálogo → Transfers → Rotas Tabeladas → Editar Rota**, a ida **Jeri → Jijoca** sem histórico de preços por veículo agora oferece **Salvar as duas tarifas**. O botão grava o primeiro preço da Hilux e o da Jardineira juntos. Ele não altera os dados gerais da rota; **Salvar Rota** continua separado. Salvar uma tarifa só, editar uma versão desatualizada ou gravar durante outra alteração dá erro, sem gravação parcial. A volta e as demais rotas não usam este fluxo.
+
+O teste usa R$ 200,00 por veículo em banco descartável; não há valor de produção embutido. Nenhuma alteração de preço é feita pela migration, que só instala a proteção de dados. Antes de considerar publicação, validar a migration e o botão num ambiente privado com o esquema completo, checar que não existem duplicatas antigas na rota, e combinar a liberação com o titular. Cabe ao titular cadastrar os valores reais após a homologação.
