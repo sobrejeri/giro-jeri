@@ -1,6 +1,5 @@
 -- Turiva / etapa 12. Somente leitura: uma saída, um passageiro, nenhuma reserva real.
--- O inventário fixo aparece só como diagnóstico, não limita o compartilhado.
--- Os lugares necessários devem vir da frota confirmada para o horário.
+-- Passeio compartilhado: o operador organiza o transporte fora da plataforma.
 -- Redefina nome, data e horário apenas após validar o cadastro.
 WITH requested AS (
  SELECT 'Litoral Oeste — Tatajuba'::text AS tour_name, date '2026-12-12' AS departure_date,
@@ -17,20 +16,13 @@ WITH requested AS (
 ), summary AS (
  SELECT (SELECT count(*) FROM target) AS candidate_count,
         (SELECT min(min_advance_hours) FROM target) AS minimum_advance,
-        (SELECT min(shared_price_per_person) FROM target) AS listed_price,
-        (SELECT count(*) FROM public.services_availability a JOIN target t
-          ON a.service_type='tour' AND a.service_id=t.tour_id AND a.schedule_id=t.schedule_id
-          AND a.region_id=t.region_id AND a.avail_date=t.departure_date AND a.avail_time=t.departure_time) AS inventory_rows,
-        (SELECT count(*) FROM public.services_availability a JOIN target t
-          ON a.service_type='tour' AND a.service_id=t.tour_id AND a.schedule_id=t.schedule_id
-          AND a.region_id=t.region_id AND a.avail_date=t.departure_date AND a.avail_time=t.departure_time
-          WHERE a.is_blocked IS FALSE AND a.total_capacity>=0 AND a.used_capacity>=0 AND a.total_capacity-a.used_capacity>=t.passengers) AS enough_inventory_rows
+        (SELECT min(shared_price_per_person) FROM target) AS listed_price
 )
-SELECT r.tour_name,r.departure_date,r.departure_time,r.passengers,s.minimum_advance,s.listed_price,s.inventory_rows,
+SELECT r.tour_name,r.departure_date,r.departure_time,r.passengers,s.minimum_advance,s.listed_price,
 CASE WHEN s.candidate_count<>1 THEN 'review_catalog'
      WHEN s.minimum_advance IS NULL OR s.minimum_advance<0 THEN 'review_advance'
      WHEN ((r.departure_date+r.departure_time) AT TIME ZONE 'America/Fortaleza') < clock_timestamp()+make_interval(hours=>s.minimum_advance) THEN 'outside_advance_window'
      WHEN s.listed_price IS NULL OR s.listed_price<=0 THEN 'review_price'
-     ELSE 'review_confirmed_fleet_for_requested_group' END AS shadow_decision,
+     ELSE 'eligible_for_scheduling_review' END AS shadow_decision,
 false AS booking_accepted,false AS outbound_sent
 FROM requested r CROSS JOIN summary s;
