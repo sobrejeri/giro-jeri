@@ -26,3 +26,11 @@ A proteção atual soma percurso e folga e bloqueia sobreposição, mas não cal
 ## Pré-validação em homologação
 
 O módulo directTransferAgendaReadiness compara IDs internos de rota e serviço, rejeita cotação, combo, aéreo e troca de rota, e exige regra e deslocamento confirmados. Cinco testes passaram. É uma verificação pura, sem integração com os endpoints de produção e sem autorização para escrever agendas.
+
+## Prévia de agenda: Jijoca e Preá
+
+- Consulta interna somente leitura: scripts/turiva-local-direct-fleet-shadow.sql, com ID da reserva, operador e IDs de recursos do motorista/veículo em contexto de confiança. Não expor como endpoint.
+- Restringe a quatro sentidos de reserva terrestre direta e aguardando aceite. Rejeita cotação, combo, discrepância de rota, reserva paga e escopos privados de teste.
+- Exige regra estruturada; a hora divulgada no catálogo não assume folga nem escreve no banco. As duas janelas precisam abranger percurso + folga. Usa intervalos fechados no início e abertos no fim; colisão com qualquer recurso ativo bloqueia.
+- Janelas adjacentes podem não colidir no relógio e ainda assim ser inviáveis fisicamente. Mesmo no melhor cenário a consulta retorna revisão humana para deslocamento e preço, sem aceitar, cobrar, alocar ou despachar.
+- Teste descartável: 60 min de percurso + 30 min de folga **sintética** em cada direção avaliada; conflito aos 89 min rejeitado, chegada ao limite de 90 min exige confirmação humana. Nenhuma folga foi adotada em produção. A consulta compilou em produção no modo leitura com identificadores sem reserva, retornando fora de escopo.
