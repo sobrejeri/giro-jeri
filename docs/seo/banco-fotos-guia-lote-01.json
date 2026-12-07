@@ -1,0 +1,124 @@
+{
+  "reviewed_on": "2026-12-02",
+  "purpose": "Banco editorial de candidatos do Guia Turiva. Nenhuma imagem publicada por este arquivo.",
+  "rules": [
+    "Conferir visualmente antes de publicar; locais indicados são rótulos editoriais, não IDs do banco.",
+    "Exibir autor, título, link da página original e licença clicável junto de cada imagem, inclusive CC0.",
+    "Preservar imagem original; declarar qualquer alteração e aplicar licença compatível quando exigida.",
+    "Não atribuir autoria ao Turiva nem sugerir endosso do fotógrafo.",
+    "Não enviar imagens de terceiros à galeria do Perfil da Empresa sem verificar as políticas aplicáveis e a possibilidade de atribuição.",
+    "Verificar autorização de uso de imagem de pessoas identificáveis quando aplicável."
+  ],
+  "images": [
+    {
+      "destination": "pedra-furada",
+      "title": "Pedra Furada — vista sul",
+      "author": "Daniel BP BR",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Pedra_Furada_de_Jericoacoara_2026.jpg",
+      "suggested_filename": "pedra-furada-jericoacoara-vista-sul-2026.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Daniel BP BR — CC0-1.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "farol",
+      "title": "Farol de Jericoacoara",
+      "author": "Daniel BP BR",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Farol_de_Jericoacoara_2026.jpg",
+      "suggested_filename": "farol-jericoacoara-2026.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Daniel BP BR — CC0-1.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "arvore-da-preguica",
+      "title": "Árvore da Preguiça",
+      "author": "Bart van Dorp",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:%C3%81rvore_da_Pregui%C3%A7a%2C_Jericoacoara.jpg",
+      "suggested_filename": "arvore-da-preguica-jericoacoara.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Bart van Dorp — CC-BY-2.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "prea",
+      "title": "Praia do Preá",
+      "author": "Otávio Nogueira",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Praia_do_Pre%C3%A1_(53268515127).jpg",
+      "suggested_filename": "praia-do-prea-ceara.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Otávio Nogueira — CC-BY-2.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "lagoa-do-paraiso",
+      "title": "Lagoa do Paraíso",
+      "author": "Emersonsilva114",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Lagoa_do_Para%C3%ADso.jpg",
+      "suggested_filename": "lagoa-do-paraiso-jericoacoara.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Emersonsilva114 — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "pedra-furada",
+      "title": "Pedra Furada",
+      "author": "Sylvie Repka",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jericoacoara%2C_Pedra_furada.jpg",
+      "suggested_filename": "pedra-furada-jericoacoara-2013.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Sylvie Repka — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "duna-do-por-do-sol",
+      "title": "Dunas de Jericoacoara ao pôr do sol",
+      "author": "Thiago Gomes Gonçalves",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Dunas_p%C3%B4r_do_sol_em_Jericoacoara.jpg",
+      "suggested_filename": "dunas-jericoacoara-por-do-sol.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Thiago Gomes Gonçalves — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "jericoacoara",
+      "title": "Pôr do sol na costa de Jericoacoara",
+      "author": "Thiago Gomes Gonçalves",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Por_do_sol_na_costa_de_Jericoacoara.jpg",
+      "suggested_filename": "costa-jericoacoara-por-do-sol.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Thiago Gomes Gonçalves — CC-BY-SA-4.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "mangue-seco",
+      "title": "Mangue Seco",
+      "author": "Naldodabanca",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Mangue_Seco_em_Jericoacoara.JPG",
+      "suggested_filename": "mangue-seco-jericoacoara.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Naldodabanca — CC-BY-SA-3.0 — Wikimedia Commons"
+    },
+    {
+      "destination": "tatajuba",
+      "title": "Barco na lagoa de Tatajuba",
+      "author": "Artur Warchavchik",
+      "license": "CC-BY-SA-3.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Tatajuba_-_Cear%C3%A1.jpg",
+      "suggested_filename": "tatajuba-ceara-lagoa-barco.jpg",
+      "status": "licenca_verificada_revisao_visual_pendente",
+      "credit": "Foto: Artur Warchavchik — CC-BY-SA-3.0 — Wikimedia Commons"
+    }
+  ]
+}
