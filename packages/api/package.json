@@ -8,6 +8,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@supabase/supabase-js": "^2.39.0",
     "cors": "^2.8.5",
     "dayjs": "^1.11.10",
