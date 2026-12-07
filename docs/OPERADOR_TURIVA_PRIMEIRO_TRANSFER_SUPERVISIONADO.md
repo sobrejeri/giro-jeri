@@ -37,3 +37,23 @@ altera reserva existente e não extrapola para Jijoca → Jeri ou para Preá.
 O preço-base genérico do checkout lido na produção era R$ 250; a prévia
 `scripts/turiva-jeri-jijoca-pricing-preview.sql` confere se os dois modelos
 cobrem todo o catálogo terrestre elegível antes de qualquer ação no cadastro.
+
+### Handoff dos preços reais após homologação
+
+O titular ajustará os preços em **Catálogo → Transfers → Rotas Tabeladas →
+Editar Rota → Preço por veículo nesta rota**. Conferir primeiro o sentido
+da rota e incluir todos os modelos que devem continuar disponíveis. Os
+R$ 200 são só dados de teste, não instrução de publicação.
+
+O editor publicado faz chamadas separadas para a rota e para cada veículo.
+Uma falha no meio pode deixar parte da tabela salva, indisponibilizando
+o outro veículo. Não assumir que uma mensagem de erro desfez o primeiro
+preço. Se isso ocorrer, recarregar o editor, comparar os dois modelos e
+não iniciar o atendimento até reconciliar a tabela. Não é necessário
+emitir cobrança para conferir os preços.
+
+A consulta em `scripts/turiva-initial-jijoca-matrix-rehearsal.sql` é um
+protótipo **exclusivo de banco descartável** para salvar os dois valores de
+uma vez. O ensaio com falha de gravação em uma entrada exige zero valores
+persistidos. Não substitui o editor publicado; faltam integração com o
+painel e teste de concorrência antes de qualquer adoção ou deploy.
