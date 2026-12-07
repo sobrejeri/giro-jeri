@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/turiva-jijoca-matrix-homologation.yml
       - packages/admin/src/**
+      - e2e/homologation/jijoca-matrix.*
       - packages/api/src/**
       - scripts/turiva-jijoca-matrix-*
       - supabase/migrations/174_jijoca_first_vehicle_matrix.sql
@@ -35,3 +36,8 @@ jobs:
           docker run --rm --network none --user postgres \
             -v "$PWD:/workspace:ro" -w /workspace postgres:17 \
             bash scripts/turiva-jijoca-matrix-concurrency.sh
+      - name: Validate the real catalog screen in Chromium
+        run: |
+          export PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-matrix"
+          npx playwright install --with-deps chromium --only-shell
+          npx playwright test --config e2e/homologation/jijoca-matrix.config.mjs
