@@ -4,26 +4,26 @@
 
 ## Diagnóstico inicial
 
-- 17 passeios ativos no catálogo; nenhuma saída futura encontrada com região, horário, agenda ativa e lotação disponível cadastrados no inventário consultado.
+- 17 passeios ativos no catálogo; o inventário consultado não tinha lotação cadastrada para saídas futuras. Esse dado histórico não é requisito para o compartilhado.
 - 31 rotas de transfer ativas; dois recursos com janelas de agenda futuras vinculados a operadores ativos, excluindo as contas do piloto. Uma contagem não valida cobertura, veículo, agenda operacional nem prestador apto.
 - Nenhum registro nas duas filas agregadas verificadas: solicitação futura aguardando aceite e pedido futuro pago aguardando despacho. Isso não demonstra ausência de ocorrências ou de atendimentos em outros pontos.
 - O aceite de última vaga e o despacho testados estão restritos às rotinas de homologação. Não abrir essas chaves para produção comercial. Os testes de Pix e cartão aprovados pelo titular não precisam ser repetidos.
 
 ## Entrada segura, em etapas
 
-1. **Observação:** usar a checagem diária existente em leitura agregada, sem dados pessoais ou ação em pedidos. Serve para detectar inventário, fila ou problema de saúde, não é monitoramento contínuo.
-2. **Primeiro recorte:** selecionar uma única saída de passeio com região, data, horário e responsável de retaguarda. No compartilhado não há teto fixo: somar lugares disponíveis dos veículos confirmados para a saída e solicitar veículos extras quando faltar espaço. Sem confirmação da frota, não aceitar nem tratar a falta de lotação fixa como esgotamento. Deixar combos, cotação sem tabela, estacionamento e repasses fora do primeiro recorte. Não contar motorista ou veículo duas vezes.
-3. **Prontidão de software:** preparar o mecanismo comercial separado do piloto. Validar reserva dos recursos e ocupação em cada veículo, sem dupla contagem, com repetição segura, cancelamento e vencimento. Implementar execução no servidor, auditoria, escalonamento humano, modo sem gravação e comando de pausa. Para transfer, validar calendário verdadeiro, limites de operação e conciliação sem repetir cobranças.
+1. **Observação:** usar a checagem diária existente em leitura agregada, sem dados pessoais ou ação em pedidos. Serve para detectar mudanças em catálogo, fila ou problema de saúde, não é monitoramento contínuo.
+2. **Primeiro recorte:** selecionar uma saída de passeio compartilhado com região, data, horário e responsável operacional. É permitido gerar agendamentos de 1, 100 ou mais passageiros sem consultar capacidade, vagas ou frota cadastradas. O operador organiza os veículos e motoristas fora do Turiva. Deixar combos, cotação sem tabela, estacionamento e repasses fora desse recorte.
+3. **Prontidão de software:** preparar o mecanismo comercial separado do piloto. Validar o cadastro do agendamento compartilhado e o encaminhamento ao operador, sem vincular frota ou travar assentos; testar repetição segura, cancelamento e vencimento. Implementar execução no servidor, auditoria, escalonamento humano, modo sem gravação e comando de pausa. Para transfer, validar calendário verdadeiro, limites de operação e conciliação sem repetir cobranças.
 4. **Operador autenticado em modo sombra:** computar a ação que seria tomada e registrar só para a equipe, sem aceitar, cotar ou despachar. Conferir a saída e as divergências com o responsável. O status ou um aviso de pagamento sozinho não serve como autorização para despachar.
 5. **Ativação restrita:** somente após validação e autorização específica do titular. Exigir o modo desligado como padrão, IDs de recorte explícitos, janela curta e instrução de retorno. Checkout normal, Pix, cartão, catálogo, comissões e repasses permanecem intocados.
 6. **Expansão:** após aprovação dos resultados, homologar cada modalidade restante por separado. Atendimento, comunicações, despacho real e financeiro têm limites e permissões próprios.
 
 ## Fechamento da etapa
 
-Para concluir a etapa 12, apresentar evidência dos veículos confirmados na agenda real e dos dados da saída, relatório do modo sombra, pausa verificada e autorização expressa para o primeiro recorte comercial. Qualquer divergência de vaga/pagamento ou ação fora do recorte implica pausa e revisão humana. Preservar os registros de pagamento e não usar a migração de homologação como mecanismo de operação real.
+Para concluir a etapa 12, apresentar evidência dos dados da saída e do encaminhamento ao operador responsável, relatório do modo sombra, pausa verificada e autorização expressa para o primeiro recorte comercial. Qualquer divergência no pedido ou no pagamento ou ação fora do recorte implica pausa e revisão humana. Preservar os registros de pagamento e não usar a migração de homologação como mecanismo de operação real.
 
 Este documento está somente no ramo de homologação. Não gera deploy nem altera configurações de produção.
 
-## Regra confirmada pelo titular
+## Regra corrigida pelo titular
 
-O compartilhado pode acrescentar veículos conforme a demanda. Não existe teto fixo de passageiros, nem dependência de um total fixo cadastrado para a saída. Recursos adicionais só contam após confirmação do motorista, do veículo, dos lugares livres e do horário. Enquanto faltar capacidade confirmada, o pedido fica para coordenação, sem aceitar ou cobrar automaticamente. Esta atualização é exclusivamente no ramo de homologação.
+No passeio compartilhado, o número de passageiros serve para o agendamento e é informado ao operador. O Turiva não compara esse número à capacidade de veículos, não exige confirmação de frota para gerar o agendamento e não aplica teto fixo de passageiros. O operador organiza os veículos e motoristas fora da plataforma. Permanecem as verificações de catálogo, horário, antecedência e preço; agendamento não comprova despacho. Esta regra não altera privativos, transfers ou o fluxo comercial atual.
