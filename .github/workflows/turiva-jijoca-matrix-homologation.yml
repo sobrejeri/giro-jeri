@@ -28,6 +28,7 @@ jobs:
         run: |
           npm run build:admin
           node --check packages/api/src/routes/admin.js
+          node --test packages/api/test/jijocaSupervisedWindow.test.js packages/api/test/supervisedTransferGap.test.js
           export PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-matrix"
           npm install --prefix "$PGLITE_FIXTURE_DIR" @electric-sql/pglite@0.3.16
           node --test scripts/turiva-jijoca-matrix-panel.test.mjs

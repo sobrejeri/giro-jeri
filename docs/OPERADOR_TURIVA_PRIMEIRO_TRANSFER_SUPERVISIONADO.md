@@ -45,23 +45,12 @@ Editar Rota → Preço por veículo nesta rota**. Conferir primeiro o sentido
 da rota e incluir todos os modelos que devem continuar disponíveis. Os
 R$ 200 são só dados de teste, não instrução de publicação.
 
-O editor publicado faz chamadas separadas para a rota e para cada veículo.
-Uma falha no meio pode deixar parte da tabela salva, indisponibilizando
-o outro veículo. Não assumir que uma mensagem de erro desfez o primeiro
-preço. Se isso ocorrer, recarregar o editor, comparar os dois modelos e
-não iniciar o atendimento até reconciliar a tabela. Não é necessário
-emitir cobrança para conferir os preços.
-
-A consulta em `scripts/turiva-initial-jijoca-matrix-rehearsal.sql` é um
-protótipo **exclusivo de banco descartável** para salvar os dois valores de
-uma vez. O ensaio com falha de gravação em uma entrada exige zero valores
-persistidos. Não substitui o editor publicado; faltam integração com o
-painel e teste de concorrência antes de qualquer adoção ou deploy.
-
-### Primeiro cadastro conjunto no painel (somente branch de homologação)
-
-Em **Catálogo → Transfers → Rotas Tabeladas → Editar Rota**, a ida **Jeri → Jijoca** sem histórico de preços por veículo agora oferece **Salvar as duas tarifas**. O botão grava o primeiro preço da Hilux e o da Jardineira juntos. Ele não altera os dados gerais da rota; **Salvar Rota** continua separado. Salvar uma tarifa só, editar uma versão desatualizada ou gravar durante outra alteração dá erro, sem gravação parcial. A volta e as demais rotas não usam este fluxo.
-
-O teste usa R$ 200,00 por veículo em banco descartável; não há valor de produção embutido. Nenhuma alteração de preço é feita pela migration, que só instala a proteção de dados. Antes de considerar publicação, validar a migration e o botão num ambiente privado com o esquema completo, checar que não existem duplicatas antigas na rota, e combinar a liberação com o titular. Cabe ao titular cadastrar os valores reais após a homologação.
+Na primeira tabela da ida **Jeri → Jijoca**, a proteção autorizada em 07/12 já está publicada: use **Salvar as duas tarifas**. O botão não altera os dados gerais da rota nem escolhe valores. A volta, as outras rotas e as edições posteriores ao primeiro cadastro não foram alteradas. O protótipo SQL em `scripts/turiva-initial-jijoca-matrix-rehearsal.sql` continua exclusivo do ambiente descartável e não deve ser executado em produção.
 
 O ensaio de tela roda com Chromium e API isolada de homologação, usando as tabelas de catálogo do esquema base e as migrações pertinentes. Ele verifica que o botão não envia uma tarifa incompleta, mantém a tabela vazia se uma gravação falhar, reabre a ida com os dois valores persistidos e deixa a volta e os preços de referência iguais. A sessão do painel é uma fixture; nenhum login comercial, pagamento ou deploy é feito.
+
+### Conferência da janela antes de aceitar (somente homologação)
+
+`node scripts/turiva-jijoca-supervised-window.mjs < evidencias.json` é uma prévia local, sem acesso a banco ou API. O JSON aceita apenas o ID fixo da rota, horário pretendido em milissegundos UTC, duração confirmada em minutos e dois conjuntos de evidência: motorista e veículo, cada um com uma janela livre contígua previamente conferida após descontar alocações. Cada conjunto inclui hora de conferência, fim físico do compromisso anterior, reposicionamento confirmado até o novo embarque e o próximo embarque confirmado, ou ausência dele expressamente verificada. Não envie nomes, contatos, PIN ou comprovantes.
+
+Para cada recurso, a janela começa depois do reposicionamento anterior **mais 30 minutos** e termina com tempo suficiente para o trajeto confirmado e o reposicionamento posterior **mais 30 minutos**. A prévia cruza as duas janelas. Evidência antiga, incompleta ou ausência de interseção exige revisão manual. Um horário que caiba na prévia não autoriza aceitar, oferecer novo horário, reservar frota, cobrar ou despachar. Os 40 minutos são o cenário de homologação; antes de uso real confirmar duração e horários da solicitação.
