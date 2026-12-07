@@ -1,0 +1,26 @@
+name: Turiva · tarifas com autenticação isolada
+on:
+  push:
+    branches: [homologation/turiva-direct-transfer-agenda]
+    paths:
+      - .github/workflows/turiva-jijoca-private-auth.yml
+      - scripts/turiva-jijoca-private-integration.*
+      - packages/api/src/routes/admin.js
+      - packages/api/src/services/jijocaFirstVehicleMatrix.js
+      - supabase/migrations/174_jijoca_first_vehicle_matrix.sql
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Install Supabase CLI
+        run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/turiva-tools" supabase@2.95.0
+      - name: Exercise the real admin route in a disposable Supabase stack
+        run: PATH="$RUNNER_TEMP/turiva-tools/node_modules/.bin:$PATH" bash scripts/turiva-jijoca-private-integration.sh
