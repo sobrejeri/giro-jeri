@@ -1,3 +1,4 @@
+import { ensureSharedTourCommercialProgress, COMMERCIAL_DISPATCH_HOLD } from '../services/sharedTourCommercialDispatch.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
@@ -1791,6 +1792,9 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       if (state !== 'started') return res.status(409).json({ error: 'Registre o despacho do piloto antes de iniciar.' });
       return res.json({ ok: true });
     }
+    const eligibility = await ensureSharedTourCommercialProgress({supabase, booking:{id:req.params.id}, actor:req.user});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     // Marca a corrida como em andamento.
     const { data, error } = await supabase
       .from('bookings')
@@ -1860,6 +1864,9 @@ router.post('/bookings/:id/start', async (req, res, next) => {
 router.post('/bookings/:id/confirm', async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
+    const eligibility = await ensureSharedTourCommercialProgress({supabase, booking:{id:req.params.id}, actor:req.user},{assignmentRequired:false});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     const { data, error } = await supabase
       .from('bookings')
       .update({ status_operational: 'awaiting_dispatch' })
@@ -2016,6 +2023,9 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
         : [503, 'Não foi possível verificar o PIN do piloto.'];
       return res.status(status).json({ error });
     }
+    const eligibility = await ensureSharedTourCommercialProgress({supabase, booking:{id:req.params.id}, actor:req.user});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     // Trava do PIN (096): busca a reserva do operador e confere o código.
     // Se a coluna não existir (migração pendente), `alvo.completion_pin` vem
     // undefined e a conclusão segue sem trava, como antes.
@@ -2042,6 +2052,9 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // Só valida quando HÁ um PIN gravado. Corridas antigas (iniciadas antes
     // desta trava) não têm código e concluem como antes.
     const pinInformado = String(req.body?.pin || '').trim()
+    if (eligibility.commercial && !/^\d{4}$/.test(String(alvo.completion_pin || ''))) {
+      return res.status(409).json({error:'Não há PIN de conclusão registrado. Encaminhe a reserva para revisão.'});
+    }
     if (alvo.completion_pin) {
       if (pinInformado !== String(alvo.completion_pin)) {
         return res.status(422).json({ error: 'PIN incorreto. Peça ao cliente o código que aparece no app dele.', code: 'pin_mismatch' })

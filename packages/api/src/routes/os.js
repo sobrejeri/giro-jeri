@@ -8,6 +8,7 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { verifyOsToken } from '../lib/osToken.js';
+import { ensureSharedTourCommercialDispatch } from '../services/sharedTourCommercialDispatch.js';
 
 const router = Router();
 
@@ -28,6 +29,9 @@ router.get('/:token', async (req, res, next) => {
     if (error) throw error;
     if (!booking) return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
 
+    const eligibility = await ensureSharedTourCommercialDispatch({supabase, booking, requireFresh:false});
+    if (!eligibility.ok) return res.status(404).json({error:'Ordem de serviço não encontrada.'});
+
     // Dados do despacho (veículo real, motorista, observações).
     let { data: assignment, error: aErr } = await supabase
       .from('operational_assignments')
@@ -42,6 +46,8 @@ router.get('/:token', async (req, res, next) => {
         .eq('booking_id', booking.id)
         .maybeSingle());
     }
+
+    if (eligibility.commercial && !assignment) return res.status(404).json({error:'Ordem de serviço não encontrada.'});
 
     // Cliente: só nome e telefone — é o que a OS exibe.
     const { data: cliente } = await supabase

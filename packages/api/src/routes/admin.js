@@ -1,3 +1,4 @@
+import { ensureSharedTourCommercialDispatch, ensureSharedTourCommercialProgress, COMMERCIAL_DISPATCH_HOLD } from '../services/sharedTourCommercialDispatch.js';
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
 import { z }      from 'zod';
@@ -1470,9 +1471,15 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
       return res.status(409).json({ error: 'Envio de ordem de serviço indisponível nesta homologação.' });
     }
 
+    const eligibility = await ensureSharedTourCommercialDispatch({supabase, booking:bk, actor:req.user});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     const { data: assignment } = await supabase.from('operational_assignments')
       .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes')
       .eq('booking_id', bk.id).maybeSingle();
+    if (eligibility.commercial && !assignment) {
+      return res.status(409).json({error:'Não há despacho registrado para esta reserva.'});
+    }
 
     const r = await notifyDispatchOS(supabase, { booking: bk, assignment: assignment || null });
     res.json(r || { sent: true });
@@ -1622,9 +1629,12 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
     }
 
+    const eligibility = await ensureSharedTourCommercialDispatch({supabase, booking:alvo, actor:req.user});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     const payload   = {
       booking_id:                bookingId,
-      assigned_operator_user_id: req.user.id,
+      assigned_operator_user_id: eligibility.commercial ? eligibility.operatorId : req.user.id,
       assigned_driver_user_id:   assigned_driver_user_id || null,
       assigned_guide_user_id:    assigned_guide_user_id   || null,
       real_vehicle_text:         real_vehicle_text        || null,
@@ -1725,7 +1735,7 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       const { data: bk } = await supabase.from('bookings')
         .select('id, booking_code, user_id, service_type, booking_mode, service_date, service_time, people_count, origin_text, destination_text, pickup_place_name, destination_place_name, pickup_latitude, pickup_longitude')
         .eq('id', bookingId).maybeSingle();
-      if (bk) notifyDispatchOS(supabase, { booking: bk, assignment: result })
+      if (bk && (!eligibility.commercial || !existing)) notifyDispatchOS(supabase, { booking: bk, assignment: result })
         .catch((err) => console.error('[whatsapp] OS de despacho falhou:', err.message));
     } catch (err) {
       console.error('[whatsapp] OS de despacho: erro ao carregar reserva:', err.message);
@@ -1754,6 +1764,10 @@ router.get('/bookings/:id/routing', requireAdmin, async (req, res, next) => {
 // fez. O repasse do motorista é gerado a partir do despacho já existente.
 router.post('/bookings/:id/force-complete', requireAdmin, async (req, res, next) => {
   try {
+    if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({error:'Ação indisponível nesta homologação.'});
+    const eligibility = await ensureSharedTourCommercialProgress({supabase, booking:{id:req.params.id}, actor:req.user});
+    if (!eligibility.ok) return res.status(eligibility.status).json({error:COMMERCIAL_DISPATCH_HOLD});
+
     const patch = {
       status_operational: 'completed',
       completed_at:       new Date().toISOString(),

@@ -1,3 +1,4 @@
+import { ensureSharedTourCommercialDispatch } from './sharedTourCommercialDispatch.js'
 // ── whatsapp.js ─────────────────────────────────────────
 // Envio de mensagens via Z-API (https://z-api.io).
 // Sem credenciais configuradas, vira no-op silencioso — nunca
@@ -584,6 +585,8 @@ export async function sendOsPdf(supabase, { booking, driverPhone, pdfBase64 }) {
 export async function notifyDispatchOS(supabase, { booking, assignment }) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
+  const eligibility = await ensureSharedTourCommercialDispatch({supabase, booking, requireFresh:false})
+  if (!eligibility.ok || (eligibility.commercial && !assignment)) return {skipped:true,reason:'despacho não confirmado'}
   // Link da OS (não o PDF): o anexo em base64 estourava o limite de corpo da
   // API. O link abre a OS no navegador, com opção de baixar em PDF.
   let osUrl = null
