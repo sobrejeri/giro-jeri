@@ -27,3 +27,5 @@ Este documento está somente no ramo de homologação. Não gera deploy nem alte
 ## Regra corrigida pelo titular
 
 No passeio compartilhado, o número de passageiros serve para o agendamento e é informado ao operador. O Turiva não compara esse número à capacidade de veículos, não exige confirmação de frota para gerar o agendamento e não aplica teto fixo de passageiros. O operador organiza os veículos e motoristas fora da plataforma. Permanecem as verificações de catálogo, horário, antecedência e preço; agendamento não comprova despacho. Esta regra não altera privativos, transfers ou o fluxo comercial atual.
+
+A versão de homologação remove as antigas travas de 50 ou 200 passageiros na API somente para passeio compartilhado. O cálculo continua por pessoa, sem selecionar veículos. A validação técnica do formato da quantidade e do valor permanece. Antes de publicar, validar a solicitação real em homologação privada e conferir o encaminhamento no painel do operador, sem gerar cobrança.

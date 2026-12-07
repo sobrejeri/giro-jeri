@@ -76,7 +76,7 @@ function TourCard({ tour, badge, gradient, active, isFav, onToggleFav, onSelect 
     private_ && shared ? t('toursPg.card.tourTypeBoth')
       : private_ ? t('toursPg.card.tourTypePrivateGroups')
       : shared ? t('toursPg.mode.shared') : null,
-    tour.max_people ? t('toursPg.vehicle.upToPeople', { count: tour.max_people }) : null,
+    !shared && tour.max_people ? t('toursPg.vehicle.upToPeople', { count: tour.max_people }) : null,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -465,7 +465,7 @@ export default function ToursDesktop() {
                 <div><p className="text-xs font-bold text-brand uppercase tracking-wide">Experiência Turiva</p><h2 className="text-2xl lg:text-3xl font-extrabold text-gray-900 mt-1">{landingTour.name}</h2></div>
                 <div className="flex flex-wrap gap-4 text-sm text-gray-600">
                   {!!landingTour.duration_hours && <span className="flex items-center gap-1"><Clock size={16} className="text-brand"/>{duracao(landingTour.duration_hours)}</span>}
-                  {!!landingTour.max_people && <span className="flex items-center gap-1"><Users size={16} className="text-brand"/>{landingTour.max_people} pessoas</span>}
+                  {!landingTour.is_shared_enabled && !!landingTour.max_people && <span className="flex items-center gap-1"><Users size={16} className="text-brand"/>{landingTour.max_people} pessoas</span>}
                   <span className="flex items-center gap-1"><MapPin size={16} className="text-brand"/>{landingTour.regions?.name || region?.name || 'Jericoacoara'}</span>
                 </div>
                 <p className="text-sm leading-relaxed whitespace-pre-line text-gray-700">{landingTour.full_description || landingTour.short_description}</p>

@@ -348,7 +348,7 @@ export default function TourDetail() {
               {tour.duration_hours && (
                 <span className="flex items-center gap-1.5"><Clock size={15} /> {duracao(tour.duration_hours)}</span>
               )}
-              {tour.max_people && (
+              {mode !== 'shared' && tour.max_people && (
                 <span className="flex items-center gap-1.5"><Users size={15} /> {t('tourDetailPg.maxPeople', { count: tour.max_people })}</span>
               )}
               {tour.difficulty_level && (

@@ -22,6 +22,8 @@ const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
 import { isHomologationBooking, isPrivateOperatorFixture } from '../services/homologationBookings.js';
 import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
 
+import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
+
 const router = Router();
 
 // ── POST /api/bookings/cart-snapshot ───────────────────
@@ -134,7 +136,7 @@ const createBookingSchema = z.object({
   booking_mode:      z.enum(['private', 'shared']),
   service_date:      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   service_time:      z.string().regex(/^\d{2}:\d{2}$/),
-  people_count:      z.number().int().min(1).max(50),
+  people_count:      z.number().int().min(1).max(MAX_STORED_PASSENGERS),
   pickup_place_id:   z.string().optional(),
   pickup_place_name: z.string().optional(),
   pickup_latitude:   z.number().optional(),
@@ -156,7 +158,7 @@ const createBookingSchema = z.object({
   })).optional(),
   // Para transfer via cotação
   quote_id:          z.string().uuid().optional(),
-});
+}).superRefine(enforceLegacyPassengerLimit(50));
 
 // ── POST /api/bookings ─────────────────────────────────
 router.post('/', authenticate, async (req, res, next) => {

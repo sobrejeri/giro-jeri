@@ -205,7 +205,7 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
                 <span className="truncate">{dif.label}</span>
               </span>
             )}
-            {cap && (
+            {!compartilhado && cap && (
               <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
                 <Users size={13} className="text-gray-400" /> {t('toursPg.card.capacity', { count: cap })}
               </span>

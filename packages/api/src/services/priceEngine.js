@@ -310,10 +310,15 @@ export async function calculateSharedTour({
     throw { status: 400, message: 'Preço por pessoa não configurado para este passeio' };
   }
 
+  // Keep the amount representable in PostgreSQL numeric(10,2) without using a passenger cap.
+  const amountFitsBooking = (amount) => Number.isFinite(amount) && Math.abs(amount) <= 99_999_999.99;
+  const invalidTotal = { status: 400, message: 'O valor calculado excede o intervalo aceito para uma reserva.' };
   const subtotal = Math.round(tour.shared_price_per_person * peopleCount * 100) / 100;
+  if (!amountFitsBooking(subtotal)) throw invalidTotal;
 
   const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal);
   const subtotalWithSeason = subtotal + seasonAddition;
+  if (!amountFitsBooking(subtotalWithSeason)) throw invalidTotal;
 
   const { discount, couponId } = await applyCoupon(
     couponCode, userId, regionId, 'tour', subtotalWithSeason

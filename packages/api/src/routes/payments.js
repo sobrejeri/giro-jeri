@@ -23,6 +23,8 @@ import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGat
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
+import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js'
+
 export const intentSchema = z.object({
   service_type:        z.enum(['tour', 'transfer']).optional(),
   service_id:          z.string().uuid().optional(),
@@ -34,7 +36,7 @@ export const intentSchema = z.object({
   booking_mode:        z.enum(['private', 'shared']).optional(),
   service_date:        z.string().optional(),
   service_time:        z.string().optional(),
-  people_count:        z.number({ coerce: true }).int().min(1).max(200).optional(),
+  people_count:        z.number({ coerce: true }).int().min(1).max(MAX_STORED_PASSENGERS).optional(),
   region_id:           z.string().uuid().optional(),
   vehicles:            z.array(z.object({
     vehicle_id: z.string().uuid(),
@@ -110,7 +112,7 @@ export const intentSchema = z.object({
     state:    z.string().max(4).optional(),
     country:  z.string().max(4).optional(),
   }).optional(),
-}).refine(
+}).superRefine(enforceLegacyPassengerLimit(200)).refine(
   (d) => d.order_group_id || d.existing_booking_id || (d.service_id && d.service_date_iso && d.total_price),
   { message: 'Dados incompletos para criar reserva' },
 ).refine(
@@ -134,7 +136,7 @@ const requestSchema = z.object({
   booking_mode:     z.enum(['private', 'shared']).optional(),
   service_date:     z.string().optional(),
   service_time:     z.string().optional(),
-  people_count:     z.number({ coerce: true }).int().min(1).max(200).optional(),
+  people_count:     z.number({ coerce: true }).int().min(1).max(MAX_STORED_PASSENGERS).optional(),
   region_id:        z.string().uuid().optional(),
   vehicles:         z.array(z.object({
     vehicle_id: z.string().uuid(),
@@ -162,7 +164,7 @@ const requestSchema = z.object({
   // o código e grava bookings.affiliate_id — NUNCA aceita o id cru. A comissão
   // só nasce quando a reserva é paga (onPaymentApproved).
   affiliate_code:   z.string().max(24).optional(),
-})
+}).superRefine(enforceLegacyPassengerLimit(200))
 
 // Carrinho universal: array de itens, cada um no formato do requestSchema.
 const cartRequestSchema = z.object({
