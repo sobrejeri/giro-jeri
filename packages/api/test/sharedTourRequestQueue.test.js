@@ -22,6 +22,8 @@ const cartHandler = section(payments, "router.post('/cart-request'", '// ── 
   .replace("await import('../services/payouts.js')", "payoutsModule");
 const queueHandler = section(operator, "router.get('/bookings'", '// ── POST /api/operator/legs/')
   .replaceAll("await import('../services/fleet.js')", "fleetModule");
+const acceptHandler = section(operator, "router.post('/bookings/:id/accept'", '// ── POST /api/operator/bookings/:id/start')
+  .replace('createPrivateSharedTourRpcAcceptance({ db: supabase })', 'authenticate');
 const priceEngine = section(prices, 'export async function calculateSharedTour', '// =============================================================================')
   .replace('export async function', 'async function');
 
@@ -30,15 +32,19 @@ const priceEngine = section(prices, 'export async function calculateSharedTour',
 const fixtures = `const routes={};
 const router={post:(p,a,f)=>routes[p]=f,get:(p,f)=>routes[p]=f},authenticate=()=>{};
 const customer='5cda97f5-37ed-4dc7-97bb-61ea26bcce0a',service='dd768bf0-f40b-4c6e-a680-ad804928d0f8',region='00a56484-aa4c-4fa8-a45a-5c18869914a7',other='05bc648b-566f-4029-a953-32d5de3a4f34';
-let rows=[], notifications=[], id=0;
+let rows=[], notifications=[], id=0, markNext=false;
 const source={
   tours:[{id:service,name:'Passeio teste',shared_price_per_person:80,is_shared_enabled:true}],
   bookings:rows, booking_legs:[]
 };
 const supabase={from(table){
   assert(Object.hasOwn(source,table),'unexpected table '+table);
-  const filters=[];let hasInsert=false, isUpdate=false, ins;
-  const read=()=>({data:hasInsert? ins:isUpdate? []:source[table].filter(x=>filters.every(f=>f(x))),error:null});
+  const filters=[];let hasInsert=false, patch=null, ins;
+  const read=()=>{
+    const matching=hasInsert?ins:source[table].filter(x=>filters.every(f=>f(x)));
+    if (patch) for (const x of matching) Object.assign(x,patch);
+    return {data:matching,error:null};
+  };
   return {select(){return this},order(){return this},
     insert(value) {
       assert.equal(table,'bookings');
@@ -49,10 +55,12 @@ const supabase={from(table){
       rows.push(...ins);
       return this;
     },
-    update(){assert.equal(table,'bookings');isUpdate=true;return this},
+    update(value){assert.equal(table,'bookings');patch=value;return this},
     eq(k,v){filters.push(x=>x[k]===v);return this},
     is(k,v){return this.eq(k,v)},
-    lt(k,v){filters.push(x=>x[k]<v);return this},
+    lt(k,v){filters.push(x=>x[k]!=null&&x[k]<v);return this},
+    gt(k,v){filters.push(x=>x[k]!=null&&x[k]>v);return this},
+    maybeSingle(){return this.single()},
     in(k,v){filters.push(x=>v.includes(x[k]));return this},
     single(){const r=read();return Promise.resolve({...r,data:r.data[0]})}, then(resolve,reject){return Promise.resolve(read()).then(resolve,reject)}
   };
@@ -61,6 +69,14 @@ const getDateSurcharge=async()=>0, applyCoupon=async()=>({discount:0,couponId:nu
 `;
 const stubs = `const computeChargedTotal=async({data,userId})=>{const r=await calculateSharedTour({tourId:data.service_id,regionId:data.region_id,userId,peopleCount:data.people_count,serviceDate:data.service_date_iso});return {total:r.totalAmount,subtotal:r.subtotalAmount,seasonAdditional:r.seasonAdditional,couponId:null,autoritativo:true}};
 const validateAdvance=async()=>{},checkQuoteOnly=async()=>null,checkBookingCutoff=async()=>null,checkServiceWindow=async()=>null;
+const planScopedSharedTourAgendaInsert=async()=>markNext
+ ? {shared_tour_agenda_only:true,shared_tour_agenda_operator_id:'qa-same-region'} : {};
+const scopedAgendaRows=async(db,ids)=>new Map(rows.filter(x=>x.shared_tour_agenda_only && ids.includes(x.id)).map(x=>[x.id,x]));
+const getScopedAgendaOperator=async(db,booking,operator)=>booking.shared_tour_agenda_operator_id===operator ? {id:operator} : null;
+const operatorMayAcceptBookingsInRegions=async()=>true;
+const mpGate=async()=>null,pagamentoPendenteGate=async()=>null,serviceLabel=x=>x;
+const notifyUser=({bookingId})=>notifications.push(['mock-accepted',bookingId]);
+const notifyClientBookingAccepted=async(db,b)=>notifications.push(['mock-accepted-phone',b.id]);
 const payoutsModule={modalDaReserva:async()=>null};
 const partnerModule={},affiliateModule={},embarqueFixoDoTour=async()=>null;
 const insertBookingVehicles=async()=>{throw Error('shared request attempted to insert vehicles')};
@@ -74,7 +90,7 @@ const fleetModule={
  requiredVehiclesByBooking:async()=>new Map(),
 };
 `;
-const assertions = `function call(path,user,body){return new Promise((resolve,reject)=>{const res={code:200,status(n){this.code=n;return this},json(data){resolve({status:this.code,data})}};routes[path]({user,body},res,reject)})}
+const assertions = `function call(path,user,body,params){return new Promise((resolve,reject)=>{const res={code:200,status(n){this.code=n;return this},json(data){resolve({status:this.code,data})}};routes[path]({user,body,params},res,reject)})}
 for(const people_count of [1,100,201]) check('shared request to private mocked queue for '+people_count,async()=>{
  const r=await call('/request',{id:customer},{service_type:'tour',service_id:service,region_id:region,booking_mode:'shared',service_time:'09:00',service_date_iso:'2099-07-01',people_count,total_price:1,vehicles:[]});
  assert.equal(r.status,200);
@@ -113,7 +129,27 @@ check('cart rejects both rows when the second shared item is invalid',async()=>{
  assert.equal(rows.length,before);
  assert.equal(notifications.length,notified);
 });
+
+check('marked request goes to intended region, is accepted once, and stays unpaid',async()=>{
+ markNext=true;
+ try {
+  const created=await call('/request',{id:customer},cartItem(201));
+  const id=created.data.booking_id;
+  const ops={id:'qa-same-region',user_type:'operator'};
+  const outsider={id:'qa-other-region',user_type:'operator'};
+  assert((await call('/bookings',ops)).data.pending.some(x=>x.id===id && x.people_count===201));
+  assert(!(await call('/bookings',outsider)).data.pending.some(x=>x.id===id));
+  const accept='/bookings/:id/accept';
+  assert.equal((await call(accept,outsider,{}, {id})).status,403);
+  const first=await call(accept,ops,{}, {id});
+  assert.equal(first.status,200);
+  assert.equal(first.data.booking.status_commercial,'awaiting_payment');
+  assert.equal(first.data.booking.payment_status,'pending');
+  assert.equal((await call(accept,ops,{}, {id})).status,409);
+  assert.equal(notifications.filter(x=>x[0]==='mock-accepted' && x[1]===id).length,1);
+ } finally { markNext=false; }
+});
 `;
 Function('z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit',
-  [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, assertions].join('\n')
+  [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
 )(z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit);

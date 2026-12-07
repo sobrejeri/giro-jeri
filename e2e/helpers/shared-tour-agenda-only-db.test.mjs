@@ -11,9 +11,11 @@ test('agenda-only marker separates booking life cycle from existing inventory', 
     await db.exec(`
       CREATE ROLE service_role;
       CREATE ROLE authenticated;
+      CREATE TABLE public.users (id uuid PRIMARY KEY);
+      INSERT INTO users VALUES ('31000000-0000-4000-8000-000000000001'), ('31000000-0000-4000-8000-000000000002');
       CREATE TABLE public.bookings (
         id int PRIMARY KEY, service_type text NOT NULL, booking_mode text NOT NULL,
-        order_group_id text, schedule_id int, service_id int DEFAULT 1,
+        order_group_id text, schedule_id int, service_id int DEFAULT 1, region_id int, service_time time,
         service_date date DEFAULT '2099-12-12', people_count int CHECK (people_count>0),
         status_commercial text DEFAULT 'awaiting_acceptance'
       );
@@ -39,8 +41,8 @@ test('agenda-only marker separates booking life cycle from existing inventory', 
       'SELECT used_capacity FROM public.services_availability WHERE service_type=$1',[type])).rows[0].used_capacity;
     const state = async (id, status) => db.query('UPDATE public.bookings SET status_commercial=$1 WHERE id=$2',[status,id]);
     const insert = async (id,type,mode,pax,group,agendaOnly,schedule=7) => db.query(`
-      INSERT INTO public.bookings (id,service_type,booking_mode,schedule_id,people_count,order_group_id,shared_tour_agenda_only)
-      VALUES ($1,$2,$3,$4,$5,$6,$7)`,[id,type,mode,schedule,pax,group,agendaOnly]);
+      INSERT INTO public.bookings (id,service_type,booking_mode,schedule_id,people_count,order_group_id,shared_tour_agenda_only,shared_tour_agenda_operator_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7 THEN '31000000-0000-4000-8000-000000000001'::uuid ELSE NULL END)`,[id,type,mode,schedule,pax,group,agendaOnly]);
     assert.deepEqual((await db.query('SELECT DISTINCT shared_tour_agenda_only FROM bookings')).rows,[{shared_tour_agenda_only:false}]);
     await db.exec('SET ROLE authenticated');
     await assert.rejects(insert(10,'tour','shared',100,null,true),{code:'42501'});
@@ -60,6 +62,8 @@ test('agenda-only marker separates booking life cycle from existing inventory', 
     }
     await assert.rejects(db.exec('UPDATE bookings SET shared_tour_agenda_only=false WHERE id=20'),{code:'23514'});
     await assert.rejects(db.exec('UPDATE bookings SET shared_tour_agenda_only=true WHERE id=1'),{code:'23514'});
+    await assert.rejects(db.exec("UPDATE bookings SET shared_tour_agenda_operator_id='31000000-0000-4000-8000-000000000002' WHERE id=20"),{code:'23514'});
+    await assert.rejects(db.exec("UPDATE bookings SET service_date='2099-12-13' WHERE id=20"),{code:'23514'});
     await state(2,'paid'); assert.equal(await capacity(),3);
     await assert.rejects(state(11,'paid'),{code:'23514'});
     await state(1,'paid'); assert.equal(await capacity(),5);

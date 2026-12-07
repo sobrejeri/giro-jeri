@@ -25,6 +25,8 @@ import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js'
 
+import { planScopedSharedTourAgendaInsert } from '../services/sharedTourAgendaRouting.js'
+
 export const intentSchema = z.object({
   service_type:        z.enum(['tour', 'transfer']).optional(),
   service_id:          z.string().uuid().optional(),
@@ -2574,6 +2576,9 @@ router.post('/request', authenticate, async (req, res, next) => {
         status_operational: 'new',
       }),
       payment_status:     'pending',
+    }
+    if (!preferred_operator_id) {
+      Object.assign(baseBooking, await planScopedSharedTourAgendaInsert(supabase, baseBooking, vehicles))
     }
     // 24h para algum operador aceitar; depois passa só pro admin. Se a
     // migration 037 ainda não rodou (coluna ausente = 42703), reusa o insert

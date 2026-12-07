@@ -3,7 +3,7 @@
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d(?::00)?$/;
 
-function validDeparture(value) {
+export function validDeparture(value) {
   if (!value || !uuid.test(value.tourId ?? '') || !uuid.test(value.regionId ?? '')
     || !/^\d{4}-\d{2}-\d{2}$/.test(value.date ?? '') || !timePattern.test(value.time ?? '')) return null;
   const date = new Date(value.date + 'T00:00:00Z');

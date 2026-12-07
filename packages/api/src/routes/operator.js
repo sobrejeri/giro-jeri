@@ -1,3 +1,4 @@
+import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
  * GET   /api/operator/profile               — dados pessoais + conta de recebimento
@@ -1217,6 +1218,16 @@ router.get('/bookings', async (req, res, next) => {
     console.log('[operator/bookings] role=%s aguardando=%d dentro_prazo=%d fora_prazo=%d mostra=%d',
       req.user?.user_type, all.length, within.length, expired.length, acceptanceRows.length);
 
+    // Route marked standalone bookings separately; never fall back to the
+    // old inferred-fleet logic if the scoped operator cannot be verified.
+    const agendaRows = await scopedAgendaRows(supabase, acceptanceRows
+      .filter(b => b.service_type === 'tour' && b.booking_mode === 'shared' && !b.order_group_id)
+      .map(b => b.id));
+    const agendaPending = (await Promise.all(acceptanceRows.filter(b=>agendaRows.has(b.id)).map(async b=>
+      isAdmin || await getScopedAgendaOperator(supabase,agendaRows.get(b.id),req.user.id) ? b : null)))
+      .filter(Boolean);
+    acceptanceRows = acceptanceRows.filter(b=>!agendaRows.has(b.id));
+
     // Filtro por MUNICÍPIO de atuação (migration 106): escala multi-estado — a
     // coop só vê solicitação cujo booking.region_id está entre os municípios que
     // ela atende. OPT-IN ESTRITO: sem município marcado, não vê nada. Tolerante:
@@ -1320,7 +1331,7 @@ router.get('/bookings', async (req, res, next) => {
       const fb = semRegiao.length ? await serviceRegionIdsBatch(supabase, semRegiao) : new Map();
       dispFiltrado = dispFiltrado.filter((b) => serveMunicipio(b, fb));
     }
-    const pendingRaw = [...acceptanceRows, ...dispFiltrado]
+    const pendingRaw = [...acceptanceRows, ...agendaPending, ...dispFiltrado]
       .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
@@ -1631,6 +1642,11 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
     const isAdmin = req.user?.user_type === 'admin'
     const nowIso  = new Date().toISOString()
 
+    const agenda = (await scopedAgendaRows(supabase,[req.params.id])).get(req.params.id);
+    if (agenda && !(await getScopedAgendaOperator(supabase,agenda,req.user.id))) {
+      return res.status(403).json({ error: 'Solicitação compartilhada reservada ao operador autorizado.' });
+    }
+
     // Revalida o município ANTES da atribuição atômica. Um POST direto com
     // ID de reserva de outra cidade não pode contornar o filtro da fila.
     if (!isAdmin) {
@@ -1710,7 +1726,7 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
 
     // Tentativa 2 — fluxo antigo / cotação já paga: aguardando despacho → só atribui.
     let alreadyPaid = false
-    if (!data || data.length === 0) {
+    if (!agenda && (!data || data.length === 0)) {
       const r2 = await supabase
         .from('bookings')
         .update({

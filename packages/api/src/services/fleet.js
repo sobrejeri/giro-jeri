@@ -1,3 +1,5 @@
+import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
+
 // ── fleet.js ────────────────────────────────────────────
 // Elegibilidade de operadores por FROTA.
 //
@@ -436,6 +438,15 @@ export async function eligibleOperatorsForModal(supabase, modalSlug) {
 
 // Operadores ativos ELEGÍVEIS para uma reserva. Retorna [{ id, phone }].
 export async function eligibleOperatorsForBooking(supabase, bookingId) {
+  if (bookingId) {
+    try {
+      const agenda = (await scopedAgendaRows(supabase,[bookingId])).get(bookingId);
+      if (agenda) {
+        const chosen = await getScopedAgendaOperator(supabase,agenda,agenda.shared_tour_agenda_operator_id,{includePhone:true});
+        return chosen ? [chosen] : [];
+      }
+    } catch { return []; }
+  }
   const operators = await activeFleetOperators(supabase);
   if (!bookingId || operators.length === 0) return operators;
 
@@ -506,6 +517,20 @@ export async function explicarRoteamento(supabase, bookingId) {
   const { data: bk } = await supabase
     .from('bookings').select('id, service_id, service_type').eq('id', bookingId).maybeSingle();
   if (!bk) return { erro: 'Reserva não encontrada' };
+
+  const agenda = (await scopedAgendaRows(supabase,[bookingId])).get(bookingId);
+  if (agenda) {
+    const selected = await getScopedAgendaOperator(supabase,agenda,agenda.shared_tour_agenda_operator_id);
+    return {
+      motivo_geral:'agenda_compartilhada',
+      explicacao:'A saída é encaminhada ao operador autorizado da região, sem reservar veículo pelo Turiva.',
+      veiculos:[], modais:[], combo:false,
+      operadores:operators.map(o=>({
+        id:o.id,nome:o.full_name,recebeu:o.id===selected?.id,
+        motivo:o.id===selected?.id?'operador autorizado':'fora do recorte ou não elegível',
+      })),
+    };
+  }
 
   const byBooking  = await requiredVehiclesByBooking(supabase, [bk]);
   const vehicleIds = byBooking.get(bookingId) || [];
