@@ -255,6 +255,13 @@ if (executadoDireto) {
       .then(result => console.info('[private-transfer-pix-diagnostic]', JSON.stringify(result)))
       .catch(() => console.info('[private-transfer-pix-diagnostic] unavailable'));
   }
+  // Temporary, read-only and limited to the previously paid R$1 Pix.
+  if (process.env.TURIVA_STAGE11_PIX_READ_ONLY === 'true') {
+    import('./services/privateHistoricalPixProbe.js')
+      .then(m => m.probePrivateHistoricalPix({db:supabase,env:process.env}))
+      .then(result => console.info('[stage11-existing-pix-read-only]', JSON.stringify(result)))
+      .catch(() => console.info('[stage11-existing-pix-read-only] unavailable'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
