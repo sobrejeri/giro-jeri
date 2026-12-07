@@ -23,9 +23,9 @@ Escopo inicial conservador: passeio compartilhado terrestre e avulso, com opera�
 
 ## Ainda abertas
 
-17. Ligar o marcador nos pontos de entrada autorizados e alinhar a fila, aceite e notificações com a política. A regra existe como código testável separado; não é regra ativa da API. Não usar dados enviados pelo cliente para marcar a reserva.
-18. Teste parcial concluído: PC e celular passaram do checkout avulso à aba Novas do operador com API simulada, para 201 passageiros. Nenhuma cobrança, mensagem ou despacho. Ainda validar carrinho no navegador e todas as conexões juntas com servidor e banco isolados.
-19. Homologar a pausa e o modo sombra para uma saída, região e operador explicitamente autorizados, com janela curta e revisão humana. Não reativar o piloto anterior.
+17. A leitura do catálogo já confirma o recorte terrestre e o horário sem consultar lotação. Falta ligar o marcador nos pontos de entrada autorizados e alinhar fila, aceite e notificações com a política. Não usar dados enviados pelo cliente para marcar a reserva.
+18. PC e celular passaram no resumo e no carrinho até a aba Novas, com API simulada, para 201 passageiros. O handler real do carrinho, isolado de banco e notificações, também preservou grupos de 100 e 201 e não gravou pedidos quando um item era inválido. Ainda testar servidor, navegador e banco descartável juntos. Nenhuma cobrança, mensagem ou despacho.
+19. Pausa, horário e recorte por operador passaram no modo sombra local (só leitura); o controle desligado não consulta o banco. Falta ensaiar na integração privada com uma saída, região e operador de teste. Não reativar o piloto anterior.
 20. Antes de qualquer publicação, revisar evidências e obter autorização específica. Confirmar a versão de retorno dos serviços e preservar reservas e recibos. Pausa bloqueia novas entradas; não muda retroativamente a regra de reservas já marcadas.
 
 Não usar essa migração no banco ativo como parte dos testes. O teste SQL usa uma base local descartável, o gatilho legado do repositório e dados sintéticos. Os testes da política no servidor não comprovam integração do roteamento com os avisos.

@@ -15,13 +15,15 @@ const user = (role, id) => ({ id, full_name: 'Conta de teste', is_active: true, 
 test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } })
 
 for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', devices['Pixel 5']]]) {
-  test(`passeio compartilhado: checkout e fila do operador (${label}, sem cobrança)`, async ({ browser }) => {
+  for (const entry of ['resumo', 'carrinho']) {
+  test(`passeio compartilhado: ${entry} e fila do operador (${label}, sem cobrança)`, async ({ browser }) => {
     test.skip(process.env.PLAYWRIGHT_TRANSFER_OPERATOR !== 'true', 'Requer os dois aplicativos locais')
     test.setTimeout(55_000)
     const bookings = []
     const forbidden = []
     const contexts = []
     const queueCalls = []
+    const submittedVia = []
     const { defaultBrowserType, ...device } = profile
     const accounts = {
       buyer: user('tourist','47000000-0000-4000-8000-000000000021'),
@@ -32,14 +34,18 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
     async function open(identity, port) {
       const context = await browser.newContext({ ...device, locale: 'pt-BR', timezoneId: 'America/Fortaleza', serviceWorkers: 'block' })
       contexts.push(context)
-      await context.addInitScript(({account, identity, region}) => {
+      await context.addInitScript(({account, identity, region, cart}) => {
         const prefix = identity === 'buyer' ? 'giro_' : 'giro_coop_'
         localStorage.setItem(prefix + 'user', JSON.stringify(account))
         localStorage.setItem(prefix + 'token', 'fixture-' + identity)
         localStorage.setItem('giro_lang', 'pt')
         localStorage.setItem('giro_region', JSON.stringify(region))
         localStorage.setItem('giro_region_manual', 'true')
-      }, { account: accounts[identity], identity, region })
+        if (cart) localStorage.setItem('turiva_cart_v1', JSON.stringify([cart]))
+      }, { account: accounts[identity], identity, region, cart: identity === 'buyer' && entry === 'carrinho' ? {
+        id:tourId,kind:'tour',mode:'shared',name:tour.name,region_id:region.id,people:100,shared_price_per_person:80,
+        dateIso:'2090-01-06',time:'09:30',origin_text:'Embarque de teste',vehicles:[],pricePerPerson:80,total:8000,
+      } : null })
       await context.route('**/*', async route => {
         const request = route.request()
         const url = new URL(request.url())
@@ -54,16 +60,22 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
         if (url.pathname === '/api/tours/' + tourId) return json(tour)
         if (url.pathname === '/api/tours/' + tourId + '/calculate' && method === 'POST' && identity === 'buyer')
           return json({ totalAmount: 80 * request.postDataJSON().people_count })
-        if (url.pathname === '/api/payments/request' && method === 'POST' && identity === 'buyer' && isActor) {
-          const input = request.postDataJSON()
+        if (url.pathname === '/api/bookings/cart-snapshot' && method === 'POST' && identity === 'buyer' && isActor)
+          return json({ok:true})
+        if (['/api/payments/request','/api/payments/cart-request'].includes(url.pathname) && method === 'POST' && identity === 'buyer' && isActor) {
+          const isCart = url.pathname.endsWith('/cart-request')
+          const input = isCart ? request.postDataJSON().items[0] : request.postDataJSON()
+          if (isCart) expect(request.postDataJSON().items).toHaveLength(1)
+          submittedVia.push(url.pathname)
           bookings.push({ ...input, id:'47000000-0000-4000-8000-000000000031', booking_code:'FIX-SHARED-201',
             service_name:tour.name, service_date:input.service_date_iso, total_amount:80 * input.people_count,
             status_commercial:'awaiting_acceptance',status_operational:'new',payment_status:'pending',
             created_at:new Date().toISOString(),user_id:accounts.buyer.id,
           })
           const record = bookings.at(-1)
-          return json({ booking_id:record.id, booking_code:record.booking_code,
-            amount:record.total_amount,status_commercial:record.status_commercial })
+          const reply = { booking_id:record.id, booking_code:record.booking_code, service_id:tourId,
+            amount:record.total_amount,status_commercial:record.status_commercial }
+          return json(isCart ? {order_group_id:'fixture-group',bookings:[reply]} : reply)
         }
         if (url.pathname === '/api/operator/bookings' && method === 'GET' && identity !== 'buyer' && isActor) {
           queueCalls.push(identity)
@@ -79,7 +91,9 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
 
     try {
       const buyer = await open('buyer', 5173)
+      buyer.setDefaultTimeout(6500)
       await buyer.clock.install({ time: new Date('2090-01-05T12:00:00.000Z') })
+      if (entry === 'resumo') {
       await buyer.goto('http://127.0.0.1:5173/passeios/' + tourId)
       await expect(buyer.getByRole('heading',{name:tour.name})).toBeVisible()
       await buyer.getByRole('button',{name:'Continuar',exact:true}).click()
@@ -87,7 +101,16 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
       await buyer.getByRole('textbox',{name:'Passageiros'}).fill('201')
       await buyer.getByRole('button',{name:'Salvar alterações',exact:true}).click()
       await buyer.getByRole('button',{name:'Solicitar reserva',exact:true}).click()
+      } else {
+        await buyer.goto('http://127.0.0.1:5173/carrinho')
+        await expect(buyer.getByText(tour.name,{exact:true}).first()).toBeVisible()
+        await buyer.getByRole('button',{name:'Editar',exact:true}).click()
+        await buyer.getByRole('textbox',{name:/pessoas/i}).fill('201')
+        await buyer.getByRole('button',{name:'Salvar',exact:true}).click()
+        await buyer.getByRole('button',{name:/solicitar tudo/i}).click()
+      }
       await expect(buyer).toHaveURL(/\/checkout\/solicitado/)
+      expect(submittedVia).toEqual([entry === 'carrinho' ? '/api/payments/cart-request' : '/api/payments/request'])
       expect(bookings).toHaveLength(1)
       expect(bookings[0]).toMatchObject({people_count:201, booking_mode:'shared', total_amount:16080,
         payment_status:'pending',status_commercial:'awaiting_acceptance'})
@@ -104,5 +127,6 @@ for (const [label, profile] of [['PC', devices['Desktop Chrome']], ['celular', d
       await Promise.all(contexts.map(context => context.close()))
     }
   })
+  }
 }
 
