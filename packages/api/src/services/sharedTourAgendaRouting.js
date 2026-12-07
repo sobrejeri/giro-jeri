@@ -7,15 +7,22 @@ const readTime = (value) => {
   return Number.isFinite(n) && new Date(n).toISOString() === value.replace(/Z$/, '.000Z') ? n : NaN
 }
 
-export function readScopedSharedTourAgenda(env = process.env, now = Date.now()) {
+function scopedAgendaDefinition(env) {
   if (env.SHARED_TOUR_AGENDA_ENABLED !== 'true') return null
   try {
     const scope = JSON.parse(env.SHARED_TOUR_AGENDA_SCOPE || 'null')
-    if (!scope || !uuid.test(scope.operatorId || '') || !validDeparture(scope.departure)) return null
-    const opens = readTime(scope.opensAt), expires = readTime(scope.expiresAt)
-    return Number.isFinite(opens) && Number.isFinite(expires) && expires > opens
-      && expires - opens <= 30 * 60 * 1000 && now >= opens && now < expires ? scope : null
+    if (!scope || !uuid.test(scope.operatorId || '') || !uuid.test(scope.buyerId || '')
+      || scope.buyerId.toLowerCase() === scope.operatorId.toLowerCase() || !validDeparture(scope.departure)) return null
+    return {...scope,buyerId:scope.buyerId.toLowerCase(),operatorId:scope.operatorId.toLowerCase()}
   } catch { return null }
+}
+
+export function readScopedSharedTourAgenda(env = process.env, now = Date.now()) {
+  const scope = scopedAgendaDefinition(env)
+  if (!scope) return null
+  const opens = readTime(scope.opensAt), expires = readTime(scope.expiresAt)
+  return Number.isFinite(opens) && Number.isFinite(expires) && expires > opens
+    && expires - opens <= 30 * 60 * 1000 && now >= opens && now < expires ? scope : null
 }
 
 export async function getScopedAgendaOperator(db, booking, operatorId, { includePhone = false } = {}) {
@@ -40,18 +47,26 @@ export async function getScopedAgendaOperator(db, booking, operatorId, { include
 
 // Only the normal single-request entry point calls this; all existing
 // authentication, cutoff, pricing and payment controls are left in place.
-export async function planScopedSharedTourAgendaInsert(db, booking, vehicles, {env=process.env, now=Date.now()}={}) {
-  const scope = readScopedSharedTourAgenda(env,now)
-  if (!scope || booking.service_type !== 'tour' || booking.booking_mode !== 'shared'
+export async function planScopedSharedTourAgendaInsert(db, booking, vehicles, {env=process.env, now=undefined}={}) {
+  const clock = () => now ?? Date.now();
+  const scope = scopedAgendaDefinition(env)
+  if (!scope || booking.user_id !== scope.buyerId || booking.service_type !== 'tour' || booking.booking_mode !== 'shared'
     || booking.status_commercial !== 'awaiting_acceptance') return {}
   const actual = validDeparture({tourId:booking.service_id,regionId:booking.region_id,date:booking.service_date,time:booking.service_time})
   const expected = validDeparture(scope.departure)
   if (!actual || !expected || !actual.every((v,i)=>v===expected[i])) return {}
-  const unavailable = () => Object.assign(new Error('Confira o horário e a disponibilidade de atendimento deste passeio.'),{status:409})
+  const unavailable = () => Object.assign(new Error('A homologação privada desta saída está pausada ou indisponível.'),{status:409})
+  if (!readScopedSharedTourAgenda(env,clock())) throw unavailable()
+  // Only the selected fixture is blocked while paused; do not silently fall
+  // back to the ordinary checkout and its customer notifications.
+  const control = await db.from('system_settings').select('setting_value')
+    .eq('setting_key','shared_tour_agenda_private_enabled').maybeSingle()
+  if (control.error || control.data?.setting_value !== 'true') throw unavailable()
   const catalog = await readSharedTourAgendaCatalog(db,scope.departure)
   if (!canMarkSharedTourAgendaOnly({enabled:true,scope:scope.departure,booking:{...booking,vehicles},catalog})) throw unavailable()
   const fields = {shared_tour_agenda_only:true,shared_tour_agenda_operator_id:scope.operatorId}
   if (!(await getScopedAgendaOperator(db,{...booking,...fields},scope.operatorId))) throw unavailable()
+  if (!readScopedSharedTourAgenda(env,clock())) throw unavailable()
   return fields
 }
 

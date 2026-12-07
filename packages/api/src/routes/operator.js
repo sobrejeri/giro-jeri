@@ -1168,7 +1168,9 @@ router.get('/bookings', async (req, res, next) => {
         .is('admin_notified_expired_at', null)
         .select('id, booking_code, service_type, service_date, origin_text, destination_text');
       if (justExpired?.length) {
+        const scoped = await scopedAgendaRows(supabase,justExpired.map(b=>b.id));
         for (const b of justExpired) {
+          if (scoped.has(b.id)) continue;
           notifyAdminExpiredBooking(supabase, b).catch((err) =>
             console.error('[whatsapp] aviso admin expirada falhou:', err.message));
         }
@@ -1750,6 +1752,7 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
     }
 
     const b = data[0]
+    if (agenda) return res.json({ ok: true, booking: b });
     notifyUser({
       userId:      b.user_id,
       bookingId:   b.id,

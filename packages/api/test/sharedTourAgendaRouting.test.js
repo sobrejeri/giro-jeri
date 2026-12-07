@@ -4,13 +4,15 @@ import { readScopedSharedTourAgenda, getScopedAgendaOperator, planScopedSharedTo
 const t='31000000-0000-4000-8000-000000000011', r='31000000-0000-4000-8000-000000000012'
 const op='31000000-0000-4000-8000-000000000021', other='31000000-0000-4000-8000-000000000022'
 const dep={tourId:t,regionId:r,date:'2099-12-12',time:'09:00'}
-const config={operatorId:op,opensAt:'2099-12-10T18:00:00Z',expiresAt:'2099-12-10T18:15:00Z',departure:dep}
+const buyer='31000000-0000-4000-8000-000000000031';
+const config={operatorId:op,buyerId:buyer,opensAt:'2099-12-10T18:00:00Z',expiresAt:'2099-12-10T18:15:00Z',departure:dep}
 const env={SHARED_TOUR_AGENDA_ENABLED:'true',SHARED_TOUR_AGENDA_SCOPE:JSON.stringify(config)}
 const now=Date.parse('2099-12-10T18:03:00Z')
-const b={id:'fixture',service_type:'tour',booking_mode:'shared',service_id:t,region_id:r,service_date:dep.date,service_time:dep.time,people_count:201,status_commercial:'awaiting_acceptance'}
+const b={id:'fixture',user_id:buyer,service_type:'tour',booking_mode:'shared',service_id:t,region_id:r,service_date:dep.date,service_time:dep.time,people_count:201,status_commercial:'awaiting_acceptance'}
 const marked={...b,shared_tour_agenda_only:true,shared_tour_agenda_operator_id:op}
 function dbFixture() {
   const tables={
+    system_settings:[{setting_key:'shared_tour_agenda_private_enabled',setting_value:'true'}],
     tours:[{id:t,region_id:r,category_id:'c',is_active:true,is_shared_enabled:true,shared_price_per_person:80}],
     regions:[{id:r,is_active:true}],
     tour_schedules:[{id:'slot',tour_id:t,departure_time:'09:00',active_weekdays:[new Date(dep.date).getUTCDay()],is_active:true}],
@@ -33,7 +35,8 @@ test('creates a marked request for exact temporary scope only',async()=>{
   const {db,calls}=dbFixture()
   assert.deepEqual(await planScopedSharedTourAgendaInsert(db,b,[],{env:{},now}),{})
   assert.deepEqual(await planScopedSharedTourAgendaInsert(db,{...b,service_time:'09:01'},[],{env,now}),{})
-  assert.deepEqual(await planScopedSharedTourAgendaInsert(db,b,[],{env,now:Date.parse(config.expiresAt)}),{})
+  await assert.rejects(planScopedSharedTourAgendaInsert(db,b,[],{env,now:Date.parse(config.expiresAt)}),{status:409})
+  assert.deepEqual(await planScopedSharedTourAgendaInsert(db,{...b,user_id:other},[],{env,now}),{})
   assert.deepEqual(calls,[])
   assert.deepEqual(await planScopedSharedTourAgendaInsert(db,b,[],{env,now}),{shared_tour_agenda_only:true,shared_tour_agenda_operator_id:op})
   assert(!calls.includes('services_availability'))
@@ -63,4 +66,18 @@ test('only a missing new attribute falls back to legacy',async()=>{
   assert.equal((await scopedAgendaRows(db,[b.id])).size,0)
   tables.bookings={code:'08006',message:'disconnected'}
   await assert.rejects(scopedAgendaRows(db,[b.id]),/agenda_scope_unverified/)
+})
+
+test('a missing, invalid or repeated identity does not open a scope',()=>{
+  for(const buyerId of [null,'invalid',op]){
+    assert.equal(readScopedSharedTourAgenda({...env,SHARED_TOUR_AGENDA_SCOPE:JSON.stringify({...config,buyerId})},now),null)
+  }
+})
+
+test('a closed or unavailable database control prevents new private marking',async()=>{
+  const {db,tables}=dbFixture()
+  tables.system_settings[0].setting_value='false'
+  await assert.rejects(planScopedSharedTourAgendaInsert(db,b,[],{env,now}),{status:409})
+  tables.system_settings={code:'08006',message:'offline'}
+  await assert.rejects(planScopedSharedTourAgendaInsert(db,b,[],{env,now}),{status:409})
 })

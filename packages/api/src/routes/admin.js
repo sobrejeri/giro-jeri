@@ -1,3 +1,4 @@
+import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -1465,6 +1466,10 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
       return res.status(403).json({ error: 'Reserva de outro operador.' });
     }
 
+    if ((await scopedAgendaRows(supabase,[bk.id])).has(bk.id)) {
+      return res.status(409).json({ error: 'Envio de ordem de serviço indisponível nesta homologação.' });
+    }
+
     const { data: assignment } = await supabase.from('operational_assignments')
       .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes')
       .eq('booking_id', bk.id).maybeSingle();
@@ -1611,6 +1616,10 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     if (!alvo) return res.status(404).json({ error: 'Reserva não encontrada' });
     if (req.user.user_type !== 'admin' && alvo.operator_id !== req.user.id) {
       return res.status(403).json({ error: 'Esta reserva não é da sua operação.' });
+    }
+
+    if ((await scopedAgendaRows(supabase,[bookingId])).has(bookingId)) {
+      return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
     }
 
     const payload   = {

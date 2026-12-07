@@ -1358,7 +1358,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
           error: 'Reserva não encontrada nesta conta. Entre com a mesma conta que fez a reserva.',
         })
       }
-      if (blocksHomologationCheckout([existing])) {
+      if (existing.shared_tour_agenda_only === true || blocksHomologationCheckout([existing])) {
         return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
       }
       if (!PODE_PAGAR.includes(existing.status_commercial)) {
@@ -2618,7 +2618,9 @@ router.post('/request', authenticate, async (req, res, next) => {
     const isTransfer = service_type === 'transfer'
     const rota = [origin_text, destination_text].filter(Boolean).join(' → ')
 
-    if (partner) {
+    if (baseBooking.shared_tour_agenda_only === true) {
+      // Private rehearsal: the dashboard can poll its scoped test queue; do not send messages.
+    } else if (partner) {
       // Venda direta: só o operador dona do link é avisada — nada de fila.
       notifyUser({
         userId:      partner.id,

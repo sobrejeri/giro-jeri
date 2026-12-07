@@ -146,7 +146,7 @@ check('marked request goes to intended region, is accepted once, and stays unpai
   assert.equal(first.data.booking.status_commercial,'awaiting_payment');
   assert.equal(first.data.booking.payment_status,'pending');
   assert.equal((await call(accept,ops,{}, {id})).status,409);
-  assert.equal(notifications.filter(x=>x[0]==='mock-accepted' && x[1]===id).length,1);
+  assert.equal(notifications.filter(x=>x[0]==='mock-accepted' && x[1]===id).length,0);
  } finally { markNext=false; }
 });
 `;

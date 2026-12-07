@@ -17,7 +17,7 @@ const category = '47000000-0000-4000-8000-000000000014'
 const modal = '47000000-0000-4000-8000-000000000015'
 const user = (role,i) => ({id:'47000000-0000-4000-8000-00000000002'+i,full_name:'Conta fictícia '+i,
   user_type:role,is_active:true,operator_segment:'tours'})
-export const accounts = {buyer:user('tourist',1),local:user('operator',2),other:user('operator',3)}
+export const accounts = {buyer:user('tourist',1),local:user('operator',2),other:user('operator',3),otherBuyer:user('tourist',4)}
 
 const sqlFile = (path) => readFileSync(new URL('../../supabase/'+path,import.meta.url),'utf8')
 const apiFile = (path) => readFileSync(new URL('../../packages/api/src/'+path,import.meta.url),'utf8')
@@ -29,6 +29,7 @@ const part = (text,start,end) => {
 
 async function seed(db) {
   await db.exec(`
+    CREATE TABLE public.system_settings(setting_key text PRIMARY KEY,setting_value text);
     CREATE TABLE public.regions(id uuid PRIMARY KEY,is_active bool);
     CREATE TABLE public.categories(id uuid PRIMARY KEY,modal text,is_active bool);
     CREATE TABLE public.service_modals(id uuid PRIMARY KEY,slug text);
@@ -47,13 +48,15 @@ async function seed(db) {
       preferred_operator_id uuid,priority_until timestamptz,admin_notified_expired_at timestamptz,schedule_id uuid);
     CREATE TABLE public.services_availability(service_type text,service_id uuid,schedule_id uuid,avail_date date,
       used_capacity int,total_capacity int,CHECK(used_capacity BETWEEN 0 AND total_capacity));
-    CREATE TABLE public.payments(id uuid);
-    CREATE TABLE public.operational_assignments(id uuid);
+    CREATE TABLE public.payments(id uuid DEFAULT gen_random_uuid(),booking_id uuid);
+    CREATE TABLE public.operational_assignments(id uuid DEFAULT gen_random_uuid(),booking_id uuid);
     CREATE TABLE public.booking_vehicles(id uuid);
   `)
   const end = 'FOR EACH ROW EXECUTE FUNCTION update_availability_on_booking();'
   await db.exec(part(sqlFile('migrations/001_schema_completo.sql'),'CREATE OR REPLACE FUNCTION update_availability_on_booking()',end)+end)
   await db.exec(sqlFile('migrations/167_shared_tour_agenda_only.sql'))
+  await db.exec(sqlFile('migrations/168_shared_tour_agenda_private_side_effect_guard.sql'))
+  await db.query("UPDATE system_settings SET setting_value='true' WHERE setting_key='shared_tour_agenda_private_enabled'")
   await db.query('INSERT INTO regions VALUES ($1,true)',[region.id])
   await db.query("INSERT INTO categories VALUES ($1,'terrestre',true)",[category])
   await db.query("INSERT INTO service_modals VALUES ($1,'terrestre')",[modal])
@@ -68,7 +71,7 @@ async function seed(db) {
 // transport, not the Express handlers or the PostgreSQL constraints/triggers.
 function sqlTransport(db) {
   const allowed=new Set(['regions','categories','service_modals','tour_schedules','tours','users','vehicle_pricing_rules',
-    'operator_service_preferences','booking_legs','bookings'])
+    'operator_service_preferences','booking_legs','bookings','system_settings'])
   const ident = (s) => {if(!/^[a-z_]+$/.test(s)) throw new Error('Invalid fixture identifier');return s}
   return {from(table) {
     if(!allowed.has(table)) throw new Error('Unexpected fixture table '+table)
@@ -116,10 +119,9 @@ export async function startSharedAgendaFixture(fixtureDir) {
     await seed(db)
     const venue=sqlTransport(db)
     const observed=[]
-    let paused=false
     const scopeTime=Date.parse('2090-01-01T18:05:00Z')
-    const configuration={operatorId:accounts.local.id,departure,opensAt:'2090-01-01T18:00:00Z',expiresAt:'2090-01-01T18:15:00Z'}
-    const scopedEnv=()=>paused?{}:{SHARED_TOUR_AGENDA_ENABLED:'true',SHARED_TOUR_AGENDA_SCOPE:JSON.stringify(configuration)}
+    const configuration={operatorId:accounts.local.id,buyerId:accounts.buyer.id,departure,opensAt:'2090-01-01T18:00:00Z',expiresAt:'2090-01-01T18:15:00Z'}
+    const scopedEnv=()=>({SHARED_TOUR_AGENDA_ENABLED:'true',SHARED_TOUR_AGENDA_SCOPE:JSON.stringify(configuration)})
     const app=express(),router=express.Router()
     app.use(express.json({limit:'20kb'}))
     app.use('/api',(req,res,next)=>{
@@ -129,10 +131,11 @@ export async function startSharedAgendaFixture(fixtureDir) {
       req.user=accounts[role]; next()
     })
     app.use('/api',router)
-    const p=apiFile('routes/payments.js'), o=apiFile('routes/operator.js'), pe=apiFile('services/priceEngine.js')
+    const p=apiFile('routes/payments.js'), o=apiFile('routes/operator.js'), pe=apiFile('services/priceEngine.js'), admin=apiFile('routes/admin.js')
     const bindRoute = (str,base) => str.replace("router.post('/","router.post('/"+base+'/').replace("router.get('/","router.get('/"+base+'/')
     const st = `
       const auth = (_req,_res,next)=>next(), authenticate=auth
+      const requireOperator=(req,res,next)=>req.user.user_type==='operator'?next():res.status(403).json({error:'fixture operator only'})
       const createPrivateSharedTourRpcAcceptance=()=>auth, isPrivateOperatorFixture=()=>false, canAcceptPrivateSharedTour=()=>false
       const isBookingLegsEngineEnabled=async()=>false, checkQuoteOnly=async()=>null, checkBookingCutoff=async()=>null
       const checkServiceWindow=async()=>null, validateAdvance=async()=>{}, embarqueFixoDoTour=async()=>null
@@ -153,6 +156,9 @@ export async function startSharedAgendaFixture(fixtureDir) {
       const notifyOperatorsAndAdmin=b=>observed.push(['operator-app-intercepted',b.bookingId])
       const notifyUser=b=>observed.push(['client-app-intercepted',b.bookingId])
       const notifyClientBookingAccepted=async(_db,b)=>observed.push(['client-outbound-intercepted',b.id])
+      const notifyDispatchOS=async()=>{throw Error('Unexpected external OS')}
+      const blocksHomologationCheckout=()=>false
+      const getPaymentSettings=async()=>({payment_gateway_env:"fixture"}),gatewayDoMetodo=()=>"fixture"
       const notifyAdminExpiredBooking=async()=>{throw Error('Unexpected expiry')}
       const insertBookingVehicles=async()=>{throw Error('Unexpected fleet mutation')}
     `
@@ -164,6 +170,7 @@ export async function startSharedAgendaFixture(fixtureDir) {
     const nullBody=part(p,'function nullToUndefined(obj)','\n}\n')+'\n}'
     const chosen=[
       st,
+      part(p,'export const intentSchema =','// Solicitação de reserva').replace('export const','const'),
       part(p,'const requestSchema =','const router = Router()'),
       nullBody,
       part(pe,'export async function calculateSharedTour','// =============================================================================').replace('export async function','async function'),
@@ -171,6 +178,9 @@ export async function startSharedAgendaFixture(fixtureDir) {
       rewrite(bindRoute(part(p,"router.post('/cart-request'",'// ── POST /api/bookings/:id/checkout-accepted'),'payments')),
       rewrite(bindRoute(part(o,"router.get('/bookings'",'// ── POST /api/operator/legs/'),'operator')),
       bindRoute(part(o,"router.post('/bookings/:id/accept'",'// ── POST /api/operator/bookings/:id/start'),'operator'),
+      bindRoute(part(admin,"router.post('/operational/:id/assign'",'// ── GET /api/admin/bookings/:id/routing'),'admin'),
+      bindRoute(part(admin,"router.post('/operational/:id/os-link'",'// ── GET /api/admin/operational'),'admin'),
+      bindRoute(part(p,"router.post('/intent'",'// ── POST /api/payments/request'),'payments'),
     ].join('\n')
     Function('router','supabase','z','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','accounts','region','tour','observed',
       'planScopedSharedTourAgendaInsert','scopedAgendaRows','getScopedAgendaOperator',chosen)(
@@ -180,7 +190,7 @@ export async function startSharedAgendaFixture(fixtureDir) {
     app.use((_req,res)=>res.status(404).json({error:'not allowed in fixture'}))
     app.use((err,_req,res,_next)=>res.status(err?.status||500).json({error:err.message}))
     const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))})
-    return {db,origin:'http://127.0.0.1:'+server.address().port,observed,pause(){paused=true},
+    return {db,origin:'http://127.0.0.1:'+server.address().port,observed,async pause(){await db.query("UPDATE system_settings SET setting_value='false' WHERE setting_key='shared_tour_agenda_private_enabled'")},
       async close(){await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()});await db.close()}}
   } catch (err) { await db.close(); throw err }
 }
