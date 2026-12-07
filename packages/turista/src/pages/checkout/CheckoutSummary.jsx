@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
+import SharedPassengerInput, { nextSharedPassengerCount } from '../../components/tours/SharedPassengerInput'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -751,19 +752,12 @@ function CheckoutSummaryInner() {
                     <Minus size={12} className="text-gray-600" />
                   </button>
                   {isSharedTour ? (
-                    <input aria-label={t('checkoutPg.labels.passengers')} inputMode="numeric" pattern="[0-9]*"
-                      className="w-[5.5rem] rounded-md border border-gray-200 bg-white px-1 text-center text-[16px] font-bold tabular-nums"
-                      value={people} onFocus={e => e.currentTarget.select()}
-                      onChange={e => {
-                        const raw = e.currentTarget.value;
-                        const value = Number(raw);
-                        if (/^[0-9]+$/.test(raw) && Number.isSafeInteger(value) && value >= 1 && value <= 2_147_483_647) setPeople(value);
-                      }} />
+                    <SharedPassengerInput value={people} onChange={setPeople} label={t('checkoutPg.labels.passengers')} />
                   ) : (
                     <span className="text-[16px] font-bold text-gray-900 w-5 text-center tabular-nums">{people}</span>
                   )}
                   <button
-                    onClick={() => setPeople(p => isSharedTour ? Math.min(2_147_483_647, p + 1) : Math.min(20, p + 1))}
+                    onClick={() => setPeople(p => isSharedTour ? nextSharedPassengerCount(p) : Math.min(20, p + 1))}
                     className="w-8 h-8 rounded-full bg-brand flex items-center justify-center active:scale-95 transition-transform"
                   >
                     <Plus size={12} className="text-white" />

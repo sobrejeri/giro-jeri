@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -496,9 +497,9 @@ export default function TourDetail() {
                 >
                   <Minus size={14} className="text-gray-600" />
                 </button>
-                <span className="text-xl font-bold text-gray-900 tabular-nums">{people}</span>
+                {mode === 'shared' ? (<SharedPassengerInput value={people} onChange={setPeople} label={t('tourDetailPg.peopleLabel')} className="text-xl" />) : (<span className="text-xl font-bold text-gray-900 tabular-nums">{people}</span>)}
                 <button
-                  onClick={() => setPeople(p => p + 1)}
+                  onClick={() => setPeople(p => mode === 'shared' ? nextSharedPassengerCount(p) : p + 1)}
                   className="w-8 h-8 rounded-full bg-brand flex items-center justify-center active:scale-95 transition-transform"
                 >
                   <Plus size={14} className="text-white" />

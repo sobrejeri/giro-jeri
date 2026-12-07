@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -674,10 +675,10 @@ export default function ToursDesktop() {
                   <div>
                     <label className="text-[11px] text-gray-400 font-semibold">{t('tourDetailPg.peopleLabel')}</label>
                     <div className="mt-1 flex items-center justify-between border border-gray-200 rounded-xl px-3 py-2">
-                      <span className="flex items-center gap-1.5 text-[14px] font-semibold text-gray-800"><Users size={14} className="text-gray-400" /> {people}</span>
+                      <span className="flex items-center gap-1.5 text-[14px] font-semibold text-gray-800"><Users size={14} className="text-gray-400 shrink-0" /> {mode === 'shared' ? <SharedPassengerInput value={people} onChange={setPeople} label={t('tourDetailPg.peopleLabel')} /> : people}</span>
                       <div className="flex items-center gap-2">
                         <button onClick={() => setPeople((p) => Math.max(1, p - 1))} className="w-7 h-7 rounded-full border border-gray-200 flex items-center justify-center hover:bg-gray-50"><Minus size={12} className="text-gray-600" /></button>
-                        <button onClick={() => setPeople((p) => p + 1)} className="w-7 h-7 rounded-full bg-brand flex items-center justify-center"><Plus size={12} className="text-white" /></button>
+                        <button onClick={() => setPeople(p => mode === 'shared' ? nextSharedPassengerCount(p) : p + 1)} className="w-7 h-7 rounded-full bg-brand flex items-center justify-center"><Plus size={12} className="text-white" /></button>
                       </div>
                     </div>
                   </div>

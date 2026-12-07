@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
+import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -269,9 +270,9 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
               >
                 <Minus size={14} className="text-gray-600" />
               </button>
-              <span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>
+              {mode === 'shared' ? (<SharedPassengerInput value={people} onChange={onPeople} label={t('tourDetailPg.peopleLabel')} />) : (<span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>)}
               <button
-                onClick={() => onPeople(people + 1)}
+                onClick={() => onPeople(mode === 'shared' ? nextSharedPassengerCount(people) : people + 1)}
                 aria-label={t('a11y.morePerson')}
                 className="w-9 h-9 rounded-full bg-brand flex items-center justify-center active:scale-95"
               >
@@ -1117,9 +1118,9 @@ export default function Tours({ visual2026 = false }) {
                   >
                     <Minus size={16} className="text-gray-500" />
                   </button>
-                  <span className="text-[34px] font-extrabold text-gray-900 tabular-nums">{people}</span>
+                  <SharedPassengerInput value={people} onChange={setPeople} label={t('toursPg.sharedMode.peopleTitle')} className="text-[24px]" />
                   <button
-                    onClick={() => setPeople((p) => p + 1)}
+                    onClick={() => setPeople(nextSharedPassengerCount)}
                     className="w-11 h-11 rounded-full bg-brand flex items-center justify-center active:scale-95 transition-transform"
                   >
                     <Plus size={16} className="text-white" />

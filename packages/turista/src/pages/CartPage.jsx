@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -668,8 +669,8 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
                       className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center active:scale-95">
                       <Minus size={13} className="text-gray-600" />
                     </button>
-                    <span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>
-                    <button onClick={() => setPeople((p) => p + 1)} aria-label={t('cartPg.editSheet.morePeopleAria')}
+                    {compartilhado ? (<SharedPassengerInput value={people} onChange={setPeople} label={t('cartPg.editSheet.peopleLabel')} />) : (<span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>)}
+                    <button onClick={() => setPeople(p => compartilhado ? nextSharedPassengerCount(p) : p + 1)} aria-label={t('cartPg.editSheet.morePeopleAria')}
                       className="w-8 h-8 rounded-full bg-brand flex items-center justify-center active:scale-95">
                       <Plus size={13} className="text-white" />
                     </button>
@@ -930,8 +931,8 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
                 className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center active:scale-95">
                 <Minus size={13} className="text-gray-600" />
               </button>
-              <span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>
-              <button onClick={() => setPeople((p) => p + 1)} aria-label={t('cartPg.editSheet.morePeopleAria')}
+              {compartilhado ? (<SharedPassengerInput value={people} onChange={setPeople} label={t('cartPg.editSheet.peopleLabel')} />) : (<span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>)}
+              <button onClick={() => setPeople(p => compartilhado ? nextSharedPassengerCount(p) : p + 1)} aria-label={t('cartPg.editSheet.morePeopleAria')}
                 className="w-8 h-8 rounded-full bg-brand flex items-center justify-center active:scale-95">
                 <Plus size={13} className="text-white" />
               </button>
