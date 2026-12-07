@@ -1,0 +1,31 @@
+name: Turiva - homologacao privada
+on:
+  push:
+    branches: [homologation/turiva-supervised-final]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Instalar dependencias isoladas
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/turiva-pglite" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.4.4
+      - name: Ensaios sem gateway, cliente ou banco de producao
+        env:
+          PGLITE_FIXTURE_DIR: ${{ runner.temp }}/turiva-pglite
+        run: |
+          node --test \
+            e2e/helpers/{turiva-supervised-guard-db,turiva-supervised-pilot-integrated,turiva-operator-observer-db-http,turiva-operator-rehearsal-guard,shared-tour-agenda-joint,private-transfer-db}.test.mjs \
+            packages/api/test/{supervisedOperatorReview,supervisedRehearsalDailyReport,operatorAutonomyPolicy,operationalDailyReport,parkingCapacity,parkingChangeRequest,parkingEntryWithdrawal,parkingPilotCardCheckout,parkingPilotCardProof,parkingPilotQr,parkingRoutes,transferFleetCheckoutGate,transferFleetCompletion,transferFleetDispatchHttp,transferFleetPixIssuanceFixture,transferFleetPixVerification}.test.js
