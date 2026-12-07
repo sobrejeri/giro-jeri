@@ -16,6 +16,7 @@ import Financeiro from './pages/Financeiro'
 import Auditoria from './pages/Auditoria'
 import Configuracoes from './pages/Configuracoes'
 import Reservas from './pages/Reservas'
+import RevisaoTransferPrivado from './pages/RevisaoTransferPrivado'
 import Feed from './pages/Feed'
 import Conteudo from './pages/Conteudo'
 import Estabelecimentos from './pages/Estabelecimentos'
@@ -61,6 +62,7 @@ export default function App() {
         <Route path="dashboard"    element={<Dashboard />} />
         <Route path="usuarios"     element={<Usuarios />} />
         <Route path="reservas"     element={<Reservas />} />
+        <Route path="revisao-privada/transfer/:bookingId" element={<RevisaoTransferPrivado />} />
         <Route path="catalogo"     element={<Catalogo />} />
         <Route path="precos"       element={<Precos />} />
         <Route path="regioes"      element={<Regioes />} />

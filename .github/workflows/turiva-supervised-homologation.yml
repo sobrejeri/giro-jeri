@@ -1,7 +1,7 @@
 name: Turiva - homologacao privada
 on:
   push:
-    branches: [homologation/turiva-supervised-final, homologation/turiva-transfer-human-review]
+    branches: [homologation/turiva-supervised-final, homologation/turiva-transfer-human-review, homologation/turiva-prelive-close]
   workflow_dispatch:
 
 permissions:
@@ -27,5 +27,8 @@ jobs:
           PGLITE_FIXTURE_DIR: ${{ runner.temp }}/turiva-pglite
         run: |
           node --test \
+            scripts/turiva-operational-daily-source.test.mjs \
             e2e/helpers/{turiva-transfer-human-review-db-http,turiva-supervised-guard-db,turiva-supervised-pilot-integrated,turiva-operator-observer-db-http,turiva-operator-rehearsal-guard,shared-tour-agenda-joint,private-transfer-db}.test.mjs \
             packages/api/test/{supervisedOperatorReview,supervisedRehearsalDailyReport,operatorAutonomyPolicy,operationalDailyReport,parkingCapacity,parkingChangeRequest,parkingEntryWithdrawal,parkingPilotCardCheckout,parkingPilotCardProof,parkingPilotQr,parkingRoutes,transferFleetCheckoutGate,transferFleetCompletion,transferFleetDispatchHttp,transferFleetPixIssuanceFixture,transferFleetPixVerification}.test.js
+      - name: Validar compilacao da tela administrativa
+        run: npm run build --workspace=packages/admin
