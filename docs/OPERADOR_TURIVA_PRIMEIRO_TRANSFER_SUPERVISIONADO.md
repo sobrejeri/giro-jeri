@@ -19,7 +19,7 @@ Em 07/12, as quatro direções tinham apenas valor genérico da rota, sem regra 
 
 | Direção | Hilux 4x4 | Jardineira |
 |---|---|---|
-| Jericoacoara → Jijoca | A confirmar | A confirmar |
+| Jericoacoara → Jijoca | R$ 200 por veículo | R$ 200 por veículo |
 | Jijoca → Jericoacoara | A confirmar | A confirmar |
 | Jericoacoara → Preá | A confirmar | A confirmar |
 | Preá → Jericoacoara | A confirmar | A confirmar |
@@ -27,3 +27,13 @@ Em 07/12, as quatro direções tinham apenas valor genérico da rota, sem regra 
 No pacote interno de revisão, price identifica catalogVehicleId e vehicleResourceId. A origem catalog_vehicle_rate exige uma única tarifa ativa e compatível no nível aplicável (região exata antes da geral) e o mesmo valor unitário gravado na reserva; individual_price_approved exige approvedForThisBooking=true, de confirmação do responsável. Em ambos os casos o valor final deve casar com a reserva. O código não muda preços, não usa o preço-padrão como aprovação, não cancela e não cobra. Revisar a correspondência entre veículo cadastrado e veículo real, e diferenças de bagagem/capacidade, manualmente.
 
 Se houver duas tarifas vigentes no mesmo nível, alteração no preço-base ou divergência na linha do veículo, o parecer não trata a tabela como prova. A regra não substitui a conferência humana do total final e não muda o checkout.
+
+### Jeri → Jijoca (somente ida)
+
+Em 07/12, o responsável informou **40 minutos de trajeto** e **R$ 200 por
+veículo** para os dois modelos. A folga de 30 minutos além do deslocamento
+continua separada do tempo de trajeto. O ensaio não publica tarifa, não
+altera reserva existente e não extrapola para Jijoca → Jeri ou para Preá.
+O preço-base genérico do checkout lido na produção era R$ 250; a prévia
+`scripts/turiva-jeri-jijoca-pricing-preview.sql` confere se os dois modelos
+cobrem todo o catálogo terrestre elegível antes de qualquer ação no cadastro.

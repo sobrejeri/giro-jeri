@@ -25,7 +25,8 @@ WITH bounds AS (
 ), routes AS (
  SELECT r.id,
    EXISTS (SELECT 1 FROM public.transfer_fleet_route_rules x WHERE x.route_id=r.id
-      AND x.duration_minutes BETWEEN 60 AND 1440
+      AND CASE WHEN r.id='850a3dfe-4e22-4281-b33e-001affa6178f'::uuid
+        THEN x.duration_minutes=40 ELSE x.duration_minutes BETWEEN 60 AND 1440 END
       AND x.turnaround_minutes BETWEEN 0 AND 720) AS has_timing,
    EXISTS (SELECT 1 FROM public.vehicle_pricing_rules p WHERE p.service_type='transfer'
       AND p.service_id=r.id AND p.is_active) AS has_active_matrix_entry

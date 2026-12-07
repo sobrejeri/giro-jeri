@@ -64,7 +64,9 @@ WITH inputs AS (
 ), timeboxed AS (
   SELECT *,
     CASE WHEN departure>observed_at AND departure<observed_at+interval '14 days'
-      AND duration_minutes BETWEEN 60 AND 1440 AND turnaround_minutes BETWEEN 0 AND 720
+      AND CASE WHEN matched_route='850a3dfe-4e22-4281-b33e-001affa6178f'::uuid
+        THEN duration_minutes=40 ELSE duration_minutes BETWEEN 60 AND 1440 END
+      AND turnaround_minutes BETWEEN 0 AND 720
     THEN tstzrange(departure,departure+make_interval(mins=>duration_minutes+turnaround_minutes),'[)') END AS occupied
   FROM checked
 ), classified AS (

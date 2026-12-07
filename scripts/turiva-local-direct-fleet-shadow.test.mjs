@@ -38,7 +38,7 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   `);
   const day="((now() AT TIME ZONE 'America/Fortaleza')::date+2)";
   const start="(("+day+"+time '10:00') AT TIME ZONE 'America/Fortaleza')";
-  await db.query("INSERT INTO bookings VALUES ($1,$2,NULL,$3,NULL,'transfer','private',NULL,'awaiting_acceptance','new','pending',false,2,NULL,"+day+",'10:00',now(),220.00)",[booking,jj,region]);
+  await db.query("INSERT INTO bookings VALUES ($1,$2,NULL,$3,NULL,'transfer','private',NULL,'awaiting_acceptance','new','pending',false,2,NULL,"+day+",'10:00',now(),200.00)",[booking,jj,region]);
   await db.query("INSERT INTO transfer_routes VALUES ($1,$3,true,false),($2,$3,true,false)",[jj,pre,service]);
   await db.query("INSERT INTO transfers VALUES($1,true,'terrestre',$2,'{}')",[service,region]);
   await db.query("INSERT INTO users VALUES ($1,true,'operator'),($2,true,'driver')",[op,actor]);
@@ -49,20 +49,24 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   });
   const expect=async state=>{const r=await run();assert.equal(r.state,state);assert.equal(r.effect,'none');};
   await expect('route_timing_not_confirmed');
-  await db.query("INSERT INTO transfer_fleet_route_rules VALUES ($1,60,30),($2,60,30)",[jj,pre]);
+  await db.query("INSERT INTO transfer_fleet_route_rules VALUES ($1,40,30),($2,60,30)",[jj,pre]);
   await expect('single_catalog_vehicle_unconfirmed');
-  await db.query("INSERT INTO booking_vehicles VALUES($1,$2,1,220,220)",[booking,model]);
+  await db.query("INSERT INTO booking_vehicles VALUES($1,$2,1,200,200)",[booking,model]);
   await db.query("INSERT INTO vehicles VALUES($1,true,true,true,'terrestre',4)",[model]);
   await expect('availability_unconfirmed');
   for(const r of [driver,vehicle]) await db.query("INSERT INTO transfer_fleet_availability VALUES($1,tstzrange("+start+"-interval '30 minutes',"+start+"+interval '4 hours','[)'))",[r]);
   await expect('timing_fit_requires_human_repositioning_and_price_review');
   const agenda=await run();
   const snap=agenda.review_snapshot;
-  assert.equal(snap.bookedAmountCents,22000);
+  assert.equal(snap.bookedAmountCents,20000);
+  assert.equal((snap.endMs-snap.startMs)/60000,40,'only the approved direct route uses 40 minutes');
+  await db.query('UPDATE transfer_fleet_route_rules SET duration_minutes=39 WHERE route_id=$1',[jj]);
+  await expect('route_timing_not_confirmed');
+  await db.query('UPDATE transfer_fleet_route_rules SET duration_minutes=40 WHERE route_id=$1',[jj]);
   const evidence={...snap,origin:'human_operator_review',confirmedAtMs:snap.observedAtMs,
     schedules:[['driver',driver],['vehicle',vehicle]].map(([kind,resourceId])=>({
       kind,resourceId,verified:true,before:{confirmed:true,readyAtMs:snap.startMs-50*60_000,repositionMinutes:20},after:null
-    })),price:{confirmed:true,currency:'BRL',expectedCents:22000,vehicleResourceId:vehicle,catalogVehicleId:model,source:'catalog_vehicle_rate'}};
+    })),price:{confirmed:true,currency:'BRL',expectedCents:20000,vehicleResourceId:vehicle,catalogVehicleId:model,source:'catalog_vehicle_rate'}};
   assert.equal(snap.catalogVehiclePriceCurrent,false);
   assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs}).reason,'vehicle_price_unconfirmed');
   evidence.price.source='legacy_route_default';
@@ -72,7 +76,7 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   let packet=makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs});
   assert.deepEqual(packet,{state:'ready_for_human_decision',reason:'agenda_gap_and_vehicle_price_checked',effect:'none'});
   const serialized=JSON.stringify(packet);
-  assert.ok(!serialized.includes(booking)&&!serialized.includes(vehicle)&&!serialized.includes('22000'));
+  assert.ok(!serialized.includes(booking)&&!serialized.includes(vehicle)&&!serialized.includes('20000'));
   evidence.schedules[1].before.repositionMinutes=21;
   packet=makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs});
   assert.equal(packet.reason,'gap_insufficient');
@@ -80,9 +84,9 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   evidence.schedules[1].before.repositionMinutes=20;
   evidence.price.expectedCents=25000;
   assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs}).reason,'vehicle_price_unconfirmed');
-  evidence.price.expectedCents=22000;
+  evidence.price.expectedCents=20000;
   assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs+130000}).reason,'agenda_snapshot_unverified');
-  await db.query("INSERT INTO vehicle_pricing_rules VALUES($1,'transfer',$2,true,220,$3,NULL,NULL)",[model,jj,region]);
+  await db.query("INSERT INTO vehicle_pricing_rules VALUES($1,'transfer',$2,true,200,$3,NULL,NULL)",[model,jj,region]);
   const matrix=await run();
   assert.equal(matrix.review_snapshot.catalogVehiclePriceCurrent,true);
   evidence.price.source='catalog_vehicle_rate';
@@ -90,17 +94,17 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   const rateClear=async()=> (await run()).review_snapshot.catalogVehiclePriceCurrent;
   await db.exec("UPDATE vehicle_pricing_rules SET base_price=250");
   assert.equal(await rateClear(),false,'a new rate must not validate an older booking line');
-  await db.exec("UPDATE vehicle_pricing_rules SET base_price=220");
-  await db.exec("UPDATE booking_vehicles SET total_price=219");
+  await db.exec("UPDATE vehicle_pricing_rules SET base_price=200");
+  await db.exec("UPDATE booking_vehicles SET total_price=199");
   assert.equal(await rateClear(),false,'one unit must match its stored line total');
-  await db.exec("UPDATE booking_vehicles SET total_price=220");
+  await db.exec("UPDATE booking_vehicles SET total_price=200");
   await db.exec("INSERT INTO vehicle_pricing_rules SELECT vehicle_id,service_type,service_id,is_active,230,region_id,valid_from,valid_until FROM vehicle_pricing_rules");
   assert.equal(await rateClear(),false,'two current rows in the same region require human review');
   await db.exec("UPDATE vehicle_pricing_rules SET region_id=NULL WHERE base_price=230");
   assert.equal(await rateClear(),true,'the exact region outranks the generic row');
-  await db.exec("UPDATE vehicle_pricing_rules SET valid_until=current_date WHERE base_price=220");
+  await db.exec("UPDATE vehicle_pricing_rules SET valid_until=current_date WHERE base_price=200");
   assert.equal(await rateClear(),false,'an expired matching regional price cannot hide a different global price');
-  await db.exec("UPDATE vehicle_pricing_rules SET valid_until=NULL WHERE base_price=220");
+  await db.exec("UPDATE vehicle_pricing_rules SET valid_until=NULL WHERE base_price=200");
   await db.exec("UPDATE booking_vehicles SET quantity=2");
   await expect('single_catalog_vehicle_unconfirmed');
   await db.exec("UPDATE booking_vehicles SET quantity=1");

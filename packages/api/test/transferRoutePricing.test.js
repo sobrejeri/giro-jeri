@@ -113,3 +113,19 @@ test('contrato: pagamento, reservas, carros, carrinho e editor usam preços da r
   assert.match(admin,/service_type: 'transfer', service_id: routeModal\.id/)
   assert.match(adminRoutes,/const serviceType = req\.query\.service_type \|\| 'tour'/)
 })
+
+test('prévia Jeri → Jijoca: R$ 200 por veículo sem alterar o preço-base antigo nem outros trechos',async()=>{
+  const jj='850a3dfe-4e22-4281-b33e-001affa6178f'
+  const reverse='835496e7-091d-417c-a04d-75107969af33'
+  const route={id:jj,default_price:250,is_active:true,transfers:{modal:'terrestre'}}
+  const rules=[rate(A,200,{service_id:jj,region_id:REGION}),rate(B,200,{service_id:jj,region_id:REGION})]
+  const selected=[transfer(A),transfer(B)]
+  const baseline=await calcularSubtotalVeiculosTransfer(banco({route}),{routeId:jj,regionId:REGION,vehicles:selected})
+  assert.deepEqual(baseline.details.map(x=>x.unitPrice),[250,250])
+  const proposal=await calcularSubtotalVeiculosTransfer(banco({route,rules}),{routeId:jj,regionId:REGION,vehicles:selected})
+  assert.deepEqual(proposal.details.map(x=>x.unitPrice),[200,200])
+  assert.equal(proposal.subtotal,400)
+  assert.equal(proposal.priceMode,'per_vehicle_route')
+  const unaffected=await calcularSubtotalVeiculosTransfer(banco({route:{...route,id:reverse},rules}),{routeId:reverse,regionId:REGION,vehicles:selected})
+  assert.equal(unaffected.priceMode,'legacy_route_default')
+})
