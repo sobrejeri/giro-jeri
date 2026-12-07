@@ -78,7 +78,12 @@ export function makeDispatchProviderReaders({ mercadoPago, pagarme, fetchFn = fe
         && charge.paid_amount > 0 && charge.paid_amount <= MAX_SQL_CENTS)
       // Never query with recipient/type/status filters: those would hide a second beneficiary or reversal.
       const merchantId = await completePagarmeBeneficiary({ fetchFn, auth, charge, recipient })
-      return { origin:{environment:'production', merchantId, beneficiaryVerified:true, reversalClear:true},
+      // The live v5 account omits canceled_amount on some captured charges.
+      // Only in that case, require an exact second charge GET and the full
+      // charge-scoped payable history; never manufacture a zero refund value.
+      const chargeCorroborated = !Object.hasOwn(charge,'canceled_amount')
+        && charge.canceled_at == null && await corroboratePagarmeCharge({fetchFn,auth,charge})
+      return { origin:{environment:'production', merchantId, beneficiaryVerified:true, reversalClear:true,chargeCorroborated},
         order:{id:order.id, code:order.code, status:order.status, currency:order.currency,
           items:order.items?.map(item => ({amount:item?.amount, quantity:item?.quantity})),
           charges:[{id:charge.id,status:charge.status,currency:charge.currency,payment_method:charge.payment_method,
@@ -91,6 +96,22 @@ export function makeDispatchProviderReaders({ mercadoPago, pagarme, fetchFn = fe
   return readers
 }
 
+async function corroboratePagarmeCharge({fetchFn,auth,charge}) {
+  const checked=await getJson(fetchFn,PG+'/charges/'+charge.id,auth)
+  requireEvidence(checked.id===charge.id && checked.status===charge.status && checked.status==='paid'
+    && checked.currency===charge.currency && checked.currency==='BRL'
+    && checked.payment_method===charge.payment_method && checked.payment_method==='credit_card'
+    && checked.amount===charge.amount && checked.paid_amount===charge.paid_amount
+    && Number.isFinite(Date.parse(checked.paid_at)) && Date.parse(checked.paid_at)===Date.parse(charge.paid_at)
+    && checked.last_transaction?.status==='captured' && checked.last_transaction?.success===true
+    && checked.last_transaction?.amount===charge.last_transaction?.amount
+    && checked.last_transaction?.amount===checked.paid_amount
+    && (charge.last_transaction?.id==null || checked.last_transaction?.id===charge.last_transaction.id)
+    && (!Object.hasOwn(checked,'canceled_amount') || checked.canceled_amount===0)
+    && checked.canceled_at==null)
+  return true
+}
+
 async function completePagarmeBeneficiary({fetchFn,auth,charge,recipient}) {
   const seenIds = new Set(), seenCursors = new Set()
   let cursor = null, total = 0, merchantId = null
@@ -98,8 +119,19 @@ async function completePagarmeBeneficiary({fetchFn,auth,charge,recipient}) {
     const query = new URLSearchParams({charge_id:charge.id,size:String(PAGE_SIZE)})
     if (cursor !== null) query.set('forward_cursor',cursor)
     const page = await getJson(fetchFn, PG + '/payables?' + query, auth)
-    requireEvidence(Array.isArray(page.data) && page.data.length <= PAGE_SIZE && page.paging
-      && Object.hasOwn(page.paging,'forward_cursor'))
+    requireEvidence(Array.isArray(page.data) && page.data.length <= PAGE_SIZE)
+    // Legacy documented page mode: only accept a non-full first page and
+    // affirm the explicit next page is empty. If page=2 is ignored, replayed,
+    // or unavailable, keep dispatch blocked rather than assume truncation.
+    const legacy = !Object.hasOwn(page.paging ?? {},'forward_cursor')
+    if (legacy) {
+      requireEvidence(i===0 && cursor===null && page.data.length>0 && page.data.length<PAGE_SIZE
+        && !page.paging?.next && !page.paging?.next_cursor)
+      query.set('page','2')
+      const next=await getJson(fetchFn,PG+'/payables?'+query,auth)
+      requireEvidence(Array.isArray(next.data) && next.data.length===0
+        && !next.paging?.next && !next.paging?.next_cursor && !next.paging?.forward_cursor)
+    }
     for (const row of page.data) {
       const payableId = numericId(row?.id)
       requireEvidence(payableId && !seenIds.has(payableId) && row.charge_id === charge.id && row.recipient_id === recipient
@@ -110,7 +142,7 @@ async function completePagarmeBeneficiary({fetchFn,auth,charge,recipient}) {
       total += row.amount
       merchantId = row.recipient_id
     }
-    cursor = page.paging.forward_cursor
+    cursor = legacy ? null : page.paging.forward_cursor
     if (cursor === null) {
       requireEvidence(merchantId && total === charge.paid_amount)
       return merchantId

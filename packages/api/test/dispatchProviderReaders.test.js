@@ -93,3 +93,37 @@ test('sandbox credentials cannot call either provider',async()=>{
   assert.equal((await f.verify(pgExpected)).verified,false)
   assert.deepEqual(f.calls,[])
 })
+
+test('live legacy Pagar.me shape requires the second page empty and a precisely matching independent charge',async()=>{
+  const first=structuredClone(order)
+  delete first.charges[0].canceled_amount
+  const verifiedCharge=structuredClone(first.charges[0])
+  first.charges[0].last_transaction.id='tran_fixture56'
+  verifiedCharge.last_transaction.id='tran_fixture56'
+  const run=async(second,charge=verifiedCharge)=>{
+    const requests=[]
+    const readers=makeDispatchProviderReaders({pagarme:pc,fetchFn:async address=>{
+      const u=new URL(address)
+      assert.equal(u.hostname,'api.pagar.me')
+      requests.push(u.pathname+u.search)
+      if(u.pathname.endsWith('/orders/or_J56')) return Response.json(first)
+      if(u.pathname.endsWith('/charges/ch_X56')) return Response.json(charge)
+      if(u.pathname.endsWith('/payables')){
+        assert.equal(u.searchParams.get('charge_id'),'ch_X56')
+        return Response.json(u.searchParams.get('page')==='2'?second:{data:[payable]})
+      }
+      assert.fail('unexpected provider read')
+    }})
+    return {proof:await readVerifiedDispatchReceipt({expected:pgExpected,readers,clock:()=>now}),requests}
+  }
+  const ok=await run({data:[]})
+  assert.equal(ok.proof.verified,true)
+  assert.equal(ok.requests.length,4)
+  assert.equal((await run({data:[payable]})).proof.verified,false)
+  assert.equal((await run({})).proof.verified,false)
+  assert.equal((await run({data:[],paging:{next:'more'}})).proof.verified,false)
+  for(const patch of [{canceled_amount:1},{canceled_at:approved},{status:'chargedback'},{id:'ch_other'},
+    {last_transaction:{...verifiedCharge.last_transaction,id:'tran_mismatch'}}]){
+    assert.equal((await run({data:[]},{...verifiedCharge,...patch})).proof.verified,false)
+  }
+})

@@ -66,7 +66,9 @@ export function verifyPagarmeDispatchReceipt({expected, order, origin, retrieved
   if (!/^ch_[a-z0-9]+$/i.test(charge?.id??'') || charge.status !== 'paid'
     || charge.currency!=='BRL' || charge.payment_method!=='credit_card'
     || transaction?.status!=='captured' || transaction.success!==true) return reject('capture_unverified')
-  if (charge.canceled_amount !== 0 || charge.canceled_at != null) return reject('refund_unknown_or_present')
+  const reversalFieldClear=charge.canceled_amount===0
+    || (charge.canceled_amount===undefined && origin.chargeCorroborated===true)
+  if (!reversalFieldClear || charge.canceled_at != null) return reject('refund_unknown_or_present')
   const expectedAmount=expected.capturedAmountCents
   if (!Number.isSafeInteger(expectedAmount) || expectedAmount<1 || expectedAmount>MAX_SQL_CENTS
     || charge.amount!==expectedAmount || charge.paid_amount!==expectedAmount || transaction.amount!==expectedAmount) return reject('wrong_capture_amount')
