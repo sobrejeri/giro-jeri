@@ -1,3 +1,5 @@
+import { requiredSupervisedTransferGap } from './supervisedTransferGap.js';
+
 // Preflight for direct private transfers, never an accept/hold/dispatch command.
 // Call only with internal DB evidence, never with client-supplied route/rule data.
 // An overlap scan still cannot establish that two pickups are physically reachable.
@@ -22,7 +24,8 @@ export function checkDirectTransferAgenda({ booking, route, service, source, rul
     || !boundedInteger(rule.turnaround_minutes,0,720)) return unavailable('route_timing_missing');
   if (repositioning?.confirmed !== true || repositioning.routeId !== route.id
     || !boundedInteger(repositioning.requiredMinutes,0,720)) return unavailable('repositioning_not_verified');
-  if (repositioning.requiredMinutes>rule.turnaround_minutes) return unavailable('turnaround_insufficient');
+  const gapMinutes = requiredSupervisedTransferGap(repositioning.requiredMinutes);
+  if (gapMinutes===null || gapMinutes>rule.turnaround_minutes) return unavailable('turnaround_insufficient');
   return { state:'timing_precheck_only', reason:'schedule_still_requires_concurrency_and_capacity_checks',
     occupiedMinutes:rule.duration_minutes+rule.turnaround_minutes, effect:'none' };
 }

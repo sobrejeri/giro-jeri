@@ -5,12 +5,12 @@ function fixture() {
   const id=n=>'a4c81d30-cb7f-4b2b-a138-'+String(n).padStart(12,'0');
   return { booking:{id:id(1),service_type:'transfer',booking_mode:'private',order_group_id:null,service_id:id(2),route_id:null,people_count:3},
     route:{id:id(2),transfer_id:id(3),is_active:true,quote_only:false},service:{id:id(3),is_active:true,modal:'terrestre'},
-    source:'direct_not_quote',rule:{route_id:id(2),duration_minutes:60,turnaround_minutes:30},
+    source:'direct_not_quote',rule:{route_id:id(2),duration_minutes:60,turnaround_minutes:50},
     repositioning:{confirmed:true,routeId:id(2),requiredMinutes:20} };
 }
 test('fixed transfer gets exact route id and timing only, never authority to hold resources',()=>{
   const x=fixture();
-  assert.deepEqual(checkDirectTransferAgenda(x),{state:'timing_precheck_only',reason:'schedule_still_requires_concurrency_and_capacity_checks',occupiedMinutes:90,effect:'none'});
+  assert.deepEqual(checkDirectTransferAgenda(x),{state:'timing_precheck_only',reason:'schedule_still_requires_concurrency_and_capacity_checks',occupiedMinutes:110,effect:'none'});
   x.booking.route_id=x.route.id;
   assert.equal(checkDirectTransferAgenda(x).state,'timing_precheck_only');
 });
@@ -39,6 +39,6 @@ test('adjacent slots need confirmed repositioning; an hour on a listing is not c
   const x=fixture();
   x.repositioning.confirmed=false;
   assert.equal(checkDirectTransferAgenda(x).reason,'repositioning_not_verified');
-  x.repositioning.confirmed=true;x.repositioning.requiredMinutes=35;
+  x.repositioning.confirmed=true;x.repositioning.requiredMinutes=21;
   assert.equal(checkDirectTransferAgenda(x).reason,'turnaround_insufficient');
 });

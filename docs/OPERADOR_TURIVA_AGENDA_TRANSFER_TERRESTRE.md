@@ -34,3 +34,9 @@ O módulo directTransferAgendaReadiness compara IDs internos de rota e serviço,
 - Exige regra estruturada; a hora divulgada no catálogo não assume folga nem escreve no banco. As duas janelas precisam abranger percurso + folga. Usa intervalos fechados no início e abertos no fim; colisão com qualquer recurso ativo bloqueia.
 - Janelas adjacentes podem não colidir no relógio e ainda assim ser inviáveis fisicamente. Mesmo no melhor cenário a consulta retorna revisão humana para deslocamento e preço, sem aceitar, cobrar, alocar ou despachar.
 - Teste descartável: 60 min de percurso + 30 min de folga **sintética** em cada direção avaliada; conflito aos 89 min rejeitado, chegada ao limite de 90 min exige confirmação humana. Nenhuma folga foi adotada em produção. A consulta compilou em produção no modo leitura com identificadores sem reserva, retornando fora de escopo.
+
+## Folga confirmada para o primeiro transfer supervisionado
+
+Revisar os horários de motorista e veículo com **deslocamento confirmado + 30 minutos** entre o fim físico do serviço anterior e o próximo embarque. Exemplo: para 20 minutos de deslocamento, exigir 50 minutos no total. Conferir também o serviço seguinte, se existir. Uma agenda sem horário comprovado, sem ponto de partida ou com deslocamento desconhecido permanece para revisão manual. Se o veículo já está no local confirmado, continuam necessários 30 minutos. Não usar como constante de duração de viagem nem descontar margem de uma reserva paga.
+
+Regra validada em 11 testes unitários, sem tocar em reservas e sem dependência de gateway. A preparação é interna e o acompanhamento do primeiro transfer usa o critério para revisão humana. A consulta SQL anterior continua uma prévia apenas de janelas e conflitos; ela não substitui a confirmação de deslocamento. A aprovação desta margem não autoriza alterar configurações de produção nem ligar despacho automático.
