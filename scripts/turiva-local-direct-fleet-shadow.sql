@@ -10,7 +10,9 @@ WITH inputs AS (
          ('64660131-1008-4cfd-a7fb-7c4cee2206e3'::uuid), -- Jeri to Prea
          ('1a13e2ee-e68b-4df6-9315-5bb90fc82555'::uuid)  -- Prea to Jeri
 ), checked AS (
-  SELECT i.*,b.id matched_booking,b.service_date,b.service_time,b.people_count,b.acceptance_expires_at,
+  SELECT i.*,b.id matched_booking,b.service_date,b.service_time,b.people_count,b.acceptance_expires_at,b.updated_at,
+    CASE WHEN b.total_amount>0 AND b.total_amount<10000000 AND trunc(b.total_amount*100)=b.total_amount*100
+      THEN (b.total_amount*100)::bigint END AS booked_amount_cents,
     b.service_date+b.service_time AS local_departure,CASE WHEN t.id IS NOT NULL THEN r.id END matched_route,
     rr.duration_minutes,rr.turnaround_minutes,d.id matched_driver,v.id matched_vehicle,v.seats,
     CASE WHEN b.service_date IS NOT NULL AND isfinite(b.service_date) AND b.service_time IS NOT NULL
@@ -43,8 +45,8 @@ WITH inputs AS (
       AND duration_minutes BETWEEN 60 AND 1440 AND turnaround_minutes BETWEEN 0 AND 720
     THEN tstzrange(departure,departure+make_interval(mins=>duration_minutes+turnaround_minutes),'[)') END AS occupied
   FROM checked
-)
-SELECT CASE
+), classified AS (
+SELECT timeboxed.*,CASE
   WHEN matched_booking IS NULL OR operator_id IS NULL THEN 'booking_not_in_scope'
   WHEN matched_route IS NULL THEN 'route_not_in_scope'
   WHEN departure IS NULL OR departure<=observed_at OR departure>=observed_at+interval '14 days'
@@ -59,5 +61,17 @@ SELECT CASE
       AND (a.driver_id=matched_driver OR a.vehicle_id=matched_vehicle) AND a.booked_during && occupied)
     THEN 'schedule_conflict'
   ELSE 'timing_fit_requires_human_repositioning_and_price_review'
-END AS state, 'none'::text AS effect
-FROM timeboxed;
+END AS state
+FROM timeboxed
+)
+SELECT state,'none'::text AS effect,
+ CASE WHEN state='timing_fit_requires_human_repositioning_and_price_review' THEN jsonb_build_object(
+   'bookingId',matched_booking,'routeId',matched_route,'operatorId',operator_id,
+   'driverResourceId',matched_driver,'vehicleResourceId',matched_vehicle,
+   'bookingVersion',to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+   'observedAtMs',floor(extract(epoch from observed_at)*1000)::bigint,
+   'startMs',floor(extract(epoch from departure)*1000)::bigint,
+   'endMs',floor(extract(epoch from departure+make_interval(mins=>duration_minutes))*1000)::bigint,
+   'bookedAmountCents',booked_amount_cents
+ ) END AS review_snapshot
+FROM classified;
