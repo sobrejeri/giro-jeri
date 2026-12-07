@@ -120,3 +120,50 @@ test('snapshot must be fresh, correctly typed and current through credential rot
   assert.equal((await rotated.request()).status,404)
   assert.deepEqual(rotated.audits,[])
 })
+
+test('supervised joint rehearsal: observed queue, shadow decision, one audited claim, report and pause',async t=>{
+  const {decideOperatorAutonomy}=await import('../../packages/api/src/services/operatorAutonomyPolicy.js')
+  const {buildOperationalDailyReport}=await import('../../packages/api/src/services/operationalDailyReport.js')
+  const db=await fixtureDb(t)
+  await db.exec(readFileSync(new URL('../../supabase/migrations/171_turiva_operator_rehearsal_guard.sql',import.meta.url),'utf8'))
+  await db.exec("INSERT INTO system_settings VALUES ('turiva_operator_observer_enabled','true')")
+  const app=await harness(t,async()=>({data:(await db.query('SELECT public.turiva_operator_observer_queue_v1() AS snapshot')).rows[0].snapshot,error:null}))
+  const observed=await app.request()
+  assert.equal(observed.status,200)
+  assert.equal(observed.body.queues.tour.awaiting_acceptance,1)
+  assert.equal(observed.body.dispatchAuthority,false)
+  const id=n=>'61000000-0000-4000-8000-'+String(n).padStart(12,'0'), nowMs=Date.now()
+  const policy={
+    nowMs,bookingId:id(5),action:'suggest_shared_agenda',
+    control:{enabled:true,paused:false,mode:'shadow'},
+    actor:{id:id(1),tenantId:id(2),operatorId:id(3),kind:'operator_automation',active:true},
+    grant:{actorId:id(1),tenantId:id(2),operatorId:id(3),revoked:false,regionIds:[id(4)],
+      actions:['suggest_shared_agenda','dispatch','send_message'],startsAtMs:nowMs-60_000,expiresAtMs:nowMs+60_000},
+    facts:{verifiedAtMs:nowMs,stateUnambiguous:true,hasConflict:false,hasPaymentDiscrepancy:false,
+      catalogVerified:true,scheduleVerified:true,priceVerified:true,
+      booking:{id:id(5),tenantId:id(2),regionId:id(4),operatorId:null,routedOperatorId:id(3),
+        serviceType:'tour',bookingMode:'shared',agendaOnly:true,orderGroupId:null,modal:'terrestre',
+        status:'awaiting_acceptance',peopleCount:201}},
+  }
+  assert.equal(decideOperatorAutonomy(policy).decision,'shadow_eligible')
+  assert.equal(decideOperatorAutonomy({...policy,action:'dispatch'}).decision,'deny')
+  assert.equal(decideOperatorAutonomy({...policy,action:'send_message'}).reason,'human_approval_required')
+  const claim=async v=>(await db.query("SELECT state FROM public.claim_turiva_operator_rehearsal_v1('rehearsal',$1,$2)",[id(5),v])).rows[0].state
+  assert.equal(await claim(1),'paused')
+  await db.exec('UPDATE turiva_operator_guard.control SET enabled=true')
+  assert.equal(await claim(1),'claimed_rehearsal')
+  assert.equal(await claim(1),'duplicate')
+  assert.equal((await app.request({method:'POST'})).status,405)
+  const booking=await db.query('SELECT status_commercial FROM public.bookings WHERE id=1')
+  assert.equal(booking.rows[0].status_commercial,'awaiting_acceptance')
+  const claims=(await db.query('SELECT count(*)::int AS n FROM turiva_operator_guard.claims')).rows[0].n
+  assert.equal(claims,1)
+  // A rehearsal claim is not a booking acceptance or a reported payment.
+  const report=buildOperationalDailyReport({fromInclusive:'2026-12-06T03:00:00.000Z',toExclusive:'2026-12-07T03:00:00.000Z',
+    daily:{bookingsAccepted:0,quotesSent:0},payments:{pending:null}})
+  assert.equal(report.daily.bookingsAccepted,0)
+  assert.equal(report.payments.gatewayVerifiedPaid,null)
+  await db.exec("UPDATE turiva_operator_guard.control SET enabled=false; UPDATE system_settings SET setting_value='false'")
+  assert.equal(await claim(2),'paused')
+  assert.equal((await app.request()).status,404)
+})
