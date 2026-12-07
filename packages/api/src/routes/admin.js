@@ -1,3 +1,4 @@
+import { JIJOCA_FIRST_MATRIX_ROUTE, saveJijocaFirstVehicleMatrix } from '../services/jijocaFirstVehicleMatrix.js';
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
 import { z }      from 'zod';
@@ -3478,6 +3479,8 @@ router.put('/operators/:operatorId/vehicles/:vehicleId', requireAdmin, async (re
   }
 });
 
+router.post('/transfer-routes/:id/first-vehicle-matrix', requireAdmin, saveJijocaFirstVehicleMatrix(supabase));
+
 // ── GET /api/admin/pricing-rules ───────────────────────
 router.get('/pricing-rules', requireAdmin, async (req, res, next) => {
   try {
@@ -3509,6 +3512,14 @@ router.post('/pricing-rules', requireAdmin, async (req, res, next) => {
       if (!service_id || region_id) return res.status(400).json({
         error: 'Preço por veículo de translado exige rota e não deve ter município próprio.',
       });
+      if (service_id === JIJOCA_FIRST_MATRIX_ROUTE) {
+        const { data: rules, error: rulesError } = await supabase.from('vehicle_pricing_rules')
+          .select('id').eq('service_type', 'transfer').eq('service_id', service_id).limit(1);
+        if (rulesError) throw rulesError;
+        if (!rules?.length) return res.status(409).json({
+          error: 'Cadastre as duas primeiras tarifas juntas em Catálogo → Transfers → Rotas Tabeladas.',
+        });
+      }
       const [{ data: rota, error: eRota }, { data: veiculo, error: eVeiculo }] = await Promise.all([
         supabase.from('transfer_routes').select('id, transfers ( modal )').eq('id', service_id).maybeSingle(),
         supabase.from('vehicles').select('id, modal, is_active, is_transfer_allowed, is_transport')
