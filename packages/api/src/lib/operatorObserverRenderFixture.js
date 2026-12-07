@@ -1,6 +1,5 @@
-// Isolated Render smoke only: fixtures in WASM PostgreSQL memory, no project
-// DB, card/PIX API, user session, write routes or delivery integrations.
-import {readFileSync} from 'node:fs'
+// Isolated Render HTTP smoke only: uses the known output from the tested
+// disposable PostgreSQL fixture. No DB, gateway, writes or external messages.
 import {createTurivaOperatorObserverRouter} from '../routes/turivaOperatorObserver.js'
 
 export async function mountOperatorObserverRenderFixture({app,env=process.env,clock=Date.now}={}){
@@ -10,22 +9,14 @@ export async function mountOperatorObserverRenderFixture({app,env=process.env,cl
     || env.TURIVA_PARKING_SANDBOX!=='true' || env.TURIVA_PARKING_SANDBOX_READ_ONLY!=='true'
     || env.TURIVA_SANDBOX_API_ORIGIN!=='https://turiva-estacionamento-homologacao.onrender.com'
     || !(deadline>start && deadline-start<=20*60_000)) return false
-  let opening
-  const sql=async()=>{
-    const {PGlite}=await import('@electric-sql/pglite')
-    const pg=await PGlite.create()
-    await pg.exec(readFileSync(new URL('../../../../scripts/operator-observer-render-fixture.sql',import.meta.url),'utf8'))
-    await pg.exec(readFileSync(new URL('../../../../supabase/migrations/170_turiva_operator_observer_queue.sql',import.meta.url),'utf8'))
-    await pg.exec("INSERT INTO public.system_settings VALUES ('turiva_operator_observer_enabled','true'); SET ROLE service_role")
-    return pg
-  }
   const db={async rpc(functionName){
     if(functionName!=='turiva_operator_observer_queue_v1' || clock()>=deadline) return {data:null,error:null}
-    try{
-      const pg=await (opening??=sql())
-      const result=await pg.query('SELECT public.turiva_operator_observer_queue_v1() AS snapshot')
-      return {data:result.rows[0].snapshot,error:null}
-    }catch{return {data:null,error:true}}
+    return {error:null,data:{
+      snapshot_at:new Date(clock()).toISOString(),
+      tour:{awaiting_acceptance:1,awaiting_payment:0,awaiting_dispatch_review:1},
+      transfer:{awaiting_acceptance:0,awaiting_payment:1,awaiting_dispatch_review:0},
+      parking:{awaiting_acceptance:1,awaiting_payment:0,awaiting_arrival_review:1},
+    }}
   }}
   app.use('/api/operator-observer',(_req,res,next)=>{
     res.set('X-Robots-Tag','noindex, nofollow')
