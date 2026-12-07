@@ -1,3 +1,4 @@
+import { firstVehicleMatrixBody, usesFirstVehicleMatrix } from '../lib/jijocaFirstVehicleMatrix.js'
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Route, ImagePlus, X, Car, Users, ChevronDown, ChevronUp, MapPin, Eye, EyeOff, ToggleLeft, ToggleRight, UserRound } from 'lucide-react'
@@ -613,7 +614,8 @@ export default function Catalogo() {
     onError:   (err) => alert(err?.message || 'Erro ao salvar o transfer.'),
   })
   const routeMut = useMutation({
-    mutationFn: async ({ body, prices }) => {
+    mutationFn: async ({ body, prices, firstMatrix }) => {
+      if (firstMatrix) return api.saveFirstVehicleMatrix(routeModal.id, firstMatrix)
       const saved = routeModal?.isNew
         ? await api.createTransferRoute(body)
         : await api.updateTransferRoute(routeModal.id, body)
@@ -786,7 +788,7 @@ export default function Catalogo() {
     }
     setRouteVehiclePrices(precos)
     setRouteImageFile(null); setRouteImagePreview(r.cover_image_url || null)
-    setRouteModal(r)
+    setRouteModal({ ...r, firstVehicleMatrix: usesFirstVehicleMatrix(r, transferPricingRules) })
   }
 
   function openNewVehicle() {
@@ -866,9 +868,19 @@ export default function Catalogo() {
     transferMut.mutate(clean)
   }
 
+  function saveInitialMatrix() {
+    try {
+      routeMut.mutate({ firstMatrix: firstVehicleMatrixBody(routeModal, veiculosDaRota, routeVehiclePrices) })
+    } catch (err) { alert(err.message) }
+  }
+
   async function handleRouteSubmit(e) {
     e.preventDefault()
     if (!routeForm.transfer_id) { alert('Escolha a categoria da rota.'); return }
+    if (routeModal?.firstVehicleMatrix && Object.values(routeVehiclePrices).some(value => String(value).trim())) {
+      alert('Use “Salvar as duas tarifas” para cadastrar preços sem alterar a rota. Para editar os dados da rota, limpe os preços ainda não salvos.')
+      return
+    }
     const body = { ...routeForm, default_price: Number(routeForm.default_price) }
     if (routeImageFile) {
       try { body.cover_image_url = await uploadImage(routeImageFile, 'routes', routeForm.origin_name, routeForm.destination_name) }
@@ -888,7 +900,7 @@ export default function Catalogo() {
         return
       }
     }
-    routeMut.mutate({ body: clean, prices: routeModal?.isNew ? null : routeVehiclePrices })
+    routeMut.mutate({ body: clean, prices: routeModal?.isNew || routeModal?.firstVehicleMatrix ? null : routeVehiclePrices })
   }
 
   async function handleVehicleSubmit(e) {
@@ -2127,8 +2139,9 @@ export default function Catalogo() {
               <div>
                 <p className="text-sm font-semibold text-gray-200">Preço por veículo nesta rota</p>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  Cadastre quanto custa cada veículo neste trajeto. Depois de configurar a matriz,
-                  veículos sem preço não serão oferecidos. Vazio = veículo indisponível nesta rota.
+                  {routeModal?.firstVehicleMatrix
+                    ? 'Preencha as duas tarifas para cadastrar a primeira tabela.'
+                    : 'Depois de configurar a tabela, veículos sem preço não serão oferecidos.'}
                 </p>
               </div>
               {routeModal?.isNew ? (
@@ -2144,12 +2157,20 @@ export default function Catalogo() {
                     <span className="text-xs text-gray-500">R$</span>
                     <input type="number" min="0.01" step="0.01" inputMode="decimal"
                       aria-label={`Preço ${v.name} nesta rota`}
-                      placeholder="Não oferecido"
+                      placeholder={routeModal?.firstVehicleMatrix ? 'Obrigatório' : 'Não oferecido'}
                       value={routeVehiclePrices[v.id] ?? ''}
                       onChange={(e) => setRouteVehiclePrices((p) => ({ ...p, [v.id]: e.target.value }))}
                       className="w-[115px] bg-gray-900 text-sm text-gray-200 border border-gray-600 rounded-lg px-2 py-2 focus:border-brand outline-none" />
                   </label>
                 ))
+              )}
+              {routeModal?.firstVehicleMatrix && transferPricingReady && (
+                <div className="space-y-2">
+                  <p className="text-xs text-gray-400">O cadastro inicial salva as duas tarifas de uma vez, sem alterar os demais dados da rota.</p>
+                  <Button type="button" disabled={routeMut.isPending} onClick={saveInitialMatrix}>
+                    Salvar as duas tarifas
+                  </Button>
+                </div>
               )}
             </div>
           )}

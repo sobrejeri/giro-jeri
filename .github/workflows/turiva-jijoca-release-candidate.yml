@@ -1,0 +1,40 @@
+name: Turiva · pacote isolado de tarifas
+on:
+  push:
+    branches: [release-candidate/turiva-jijoca-matrix]
+permissions:
+  contents: read
+jobs:
+  browser-and-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Build admin, exercise tariff endpoint and validate the catalog screen
+        run: |
+          npm run build:admin
+          node --check packages/api/src/routes/admin.js
+          export PGLITE_FIXTURE_DIR="$RUNNER_TEMP/turiva-matrix"
+          npm install --prefix "$PGLITE_FIXTURE_DIR" @electric-sql/pglite@0.3.16
+          node --test scripts/turiva-jijoca-matrix-panel.test.mjs
+          npx playwright install --with-deps chromium --only-shell
+          npx playwright test --config e2e/homologation/jijoca-matrix.config.mjs
+      - name: Verify concurrent saves on disposable PostgreSQL 17
+        run: docker run --rm --network none --user postgres -v "$PWD:/workspace:ro" -w /workspace postgres:17 bash scripts/turiva-jijoca-matrix-concurrency.sh
+  private-auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Install Supabase CLI
+        run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/turiva-tools" supabase@2.95.0
+      - name: Exercise the real admin route in a disposable Supabase stack
+        run: PATH="$RUNNER_TEMP/turiva-tools/node_modules/.bin:$PATH" bash scripts/turiva-jijoca-private-integration.sh
