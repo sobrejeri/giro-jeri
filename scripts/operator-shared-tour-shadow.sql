@@ -1,4 +1,6 @@
 -- Turiva / etapa 12. Somente leitura: uma saída, um passageiro, nenhuma reserva real.
+-- O inventário fixo aparece só como diagnóstico, não limita o compartilhado.
+-- Os lugares necessários devem vir da frota confirmada para o horário.
 -- Redefina nome, data e horário apenas após validar o cadastro.
 WITH requested AS (
  SELECT 'Litoral Oeste — Tatajuba'::text AS tour_name, date '2026-12-12' AS departure_date,
@@ -29,9 +31,6 @@ CASE WHEN s.candidate_count<>1 THEN 'review_catalog'
      WHEN s.minimum_advance IS NULL OR s.minimum_advance<0 THEN 'review_advance'
      WHEN ((r.departure_date+r.departure_time) AT TIME ZONE 'America/Fortaleza') < clock_timestamp()+make_interval(hours=>s.minimum_advance) THEN 'outside_advance_window'
      WHEN s.listed_price IS NULL OR s.listed_price<=0 THEN 'review_price'
-     WHEN s.inventory_rows=0 THEN 'review_missing_capacity'
-     WHEN s.inventory_rows<>1 THEN 'review_ambiguous_capacity'
-     WHEN s.enough_inventory_rows<>1 THEN 'review_blocked_or_insufficient'
-     ELSE 'inventory_present_pending_operational_review' END AS shadow_decision,
+     ELSE 'review_confirmed_fleet_for_requested_group' END AS shadow_decision,
 false AS booking_accepted,false AS outbound_sent
 FROM requested r CROSS JOIN summary s;
