@@ -15,6 +15,15 @@ WITH inputs AS (
       THEN (b.total_amount*100)::bigint END AS booked_amount_cents,
     b.service_date+b.service_time AS local_departure,CASE WHEN t.id IS NOT NULL THEN r.id END matched_route,
     rr.duration_minutes,rr.turnaround_minutes,d.id matched_driver,v.id matched_vehicle,v.seats,
+    model.id AS catalog_vehicle_id,
+    EXISTS (
+      SELECT 1 FROM public.vehicle_pricing_rules p
+      WHERE p.vehicle_id=model.id AND p.service_type='transfer' AND p.service_id=r.id
+        AND p.is_active AND p.base_price>0 AND p.base_price::text NOT IN ('NaN','Infinity','-Infinity')
+        AND (p.region_id IS NULL OR p.region_id=b.region_id)
+        AND (p.valid_from IS NULL OR p.valid_from<=b.service_date)
+        AND (p.valid_until IS NULL OR p.valid_until>=b.service_date)
+    ) AS catalog_vehicle_price_current,
     CASE WHEN b.service_date IS NOT NULL AND isfinite(b.service_date) AND b.service_time IS NOT NULL
          THEN (b.service_date+b.service_time) AT TIME ZONE 'America/Fortaleza' END AS departure
   FROM inputs i
@@ -32,6 +41,12 @@ WITH inputs AS (
   LEFT JOIN public.transfers t ON t.id=r.transfer_id AND t.is_active AND t.modal='terrestre'
     AND (t.region_id=b.region_id OR b.region_id=ANY(t.region_ids))
   LEFT JOIN public.transfer_fleet_route_rules rr ON rr.route_id=r.id AND t.id IS NOT NULL
+  -- Exactly one catalog model and physical car are reviewed in this first pilot.
+  LEFT JOIN public.booking_vehicles bv ON bv.booking_id=b.id AND bv.quantity=1
+    AND (SELECT count(*) FROM public.booking_vehicles all_models WHERE all_models.booking_id=b.id)=1
+  LEFT JOIN public.vehicles model ON model.id=bv.vehicle_id AND model.is_active AND model.is_transfer_allowed
+    AND COALESCE(model.is_transport,true) AND (model.modal IS NULL OR model.modal=t.modal)
+    AND model.seat_capacity>=b.people_count
   LEFT JOIN public.users op ON op.id=i.operator_id AND op.is_active AND op.user_type='operator'
   LEFT JOIN public.users driver_account ON driver_account.is_active AND driver_account.id=(
     SELECT x.driver_user_id FROM public.transfer_fleet_resources x WHERE x.id=i.driver_id)
@@ -52,6 +67,7 @@ SELECT timeboxed.*,CASE
   WHEN departure IS NULL OR departure<=observed_at OR departure>=observed_at+interval '14 days'
     OR (acceptance_expires_at IS NOT NULL AND acceptance_expires_at<=observed_at) THEN 'time_out_of_scope'
   WHEN occupied IS NULL THEN 'route_timing_not_confirmed'
+  WHEN catalog_vehicle_id IS NULL THEN 'single_catalog_vehicle_unconfirmed'
   WHEN matched_driver IS NULL OR matched_vehicle IS NULL THEN 'resource_not_verified'
   WHEN seats IS NULL OR seats<people_count THEN 'capacity_exceeded'
   WHEN NOT EXISTS (SELECT 1 FROM public.transfer_fleet_availability a WHERE a.resource_id=matched_driver AND a.available_during @> occupied)
@@ -72,6 +88,7 @@ SELECT state,'none'::text AS effect,
    'observedAtMs',floor(extract(epoch from observed_at)*1000)::bigint,
    'startMs',floor(extract(epoch from departure)*1000)::bigint,
    'endMs',floor(extract(epoch from departure+make_interval(mins=>duration_minutes))*1000)::bigint,
-   'bookedAmountCents',booked_amount_cents
+   'bookedAmountCents',booked_amount_cents,'catalogVehicleId',catalog_vehicle_id,
+   'catalogVehiclePriceCurrent',catalog_vehicle_price_current
  ) END AS review_snapshot
 FROM classified;

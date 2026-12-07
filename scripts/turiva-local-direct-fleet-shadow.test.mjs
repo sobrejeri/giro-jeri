@@ -10,6 +10,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const sql=await readFile(new URL('./turiva-local-direct-fleet-shadow.sql',import.meta.url),'utf8');
 const id=n=>'a8ee91b0-e684-4e2b-97bd-'+String(n).padStart(12,'0');
 const [booking,op,driver,vehicle,actor,region,service,other]=Array.from({length:8},(_,i)=>id(i+1));
+const model=id(9);
 const jj='850a3dfe-4e22-4281-b33e-001affa6178f';
 const pre='64660131-1008-4cfd-a7fb-7c4cee2206e3';
 
@@ -24,6 +25,9 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
     CREATE TABLE private_transfer_operation_scope(booking_id uuid);
     CREATE TABLE transfer_private_pix_pilot(booking_id uuid);
     CREATE TABLE payments(booking_id uuid);
+    CREATE TABLE booking_vehicles(booking_id uuid,vehicle_id uuid,quantity int);
+    CREATE TABLE vehicles(id uuid,is_active boolean,is_transfer_allowed boolean,is_transport boolean,modal text,seat_capacity int);
+    CREATE TABLE vehicle_pricing_rules(vehicle_id uuid,service_type text,service_id uuid,is_active boolean,base_price numeric,region_id uuid,valid_from date,valid_until date);
     CREATE TABLE transfer_routes(id uuid,transfer_id uuid,is_active boolean,quote_only boolean);
     CREATE TABLE transfers(id uuid,is_active boolean,modal text,region_id uuid,region_ids uuid[]);
     CREATE TABLE transfer_fleet_route_rules(route_id uuid,duration_minutes integer,turnaround_minutes integer);
@@ -46,6 +50,9 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   const expect=async state=>{const r=await run();assert.equal(r.state,state);assert.equal(r.effect,'none');};
   await expect('route_timing_not_confirmed');
   await db.query("INSERT INTO transfer_fleet_route_rules VALUES ($1,60,30),($2,60,30)",[jj,pre]);
+  await expect('single_catalog_vehicle_unconfirmed');
+  await db.query("INSERT INTO booking_vehicles VALUES($1,$2,1)",[booking,model]);
+  await db.query("INSERT INTO vehicles VALUES($1,true,true,true,'terrestre',4)",[model]);
   await expect('availability_unconfirmed');
   for(const r of [driver,vehicle]) await db.query("INSERT INTO transfer_fleet_availability VALUES($1,tstzrange("+start+"-interval '30 minutes',"+start+"+interval '4 hours','[)'))",[r]);
   await expect('timing_fit_requires_human_repositioning_and_price_review');
@@ -55,7 +62,13 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   const evidence={...snap,origin:'human_operator_review',confirmedAtMs:snap.observedAtMs,
     schedules:[['driver',driver],['vehicle',vehicle]].map(([kind,resourceId])=>({
       kind,resourceId,verified:true,before:{confirmed:true,readyAtMs:snap.startMs-50*60_000,repositionMinutes:20},after:null
-    })),price:{confirmed:true,currency:'BRL',expectedCents:22000,vehicleResourceId:vehicle}};
+    })),price:{confirmed:true,currency:'BRL',expectedCents:22000,vehicleResourceId:vehicle,catalogVehicleId:model,source:'catalog_vehicle_rate'}};
+  assert.equal(snap.catalogVehiclePriceCurrent,false);
+  assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs}).reason,'vehicle_price_unconfirmed');
+  evidence.price.source='legacy_route_default';
+  assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs}).reason,'vehicle_price_unconfirmed');
+  evidence.price.source='individual_price_approved';
+  evidence.price.approvedForThisBooking=true;
   let packet=makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs});
   assert.deepEqual(packet,{state:'ready_for_human_decision',reason:'agenda_gap_and_vehicle_price_checked',effect:'none'});
   const serialized=JSON.stringify(packet);
@@ -69,6 +82,14 @@ test('Jijoca and Preá direct booking previews are scoped, conflict-aware and re
   assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs}).reason,'vehicle_price_unconfirmed');
   evidence.price.expectedCents=22000;
   assert.equal(makeFirstTransferReviewPacket({agenda,evidence,nowMs:snap.observedAtMs+130000}).reason,'agenda_snapshot_unverified');
+  await db.query("INSERT INTO vehicle_pricing_rules VALUES($1,'transfer',$2,true,220,$3,NULL,NULL)",[model,jj,region]);
+  const matrix=await run();
+  assert.equal(matrix.review_snapshot.catalogVehiclePriceCurrent,true);
+  evidence.price.source='catalog_vehicle_rate';
+  assert.equal(makeFirstTransferReviewPacket({agenda:matrix,evidence,nowMs:matrix.review_snapshot.observedAtMs}).state,'ready_for_human_decision');
+  await db.exec("UPDATE booking_vehicles SET quantity=2");
+  await expect('single_catalog_vehicle_unconfirmed');
+  await db.exec("UPDATE booking_vehicles SET quantity=1");
   await db.query("UPDATE bookings SET service_id=$1,route_id=$1",[pre]);
   await expect('timing_fit_requires_human_repositioning_and_price_review');
   await db.query("INSERT INTO transfer_fleet_allocations VALUES($1,$2,tstzrange("+start+"+interval '89 minutes',"+start+"+interval '120 minutes','[)'),NULL)",[other,vehicle]);

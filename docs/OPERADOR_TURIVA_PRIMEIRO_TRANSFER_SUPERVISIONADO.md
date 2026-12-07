@@ -12,3 +12,16 @@ Escopo inicial: reserva direta, só os quatro sentidos entre Jericoacoara e Jijo
 6. ready_for_human_decision significa que a prévia bateu, não que a reserva foi aceita. O responsável revê dados recentes no painel e segue as regras da plataforma. Não cobrar de novo para testar. Depois de confirmar pagamento na fonte autorizada e situação operacional, só despachar ou concluir com os requisitos do produto e a devida autorização. PIN, quando exigido, é informado pelo cliente no fluxo apropriado; nunca usar PIN simulado em serviço real.
 
 A prévia expira em dois minutos, e evidência humana em quinze. Alterar horário, rota, versão da reserva ou dupla exige nova conferência. Não publicar o branch de homologação diretamente no ambiente comercial. Nenhum recurso fica preso ao consultar ou gerar o parecer.
+
+## Conferência da tabela por veículo
+
+Em 07/12, as quatro direções tinham apenas valor genérico da rota, sem regra ativa por veículo. O piloto exige um único veículo de catálogo escolhido, compatível, e distingue esse modelo do cadastro do veículo físico da frota. A recomendação só avança com preço específico da rota e do veículo: tabela válida para a região/data, ou autorização explícita do valor para a reserva em revisão. A tarifa genérica não é aceita como prova de preço individual. Não se inferem ida e volta iguais.
+
+| Direção | Hilux 4x4 | Jardineira |
+|---|---|---|
+| Jericoacoara → Jijoca | A confirmar | A confirmar |
+| Jijoca → Jericoacoara | A confirmar | A confirmar |
+| Jericoacoara → Preá | A confirmar | A confirmar |
+| Preá → Jericoacoara | A confirmar | A confirmar |
+
+No pacote interno de revisão, price identifica catalogVehicleId e vehicleResourceId. A origem catalog_vehicle_rate exige linha ativa e compatível na consulta; individual_price_approved exige approvedForThisBooking=true, de confirmação do responsável. Em ambos os casos o valor final deve casar com a reserva. O código não muda preços, não usa o preço-padrão como aprovação, não cancela e não cobra. Revisar a correspondência entre veículo cadastrado e veículo real, e diferenças de bagagem/capacidade, manualmente.

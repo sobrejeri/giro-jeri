@@ -16,11 +16,11 @@ export function makeFirstTransferReviewPacket({ agenda, evidence, nowMs } = {}) 
   if (!source || !current(nowMs) || !within(nowMs,source.observedAtMs,120_000)
     || !version.test(source.bookingVersion??'') || !current(source.startMs) || source.startMs<=nowMs
     || !current(source.endMs) || source.endMs<=source.startMs
-    || !['bookingId','routeId','operatorId','driverResourceId','vehicleResourceId'].every(k=>uuid.test(source[k]??''))
+    || !['bookingId','routeId','operatorId','driverResourceId','vehicleResourceId','catalogVehicleId'].every(k=>uuid.test(source[k]??''))
     || source.driverResourceId===source.vehicleResourceId) return manual('agenda_snapshot_unverified');
 
   if (evidence?.origin!=='human_operator_review' || !within(nowMs,evidence.confirmedAtMs,900_000)
-    || ['bookingId','routeId','operatorId','driverResourceId','vehicleResourceId','bookingVersion','startMs','endMs']
+    || ['bookingId','routeId','operatorId','driverResourceId','vehicleResourceId','catalogVehicleId','bookingVersion','startMs','endMs']
       .some(k=>evidence[k]!==source[k])) return manual('evidence_stale_or_out_of_scope');
 
   const schedules=evidence.schedules;
@@ -35,7 +35,10 @@ export function makeFirstTransferReviewPacket({ agenda, evidence, nowMs } = {}) 
   }
 
   const price=evidence.price;
-  if (price?.confirmed!==true || price.currency!=='BRL' || price.vehicleResourceId!==source.vehicleResourceId
+  const sourceConfirmed = (price?.source==='catalog_vehicle_rate' && source.catalogVehiclePriceCurrent===true)
+    || (price?.source==='individual_price_approved' && price.approvedForThisBooking===true);
+  if (!sourceConfirmed || price?.confirmed!==true || price.currency!=='BRL'
+    || price.vehicleResourceId!==source.vehicleResourceId || price.catalogVehicleId!==source.catalogVehicleId
     || !current(source.bookedAmountCents) || price.expectedCents!==source.bookedAmountCents) {
     return manual('vehicle_price_unconfirmed');
   }
