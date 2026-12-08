@@ -1,0 +1,25 @@
+# Turiva: WhatsApp do operador ao motorista
+
+Proposta de homologação de 07/12/2026, horário de Fortaleza. Detalha a passagem sugerida pelo titular em [operação assistida](OPERACAO_TURIVA_DOT_E_OPERADOR.md). Começar com transfer privativo Jeri → Jijoca, sem liberar os demais fluxos por extensão. Este documento não autoriza envio, cobrança, alteração de reserva ou ativação em produção.
+
+## Ciclo da reserva
+
+1. **Solicitação recebida.** O Dot registra recebimento, confere serviço, data, hora, passageiros, bagagem e dados mínimos. Quando disponibilidade e preço ainda não foram verificados, o estado segue aguardando confirmação: receber o pedido não promete a viagem nem gera cobrança. Com regras e evidências suficientes, o servidor pode confirmar o aceite dentro do escopo que o titular autorizar; caso contrário, encaminhar para cotação/revisão humana.
+2. **Convite ao operador.** A fila do painel é a fonte oficial. Avisar por WhatsApp apenas operadores ativos e autorizados para serviço e região. Começar pelo operador designado ou pelo grupo pequeno aprovado. O aviso inclui modalidade, região/rota aproximada, horário e passageiros, sem nome/telefone do cliente, endereço preciso, preço não aprovado ou PIN. O link leva ao domínio do Turiva, exige login do destinatário e expira/revoga quando a tarefa muda. Encaminhar o link não transfere a permissão. O operador vê apenas a reserva que pode atender.
+3. **Resposta humana.** O operador indica disponibilidade ou recusa, confirma valor quando não há tarifa definitiva e seleciona motorista e veículo elegíveis da própria equipe. Uma resposta pode registrar intenção/confirmar a dupla, não é despacho. Se houver mais de um convite, só a primeira confirmação elegível é registrada, em uma única operação no banco; demais operadores veem a tarefa encerrada. Sem uma resposta válida no prazo operacional configurado, devolver ao painel para revisão; não aceitar nem cobrar por silêncio.
+4. **Dot retoma a partir do painel.** O evento é a confirmação persistida pelo operador, não a leitura do WhatsApp. Conferir novamente versão da reserva, preço, elegibilidade e agenda da dupla, incluindo deslocamento real mais 30 minutos. Sem tarifa definitiva, usar cotação aprovada para aquele pedido. Despacho só após pagamento confirmado em fonte autorizada, sem repetir cobrança; cartão à vista e Pix conforme as opções publicadas, sem parcelamento nesta fase. Se mudar horário, tarifa ou dupla, revisar antes de seguir. Uma tarefa antiga, reagendada ou cancelada não autoriza despacho.
+5. **Ordem e início.** O motorista designado pode receber um aviso de despacho. Quando registrar o início no painel, outro aviso pode orientar a finalização. Ambos usam link autenticado, restrito ao motorista daquela reserva; a automação não marca início físico por conta própria. Notificação não é evidência de início nem de execução.
+6. **Conclusão.** Ao fim do serviço, o cliente informa o PIN diretamente ao motorista, que o digita no Turiva, nunca como resposta no WhatsApp. O servidor valida reserva, motorista atribuído, estado em andamento, validade e uso único, com limite de tentativas. Sem validação ou com divergência, encaminhar para o operador humano — não finalizar por silêncio. O Dot acompanha a conclusão registrada, sem inventar evidência.
+
+## Rascunhos para revisão do titular (não enviados)
+
+**Operador**: “Turiva: novo pedido de {{serviço}}, {{rota aproximada}}, em {{data e hora}}, para {{passageiros}}. Abra o Turiva para confirmar disponibilidade e indicar motorista e veículo: {{link}}.”
+
+**Motorista, após registrar o início**: “Turiva: serviço iniciado. Ao concluir, peça ao cliente o código de confirmação e digite no Turiva: {{link}}. Não envie o código por WhatsApp.”
+
+## Dependências e teste antes de liberar
+
+- Identificar a conta e o número comercial do Turiva, validar os destinatários e preparar modelos na [WhatsApp Business Platform da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/). Não usar uma sessão pessoal, contratar fornecedor ou enviar avisos de teste a contatos reais sem autorização. Na ausência da integração, usar o painel como fila e testar com destinatários de teste.
+- Gravar eventos e resultado de entrega com referência da reserva, destinatário funcional, versão e horário. Evitar repetição por evento/destinatário; erro de entrega gera aviso interno, não estado comercial. Usar credenciais apenas no servidor.
+- Testar em homologação: dois operadores simultâneos; link aberto por conta não autorizada ou após mudança; preço pendente; motorista ocupado; pagamento pendente; evento repetido; despacho único; PIN incorreto, reutilizado ou de outra reserva; ausência de vínculo do motorista; pausa da automação sem impedir o uso manual do painel.
+- Helicóptero e estacionamento não herdam o formulário de motorista/veículo. Adaptar depois: responsável aéreo e confirmação da operação para voo; unidade e registros físicos de entrada/retirada no estacionamento. Passeio compartilhado mantém organização logística pelo operador, sem teto baseado em um só veículo.
