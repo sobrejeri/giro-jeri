@@ -1,6 +1,6 @@
 import { requiredSupervisedTransferGap } from './supervisedTransferGap.js';
 
-const ROUTE = '850a3dfe-4e22-4281-b33e-001affa6178f';
+export const JIJOCA_OUTBOUND_ROUTE_ID = '850a3dfe-4e22-4281-b33e-001affa6178f';
 const minute = 60_000;
 const maxAge = 15 * minute;
 const maxHorizon = 14 * 24 * 60 * minute;
@@ -10,7 +10,7 @@ const stop = (reason, resource = null, side = null) => ({
 });
 
 export function previewJijocaSupervisedWindow(input, nowMs = Date.now()) {
-  if (!input || input.routeId !== ROUTE) return stop('route_not_supported');
+  if (!input || input.routeId !== JIJOCA_OUTBOUND_ROUTE_ID) return stop('route_not_supported');
   const { requestedPickupMs, durationMinutes, durationConfirmed, schedules } = input;
   if (durationConfirmed !== true || !Number.isSafeInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) {
     return stop('duration_unverified');

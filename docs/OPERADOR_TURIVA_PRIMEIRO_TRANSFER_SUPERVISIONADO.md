@@ -17,7 +17,7 @@ A prévia expira em dois minutos, e evidência humana em quinze. Alterar horári
 
 Em 07/12, as quatro direções tinham apenas valor genérico da rota, sem regra ativa por veículo. O piloto exige um único veículo de catálogo escolhido, compatível, e distingue esse modelo do cadastro do veículo físico da frota. A recomendação só avança com preço específico da rota e do veículo: tabela válida para a região/data, ou autorização explícita do valor para a reserva em revisão. A tarifa genérica não é aceita como prova de preço individual. Não se inferem ida e volta iguais.
 
-| Direção | Hilux 4x4 | Jardineira |
+| Direção | Hilux 4x4 (homologação) | Jardineira (homologação) |
 |---|---|---|
 | Jericoacoara → Jijoca | R$ 200 por veículo | R$ 200 por veículo |
 | Jijoca → Jericoacoara | A confirmar | A confirmar |
@@ -54,3 +54,16 @@ O ensaio de tela roda com Chromium e API isolada de homologação, usando as tab
 `node scripts/turiva-jijoca-supervised-window.mjs < evidencias.json` é uma prévia local, sem acesso a banco ou API. O JSON aceita apenas o ID fixo da rota, horário pretendido em milissegundos UTC, duração confirmada em minutos e dois conjuntos de evidência: motorista e veículo, cada um com uma janela livre contígua previamente conferida após descontar alocações. Cada conjunto inclui hora de conferência, fim físico do compromisso anterior, reposicionamento confirmado até o novo embarque e o próximo embarque confirmado, ou ausência dele expressamente verificada. Não envie nomes, contatos, PIN ou comprovantes.
 
 Para cada recurso, a janela começa depois do reposicionamento anterior **mais 30 minutos** e termina com tempo suficiente para o trajeto confirmado e o reposicionamento posterior **mais 30 minutos**. A prévia cruza as duas janelas. Evidência antiga, incompleta ou ausência de interseção exige revisão manual. Um horário que caiba na prévia não autoriza aceitar, oferecer novo horário, reservar frota, cobrar ou despachar. Os 40 minutos são o cenário de homologação; antes de uso real confirmar duração e horários da solicitação.
+
+
+### Parecer conjunto de agenda e tarifa (somente homologação)
+
+Para a ida Jeri → Jijoca, o preparador `turiva-first-transfer-review.mjs`
+agora usa essa mesma conferência: em `evidence` informe
+`durationConfirmed: true`, `durationMinutes` e, em cada entrada de
+`schedules`, `confirmedAtMs` e `freeWindow: { confirmed, startMs, endMs }`.
+A duração conferida deve ser idêntica à do snapshot autorizado. O parecer
+usa o embarque e os IDs da própria reserva, e só fica pronto para decisão
+humana quando a janela dos dois recursos e a tarifa aplicável conferem.
+Não retorna horários internos, IDs ou valores. As demais direções mantêm a
+revisão anterior. O comando não consulta nem altera produção.

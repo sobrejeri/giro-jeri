@@ -1,6 +1,7 @@
 // Composes a trusted read-only database preview with a human's availability
 // and vehicle-price confirmation. It does not accept, charge, hold or dispatch.
 import { evaluateSupervisedTransferGaps } from './supervisedTransferGap.js';
+import { JIJOCA_OUTBOUND_ROUTE_ID, previewJijocaSupervisedWindow } from './jijocaSupervisedWindow.js';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const version = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
 const current = n => Number.isSafeInteger(n) && n>0;
@@ -29,9 +30,26 @@ export function makeFirstTransferReviewPacket({ agenda, evidence, nowMs } = {}) 
       && s.resourceId===source[s.kind==='driver'?'driverResourceId':'vehicleResourceId'])) {
     return manual('resource_scope_unverified');
   }
-  const gap=evaluateSupervisedTransferGaps({startMs:source.startMs,endMs:source.endMs,schedules});
-  if (gap.effect!=='none' || gap.state!=='gap_fit_only') {
-    return outcome('manual_review',gap.reason,{resource:gap.resource,side:gap.side});
+  const jijocaOutbound=source.routeId===JIJOCA_OUTBOUND_ROUTE_ID;
+  if (jijocaOutbound) {
+    const durationMinutes=(source.endMs-source.startMs)/60_000;
+    if (evidence.durationConfirmed!==true || evidence.durationMinutes!==durationMinutes) {
+      return manual('duration_unverified');
+    }
+    // Use only the departure and duration bound to the trusted booking snapshot.
+    const window=previewJijocaSupervisedWindow({
+      routeId:source.routeId, requestedPickupMs:source.startMs,
+      durationMinutes, durationConfirmed:true, schedules,
+    },nowMs);
+    if (window.effect!=='none' || window.result!=='fits_confirmed_windows') {
+      // Keep all internal schedule timestamps out of the combined result.
+      return outcome('manual_review',window.reason,{resource:window.resource??null,side:window.side??null});
+    }
+  } else {
+    const gap=evaluateSupervisedTransferGaps({startMs:source.startMs,endMs:source.endMs,schedules});
+    if (gap.effect!=='none' || gap.state!=='gap_fit_only') {
+      return outcome('manual_review',gap.reason,{resource:gap.resource,side:gap.side});
+    }
   }
 
   const price=evidence.price;
@@ -42,5 +60,6 @@ export function makeFirstTransferReviewPacket({ agenda, evidence, nowMs } = {}) 
     || !current(source.bookedAmountCents) || price.expectedCents!==source.bookedAmountCents) {
     return manual('vehicle_price_unconfirmed');
   }
-  return outcome('ready_for_human_decision','agenda_gap_and_vehicle_price_checked');
+  return outcome('ready_for_human_decision',jijocaOutbound
+    ? 'confirmed_joint_window_and_vehicle_price_checked' : 'agenda_gap_and_vehicle_price_checked');
 }
