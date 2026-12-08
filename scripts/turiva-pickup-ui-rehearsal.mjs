@@ -3,6 +3,8 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHmac,randomBytes } from 'node:crypto';
+import { makeDriverPhoneRehearsal } from '../packages/api/src/services/driverPhoneRehearsal.js';
+import { listDriverPendingPickup } from '../packages/api/src/services/driverPendingCompletionPreview.js';
 import { makePickupQrRehearsal } from '../packages/api/src/services/pickupQrRehearsal.js';
 
 if (!process.env.TURIVA_REHEARSAL_DEPS) throw Error('Set TURIVA_REHEARSAL_DEPS to the isolated npm fixture directory');
@@ -14,6 +16,28 @@ const html=(title,body,js)=>`<!doctype html><html lang="pt-BR"><meta charset="ut
 let booking={id:'DEMO-JERI',customerId:'fixtureCustomer',driverId:'fixtureDriver',assignmentVersion:'v1',
   serviceType:'private_transfer',status:'dispatched',paymentConfirmed:true};
 const qr=makePickupQrRehearsal();
+const enforceDriver=process.env.TURIVA_REHEARSAL_DRIVER_AUTH==='1';
+const directory=[{phone:'+5585999999999',driverId:'fixtureDriver',operatorId:'fixtureOperator',version:'fixture-phone-1',active:true}];
+const driverAuth=makeDriverPhoneRehearsal({
+  findBindings:()=>directory,
+  sendFixtureMessage({code}) {
+    if(!process.send)throw Error('Local test inbox not attached');
+    process.send({kind:'fixture-driver-otp',code});
+  },
+});
+function signedDriver(req){
+  const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('driver_demo='));
+  return token && driverAuth.getSession(token.slice('driver_demo='.length),Date.now());
+}
+async function readForm(req) {
+  let raw='';for await(const chunk of req){raw+=chunk.toString();if(raw.length>512)throw Error('fixture input too large');}
+  return JSON.parse(raw);
+}
+async function currentStatus(){
+  if(!db)return booking.status;
+  const {rows:[b]}=await db.query('SELECT status FROM pickup_qr_rehearsal.bookings WHERE id=$1',[booking.id]);
+  return b?.status;
+}
 const key=randomBytes(32);
 const digest = (code)=>createHmac('sha256',key).update(JSON.stringify([booking.id,code])).digest('hex');
 let db=null;
@@ -55,14 +79,38 @@ el('issue').onclick=async()=>{const r=await fetch('/demo/issue',{method:'POST'})
 if(data.status==='issued'){el('qr').src=data.image;el('qr').hidden=false;el('code').textContent=data.code;el('state').textContent='Válido por 2 minutos.';}
 else {el('qr').hidden=true;el('code').textContent='';el('state').textContent='Embarque indisponível para esta corrida.';}};
 </script>`);
-const driver=html('Embarque do motorista',`<p>Corrida Jeri → Jijoca · DEMO-JERI</p>
+const driver=html('Embarque do motorista',`${enforceDriver?'<section id="access"><label>Seu WhatsApp <input id="phone" type="tel"></label><button id="request">Pedir código</button><label>Código de acesso <input id="accesscode" inputmode="numeric" maxlength="6"></label><button id="verify">Confirmar telefone</button><output id="authState" aria-live="polite"></output></section>':''}
+<section id="actions" ${enforceDriver?'hidden':''}><p id="selectedRide">${enforceDriver?'':'Corrida Jeri → Jijoca · DEMO-JERI'}</p>
 <button id="camera">Abrir câmera</button><video id="video" muted playsinline hidden></video>
 <p><label>Imagem do QR para o ensaio <input type="file" id="source" accept="image/*"></label></p>
 <form id="manual"><label>Código alternativo <input id="entry" maxlength="10" autocomplete="off" autocapitalize="characters"></label>
 <button id="confirm">Confirmar embarque</button></form>
-<output id="state" aria-live="polite">Aguardando embarque.</output><button id="finish" hidden>Registrar chegada</button>`,
+<output id="state" aria-live="polite">Aguardando embarque.</output><button id="finish" hidden>Registrar chegada</button></section>`,
 `<script src="/demo/decoder.js"></script><script>
 const el=id=>document.getElementById(id);const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{willReadFrequently:true});
+let challenge=null;
+async function post(path,payload){return fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});}
+async function showAuthorizedRide(){
+ const r=await fetch('/demo/driver/rides');
+ if(!r.ok)return;
+ const data=await r.json();
+ if(!data.rides.length){el('authState').textContent='Nenhuma corrida pronta para embarque.';return;}
+ el('selectedRide').textContent=data.rides[0].service+' · '+data.rides[0].reference;
+ el('access').hidden=true;el('actions').hidden=false;
+}
+if(el('access')){
+ el('request').onclick=async()=>{
+  try{const r=await post('/demo/driver/request',{phone:el('phone').value});challenge=(await r.json()).challenge;
+    el('authState').textContent='Se o número estiver vinculado, confira o código.';}
+  catch{el('authState').textContent='Não foi possível pedir o código.';}
+ };
+ el('verify').onclick=async()=>{
+  try{const r=await post('/demo/driver/verify',{challenge,code:el('accesscode').value});
+   if(r.ok){el('accesscode').value='';await showAuthorizedRide();}
+   else el('authState').textContent='Código inválido ou vencido.';}
+  catch{el('authState').textContent='Não foi possível confirmar o telefone.';}
+ };
+}
 const video=el('video');let stream=null;let busy=false;let boarded=false;
 function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.hidden=true;}
 function decode(source,w,h){if(!w||!h)return null;canvas.width=w;canvas.height=h;ctx.drawImage(source,0,0,w,h);
@@ -89,6 +137,28 @@ const app=http.createServer(async(req,res)=>{
   const json=(payload,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(payload));};
   const send=(data,type)=>{res.writeHead(200,{'content-type':type});res.end(data);};
   try{
+    if(enforceDriver && req.method==='POST' && req.url.startsWith('/demo/') && req.headers.origin
+      && req.headers.origin!=='http://127.0.0.1:'+app.address().port){json({status:'not_authorized'},403);return;}
+    if(enforceDriver && req.method==='POST' && req.url==='/demo/driver/request'){
+      const data=await readForm(req);json(await driverAuth.request(data?.phone,Date.now()),202);return;
+    }
+    if(enforceDriver && req.method==='POST' && req.url==='/demo/driver/verify'){
+      const data=await readForm(req);const outcome=driverAuth.verify(data?.challenge,data?.code,Date.now());
+      if(outcome.status!=='verified'){json({status:'not_verified'},401);return;}
+      res.setHeader('Set-Cookie','driver_demo='+outcome.sessionToken+'; Path=/demo; HttpOnly; SameSite=Strict; Max-Age=600');
+      json({status:'verified'});return;
+    }
+    if(enforceDriver && req.method==='GET' && req.url==='/demo/driver/rides'){
+      const driver=signedDriver(req);
+      if(!driver){json({status:'not_verified'},401);return;}
+      const result=listDriverPendingPickup({verifiedSession:driver,currentBindings:directory,nowMs:Date.now(),
+        assignments:[{driverId:booking.driverId,operatorId:'fixtureOperator',bindingVersion:'fixture-phone-1',
+          publicRef:booking.id,pickupMs:Date.now(),current:true,paymentConfirmed:booking.paymentConfirmed,
+          status:await currentStatus(),serviceType:booking.serviceType,pickupConfirmed:false}]});
+      json({rides:result.rides});return;
+    }
+    if(enforceDriver && req.method==='POST' && ['/demo/pickup','/demo/finish'].includes(req.url)
+      && signedDriver(req)?.driverId!==booking.driverId){json({status:'not_verified'},401);return;}
     if(req.method==='GET'&&req.url==='/cliente'){send(client,'text/html; charset=utf-8');return;}
     if(req.method==='GET'&&req.url==='/motorista'){send(driver,'text/html; charset=utf-8');return;}
     if(req.method==='GET'&&req.url==='/demo/decoder.js'){send(decoder,'text/javascript');return;}
