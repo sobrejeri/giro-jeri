@@ -18,7 +18,7 @@ if(remote&&(!hostOrigin||!URL.canParse(hostOrigin)||new URL(hostOrigin).protocol
 const same=(a,b)=>typeof a==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const deps=process.env.TURIVA_REHEARSAL_DEPS;
 const child=fork(fileURLToPath(new URL('./turiva-pickup-ui-rehearsal.mjs',import.meta.url)),[],
- {silent:true,env:{PATH:process.env.PATH,NODE_ENV:'production',PORT:'0',TURIVA_REHEARSAL_DB:'1',TURIVA_REHEARSAL_DRIVER_AUTH:'1',TURIVA_REHEARSAL_DEPS:deps}});
+ {silent:true,env:{PATH:process.env.PATH,NODE_ENV:'production',PORT:'0',TURIVA_REHEARSAL_DB:remote||process.env.TURIVA_PRIVATE_PILOT_USE_DB==='0'?'0':'1',TURIVA_REHEARSAL_DRIVER_AUTH:'1',TURIVA_REHEARSAL_DEPS:deps}});
 let pending=null,requested=false,consumed=false;
 child.on('message',m=>{
  if(requested&&!consumed&&!pending&&m?.kind==='fixture-driver-otp'&&/^\d{6}$/.test(m.code))pending={code:m.code,at:Date.now()};
@@ -67,4 +67,3 @@ const server=http.createServer(async(req,res)=>{
 child.once('exit',()=>server.close(()=>process.exit(1)));
 const cleanup=()=>{child.kill();server.close(()=>process.exit(0));};process.once('SIGTERM',cleanup);process.once('SIGINT',cleanup);
 server.listen(Number(process.env.PORT||0),remote?'0.0.0.0':'127.0.0.1',()=>console.log('READY '+server.address().port));
-
