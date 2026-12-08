@@ -2,6 +2,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { createHmac,randomBytes } from 'node:crypto';
 import { makePickupQrRehearsal } from '../packages/api/src/services/pickupQrRehearsal.js';
 
 if (!process.env.TURIVA_REHEARSAL_DEPS) throw Error('Set TURIVA_REHEARSAL_DEPS to the isolated npm fixture directory');
@@ -13,6 +14,39 @@ const html=(title,body,js)=>`<!doctype html><html lang="pt-BR"><meta charset="ut
 let booking={id:'DEMO-JERI',customerId:'fixtureCustomer',driverId:'fixtureDriver',assignmentVersion:'v1',
   serviceType:'private_transfer',status:'dispatched',paymentConfirmed:true};
 const qr=makePickupQrRehearsal();
+const key=randomBytes(32);
+const digest = (code)=>createHmac('sha256',key).update(JSON.stringify([booking.id,code])).digest('hex');
+let db=null;
+if (process.env.TURIVA_REHEARSAL_DB==='1') {
+  const {PGlite}=require('@electric-sql/pglite');
+  db=new PGlite();
+  await db.exec(await readFile(new URL('./turiva-pickup-db-rehearsal.sql',import.meta.url),'utf8'));
+  await db.query('INSERT INTO pickup_qr_rehearsal.bookings VALUES ($1,$2,$3,true,$4,null)',
+    [booking.id,booking.driverId,booking.assignmentVersion,booking.status]);
+}
+async function issuePickup() {
+  if (!db) return qr.issue({booking,authenticatedCustomerId:'fixtureCustomer',nowMs:Date.now()});
+  return db.transaction(async tx=>{
+    const {rows:[b]}=await tx.query('SELECT status FROM pickup_qr_rehearsal.bookings WHERE id=$1 FOR UPDATE',[booking.id]);
+    if (b?.status!=='dispatched') return {status:'unavailable'};
+    const {rows:[c]}=await tx.query('SELECT failures FROM pickup_qr_rehearsal.credentials WHERE booking_id=$1 FOR UPDATE',[booking.id]);
+    if (c?.failures>=5) return {status:'manual_review'};
+    const q=qr.issue({booking,authenticatedCustomerId:'fixtureCustomer',nowMs:Date.now()});
+    if(q.status!=='issued') return q;
+    await tx.query(`INSERT INTO pickup_qr_rehearsal.credentials(booking_id,driver_id,assignment_version,digest,expires_at)
+      VALUES ($1,$2,$3,decode($4,'hex'),to_timestamp($5::double precision/1000))
+      ON CONFLICT(booking_id) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at`,
+      [booking.id,booking.driverId,booking.assignmentVersion,digest(q.code),q.expiresAtMs]);
+    return q;
+  });
+}
+async function verifyPickup(input) {
+  if(!db)return qr.confirm({booking,verifiedDriverId:'fixtureDriver',input,nowMs:Date.now()});
+  const raw=typeof input==='string' && input.length<=64 ? input.trim().toUpperCase() : '';
+  const {rows:[{status}]}=await db.query(`SELECT pickup_qr_rehearsal.confirm_pickup($1,$2,$3,decode($4,'hex')) AS status`,
+    [booking.id,booking.driverId,booking.assignmentVersion,digest(raw.replace(/^TURIVA-EMBARQUE:/,''))]);
+  return status==='pickup_confirmed'?{status,nextOperationalStatus:'in_progress',tripCompleted:false}:{status};
+}
 const client=html('Seu embarque',`<p>Jeri → Jijoca. Mostre o QR ao motorista só no embarque.</p>
 <button id="issue">Gerar QR de embarque</button><p><img id="qr" hidden alt="QR de embarque"></p>
 <p>Código alternativo: <strong id="code"></strong></p><output id="state" aria-live="polite"></output>`,
@@ -59,18 +93,21 @@ const app=http.createServer(async(req,res)=>{
     if(req.method==='GET'&&req.url==='/motorista'){send(driver,'text/html; charset=utf-8');return;}
     if(req.method==='GET'&&req.url==='/demo/decoder.js'){send(decoder,'text/javascript');return;}
     if(req.method==='POST'&&req.url==='/demo/issue'){
-      const q=qr.issue({booking,authenticatedCustomerId:'fixtureCustomer',nowMs:Date.now()});
+      const q=await issuePickup();
       if(q.status==='issued')q.image=await QR.toDataURL(q.qrPayload,{width:256,margin:4,errorCorrectionLevel:'M'});
       json(q);return;
     }
     if(req.method==='POST'&&req.url==='/demo/pickup'){
       let raw=''; for await(const chunk of req){raw+=chunk.toString();if(raw.length>256){json({status:'invalid_input'},400);return;}}
-      const r=qr.confirm({booking,verifiedDriverId:'fixtureDriver',input:JSON.parse(raw).code,nowMs:Date.now()});
+      const r=await verifyPickup(JSON.parse(raw).code);
       if(r.status==='pickup_confirmed')booking={...booking,status:r.nextOperationalStatus};
       json(r);return;
     }
     if(req.method==='POST'&&req.url==='/demo/finish'){
-      if(booking.status!=='in_progress'){json({status:'unavailable'},409);return;}
+      if(db){
+        const {rows}=await db.query("UPDATE pickup_qr_rehearsal.bookings SET status='completed' WHERE id=$1 AND status='in_progress' RETURNING id",[booking.id]);
+        if(rows.length!==1){json({status:'unavailable'},409);return;}
+      } else if(booking.status!=='in_progress'){json({status:'unavailable'},409);return;}
       booking={...booking,status:'completed'};json({status:'completed'});return;
     }
     json({status:'not_found'},404);
