@@ -33,12 +33,13 @@ test('verified driver session is required to list and update the assigned ride',
     const cookie=rawCookie.split(';')[0];
     assert.equal((await post('/demo/driver/verify',{challenge:request.challenge,code})).status,401);
     assert.deepEqual((await (await get('/demo/driver/rides',cookie)).json()).rides.map(x=>x.reference),['DEMO-JERI']);
-    assert.equal((await post('/demo/finish',null,cookie)).status,409);
+    assert.equal((await post('/demo/finish',{reference:'DEMO-JERI'},cookie)).status,409);
     const q=await (await post('/demo/issue')).json();assert.equal(q.status,'issued');
-    assert.equal((await post('/demo/pickup',{code:q.qrPayload},cookie,'https://other.invalid')).status,403);
-    assert.equal((await (await post('/demo/pickup',{code:q.qrPayload},cookie)).json()).status,'pickup_confirmed');
+    assert.equal((await post('/demo/pickup',{code:q.qrPayload,reference:'DEMO-JERI'},cookie,'https://other.invalid')).status,403);
+    assert.equal((await post('/demo/pickup',{code:q.qrPayload,reference:'OTHER'},cookie)).status,404);
+    assert.equal((await (await post('/demo/pickup',{code:q.qrPayload,reference:'DEMO-JERI'},cookie)).json()).status,'pickup_confirmed');
     assert.deepEqual(await (await get('/demo/driver/rides',cookie)).json(),{rides:[]});
-    assert.equal((await (await post('/demo/finish',null,cookie)).json()).status,'completed');
+    assert.equal((await (await post('/demo/finish',{reference:'DEMO-JERI'},cookie)).json()).status,'completed');
   }finally{srv.kill();await closed;}
 });
 

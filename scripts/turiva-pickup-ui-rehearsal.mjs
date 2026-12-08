@@ -80,6 +80,7 @@ if(data.status==='issued'){el('qr').src=data.image;el('qr').hidden=false;el('cod
 else {el('qr').hidden=true;el('code').textContent='';el('state').textContent='Embarque indisponível para esta corrida.';}};
 </script>`);
 const driver=html('Embarque do motorista',`${enforceDriver?'<section id="access"><label>Seu WhatsApp <input id="phone" type="tel"></label><button id="request">Pedir código</button><label>Código de acesso <input id="accesscode" inputmode="numeric" maxlength="6"></label><button id="verify">Confirmar telefone</button><output id="authState" aria-live="polite"></output></section>':''}
+<section id="rides" aria-label="Corridas atribuídas" hidden></section>
 <section id="actions" ${enforceDriver?'hidden':''}><p id="selectedRide">${enforceDriver?'':'Corrida Jeri → Jijoca · DEMO-JERI'}</p>
 <button id="camera">Abrir câmera</button><video id="video" muted playsinline hidden></video>
 <p><label>Imagem do QR para o ensaio <input type="file" id="source" accept="image/*"></label></p>
@@ -88,15 +89,20 @@ const driver=html('Embarque do motorista',`${enforceDriver?'<section id="access"
 <output id="state" aria-live="polite">Aguardando embarque.</output><button id="finish" hidden>Registrar chegada</button></section>`,
 `<script src="/demo/decoder.js"></script><script>
 const el=id=>document.getElementById(id);const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{willReadFrequently:true});
-let challenge=null;
+let challenge=null;let selectedReference=null;
 async function post(path,payload){return fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});}
 async function showAuthorizedRide(){
  const r=await fetch('/demo/driver/rides');
  if(!r.ok)return;
  const data=await r.json();
  if(!data.rides.length){el('authState').textContent='Nenhuma corrida pronta para embarque.';return;}
- el('selectedRide').textContent=data.rides[0].service+' · '+data.rides[0].reference;
- el('access').hidden=true;el('actions').hidden=false;
+ const list=el('rides');list.replaceChildren();
+ for(const ride of data.rides){
+  const button=document.createElement('button');button.textContent='Selecionar '+ride.service+' · '+ride.reference;
+  button.onclick=()=>{selectedReference=ride.reference;el('selectedRide').textContent=ride.service+' · '+ride.reference;list.hidden=true;el('actions').hidden=false;};
+  list.append(button);
+ }
+ el('access').hidden=true;list.hidden=false;
 }
 if(el('access')){
  el('request').onclick=async()=>{
@@ -116,7 +122,7 @@ function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vi
 function decode(source,w,h){if(!w||!h)return null;canvas.width=w;canvas.height=h;ctx.drawImage(source,0,0,w,h);
 return jsQR(ctx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'})?.data;}
 async function submit(code){if(busy||boarded)return;busy=true;
-try{const r=await fetch('/demo/pickup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});const data=await r.json();
+try{const r=await fetch('/demo/pickup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,reference:selectedReference})});const data=await r.json();
 if(data.status==='pickup_confirmed'){boarded=true;stop();el('state').textContent='Em andamento. Embarque confirmado.';el('finish').hidden=false;el('manual').hidden=true;}
 else el('state').textContent=data.status==='invalid_code'?'Código incorreto. Corrida não iniciada.':'Não foi possível confirmar. Procure o operador.';}
 catch{el('state').textContent='Sem conexão. Embarque não confirmado.';}finally{busy=false;}}
@@ -128,7 +134,7 @@ el('camera').onclick=async()=>{if(stream||boarded)return;try{
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});video.srcObject=stream;video.hidden=false;await video.play();
 const tick=()=>{if(!stream)return; const code=decode(video,video.videoWidth,video.videoHeight);if(code){stop();submit(code);}else setTimeout(tick,280);};tick();
 }catch{stop();el('state').textContent='Câmera indisponível. Use o código alternativo.';}};
-el('finish').onclick=async()=>{try{const r=await fetch('/demo/finish',{method:'POST'});const d=await r.json();
+el('finish').onclick=async()=>{try{const r=await post('/demo/finish',{reference:selectedReference});const d=await r.json();
 if(d.status==='completed'){el('state').textContent='Concluída. Chegada registrada.';el('finish').hidden=true;}}catch{el('state').textContent='Não foi possível registrar a chegada.';}};
 window.addEventListener('pagehide',stop);
 </script>`);
@@ -169,11 +175,14 @@ const app=http.createServer(async(req,res)=>{
     }
     if(req.method==='POST'&&req.url==='/demo/pickup'){
       let raw=''; for await(const chunk of req){raw+=chunk.toString();if(raw.length>256){json({status:'invalid_input'},400);return;}}
-      const r=await verifyPickup(JSON.parse(raw).code);
+      const parsed=JSON.parse(raw);
+      if(enforceDriver && parsed.reference!==booking.id){json({status:'unavailable'},404);return;}
+      const r=await verifyPickup(parsed.code);
       if(r.status==='pickup_confirmed')booking={...booking,status:r.nextOperationalStatus};
       json(r);return;
     }
     if(req.method==='POST'&&req.url==='/demo/finish'){
+      if(enforceDriver && (await readForm(req))?.reference!==booking.id){json({status:'unavailable'},404);return;}
       if(db){
         const {rows}=await db.query("UPDATE pickup_qr_rehearsal.bookings SET status='completed' WHERE id=$1 AND status='in_progress' RETURNING id",[booking.id]);
         if(rows.length!==1){json({status:'unavailable'},409);return;}
