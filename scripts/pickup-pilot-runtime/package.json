@@ -1,0 +1,1 @@
+{"name":"turiva-private-pickup-pilot","version":"1.0.0","private":true,"dependencies":{"@electric-sql/pglite":"0.3.16","jsqr":"1.4.0","qrcode":"1.5.4"}}
