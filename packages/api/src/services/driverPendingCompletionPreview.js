@@ -13,7 +13,7 @@ export function normalizeBrazilDriverWhatsApp(input) {
 }
 const locked = () => ({ state: 'verification_required', rides: [] });
 
-export function listDriverPendingCompletion({ verifiedSession, currentBindings, assignments, nowMs } = {}) {
+function listAssignedDriverRides({ verifiedSession, currentBindings, assignments, nowMs } = {}, ready) {
   const s = verifiedSession;
   if (s?.kind !== 'verified_driver_whatsapp' || !id(s.driverId) || !id(s.operatorId) || !id(s.bindingVersion)
     || !time(nowMs) || !time(s.verifiedAtMs) || !time(s.expiresAtMs) || s.verifiedAtMs > nowMs
@@ -29,12 +29,20 @@ export function listDriverPendingCompletion({ verifiedSession, currentBindings, 
   const committed = new Set();
   for (const a of assignments) {
     if (a?.driverId !== s.driverId || a.operatorId !== s.operatorId || a.bindingVersion !== s.bindingVersion
-      || a.current !== true || a.serviceType !== 'private_transfer' || a.status !== 'in_progress'
-      || a.paymentConfirmed !== true || a.pinRequired !== true || a.pinConsumed !== false
+      || a.current !== true || a.serviceType !== 'private_transfer' || a.paymentConfirmed !== true || !ready(a)
       || !id(a.publicRef) || !time(a.pickupMs) || committed.has(a.publicRef)) continue;
     committed.add(a.publicRef);
     rides.push({ reference: a.publicRef, pickupMs: a.pickupMs, service: 'Transfer privativo' });
   }
   rides.sort((a,b) => a.pickupMs - b.pickupMs || a.reference.localeCompare(b.reference));
   return { state: 'verified', rides };
+}
+
+
+export function listDriverPendingCompletion(input) {
+  return listAssignedDriverRides(input,a=>a.status==='in_progress' && a.pinRequired===true && a.pinConsumed===false);
+}
+
+export function listDriverPendingPickup(input) {
+  return listAssignedDriverRides(input,a=>a.status==='dispatched' && a.pickupConfirmed===false);
 }

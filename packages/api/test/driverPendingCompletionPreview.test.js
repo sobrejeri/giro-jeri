@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeBrazilDriverWhatsApp as phone, listDriverPendingCompletion as list } from '../src/services/driverPendingCompletionPreview.js';
+import { normalizeBrazilDriverWhatsApp as phone, listDriverPendingCompletion as list, listDriverPendingPickup as pickup } from '../src/services/driverPendingCompletionPreview.js';
 const now = 1800000000000;
 const number = '+5585999999999'; // fictional example, never contacted
 const binding = { driverId:'driverA', operatorId:'operatorA', version:'v1', phone:number, active:true };
@@ -55,4 +55,12 @@ test('fictional driver picks a ride, uses its PIN, and only that ride leaves the
   assert.equal(demo.finish('DEMO-02','0456'),'completed_in_demo');
   assert.deepEqual(demo.list().map(x=>x.reference),['DEMO-01']);
   assert.equal(demo.finish('DEMO-02','0456'),'unavailable');
+});
+
+test('pickup mode lists only the verified driver’s dispatched rides awaiting pickup', () => {
+  const waiting={...ride, publicRef:'PICKUP', status:'dispatched', pickupConfirmed:false};
+  const args=make({assignments:[ride,waiting,{...waiting,publicRef:'OTHER',driverId:'other'},
+    {...waiting,publicRef:'ALREADY',pickupConfirmed:true},{...waiting,publicRef:'UNKNOWN',pickupConfirmed:null}]});
+  assert.deepEqual(pickup(args),{state:'verified',rides:[{reference:'PICKUP',pickupMs:ride.pickupMs,service:'Transfer privativo'}]});
+  assert.deepEqual(pickup({...args,verifiedSession:{phone:number}}),locked);
 });
