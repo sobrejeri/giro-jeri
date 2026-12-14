@@ -1,0 +1,15 @@
+import {PGlite} from '@electric-sql/pglite'; import fs from 'node:fs'; import assert from 'node:assert/strict';
+const db=new PGlite(); const id='10000000-0000-4000-8000-000000000001', user='10000000-0000-4000-8000-000000000002';
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create table bookings(id uuid primary key); create table users(id uuid primary key); insert into bookings values('${id}'); insert into users values('${user}');`);
+await db.exec(fs.readFileSync('supabase/migrations/175_booking_sinal_plans.sql','utf8'));
+await db.exec('set role service_role');
+const order=(s=6750)=>`insert into booking_sinal_plans(booking_id,confirmed_by,provider_ref,presencial_momento,total_centavos,sinal_centavos,saldo_centavos,taxa_bps,antecedencia_min) values ('${id}','${user}','prestador-teste','embarque',45000,${s},45000-${s},1500,1440)`;
+await assert.rejects(db.exec(order(45000)), e=>e.code==='23514');
+await assert.rejects(db.exec(order(6800)), e=>e.code==='23514');
+await db.exec(order()); await assert.rejects(db.exec(order()), e=>e.code==='23505');
+const p=await db.query('select sinal_centavos from booking_sinal_plans'); assert.equal(Number(p.rows[0].sinal_centavos),6750);
+await assert.rejects(db.exec('update booking_sinal_plans set antecedencia_min=0'),e=>e.code==='42501');
+await assert.rejects(db.exec('delete from booking_sinal_plans'),e=>e.code==='42501');
+await db.exec('set role authenticated'); await assert.rejects(db.query('select * from booking_sinal_plans'),e=>e.code==='42501');
+await db.exec('set role anon'); await assert.rejects(db.query('select * from booking_sinal_plans'),e=>e.code==='42501');
+console.log('PostgreSQL descartável: 8 verificações de total, duplicação e permissões passaram.'); await db.close();
