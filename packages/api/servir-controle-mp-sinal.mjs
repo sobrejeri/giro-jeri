@@ -4,6 +4,10 @@ import {pathToFileURL} from 'node:url';
 import {criarControlePix} from './criar-controle-pix-mp-sinal.mjs';
 import {criarControleCartao} from './criar-controle-mp-sinal.mjs';
 import {conferirEvidenciasMpSinal} from './conferir-evidencias-mp-sinal.mjs';
+import {criarWebhookSinalHml} from './src/services/webhookSinalHml.js';
+import {criarLeitorPagamentoMpHml} from './src/services/leitorPagamentoMpHml.js';
+const WEBHOOK='/webhooks/mercado-pago/teste-sinal';
+const FIXTURE='10000000-0000-4000-8000-000000000002';
 const REPLAY='somente_leitura_evidencias';
 const MODO='somente_cartao_ficticio_6750';
 const PIX='somente_pix_ficticio_6750';
@@ -23,15 +27,66 @@ export function configuracaoControleRender(env,agora=Date.now()){
   return {modo:modo===REPLAY?'replay':modo===PIX?'pix':'credit_card',controlePixId:env.TURIVA_SINAL_LEITURA_CONTROLE_PIX,controleCartaoId:env.TURIVA_SINAL_PIX_CONTROLE_CARTAO,credencial:env.TURIVA_SINAL_MP_ACCESS_TOKEN_HML,recebedorId:env.TURIVA_SINAL_MP_RECEBEDOR_HML,
     emailTeste:env.TURIVA_SINAL_CONTROLE_EMAIL,tentativaId:env.TURIVA_SINAL_CONTROLE_TENTATIVA};
 }
-export function criarServidorControle({env=process.env,executar=criarControleCartao,executarPix=criarControlePix,executarReplay=conferirEvidenciasMpSinal,log=console.log}={}){
+// Recepção exclusivamente observacional de UM Pix já existente. Sem escrita em agenda ou pagamento.
+function conferirConfigWebhook(env,agora){
+  if(env.TURIVA_SINAL_CONTROLE_ARMADO!=='desligado'||temVinculoReal(env))return null;
+  const ate=Date.parse(env.TURIVA_SINAL_WEBHOOK_ATE??'');
+  if(!Number.isFinite(ate)||ate<=agora||ate>agora+15*60_000||
+     !/^\d{1,32}$/.test(env.TURIVA_SINAL_LEITURA_CONTROLE_PIX??'')||
+     !/^\d{1,32}$/.test(env.TURIVA_SINAL_MP_RECEBEDOR_HML??'')||
+     !env.TURIVA_SINAL_MP_ACCESS_TOKEN_HML||
+     (env.TURIVA_SINAL_MP_WEBHOOK_SECRET_HML??'').length<32)return null;
+  return {bookingId:FIXTURE};
+}
+const temVinculoReal=env=>Boolean(env.SUPABASE_URL||env.DATABASE_URL||env.MP_ACCESS_TOKEN||env.MERCADO_PAGO_ACCESS_TOKEN||
+  env.MERCADOPAGO_ACCESS_TOKEN||env.PAGARME_SECRET_KEY);
+
+export function criarServidorControle({env=process.env,executar=criarControleCartao,executarPix=criarControlePix,executarReplay=conferirEvidenciasMpSinal,fetchImpl,log=console.log}={}){
   let iniciou=false;
-  const server=createServer((req,res)=>{
+  const configWebhook=()=>conferirConfigWebhook(env,Date.now());
+  const webhook=criarWebhookSinalHml({obterConfiguracao:configWebhook,
+    segredo:env.TURIVA_SINAL_MP_WEBHOOK_SECRET_HML,
+    carregarFixture:async bookingId=>({reserva:{id:bookingId},tentativa:{bookingId},
+      vinculo:{idExterno:env.TURIVA_SINAL_LEITURA_CONTROLE_PIX}}),
+    async reconciliar(){
+      let p;
+      try{
+        p=await criarLeitorPagamentoMpHml({token:env.TURIVA_SINAL_MP_ACCESS_TOKEN_HML,fetchImpl})(env.TURIVA_SINAL_LEITURA_CONTROLE_PIX);
+      }catch{
+        log(JSON.stringify({webhookTeste:'consulta_inconclusiva'}));
+        return {motivo:'consulta_inconclusiva'};
+      }
+      const ok=p.live_mode===false&&String(p.id)===env.TURIVA_SINAL_LEITURA_CONTROLE_PIX&&
+        String(p.collector_id)===env.TURIVA_SINAL_MP_RECEBEDOR_HML&&p.currency_id==='BRL'&&
+        p.transaction_amount===67.5&&p.payment_type_id==='bank_transfer'&&p.payment_method_id==='pix'&&
+        /^sinal:[0-9a-f-]{36}$/i.test(p.external_reference??'');
+      const estado=ok&&p.status==='pending'?'pix_pendente':ok?'pix_outro_estado':'fora_do_teste';
+      log(JSON.stringify({webhookTeste:estado,modo:'somente_leitura'}));
+      return {estado};
+    },
+  });
+  const server=createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Content-Type','application/json; charset=utf-8');
     res.setHeader('X-Robots-Tag','noindex, nofollow');
     if(req.method==='GET'&&req.url==='/healthz') return res.end(JSON.stringify({
       ok:true,servico:'turiva-sinal-controle-hml',checkout:false,operacaoReal:false,versao:env.RENDER_GIT_COMMIT||null,
     }));
+    if(req.url?.split('?')[0]===WEBHOOK&&configWebhook()){
+      if(req.method==='POST'){
+        try{
+          const partes=[];
+          let total=0;
+          for await(const dados of req.iterator({destroyOnReturn:false})){
+            total+=dados.length;
+            if(total>4096){res.statusCode=413;res.end();req.resume();return;}
+            partes.push(dados);
+          }
+          req.body=JSON.parse(Buffer.concat(partes).toString('utf8'));
+        }catch{res.statusCode=400;return res.end();}
+      }
+      return webhook(req,{set(k,v){res.setHeader(k,v);},status(code){res.statusCode=code;return this;},end(){res.end();}});
+    }
     res.statusCode=404;return res.end('{"error":"indisponivel"}');
   });
   server.on('listening',async()=>{
