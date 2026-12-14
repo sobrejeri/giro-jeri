@@ -130,6 +130,23 @@ function PreviaOrdemServico({ id }) {
   </div>
 }
 
+function ConfirmacaoSinalHml({ id, totalVistoCentavos }) {
+  const [conferida,setConferida]=useState(false)
+  const qc=useQueryClient()
+  const m=useMutation({
+    mutationFn:()=>api.confirmarSinalHml(id,totalVistoCentavos),
+    onSuccess:()=>qc.invalidateQueries({queryKey:['ordem-sinal-interna',id]}),
+  })
+  return <div className="mt-3 space-y-2 border-t pt-2">
+    <label className="flex gap-2"><input type="checkbox" checked={conferida} onChange={e=>setConferida(e.target.checked)} />
+      Conferi a disponibilidade e o preço da reserva fictícia</label>
+    <button type="button" className="text-brand underline disabled:opacity-50" disabled={!conferida || m.isPending || m.isSuccess}
+      onClick={()=>m.mutate()}>Confirmar plano de teste</button>
+    {m.isSuccess && <p role="status">Plano de teste salvo. Checkout não liberado.</p>}
+    {m.isError && <p role="alert">{m.error?.message || 'Não foi possível confirmar o plano de teste.'}</p>}
+  </div>
+}
+
 function PreviaSinal({ id }) {
   const [aberta, setAberta] = useState(false)
   const { data, isPending, isError } = useQuery({
@@ -145,6 +162,7 @@ function PreviaSinal({ id }) {
         <p>Total do serviço: {fmt(data.totalCentavos / 100)}</p>
         <p>Sinal online ao Turiva: {fmt(data.sinalOnlineCentavos / 100)}</p>
         <p>Saldo presencial ao prestador: {fmt(data.saldoPresencialCentavos / 100)}</p>
+        {import.meta.env.VITE_SINAL_CONFIRMACAO_HML === 'true' && <ConfirmacaoSinalHml key={id} id={id} totalVistoCentavos={data.totalCentavos} />}
       </>}
     </div>}
   </div>

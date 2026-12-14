@@ -1,3 +1,4 @@
+import { configuracaoAceiteSinal, criarConfirmacaoSinalHml } from '../services/confirmacaoSinalHml.js';
 import { criarPreviaOrdemSinal } from '../services/previaOrdemSinal.js';
 import { criarPreviaSinal } from '../services/previaSinal.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
@@ -287,6 +288,14 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.post('/bookings/:id/sinal-confirmacao-hml', criarConfirmacaoSinalHml({
+  getConfig: () => configuracaoAceiteSinal(process.env),
+  gravar: async (args) => {
+    const {data,error}=await supabase.rpc('confirmar_booking_sinal_plan',args);
+    if(error) throw error;
+    return data;
+  },
+}));
 router.get('/bookings/:id/sinal-ordem-preview', criarPreviaOrdemSinal({
   ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
   lerPlano: async (id) => {
