@@ -110,7 +110,27 @@ function Toast({ message, type = 'info', onClose }) {
 // ── Card de corrida disponível ────────────────────────────
 // Aceita tanto o item legado (kind:'booking') quanto a PERNA do motor de pernas
 // (kind:'leg') — a coop enxerga só a própria perna (veículo/pax/valor da perna).
-function PendingCard({ booking, onAccept, accepting }) {
+function PreviaSinal({ id }) {
+  const [aberta, setAberta] = useState(false)
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['previa-sinal-interna', id], queryFn: () => api.previaSinal(id),
+    enabled: aberta, retry: false, gcTime: 0,
+  })
+  return <div className="px-4 pb-3">
+    <button type="button" className="text-sm font-semibold text-brand underline" aria-expanded={aberta}
+      onClick={() => setAberta(v => !v)}>{aberta ? 'Fechar prévia' : 'Simular sinal e saldo'}</button>
+    {aberta && <div className="mt-2 rounded-lg border p-3 text-sm" role="status">
+      {isPending ? 'Calculando…' : isError || !data?.simulacao ? 'Prévia indisponível para esta reserva.' : <>
+        <p className="font-semibold">Simulação interna · sem cobrança</p>
+        <p>Total do serviço: {fmt(data.totalCentavos / 100)}</p>
+        <p>Sinal online ao Turiva: {fmt(data.sinalOnlineCentavos / 100)}</p>
+        <p>Saldo presencial ao prestador: {fmt(data.saldoPresencialCentavos / 100)}</p>
+      </>}
+    </div>}
+  </div>
+}
+
+function PendingCard({ booking, onAccept, accepting, mostrarPreviaSinal = false }) {
   const isLeg  = booking.kind === 'leg'
   const type   = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode   = isLeg
@@ -209,6 +229,7 @@ function PendingCard({ booking, onAccept, accepting }) {
           </p>
         )}
       </div>
+      {mostrarPreviaSinal && !isLeg && !alreadyPaid && !booking.order_group_id && <PreviaSinal id={booking.id} />}
     </div>
   )
 }
@@ -1141,6 +1162,7 @@ export default function Reservas({ soNovas = false }) {
               <PendingCard
                 key={g.item.kind === 'leg' ? g.item.leg_id : g.item.id}
                 booking={g.item}
+                mostrarPreviaSinal={isElevated && import.meta.env.VITE_SINAL_PREVIEW === 'true'}
                 onAccept={handleAccept}
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />

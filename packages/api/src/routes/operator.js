@@ -1,3 +1,4 @@
+import { criarPreviaSinal } from '../services/previaSinal.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
@@ -285,6 +286,15 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.get('/bookings/:id/sinal-preview', criarPreviaSinal({
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerReserva: async (id) => {
+    const { data, error } = await supabase.from('bookings')
+      .select('id,total_amount,status_commercial,service_type,order_group_id').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+}));
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 
 // ── GET /api/operator/reviews ──────────────────────────

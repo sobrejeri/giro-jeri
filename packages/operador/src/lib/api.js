@@ -270,6 +270,7 @@ export const api = {
   parkingApproveChange:  (id) => request('/api/parking/partner/change-requests/' + id + '/approve', { method: 'POST', body: {} }),
   parkingRejectChange:   (id) => request('/api/parking/partner/change-requests/' + id + '/reject', { method: 'POST', body: {} }),
 
+  previaSinal: (id) => request(`/api/operator/bookings/${encodeURIComponent(id)}/sinal-preview`),
   getOperatorBookings: ()   => request('/api/operator/bookings'),
   acceptBooking:       (id) => request(`/api/operator/bookings/${id}/accept`,   { method: 'POST', body: {} }),
   // Carrinho universal: aceita o PEDIDO inteiro de uma vez (atômico, tudo-ou-nada).
