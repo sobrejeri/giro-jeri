@@ -1,0 +1,58 @@
+import {useRef,useState} from 'react'
+import {useParams} from 'react-router-dom'
+import {useQuery} from '@tanstack/react-query'
+import {api} from '../lib/api'
+import {useAuth} from '../contexts/AuthContext'
+
+function Piloto({id,userId}){
+  const [cpf,setCpf]=useState(''),[codigo,setCodigo]=useState(''),[erro,setErro]=useState('')
+  const [ocupado,setOcupado]=useState(false),[copiado,setCopiado]=useState(false),[tentou,setTentou]=useState(false)
+  const travado=useRef(false)
+  const q=useQuery({queryKey:['pix-privado',userId,id],queryFn:()=>api.estadoPixPrivado(id),retry:false,gcTime:0,
+    refetchInterval:query=>['pix_privado_gerado','em_revisao'].includes(query.state.data?.estado)?4000:false})
+  async function executar(e,emitir){
+    e.preventDefault()
+    if(travado.current||q.data?.estado==='sinal_real_confirmado'||(emitir&&(tentou||q.data?.estado!=='aguardando_emissao')))return
+    const doc=cpf.replace(/\D/g,'')
+    if(emitir&&doc.length!==11){setErro('Informe os 11 dígitos do CPF.');return}
+    if(emitir){setTentou(true);setCpf('')}
+    travado.current=true;setOcupado(true);setErro('');setCopiado(false)
+    try{
+      const r=await (emitir?api.emitirPixPrivado(id,doc):api.codigoPixPrivado(id))
+      if(r?.valorCentavos===100&&r.pixCopiaCola)setCodigo(r.pixCopiaCola)
+      else setErro('O código ainda não está disponível. Consulte o estado antes de pagar.')
+    }catch{
+      setErro(emitir?'A emissão não foi confirmada. Não tente gerar outro Pix.':'O código existente não está disponível.')
+    }finally{travado.current=false;setOcupado(false);void q.refetch()}
+  }
+  if(q.isLoading)return <p className="p-6" role="status">Conferindo o acesso…</p>
+  if(q.isError||!q.data)return <p className="p-6" role="alert">Piloto indisponível para esta conta.</p>
+  const confirmado=q.data.estado==='sinal_real_confirmado'
+  return <main className="mx-auto max-w-lg space-y-4 p-6">
+    <h1 className="text-xl font-semibold">Pix privado do Turiva</h1>
+    <p>Teste privado, sem contratação de um transfer.</p>
+    <p><strong>R$ 1,00</strong> de sinal online no Mercado Pago.</p>
+    <p>Saldo presencial de teste: R$ 5,67. Não há cobrança desse saldo nesta tela.</p>
+    {confirmado?<p role="status" className="font-semibold">Sinal confirmado</p>:<>
+      {q.data.estado==='aguardando_emissao'&&!tentou&&<form onSubmit={e=>executar(e,true)} className="space-y-3">
+        <label htmlFor="cpf-piloto">CPF de quem vai pagar</label>
+        <input id="cpf-piloto" inputMode="numeric" autoComplete="off" className="block w-full rounded border p-3" maxLength={14} value={cpf} onChange={e=>setCpf(e.target.value)}/>
+        <button disabled={ocupado} type="submit" className="rounded bg-orange-700 px-4 py-3 text-white">Gerar o único Pix de R$ 1,00</button>
+      </form>}
+      {q.data.estado==='pix_privado_gerado'&&!codigo&&<button disabled={ocupado} onClick={e=>executar(e,false)} className="rounded border px-4 py-3">Ver Pix já gerado</button>}
+      {codigo&&<div className="space-y-2">
+        <label htmlFor="pix-privado-codigo">Pix copia e cola</label>
+        <textarea id="pix-privado-codigo" className="block w-full rounded border p-3" readOnly value={codigo}/>
+        <button className="rounded border px-4 py-3" onClick={async()=>{try{await navigator.clipboard.writeText(codigo);setCopiado(true)}catch{setErro('Selecione e copie o código no campo acima.')}}}>
+          {copiado?'Copiado':'Copiar código'}
+        </button>
+      </div>}
+      {erro&&<p role="alert">{erro}</p>}
+      <button className="block underline" onClick={()=>q.refetch()}>Conferir confirmação</button>
+    </>}
+  </main>
+}
+export default function PixPrivado(){
+ const {id}=useParams(),{user}=useAuth()
+ return <Piloto key={user?.id+':'+id} userId={user?.id} id={id}/>
+}

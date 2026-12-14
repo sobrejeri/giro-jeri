@@ -110,7 +110,81 @@ function Toast({ message, type = 'info', onClose }) {
 // ── Card de corrida disponível ────────────────────────────
 // Aceita tanto o item legado (kind:'booking') quanto a PERNA do motor de pernas
 // (kind:'leg') — a coop enxerga só a própria perna (veículo/pax/valor da perna).
-function PendingCard({ booking, onAccept, accepting }) {
+function RegistrarEmbarqueSinalHml({ id }) {
+  const [confirmado,setConfirmado]=useState(false)
+  const m=useMutation({mutationFn:()=>api.registrarEmbarqueSinalHml(id)})
+  return <div className="mt-3 space-y-2 border-t pt-2">
+    <label className="flex gap-2">
+      <input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} />
+      Conferi que o cliente da reserva fictícia embarcou
+    </label>
+    <button type="button" className="text-brand underline disabled:opacity-50" disabled={!confirmado || m.isPending || m.isSuccess}
+      onClick={()=>m.mutate()}>Registrar embarque de teste</button>
+    {m.isSuccess && m.data?.embarqueRegistrado && <p role="status">Embarque de teste registrado. O saldo presencial não foi marcado como pago.</p>}
+    {m.isError && <p role="alert">{m.error?.message || 'Não foi possível registrar o embarque de teste.'}</p>}
+  </div>
+}
+
+function PreviaOrdemServico({ id, mostrarEmbarque = false }) {
+  const [aberta, setAberta] = useState(false)
+  const {data:ordem,isPending,isError} = useQuery({
+    queryKey:['ordem-sinal-interna',id],queryFn:()=>api.previaOrdemSinal(id),enabled:aberta,retry:false,gcTime:0,
+  })
+  return <div className="px-4 pb-3">
+    <button type="button" className="text-sm font-semibold text-brand underline" aria-expanded={aberta}
+      onClick={()=>setAberta(v=>!v)}>{aberta?'Fechar ordem de teste':'Prévia da ordem de serviço'}</button>
+    {aberta && <div className="mt-2 rounded-lg border p-3 text-sm" role="status">
+      {isPending ? 'Carregando…' : isError || ordem?.tipo!=='previa_ordem_servico' ? 'Prévia indisponível para esta reserva.' : <>
+        <p className="font-semibold">Ordem de serviço · homologação</p>
+        <p>Total: {ordem.total}</p>
+        <p>Sinal ao Turiva: {ordem.sinalAoTuriva} ({ordem.situacaoSinal})</p>
+        <p>Saldo direto ao prestador {ordem.quando}: {ordem.saldoPresencial}</p>
+        <p>Prévia sem despacho ou envio.</p>
+        {mostrarEmbarque && <RegistrarEmbarqueSinalHml key={id} id={id} />}
+      </>}
+    </div>}
+  </div>
+}
+
+function ConfirmacaoSinalHml({ id, totalVistoCentavos }) {
+  const [conferida,setConferida]=useState(false)
+  const qc=useQueryClient()
+  const m=useMutation({
+    mutationFn:()=>api.confirmarSinalHml(id,totalVistoCentavos),
+    onSuccess:()=>qc.invalidateQueries({queryKey:['ordem-sinal-interna',id]}),
+  })
+  return <div className="mt-3 space-y-2 border-t pt-2">
+    <label className="flex gap-2"><input type="checkbox" checked={conferida} onChange={e=>setConferida(e.target.checked)} />
+      Conferi a disponibilidade e o preço da reserva fictícia</label>
+    <button type="button" className="text-brand underline disabled:opacity-50" disabled={!conferida || m.isPending || m.isSuccess}
+      onClick={()=>m.mutate()}>Confirmar plano de teste</button>
+    {m.isSuccess && <p role="status">Plano de teste salvo. Checkout não liberado.</p>}
+    {m.isError && <p role="alert">{m.error?.message || 'Não foi possível confirmar o plano de teste.'}</p>}
+  </div>
+}
+
+function PreviaSinal({ id }) {
+  const [aberta, setAberta] = useState(false)
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['previa-sinal-interna', id], queryFn: () => api.previaSinal(id),
+    enabled: aberta, retry: false, gcTime: 0,
+  })
+  return <div className="px-4 pb-3">
+    <button type="button" className="text-sm font-semibold text-brand underline" aria-expanded={aberta}
+      onClick={() => setAberta(v => !v)}>{aberta ? 'Fechar prévia' : 'Simular sinal e saldo'}</button>
+    {aberta && <div className="mt-2 rounded-lg border p-3 text-sm" role="status">
+      {isPending ? 'Calculando…' : isError || !data?.simulacao ? 'Prévia indisponível para esta reserva.' : <>
+        <p className="font-semibold">Simulação interna · sem cobrança</p>
+        <p>Total do serviço: {fmt(data.totalCentavos / 100)}</p>
+        <p>Sinal online ao Turiva: {fmt(data.sinalOnlineCentavos / 100)}</p>
+        <p>Saldo presencial ao prestador: {fmt(data.saldoPresencialCentavos / 100)}</p>
+        {import.meta.env.VITE_SINAL_CONFIRMACAO_HML === 'true' && <ConfirmacaoSinalHml key={id} id={id} totalVistoCentavos={data.totalCentavos} />}
+      </>}
+    </div>}
+  </div>
+}
+
+function PendingCard({ booking, onAccept, accepting, mostrarPreviaSinal = false }) {
   const isLeg  = booking.kind === 'leg'
   const type   = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode   = isLeg
@@ -209,6 +283,7 @@ function PendingCard({ booking, onAccept, accepting }) {
           </p>
         )}
       </div>
+      {mostrarPreviaSinal && !isLeg && !alreadyPaid && !booking.order_group_id && <><PreviaSinal id={booking.id} /><PreviaOrdemServico id={booking.id} /></>}
     </div>
   )
 }
@@ -288,7 +363,7 @@ function ComboCard({ items, onAccept, onAcceptAll, accepting, acceptingCombo }) 
 }
 
 // ── Card de corrida aceita (minhas) ───────────────────────
-function MyCard({ booking, onConfirm, onRequestInfo, onStart, onComplete, onDispatch, busy }) {
+function MyCard({ booking, onConfirm, onRequestInfo, onStart, onComplete, onDispatch, busy, mostrarEmbarque = false }) {
   const [chatOpen, setChatOpen] = useState(false)
   const type = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode = booking.booking_mode === 'private' ? 'Privativo' : 'Compartilhado'
@@ -460,6 +535,7 @@ function MyCard({ booking, onConfirm, onRequestInfo, onStart, onComplete, onDisp
             </button>
           )}
         </div>
+        {mostrarEmbarque && !booking.order_group_id && booking.service_type === 'transfer' && booking.status_commercial === 'awaiting_payment' && <PreviaOrdemServico id={booking.id} mostrarEmbarque />}
         <ChatReserva bookingId={booking.id} open={chatOpen} onClose={() => setChatOpen(false)} />
       </div>
     </div>
@@ -1141,6 +1217,7 @@ export default function Reservas({ soNovas = false }) {
               <PendingCard
                 key={g.item.kind === 'leg' ? g.item.leg_id : g.item.id}
                 booking={g.item}
+                mostrarPreviaSinal={isElevated && import.meta.env.VITE_SINAL_PREVIEW === 'true'}
                 onAccept={handleAccept}
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
@@ -1221,6 +1298,7 @@ export default function Reservas({ soNovas = false }) {
               <MyCard
                 key={it.booking.id}
                 booking={it.booking}
+                mostrarEmbarque={isElevated && import.meta.env.VITE_SINAL_PREVIEW === 'true' && import.meta.env.VITE_SINAL_EMBARQUE_HML === 'true'}
                 onConfirm={handleConfirm}
                 onRequestInfo={handleRequestInfo}
                 onStart={handleStart}

@@ -1,3 +1,4 @@
+import { useAuth } from '../contexts/AuthContext'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -95,6 +96,27 @@ function CancelDialog({ bookingCode, onConfirm, onClose, loading, error, paga })
 
 // ── Main Page ────────────────────────────────────────────────────
 export default function BookingDetail() {
+  const {id}=useParams()
+  const {user}=useAuth() || {}
+  const ligado=import.meta.env.VITE_SINAL_PREVIEW==='true' && Boolean(id && user?.id)
+  const {data,isPending,isError}=useQuery({
+    queryKey:['voucher-sinal-interno',user?.id,id],queryFn:()=>api.getSinalCheckout(id),enabled:ligado,retry:false,gcTime:0,
+  })
+  if (!ligado || data?.modo==='legado') return <BookingDetailLegado />
+  if (isPending) return <p role="status" className="p-6">Carregando dados da reserva…</p>
+  if (isError || data?.modo!=='sinal_preview') return <p role="alert" className="p-6">Não foi possível conferir o comprovante.</p>
+  const brl=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c/100)
+  const momentos={embarque:'no embarque',entrada:'na entrada',saida:'na saída',inicio:'no início'}
+  return <section className="mx-auto max-w-lg space-y-3 p-6" aria-label="Prévia do voucher de sinal">
+    <p className="text-sm font-semibold">Homologação · sem valor de comprovante</p>
+    <h1 className="text-xl font-bold">Prévia do voucher</h1>
+    <p>Total do serviço: {brl(data.totalCentavos)}</p>
+    <p>Sinal online ao Turiva: {brl(data.sinalCentavos)} ({data.sinalConfirmadoEmTeste===true?'confirmado em teste':'ainda não confirmado'})</p>
+    <p>Saldo a pagar ao prestador {momentos[data.momento]}: {brl(data.saldoCentavos)}</p>
+  </section>
+}
+
+function BookingDetailLegado() {
   const { t }        = useTranslation()
   const { id }       = useParams()
   const navigate     = useNavigate()

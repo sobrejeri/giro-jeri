@@ -1,3 +1,8 @@
+import { criarRotasPixPrivadoReal } from '../services/rotasPixPrivadoReal.js'
+import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
+import { criarLeitorProvaSinalHml } from '../services/lerProvaSinalHml.js'
+import { criarCheckoutSinalLeitura } from '../services/checkoutSinalLeitura.js'
+import { bloquearCheckoutIntegral } from '../services/guardCheckoutIntegral.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
 import crypto        from 'node:crypto'
@@ -1226,6 +1231,40 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
   return null
 }
 
+// Endpoint privado exclusivo para verificar acesso; sem toque no gateway.
+// Piloto único, desativado por padrão. Não passa pelo checkout/webhook legado.
+const pilotoPixPrivadoReal = criarRotasPixPrivadoReal({ db: supabase })
+router.post('/sinal-piloto-real/notificacao', pilotoPixPrivadoReal.notificacao)
+router.post('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.emitir)
+router.get('/sinal-piloto-real/:id/codigo', authenticate, pilotoPixPrivadoReal.recuperar)
+router.get('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.estado)
+
+router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPilotoSinalPrivado({
+  ligado: () => process.env.TURIVA_SINAL_PILOTO_PRIVADO_LEITURA === 'true',
+  consultar: async (id, ator) => {
+    const {data,error}=await supabase.rpc('ler_escopo_sinal_piloto',{p_booking_id:id,p_ator_id:ator});
+    if(error) throw error;
+    return data;
+  },
+}));
+
+// Prévia só de leitura, no ambiente isolado; jamais cria cobrança.
+router.get('/booking/:id/sinal-checkout', authenticate, criarCheckoutSinalLeitura({
+  lerProva: criarLeitorProvaSinalHml({db:supabase}),
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerReservaDoTitular: async (id, userId) => {
+    const {data,error}=await supabase.from('bookings').select('id,user_id,order_group_id')
+      .eq('id',id).eq('user_id',userId).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+  lerPlano: async (id) => {
+    const {data,error}=await supabase.from('booking_sinal_plans').select('*').eq('booking_id',id).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+}));
+
 // ── POST /api/payments/intent ───────────────────────────
 router.post('/intent', authenticate, async (req, res, next) => {
   try {
@@ -1310,6 +1349,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
       if (!all || all.length === 0) {
         return res.status(404).json({ error: 'Grupo não encontrado nesta conta.' })
       }
+      if (await bloquearCheckoutIntegral({db:supabase,reservas:all,res})) return
       if (blocksHomologationCheckout(all)) {
         return res.status(409).json({ error: 'Este grupo contém uma reserva de homologação e não pode ser cobrado.' })
       }
@@ -1358,6 +1398,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
           error: 'Reserva não encontrada nesta conta. Entre com a mesma conta que fez a reserva.',
         })
       }
+      if (await bloquearCheckoutIntegral({db:supabase,reservas:[existing],res})) return
       if (existing.shared_tour_agenda_only === true || blocksHomologationCheckout([existing])) {
         return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
       }
@@ -2930,6 +2971,7 @@ router.post('/booking/:id/checkout-accepted', authenticate, async (req, res, nex
     if (!isOwnerTourist && !isAdmin) {
       return res.status(403).json({ error: 'Sem permissão' })
     }
+    if (await bloquearCheckoutIntegral({db:supabase,reservas:[booking],res})) return
     if (!['awaiting_acceptance', 'awaiting_payment'].includes(booking.status_commercial)) {
       return res.status(409).json({ error: `Reserva não está aguardando aceite/pagamento (status: ${booking.status_commercial})` })
     }

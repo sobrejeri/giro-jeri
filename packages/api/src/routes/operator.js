@@ -1,3 +1,8 @@
+import { criarEmbarqueSinalHml } from '../services/embarqueSinalHml.js';
+import { configuracaoAceiteSinal, criarConfirmacaoSinalHml } from '../services/confirmacaoSinalHml.js';
+import { criarLeitorProvaSinalHml } from '../services/lerProvaSinalHml.js';
+import { criarPreviaOrdemSinal } from '../services/previaOrdemSinal.js';
+import { criarPreviaSinal } from '../services/previaSinal.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
@@ -285,6 +290,40 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.post('/bookings/:id/sinal-embarque-hml', criarEmbarqueSinalHml({
+  getConfig: () => process.env.TURIVA_SINAL_EMBARQUE_HML === 'true' ? configuracaoAceiteSinal(process.env) : null,
+  registrar: async (args) => {
+    const {data,error}=await supabase.rpc('registrar_embarque_sinal_hml',args);
+    if(error) throw error;
+    return data;
+  },
+}));
+router.post('/bookings/:id/sinal-confirmacao-hml', criarConfirmacaoSinalHml({
+  getConfig: () => configuracaoAceiteSinal(process.env),
+  gravar: async (args) => {
+    const {data,error}=await supabase.rpc('confirmar_booking_sinal_plan',args);
+    if(error) throw error;
+    return data;
+  },
+}));
+router.get('/bookings/:id/sinal-ordem-preview', criarPreviaOrdemSinal({
+  lerProva: criarLeitorProvaSinalHml({db:supabase}),
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerPlano: async (id) => {
+    const {data,error}=await supabase.from('booking_sinal_plans').select('*').eq('booking_id',id).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+}));
+router.get('/bookings/:id/sinal-preview', criarPreviaSinal({
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerReserva: async (id) => {
+    const { data, error } = await supabase.from('bookings')
+      .select('id,total_amount,status_commercial,service_type,order_group_id').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+}));
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 
 // ── GET /api/operator/reviews ──────────────────────────
