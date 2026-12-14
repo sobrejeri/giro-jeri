@@ -25,10 +25,22 @@ export function criarRegistroProvaSinalHml({buscarPagamentoDoTeste,recebedorId,l
       return revisão('agenda_fora_da_janela');
     const prova={tentativa_id:r.tentativaId,referencia_mp:String(idExterno),aprovado_em:new Date(aprovadoMs).toISOString(),modo_real:false};
     let gravada;
-    try{gravada=await gravarProva(prova);}catch{return revisão('prova_nao_registrada');}
+    try{gravada=await gravarProva(prova,{bookingId:reserva.id,buyerId:reserva.user_id,
+      aprovadoAte:new Date(aprovadoAteMs).toISOString()});}catch{return revisão('prova_nao_registrada');}
     if(gravada?.tentativa_id!==prova.tentativa_id||gravada.referencia_mp!==prova.referencia_mp||
        gravada.modo_real!==false||(gravada.aprovado_em instanceof Date?gravada.aprovado_em.getTime():Date.parse(gravada.aprovado_em??''))!==aprovadoMs)
       return revisão('prova_divergente');
     return r;
+  };
+}
+
+export function criarGravadorProvaSinalHml({db}){
+  return async (prova,escopo)=>{
+    const {data,error}=await db.rpc('registrar_prova_sinal_hml',{
+      p_booking_id:escopo.bookingId,p_buyer_id:escopo.buyerId,p_tentativa_id:prova.tentativa_id,
+      p_referencia_mp:prova.referencia_mp,p_aprovado_em:prova.aprovado_em,p_limite_aprovacao:escopo.aprovadoAte,
+    });
+    if(error)throw error;
+    return Array.isArray(data)&&data.length===1?data[0]:data;
   };
 }
