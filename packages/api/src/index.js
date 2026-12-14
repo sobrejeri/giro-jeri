@@ -278,6 +278,12 @@ if (executadoDireto) {
       .then(m => m.agendarObservacaoPix(process.env))
       .catch(() => console.info('[pix-privado-pos-prazo] indisponivel'));
   }
+  if (process.env.TURIVA_SINAL_REAL_ENCERRAR_RESERVA) {
+    import('./services/fecharPixPrivadoNoArranque.js')
+      .then(m => m.fecharPixPrivadoNoArranque({db:supabase,env:process.env}))
+      .then(r => console.info('[pix-privado-baixa]',JSON.stringify(r)))
+      .catch(() => console.info('[pix-privado-baixa] indisponivel'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
