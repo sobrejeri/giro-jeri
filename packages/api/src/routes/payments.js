@@ -1,3 +1,4 @@
+import { bloquearCheckoutIntegral } from '../services/guardCheckoutIntegral.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
 import crypto        from 'node:crypto'
@@ -1310,6 +1311,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
       if (!all || all.length === 0) {
         return res.status(404).json({ error: 'Grupo não encontrado nesta conta.' })
       }
+      if (await bloquearCheckoutIntegral({db:supabase,reservas:all,res})) return
       if (blocksHomologationCheckout(all)) {
         return res.status(409).json({ error: 'Este grupo contém uma reserva de homologação e não pode ser cobrado.' })
       }
@@ -1358,6 +1360,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
           error: 'Reserva não encontrada nesta conta. Entre com a mesma conta que fez a reserva.',
         })
       }
+      if (await bloquearCheckoutIntegral({db:supabase,reservas:[existing],res})) return
       if (existing.shared_tour_agenda_only === true || blocksHomologationCheckout([existing])) {
         return res.status(409).json({ error: 'Reserva de homologação não pode ser cobrada.' })
       }
@@ -2930,6 +2933,7 @@ router.post('/booking/:id/checkout-accepted', authenticate, async (req, res, nex
     if (!isOwnerTourist && !isAdmin) {
       return res.status(403).json({ error: 'Sem permissão' })
     }
+    if (await bloquearCheckoutIntegral({db:supabase,reservas:[booking],res})) return
     if (!['awaiting_acceptance', 'awaiting_payment'].includes(booking.status_commercial)) {
       return res.status(409).json({ error: `Reserva não está aguardando aceite/pagamento (status: ${booking.status_commercial})` })
     }
