@@ -5,3 +5,15 @@
 4. Configurar TURIVA_SINAL_MP_LEITURA_HML=true, TURIVA_SINAL_ORIGEM_HML com origem HTTPS exata, TURIVA_SINAL_MP_ACCESS_TOKEN_HML, TURIVA_SINAL_MP_RECEBEDOR_HML e um pagamento-controle já existente na conta de teste em TURIVA_SINAL_MP_CONTROLE_HML. Se não houver controle, prepará-lo pelo processo oficial de teste; não usar transação de produção.
 5. Executar `node packages/api/checar-piloto-sinal-hml.mjs`. Somente quando confirmar modo teste e conta recebedora, seguir para a validação do login, bloqueio de agenda e conexão de emissão. Esta checagem faz somente GET e nunca libera cobrança.
 6. Rodar Pix e cartão de teste pela API do provedor e conferir valor, recebedor, tentativa, conciliação e prazo. Documento precisa separar o sinal confirmado do saldo presencial. Não publicar o fluxo real sem autorização.
+
+## Checagem inicial sem banco, deploy ou custo adicional
+A aplicação GIROJERI (Checkout Bricks) oferece **Credenciais de teste** e **Contas de teste** no painel. A checagem abaixo usa só um pagamento já existente de teste na mesma conta. Se ainda não houver um, não use um pagamento de produção como substituto; a preparação de uma transação de teste é outra etapa.
+Em Bash local e com Node.js 22+, sem carregar o `.env` de produção, informe o ID numérico do recebedor e do pagamento de controle. A chave entra sem eco e não é gravada em arquivo nem passada como argumento:
+```bash
+read -r -p 'ID do recebedor: ' recebedor
+read -r -p 'ID do pagamento de teste: ' pagamento
+read -r -s -p 'Access Token de TESTE: ' token; printf '\n'
+printf '%s\n' "$token" | node packages/api/conferir-controle-mp-sinal.mjs --somente-teste "$recebedor" "$pagamento"
+unset token recebedor pagamento
+```
+Não executar com rastreamento de comandos (`set -x`). O resultado só confirma que é possível consultar o controle em modo de teste na conta esperada. Não valida Pix/cartão de ponta a ponta, não grava evidência no banco e não libera emissão.
