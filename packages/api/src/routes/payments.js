@@ -1,3 +1,4 @@
+import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
 import { criarCheckoutSinalLeitura } from '../services/checkoutSinalLeitura.js'
 import { bloquearCheckoutIntegral } from '../services/guardCheckoutIntegral.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
@@ -1227,6 +1228,16 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
   }
   return null
 }
+
+// Endpoint privado exclusivo para verificar acesso; sem toque no gateway.
+router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPilotoSinalPrivado({
+  ligado: () => process.env.TURIVA_SINAL_PILOTO_PRIVADO_LEITURA === 'true',
+  consultar: async (id, ator) => {
+    const {data,error}=await supabase.rpc('ler_escopo_sinal_piloto',{p_booking_id:id,p_ator_id:ator});
+    if(error) throw error;
+    return data;
+  },
+}));
 
 // Prévia só de leitura, no ambiente isolado; jamais cria cobrança.
 router.get('/booking/:id/sinal-checkout', authenticate, criarCheckoutSinalLeitura({
