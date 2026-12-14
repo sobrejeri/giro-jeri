@@ -7,3 +7,5 @@ Esta versão reúne somente a API já publicada no Render, os três arquivos do 
 - A configuração só deve ser armada para a reserva, o Admin e o titular confirmados; usar a credencial de Mercado Pago já configurada e verificar titularidade por GET de uma cobrança real anterior. Não copiar chaves para o chat.
 - Nunca repetir emissão após timeout ou falha ao mapear resposta. Conferir a tentativa e a referência no provedor. Se a janela terminar com Pix inconclusivo, não despachar nem liberar a vaga sem conciliar. Não gerar estorno automático.
 - Volta segura: desarmar as variáveis antes de substituir código, arquivar evidências em uma tabela isolada, voltar API e Pages aos respectivos commits anteriores. Não remover tabelas se já houver histórico do piloto. Não apagar ou reescrever linhas do checkout atual.
+
+A emissão só arma para ID incluído também em `TURIVA_HOMOLOGATION_BOOKING_IDS`, preservando os bloqueios do checkout legado. Usar recursos de frota fictícios e exclusivos. A tentativa privada bloqueia alterações automáticas de sua vaga até revisão; não colocar um motorista ou veículo operacional no piloto.

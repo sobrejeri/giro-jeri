@@ -43,4 +43,23 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.ler_referencia_pix_piloto_titular(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.ler_referencia_pix_piloto_titular(uuid,uuid) to service_role;
+-- A rotina legada não conhece a prova nova. Não solta nem despacha a
+-- alocação fictícia após uma tentativa iniciada, mesmo se o gateway calar.
+create function public.proteger_agenda_pix_piloto_real()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+begin
+  if exists(select 1 from turiva_sinal_piloto.tentativa_real t where t.reserva_id=old.booking_id)
+    and ((old.released_at is null and new.released_at is not null)
+      or (old.hold_expires_at is not null and new.hold_expires_at is distinct from old.hold_expires_at)
+      or old.booked_during is distinct from new.booked_during
+      or old.driver_id is distinct from new.driver_id or old.vehicle_id is distinct from new.vehicle_id)
+    then return null;
+  end if;
+  return new;
+end $$;
+revoke all on function public.proteger_agenda_pix_piloto_real() from public,anon,authenticated,service_role;
+create trigger trg_proteger_agenda_pix_piloto_real
+  before update of released_at,hold_expires_at,booked_during,driver_id,vehicle_id on public.transfer_fleet_allocations
+  for each row execute function public.proteger_agenda_pix_piloto_real();
 commit;

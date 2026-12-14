@@ -17,6 +17,8 @@ export function configPilotoPixPrivadoReal(env,agora=Date.now()){
     TURIVA_SINAL_REAL_CONTROLE_MP:controleRealId,TURIVA_SINAL_REAL_RECEBEDOR_MP:recebedorId,
     TURIVA_SINAL_REAL_ATE:ate,MP_ACCESS_TOKEN:token,MERCADO_PAGO_WEBHOOK_SECRET:segredo}=env;
   const ateMs=Date.parse(ate??'');
+  const reservasDeTeste=(env.TURIVA_HOMOLOGATION_BOOKING_IDS??'').split(',').map(x=>x.trim().toLowerCase());
+  if(!reservasDeTeste.includes(reservaId?.toLowerCase()))return null;
   if(![reservaId,adminId,compradorId].every(x=>UUID.test(x??''))||adminId===compradorId||
      ![controleRealId,recebedorId].every(x=>ID.test(x??''))|| !Number.isSafeInteger(ateMs)||ateMs<=agora||
      ateMs-agora>90*60_000||!token?.trim()||!segredo?.trim()||segredo.trim().length<32)return null;

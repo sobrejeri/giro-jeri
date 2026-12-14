@@ -8,7 +8,7 @@ const [reserva,admin,comprador,estranho]=[1,2,3,4].map(uuid);
 const agora=Date.parse('2026-12-14T21:30:00.000Z');
 const vence=new Date(agora+31*60_000).toISOString();
 const env={SUPABASE_URL:'https://poqiioyadddbuxcohwjy.supabase.co',TURIVA_SINAL_REAL_MODO:'um_pix_privado_100',
-  TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_ADMIN:admin,TURIVA_SINAL_REAL_COMPRADOR:comprador,
+  TURIVA_HOMOLOGATION_BOOKING_IDS:reserva,TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_ADMIN:admin,TURIVA_SINAL_REAL_COMPRADOR:comprador,
   TURIVA_SINAL_REAL_CONTROLE_MP:'21',TURIVA_SINAL_REAL_RECEBEDOR_MP:'22',TURIVA_SINAL_REAL_ATE:new Date(agora+60*60_000).toISOString(),
   MP_ACCESS_TOKEN:'ficticio',MERCADO_PAGO_WEBHOOK_SECRET:'segredo-ficticio-local-de-mais-de-32'};
 const user={id:comprador,email:'ficticio@example.invalid',user_type:'tourist'};
@@ -21,6 +21,7 @@ async function roda(handler,req){
 
 test('fechado sem configuração no banco correto e com prazo finito',()=>{
   assert.equal(configPilotoPixPrivadoReal({},agora),null);
+  assert.equal(configPilotoPixPrivadoReal({...env,TURIVA_HOMOLOGATION_BOOKING_IDS:estranho},agora),null);
   assert.equal(configPilotoPixPrivadoReal({...env,SUPABASE_URL:'https://outra.supabase.co'},agora),null);
   assert.equal(configPilotoPixPrivadoReal(env,agora+60*60_000),null);
 });
