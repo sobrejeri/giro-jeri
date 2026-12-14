@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
+import {blocksHomologationCheckout,canRunTransferFixture} from '../src/services/homologationBookings.js';
 import {criarRotasPixPrivadoReal,configPilotoPixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
 
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -80,4 +81,13 @@ test('reserva privada: titular emite só R$1, aviso consulta pagamento e o estad
  const estado=await roda(rota.estado,agente());
  assert.equal(estado.body.estado,'sinal_real_confirmado');
  assert.equal(estado.body.saldoPresencialCentavos,567);
+});
+
+test('o novo ID não muda a lista legada nem abre a operação antiga',()=>{
+const fix={...env,TURIVA_HOMOLOGATION_BOOKING_IDS:estranho,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:reserva};
+assert.equal(configPilotoPixPrivadoReal(fix,agora)?.reservaId,reserva);
+assert.equal(blocksHomologationCheckout([{id:reserva}],fix),true);
+assert.equal(blocksHomologationCheckout([{id:estranho}],fix),true);
+assert.equal(blocksHomologationCheckout([{id:uuid(77)}],fix),false);
+assert.equal(canRunTransferFixture(reserva,{id:admin,user_type:'operator',is_active:true},fix),false);
 });

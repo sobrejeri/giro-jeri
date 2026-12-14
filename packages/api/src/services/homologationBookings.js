@@ -18,6 +18,8 @@ export function blocksHomologationCheckout(bookings, env = process.env) {
 
 // Scope is explicit on the server and never accepted from a request body.
 export function isPrivateOperatorFixture(id, env = process.env) {
+  const pixPrivado=env.TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID;
+  if(UUID.test(pixPrivado??'') && typeof id==='string' && id.toLowerCase()===pixPrivado)return true;
   return isHomologationBooking(id, env) ||
     isHomologationBooking(id, { TURIVA_HOMOLOGATION_BOOKING_IDS: env.TURIVA_TRANSFER_HOMOLOGATION_BOOKING_IDS }) ||
     isHomologationBooking(id, { TURIVA_HOMOLOGATION_BOOKING_IDS: env.TURIVA_SHARED_TOUR_HOMOLOGATION_BOOKING_IDS });
