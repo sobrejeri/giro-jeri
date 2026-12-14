@@ -1,3 +1,4 @@
+import { criarPreviaOrdemSinal } from '../services/previaOrdemSinal.js';
 import { criarPreviaSinal } from '../services/previaSinal.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
@@ -286,6 +287,14 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.get('/bookings/:id/sinal-ordem-preview', criarPreviaOrdemSinal({
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerPlano: async (id) => {
+    const {data,error}=await supabase.from('booking_sinal_plans').select('*').eq('booking_id',id).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+}));
 router.get('/bookings/:id/sinal-preview', criarPreviaSinal({
   ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
   lerReserva: async (id) => {

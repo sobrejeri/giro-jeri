@@ -110,6 +110,26 @@ function Toast({ message, type = 'info', onClose }) {
 // ── Card de corrida disponível ────────────────────────────
 // Aceita tanto o item legado (kind:'booking') quanto a PERNA do motor de pernas
 // (kind:'leg') — a coop enxerga só a própria perna (veículo/pax/valor da perna).
+function PreviaOrdemServico({ id }) {
+  const [aberta, setAberta] = useState(false)
+  const {data:ordem,isPending,isError} = useQuery({
+    queryKey:['ordem-sinal-interna',id],queryFn:()=>api.previaOrdemSinal(id),enabled:aberta,retry:false,gcTime:0,
+  })
+  return <div className="px-4 pb-3">
+    <button type="button" className="text-sm font-semibold text-brand underline" aria-expanded={aberta}
+      onClick={()=>setAberta(v=>!v)}>{aberta?'Fechar ordem de teste':'Prévia da ordem de serviço'}</button>
+    {aberta && <div className="mt-2 rounded-lg border p-3 text-sm" role="status">
+      {isPending ? 'Carregando…' : isError || ordem?.tipo!=='previa_ordem_servico' ? 'Prévia indisponível para esta reserva.' : <>
+        <p className="font-semibold">Ordem de serviço · homologação</p>
+        <p>Total: {ordem.total}</p>
+        <p>Sinal ao Turiva: {ordem.sinalAoTuriva} ({ordem.situacaoSinal})</p>
+        <p>Saldo direto ao prestador {ordem.quando}: {ordem.saldoPresencial}</p>
+        <p>Prévia sem despacho ou envio.</p>
+      </>}
+    </div>}
+  </div>
+}
+
 function PreviaSinal({ id }) {
   const [aberta, setAberta] = useState(false)
   const { data, isPending, isError } = useQuery({
@@ -229,7 +249,7 @@ function PendingCard({ booking, onAccept, accepting, mostrarPreviaSinal = false 
           </p>
         )}
       </div>
-      {mostrarPreviaSinal && !isLeg && !alreadyPaid && !booking.order_group_id && <PreviaSinal id={booking.id} />}
+      {mostrarPreviaSinal && !isLeg && !alreadyPaid && !booking.order_group_id && <><PreviaSinal id={booking.id} /><PreviaOrdemServico id={booking.id} /></>}
     </div>
   )
 }
