@@ -36,3 +36,6 @@ O pagamento só é solicitado se a tokenização do cartão confirmar modo de te
 
 ## Vínculo entre cobrança e reserva
 A migração 183, restrita à homologação, guarda o prazo da emissão antes de chamar o Mercado Pago. O identificador devolvido pelo provedor é vinculado à tentativa uma única vez. A conciliação lê essa referência e esse prazo do banco; não usa valores enviados pelo navegador. Se faltar o vínculo após uma resposta inconclusiva, encaminhar para revisão, sem emitir novamente. O ensaio local não cria cobranças.
+
+## Notificação assinada do pagamento de teste
+O adaptador `criarWebhookSinalHml` fica fora das rotas públicas. Ele valida a assinatura do Mercado Pago e aceita apenas a referência vinculada à reserva fictícia configurada. O corpo do aviso não é comprovante de pagamento. Só a consulta autenticada ao provedor, o valor correto e a agenda protegida permitem gravar a confirmação de teste. Quando o aviso chegar antes do vínculo ou a consulta for inconclusiva, responde 503. Os testes locais não validam a entrega real do provedor. Antes de expor a rota, validar o webhook no piloto isolado, definir recuperação por consulta se o aviso expirar ou não chegar e testar estorno antes do embarque.
