@@ -271,6 +271,7 @@ export const api = {
   parkingRejectChange:   (id) => request('/api/parking/partner/change-requests/' + id + '/reject', { method: 'POST', body: {} }),
 
   confirmarSinalHml: (id, totalVistoCentavos) => request(`/api/operator/bookings/${encodeURIComponent(id)}/sinal-confirmacao-hml`, {method:'POST',body:{totalVistoCentavos,disponibilidadeConferida:true}}),
+  registrarEmbarqueSinalHml: (id) => request(`/api/operator/bookings/${encodeURIComponent(id)}/sinal-embarque-hml`,{method:'POST',body:{embarqueConferido:true}}),
   previaOrdemSinal: (id) => request(`/api/operator/bookings/${encodeURIComponent(id)}/sinal-ordem-preview`),
   previaSinal: (id) => request(`/api/operator/bookings/${encodeURIComponent(id)}/sinal-preview`),
   getOperatorBookings: ()   => request('/api/operator/bookings'),

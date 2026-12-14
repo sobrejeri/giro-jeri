@@ -1,3 +1,4 @@
+import { criarEmbarqueSinalHml } from '../services/embarqueSinalHml.js';
 import { configuracaoAceiteSinal, criarConfirmacaoSinalHml } from '../services/confirmacaoSinalHml.js';
 import { criarPreviaOrdemSinal } from '../services/previaOrdemSinal.js';
 import { criarPreviaSinal } from '../services/previaSinal.js';
@@ -288,6 +289,14 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.post('/bookings/:id/sinal-embarque-hml', criarEmbarqueSinalHml({
+  getConfig: () => process.env.TURIVA_SINAL_EMBARQUE_HML === 'true' ? configuracaoAceiteSinal(process.env) : null,
+  registrar: async (args) => {
+    const {data,error}=await supabase.rpc('registrar_embarque_sinal_hml',args);
+    if(error) throw error;
+    return data;
+  },
+}));
 router.post('/bookings/:id/sinal-confirmacao-hml', criarConfirmacaoSinalHml({
   getConfig: () => configuracaoAceiteSinal(process.env),
   gravar: async (args) => {
