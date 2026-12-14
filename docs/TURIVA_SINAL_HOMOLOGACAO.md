@@ -30,3 +30,6 @@ printf '%s\n' "$token" | node packages/api/criar-controle-mp-sinal.mjs --somente
 unset token recebedor comprador tentativa
 ```
 O pagamento só é solicitado se a tokenização do cartão confirmar modo de teste. Se houver resultado inconclusivo, confira a tentativa no provedor antes de iniciar outra. O comando só imprime um ID de pagamento após confirmar pela API que está aprovado em modo de teste na conta esperada. Essa prova de controle não valida o checkout completo e não cobre Pix.
+
+## Débito (consulta, não ativação)
+A documentação brasileira de [Checkout Bricks](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/overview) lista o débito virtual CAIXA, não débito online universal. Depois de obter o ID de controle, no primeiro comando do guia troque `--somente-teste` por `--listar-debito`. O comando só consulta o catálogo após confirmar que o pagamento de controle é de teste da conta esperada. Não libera checkout nem prova aceitação de um cartão. Antes de expor o meio, confirmar elegibilidade da conta e do cartão com o Mercado Pago, testar o fluxo próprio de débito à vista e manter Pix como alternativa.
