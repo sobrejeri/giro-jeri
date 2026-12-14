@@ -46,6 +46,7 @@ export function criarServidorControle({env=process.env,executar=criarControleCar
   const configWebhook=()=>conferirConfigWebhook(env,Date.now());
   const webhook=criarWebhookSinalHml({obterConfiguracao:configWebhook,
     segredo:env.TURIVA_SINAL_MP_WEBHOOK_SECRET_HML,
+    registrarRejeicao:motivo=>log(JSON.stringify({webhookRejeicao:motivo})),
     carregarFixture:async bookingId=>({reserva:{id:bookingId},tentativa:{bookingId},
       vinculo:{idExterno:env.TURIVA_SINAL_LEITURA_CONTROLE_PIX}}),
     async reconciliar(){
