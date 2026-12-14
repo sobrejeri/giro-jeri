@@ -26,11 +26,35 @@ export function configPilotoPixPrivadoReal(env,agora=Date.now()){
   return {modo:env.TURIVA_SINAL_REAL_MODO,reservaId,adminId,compradorId,controleRealId,recebedorId,token,segredo,ateMs};
 }
 
-export function criarTransportePixPrivadoReal({token,pagador,fetchImpl=globalThis.fetch}){
+function cpfValido(cpf){
+  if(!/^\d{11}$/.test(cpf??'')||/^(\d)\1{10}$/.test(cpf))return false;
+  const n=Array.from(cpf,Number);
+  const dv=i=>{const s=n.slice(0,i).reduce((x,v,j)=>x+v*(i+1-j),0);const r=(s*10)%11;return r===10?0:r;};
+  return dv(9)===n[9]&&dv(10)===n[10];
+}
+const formatoDataMp=ms=>new Date(ms).toISOString().replace(/Z$/,'+00:00');
+function classificarFalhaMp(http,body){
+  const causas=Array.isArray(body?.cause)?body.cause:[];
+  const texto=causas.map(x=>typeof x?.description==='string'?x.description.slice(0,300):'').join(' ').slice(0,1600);
+  if(/date.of.expiration|expirac|expiration/i.test(texto))return 'validade';
+  if(/identification|documento|cpf/i.test(texto))return 'documento';
+  if(/notification.url/i.test(texto))return 'notificacao';
+  if(/payer|first.name|last.name/i.test(texto))return 'pagador';
+  return http>=500?'provedor_indisponivel':http===429?'limite_provedor':'requisicao_rejeitada';
+}
+
+export function criarTransportePixPrivadoReal({token,pagador,fetchImpl=globalThis.fetch,diagnostico=()=>{}}){
   async function http(url,init={}){
     const r=await fetchImpl(url,{...init,redirect:'error',signal:AbortSignal.timeout(5000),
       headers:{Authorization:'Bearer '+token,Accept:'application/json',...init.headers}});
-    if(!r.ok)throw new Error('Consulta ou submissão inconclusiva');
+    if(!r.ok){
+      if(init.method==='POST'){
+        let b=null;
+        try{b=await r.json();}catch{}
+        diagnostico({etapa:'solicitacao_pix',http:r.status,motivo:classificarFalhaMp(r.status,b)});
+      }
+      throw new Error('Consulta ou submissão inconclusiva');
+    }
     const p=await r.json();
     if(!p||Array.isArray(p)||typeof p!=='object')throw new Error('Resposta inválida');
     return {...p,qr_code:p.point_of_interaction?.transaction_data?.qr_code};
@@ -44,16 +68,20 @@ export function criarTransportePixPrivadoReal({token,pagador,fetchImpl=globalThi
       if(amount!==1||!UUID.test(chaveIdempotencia??'')||referencia!=='sinal-piloto-real:'+chaveIdempotencia||
         !UUID.test(compradorId??'')||!Number.isFinite(Date.parse(venceEm??''))||
         typeof pagador?.email!=='string'||!/^[^@\s]+@[^@\s]+$/.test(pagador.email)||
-        !/^\d{11}$/.test(pagador?.cpf??''))throw new Error('Dados inválidos');
+        !cpfValido(pagador?.cpf)||!pagador?.nome?.trim())throw new Error('Dados inválidos');
+      const nomes=pagador.nome.trim().split(/\s+/);
+      const first_name=nomes[0],last_name=nomes.slice(1).join(' ');
       return http(MP,{method:'POST',headers:{'Content-Type':'application/json','X-Idempotency-Key':chaveIdempotencia},
         body:JSON.stringify({transaction_amount:1,description:'Turiva Brasil - Pix privado de teste',
           payment_method_id:'pix',external_reference:referencia,notification_url:NOTIFICACAO,
-          date_of_expiration:venceEm,payer:{email:pagador.email,identification:{type:'CPF',number:pagador.cpf}}})});
+          date_of_expiration:formatoDataMp(Date.parse(venceEm)),payer:{email:pagador.email,first_name,
+            ...(last_name?{last_name}:{}),identification:{type:'CPF',number:pagador.cpf}}})});
     },
   };
 }
 
-export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.now}){
+export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.now,
+  diagnostico=x=>console.info('[pix-privado-emissao]',JSON.stringify(x))}){
   const cfg=()=>configPilotoPixPrivadoReal(env,now());
   const rpc=async (n,args)=>{const {data,error}=await db.rpc(n,args);if(error)throw error;return data;};
   const ocultar=res=>res.status(404).json({error:'Piloto indisponível'});
@@ -63,11 +91,11 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
       const c=cfg();
       if(!c||req.params.id!==c.reservaId||req.user?.id!==c.compradorId||req.user?.user_type!=='tourist')return ocultar(res);
       if(c.ateMs-now()<36*60_000)return res.status(409).json({error:'A janela de emissão terminou'});
-      const pagador={email:req.user.email,cpf:req.body?.cpf};
-      if(typeof pagador.cpf!=='string'||!/^\d{11}$/.test(pagador.cpf)||(typeof pagador.email!=='string'||!/^[^@\s]+@[^@\s]+$/.test(pagador.email)))
-        return res.status(400).json({error:'Informe o CPF de quem vai pagar'});
-      const mp=criarTransportePixPrivadoReal({token:c.token,pagador,fetchImpl});
-      const emitir=criarEmissorPilotoReal({config:cfg,now,
+      const pagador={email:req.user.email,cpf:req.body?.cpf,nome:req.user.full_name};
+      if(!cpfValido(pagador.cpf)||typeof pagador.email!=='string'||!/^[^@\s]+@[^@\s]+$/.test(pagador.email)||!pagador.nome?.trim())
+        return res.status(400).json({error:'Confira o CPF e o nome do titular antes de tentar'});
+      const mp=criarTransportePixPrivadoReal({token:c.token,pagador,fetchImpl,diagnostico});
+      const emitir=criarEmissorPilotoReal({config:cfg,now,diagnostico,
         lerControleReal:mp.ver,emitirPix:mp.emitir,
         reivindicar:({reservaId,adminId,tentativaId})=>rpc('reivindicar_sinal_real_privado',
           {p_reserva:reservaId,p_admin:adminId,p_tentativa:tentativaId}),
@@ -75,7 +103,10 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
           {p_reserva:reservaId,p_tentativa:tentativaId,p_pagamento:gatewayId,p_vence:new Date(venceu).toISOString()}),
       });
       const resultado=await emitir({reservaId:c.reservaId,adminId:c.adminId,tentativaId:randomUUID()});
-      if(resultado.estado!=='pix_privado_gerado')return res.status(409).json({estado:resultado.estado});
+      if(resultado.estado!=='pix_privado_gerado'){
+        diagnostico({etapa:'resultado_emissao',estado:resultado.estado});
+        return res.status(409).json({estado:resultado.estado});
+      }
       return res.json({estado:resultado.estado,pixCopiaCola:resultado.codigo,valorCentavos:100});
     },
     async notificacao(req,res){

@@ -2,7 +2,7 @@
 // Depende de claim durável, consulta de controle REAL e gravação da associação antes do QR.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NUM=/^[0-9]{1,32}$/;
-export function criarEmissorPilotoReal({lerControleReal,reivindicar,emitirPix,vincular,config,now=Date.now}){
+export function criarEmissorPilotoReal({lerControleReal,reivindicar,emitirPix,vincular,config,diagnostico=()=>{},now=Date.now}){
   return async ({reservaId,adminId,tentativaId})=>{
     const cfg=config();
     if(cfg?.modo!=='um_pix_privado_100'||cfg?.reservaId!==reservaId||cfg?.adminId!==adminId||
@@ -33,7 +33,7 @@ export function criarEmissorPilotoReal({lerControleReal,reivindicar,emitirPix,vi
       const v=await vincular({reservaId,tentativaId,gatewayId:String(p.id),referencia,venceu});
       if(v!==true)return {estado:'em_revisao'};
       return {estado:'pix_privado_gerado',codigo:p.qr_code};
-    }catch{return {estado:'em_revisao'};}
+    }catch{diagnostico({etapa:'resposta_pix_inconclusiva'});return {estado:'em_revisao'};}
   };
 }
 

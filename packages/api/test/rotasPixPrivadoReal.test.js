@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {blocksHomologationCheckout,canRunTransferFixture} from '../src/services/homologationBookings.js';
-import {criarRotasPixPrivadoReal,configPilotoPixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
+import {criarRotasPixPrivadoReal,configPilotoPixPrivadoReal,criarTransportePixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
 
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [reserva,admin,comprador,estranho]=[1,2,3,4].map(uuid);
@@ -12,8 +12,8 @@ const env={SUPABASE_URL:'https://poqiioyadddbuxcohwjy.supabase.co',TURIVA_SINAL_
   TURIVA_HOMOLOGATION_BOOKING_IDS:reserva,TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_ADMIN:admin,TURIVA_SINAL_REAL_COMPRADOR:comprador,
   TURIVA_SINAL_REAL_CONTROLE_MP:'21',TURIVA_SINAL_REAL_RECEBEDOR_MP:'22',TURIVA_SINAL_REAL_ATE:new Date(agora+60*60_000).toISOString(),
   MP_ACCESS_TOKEN:'ficticio',MERCADO_PAGO_WEBHOOK_SECRET:'segredo-ficticio-local-de-mais-de-32'};
-const user={id:comprador,email:'ficticio@example.invalid',user_type:'tourist'};
-const agente=(id=reserva,u=user)=>({params:{id},user:u,body:{cpf:'00000000000',amount:888}});
+const user={id:comprador,email:'ficticio@example.invalid',full_name:'Pessoa Fictícia',user_type:'tourist'};
+const agente=(id=reserva,u=user)=>({params:{id},user:u,body:{cpf:'00000000191',amount:888}});
 async function roda(handler,req){
   const r={codigo:200};
   await handler(req,{set(){},status(code){r.codigo=code;return this;},json(x){r.body=x;},end(){}});
@@ -65,6 +65,8 @@ test('reserva privada: titular emite só R$1, aviso consulta pagamento e o estad
  assert.equal((await roda(rota.emitir,agente(reserva,{...user,id:estranho}))).codigo,404);
  assert.equal((await roda(rota.emitir,agente())).body.valorCentavos,100);
  assert.equal(acao.transaction_amount,1);
+ assert.equal(acao.date_of_expiration,'2026-12-14T22:01:00.000+00:00');
+ assert.deepEqual([acao.payer.first_name,acao.payer.last_name],['Pessoa','Fictícia']);
  assert.equal((await roda(rota.recuperar,agente(reserva,{...user,id:estranho}))).codigo,404);
  assert.equal((await roda(rota.recuperar,agente())).body.pixCopiaCola,'pix-ficticio');
  assert.match(acao.notification_url,/sinal-piloto-real\/notificacao$/);
@@ -90,4 +92,19 @@ assert.equal(blocksHomologationCheckout([{id:reserva}],fix),true);
 assert.equal(blocksHomologationCheckout([{id:estranho}],fix),true);
 assert.equal(blocksHomologationCheckout([{id:uuid(77)}],fix),false);
 assert.equal(canRunTransferFixture(reserva,{id:admin,user_type:'operator',is_active:true},fix),false);
+});
+
+test('CPF sem dígitos verificadores válidos para antes de abrir tentativa',async()=>{
+ const rota=criarRotasPixPrivadoReal({db:{rpc:()=>assert.fail('não deve gravar')},env,now:()=>agora,
+   fetchImpl:async()=>assert.fail('não deve consultar gateway')});
+ const req={...agente(),body:{cpf:'00000000000'}};
+ assert.equal((await roda(rota.emitir,req)).codigo,400);
+});
+
+test('recusa do provedor registra só categoria e HTTP, sem resposta original',async()=>{
+ const log=[];
+ const mp=criarTransportePixPrivadoReal({token:'ficticio',pagador:{email:'ficticio@example.invalid',nome:'Pessoa Fictícia',cpf:agente().body.cpf},
+   diagnostico:x=>log.push(x),fetchImpl:async()=>({ok:false,status:400,json:async()=>({cause:[{description:'Invalid date_of_expiration + dado-reservado'}]})})});
+ await assert.rejects(mp.emitir({amount:1,referencia:'sinal-piloto-real:'+reserva,venceEm:vence,chaveIdempotencia:reserva,compradorId:comprador}));
+ assert.deepEqual(log,[{etapa:'solicitacao_pix',http:400,motivo:'validade'}]);
 });
