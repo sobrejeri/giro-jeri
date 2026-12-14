@@ -177,6 +177,9 @@ async function request(path, options = {}, isRetry = false) {
 }
 
 export const api = {
+  estadoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}`),
+  codigoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}/codigo`),
+  emitirPixPrivado: (id, cpf) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}`, {method:'POST',body:{cpf}}),
   privateTransferPixPreview: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)),
   privateTransferPixIssue: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)+'/issue', {method:'POST',body:{}}),
   privateTransferPixCheck: id => request('/api/private-transfer-pix/'+encodeURIComponent(id)+'/check', {method:'POST',body:{}}),

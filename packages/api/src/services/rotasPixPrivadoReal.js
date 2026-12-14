@@ -1,0 +1,128 @@
+// Fronteira HTTPS e persistência do Pix privado. Não serve checkout público.
+import {randomUUID} from 'node:crypto';
+import {criarEmissorPilotoReal,criarConciliadorPilotoReal} from './emitirPilotoSinalReal.js';
+import {lerSinalMercadoPagoAssinado} from './webhookSinalHml.js';
+
+const ID=/^[0-9]{1,32}$/;
+const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const MP='https://api.mercadopago.com/v1/payments';
+const NOTIFICACAO='https://conteudo.turivabrasil.com/api/payments/sinal-piloto-real/notificacao';
+
+export function configPilotoPixPrivadoReal(env,agora=Date.now()){
+  if(env.TURIVA_SINAL_REAL_MODO!=='um_pix_privado_100')return null;
+  let banco;
+  try{banco=new URL(env.SUPABASE_URL);}catch{return null;}
+  if(banco.origin!=='https://poqiioyadddbuxcohwjy.supabase.co')return null;
+  const {TURIVA_SINAL_REAL_RESERVA:reservaId,TURIVA_SINAL_REAL_ADMIN:adminId,TURIVA_SINAL_REAL_COMPRADOR:compradorId,
+    TURIVA_SINAL_REAL_CONTROLE_MP:controleRealId,TURIVA_SINAL_REAL_RECEBEDOR_MP:recebedorId,
+    TURIVA_SINAL_REAL_ATE:ate,MP_ACCESS_TOKEN:token,MERCADO_PAGO_WEBHOOK_SECRET:segredo}=env;
+  const ateMs=Date.parse(ate??'');
+  if(![reservaId,adminId,compradorId].every(x=>UUID.test(x??''))||adminId===compradorId||
+     ![controleRealId,recebedorId].every(x=>ID.test(x??''))|| !Number.isSafeInteger(ateMs)||ateMs<=agora||
+     ateMs-agora>90*60_000||!token?.trim()||!segredo?.trim()||segredo.trim().length<32)return null;
+  return {modo:env.TURIVA_SINAL_REAL_MODO,reservaId,adminId,compradorId,controleRealId,recebedorId,token,segredo,ateMs};
+}
+
+export function criarTransportePixPrivadoReal({token,pagador,fetchImpl=globalThis.fetch}){
+  async function http(url,init={}){
+    const r=await fetchImpl(url,{...init,redirect:'error',signal:AbortSignal.timeout(5000),
+      headers:{Authorization:'Bearer '+token,Accept:'application/json',...init.headers}});
+    if(!r.ok)throw new Error('Consulta ou submissão inconclusiva');
+    const p=await r.json();
+    if(!p||Array.isArray(p)||typeof p!=='object')throw new Error('Resposta inválida');
+    return {...p,qr_code:p.point_of_interaction?.transaction_data?.qr_code};
+  }
+  return {
+    async ver(id){
+      if(typeof id!=='string'||!ID.test(id))throw new Error('ID inválido');
+      return http(MP+'/'+id,{method:'GET'});
+    },
+    async emitir({amount,referencia,venceEm,chaveIdempotencia,compradorId}){
+      if(amount!==1||!UUID.test(chaveIdempotencia??'')||referencia!=='sinal-piloto-real:'+chaveIdempotencia||
+        !UUID.test(compradorId??'')||!Number.isFinite(Date.parse(venceEm??''))||
+        typeof pagador?.email!=='string'||!/^[^@\s]+@[^@\s]+$/.test(pagador.email)||
+        !/^\d{11}$/.test(pagador?.cpf??''))throw new Error('Dados inválidos');
+      return http(MP,{method:'POST',headers:{'Content-Type':'application/json','X-Idempotency-Key':chaveIdempotencia},
+        body:JSON.stringify({transaction_amount:1,description:'Turiva Brasil - Pix privado de teste',
+          payment_method_id:'pix',external_reference:referencia,notification_url:NOTIFICACAO,
+          date_of_expiration:venceEm,payer:{email:pagador.email,identification:{type:'CPF',number:pagador.cpf}}})});
+    },
+  };
+}
+
+export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.now}){
+  const cfg=()=>configPilotoPixPrivadoReal(env,now());
+  const rpc=async (n,args)=>{const {data,error}=await db.rpc(n,args);if(error)throw error;return data;};
+  const ocultar=res=>res.status(404).json({error:'Piloto indisponível'});
+  return {
+    async emitir(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.compradorId||req.user?.user_type!=='tourist')return ocultar(res);
+      if(c.ateMs-now()<36*60_000)return res.status(409).json({error:'A janela de emissão terminou'});
+      const pagador={email:req.user.email,cpf:req.body?.cpf};
+      if(typeof pagador.cpf!=='string'||!/^\d{11}$/.test(pagador.cpf)||(typeof pagador.email!=='string'||!/^[^@\s]+@[^@\s]+$/.test(pagador.email)))
+        return res.status(400).json({error:'Informe o CPF de quem vai pagar'});
+      const mp=criarTransportePixPrivadoReal({token:c.token,pagador,fetchImpl});
+      const emitir=criarEmissorPilotoReal({config:cfg,now,
+        lerControleReal:mp.ver,emitirPix:mp.emitir,
+        reivindicar:({reservaId,adminId,tentativaId})=>rpc('reivindicar_sinal_real_privado',
+          {p_reserva:reservaId,p_admin:adminId,p_tentativa:tentativaId}),
+        vincular:({reservaId,tentativaId,gatewayId,venceu})=>rpc('vincular_sinal_real_privado',
+          {p_reserva:reservaId,p_tentativa:tentativaId,p_pagamento:gatewayId,p_vence:new Date(venceu).toISOString()}),
+      });
+      const resultado=await emitir({reservaId:c.reservaId,adminId:c.adminId,tentativaId:randomUUID()});
+      if(resultado.estado!=='pix_privado_gerado')return res.status(409).json({estado:resultado.estado});
+      return res.json({estado:resultado.estado,pixCopiaCola:resultado.codigo,valorCentavos:100});
+    },
+    async notificacao(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c)return res.status(404).end();
+      const v=lerSinalMercadoPagoAssinado(req,{segredo:c.segredo,now});
+      if(!v.id)return res.status(v.status).end();
+      if(req.body?.type!=='payment'||req.body?.live_mode===false)return res.status(200).end();
+      const mp=criarTransportePixPrivadoReal({token:c.token,fetchImpl});
+      const conciliar=criarConciliadorPilotoReal({now,recebedorId:c.recebedorId,
+        lerTentativaVinculada:async id=>{
+          const t=await rpc('ler_vinculo_pix_piloto_real',{p_reserva:c.reservaId,p_pagamento:id});
+          return t&&{reservaId:t.reserva_id,tentativaId:t.tentativa_id,gatewayId:t.pagamento_id,
+            valorCentavos:t.valor_centavos,venceMs:Date.parse(t.vence_em??'')};
+        },
+        buscarPagamento:mp.ver,
+        gravarProva:t=>rpc('registrar_prova_sinal_real_privado',{p_reserva:t.reservaId,p_tentativa:t.tentativaId,
+          p_pagamento:t.gatewayId,p_aprovado_em:t.aprovadoEm}),
+      });
+      const r=await conciliar({id:v.id,notificacaoAutenticada:true});
+      // Reentrega se associação ainda não chegou ou consulta/gravação inconclusiva.
+      return res.status(['em_revisao','indisponivel'].includes(r.estado)?503:200).end();
+    },
+    async recuperar(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.compradorId||req.user?.user_type!=='tourist')return ocultar(res);
+      try{
+        const t=await rpc('ler_referencia_pix_piloto_titular',{p_reserva:c.reservaId,p_titular:c.compradorId});
+        if(!t||t.reserva_id!==c.reservaId||!UUID.test(t.tentativa_id??'')||!ID.test(t.pagamento_id??'')||
+          !Number.isFinite(Date.parse(t.vence_em??''))||Date.parse(t.vence_em)<=now())return ocultar(res);
+        const mp=criarTransportePixPrivadoReal({token:c.token,fetchImpl});
+        const p=await mp.ver(t.pagamento_id);
+        if(p.live_mode!==true||p.status!=='pending'||String(p.id)!==t.pagamento_id||String(p.collector_id)!==c.recebedorId||
+          p.external_reference!=='sinal-piloto-real:'+t.tentativa_id||p.transaction_amount!==1||p.currency_id!=='BRL'||
+          p.payment_method_id!=='pix'||p.payment_type_id!=='bank_transfer'||
+          Date.parse(p.date_of_expiration??'')!==Date.parse(t.vence_em)||typeof p.qr_code!=='string'||!p.qr_code.trim())return ocultar(res);
+        return res.json({pixCopiaCola:p.qr_code,valorCentavos:100});
+      }catch{return res.status(503).json({error:'Código não disponível'});}
+    },
+    async estado(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||![c.compradorId,c.adminId].includes(req.user?.id))return ocultar(res);
+      try{
+        const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:req.user.id});
+        if(!estado||estado?.estado==='indisponivel')return ocultar(res);
+        return res.json(estado);
+      }catch{return res.status(503).json({error:'Estado não disponível'});}
+    },
+  };
+}

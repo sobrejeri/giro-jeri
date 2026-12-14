@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {criarRotasPixPrivadoReal,configPilotoPixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
+
+const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [reserva,admin,comprador,estranho]=[1,2,3,4].map(uuid);
+const agora=Date.parse('2026-12-14T21:30:00.000Z');
+const vence=new Date(agora+31*60_000).toISOString();
+const env={SUPABASE_URL:'https://poqiioyadddbuxcohwjy.supabase.co',TURIVA_SINAL_REAL_MODO:'um_pix_privado_100',
+  TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_ADMIN:admin,TURIVA_SINAL_REAL_COMPRADOR:comprador,
+  TURIVA_SINAL_REAL_CONTROLE_MP:'21',TURIVA_SINAL_REAL_RECEBEDOR_MP:'22',TURIVA_SINAL_REAL_ATE:new Date(agora+60*60_000).toISOString(),
+  MP_ACCESS_TOKEN:'ficticio',MERCADO_PAGO_WEBHOOK_SECRET:'segredo-ficticio-local-de-mais-de-32'};
+const user={id:comprador,email:'ficticio@example.invalid',user_type:'tourist'};
+const agente=(id=reserva,u=user)=>({params:{id},user:u,body:{cpf:'00000000000',amount:888}});
+async function roda(handler,req){
+  const r={codigo:200};
+  await handler(req,{set(){},status(code){r.codigo=code;return this;},json(x){r.body=x;},end(){}});
+  return r;
+}
+
+test('fechado sem configuração no banco correto e com prazo finito',()=>{
+  assert.equal(configPilotoPixPrivadoReal({},agora),null);
+  assert.equal(configPilotoPixPrivadoReal({...env,SUPABASE_URL:'https://outra.supabase.co'},agora),null);
+  assert.equal(configPilotoPixPrivadoReal(env,agora+60*60_000),null);
+});
+test('reserva privada: titular emite só R$1, aviso consulta pagamento e o estado mostra o saldo separado',async()=>{
+ let tentativa,acao,aprovado=false,provas=0,emissoes=0;
+ const db={async rpc(nome,a){
+   if(nome==='reivindicar_sinal_real_privado'){
+     assert.equal(a.p_admin,admin);assert.equal(a.p_reserva,reserva);
+     if(tentativa)return {data:{estado:'ja_reservada'}};
+     tentativa=a.p_tentativa;
+     return {data:{reserva_id:reserva,comprador_id:comprador,tentativa_id:tentativa,valor_centavos:100,vence_em:vence,estado:'reivindicada'}};
+   }
+   if(nome==='vincular_sinal_real_privado'){
+     assert.equal(a.p_pagamento,'23');assert.equal(a.p_tentativa,tentativa);return {data:true};
+   }
+   if(nome==='ler_vinculo_pix_piloto_real'){
+     if(a.p_pagamento!=='23')return {data:null};
+     return {data:{reserva_id:reserva,tentativa_id:tentativa,pagamento_id:'23',valor_centavos:100,vence_em:vence}};
+   }
+   if(nome==='registrar_prova_sinal_real_privado'){
+     provas=1;return {data:true};
+   }
+   if(nome==='ler_referencia_pix_piloto_titular')return {data:{reserva_id:reserva,tentativa_id:tentativa,pagamento_id:'23',vence_em:vence}};
+   if(nome==='ler_estado_pix_piloto_real')return {data:{estado:provas?'sinal_real_confirmado':'pix_privado_gerado',sinalCentavos:100,saldoPresencialCentavos:567}};
+   throw Error('RPC inesperada');
+ }};
+ const rota=criarRotasPixPrivadoReal({db,env,now:()=>agora,fetchImpl:async (url,init)=>{
+   if(url.endsWith('/21'))return {ok:true,json:async()=>({id:21,live_mode:true,collector_id:22,currency_id:'BRL'})};
+   const p={id:23,live_mode:true,currency_id:'BRL',collector_id:22,payment_method_id:'pix',payment_type_id:'bank_transfer',
+    status:aprovado?'approved':'pending',date_approved:new Date(agora).toISOString(),date_of_expiration:vence,
+    transaction_amount:1,external_reference:'sinal-piloto-real:'+tentativa,
+    point_of_interaction:{transaction_data:{qr_code:'pix-ficticio'}}};
+   if(init.method==='POST'){
+    emissoes++;acao=JSON.parse(init.body);
+    assert.equal(init.headers['X-Idempotency-Key'],tentativa);
+   }
+   return {ok:true,json:async()=>p};
+ }});
+ assert.equal((await roda(rota.emitir,agente(estranho))).codigo,404);
+ assert.equal((await roda(rota.emitir,agente(reserva,{...user,id:estranho}))).codigo,404);
+ assert.equal((await roda(rota.emitir,agente())).body.valorCentavos,100);
+ assert.equal(acao.transaction_amount,1);
+ assert.equal((await roda(rota.recuperar,agente(reserva,{...user,id:estranho}))).codigo,404);
+ assert.equal((await roda(rota.recuperar,agente())).body.pixCopiaCola,'pix-ficticio');
+ assert.match(acao.notification_url,/sinal-piloto-real\/notificacao$/);
+ assert.equal((await roda(rota.emitir,agente())).body.estado,'ja_reservada');
+ const ts=String(agora/1000), mac=createHmac('sha256',env.MERCADO_PAGO_WEBHOOK_SECRET).update(`id:23;ts:${ts};`).digest('hex');
+ const aviso={url:'/sinal-piloto-real/notificacao?data.id=23',headers:{'x-signature':`ts=${ts},v1=${mac}`},
+    body:{type:'payment',live_mode:true,status:'approved'}};
+ assert.equal((await roda(rota.notificacao,{...aviso,headers:{}})).codigo,401);
+ assert.equal((await roda(rota.notificacao,aviso)).codigo,200);
+ assert.equal(provas,0);
+ aprovado=true;
+ assert.equal((await roda(rota.notificacao,aviso)).codigo,200);
+ assert.equal(provas,1);assert.equal(emissoes,1);
+ const estado=await roda(rota.estado,agente());
+ assert.equal(estado.body.estado,'sinal_real_confirmado');
+ assert.equal(estado.body.saldoPresencialCentavos,567);
+});

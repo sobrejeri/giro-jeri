@@ -3817,7 +3817,23 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
     // Os filtros que NÃO são status ficam separados: as abas contam quantas
     // reservas há em cada status dentro do recorte atual (tipo, período, busca),
     // e para isso a contagem não pode levar o próprio status junto.
+    // Limpeza visual solicitada no painel: somente estas onze reservas de teste.
+    // O financeiro e as consultas operacionais não usam este filtro.
+    const reservasTesteArquivadas = [
+      'GJ-2026-000015',
+      'GJCOY8UY',
+      'QA-3b2d4a80-T',
+      'QA-3b2d4a80-A',
+      'QA-3b2d4a80-B',
+      'GJ04DA019647FA4D85',
+      'GJ243C18E0C3CE4540',
+      'GJTYY25O',
+      'GJFJXHJ7',
+      'GJF8ESKP',
+      'GJZY3H95',
+    ];
     const semStatus = (q) => {
+      q = q.not('booking_code', 'in', `(${reservasTesteArquivadas.join(',')})`);
       if (service_type) q = q.eq('service_type', service_type);
       if (date_from)    q = q.gte('service_date', date_from);
       if (date_to)      q = q.lte('service_date', date_to);
