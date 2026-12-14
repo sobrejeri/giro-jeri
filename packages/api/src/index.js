@@ -267,6 +267,12 @@ if (executadoDireto) {
       .then(result => console.info('[stage11-existing-pix-read-only]', JSON.stringify(result)))
       .catch(() => console.info('[stage11-existing-pix-read-only] unavailable'));
   }
+  if (process.env.TURIVA_SINAL_REAL_BUSCAR_TENTATIVA) {
+    import('./services/recuperarPixPrivadoReal.js')
+      .then(m => m.recuperarPixPrivadoReal({db:supabase,env:process.env}))
+      .then(r => console.info('[pix-privado-recuperacao]',JSON.stringify(r)))
+      .catch(() => console.info('[pix-privado-recuperacao] indisponivel'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')
