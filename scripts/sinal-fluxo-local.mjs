@@ -7,7 +7,7 @@ import {planoPersistidoParaCheckout} from '../packages/api/src/services/planoSin
 import {criarLeitorAgendaSinal} from '../packages/api/src/services/agendaSinalHml.js';
 import {criarEmissorSinalHomologacao,criarReservaDeTentativaSinal} from '../packages/api/src/services/emissorSinalHomologacao.js';
 import {criarGatewaySinalHomologacao} from '../packages/api/src/services/gatewaySinalHomologacao.js';
-import {criarConciliadorSinal} from '../packages/api/src/services/conciliarSinalHomologacao.js';
+import {criarRegistroProvaSinalHml} from '../packages/api/src/services/registrarProvaSinalHml.js';
 import {criarEmbarqueSinalHml} from '../packages/api/src/services/embarqueSinalHml.js';
 import {descreverSinalEmTeste} from '../packages/api/src/services/descreverSinalEmTeste.js';
 
@@ -64,8 +64,16 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
   const r=await emitir(inputs);assert.equal(r.estado,'aguardar_conciliacao');
   assert.equal((await emitir({...inputs,tentativaId:uuid(40+i)})).estado,'consultar_tentativa');assert.equal(calls,1);
   const stored=(await db.query('select * from booking_sinal_attempts where booking_id=$1',[id])).rows[0];
-  const conciliador=criarConciliadorSinal({buscarPagamentoDoTeste:async()=>movimento,recebedorId:12});
-  const concInputs={plano,idExterno:r.idExterno,aprovadoAteMs:Date.now()+60_000,agendaProtegida:true,
+  const lerAgendaReal=criarLeitorAgendaSinal({db:fakeRepo});
+  let agDisponivel=true;
+  const conciliador=criarRegistroProvaSinalHml({buscarPagamentoDoTeste:async()=>movimento,recebedorId:12,
+    lerAgenda:async (b,u)=>agDisponivel?lerAgendaReal(b,u):null,
+    gravarProva:async p=>{
+      await db.query('insert into booking_sinal_provas_hml(tentativa_id,referencia_mp,aprovado_em,modo_real) values($1,$2,$3,$4) on conflict (tentativa_id) do nothing',
+       [p.tentativa_id,p.referencia_mp,p.aprovado_em,p.modo_real]);
+      return (await db.query('select * from booking_sinal_provas_hml where tentativa_id=$1',[p.tentativa_id])).rows[0];
+    }});
+  const concInputs={reserva,plano,idExterno:r.idExterno,aprovadoAteMs:Date.now()+60_000,
     tentativa:{id:stored.id,bookingId:stored.booking_id,metodo:stored.metodo,valorCentavos:Number(stored.valor_centavos),
       gateway:stored.gateway,moeda:stored.moeda,ambiente:stored.ambiente,parcelas:1}};
   assert.equal((await conciliador(concInputs)).estado,'pendente');
@@ -81,10 +89,13 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
   }
   assert.equal((await embarcar()).status,409);
   movimento.status='approved';
-  const conciliacao=await conciliador(concInputs);assert.equal(conciliacao.estado,'sinal_pago_em_teste');
-  // O teste injeta a prova do provedor simulado; não é um webhook nem emissão real.
-  await db.query('insert into booking_sinal_provas_hml(tentativa_id,referencia_mp,aprovado_em) values($1,$2,$3)',
-    [conciliacao.tentativaId,r.idExterno,movimento.date_approved]);
+  agDisponivel=false;
+  assert.equal((await conciliador(concInputs)).estado,'revisao');
+  assert.equal((await embarcar()).status,409);
+  agDisponivel=true;
+  const conciliacao=await conciliador(concInputs);assert.equal(conciliacao.estado,'sinal_pago_em_teste',JSON.stringify(conciliacao));
+  assert.deepEqual(await conciliador(concInputs),conciliacao);
+  assert.equal((await db.query('select count(*) as n from booking_sinal_provas_hml where tentativa_id=$1',[attempt])).rows[0].n,1);
   const primeiro=await embarcar(), repetido=await embarcar();
   assert.equal(primeiro.status,200);
   assert.equal(primeiro.body.embarqueRegistrado,true);
