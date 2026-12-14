@@ -17,3 +17,16 @@ printf '%s\n' "$token" | node packages/api/conferir-controle-mp-sinal.mjs --some
 unset token recebedor pagamento
 ```
 Não executar com rastreamento de comandos (`set -x`). O resultado só confirma que é possível consultar o controle em modo de teste na conta esperada. Não valida Pix/cartão de ponta a ponta, não grava evidência no banco e não libera emissão.
+
+## Criar a primeira transação de controle (somente cartão fictício)
+Na GIROJERI, abra **Credenciais de teste** e use o Access Token desse ambiente. Use um e-mail autorizado para teste diferente do vendedor, que não seja de uma conta de teste do Mercado Pago. O comando roda localmente, sem Render, sem Supabase e sem checkout publicado. Ele não aceita número de cartão informado: usa exclusivamente o [Mastercard fictício oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/integration-test/test-cards), titular APRO, R$ 67,50 em 1x.
+```bash
+read -r -p 'User ID do recebedor: ' recebedor
+read -r -p 'E-mail autorizado para teste: ' comprador
+tentativa=$(node -p 'require("node:crypto").randomUUID()')
+printf 'Referência da tentativa para conferência: %s\n' "$tentativa"
+read -r -s -p 'Access Token de TESTE: ' token; printf '\n'
+printf '%s\n' "$token" | node packages/api/criar-controle-mp-sinal.mjs --somente-cartao-ficticio "$recebedor" "$comprador" "$tentativa"
+unset token recebedor comprador tentativa
+```
+O pagamento só é solicitado se a tokenização do cartão confirmar modo de teste. Se houver resultado inconclusivo, confira a tentativa no provedor antes de iniciar outra. O comando só imprime um ID de pagamento após confirmar pela API que está aprovado em modo de teste na conta esperada. Essa prova de controle não valida o checkout completo e não cobre Pix.
