@@ -33,3 +33,6 @@ O pagamento só é solicitado se a tokenização do cartão confirmar modo de te
 
 ## Voucher e ordem de serviço com a prova de teste
 `TURIVA_SINAL_PROVA_PREVIEW_HML=true` é adicional às proteções existentes e só vale com o projeto isolado e o identificador exato da reserva de teste. A prévia do voucher respeita o titular; a ordem, o Admin. A confirmação não marca o saldo presencial como pago e não libera cobrança.
+
+## Vínculo entre cobrança e reserva
+A migração 183, restrita à homologação, guarda o prazo da emissão antes de chamar o Mercado Pago. O identificador devolvido pelo provedor é vinculado à tentativa uma única vez. A conciliação lê essa referência e esse prazo do banco; não usa valores enviados pelo navegador. Se faltar o vínculo após uma resposta inconclusiva, encaminhar para revisão, sem emitir novamente. O ensaio local não cria cobranças.

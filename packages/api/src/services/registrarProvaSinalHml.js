@@ -1,13 +1,18 @@
 // Orquestração interna de homologação. Não recebe prova, agenda ou status do navegador.
 import {criarConciliadorSinal} from './conciliarSinalHomologacao.js';
 const revisão=motivo=>({estado:'revisao',motivo});
-export function criarRegistroProvaSinalHml({buscarPagamentoDoTeste,recebedorId,lerAgenda,gravarProva,now=Date.now}){
-  return async ({reserva,tentativa,plano,idExterno,aprovadoAteMs})=>{
+export function criarRegistroProvaSinalHml({buscarPagamentoDoTeste,recebedorId,lerAgenda,gravarProva,lerVinculo,now=Date.now}){
+  return async ({reserva,tentativa,plano})=>{
     if(!reserva?.id||reserva.id!==plano?.bookingId||reserva.id!==tentativa?.bookingId||
        reserva.service_type!=='transfer'||reserva.booking_mode!=='private'||
        reserva.status_commercial!=='awaiting_payment'||reserva.order_group_id||
        !/^HML-SINAL-[A-Z0-9]{6,24}$/.test(reserva.booking_code??''))
       return revisão('reserva_de_teste_incompativel');
+    let vinculo;
+    try{vinculo=await lerVinculo(tentativa.id);}catch{return revisão('vinculo_inconclusivo');}
+    const {idExterno,aprovadoAteMs}=vinculo??{};
+    if(!/^[0-9]{1,32}$/.test(String(idExterno??''))||!Number.isSafeInteger(aprovadoAteMs))
+      return revisão('vinculo_nao_registrado');
     let retorno;
     const conciliar=criarConciliadorSinal({recebedorId,buscarPagamentoDoTeste:async id=>{
       retorno=await buscarPagamentoDoTeste(id);return retorno;

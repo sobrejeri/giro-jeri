@@ -18,7 +18,7 @@ export async function conferirEvidenciasMpSinal({credencial,recebedorId,controle
   if(!Number.isFinite(agora))return fora('data_aprovacao_ausente');
   const bookingId=metodo==='pix'?'10000000-0000-4000-8000-000000000002':'10000000-0000-4000-8000-000000000001';
   const provas=new Map();
-  const registrar=criarRegistroProvaSinalHml({recebedorId,now:()=>agora,
+  const registrar=criarRegistroProvaSinalHml({recebedorId,now:()=>agora,lerVinculo:async()=>({idExterno:id,aprovadoAteMs:agora+30000}),
     buscarPagamentoDoTeste:async idConsultado=>idConsultado===id?p:null,
     lerAgenda:async()=>({estado:'protegida',booking_id:bookingId,protegida_ate:new Date(agora+60000).toISOString()}),
     gravarProva:async prova=>{if(!provas.has(prova.tentativa_id))provas.set(prova.tentativa_id,prova);return provas.get(prova.tentativa_id);}});
@@ -27,7 +27,6 @@ export async function conferirEvidenciasMpSinal({credencial,recebedorId,controle
       status_commercial:'awaiting_payment',user_id:'fixture'},
     tentativa:{id:tentativaId,bookingId,metodo,ambiente:'homologacao',gateway:'mercado_pago',moeda:'BRL',valorCentavos:6750,parcelas:1},
     plano:{bookingId,modelo:'sinal_online_saldo_presencial',sinalOnlineCentavos:6750},
-    idExterno:id,aprovadoAteMs:agora+30000,
   };
   const primeira=await registrar(entrada),segunda=await registrar(entrada);
   res[metodo]={decisao:segunda.estado,provas:provas.size,estavel:primeira.estado===segunda.estado};

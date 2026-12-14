@@ -11,6 +11,7 @@ import {criarRegistroProvaSinalHml,criarGravadorProvaSinalHml} from '../packages
 import {criarEmbarqueSinalHml} from '../packages/api/src/services/embarqueSinalHml.js';
 import {descreverSinalEmTeste} from '../packages/api/src/services/descreverSinalEmTeste.js';
 
+import {criarRepositorioVinculoSinalHml} from '../packages/api/src/services/vinculoSinalHml.js';
 const db=new PGlite();
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const admin=uuid(1), titular=uuid(2), driver=uuid(3), car=uuid(4);
@@ -20,7 +21,7 @@ create table bookings(id uuid primary key,user_id uuid,service_type text,booking
 create table payments(booking_id uuid);
 create table transfer_fleet_resources(id uuid primary key,kind text,active bool,operator_id uuid);
 create table transfer_fleet_allocations(booking_id uuid,operator_id uuid,driver_id uuid,vehicle_id uuid,booked_during tstzrange,released_at timestamptz,hold_expires_at timestamptz);`);
-for(const nome of ['175_booking_sinal_plans','176_confirmar_booking_sinal_plan','177_guard_booking_sinal_legacy_payment','178_booking_sinal_attempts','179_ler_agenda_sinal_hml','181_embarque_sinal_sem_codigo_hml','182_registrar_prova_sinal_hml'])
+for(const nome of ['175_booking_sinal_plans','176_confirmar_booking_sinal_plan','177_guard_booking_sinal_legacy_payment','178_booking_sinal_attempts','179_ler_agenda_sinal_hml','181_embarque_sinal_sem_codigo_hml','182_registrar_prova_sinal_hml','183_vinculo_emissao_sinal_hml'])
   await db.exec(fs.readFileSync('supabase/migrations/'+nome+'.sql','utf8'));
 await db.query("insert into users values($1,'admin',true),($2,'tourist',true)",[admin,titular]);
 await db.query("insert into transfer_fleet_resources values($1,'driver',true,$3),($2,'vehicle',true,$3)",[driver,car,admin]);
@@ -43,7 +44,19 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
   const reserva=(await db.query('select * from bookings where id=$1',[id])).rows[0];
   const fakeRepo={
     rpc:async (_,a)=>({data:(await db.query('select ler_agenda_sinal_hml($1,$2) as x',[a.p_booking_id,a.p_buyer_id])).rows[0].x}),
-    from(tab){assert.equal(tab,'booking_sinal_attempts');return {
+    from(tab){
+      if(tab==='booking_sinal_janelas_hml'||tab==='booking_sinal_referencias_hml')return {
+        async insert(row){
+          try{
+            if(tab==='booking_sinal_janelas_hml')await db.query('insert into booking_sinal_janelas_hml values($1,$2,$3)',[row.tentativa_id,row.iniciado_em,row.aprovar_ate]);
+            else await db.query('insert into booking_sinal_referencias_hml values($1,$2)',[row.tentativa_id,row.referencia_mp]);
+            return {};
+          }catch(error){return {error};}
+        },
+        select(){return this;},eq(_,value){this.id=value;return this;},
+        async maybeSingle(){return {data:(await db.query('select * from '+tab+' where tentativa_id=$1',[this.id])).rows[0]};},
+      };
+      assert.equal(tab,'booking_sinal_attempts');return {
       async insert(row){try{await db.query('insert into booking_sinal_attempts(id,booking_id,metodo,valor_centavos,moeda,gateway,ambiente) values($1,$2,$3,$4,$5,$6,$7)',
         [row.id,row.booking_id,row.metodo,row.valor_centavos,row.moeda,row.gateway,row.ambiente]);return {};}catch(error){return {error};}},
       select(){return this;},eq(_,value){this.id=value;return this;},async maybeSingle(){return {data:(await db.query('select id from booking_sinal_attempts where booking_id=$1',[this.id])).rows[0]};},
@@ -57,7 +70,8 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
       installments:body.installments,date_approved:new Date().toISOString(),transaction_amount:body.transaction_amount,currency_id:'BRL',status:'pending'};
     return movimento;
   }}});
-  const emitir=criarEmissorSinalHomologacao({reservarTentativa:criarReservaDeTentativaSinal({db:fakeRepo}),
+  const vinculoRepo=criarRepositorioVinculoSinalHml({db:fakeRepo});
+  const emitir=criarEmissorSinalHomologacao({...vinculoRepo,reservarTentativa:criarReservaDeTentativaSinal({db:fakeRepo}),
     lerAgenda:criarLeitorAgendaSinal({db:fakeRepo}),enviarParaSandbox:p=>gateway({pedido:p,agoraMs:p.agoraMs,agendaAteMs:p.agendaAteMs,
       cartao:{token:'teste-ficticio',metodoId:'visa',parcelas:1},pagador:{email:'fixture@example.invalid',documento:{type:'CPF',number:'00000000000'}}})});
   const inputs={reserva,plano,titularId:titular,tentativaId:attempt,metodo,ambiente:'homologacao'};
@@ -66,7 +80,7 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
   const stored=(await db.query('select * from booking_sinal_attempts where booking_id=$1',[id])).rows[0];
   const lerAgendaReal=criarLeitorAgendaSinal({db:fakeRepo});
   let agDisponivel=true;
-  const conciliador=criarRegistroProvaSinalHml({buscarPagamentoDoTeste:async()=>movimento,recebedorId:12,
+  const conciliador=criarRegistroProvaSinalHml({...vinculoRepo,buscarPagamentoDoTeste:async()=>movimento,recebedorId:12,
     lerAgenda:async (b,u)=>agDisponivel?lerAgendaReal(b,u):null,
     gravarProva:criarGravadorProvaSinalHml({db:{rpc:async (nome,a)=>{
       assert.equal(nome,'registrar_prova_sinal_hml');
@@ -74,10 +88,12 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
         [a.p_booking_id,a.p_buyer_id,a.p_tentativa_id,a.p_referencia_mp,a.p_aprovado_em,a.p_limite_aprovacao])).rows[0]};}
       catch(error){return {error};}
     }}})});
-  const concInputs={reserva,plano,idExterno:r.idExterno,aprovadoAteMs:Date.now()+60_000,
+  const {aprovadoAteMs}=await vinculoRepo.lerVinculo(attempt);
+  const concInputs={reserva,plano,idExterno:'999',aprovadoAteMs:0,
     tentativa:{id:stored.id,bookingId:stored.booking_id,metodo:stored.metodo,valorCentavos:Number(stored.valor_centavos),
       gateway:stored.gateway,moeda:stored.moeda,ambiente:stored.ambiente,parcelas:1}};
   assert.equal((await conciliador(concInputs)).estado,'pendente');
+  await assert.rejects(db.query('insert into booking_sinal_referencias_hml values($1,$2)',[attempt,'999']),e=>e.code==='23505');
   // Usa o handler do Operador e a função SQL reais, com comprador e prestador fictícios.
   const registrarEmbarque=criarEmbarqueSinalHml({getConfig:()=>({bookingId:id}),registrar:async a=>
     (await db.query('select * from registrar_embarque_sinal_hml($1,$2,$3)',
@@ -96,11 +112,12 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
   agDisponivel=true;
   const conciliacao=await conciliador(concInputs);assert.equal(conciliacao.estado,'sinal_pago_em_teste',JSON.stringify(conciliacao));
   assert.deepEqual(await conciliador(concInputs),conciliacao);
-  const direto=(ref,cliente=titular,limite=concInputs.aprovadoAteMs)=>db.query(
+  const direto=(ref,cliente=titular,limite=aprovadoAteMs)=>db.query(
     'select * from registrar_prova_sinal_hml($1,$2,$3,$4,$5,$6)',
     [id,cliente,attempt,ref,movimento.date_approved,new Date(limite).toISOString()]);
-  await assert.rejects(direto(String(90+i)),e=>e.code==='23505');
+  await assert.rejects(direto(String(90+i)),e=>e.code==='22023');
   await assert.rejects(direto(r.idExterno,uuid(98)),e=>e.code==='22023');
+  await assert.rejects(direto(r.idExterno,titular,aprovadoAteMs+1),e=>e.code==='22023');
   await assert.rejects(direto(r.idExterno,titular,Date.now()+90*60000),e=>e.code==='22023');
   assert.equal((await db.query('select count(*) as n from booking_sinal_provas_hml where tentativa_id=$1',[attempt])).rows[0].n,1);
   const primeiro=await embarcar(), repetido=await embarcar();

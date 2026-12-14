@@ -4,7 +4,7 @@ import {validarAgendaDoSinal} from './agendaSinalHml.js';
 // O SDK de Pix legado não recebe chave de idempotência: não reaproveitá-lo aqui.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandbox, lerAgenda, now=Date.now}) {
+export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandbox, registrarJanela, vincularReferencia, lerAgenda, now=Date.now}) {
   return async ({reserva, plano, titularId, tentativaId, metodo, ambiente}) => {
     if(ambiente !== 'homologacao') throw new Error('Emissão habilitada somente em homologação');
     if(!titularId || reserva?.user_id !== titularId || reserva.status_commercial !== 'awaiting_payment' ||
@@ -29,11 +29,14 @@ export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandb
     if(claim !== 'nova') throw new Error('Tentativa não registrada');
     try {
       const janela=await conferirAgenda();
+      const aprovadoAteMs=janela.agoraMs+(metodo==='pix'?31:2)*60_000;
+      await registrarJanela({tentativaId,iniciadoEmMs:janela.agoraMs,aprovadoAteMs});
       const resposta=await enviarParaSandbox({ ...janela,
         metodo, valorCentavos:registro.valorCentavos, referencia:`sinal:${tentativaId}`,
         chaveIdempotencia:tentativaId,
       });
-      if(!resposta?.id) return {estado:'em_revisao'};
+      if(!/^[0-9]{1,32}$/.test(String(resposta?.id??''))) return {estado:'em_revisao'};
+      await vincularReferencia({tentativaId,idExterno:String(resposta.id)});
       // Nunca confirma reserva pelo retorno da emissão. Falta consulta ao provedor.
       return {estado:'aguardar_conciliacao', idExterno:String(resposta.id)};
     } catch {
