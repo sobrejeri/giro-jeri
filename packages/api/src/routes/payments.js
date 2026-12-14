@@ -1,3 +1,4 @@
+import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
 import crypto        from 'node:crypto'
@@ -1225,6 +1226,16 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
   }
   return null
 }
+
+// Prévia privada somente de leitura. Não usa nenhuma API do gateway.
+router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPilotoSinalPrivado({
+  ligado: (id) => process.env.TURIVA_SINAL_PILOTO_PRIVADO_LEITURA === 'true' && isPrivateOperatorFixture(id),
+  consultar: async (id, ator) => {
+    const {data,error}=await supabase.rpc('ler_escopo_sinal_piloto',{p_booking_id:id,p_ator_id:ator});
+    if(error) throw error;
+    return data;
+  },
+}));
 
 // ── POST /api/payments/intent ───────────────────────────
 router.post('/intent', authenticate, async (req, res, next) => {
