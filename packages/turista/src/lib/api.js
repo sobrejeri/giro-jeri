@@ -297,6 +297,7 @@ export const api = {
   validateCoupon:         (body) => request('/api/payments/validate-coupon', { method: 'POST', body }),
   affiliateSavePix:       (body) => request('/api/affiliate/pix', { method: 'PUT', body }),
   createPaymentIntent:    (body) => request('/api/payments/intent',       { method: 'POST', body }),
+  getSinalCheckout: (id) => request(`/api/payments/booking/${encodeURIComponent(id)}/sinal-checkout`),
   getCheckoutKey:         (id)   => request(`/api/payments/booking/${id}/checkout-key`),
   // Checkout parcial (R3): cancela as pernas ainda pendentes e libera o
   // pagamento só do(s) veículo(s) já aceito(s). Retorna { dynamic_total, ... }.

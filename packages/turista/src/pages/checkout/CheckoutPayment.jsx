@@ -664,7 +664,42 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
 }
 
 // ─── CheckoutPayment (página principal) ─────────────────────
+const dinheiroSinal = (c) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c / 100)
+
 export default function CheckoutPayment() {
+  const { state } = useLocation()
+  const id = import.meta.env.VITE_SINAL_PREVIEW === 'true' && !state?.order_group_id ? state?.existing_booking_id : null
+  const titular = useAuth()?.user?.id
+  const [retorno,setRetorno] = useState(null)
+  useEffect(() => {
+    if (!id || !titular) return
+    let vigente=true
+    api.getSinalCheckout(id).then(d=>{if(vigente) setRetorno({id,titular,d})})
+      .catch(()=>{if(vigente) setRetorno({id,titular,erro:true})})
+    return ()=>{vigente=false}
+  }, [id,titular])
+  if (!id) return <CheckoutPaymentLegado key="novo" />
+  if (!titular) return <p className="p-6" role="status">Entre na conta que fez a reserva.</p>
+  if (retorno?.id !== id || retorno.titular !== titular) return <p className="p-6" role="status">Conferindo pagamento da reserva…</p>
+  if (retorno?.d?.modo === 'legado' && !retorno.erro) return <CheckoutPaymentLegado key={id} />
+  const d=retorno?.d
+  if (retorno.erro || d?.modo !== 'sinal_preview' || d.cobrancaHabilitada !== false) {
+    return <p className="p-6" role="alert">Não foi possível conferir a cobrança. Nenhum pagamento foi iniciado.</p>
+  }
+  const momentos={embarque:'no embarque',entrada:'na entrada',saida:'na saída',inicio:'no início'}
+  return <section className="mx-auto max-w-lg space-y-4 p-6" aria-label="Pagamento com sinal">
+    <p className="text-sm font-semibold">Prévia de homologação · sem cobrança</p>
+    <h1 className="text-xl font-bold">Pagamento da reserva</h1>
+    <dl className="space-y-3">
+      <div><dt>Total do serviço</dt><dd>{dinheiroSinal(d.totalCentavos)}</dd></div>
+      <div><dt>Sinal online ao Turiva</dt><dd className="font-bold">{dinheiroSinal(d.sinalCentavos)}</dd></div>
+      <div><dt>Saldo direto ao prestador {momentos[d.momento]}</dt><dd>{dinheiroSinal(d.saldoCentavos)}</dd></div>
+    </dl>
+    <p>Meios previstos para o sinal: Pix e cartão pelo Mercado Pago. O pagamento está desativado nesta prévia.</p>
+  </section>
+}
+
+function CheckoutPaymentLegado() {
   const navigate   = useNavigate()
   const { state }  = useLocation()
   const { t }      = useTranslation()

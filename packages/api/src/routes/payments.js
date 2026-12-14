@@ -1,3 +1,4 @@
+import { criarCheckoutSinalLeitura } from '../services/checkoutSinalLeitura.js'
 import { bloquearCheckoutIntegral } from '../services/guardCheckoutIntegral.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
@@ -1226,6 +1227,22 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
   }
   return null
 }
+
+// Prévia só de leitura, no ambiente isolado; jamais cria cobrança.
+router.get('/booking/:id/sinal-checkout', authenticate, criarCheckoutSinalLeitura({
+  ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
+  lerReservaDoTitular: async (id, userId) => {
+    const {data,error}=await supabase.from('bookings').select('id,user_id,order_group_id')
+      .eq('id',id).eq('user_id',userId).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+  lerPlano: async (id) => {
+    const {data,error}=await supabase.from('booking_sinal_plans').select('*').eq('booking_id',id).maybeSingle();
+    if(error) throw error;
+    return data;
+  },
+}));
 
 // ── POST /api/payments/intent ───────────────────────────
 router.post('/intent', authenticate, async (req, res, next) => {
