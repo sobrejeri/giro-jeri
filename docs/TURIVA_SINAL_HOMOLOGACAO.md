@@ -30,3 +30,6 @@ printf '%s\n' "$token" | node packages/api/criar-controle-mp-sinal.mjs --somente
 unset token recebedor comprador tentativa
 ```
 O pagamento só é solicitado se a tokenização do cartão confirmar modo de teste. Se houver resultado inconclusivo, confira a tentativa no provedor antes de iniciar outra. O comando só imprime um ID de pagamento após confirmar pela API que está aprovado em modo de teste na conta esperada. Essa prova de controle não valida o checkout completo e não cobre Pix.
+
+## Voucher e ordem de serviço com a prova de teste
+`TURIVA_SINAL_PROVA_PREVIEW_HML=true` é adicional às proteções existentes e só vale com o projeto isolado e o identificador exato da reserva de teste. A prévia do voucher respeita o titular; a ordem, o Admin. A confirmação não marca o saldo presencial como pago e não libera cobrança.

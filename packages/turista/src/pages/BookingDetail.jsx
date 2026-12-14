@@ -111,7 +111,7 @@ export default function BookingDetail() {
     <p className="text-sm font-semibold">Homologação · sem valor de comprovante</p>
     <h1 className="text-xl font-bold">Prévia do voucher</h1>
     <p>Total do serviço: {brl(data.totalCentavos)}</p>
-    <p>Sinal online ao Turiva: {brl(data.sinalCentavos)} (não confirmado nesta prévia)</p>
+    <p>Sinal online ao Turiva: {brl(data.sinalCentavos)} ({data.sinalConfirmadoEmTeste===true?'confirmado em teste':'ainda não confirmado'})</p>
     <p>Saldo a pagar ao prestador {momentos[data.momento]}: {brl(data.saldoCentavos)}</p>
   </section>
 }

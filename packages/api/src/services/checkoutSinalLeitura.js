@@ -1,5 +1,5 @@
 import { planoPersistidoParaCheckout } from './planoSinalPersistido.js';
-export function criarCheckoutSinalLeitura({ lerReservaDoTitular, lerPlano, ligado }) {
+export function criarCheckoutSinalLeitura({ lerReservaDoTitular, lerPlano, ligado, lerProva }) {
   return async (req,res,next) => {
     res.set('Cache-Control','no-store');
     if (!ligado()) return res.status(404).json({error:'Prévia indisponível'});
@@ -13,9 +13,11 @@ export function criarCheckoutSinalLeitura({ lerReservaDoTitular, lerPlano, ligad
       if (!row) return res.json({modo:'legado'});
       if (row.booking_id !== id || reserva.order_group_id) throw new Error('Plano inconsistente');
       const plano=planoPersistidoParaCheckout(row);
+      const prova=await lerProva?.(id,plano);
       return res.json({modo:'sinal_preview', cobrancaHabilitada:false, moeda:'BRL',
         totalCentavos:plano.totalCentavos, sinalCentavos:plano.sinalOnlineCentavos,
         saldoCentavos:plano.saldoPresencialCentavos, momento:plano.momento,
+        ...(prova?.estado==='sinal_pago_em_teste'?{sinalConfirmadoEmTeste:true}:{}),
         metodosPlanejados:['pix','credit_card'], gateway:'mercado_pago'});
     } catch (e) { return next(e); }
   };

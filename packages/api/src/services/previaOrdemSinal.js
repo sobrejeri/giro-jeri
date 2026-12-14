@@ -1,7 +1,7 @@
 import {planoPersistidoParaCheckout} from './planoSinalPersistido.js';
 import {descreverSinalEmTeste} from './descreverSinalEmTeste.js';
 
-export function criarPreviaOrdemSinal({ligado,lerPlano}) {
+export function criarPreviaOrdemSinal({ligado,lerPlano,lerProva}) {
   return async (req,res,next)=>{
     res.set('Cache-Control','no-store');
     if(!ligado() || req.user?.user_type!=='admin') return res.status(404).json({error:'Ordem indisponível'});
@@ -10,7 +10,9 @@ export function criarPreviaOrdemSinal({ligado,lerPlano}) {
     try {
       const row=await lerPlano(id);
       if(!row || row.booking_id!==id) return res.status(404).json({error:'A reserva não tem plano de sinal confirmado'});
-      const doc=descreverSinalEmTeste({plano:planoPersistidoParaCheckout(row)});
+      const plano=planoPersistidoParaCheckout(row);
+      const conciliacao=await lerProva?.(id,plano);
+      const doc=descreverSinalEmTeste({plano,conciliacao,tentativaId:conciliacao?.tentativaId});
       if(!doc) throw new Error('Plano inconsistente');
       // Sem conciliação registrada, não afirma "pago" nem envia a ordem.
       return res.json({tipo:'previa_ordem_servico',...doc});

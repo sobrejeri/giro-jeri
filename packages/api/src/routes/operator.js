@@ -1,5 +1,6 @@
 import { criarEmbarqueSinalHml } from '../services/embarqueSinalHml.js';
 import { configuracaoAceiteSinal, criarConfirmacaoSinalHml } from '../services/confirmacaoSinalHml.js';
+import { criarLeitorProvaSinalHml } from '../services/lerProvaSinalHml.js';
 import { criarPreviaOrdemSinal } from '../services/previaOrdemSinal.js';
 import { criarPreviaSinal } from '../services/previaSinal.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
@@ -306,6 +307,7 @@ router.post('/bookings/:id/sinal-confirmacao-hml', criarConfirmacaoSinalHml({
   },
 }));
 router.get('/bookings/:id/sinal-ordem-preview', criarPreviaOrdemSinal({
+  lerProva: criarLeitorProvaSinalHml({db:supabase}),
   ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
   lerPlano: async (id) => {
     const {data,error}=await supabase.from('booking_sinal_plans').select('*').eq('booking_id',id).maybeSingle();

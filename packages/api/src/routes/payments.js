@@ -1,4 +1,5 @@
 import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
+import { criarLeitorProvaSinalHml } from '../services/lerProvaSinalHml.js'
 import { criarCheckoutSinalLeitura } from '../services/checkoutSinalLeitura.js'
 import { bloquearCheckoutIntegral } from '../services/guardCheckoutIntegral.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
@@ -1241,6 +1242,7 @@ router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPiloto
 
 // Prévia só de leitura, no ambiente isolado; jamais cria cobrança.
 router.get('/booking/:id/sinal-checkout', authenticate, criarCheckoutSinalLeitura({
+  lerProva: criarLeitorProvaSinalHml({db:supabase}),
   ligado: () => process.env.TURIVA_SINAL_PREVIEW === 'true',
   lerReservaDoTitular: async (id, userId) => {
     const {data,error}=await supabase.from('bookings').select('id,user_id,order_group_id')

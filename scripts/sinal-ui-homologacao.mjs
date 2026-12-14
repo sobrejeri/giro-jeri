@@ -31,7 +31,7 @@ const perfil=q.get('perfil')||'titular', tela=q.get('tela');
 const user={id:perfil,user_type:perfil==='admin'?'admin':'tourist'};
 const useAuth=()=>({user}),useParams=()=>({id}),useLocation=()=>({state:{existing_booking_id:id}});
 const ler=async (path)=>{
-  const r=await fetch(path,{headers:{'x-fixture-role':perfil}});
+  const r=await fetch(path,{headers:{'x-fixture-role':perfil,'x-fixture-prova':q.get('prova')||''}});
   if(!r.ok) throw Error('Sem acesso');return r.json();
 };
 const api={getSinalCheckout:()=>ler('/fixture/checkout'),previaOrdemSinal:()=>ler('/fixture/ordem')};
@@ -46,9 +46,12 @@ createRoot(document.getElementById('root')).render(
 `;
 const bundle=await build({stdin:{contents:entrada,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,
   define:{'import.meta.env.VITE_SINAL_PREVIEW':'"true"','process.env.NODE_ENV':'"production"'}});
+const prova=async()=>({estado:'sinal_pago_em_teste',tentativaId:id,valorCentavos:6750,moeda:'BRL'});
 const checkout=criarCheckoutSinalLeitura({ligado:()=>true,
   lerReservaDoTitular:async(_,u)=>u==='titular'?{id,user_id:u}:null,lerPlano:async()=>row});
 const ordem=criarPreviaOrdemSinal({ligado:()=>true,lerPlano:async()=>row});
+const checkoutConfirmado=criarCheckoutSinalLeitura({ligado:()=>true,lerProva:prova,lerReservaDoTitular:async(_,u)=>u==='titular'?{id,user_id:u}:null,lerPlano:async()=>row});
+const ordemConfirmada=criarPreviaOrdemSinal({ligado:()=>true,lerProva:prova,lerPlano:async()=>row});
 const http=createServer((req,res)=>{
   if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript');return res.end(bundle.outputFiles[0].contents)}
   if(!req.url.startsWith('/fixture/')){
@@ -57,7 +60,8 @@ const http=createServer((req,res)=>{
   }
   const role=req.headers['x-fixture-role'];
   const response={set(k,v){res.setHeader(k,v)},status(s){res.statusCode=s;return this},json(o){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(o))}};
-  const consulta=req.url.endsWith('/ordem')?ordem:checkout;
+  const confirmada=req.headers['x-fixture-prova']==='sim';
+  const consulta=req.url.endsWith('/ordem')?(confirmada?ordemConfirmada:ordem):(confirmada?checkoutConfirmado:checkout);
   return consulta({params:{id},user:{id:role,user_type:role==='admin'?'admin':'tourist'}},response,()=>{res.statusCode=500;res.end()});
 });
 await new Promise(ok=>http.listen(0,'127.0.0.1',ok));
@@ -80,7 +84,14 @@ try {
     await page.getByText('Ordem de serviço · homologação').waitFor();
     assert.match(await page.locator('body').innerText(),/Sinal ainda não confirmado/);
     assert.match(await page.locator('body').innerText(),/382,50/);
-    await page.goto(url+'/?tela=voucher&perfil=outra');
+    await page.goto(url+'/?tela=voucher&prova=sim');
+    await page.getByText(/Sinal online ao Turiva:.*confirmado em teste/).waitFor();
+    assert.match(await page.locator('body').innerText(),/382,50/);
+    await page.goto(url+'/?tela=ordem&perfil=admin&prova=sim');
+    await page.getByRole('button',{name:'Prévia da ordem de serviço'}).click();
+    await page.getByText(/Sinal ao Turiva:.*confirmado em teste/).waitFor();
+    assert.match(await page.locator('body').innerText(),/382,50/);
+    await page.goto(url+'/?tela=voucher&perfil=outra&prova=sim');
     await page.getByRole('alert').waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(),/67,50|382,50/);
     await page.goto(url+'/?tela=ordem&perfil=outra');
