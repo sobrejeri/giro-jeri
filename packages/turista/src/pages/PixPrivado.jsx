@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {useParams} from 'react-router-dom'
+import {useParams,useSearchParams} from 'react-router-dom'
 import {useQuery} from '@tanstack/react-query'
 import {api} from '../lib/api'
 import {useAuth} from '../contexts/AuthContext'
@@ -53,6 +53,8 @@ function Piloto({id,userId}){
   </main>
 }
 export default function PixPrivado(){
- const {id}=useParams(),{user}=useAuth()
+ const {id:daRota}=useParams(),[params]=useSearchParams(),{user}=useAuth()
+ const id=daRota || params.get('reserva')
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id??''))return <p className="p-6" role="alert">Abra o link privado completo do seu teste.</p>
  return <Piloto key={user?.id+':'+id} userId={user?.id} id={id}/>
 }

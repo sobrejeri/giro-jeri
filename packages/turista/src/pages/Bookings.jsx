@@ -1,3 +1,4 @@
+import { isSinalPixPrivado } from '../lib/sinalPixPrivado.js'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
@@ -136,10 +137,11 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
 
   // Nome real do serviço quando o backend consegue resolvê-lo; o código da
   // reserva vira a linha de apoio (identifica sem roubar o lugar do nome).
-  const serviceName = booking.service_name || (isTour ? 'Passeio' : 'Transfer')
+  const pilotoPix = isSinalPixPrivado(booking)
+  const serviceName = pilotoPix ? 'Pix privado de teste' : (booking.service_name || (isTour ? 'Passeio' : 'Transfer'))
 
   return (
-    <div onClick={() => onDetail?.(booking.id)} className={`bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.99] transition-transform cursor-pointer flex flex-col ${noStretch ? '' : 'h-full'}`}>
+    <div onClick={() => pilotoPix ? onPay?.(booking) : onDetail?.(booking.id)} className={`bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.99] transition-transform cursor-pointer flex flex-col ${noStretch ? '' : 'h-full'}`}>
       {/* ── Hero ── */}
       <div className="relative h-[120px]">
         {booking.cover_image_url ? (
@@ -216,9 +218,9 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
         <div className="mt-auto flex items-center justify-between gap-3 pt-0.5">
           <div>
             <p className="text-[10px] text-gray-400 leading-none">
-              {rotuloDoTotal(status, booking)}
+              {pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)}
             </p>
-            <p className="text-[15px] font-bold text-gray-900 leading-none mt-0.5">{fmt(booking.total_amount)}</p>
+            <p className="text-[15px] font-bold text-gray-900 leading-none mt-0.5">{fmt(pilotoPix ? 1 : booking.total_amount)}</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
@@ -227,10 +229,10 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
                 onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
               >
-                Pagar agora
+                {pilotoPix ? 'Abrir Pix de R$ 1,00' : 'Pagar agora'}
               </button>
             )}
-            {['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
+            {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
               <button
                 onClick={(e) => { e.stopPropagation(); onCancel?.(booking) }}
                 className="flex items-center gap-1 border border-red-200 bg-red-50 text-red-600 text-[12px] font-semibold px-3 py-1.5 rounded-xl active:scale-95 transition-transform"
@@ -1131,6 +1133,10 @@ export default function Bookings() {
   }
 
   function handlePay(booking) {
+    if (isSinalPixPrivado(booking)) {
+      navigate(`/piloto-pix?reserva=${encodeURIComponent(booking.id)}`)
+      return
+    }
     let dateStr = '—'
     if (booking.service_date) {
       try { dateStr = format(new Date(booking.service_date + 'T00:00:00'), "d MMM", { locale: ptBR }) } catch {}
