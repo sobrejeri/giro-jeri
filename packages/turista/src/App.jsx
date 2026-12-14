@@ -1,3 +1,4 @@
+import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -182,6 +183,7 @@ export default function App() {
         <Route path="favoritos"           element={<Favoritos />} />
         <Route path="afiliado"            element={<Affiliate />} />
         <Route path="minhas-reservas"     element={<PrivateRoute><Bookings /></PrivateRoute>} />
+        <Route path="piloto-pix/:id" element={<PrivateRoute><PixPrivado /></PrivateRoute>} />
         <Route path="minhas-reservas/:id" element={<PrivateRoute><BookingDetail /></PrivateRoute>} />
         <Route path="perfil"              element={<Profile />} />
         <Route path="termos"              element={<Legal />} />

@@ -1,3 +1,4 @@
+import { criarRotasPixPrivadoReal } from '../services/rotasPixPrivadoReal.js'
 import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
 import { criarLeitorProvaSinalHml } from '../services/lerProvaSinalHml.js'
 import { criarCheckoutSinalLeitura } from '../services/checkoutSinalLeitura.js'
@@ -1231,6 +1232,13 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
 }
 
 // Endpoint privado exclusivo para verificar acesso; sem toque no gateway.
+// Piloto único, desativado por padrão. Não passa pelo checkout/webhook legado.
+const pilotoPixPrivadoReal = criarRotasPixPrivadoReal({ db: supabase })
+router.post('/sinal-piloto-real/notificacao', pilotoPixPrivadoReal.notificacao)
+router.post('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.emitir)
+router.get('/sinal-piloto-real/:id/codigo', authenticate, pilotoPixPrivadoReal.recuperar)
+router.get('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.estado)
+
 router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPilotoSinalPrivado({
   ligado: () => process.env.TURIVA_SINAL_PILOTO_PRIVADO_LEITURA === 'true',
   consultar: async (id, ator) => {

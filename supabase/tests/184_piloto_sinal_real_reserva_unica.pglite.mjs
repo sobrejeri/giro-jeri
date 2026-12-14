@@ -11,7 +11,7 @@ create table public.payments(booking_id uuid);
 create table public.transfer_fleet_resources(id uuid primary key,kind text,active bool,operator_id uuid);
 create table public.transfer_fleet_allocations(booking_id uuid,operator_id uuid,driver_id uuid,vehicle_id uuid,
   booked_during tstzrange,released_at timestamptz,hold_expires_at timestamptz);`);
-for(const nome of ['175_booking_sinal_plans','177_guard_booking_sinal_legacy_payment','180_escopo_sinal_piloto_privado','184_piloto_sinal_real_reserva_unica'])
+for(const nome of ['175_booking_sinal_plans','177_guard_booking_sinal_legacy_payment','180_escopo_sinal_piloto_privado','184_piloto_sinal_real_reserva_unica','185_leitura_estado_pix_piloto_real'])
   await db.exec(fs.readFileSync('supabase/migrations/'+nome+'.sql','utf8'));
 const id=x=>'10000000-0000-4000-8000-'+String(x).padStart(12,'0');
 const [b,a,c,d,v,t]=[1,2,3,4,5,6].map(id);
@@ -45,6 +45,10 @@ const momento=new Date().toISOString();
 assert.equal(await provar('12',momento),false);
 assert.equal(await provar('11',momento),true);
 assert.equal(await provar('11',momento),true);
+const l=async (actor)=>(await db.query('select ler_estado_pix_piloto_real($1,$2) as r',[b,actor])).rows[0].r;
+assert.equal((await l(c)).estado,'sinal_real_confirmado');
+assert.equal((await l(id(99))).estado,'indisponivel');
+assert.equal((await db.query("select ler_vinculo_pix_piloto_real($1,'11') as r",[b])).rows[0].r.pagamento_id,'11');
 assert.equal((await db.query('select count(*)::int as n from payments')).rows[0].n,0);
 assert.equal((await db.query('select payment_status from bookings')).rows[0].payment_status,'pending');
 console.log('piloto de R$1: escopo, agenda, tentativa única, vínculo imutável e legado preservado');

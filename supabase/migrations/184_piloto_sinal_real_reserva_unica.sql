@@ -20,8 +20,8 @@ language plpgsql security definer set search_path=''
 as $$
 declare
   escopo turiva_sinal_piloto.escopo%rowtype;
-  agora timestamptz := date_trunc('milliseconds',clock_timestamp());
-  vence timestamptz := agora+interval '31 minutes';
+  agora timestamptz := clock_timestamp();
+  vence timestamptz := date_trunc('seconds',agora)+interval '31 minutes';
   estado jsonb := pg_catalog.jsonb_build_object('estado','indisponivel');
   inserido uuid;
 begin
