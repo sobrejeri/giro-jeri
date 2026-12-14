@@ -1,9 +1,10 @@
+import {validarAgendaDoSinal} from './agendaSinalHml.js';
 // Emissor de homologação. Não é registrado nas rotas do Turiva.
 // Dependências obrigatórias: tentativa persistida e cliente isolado de teste.
 // O SDK de Pix legado não recebe chave de idempotência: não reaproveitá-lo aqui.
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandbox}) {
+export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandbox, lerAgenda, now=Date.now}) {
   return async ({reserva, plano, titularId, tentativaId, metodo, ambiente}) => {
     if(ambiente !== 'homologacao') throw new Error('Emissão habilitada somente em homologação');
     if(!titularId || reserva?.user_id !== titularId || reserva.status_commercial !== 'awaiting_payment' ||
@@ -17,6 +18,8 @@ export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandb
        plano.totalCentavos - plano.sinalOnlineCentavos !== plano.saldoPresencialCentavos) {
       throw new Error('Plano ou meio de pagamento não autorizado');
     }
+    const conferirAgenda=()=>validarAgendaDoSinal({lerAgenda,now,bookingId:reserva.id,buyerId:titularId,metodo});
+    await conferirAgenda();
     const registro={id:tentativaId,bookingId:reserva.id,metodo,valorCentavos:plano.sinalOnlineCentavos,
       moeda:'BRL',gateway:'mercado_pago',ambiente:'homologacao'};
     // Contrato: resolver como 'nova' apenas após INSERT único por booking_id.
@@ -25,7 +28,8 @@ export function criarEmissorSinalHomologacao({reservarTentativa, enviarParaSandb
     if(claim === 'existente') return {estado:'consultar_tentativa'};
     if(claim !== 'nova') throw new Error('Tentativa não registrada');
     try {
-      const resposta=await enviarParaSandbox({
+      const janela=await conferirAgenda();
+      const resposta=await enviarParaSandbox({ ...janela,
         metodo, valorCentavos:registro.valorCentavos, referencia:`sinal:${tentativaId}`,
         chaveIdempotencia:tentativaId,
       });

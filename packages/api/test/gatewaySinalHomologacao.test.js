@@ -34,8 +34,9 @@ test('Ensaio do emissor Pix/cartão conecta o registro, o pedido ao SDK e a espe
       return {id:123,live_mode:false,collector_id:20,currency_id:'BRL',payment_method_id:espera,installments:body.installments,
         payment_type_id:metodo==='pix'?'bank_transfer':'credit_card',transaction_amount:67.5,external_reference:body.external_reference,status:'approved'};
     }}});
-    const emitir=criarEmissorSinalHomologacao({reservarTentativa:async()=> 'nova',
-      enviarParaSandbox:pedido=>enviar({...base,pedido,cartao:{token:'ficticio',parcelas:1,metodoId:'visa'}})});
+    const emitir=criarEmissorSinalHomologacao({reservarTentativa:async()=> 'nova',now:()=>agoraMs,
+      lerAgenda:async()=>({estado:'protegida',booking_id:id,protegida_ate:new Date(base.agendaAteMs).toISOString()}),
+      enviarParaSandbox:pedido=>enviar({...base,agoraMs:pedido.agoraMs,agendaAteMs:pedido.agendaAteMs,pedido,cartao:{token:'ficticio',parcelas:1,metodoId:'visa'}})});
     const r=await emitir({reserva:{id,user_id:'titular',status_commercial:'awaiting_payment'},titularId:'titular',
       tentativaId:attempt,metodo,ambiente:'homologacao',plano:{bookingId:id,modelo:'sinal_online_saldo_presencial',
         totalCentavos:45000,sinalOnlineCentavos:6750,saldoPresencialCentavos:38250}});
