@@ -8,6 +8,7 @@ import {criarLeitorAgendaSinal} from '../packages/api/src/services/agendaSinalHm
 import {criarEmissorSinalHomologacao,criarReservaDeTentativaSinal} from '../packages/api/src/services/emissorSinalHomologacao.js';
 import {criarGatewaySinalHomologacao} from '../packages/api/src/services/gatewaySinalHomologacao.js';
 import {criarConciliadorSinal} from '../packages/api/src/services/conciliarSinalHomologacao.js';
+import {criarEmbarqueSinalHml} from '../packages/api/src/services/embarqueSinalHml.js';
 import {descreverSinalEmTeste} from '../packages/api/src/services/descreverSinalEmTeste.js';
 
 const db=new PGlite();
@@ -15,18 +16,18 @@ const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const admin=uuid(1), titular=uuid(2), driver=uuid(3), car=uuid(4);
 await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
 create table users(id uuid primary key,user_type text,is_active bool);
-create table bookings(id uuid primary key,user_id uuid,service_type text,booking_mode text,status_commercial text,payment_status text,order_group_id uuid,total_amount numeric);
+create table bookings(id uuid primary key,user_id uuid,service_type text,booking_mode text,status_commercial text,payment_status text,order_group_id uuid,total_amount numeric,booking_code text);
 create table payments(booking_id uuid);
 create table transfer_fleet_resources(id uuid primary key,kind text,active bool,operator_id uuid);
 create table transfer_fleet_allocations(booking_id uuid,operator_id uuid,driver_id uuid,vehicle_id uuid,booked_during tstzrange,released_at timestamptz,hold_expires_at timestamptz);`);
-for(const nome of ['175_booking_sinal_plans','176_confirmar_booking_sinal_plan','177_guard_booking_sinal_legacy_payment','178_booking_sinal_attempts','179_ler_agenda_sinal_hml'])
+for(const nome of ['175_booking_sinal_plans','176_confirmar_booking_sinal_plan','177_guard_booking_sinal_legacy_payment','178_booking_sinal_attempts','179_ler_agenda_sinal_hml','181_embarque_sinal_sem_codigo_hml'])
   await db.exec(fs.readFileSync('supabase/migrations/'+nome+'.sql','utf8'));
 await db.query("insert into users values($1,'admin',true),($2,'tourist',true)",[admin,titular]);
 await db.query("insert into transfer_fleet_resources values($1,'driver',true,$3),($2,'vehicle',true,$3)",[driver,car,admin]);
 
 for(const [i,metodo] of ['pix','credit_card'].entries()){
   const id=uuid(10+i), attempt=uuid(20+i);
-  await db.query("insert into bookings values($1,$2,'transfer','private','awaiting_acceptance','pending',null,450)",[id,titular]);
+  await db.query("insert into bookings values($1,$2,'transfer','private','awaiting_acceptance','pending',null,450,$3)",[id,titular,'HML-SINAL-DEMO00'+i]);
   let status=200, planoResposta;
   await criarConfirmacaoSinalHml({getConfig:()=>({bookingId:id,prestador:driver,momento:'embarque',taxaBps:1500,antecedenciaMin:1440,maxParcelas:1}),
     gravar:async a=>(await db.query('select * from confirmar_booking_sinal_plan($1,$2,$3,$4,$5,$6,$7,$8)',[
@@ -68,13 +69,36 @@ for(const [i,metodo] of ['pix','credit_card'].entries()){
     tentativa:{id:stored.id,bookingId:stored.booking_id,metodo:stored.metodo,valorCentavos:Number(stored.valor_centavos),
       gateway:stored.gateway,moeda:stored.moeda,ambiente:stored.ambiente,parcelas:1}};
   assert.equal((await conciliador(concInputs)).estado,'pendente');
+  // Usa o handler do Operador e a função SQL reais, com comprador e prestador fictícios.
+  const registrarEmbarque=criarEmbarqueSinalHml({getConfig:()=>({bookingId:id}),registrar:async a=>
+    (await db.query('select * from registrar_embarque_sinal_hml($1,$2,$3)',
+      [a.p_booking_id,a.p_admin_id,a.p_conferido])).rows[0]});
+  async function embarcar() {
+    const out={status:200};
+    await registrarEmbarque({params:{id},user:{id:admin,user_type:'admin'},body:{embarqueConferido:true}},
+      {set(){},status(n){out.status=n;return this},json(o){out.body=o}},e=>{throw e});
+    return out;
+  }
+  assert.equal((await embarcar()).status,409);
   movimento.status='approved';
   const conciliacao=await conciliador(concInputs);assert.equal(conciliacao.estado,'sinal_pago_em_teste');
+  // O teste injeta a prova do provedor simulado; não é um webhook nem emissão real.
+  await db.query('insert into booking_sinal_provas_hml(tentativa_id,referencia_mp,aprovado_em) values($1,$2,$3)',
+    [conciliacao.tentativaId,r.idExterno,movimento.date_approved]);
+  const primeiro=await embarcar(), repetido=await embarcar();
+  assert.equal(primeiro.status,200);
+  assert.equal(primeiro.body.embarqueRegistrado,true);
+  assert.deepEqual(repetido,primeiro);
+  const {rows:[embarque]}=await db.query('select registrado_por from booking_sinal_embarques_hml where booking_id=$1',[id]);
+  assert.equal(embarque.registrado_por,admin);
   const doc=descreverSinalEmTeste({plano,conciliacao,tentativaId:attempt,nomePrestador:'Prestador Demo'});
   assert.equal(doc.situacaoSinal,'Sinal confirmado em teste');
   assert.match(doc.sinalAoTuriva,/67,50/);assert.match(doc.saldoPresencial,/382,50/);
   assert.equal((await db.query('select status_commercial from bookings where id=$1',[id])).rows[0].status_commercial,'awaiting_payment');
-  console.log(metodo+': confirmação Admin, agenda fictícia, tentativa única, conciliação e documento passaram');
+  assert.equal((await db.query('select payment_status from bookings where id=$1',[id])).rows[0].payment_status,'pending');
+  console.log(metodo+': sinal simulado, embarque único sem PIN, documento e saldo presencial separado passaram');
 }
 assert.equal(Number((await db.query('select count(*) as n from payments')).rows[0].n),0);
+assert.equal(Number((await db.query('select count(*) as n from booking_sinal_embarques_hml')).rows[0].n),2);
 await db.close();
+
