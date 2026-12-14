@@ -92,6 +92,13 @@ export function criarServidorControle({env=process.env,executar=criarControleCar
   server.on('listening',async()=>{
     if(iniciou)return;
     iniciou=true;
+    if(env.TURIVA_SINAL_WEBHOOK_ATE&&env.TURIVA_SINAL_WEBHOOK_ATE!=='expirado'){
+      const segredo=env.TURIVA_SINAL_MP_WEBHOOK_SECRET_HML??'';
+      const disposicao=segredo.trim()==='PENDENTE'||!segredo.trim()?'assinatura_nao_salva'
+        : segredo.trim().length<32?'assinatura_incompleta'
+        : configWebhook()?'janela_aberta':'configuracao_incompleta';
+      log(JSON.stringify({webhookConfiguracao:disposicao}));
+    }
     const cfg=configuracaoControleRender(env);
     if(!cfg){log(JSON.stringify({controle:'desligado'}));return;}
     try{
