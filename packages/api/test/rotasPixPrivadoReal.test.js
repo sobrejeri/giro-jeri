@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {montarResumoFinanceiroPilotoSinal} from '../src/services/resumoFinanceiroPilotoSinal.js';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {blocksHomologationCheckout,canRunTransferFixture} from '../src/services/homologationBookings.js';
@@ -83,6 +84,14 @@ test('reserva privada: titular emite só R$1, aviso consulta pagamento e o estad
  const estado=await roda(rota.estado,agente());
  assert.equal(estado.body.estado,'sinal_real_confirmado');
  assert.equal(estado.body.saldoPresencialCentavos,567);
+ assert.deepEqual(estado.body.resumo,{tipo:'comprovante_piloto',ambiente:'piloto_privado',moeda:'BRL',totalCentavos:667,
+   sinal:{centavos:100,recebedor:'Turiva',estado:'confirmado'},
+   saldo:{centavos:567,recebedor:'Executador',momento:'no embarque',estado:'demonstrativo_nao_cobrar'}});
+ const ordem=await roda(rota.estado,agente(reserva,{...user,id:admin,user_type:'admin'}));
+ assert.equal(ordem.body.resumo.tipo,'previa_ordem_servico');
+ assert.deepEqual(ordem.body.resumo.saldo,estado.body.resumo.saldo);
+ assert.equal((await roda(rota.estado,agente(reserva,{...user,id:admin,user_type:'operator'}))).codigo,404);
+ assert.equal((await roda(rota.estado,agente(estranho))).codigo,404);
 });
 
 test('o novo ID não muda a lista legada nem abre a operação antiga',()=>{
@@ -180,4 +189,34 @@ test('reenvio do aviso em janela de diagnóstico exige assinatura e confirma som
  assert.equal(auditoria.at(-1).estado,'assinatura_valida_pix_ja_confirmado');
  assert.equal(leitura,2);
  assert.ok(!JSON.stringify(auditoria).includes(v1));
+});
+
+test('sinal e saldo vêm do servidor, e sinal pendente nunca aparece como pago',()=>{
+ const e={estado:'pix_privado_gerado',sinalCentavos:6750,saldoPresencialCentavos:38250};
+ const r=montarResumoFinanceiroPilotoSinal(e,'tourist');
+ assert.equal(r.totalCentavos,45000);assert.equal(r.sinal.estado,'nao_confirmado');
+ assert.equal(r.saldo.estado,'demonstrativo_nao_cobrar');
+ assert.equal(montarResumoFinanceiroPilotoSinal({...e,sinalCentavos:0},'admin'),null);
+ assert.equal(montarResumoFinanceiroPilotoSinal(e,'operator'),null);
+ assert.equal(montarResumoFinanceiroPilotoSinal({...e,estado:'indisponivel'},'admin'),null);
+});
+
+test('prévia do despacho é leitura exclusiva do Admin autorizado e ignora corpo do pedido',async()=>{
+ let estado='sinal_nao_confirmado', chamadas=0;
+ const db={async rpc(nome,args){
+   assert.equal(nome,'ler_previa_despacho_sinal_privado');
+   assert.deepEqual(args,{p_reserva:reserva,p_admin:admin});chamadas++;
+   return {data:{estado,...(estado==='apto_para_simular'?{simulacao:true,despachoAutorizado:false,saldoPresencialCobrado:false,saldoCentavos:567}:{})}};
+ }};
+ const rota=criarRotasPixPrivadoReal({db,env,now:()=>agora,fetchImpl:()=>assert.fail('sem chamada ao gateway')});
+ const pedido=agente(reserva,{id:admin,user_type:'admin'});pedido.body={forcar:true,pagamento:'confirmado'};
+ assert.equal((await roda(rota.previaDespacho,agente())).codigo,404);
+ assert.equal((await roda(rota.previaDespacho,agente(reserva,{id:estranho,user_type:'admin'}))).codigo,404);
+ assert.equal((await roda(rota.previaDespacho,agente(estranho,{id:admin,user_type:'admin'}))).codigo,404);
+ assert.equal(chamadas,0);
+ assert.equal((await roda(rota.previaDespacho,pedido)).body.estado,'sinal_nao_confirmado');
+ estado='agenda_sem_garantia';assert.equal((await roda(rota.previaDespacho,pedido)).body.estado,estado);
+ estado='apto_para_simular';const r=await roda(rota.previaDespacho,pedido);
+ assert.equal(r.body.despachoAutorizado,false);assert.equal(r.body.saldoPresencialCobrado,false);
+ assert.equal(r.body.saldoCentavos,567);assert.equal(chamadas,3);
 });

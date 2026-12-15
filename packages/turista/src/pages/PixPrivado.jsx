@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query'
 import {api} from '../lib/api'
 import {useAuth} from '../contexts/AuthContext'
 
+const brl=centavos=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(centavos/100)
 function Piloto({id,userId}){
   const [cpf,setCpf]=useState(''),[codigo,setCodigo]=useState(''),[erro,setErro]=useState('')
   const [ocupado,setOcupado]=useState(false),[copiado,setCopiado]=useState(false),[tentou,setTentou]=useState(false)
@@ -42,8 +43,15 @@ function Piloto({id,userId}){
   return <main className="mx-auto max-w-lg space-y-4 p-6">
     <h1 className="text-xl font-semibold">Pix privado do Turiva</h1>
     <p>Teste privado, sem contratação de um transfer.</p>
-    <p><strong>R$ 1,00</strong> de sinal online no Mercado Pago.</p>
-    <p>Saldo presencial de teste: R$ 5,67. Não há cobrança desse saldo nesta tela.</p>
+    {q.data.resumo ? <dl className="space-y-3 rounded-xl border p-4" aria-label="Valores da reserva de teste">
+      <div><dt>Total simulado da reserva</dt><dd className="font-semibold">{brl(q.data.resumo.totalCentavos)}</dd></div>
+      <div><dt>Sinal online ao Turiva</dt><dd className="font-semibold">{brl(q.data.resumo.sinal.centavos)}</dd></div>
+      <div><dt>Saldo presencial demonstrativo</dt><dd className="font-semibold">{brl(q.data.resumo.saldo.centavos)}</dd>
+        <dd>Em uma reserva real, o saldo seria pago direto ao executador no embarque. Neste teste, não pague esse valor.</dd></div>
+    </dl> : <>
+      <p><strong>R$ 1,00</strong> de sinal online no Mercado Pago.</p>
+      <p>Saldo presencial de teste: R$ 5,67. Não há cobrança desse saldo nesta tela.</p>
+    </>}
     {confirmado?<p role="status" className="font-semibold">Sinal confirmado</p>:<>
       {q.data.estado==='aguardando_emissao'&&!tentou&&<form onSubmit={e=>executar(e,true)} className="space-y-3">
         <label htmlFor="cpf-piloto">CPF de quem vai pagar</label>

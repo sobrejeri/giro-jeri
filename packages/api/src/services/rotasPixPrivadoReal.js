@@ -1,5 +1,6 @@
 // Fronteira HTTPS e persistência do Pix privado. Não serve checkout público.
 import {randomUUID} from 'node:crypto';
+import {montarResumoFinanceiroPilotoSinal} from './resumoFinanceiroPilotoSinal.js';
 import {criarEmissorPilotoReal,criarConciliadorPilotoReal} from './emitirPilotoSinalReal.js';
 import {lerSinalMercadoPagoAssinado} from './webhookSinalHml.js';
 
@@ -237,14 +238,33 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
         return res.json({pixCopiaCola:p.qr_code,valorCentavos:100});
       }catch{return res.status(503).json({error:'Código não disponível'});}
     },
+    async previaDespacho(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.adminId||req.user?.user_type!=='admin')return ocultar(res);
+      try{
+        const r=await rpc('ler_previa_despacho_sinal_privado',{p_reserva:c.reservaId,p_admin:c.adminId});
+        if(!r||r.estado==='indisponivel')return ocultar(res);
+        if(r.estado==='sinal_nao_confirmado'||r.estado==='agenda_sem_garantia')
+          return res.json({estado:r.estado,simulacao:true,despachoAutorizado:false});
+        if(r.estado!=='apto_para_simular'||r.simulacao!==true||r.despachoAutorizado!==false||
+          r.saldoPresencialCobrado!==false||r.saldoCentavos!==567)return res.status(503).json({error:'Prévia não disponível'});
+        return res.json({estado:r.estado,simulacao:true,despachoAutorizado:false,saldoPresencialCobrado:false,saldoCentavos:r.saldoCentavos});
+      }catch{return res.status(503).json({error:'Prévia não disponível'});}
+    },
     async estado(req,res){
       res.set('Cache-Control','no-store');
       const c=cfg();
-      if(!c||req.params.id!==c.reservaId||![c.compradorId,c.adminId].includes(req.user?.id))return ocultar(res);
+      if(!c||req.params.id!==c.reservaId)return ocultar(res);
+      const papel=req.user?.id===c.compradorId&&req.user?.user_type==='tourist'?'tourist':
+        req.user?.id===c.adminId&&req.user?.user_type==='admin'?'admin':null;
+      if(!papel)return ocultar(res);
       try{
         const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:req.user.id});
         if(!estado||estado?.estado==='indisponivel')return ocultar(res);
-        return res.json(estado);
+        const resumo=montarResumoFinanceiroPilotoSinal(estado,papel);
+        if(!resumo)return res.status(503).json({error:'Resumo não disponível'});
+        return res.json({...estado,resumo});
       }catch{return res.status(503).json({error:'Estado não disponível'});}
     },
   };
