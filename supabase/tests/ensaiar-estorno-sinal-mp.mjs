@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
+import { avaliarCancelamentoSinal } from '../../packages/api/src/services/politicaCancelamentoSinal.js';
 
 if(process.env.TURIVA_ESTORNO_ENSAIO!=='1')throw Error('Use apenas o workflow de homologação.');
 const exec=promisify(execFile);
@@ -106,8 +107,21 @@ async function iniciar(id,autorizacaoDeTeste){
 }
 
 try {
- const ok={admin:true,politicaDefinida:true,antesDoServico:true};
+ const dadosPolitica={
+  reserva:{id:'sim-reserva',sinalCentavos:100,saldoCentavos:567,politicaAceita:'ensaio',statusExecucao:'aguardando_inicio',
+   saldoPresencialRegistrado:false,contratadoEm:'2026-12-14T10:00:00-03:00',inicioEm:'2026-12-16T10:00:00-03:00'},
+  pedido:{reservaId:'sim-reserva',solicitadoEm:'2026-12-15T13:00:00Z'},
+  prova:{reservaId:'sim-reserva',estado:'confirmado',moeda:'BRL',valorCentavos:100,estornadoCentavos:0},
+  politica:{versao:'ensaio',antecedenciaMinutos:1440,publicadaEm:'2026-12-13T10:00:00-03:00'}
+ };
+ const resultadoPolitica=avaliarCancelamentoSinal(dadosPolitica);
+ assert.equal(resultadoPolitica.estado,'elegivel_sinal_integral');
+ assert.equal(resultadoPolitica.estornoAutorizado,false);
+ const ok={admin:true,politicaDefinida:resultadoPolitica.estado==='elegivel_sinal_integral',antesDoServico:true};
  dados(101);
+ const atraso=avaliarCancelamentoSinal({...dadosPolitica,pedido:{...dadosPolitica.pedido,solicitadoEm:'2026-12-15T13:00:01Z'}});
+ assert.equal(await iniciar(101,{...ok,politicaDefinida:atraso.estado==='elegivel_sinal_integral'}),'revisao_manual');
+ assert.equal(mock.get(101).posts.length,0);
  assert.equal(await iniciar(101,{...ok,politicaDefinida:false}),'revisao_manual');
  assert.equal(await iniciar(101,{...ok,antesDoServico:false}),'revisao_manual');
  assert.equal(await iniciar(101,{...ok,admin:false}),'revisao_manual');
