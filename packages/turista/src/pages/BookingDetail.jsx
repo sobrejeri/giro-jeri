@@ -154,6 +154,7 @@ export default function BookingDetail() {
     refetchOnWindowFocus: true,
   })
 
+  const {data:planoSinal}=useQuery({queryKey:['sinal-detalhe',id],enabled:!!id&&data?.payment_model==='deposit',queryFn:()=>api.consultarSinal(id),retry:false,gcTime:0})
   const booking = data
 
   // ── Avaliação ───────────────────────────────────────────────────────────
@@ -343,6 +344,11 @@ export default function BookingDetail() {
       </header>
 
       <main className="px-4 pt-4 pb-10 max-w-2xl lg:max-w-3xl mx-auto space-y-3">
+        {planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
+          <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
+          <p>Saldo {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Recebido':'Recebimento não registrado'}</p>
+          {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}
+        </section>}
 
         {/* Status Banner */}
         <div className={`${meta.bg} rounded-2xl p-4 border ${meta.border}`}>

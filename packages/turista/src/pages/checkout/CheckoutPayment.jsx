@@ -1,3 +1,4 @@
+import PixSinal from './PixSinal'
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -1192,6 +1193,7 @@ export default function CheckoutPayment() {
           </div>
         </div>
 
+        <PixSinal key={existing_booking_id||'completo'} reserva={order_group_id?null:existing_booking_id}>
         {/* Pagamento (Brick unificado: cartão + PIX) */}
         <div className="bg-white rounded-2xl shadow-[0_1px_4px_rgba(0,0,0,0.05)] overflow-hidden">
           <p className="text-[14px] font-bold text-gray-900 px-4 pt-4 pb-1">{t('payment.choose')}</p>
@@ -1340,6 +1342,7 @@ export default function CheckoutPayment() {
           </div>
         </div>
 
+        </PixSinal>
         <div className="bg-green-50 rounded-2xl p-3.5 border border-green-100">
           <div className="flex items-start gap-2.5">
             <ShieldCheck size={16} className="text-green-500 shrink-0 mt-0.5" />

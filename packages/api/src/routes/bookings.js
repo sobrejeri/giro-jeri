@@ -466,7 +466,7 @@ router.get('/:id/controle-sinal',authenticate,async(req,res,next)=>{
 router.post('/:id/controle-sinal',authenticate,requireAdmin,async(req,res,next)=>{
   try{
     const {acao,centavos,conferido}=req.body||{};
-    if(!['pedir','aprovar','recusar','receber'].includes(acao)||conferido!==true||
+    if(!['pedir','aprovar','recusar','receber','embarcar','concluir'].includes(acao)||conferido!==true||
       (acao==='receber'&&(!Number.isSafeInteger(centavos)||centavos<=0)))return res.sendStatus(400);
     const estado=await controleSinal(req,acao,acao==='receber'?centavos:null);
     if(!['registrado','em_revisao'].includes(estado))return res.status(409).json({error:'Ação bloqueada. Confira a reserva e os registros de pagamento e embarque.'});
