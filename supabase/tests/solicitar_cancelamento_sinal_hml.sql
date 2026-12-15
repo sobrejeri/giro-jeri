@@ -88,4 +88,8 @@ begin
  if (select count(*) from public.encaminhamentos_cancelamento_sinal where booking_id=b and decidido_por=admin and motivo='conferir_pagamento')<>1
  or not exists(select 1 from public.bookings where id=b and status_operational='new' and status_commercial='paid')
  then raise exception 'registro não preservou autor, decisão e estado original'; end if;
+ resultado:=public.ler_pedido_cancelamento_sinal_hml(b,admin);
+ if resultado->'encaminhamento'->>'motivo' is distinct from 'conferir_pagamento'
+ or resultado->'encaminhamento' ? 'decididoPor'
+ then raise exception 'leitura não recuperou encaminhamento mínimo'; end if;
 end $$;

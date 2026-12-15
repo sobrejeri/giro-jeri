@@ -36,7 +36,11 @@ export function criarLeituraAdminCancelamentoSinalHml({configurar=()=>null, ler}
       if(r?.estado==='indisponivel')return res.status(404).json(erro);
       if(r?.estado==='sem_pedido')return res.status(200).json({estado:'sem_pedido'});
       if(r?.estado!=='em_revisao'||typeof r.solicitadoEm!=='string'||!Number.isFinite(Date.parse(r.solicitadoEm)))return res.status(503).json(erro);
-      return res.status(200).json({estado:'em_revisao',solicitadoEm:r.solicitadoEm});
+      const e=r.encaminhamento;
+      if(e!==undefined&&(!MOTIVOS.has(e?.motivo)||typeof e.decididoEm!=='string'||!Number.isFinite(Date.parse(e.decididoEm))))
+        return res.status(503).json(erro);
+      return res.status(200).json({estado:'em_revisao',solicitadoEm:r.solicitadoEm,
+        ...(e?{encaminhamento:{motivo:e.motivo,decididoEm:e.decididoEm}}:{})});
     }catch{return res.status(503).json(erro)}
   };
 }

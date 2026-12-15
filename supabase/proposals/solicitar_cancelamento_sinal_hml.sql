@@ -28,19 +28,6 @@ begin
 end $$;
 revoke all on function public.solicitar_cancelamento_sinal_hml(uuid,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.solicitar_cancelamento_sinal_hml(uuid,uuid) to service_role;
-create function public.ler_pedido_cancelamento_sinal_hml(p_reserva uuid,p_admin uuid)
-returns jsonb language sql stable security definer set search_path='' as $leitura$
-  select coalesce((
-    select case when s.booking_id is null then jsonb_build_object('estado','sem_pedido')
-      else jsonb_build_object('estado','em_revisao','solicitadoEm',s.solicitado_em) end
-    from public.booking_sinal_plans p
-    join public.users u on u.id=p_admin and u.is_active and u.user_type='admin'
-    left join public.solicitacoes_cancelamento_sinal s on s.booking_id=p.booking_id
-    where p.booking_id=p_reserva
-  ),jsonb_build_object('estado','indisponivel'));
-$leitura$;
-revoke all on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) from public, anon, authenticated, service_role;
-grant execute on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) to service_role;
 -- A decisão é um encaminhamento administrativo. Não altera reserva ou pagamento.
 create table public.encaminhamentos_cancelamento_sinal (
  booking_id uuid primary key references public.solicitacoes_cancelamento_sinal(booking_id) on delete restrict,
@@ -73,4 +60,19 @@ begin
 end $decisao$;
 revoke all on function public.encaminhar_cancelamento_sinal_hml(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.encaminhar_cancelamento_sinal_hml(uuid,uuid,text) to service_role;
+create function public.ler_pedido_cancelamento_sinal_hml(p_reserva uuid,p_admin uuid)
+returns jsonb language sql stable security definer set search_path='' as $leitura$
+  select coalesce((
+    select case when s.booking_id is null then jsonb_build_object('estado','sem_pedido')
+      else jsonb_strip_nulls(jsonb_build_object('estado','em_revisao','solicitadoEm',s.solicitado_em,
+        'encaminhamento',case when e.booking_id is not null then jsonb_build_object('motivo',e.motivo,'decididoEm',e.decidido_em) end)) end
+    from public.booking_sinal_plans p
+    join public.users u on u.id=p_admin and u.is_active and u.user_type='admin'
+    left join public.solicitacoes_cancelamento_sinal s on s.booking_id=p.booking_id
+    left join public.encaminhamentos_cancelamento_sinal e on e.booking_id=s.booking_id
+    where p.booking_id=p_reserva
+  ),jsonb_build_object('estado','indisponivel'));
+$leitura$;
+revoke all on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) to service_role;
 commit;

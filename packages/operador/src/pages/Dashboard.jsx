@@ -708,7 +708,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
-      {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml pedido={pedidoCancelamentoHml.data}/>}
+      {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
           {veioLinkPrevia || abrirPreviaSinal ? (
