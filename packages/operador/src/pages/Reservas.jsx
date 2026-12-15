@@ -683,6 +683,28 @@ function QuoteRequestCard({ quote, onQuote }) {
 // as solicitações disponíveis + cotações (sem "Minhas corridas", sem cabeçalho
 // nem abas próprias — o cockpit já tem tudo isso). As "minhas" viraram o
 // pipeline do próprio Operações (Aguardando/Em andamento/…).
+const valorPrevia=centavos=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(centavos/100)
+function PreviaOrdemPixPrivado({id,adminId}){
+  const q=useQuery({queryKey:['previa-ordem-pix-privado',adminId,id],queryFn:()=>api.previaOrdemPixPrivado(id),retry:false,gcTime:0,staleTime:0})
+  const despacho=useQuery({queryKey:['previa-despacho-pix-privado',adminId,id],queryFn:()=>api.previaDespachoPixPrivado(id),enabled:false,retry:false,gcTime:0})
+  if(q.isPending)return <p role="status" className="p-3">Conferindo a ordem de teste…</p>
+  const dados=q.data?.resumo
+  if(q.isError||dados?.tipo!=='previa_ordem_servico')return <p role="status" className="p-3">Prévia de ordem indisponível.</p>
+  return <section className="mb-4 space-y-3 rounded-xl border bg-white p-4" aria-label="Prévia da ordem de serviço">
+    <h2 className="font-bold">Prévia da ordem de serviço</h2>
+    <p>Teste privado. Não autoriza cobrança, embarque nem despacho.</p>
+    <dl className="space-y-2">
+      <div><dt>Total simulado</dt><dd>{valorPrevia(dados.totalCentavos)}</dd></div>
+      <div><dt>Sinal online ao Turiva</dt><dd>{valorPrevia(dados.sinal.centavos)} · {dados.sinal.estado==='confirmado'?'Confirmado':'Não confirmado'}</dd></div>
+      <div><dt>Saldo direto ao executador no embarque</dt><dd>{valorPrevia(dados.saldo.centavos)} · Demonstrativo, não cobrar</dd></div>
+    </dl>
+    <button type="button" className="rounded border px-4 py-2" disabled={despacho.isFetching} onClick={()=>despacho.refetch()}>Conferir prontidão do despacho</button>
+    {despacho.isError && <p role="status">A verificação está indisponível.</p>}
+    {!despacho.isError && despacho.data?.estado==='sinal_nao_confirmado' && <p role="status">Não apto: falta confirmar o sinal.</p>}
+    {!despacho.isError && despacho.data?.estado==='agenda_sem_garantia' && <p role="status">Não apto: falta garantir motorista e veículo na agenda.</p>}
+    {!despacho.isError && despacho.data?.estado==='apto_para_simular' && <p role="status">Sinal e agenda conferidos. Nenhum despacho foi realizado.</p>}
+  </section>
+}
 export default function Reservas({ soNovas = false }) {
   const { user }    = useAuth()
   const navigate    = useNavigate()
@@ -1100,6 +1122,8 @@ export default function Reservas({ soNovas = false }) {
       </div>
       )}
 
+      {isElevated && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(searchParams.get('previaSinal')??'') &&
+        <PreviaOrdemPixPrivado id={searchParams.get('previaSinal')} adminId={user.id} />}
       {/* Conteúdo */}
       {isError ? (
         <div className="text-center py-16 text-red-500">

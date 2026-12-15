@@ -33,6 +33,10 @@ function PrivateRoute({ children }) {
 // Operações. O ADMIN abre conforme o painel que escolheu (padrão: passeios).
 function HomeRedirect() {
   const { user, adminPanel } = useAuth()
+  const previa = new URLSearchParams(useLocation().search).get('previaSinal')
+  if (user?.user_type === 'admin' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(previa ?? '')) {
+    return <Navigate to={`/dashboard?tab=novas&previaSinal=${encodeURIComponent(previa)}`} replace />
+  }
   // Admin que deixou o painel em "Empresa" volta para ele ao abrir o app.
   if (user?.user_type === 'admin' && adminPanel === 'company') return <Navigate to="/empresa" replace />
   const ehParking = user?.user_type === 'admin'
