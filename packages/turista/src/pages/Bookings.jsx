@@ -82,6 +82,9 @@ function Overlay({ children }) {
 
 /* ── Cancel Dialog ──────────────────────────────────────────── */
 function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
+  const consulta=useQuery({queryKey:['controle-sinal',booking.id],queryFn:()=>api.consultarSinal(booking.id),gcTime:0,retry:1})
+  const plano=consulta.data?.item
+  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'O Admin vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
   const { t } = useTranslation()
   return (
     <Overlay>
@@ -95,7 +98,7 @@ function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
         <p className="text-sm text-gray-500 text-center mb-1">
           {booking.booking_code}
         </p>
-        <p className="text-xs text-gray-400 text-center mb-4">{t('bookings.cancelConfirm')}</p>
+        <p className="text-xs text-gray-400 text-center mb-4">{plano||!consulta.data||consulta.isError ? aviso : t('bookings.cancelConfirm')}</p>
         {error && (
           <p className="text-xs text-red-500 bg-red-50 rounded-xl px-3 py-2 text-center mb-4">{error}</p>
         )}
@@ -103,10 +106,10 @@ function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
           <button onClick={onClose}
             className="flex-1 h-12 border-2 border-gray-200 rounded-2xl text-sm font-bold text-gray-600 active:scale-95 transition-transform"
           >{t('bookings.cancelClose')}</button>
-          <button onClick={onConfirm} disabled={loading}
+          <button onClick={onConfirm} disabled={loading||!consulta.data||consulta.isError||!!plano?.pedido}
             className="flex-1 h-12 bg-red-500 text-white rounded-2xl text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform disabled:opacity-60"
           >
-            {loading ? <><Loader2 size={16} className="animate-spin" />{t('bookings.cancelling')}</> : t('bookings.cancelBtn')}
+            {loading ? <><Loader2 size={16} className="animate-spin" />{t('bookings.cancelling')}</> : plano?'Solicitar análise':t('bookings.cancelBtn')}
           </button>
         </div>
       </div>
@@ -1062,7 +1065,8 @@ export default function Bookings() {
     setCancelLoading(true)
     setCancelError(null)
     try {
-      await api.cancelBooking(cancelTarget.id, { reason: 'Cancelado pelo cliente' })
+      const resposta=await api.cancelBooking(cancelTarget.id, { reason: 'Cancelado pelo cliente' })
+      if(resposta?.estado==='em_revisao')window.alert('Pedido enviado para revisão. A reserva continua ativa. Nenhum estorno foi realizado.')
       queryClient.invalidateQueries({ queryKey: ['my-bookings'] })
       setCancelTarget(null)
     } catch (err) {
