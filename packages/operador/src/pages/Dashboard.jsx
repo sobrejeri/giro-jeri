@@ -23,7 +23,8 @@ import Input, { Textarea } from '../components/ui/Input'
 // "Novas" (solicitações disponíveis + cotações) é a MESMA tela de antes,
 // embutida aqui como aba do cockpit — reaproveita toda a lógica de aceitar/
 // combo/perna/cotação sem duplicar nada.
-import Reservas from './Reservas'
+import Reservas, { PreviaOrdemPixPrivado } from './Reservas'
+import { useAuth } from '../contexts/AuthContext'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -443,6 +444,8 @@ const PER_PAGE = 8
 // bloqueio antes da tentativa, em vez de deixar o erro aparecer só no clique.
 export default function Dashboard() {
   const [searchParams] = useSearchParams()
+  const { user } = useAuth()
+  const [abrirPreviaSinal, setAbrirPreviaSinal] = useState(false)
   const [date, setDate]        = useState('all')
   const [serviceType, setType] = useState('')
   // Abre direto em "Novas" quando vem do link do WhatsApp (/reservas →
@@ -573,6 +576,11 @@ export default function Dashboard() {
 
   const columns  = data?.columns || {}
   const allBooks = useMemo(() => Object.values(columns).flat(), [columns])
+  // Descoberta visual de um único piloto já autorizado. A API continua validando acesso e prazo.
+  const pilotoPrivadoId = '52f31b45-8774-421c-8e75-ac3afca1624d'
+  const veioLinkPrevia = searchParams.get('previaSinal') === pilotoPrivadoId
+  const podeMostrarPrevia = user?.user_type === 'admin' &&
+    (veioLinkPrevia || allBooks.some(b => b?.id === pilotoPrivadoId))
   // Reservas canceladas vêm à parte (fora das colunas ativas) — o operador
   // acompanha aqui quando o cliente desiste, em vez de a reserva sumir.
   const cancelledBooks = useMemo(() => (Array.isArray(data?.cancelled) ? data.cancelled : []), [data])
@@ -689,6 +697,18 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4">
+
+      {podeMostrarPrevia && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+          {veioLinkPrevia || abrirPreviaSinal ? (
+            <PreviaOrdemPixPrivado key={`${user.id}:${pilotoPrivadoId}`} id={pilotoPrivadoId} adminId={user.id} />
+          ) : (
+            <button type="button" className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-900" onClick={() => setAbrirPreviaSinal(true)}>
+              Abrir prévia de despacho do teste Pix
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Toolbar de data ─────────────────────────────── */}
       <div className="flex items-center flex-wrap gap-2">

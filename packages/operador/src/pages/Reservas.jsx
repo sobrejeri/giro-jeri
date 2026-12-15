@@ -684,7 +684,7 @@ function QuoteRequestCard({ quote, onQuote }) {
 // nem abas próprias — o cockpit já tem tudo isso). As "minhas" viraram o
 // pipeline do próprio Operações (Aguardando/Em andamento/…).
 const valorPrevia=centavos=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(centavos/100)
-function PreviaOrdemPixPrivado({id,adminId}){
+export function PreviaOrdemPixPrivado({id,adminId}){
   const q=useQuery({queryKey:['previa-ordem-pix-privado',adminId,id],queryFn:()=>api.previaOrdemPixPrivado(id),retry:false,gcTime:0,staleTime:0})
   const despacho=useQuery({queryKey:['previa-despacho-pix-privado',adminId,id],queryFn:()=>api.previaDespachoPixPrivado(id),enabled:false,retry:false,gcTime:0})
   if(q.isPending)return <p role="status" className="p-3">Conferindo a ordem de teste…</p>
@@ -1122,8 +1122,6 @@ export default function Reservas({ soNovas = false }) {
       </div>
       )}
 
-      {isElevated && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(searchParams.get('previaSinal')??'') &&
-        <PreviaOrdemPixPrivado id={searchParams.get('previaSinal')} adminId={user.id} />}
       {/* Conteúdo */}
       {isError ? (
         <div className="text-center py-16 text-red-500">
