@@ -24,7 +24,7 @@ import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../service
 import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 
 import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
-import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture } from '../services/homologationBookings.js';
+import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture, protectPixSignalFixture } from '../services/homologationBookings.js';
 
 const router = Router();
 router.use(authenticate);
@@ -1753,7 +1753,7 @@ router.get('/bookings/:id/routing', requireAdmin, async (req, res, next) => {
 // Exceção do PIN (096): quando o cliente está sem acesso ao código, o admin
 // encerra a corrida manualmente. Fica registrado que foi por override e quem
 // fez. O repasse do motorista é gerado a partir do despacho já existente.
-router.post('/bookings/:id/force-complete', requireAdmin, async (req, res, next) => {
+router.post('/bookings/:id/force-complete', requireAdmin, protectPixSignalFixture(), async (req, res, next) => {
   try {
     const patch = {
       status_operational: 'completed',

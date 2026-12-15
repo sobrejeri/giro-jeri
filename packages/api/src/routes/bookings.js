@@ -19,7 +19,7 @@ import { checkQuoteOnly } from '../services/sobCotacao.js';
 
 const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
 
-import { isHomologationBooking, isPrivateOperatorFixture } from '../services/homologationBookings.js';
+import { isHomologationBooking, isPrivateOperatorFixture, protectPixSignalFixture } from '../services/homologationBookings.js';
 import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
@@ -602,7 +602,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
 });
 
 // ── POST /api/bookings/:id/cancel ─────────────────────
-router.post('/:id/cancel', authenticate, async (req, res, next) => {
+router.post('/:id/cancel', authenticate, protectPixSignalFixture(), async (req, res, next) => {
   try {
     const { cancel_reason } = req.body;
 

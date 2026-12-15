@@ -18,8 +18,7 @@ export function blocksHomologationCheckout(bookings, env = process.env) {
 
 // Scope is explicit on the server and never accepted from a request body.
 export function isPrivateOperatorFixture(id, env = process.env) {
-  const pilotosPix=[env.TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID,env.TURIVA_SINAL_REAL_ARCHIVED_HOMOLOGATION_BOOKING_ID];
-  if(typeof id==='string'&&pilotosPix.some(pix=>UUID.test(pix??'')&&id.toLowerCase()===pix))return true;
+  if (isPrivatePixSignalFixture(id, env)) return true;
   return isHomologationBooking(id, env) ||
     isHomologationBooking(id, { TURIVA_HOMOLOGATION_BOOKING_IDS: env.TURIVA_TRANSFER_HOMOLOGATION_BOOKING_IDS }) ||
     isHomologationBooking(id, { TURIVA_HOMOLOGATION_BOOKING_IDS: env.TURIVA_SHARED_TOUR_HOMOLOGATION_BOOKING_IDS });
@@ -39,4 +38,19 @@ export function onlyPrivateTransferFixture(req, res, next) {
     return res.status(404).json({ error: 'Reserva fora deste piloto.' });
   }
   return next();
+}
+
+export function isPrivatePixSignalFixture(id, env = process.env) {
+  const ids = [env.TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID, env.TURIVA_SINAL_REAL_ARCHIVED_HOMOLOGATION_BOOKING_ID];
+  return typeof id === 'string' && ids.some(pix => UUID.test(pix ?? '') && id.toLowerCase() === pix);
+}
+
+// These exact pilot records store proofs in a separate ledger. Legacy mutation
+// cannot cancel, conclude, notify, or start a payment flow for them.
+export function protectPixSignalFixture(env = process.env) {
+  return (req, res, next) => {
+    if (!isPrivatePixSignalFixture(req.params.id, env)) return next();
+    res.set('Cache-Control', 'private, no-store');
+    return res.status(409).json({error:'Ação do fluxo comum indisponível nesta reserva de teste.',code:'PRIVATE_SIGNAL_PILOT'});
+  };
 }
