@@ -15,6 +15,8 @@ on:
       - 'supabase/tests/ordem-despacho-sinal-hml.sql'
       - 'supabase/proposals/previa_despacho_sinal_comercial.sql'
       - 'supabase/tests/previa_despacho_sinal_comercial.sql'
+      - 'supabase/proposals/conciliar_sinal_comercial.sql'
+      - 'packages/api/**/conciliacaoSinalComercial*'
       - 'e2e/pedido-cancelamento-sinal-ui.test.mjs'
 permissions:
   contents: read
@@ -42,7 +44,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs packages/api/test/rotasCancelamentoSinalHml.test.js
+      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs packages/api/test/rotasCancelamentoSinalHml.test.js packages/api/test/conciliacaoSinalComercial.test.js
       - name: Testar registro em PostgreSQL descartável
         env:
           PGPASSWORD: ensaio-sem-valor

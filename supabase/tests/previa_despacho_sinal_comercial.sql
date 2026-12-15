@@ -57,3 +57,34 @@ begin
  or r->>'saldoPresencialCobrado' is distinct from 'false' or r->>'saldoCentavos' is distinct from '567'
  or exists(select 1 from public.operational_assignments) then raise exception 'Prévia produziu resultado incorreto';end if;
 end $test$;
+
+\ir ../proposals/conciliar_sinal_comercial.sql
+do $test$
+declare b uuid:='00000000-0000-4000-8000-000000000001';
+ a uuid:='00000000-0000-4000-8000-000000000002';
+ ref text:='turiva-sinal:00000000-0000-4000-8000-000000000001';
+ data_pg timestamptz:=now()-interval '2 minutes';
+begin
+ delete from turiva_sinal_comercial.prova_confirmada where reserva=b;
+ insert into turiva_sinal_comercial.tentativa values(b,'123457','712',ref,true,'pix',100,
+   now()-interval '5 minutes',now()+interval '5 minutes');
+ if public.ler_tentativa_sinal_comercial('123457')->>'referencia' is distinct from ref
+ or has_function_privilege('authenticated','public.ler_tentativa_sinal_comercial(text)','execute')
+ or has_function_privilege('authenticated','public.registrar_prova_sinal_comercial(text,text,text,boolean,text,bigint,timestamptz)','execute')
+ then raise exception 'Escopo da leitura ou escrita incorreto';end if;
+ if public.registrar_prova_sinal_comercial('123457','713',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'revisao'
+ or public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,now()+interval '5 minutes')->>'estado' is distinct from 'revisao'
+ then raise exception 'Recebedor ou limite ignorado';end if;
+ insert into turiva_sinal_piloto.referencia_real values('123457');
+ if public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'revisao'
+ then raise exception 'Reusou pagamento piloto';end if;
+ delete from turiva_sinal_piloto.referencia_real;
+ if public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'confirmado'
+ or public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'ja_confirmado'
+ then raise exception 'Gravação original ou duplicada incorreta';end if;
+ if (select count(*) from turiva_sinal_comercial.prova_confirmada)<>1
+ or public.previa_comercial_despacho_sinal(b,a)->>'estado' is distinct from 'apto_para_revisao'
+ or exists(select 1 from public.operational_assignments)
+ or exists(select 1 from public.bookings where id=b and payment_status<>'pending')
+ then raise exception 'A prova não alimentou somente a prévia';end if;
+end $test$;
