@@ -96,7 +96,7 @@ function OrdemSimulada({reservaId}) {
   {carregando?<p role="status">Consultando a ordem…</p>:ordem?<div role="status">
     <strong>Ordem de teste emitida</strong><p>Nº {ordem.id}</p>
     <p>Sinal pago à Turiva: {moeda(ordem.sinalPagoCentavos)}</p>
-    <p>Saldo a pagar ao motorista: {moeda(ordem.saldoPresencialCentavos)}</p>
+    <p>{saldoRegistrado?'Saldo recebido pelo motorista':'Saldo a pagar ao motorista'}: {moeda(ordem.saldoPresencialCentavos)}</p>
     <p>{execucao==='concluido'?'Transfer concluído (teste)':execucao==='em_andamento'?'Em andamento (teste)':'Aguardando embarque (teste)'}</p>
     <p>Registrar a viagem não confirma o pagamento presencial.</p>
     <p>{saldoRegistrado?'Saldo presencial registrado (teste)':'Saldo presencial ainda não confirmado'}</p>
