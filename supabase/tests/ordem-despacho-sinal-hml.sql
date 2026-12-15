@@ -243,3 +243,29 @@ begin
  or not has_function_privilege('service_role','public.registrar_saldo_presencial_sinal_hml(uuid,uuid,integer,boolean)','execute')
  then raise exception 'Escopo incorreto do registro presencial'; end if;
 end $$;
+
+-- RPCs do banco descartável: horário fixo para os cenários fictícios, não para publicação.
+create function public.gerar_ordem_sinal_hml(p_reserva uuid,p_ator uuid,p_motorista integer,p_veiculo integer)
+returns jsonb language sql volatile security definer set search_path='' as $$
+ select ensaio_despacho.gerar_ordem(p_reserva,p_ator,p_motorista,p_veiculo,'2020-01-01 10:00Z');
+$$;
+create function public.registrar_execucao_sinal_hml(p_reserva uuid,p_ator uuid,p_etapa text,p_observado boolean)
+returns jsonb language sql volatile security definer set search_path='' as $$
+ select ensaio_despacho.registrar_execucao(p_reserva,p_ator,p_etapa,p_observado,
+ case p_etapa when 'embarque' then '2020-01-01 14:05Z'::timestamptz when 'conclusao' then '2020-01-01 14:50Z'::timestamptz end);
+$$;
+create function public.ler_ordem_sinal_hml(p_reserva uuid,p_ator uuid)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select case when not exists(select 1 from public.users u where u.id=p_ator and u.user_type='admin' and u.is_active)
+   or not exists(select 1 from ensaio_despacho.plano p where p.reserva=p_reserva)
+  then jsonb_build_object('estado','indisponivel')
+  else coalesce((select jsonb_build_object('estado','ordem_simulada','id',o.id,'sinalPagoCentavos',o.sinal_pago,
+    'saldoPresencialCentavos',o.saldo_presencial,'mensagemEnviada',false,
+    'saldoPresencialRegistrado',exists(select 1 from ensaio_despacho.recebimentos_presenciais s where s.ordem=o.id),
+    'execucao',case when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='conclusao') then 'concluido'
+                    when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='embarque') then 'em_andamento'
+                    else 'aguarda_embarque' end)
+  from ensaio_despacho.ordens o where o.reserva=p_reserva),jsonb_build_object('estado','sem_ordem')) end;
+$$;
+revoke all on function public.gerar_ordem_sinal_hml(uuid,uuid,integer,integer),public.registrar_execucao_sinal_hml(uuid,uuid,text,boolean),public.ler_ordem_sinal_hml(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.gerar_ordem_sinal_hml(uuid,uuid,integer,integer),public.registrar_execucao_sinal_hml(uuid,uuid,text,boolean),public.ler_ordem_sinal_hml(uuid,uuid) to service_role;

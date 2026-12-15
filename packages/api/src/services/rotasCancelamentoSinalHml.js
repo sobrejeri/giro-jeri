@@ -1,3 +1,4 @@
+import {criarAcaoOrdemSinalHml} from './ordemSinalHml.js';
 import {criarPedidoCancelamentoSinalHml,criarLeituraAdminCancelamentoSinalHml,criarEncaminhamentoCancelamentoSinalHml,criarRegistroSaldoPresencialSinalHml} from './pedidoCancelamentoSinalHml.js';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -20,5 +21,9 @@ export function montarRotasCancelamentoSinalHml(router,{authenticate,db,env=proc
   router.get(caminho,authenticate,criarLeituraAdminCancelamentoSinalHml({configurar,ler:rpc('ler_pedido_cancelamento_sinal_hml')}));
   router.post(caminho+'/encaminhar',authenticate,criarEncaminhamentoCancelamentoSinalHml({configurar,encaminhar:rpc('encaminhar_cancelamento_sinal_hml')}));
   router.post('/:id/sinal-hml/saldo-presencial',authenticate,criarRegistroSaldoPresencialSinalHml({configurar,registrar:rpc('registrar_saldo_presencial_sinal_hml')}));
+  const ordem='/:id/sinal-hml/ordem';
+  router.get(ordem,authenticate,criarAcaoOrdemSinalHml({configurar,rpc:rpc('ler_ordem_sinal_hml'),acao:'ler'}));
+  router.post(ordem,authenticate,criarAcaoOrdemSinalHml({configurar,rpc:rpc('gerar_ordem_sinal_hml'),acao:'gerar'}));
+  router.post(ordem+'/execucao',authenticate,criarAcaoOrdemSinalHml({configurar,rpc:rpc('registrar_execucao_sinal_hml'),acao:'executar'}));
   return true;
 }

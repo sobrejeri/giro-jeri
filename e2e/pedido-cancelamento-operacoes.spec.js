@@ -62,7 +62,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
  const {default:express}=await import('express');
  const {once}=await import('node:events');
  const {montarRotasCancelamentoSinalHml}=await import('../packages/api/src/services/rotasCancelamentoSinalHml.js');
- const app=express(), router=express.Router();
+ const app=express();
  const adminId='10000000-0000-4000-8000-000000000003';
  app.use(express.json());
  const authenticate=(req,res,next)=>{
@@ -72,14 +72,30 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    next();
  };
  const db={async rpc(nome,p){
-   saldos++;
-   if(nome!=='registrar_saldo_presencial_sinal_hml'||p.p_reserva!==ids[0]||p.p_ator!==adminId||
-      ![567,667].includes(p.p_valor)||p.p_conferido!==true)throw Error('RPC fora da fixture');
-   const saida=await sql("set role service_role; select public.registrar_saldo_presencial_sinal_hml('"+p.p_reserva+"','"+p.p_ator+"',"+p.p_valor+",true)");
+   if(!ids.includes(p.p_reserva)||p.p_ator!==adminId)throw Error('RPC fora da fixture');
+   const args="'"+p.p_reserva+"','"+p.p_ator+"'";
+   let call;
+   if(nome==='registrar_saldo_presencial_sinal_hml'&&p.p_reserva===ids[0]&&[567,667].includes(p.p_valor)&&p.p_conferido===true){
+    saldos++;call=nome+'('+args+','+p.p_valor+',true)';
+   }else if(nome==='ler_ordem_sinal_hml')call=nome+'('+args+')';
+   else if(nome==='gerar_ordem_sinal_hml'&&[1,2].includes(p.p_motorista)&&[1,2].includes(p.p_veiculo)){
+    posts++;call=nome+'('+args+','+p.p_motorista+','+p.p_veiculo+')';
+   }else if(nome==='registrar_execucao_sinal_hml'&&['embarque','conclusao'].includes(p.p_etapa)&&p.p_observado===true){
+    etapas++;call=nome+'('+args+",'"+p.p_etapa+"',true)";
+   }else throw Error('RPC fora da fixture');
+   const saida=await sql('set role service_role; select public.'+call);
    return {data:JSON.parse(saida)};
  }};
- expect(montarRotasCancelamentoSinalHml(router,{authenticate,db,env:{NODE_ENV:'test',TURIVA_CANCELAMENTO_SINAL_HML:'1',TURIVA_CANCELAMENTO_SINAL_FIXTURE_ID:ids[0],SUPABASE_URL:'http://127.0.0.1:54321'}})).toBe(true);
- app.use('/api/bookings',router);
+ const routers=new Map();
+ for(const id of ids){
+   const router=express.Router();
+   expect(montarRotasCancelamentoSinalHml(router,{authenticate,db,env:{NODE_ENV:'test',TURIVA_CANCELAMENTO_SINAL_HML:'1',TURIVA_CANCELAMENTO_SINAL_FIXTURE_ID:id,SUPABASE_URL:'http://127.0.0.1:54321'}})).toBe(true);
+   routers.set(id,router);
+ }
+ app.use('/api/bookings',(req,res,next)=>{
+  const router=routers.get(req.path.split('/')[1]);
+  return router?router(req,res,next):res.sendStatus(404);
+ });
  const server=app.listen(0,'127.0.0.1');
  await once(server,'listening');
  const root='http://127.0.0.1:'+server.address().port;
@@ -91,6 +107,13 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
   expect((await enviar('Bearer operador-ficticio')).status).toBe(404);
   expect((await enviar('Bearer sessao-ordem-ficticia',{...corpo,p_ator:adminId})).status).toBe(400);
   expect(saldos).toBe(0);
+  const ordemUrl=alvo.replace('/saldo-presencial','/ordem');
+  const ordemReq=(path,token,body)=>fetch(root+path,{method:body?'POST':'GET',
+    headers:{'Content-Type':'application/json',Authorization:token},...(body?{body:JSON.stringify(body)}:{})});
+  expect((await ordemReq(ordemUrl,'Bearer operador-ficticio',{motorista:1,veiculo:1})).status).toBe(404);
+  expect((await ordemReq(ordemUrl,'Bearer sessao-ordem-ficticia',{motorista:1,veiculo:1,p_ator:adminId})).status).toBe(400);
+  expect((await ordemReq(ordemUrl+'/execucao','Bearer sessao-ordem-ficticia',{etapa:'embarque',observado:false})).status).toBe(400);
+  expect(posts).toBe(0);expect(etapas).toBe(0);
  const abrir=async(p,role,idx)=>{
   const user={id:role==='admin'?'10000000-0000-4000-8000-000000000003':userId,user_type:role,full_name:'Pessoa fictícia'};
   await p.addInitScript(u=>{
@@ -102,33 +125,13 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    const path=new URL(r.request().url()).pathname;
    if(path.endsWith('/auth/me'))return r.fulfill({json:user});
    if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
-   if(path===alvo){
-    const resp=await fetch(root+path,{method:r.request().method(),headers:{'Content-Type':'application/json',Authorization:r.request().headers().authorization??''},body:r.request().postData()});
+   if(path===alvo||ids.some(id=>path==='/api/bookings/'+id+'/sinal-hml/ordem'||path==='/api/bookings/'+id+'/sinal-hml/ordem/execucao')){
+    const method=r.request().method();
+    const resp=await fetch(root+path,{method,headers:{'Content-Type':'application/json',Authorization:r.request().headers().authorization??''},
+      ...(method==='POST'?{body:r.request().postData()}: {})});
     return r.fulfill({status:resp.status,json:await resp.json()});
    }
-   if(!path.startsWith('/api/ensaio-ordem-sinal/'))return r.fulfill({json:[]});
-   const execucao=path.endsWith('/execucao');
-   const id=path.split('/').at(execucao?-2:-1);
-   if(!ids.includes(id)||role!=='admin'||r.request().headers().authorization!=='Bearer sessao-ordem-ficticia')return r.fulfill({status:404,json:{}});
-   if(execucao){
-    if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
-    const {etapa,observado}=r.request().postDataJSON();
-    if(!['embarque','conclusao'].includes(etapa)||observado!==true)return r.fulfill({status:400,json:{}});
-    etapas++;
-    const agora=etapa==='embarque'?'2020-01-01 14:05Z':'2020-01-01 14:50Z';
-    const o=JSON.parse(await sql("select ensaio_despacho.registrar_execucao('"+id+"','"+user.id+"','"+etapa+"',true,'"+agora+"')"));
-    return r.fulfill({status:o.estado==='registrado'?200:409,json:o});
-   }
-   if(r.request().method()==='GET'){
-    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false,'saldoPresencialRegistrado',exists(select 1 from ensaio_despacho.recebimentos_presenciais s where s.ordem=o.id),'execucao',case when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='conclusao') then 'concluido' when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='embarque') then 'em_andamento' else 'aguarda_embarque' end) from ensaio_despacho.ordens o where reserva='"+id+"'");
-    return r.fulfill({json:row?JSON.parse(row):{estado:'sem_ordem'}});
-   }
-   if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
-   posts++;
-   const {motorista,veiculo}=r.request().postDataJSON();
-   if(![1,2].includes(motorista)||![1,2].includes(veiculo))return r.fulfill({status:400,json:{}});
-   const o=JSON.parse(await sql("select ensaio_despacho.gerar_ordem('"+id+"','"+user.id+"',"+motorista+","+veiculo+",'2020-01-01 10:00Z')"));
-   return r.fulfill({status:o.estado==='ordem_simulada'?200:409,json:o});
+   return r.fulfill({json:[]});
   });
   await p.goto('http://127.0.0.1:5174/dashboard?verOrdemHml='+ids[idx]);
   await expect(p.getByRole('button',{name:'Hoje',exact:true})).toBeVisible();

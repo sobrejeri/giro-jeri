@@ -23,7 +23,7 @@ export default function OrdemDespachoSinalHml({reservaId}) {
  const [saldoRegistrado,setSaldoRegistrado]=useState(false)
  const [motorista,setMotorista]=useState('1')
  const [veiculo,setVeiculo]=useState('1')
- const url='/api/ensaio-ordem-sinal/'+encodeURIComponent(reservaId)
+ const url='/api/bookings/'+encodeURIComponent(reservaId)+'/sinal-hml/ordem'
  const token=()=>localStorage.getItem('giro_coop_token')
  useEffect(()=>{
   const abort=new AbortController()
