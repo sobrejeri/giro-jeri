@@ -52,11 +52,12 @@ export async function conciliarSinalComercial(pagamento, {
     || (p.refunds != null && (!Array.isArray(p.refunds) || p.refunds.length))
     || ![aprovado, inicio, fim, agora].every(Number.isFinite)
     || aprovado < inicio || aprovado >= fim || aprovado > agora) return state('revisao');
-  return registrarProva({
+  const prova = await registrarProva({
     p_pagamento: mp, p_recebedor: id(p.collector_id), p_referencia: p.external_reference,
     p_live_mode: p.live_mode, p_metodo: tentativa.metodo, p_valor: cents(p.transaction_amount),
     p_aprovado: new Date(aprovado).toISOString()
   });
+  return tentativa.reserva ? { ...prova, reserva: tentativa.reserva } : prova;
 }
 
 export function criarConciliadorSinalComercial({ supabase, accessToken, liveMode, fetchImpl }) {
@@ -73,3 +74,13 @@ export function criarConciliadorSinalComercial({ supabase, accessToken, liveMode
     registrarProva: args => rpc('registrar_prova_sinal_comercial', args)
   });
 }
+
+ // Apenas prévia: o despacho ainda exige promoção atômica da agenda.
+ export function criarPreviaOperacionalSinal({ conciliar, lerPrevia }) {
+   return async ({ reserva, admin, pagamento }) => {
+     const prova = await conciliar(pagamento);
+     if (!['confirmado','ja_confirmado'].includes(prova?.estado) || prova.reserva !== reserva)
+       return {estado:'sinal_requer_conferencia',despachoAutorizado:false};
+     return {...await lerPrevia({p_reserva:reserva,p_admin:admin}),despachoAutorizado:false};
+   };
+ }
