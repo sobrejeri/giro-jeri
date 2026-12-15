@@ -82,6 +82,12 @@ begin
  if public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'confirmado'
  or public.registrar_prova_sinal_comercial('123457','712',ref,true,'pix',100,data_pg)->>'estado' is distinct from 'ja_confirmado'
  then raise exception 'Gravação original ou duplicada incorreta';end if;
+end $test$;
+-- A tela consulta em outra requisição, após o commit do comprovante.
+do $test$
+declare b uuid:='00000000-0000-4000-8000-000000000001';
+ a uuid:='00000000-0000-4000-8000-000000000002';
+begin
  if (select count(*) from turiva_sinal_comercial.prova_confirmada)<>1
  or public.previa_comercial_despacho_sinal(b,a)->>'estado' is distinct from 'apto_para_revisao'
  or exists(select 1 from public.operational_assignments)
