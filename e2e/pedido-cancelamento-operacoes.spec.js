@@ -167,8 +167,12 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
  await cartao.getByRole('checkbox',{name:'Conferi o recebimento do saldo pelo motorista'}).check();
  await registrarSaldo.click();
  await expect(cartao.getByText('Saldo presencial registrado (teste)')).toBeVisible();
+ await expect(cartao.getByText(/Saldo recebido pelo motorista: R\$\s*5,67/)).toBeVisible();
+ await expect(cartao.getByText(/Saldo a pagar ao motorista/)).toHaveCount(0);
  await page.reload();
  await expect(cartao.getByText('Saldo presencial registrado (teste)')).toBeVisible();
+ await expect(cartao.getByText(/Saldo recebido pelo motorista: R\$\s*5,67/)).toBeVisible();
+ await expect(cartao.getByText(/Saldo a pagar ao motorista/)).toHaveCount(0);
  expect(saldos).toBe(1);
  const conflito=await enviar('Bearer sessao-ordem-ficticia',{valorCentavos:667,conferido:true});
  expect(conflito.status).toBe(409);
