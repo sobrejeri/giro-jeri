@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
-import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
+import { authenticate, requireOperator } from '../middleware/auth.js';
 import {
   calculatePrivateTour,
   calculateSharedTour,
@@ -449,7 +449,7 @@ async function controleSinal(req,acao,centavos=null){
   if(error || data==null) throw error || new Error('Consulta indisponível');
   return data;
 }
-router.get('/controle/sinais',authenticate,requireAdmin,async(req,res,next)=>{
+router.get('/controle/sinais',authenticate,requireOperator,async(req,res,next)=>{
   try {
     const lista=await controleSinal(req,'listar');
     if(!Array.isArray(lista))return res.sendStatus(403);
@@ -463,9 +463,10 @@ router.get('/:id/controle-sinal',authenticate,async(req,res,next)=>{
     res.set('Cache-Control','no-store').json({item:item==='comum'?null:item});
   }catch(e){next(e)}
 });
-router.post('/:id/controle-sinal',authenticate,requireAdmin,async(req,res,next)=>{
+router.post('/:id/controle-sinal',authenticate,requireOperator,async(req,res,next)=>{
   try{
     const {acao,centavos,conferido}=req.body||{};
+    if(req.user.user_type!=='admin'&&acao!=='receber')return res.status(403).json({error:'Apenas o Admin decide cancelamentos.'});
     if(!['pedir','aprovar','recusar','receber','embarcar','concluir'].includes(acao)||conferido!==true||
       (acao==='receber'&&(!Number.isSafeInteger(centavos)||centavos<=0)))return res.sendStatus(400);
     const estado=await controleSinal(req,acao,acao==='receber'?centavos:null);

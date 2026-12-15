@@ -1800,6 +1800,8 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       .eq('status_commercial', 'paid')
       .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name, pickup_latitude, pickup_longitude')
 
+    if(error?.message==='sinal_sem_despacho')return res.status(409).json({error:'Despache a corrida com nome, telefone e veículo antes de iniciar.'})
+    if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
       return res.status(409).json({ error: 'Aguardando o pagamento do cliente para iniciar a corrida.' })
@@ -2071,7 +2073,8 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
         .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name')
     }
     const { data, error } = updateRes
-
+    if(error?.message==='sinal_sem_saldo')return res.status(409).json({error:'Inicie o serviço e registre o recebimento em Saldos presenciais antes de concluir.'})
+    if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira a revisão do sinal com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
       return res.status(409).json({ error: 'Esta corrida ainda não foi paga pelo cliente.' })

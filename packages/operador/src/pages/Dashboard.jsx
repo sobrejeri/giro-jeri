@@ -546,6 +546,7 @@ export default function Dashboard() {
     mutationFn: ({ id, ...body }) => api.assignBooking(id, body),
     onSuccess:  () => {
       qc.invalidateQueries({ queryKey: ['operational'] })
+      qc.invalidateQueries({queryKey:['sinais-admin',user.id]})
       setSavedForm({ ...form })
       setDispatched(assignModal)
       setAssign(null)
@@ -558,6 +559,7 @@ export default function Dashboard() {
     mutationFn: (id) => api.startBooking(id),
     onSuccess:  () => {
       qc.invalidateQueries({ queryKey: ['operational'] })
+      qc.invalidateQueries({queryKey:['sinais-admin',user.id]})
       setConfirmStart(null)
       setToast({ type: 'ok', text: 'Corrida iniciada!' })
       setTimeout(() => setToast(null), 3000)
@@ -712,7 +714,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
-      {user?.user_type==='admin'&&<ControleSinais key={user.id} admin={user.id}/>}
+      {['admin','operator'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type==='operator'}/>} 
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia && (
@@ -1066,7 +1068,7 @@ export default function Dashboard() {
             <h3 className="text-[16px] font-bold text-gray-900">Iniciar corrida?</h3>
             <p className="text-[13px] text-gray-500 mt-1.5 leading-snug">
               {confirmStart.users?.full_name || 'Cliente'} · {confirmStart.booking_code}
-              <br />O serviço passará para "Em andamento".
+              <br />Confirme que o cliente embarcou. O motorista não precisa acessar a plataforma.
             </p>
             <div className="mt-4 space-y-2">
               <button
@@ -1115,7 +1117,7 @@ export default function Dashboard() {
   )
 }
 
-function ControleSinais({admin}){
+function ControleSinais({admin,operador}){
  const [erro,setErro]=useState('')
  const [filtro,setFiltro]=useState('')
  const [ocupado,setOcupado]=useState(false)
@@ -1133,8 +1135,8 @@ function ControleSinais({admin}){
   finally{await q.refetch();setOcupado(false)}
  }
  return <details className="rounded-2xl border bg-white p-4">
-  <summary className="cursor-pointer font-bold">Sinais e cancelamentos · {lista.filter(pendente).length} em revisão</summary>
-  <p className="my-2 text-sm">A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.</p>
+  <summary className="cursor-pointer font-bold">{operador?'Saldos presenciais · '+lista.filter(x=>x.iniciado&&!x.recebido&&!x.cancelada&&!pendente(x)).length+' pendentes':'Sinais e cancelamentos · '+lista.filter(pendente).length+' em revisão'}</summary>
+  <p className="my-2 text-sm">{operador?'Identifique o motorista no despacho. Após o embarque, inicie a corrida e confirme o saldo somente quando o recebimento for informado.':'A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.'}</p>
   <input aria-label="Código da reserva" className="rounded-xl border p-2 w-full" placeholder="Buscar pelo código da reserva" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
   <button type="button" className="my-2 text-sm font-bold" onClick={()=>q.refetch()}>Atualizar lista</button>
   {(erro||q.isError)&&<p role="alert" className="text-red-700">{erro||'Consulta indisponível. Atualize a lista.'}</p>}
@@ -1149,7 +1151,7 @@ function ControleSinais({admin}){
     <p>Saldo {moeda(x.saldo)} · {x.recebido?'Recebido em '+new Date(x.recebido).toLocaleString('pt-BR'):x.cancelada?'Reserva cancelada':'Recebimento não registrado'}</p>
     <p className="font-semibold">{x.cancelada?'Cancelada':pendente(x)?'Em revisão':x.decisao==='recusar'?'Cancelamento recusado':'Sem pedido'}</p>
     {!x.cancelada&&<div className="mt-2 flex flex-wrap gap-2">
-     {pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
+     {operador?(pendente(x)?<span>Em análise pelo Admin</span>:x.pago&&!x.recebido&&!x.pendencia&&(x.iniciado?botao('receber'):<span>Aguardando início pelo operador.</span>)):pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
       {!x.pedido&&!x.iniciado&&botao('pedir')}
       {x.manual&&x.teste&&x.recebido&&!x.concluido&&botao('concluir')}
       {!x.recebido&&x.pago&&(x.iniciado?botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
