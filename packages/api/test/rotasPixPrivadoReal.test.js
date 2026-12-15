@@ -196,3 +196,12 @@ test('status da configuração só indica categorias e nunca expõe a chave',()=
  assert.equal(estadoConfiguracaoAvisoPix(e,agora),'pronto_chave_geral');
  assert.equal(estadoConfiguracaoAvisoPix({...e,TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO:'chave-ficticia-de-suficiente-comprimento'},agora),'pronto_chave_isolada');
 });
+
+test('reserva arquivada continua bloqueada para checkout e operação legados',()=>{
+ const anterior=uuid(39);
+ const e={...env,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:reserva,TURIVA_SINAL_REAL_ARCHIVED_HOMOLOGATION_BOOKING_ID:anterior};
+ assert.equal(blocksHomologationCheckout([{id:anterior}],e),true);
+ assert.equal(blocksHomologationCheckout([{id:reserva}],e),true);
+ assert.equal(blocksHomologationCheckout([{id:estranho}],e),false);
+ assert.equal(canRunTransferFixture(anterior,{id:admin,user_type:'admin',is_active:true},e),false);
+});

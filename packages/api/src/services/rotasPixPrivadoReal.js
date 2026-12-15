@@ -208,8 +208,13 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
       }
       const c=cfg();
       if(!c)return res.status(404).end();
-      const v=lerSinalMercadoPagoAssinado(req,{segredo:c.segredo,now});
-      if(!v.id)return res.status(v.status).end();
+      let causa;
+      const v=lerSinalMercadoPagoAssinado(req,{segredo:c.segredo,now,registrarRejeicao:m=>{causa=m;}});
+      if(!v.id){
+        // Sem cabeçalhos, IDs ou dados de cliente no log.
+        diagnostico({etapa:'webhook_piloto_ativo',estado:causa??'formato_invalido'});
+        return res.status(v.status).end();
+      }
       if(req.body?.type!=='payment'||req.body?.live_mode===false)return res.status(200).end();
       const mp=criarTransportePixPrivadoReal({token:c.token,fetchImpl});
       const conciliar=criarConciliadorPilotoReal({now,recebedorId:c.recebedorId,
@@ -223,6 +228,7 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
           p_pagamento:t.gatewayId,p_aprovado_em:t.aprovadoEm}),
       });
       const r=await conciliar({id:v.id,notificacaoAutenticada:true});
+      diagnostico({etapa:'webhook_piloto_ativo',estado:r.estado});
       // Reentrega se associação ainda não chegou ou consulta/gravação inconclusiva.
       return res.status(['em_revisao','indisponivel'].includes(r.estado)?503:200).end();
     },
