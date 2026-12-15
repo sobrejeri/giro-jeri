@@ -1120,12 +1120,12 @@ function ControleSinais({admin}){
  const [filtro,setFiltro]=useState('')
  const [ocupado,setOcupado]=useState(false)
  const q=useQuery({queryKey:['sinais-admin',admin],queryFn:()=>api.sinaisAdmin(),refetchInterval:60000,retry:1,gcTime:0})
- const lista=q.data?.lista||[]
+ const lista=Array.isArray(q.data?.lista)?q.data.lista:[]
  const pendente=x=>x.pedido&&!x.decisao&&!x.cancelada
  const moeda=n=>(n/100).toLocaleString('pt-BR',{currency:'BRL',style:'currency'})
- const nomes={embarcar:x.teste?'Simular embarque':'Confirmar embarque',concluir:'Concluir teste',pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
+ const nomes={embarcar:'Confirmar embarque',concluir:'Concluir teste',pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
  async function agir(x,acao){
-  const texto=x.teste&&acao==='receber'?'Registrar saldo simulado, sem movimentar dinheiro?':acao==='embarcar'&&!x.teste?'Confirma que o cliente embarcou com o motorista designado?':acao==='receber'?'Conferi que o motorista recebeu '+moeda(x.saldo)+' presencialmente. Registrar sem cobrar novamente?':nomes[acao]+'? Nenhum valor será devolvido automaticamente.'
+  const texto=x.teste&&acao==='embarcar'?'Simular embarque sem acionar motorista?':x.teste&&acao==='receber'?'Registrar saldo simulado, sem movimentar dinheiro?':acao==='embarcar'&&!x.teste?'Confirma que o cliente embarcou com o motorista designado?':acao==='receber'?'Conferi que o motorista recebeu '+moeda(x.saldo)+' presencialmente. Registrar sem cobrar novamente?':nomes[acao]+'? Nenhum valor será devolvido automaticamente.'
   if(ocupado||!window.confirm(x.codigo+' · '+texto))return
   setOcupado(true);setErro('')
   try{await api.decidirSinal(x.id,{acao,conferido:true,...(acao==='receber'?{centavos:x.saldo}:{})})}
@@ -1140,7 +1140,7 @@ function ControleSinais({admin}){
   {(erro||q.isError)&&<p role="alert" className="text-red-700">{erro||'Consulta indisponível. Atualize a lista.'}</p>}
   {q.isPending?'Consultando…':!lista.length&&!q.isError?'Nenhum plano de sinal.':null}
   <div className="max-h-96 overflow-auto">{lista.filter(x=>String(x.codigo).toLowerCase().includes(filtro.trim().toLowerCase())).map(x=>{
-   const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{a==='receber'&&x.teste?'Simular saldo recebido':nomes[a]}</button>
+   const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{a==='embarcar'&&x.teste?'Simular embarque':a==='receber'&&x.teste?'Simular saldo recebido':nomes[a]}</button>
    return <article key={x.id} className="border-t py-3 text-sm">
     <strong>{x.codigo} · {x.data?.split('-').reverse().join('/')}</strong>
     {x.teste&&<p className="text-amber-800">Teste isolado · Pix real, saldo simulado{x.concluido?' · Concluído':''}</p>}

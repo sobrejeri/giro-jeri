@@ -38,7 +38,7 @@ export function instalarSinal(router,auth,db,habilitado){
   const {acao,total,cpf}=req.body||{}
   const negar=()=>res.status(409).json({error:'Sinal indisponível para esta reserva. Confira a reserva antes de pagar.'})
   if(!['consulta','sinal','conferir'].includes(acao)||!/^[a-f0-9-]{36}$/.test(bid)||
-    (acao==='sinal'&&(!Number.isSafeInteger(total)||total<667)))return negar()
+    (acao==='sinal'&&(!Number.isSafeInteger(total)||total<664)))return negar()
   if(bid!==testeSinal&&isPrivateOperatorFixture(bid))return res.json({estado:'indisponivel'})
   const ler=()=>rpc(db,'turiva_pix_preparar',{bid,comprador:req.user.id,modo:'consulta'})
   try{
