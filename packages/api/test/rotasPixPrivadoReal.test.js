@@ -157,27 +157,31 @@ test('conferência recupera aprovação sem aviso, sem criar outro Pix e sem dup
 
 test('reenvio do aviso em janela de diagnóstico exige assinatura e confirma somente a prova existente',async()=>{
  const tokenEnv={...env,TURIVA_SINAL_REAL_MODO:'desligado',TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:reserva,
-   TURIVA_SINAL_REAL_DIAG_AVISO_ID:'23',TURIVA_SINAL_REAL_DIAG_AVISO_ATE:new Date(agora+30*60_000).toISOString()};
+   TURIVA_SINAL_REAL_DIAG_AVISO_ID:'23',TURIVA_SINAL_REAL_DIAG_AVISO_ATE:new Date(agora+30*60_000).toISOString(),
+   TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO:'credencial-ficticia-piloto-distinta-de-32'};
  const auditoria=[];
  let leitura=0;
  const db={async rpc(n,a){
    leitura++;assert.equal(a.p_reserva,reserva);
-   if(n==='ler_vinculo_pix_piloto_real')return {data:{reserva_id:reserva,pagamento_id:'23',valor_centavos:100}};
-   if(n==='ler_estado_pix_piloto_real')return {data:{estado:'sinal_real_confirmado'}};
-   assert.fail('não deve alterar dados');
+   assert.equal(n,'pix_privado_ja_conciliado_para_diagnostico');
+   assert.equal(a.p_pagamento,'23');
+   return {data:true};
  }};
  const rota=criarRotasPixPrivadoReal({db,env:tokenEnv,now:()=>agora,diagnostico:x=>auditoria.push(x),fetchImpl:()=>assert.fail('não deve chamar o gateway')});
  const ts=String(Math.floor(agora/1000)),requestId='req-teste';
- const v1=createHmac('sha256',env.MERCADO_PAGO_WEBHOOK_SECRET).update('id:23;request-id:'+requestId+';ts:'+ts+';').digest('hex');
+ const assinatura=secret=>createHmac('sha256',secret).update('id:23;request-id:'+requestId+';ts:'+ts+';').digest('hex');
+ const v1=assinatura(tokenEnv.TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO);
  const req={headers:{'x-request-id':requestId,'x-signature':'ts='+ts+',v1='+v1},
    originalUrl:'/api/payments/sinal-piloto-real/notificacao?data.id=23',body:{type:'payment',live_mode:true,data:{id:'23'}}};
  assert.equal((await roda(rota.notificacao,{...req,headers:{}})).codigo,401);
  assert.equal(auditoria.at(-1).estado,'assinatura_ausente');
  assert.equal((await roda(rota.notificacao,{...req,body:{...req.body,live_mode:false}})).codigo,404);
  assert.equal((await roda(rota.notificacao,{...req,originalUrl:req.originalUrl.replace('23','24')})).codigo,404);
+ assert.equal((await roda(rota.notificacao,{...req,headers:{...req.headers,'x-signature':'ts='+ts+',v1='+assinatura(env.MERCADO_PAGO_WEBHOOK_SECRET)}})).codigo,401);
+ assert.equal(auditoria.at(-1).estado,'assinatura_divergente');
  assert.equal(leitura,0);
  assert.equal((await roda(rota.notificacao,req)).codigo,200);
  assert.equal(auditoria.at(-1).estado,'assinatura_valida_pix_ja_confirmado');
- assert.equal(leitura,2);
+ assert.equal(leitura,1);
  assert.ok(!JSON.stringify(auditoria).includes(v1));
 });

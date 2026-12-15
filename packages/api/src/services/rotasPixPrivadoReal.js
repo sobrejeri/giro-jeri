@@ -13,9 +13,10 @@ export function configPilotoPixPrivadoReal(env,agora=Date.now()){
   let banco;
   try{banco=new URL(env.SUPABASE_URL);}catch{return null;}
   if(banco.origin!=='https://poqiioyadddbuxcohwjy.supabase.co')return null;
+  const segredo=env.TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO??env.MERCADO_PAGO_WEBHOOK_SECRET;
   const {TURIVA_SINAL_REAL_RESERVA:reservaId,TURIVA_SINAL_REAL_ADMIN:adminId,TURIVA_SINAL_REAL_COMPRADOR:compradorId,
     TURIVA_SINAL_REAL_CONTROLE_MP:controleRealId,TURIVA_SINAL_REAL_RECEBEDOR_MP:recebedorId,
-    TURIVA_SINAL_REAL_ATE:ate,MP_ACCESS_TOKEN:token,MERCADO_PAGO_WEBHOOK_SECRET:segredo}=env;
+    TURIVA_SINAL_REAL_ATE:ate,MP_ACCESS_TOKEN:token}=env;
   const ateMs=Date.parse(ate??'');
   const reservasDeTeste=(env.TURIVA_HOMOLOGATION_BOOKING_IDS??'').split(',').map(x=>x.trim().toLowerCase());
   if(!reservasDeTeste.includes(reservaId?.toLowerCase())&&
@@ -115,7 +116,8 @@ export async function conferirPixPrivadoNoArranque({db,env=process.env,fetchImpl
 export function configDiagnosticoAvisoPix(env,agora=Date.now()){
   const {TURIVA_SINAL_REAL_DIAG_AVISO_ID:id,TURIVA_SINAL_REAL_DIAG_AVISO_ATE:ate,
     TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:fixture,
-    TURIVA_SINAL_REAL_COMPRADOR:comprador,MERCADO_PAGO_WEBHOOK_SECRET:segredo}=env;
+    TURIVA_SINAL_REAL_COMPRADOR:comprador}=env;
+  const segredo=env.TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO??env.MERCADO_PAGO_WEBHOOK_SECRET;
   const fim=Date.parse(ate??'');
   if(env.SUPABASE_URL?.replace(/\/$/,'')!=='https://poqiioyadddbuxcohwjy.supabase.co'||
     !ID.test(id??'')||!UUID.test(reserva??'')||reserva!==fixture||!UUID.test(comprador??'')||
@@ -136,7 +138,7 @@ export function diagnosticarAvisoPixNaRotaGeral(req,evento,env=process.env,now=D
   const aviso={body:evento,headers:req.headers,originalUrl:req.originalUrl??req.url};
   if(!avisoDoDiagnostico(aviso,d))return;
   let causa;
-  const v=lerSinalMercadoPagoAssinado(aviso,{segredo:d.segredo,now,registrarRejeicao:m=>{causa=m;}});
+  const v=lerSinalMercadoPagoAssinado(aviso,{segredo:env.MERCADO_PAGO_WEBHOOK_SECRET,now,registrarRejeicao:m=>{causa=m;}});
   registrar('[pix-privado-aviso]',JSON.stringify({rota:'geral',estado:v.id?'assinatura_valida':causa??'formato_invalido'}));
 }
 
@@ -181,11 +183,8 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
           return res.status(verificado.status).end();
         }
         try{
-          const [v,s]=await Promise.all([
-            rpc('ler_vinculo_pix_piloto_real',{p_reserva:d.reserva,p_pagamento:d.id}),
-            rpc('ler_estado_pix_piloto_real',{p_reserva:d.reserva,p_ator:d.comprador}),
-          ]);
-          if(v?.reserva_id!==d.reserva||v.pagamento_id!==d.id||v.valor_centavos!==100||s?.estado!=='sinal_real_confirmado'){
+          const confirmado=await rpc('pix_privado_ja_conciliado_para_diagnostico',{p_reserva:d.reserva,p_pagamento:d.id});
+          if(confirmado!==true){
             diagnostico({etapa:'aviso_privado',estado:'vinculo_ou_prova_indisponivel'});
             return res.status(503).end();
           }
