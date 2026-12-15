@@ -25,6 +25,8 @@ import Input, { Textarea } from '../components/ui/Input'
 // combo/perna/cotação sem duplicar nada.
 import Reservas, { PreviaOrdemPixPrivado } from './Reservas'
 import { useAuth } from '../contexts/AuthContext'
+import PedidoCancelamentoSinalHml from '../components/PedidoCancelamentoSinalHml'
+import OrdemDespachoSinalHml from '../components/OrdemDespachoSinalHml'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -446,6 +448,18 @@ export default function Dashboard() {
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
   const [abrirPreviaSinal, setAbrirPreviaSinal] = useState(false)
+  const alvoOrdemHml=import.meta.env.DEV&&import.meta.env.VITE_TURIVA_ORDEM_SINAL_HML==='1'&&
+    user?.user_type==='admin'?searchParams.get('verOrdemHml'):null
+  const verOrdemHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoOrdemHml??'')
+  const alvoCancelamentoHml=import.meta.env.DEV && import.meta.env.VITE_TURIVA_CANCELAMENTO_SINAL_HML==='1' &&
+    user?.user_type==='admin' ? searchParams.get('verCancelamentoHml') : null
+  const verCancelamentoHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoCancelamentoHml??'')
+  const pedidoCancelamentoHml=useQuery({
+    queryKey:['pedido-cancelamento-sinal-hml',user?.id,alvoCancelamentoHml],
+    queryFn:()=>api.lerPedidoCancelamentoSinalHml(alvoCancelamentoHml),
+    enabled:verCancelamentoHml,retry:false,gcTime:0,
+  })
+
   const [date, setDate]        = useState('all')
   const [serviceType, setType] = useState('')
   // Abre direto em "Novas" quando vem do link do WhatsApp (/reservas →
@@ -698,6 +712,8 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
+      {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
+      {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
           {veioLinkPrevia || abrirPreviaSinal ? (
