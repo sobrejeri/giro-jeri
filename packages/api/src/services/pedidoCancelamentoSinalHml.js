@@ -40,3 +40,25 @@ export function criarLeituraAdminCancelamentoSinalHml({configurar=()=>null, ler}
     }catch{return res.status(503).json(erro)}
   };
 }
+
+const MOTIVOS=new Set(['conferir_pagamento','conferir_execucao','conferir_politica']);
+export function criarEncaminhamentoCancelamentoSinalHml({configurar=()=>null, encaminhar}={}) {
+  return async (req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const cfg=configurar(), id=req.params?.id, u=req.user;
+    if(cfg?.ambiente!=='homologacao_isolada'||!UUID.test(id??'')||id!==cfg.reservaId||
+       !UUID.test(u?.id??'')||u.is_active!==true||u.user_type!=='admin'){
+      return res.status(404).json(erro);
+    }
+    const motivo=req.body?.motivo;
+    if(!MOTIVOS.has(motivo))return res.status(400).json({error:'Selecione um motivo de revisão válido.'});
+    try {
+      const r=await encaminhar({p_reserva:id,p_admin:u.id,p_motivo:motivo});
+      if(r?.estado==='indisponivel')return res.status(404).json(erro);
+      if(r?.estado==='ja_encaminhado')return res.status(409).json({error:'O pedido já foi encaminhado.'});
+      if(r?.estado!=='encaminhado'||r.motivo!==motivo||typeof r.decididoEm!=='string'||!Number.isFinite(Date.parse(r.decididoEm)))
+        return res.status(503).json(erro);
+      return res.status(200).json({estado:'encaminhado',motivo,decididoEm:r.decididoEm,cancelamentoConfirmado:false,estornoConfirmado:false});
+    }catch{return res.status(503).json(erro)}
+  };
+}

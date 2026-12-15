@@ -11,11 +11,12 @@ test('produção, flag desligada e banco remoto não montam rotas',()=>{
 });
 test('rotas reais do ensaio não registram sem sessão; POST e GET retornam estados distintos',async()=>{
  const app=express(), router=express.Router(), chamadas=[];
+ app.use(express.json());
  const authenticate=(req,res,next)=>{
   if(!['admin','tourist'].includes(req.get('authorization')))return res.sendStatus(401);
   req.user={id:actor,is_active:true,user_type:req.get('authorization')};next();
  };
- const db={async rpc(n,keys){chamadas.push([n,keys]);return {data:{estado:'em_revisao',solicitadoEm:'2026-12-15T10:00:00Z'}}}};
+ const db={async rpc(n,keys){chamadas.push([n,keys]);if(n==='encaminhar_cancelamento_sinal_hml')return {data:keys.p_motivo==='conferir_execucao'?{estado:'ja_encaminhado'}:{estado:'encaminhado',motivo:keys.p_motivo,decididoEm:'2026-12-15T10:00:00Z'}};return {data:{estado:'em_revisao',solicitadoEm:'2026-12-15T10:00:00Z'}}}};
  assert.equal(montarRotasCancelamentoSinalHml(router,{authenticate,db,env}),true);app.use('/api/bookings',router);
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
  try{
@@ -27,5 +28,12 @@ test('rotas reais do ensaio não registram sem sessão; POST e GET retornam esta
   const leitura=await fetch(url,{headers:{Authorization:'admin'}});
   assert.equal(leitura.status,200);assert.equal((await leitura.json()).estado,'em_revisao');
   assert.deepEqual(chamadas,[['solicitar_cancelamento_sinal_hml',{p_reserva:id,p_ator:actor}],['ler_pedido_cancelamento_sinal_hml',{p_reserva:id,p_admin:actor}]]);
+  const codificar=(role,motivo)=>({method:'POST',headers:{Authorization:role,'Content-Type':'application/json'},body:JSON.stringify({motivo,ator:'ignorado',estornar:true})});
+  assert.equal((await fetch(url+'/encaminhar',codificar('tourist','conferir_pagamento'))).status,404);
+  assert.equal((await fetch(url+'/encaminhar',codificar('admin','estornar'))).status,400);
+  const decisao=await fetch(url+'/encaminhar',codificar('admin','conferir_pagamento'));
+  assert.equal(decisao.status,200);assert.deepEqual(await decisao.json(),{estado:'encaminhado',motivo:'conferir_pagamento',decididoEm:'2026-12-15T10:00:00Z',cancelamentoConfirmado:false,estornoConfirmado:false});
+  assert.deepEqual(chamadas[2],['encaminhar_cancelamento_sinal_hml',{p_reserva:id,p_admin:actor,p_motivo:'conferir_pagamento'}]);
+  assert.equal((await fetch(url+'/encaminhar',codificar('admin','conferir_execucao'))).status,409);
  }finally{server.closeAllConnections();server.close()}
 });

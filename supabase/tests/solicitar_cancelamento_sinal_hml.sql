@@ -59,3 +59,33 @@ begin
  or public.ler_pedido_cancelamento_sinal_hml('20000000-0000-4000-8000-000000000003',admin)->>'estado' is distinct from 'sem_pedido'
  then raise exception 'leitura de pedido incorreta'; end if;
 end $$;
+
+insert into public.users values ('10000000-0000-4000-8000-000000000005','admin',true);
+do $$
+declare
+ b uuid:='20000000-0000-4000-8000-000000000001';
+ admin uuid:='10000000-0000-4000-8000-000000000003';
+ outro_admin uuid:='10000000-0000-4000-8000-000000000005';
+ titular uuid:='10000000-0000-4000-8000-000000000001';
+ resultado jsonb;
+begin
+ if has_function_privilege('authenticated','public.encaminhar_cancelamento_sinal_hml(uuid,uuid,text)','execute')
+ or has_function_privilege('anon','public.encaminhar_cancelamento_sinal_hml(uuid,uuid,text)','execute')
+ or has_table_privilege('service_role','public.encaminhamentos_cancelamento_sinal','update')
+ or not has_function_privilege('service_role','public.encaminhar_cancelamento_sinal_hml(uuid,uuid,text)','execute')
+ then raise exception 'permissões do encaminhamento incorretas'; end if;
+ if public.encaminhar_cancelamento_sinal_hml(b,titular,'conferir_pagamento')->>'estado' is distinct from 'indisponivel'
+ or public.encaminhar_cancelamento_sinal_hml(b,'10000000-0000-4000-8000-000000000004','conferir_pagamento')->>'estado' is distinct from 'indisponivel'
+ or public.encaminhar_cancelamento_sinal_hml('20000000-0000-4000-8000-000000000003',admin,'conferir_pagamento')->>'estado' is distinct from 'indisponivel'
+ or public.encaminhar_cancelamento_sinal_hml(b,admin,null)->>'estado' is distinct from 'motivo_invalido'
+ then raise exception 'aceitou ator, reserva ou motivo indevido'; end if;
+ resultado:=public.encaminhar_cancelamento_sinal_hml(b,admin,'conferir_pagamento');
+ if resultado->>'estado' is distinct from 'encaminhado' or not (resultado ? 'decididoEm')
+ or resultado is distinct from public.encaminhar_cancelamento_sinal_hml(b,admin,'conferir_pagamento')
+ or public.encaminhar_cancelamento_sinal_hml(b,admin,'conferir_execucao')->>'estado' is distinct from 'ja_encaminhado'
+ or public.encaminhar_cancelamento_sinal_hml(b,outro_admin,'conferir_pagamento')->>'estado' is distinct from 'ja_encaminhado'
+ then raise exception 'repetição ou decisão conflitante escreveu novamente'; end if;
+ if (select count(*) from public.encaminhamentos_cancelamento_sinal where booking_id=b and decidido_por=admin and motivo='conferir_pagamento')<>1
+ or not exists(select 1 from public.bookings where id=b and status_operational='new' and status_commercial='paid')
+ then raise exception 'registro não preservou autor, decisão e estado original'; end if;
+end $$;

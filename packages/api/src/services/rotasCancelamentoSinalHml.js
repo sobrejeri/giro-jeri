@@ -1,4 +1,4 @@
-import {criarPedidoCancelamentoSinalHml,criarLeituraAdminCancelamentoSinalHml} from './pedidoCancelamentoSinalHml.js';
+import {criarPedidoCancelamentoSinalHml,criarLeituraAdminCancelamentoSinalHml,criarEncaminhamentoCancelamentoSinalHml} from './pedidoCancelamentoSinalHml.js';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function configCancelamentoSinalHml(env=process.env) {
@@ -18,5 +18,6 @@ export function montarRotasCancelamentoSinalHml(router,{authenticate,db,env=proc
   const caminho='/:id/sinal-hml/pedido-cancelamento';
   router.post(caminho,authenticate,criarPedidoCancelamentoSinalHml({configurar,registrar:rpc('solicitar_cancelamento_sinal_hml')}));
   router.get(caminho,authenticate,criarLeituraAdminCancelamentoSinalHml({configurar,ler:rpc('ler_pedido_cancelamento_sinal_hml')}));
+  router.post(caminho+'/encaminhar',authenticate,criarEncaminhamentoCancelamentoSinalHml({configurar,encaminhar:rpc('encaminhar_cancelamento_sinal_hml')}));
   return true;
 }
