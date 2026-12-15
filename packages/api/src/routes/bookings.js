@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
-import { authenticate, requireOperator } from '../middleware/auth.js';
+import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import {
   calculatePrivateTour,
   calculateSharedTour,
@@ -442,6 +442,37 @@ router.get('/', authenticate, async (req, res, next) => {
 });
 
 // ── GET /api/bookings/:id ──────────────────────────────
+async function controleSinal(req,acao,centavos=null){
+  const {data,error}=await supabase.rpc('turiva_controle_sinal',{
+    ator:req.user.id,acao,reserva:req.params.id||null,centavos
+  });
+  if(error || data==null) throw error || new Error('Consulta indisponível');
+  return data;
+}
+router.get('/controle/sinais',authenticate,requireAdmin,async(req,res,next)=>{
+  try {
+    const lista=await controleSinal(req,'listar');
+    if(!Array.isArray(lista))return res.sendStatus(403);
+    res.set('Cache-Control','no-store').json({lista});
+  }catch(e){next(e)}
+});
+router.get('/:id/controle-sinal',authenticate,async(req,res,next)=>{
+  try{
+    const item=await controleSinal(req,'consulta');
+    if(item==='negado')return res.sendStatus(404);
+    res.set('Cache-Control','no-store').json({item:item==='comum'?null:item});
+  }catch(e){next(e)}
+});
+router.post('/:id/controle-sinal',authenticate,requireAdmin,async(req,res,next)=>{
+  try{
+    const {acao,centavos,conferido}=req.body||{};
+    if(!['pedir','aprovar','recusar','receber'].includes(acao)||conferido!==true||
+      (acao==='receber'&&(!Number.isSafeInteger(centavos)||centavos<=0)))return res.sendStatus(400);
+    const estado=await controleSinal(req,acao,acao==='receber'?centavos:null);
+    if(!['registrado','em_revisao'].includes(estado))return res.status(409).json({error:'Ação bloqueada. Confira a reserva e os registros de pagamento e embarque.'});
+    res.json({estado});
+  }catch(e){next(e)}
+});
 router.get('/:id', authenticate, async (req, res, next) => {
   try {
     // Varredura lazy (R3): garante que uma reserva com prazo vencido apareça já
@@ -626,6 +657,13 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
       return res.status(400).json({ error: 'Esta reserva não pode ser cancelada' });
     }
 
+    const plano=await supabase.from('booking_sinal_plans').select('booking_id').eq('booking_id',booking.id).maybeSingle();
+    if(plano.error)throw plano.error;
+    if(plano.data){
+      const estado=await controleSinal(req,'pedir');
+      if(estado==='em_revisao')return res.status(202).json({estado});
+      return res.status(409).json({error:'Pedido indisponível ou já decidido. Consulte a reserva.'});
+    }
     // Verifica política de cancelamento
     const { free, hoursLeft } = checkCancellationPolicy(booking);
 
@@ -693,6 +731,11 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
 router.patch('/:id/status', authenticate, requireOperator, async (req, res, next) => {
   try {
     const { status_operational, notes } = req.body;
+    if(status_operational==='cancelled'){
+      const plano=await supabase.from('booking_sinal_plans').select('booking_id').eq('booking_id',req.params.id).maybeSingle();
+      if(plano.error)throw plano.error;
+      if(plano.data)return res.status(409).json({error:'Use a revisão manual de sinais no painel Admin.'});
+    }
 
     const validStatuses = [
       'awaiting_dispatch', 'confirmed', 'assigned',

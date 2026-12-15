@@ -712,6 +712,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
+      {user?.user_type==='admin'&&<ControleSinais key={user.id} admin={user.id}/>}
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia && (
@@ -1112,4 +1113,46 @@ export default function Dashboard() {
       )}
     </div>
   )
+}
+
+function ControleSinais({admin}){
+ const [erro,setErro]=useState('')
+ const [filtro,setFiltro]=useState('')
+ const [ocupado,setOcupado]=useState(false)
+ const q=useQuery({queryKey:['sinais-admin',admin],queryFn:()=>api.sinaisAdmin(),refetchInterval:60000,retry:1,gcTime:0})
+ const lista=q.data?.lista||[]
+ const pendente=x=>x.pedido&&!x.decisao&&!x.cancelada
+ const moeda=n=>(n/100).toLocaleString('pt-BR',{currency:'BRL',style:'currency'})
+ const nomes={pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
+ async function agir(x,acao){
+  const texto=acao==='receber'?'Conferi que o motorista recebeu '+moeda(x.saldo)+' presencialmente. Registrar sem cobrar novamente?':nomes[acao]+'? Nenhum valor será devolvido automaticamente.'
+  if(ocupado||!window.confirm(x.codigo+' · '+texto))return
+  setOcupado(true);setErro('')
+  try{await api.decidirSinal(x.id,{acao,conferido:true,...(acao==='receber'?{centavos:x.saldo}:{})})}
+  catch(e){setErro(e.message||'Confira a situação antes de repetir.')}
+  finally{await q.refetch();setOcupado(false)}
+ }
+ return <details className="rounded-2xl border bg-white p-4">
+  <summary className="cursor-pointer font-bold">Sinais e cancelamentos · {lista.filter(pendente).length} em revisão</summary>
+  <p className="my-2 text-sm">A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.</p>
+  <input aria-label="Código da reserva" className="rounded-xl border p-2 w-full" placeholder="Buscar pelo código da reserva" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
+  <button type="button" className="my-2 text-sm font-bold" onClick={()=>q.refetch()}>Atualizar lista</button>
+  {(erro||q.isError)&&<p role="alert" className="text-red-700">{erro||'Consulta indisponível. Atualize a lista.'}</p>}
+  {q.isPending?'Consultando…':!lista.length&&!q.isError?'Nenhum plano de sinal.':null}
+  <div className="max-h-96 overflow-auto">{lista.filter(x=>String(x.codigo).toLowerCase().includes(filtro.trim().toLowerCase())).map(x=>{
+   const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{nomes[a]}</button>
+   return <article key={x.id} className="border-t py-3 text-sm">
+    <strong>{x.codigo} · {x.data}</strong>
+    <p>Sinal {moeda(x.sinal)} · {x.pago?'Confirmado':'Sem confirmação'}</p>
+    <p>Saldo {moeda(x.saldo)} · {x.recebido?'Recebido em '+new Date(x.recebido).toLocaleString('pt-BR'):x.cancelada?'Reserva cancelada':'Recebimento não registrado'}</p>
+    <p className="font-semibold">{x.cancelada?'Cancelada':pendente(x)?'Em revisão':x.decisao==='recusar'?'Cancelamento recusado':'Sem pedido'}</p>
+    {!x.cancelada&&<div className="mt-2 flex flex-wrap gap-2">
+     {pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
+      {!x.pedido&&!x.iniciado&&botao('pedir')}
+      {!x.recebido&&x.pago&&(x.iniciado?botao('receber'):<span>Aguardando embarque ou início registrado.</span>)}
+     </>}
+    </div>}
+   </article>
+  })}</div>
+ </details>
 }

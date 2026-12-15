@@ -151,6 +151,8 @@ let empresaDoAdmin = null
 export function setEmpresaDoAdmin(id) { empresaDoAdmin = id || null }
 
 export const api = {
+  sinaisAdmin:()=>request('/api/bookings/controle/sinais'),
+  decidirSinal:(id,body)=>request('/api/bookings/'+id+'/controle-sinal',{method:'POST',body}),
   encaminharCancelamentoSinalHml: (id,motivo) => request(`/api/bookings/${encodeURIComponent(id)}/sinal-hml/pedido-cancelamento/encaminhar`,{method:'POST',body:{motivo}}),
   lerPedidoCancelamentoSinalHml: id => request(`/api/bookings/${encodeURIComponent(id)}/sinal-hml/pedido-cancelamento`),
   previaDespachoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}/despacho-previa`),

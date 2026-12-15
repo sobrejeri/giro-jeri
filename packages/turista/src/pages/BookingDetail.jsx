@@ -44,7 +44,10 @@ function fmt(v) {
 }
 
 // ── Cancel Dialog ────────────────────────────────────────────────
-function CancelDialog({ bookingCode, onConfirm, onClose, loading, error, paga }) {
+function CancelDialog({ bookingId, bookingCode, onConfirm, onClose, loading, error, paga }) {
+  const consulta=useQuery({queryKey:['controle-sinal',bookingId],queryFn:()=>api.consultarSinal(bookingId),gcTime:0,retry:1})
+  const plano=consulta.data?.item
+  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'O Admin vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
   const { t } = useTranslation()
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -58,13 +61,13 @@ function CancelDialog({ bookingCode, onConfirm, onClose, loading, error, paga })
           {t('bookingDetailPg.cancelDialog.reservationLabel')} <span className="font-semibold text-gray-700">{bookingCode}</span>
         </p>
         <p className="text-xs text-gray-400 text-center mb-3">
-          {t('bookingDetailPg.cancelDialog.warning')}
+          {plano||!consulta.data||consulta.isError ? aviso : t('bookingDetailPg.cancelDialog.warning')}
         </p>
 
         {/* Aviso brando — sem cobrança automática por enquanto. */}
         <div className="rounded-xl px-3 py-2.5 mb-4 text-center bg-gray-50">
           <p className="text-[12.5px] text-gray-600">
-            {paga ? 'Sujeito à política de cancelamento.' : 'Reserva ainda não paga — cancelamento sem custo.'}
+            {plano||!consulta.data ? '' : paga ? 'Sujeito à política de cancelamento.' : 'Reserva ainda não paga — cancelamento sem custo.'}
           </p>
           <Link to="/cancelamento" className="text-[11px] font-bold text-brand underline mt-1 inline-block">
             Ver política de cancelamento
@@ -82,10 +85,10 @@ function CancelDialog({ bookingCode, onConfirm, onClose, loading, error, paga })
           </button>
           <button
             onClick={onConfirm}
-            disabled={loading}
+            disabled={loading||!consulta.data||consulta.isError||!!plano?.pedido}
             className="flex-1 h-12 bg-red-500 text-white rounded-2xl text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform disabled:opacity-60"
           >
-            {loading ? <><Loader2 size={16} className="animate-spin" />{t('bookingDetailPg.cancelDialog.cancelling')}</> : t('bookingDetailPg.cancelDialog.confirm')}
+            {loading ? <><Loader2 size={16} className="animate-spin" />{t('bookingDetailPg.cancelDialog.cancelling')}</> : plano?'Solicitar análise':t('bookingDetailPg.cancelDialog.confirm')}
           </button>
         </div>
       </div>
@@ -180,7 +183,8 @@ export default function BookingDetail() {
     setCancelLoading(true)
     setCancelError(null)
     try {
-      await api.cancelBooking(id, { reason: 'Cancelado pelo cliente' })
+      const resposta=await api.cancelBooking(id, { reason: 'Cancelado pelo cliente' })
+      if(resposta?.estado==='em_revisao')window.alert('Pedido enviado para revisão. A reserva continua ativa. Nenhum estorno foi realizado.')
       queryClient.invalidateQueries({ queryKey: ['my-bookings'] })
       queryClient.invalidateQueries({ queryKey: ['booking', id] })
       setShowCancel(false)
@@ -789,7 +793,7 @@ export default function BookingDetail() {
       )}
 
       {showCancel && (
-        <CancelDialog
+        <CancelDialog bookingId={id}
           bookingCode={booking.booking_code}
           paga={booking.status_commercial === 'paid'}
           onConfirm={handleConfirmCancel}
