@@ -49,3 +49,79 @@ assert.equal(sql(t('c',2,'conciliar',p)),'bloqueada_ou_reler');
 assert.equal(sql("select estornado||':'||(total-sinal) from ensaio_sinal.reserva where id='c'"),'100:567');
 assert.equal(sql("select count(*) from ensaio_sinal.evento where id='c'"),'2');
 console.log('PASS: confirmação única do estorno do sinal, saldo presencial intocado');
+
+// Ensaio pela interface em um servidor local que só conhece os registros fictícios.
+if(process.env.TURIVA_ENSAIO_BROWSER==='1'){
+ const {createServer}=await import('node:http');
+ const {build}=await import('esbuild');
+ const {chromium}=await import('@playwright/test');
+ const {once}=await import('node:events');
+ sql("insert into ensaio_sinal.reserva(id,sinal,total,pago,agenda_ate,embarque_em) values ('ui_cancelar',100,667,100,390,1000),('ui_despachar',100,667,100,390,1000)");
+ const ler=id=>JSON.parse(sql("select row_to_json(x)::text from (select versao,estado,sinal,total-sinal as saldo,estornado from ensaio_sinal.reserva where id='"+id+"') x"));
+ const {outputFiles}=await build({stdin:{loader:'jsx',resolveDir:process.cwd(),contents:`
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import Operacoes from './e2e/fixtures/OperacoesSinalEnsaio.jsx';
+  const id=new URLSearchParams(location.search).get('id');
+  const dados=await fetch('/estado?id='+encodeURIComponent(id)).then(r=>r.json());
+  createRoot(document.getElementById('root')).render(<Operacoes inicial={dados} executar={async(acao,versao)=>{
+    const r=await fetch('/acao?id='+encodeURIComponent(id),{method:'POST',body:JSON.stringify({acao,versao})});
+    if(!r.ok)throw Error('Falha de teste');
+    return r.json();
+  }}/>);
+ `},bundle:true,write:false,jsx:'automatic',format:'esm',target:'es2022'});
+ const srv=createServer(async(req,res)=>{
+  try{
+   const u=new URL(req.url,'http://localhost');
+   if(u.pathname==='/'&&req.method==='GET'){
+    res.setHeader('content-type','text/html; charset=utf-8');
+    return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/ensaio.js"></script>');
+   }
+   if(u.pathname==='/ensaio.js'&&req.method==='GET'){
+    res.setHeader('content-type','text/javascript');return res.end(outputFiles[0].text);
+   }
+   const id=u.searchParams.get('id');
+   if(!['ui_cancelar','ui_despachar'].includes(id)){res.statusCode=404;return res.end()}
+   res.setHeader('content-type','application/json');
+   if(u.pathname==='/estado'&&req.method==='GET')return res.end(JSON.stringify(ler(id)));
+   if(u.pathname!=='/acao'||req.method!=='POST'){res.statusCode=404;return res.end()}
+   let raw=''; for await(const b of req){raw+=b;if(raw.length>350){res.statusCode=413;return res.end()}}
+   const v=JSON.parse(raw);
+   if(!Number.isSafeInteger(v.versao)||v.versao<0||!['despachar','cancelar','conciliar'].includes(v.acao)){res.statusCode=400;return res.end()}
+   const status=sql(t(id,v.versao,v.acao,{antecedencia:800,tentativa:'ui-ficticia',gateway:'confirmado',valor:100}));
+   return res.end(JSON.stringify({simulacao:true,bloqueada:status==='bloqueada_ou_reler',reserva:ler(id)}));
+  }catch{res.statusCode=503;res.end()}
+ }).listen(0,'127.0.0.1');
+ await once(srv,'listening');
+ let browser;
+ try{
+  browser=await chromium.launch({headless:true});
+  const base='http://127.0.0.1:'+srv.address().port;
+  const abrir=async id=>{
+   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+   await page.goto(base+'/?id='+id);
+   await page.getByRole('heading',{name:'Operações: reserva de teste'}).waitFor();
+   return page;
+  };
+  const cancelar=await abrir('ui_cancelar'),concorrente=await abrir('ui_cancelar');
+  await cancelar.getByRole('button',{name:'Simular cancelamento'}).click();
+  await cancelar.getByText('Cancelamento de teste registrado.',{exact:false}).waitFor();
+  assert.equal(ler('ui_cancelar').estado,'aguarda_comprovacao');
+  await concorrente.getByRole('button',{name:'Simular despacho'}).click();
+  await concorrente.getByText('A reserva mudou ou não está elegível.',{exact:false}).waitFor();
+  assert.equal(await concorrente.getByRole('button',{name:'Simular despacho'}).isEnabled(),false);
+  await cancelar.getByRole('button',{name:'Conferir estorno simulado'}).click();
+  await cancelar.getByText('Estorno confirmado na simulação.',{exact:false}).waitFor();
+  assert.equal(ler('ui_cancelar').estornado,100);
+  assert.equal(ler('ui_cancelar').saldo,567);
+  const despacho=await abrir('ui_despachar');
+  await despacho.getByRole('button',{name:'Simular despacho'}).click();
+  await despacho.getByText('Despacho simulado. Nenhum motorista foi chamado.').waitFor();
+  assert.equal(ler('ui_despachar').estado,'despachada');
+  assert.equal(await despacho.getByRole('button',{name:'Simular cancelamento'}).isEnabled(),false);
+  console.log('PASS: duas abas Chromium e tela móvel ligadas ao banco descartável, sem efeitos externos');
+ } finally {
+  await browser?.close();
+  srv.close();
+ }
+}

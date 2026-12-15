@@ -4,12 +4,13 @@ on:
     paths:
       - '.github/workflows/ensaio-postgres-sinal.yml'
       - 'supabase/tests/sinal-despacho-cancelamento-concorrencia.*'
+      - 'e2e/fixtures/OperacoesSinalEnsaio.jsx'
 permissions:
   contents: read
 jobs:
   concorrencia:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     services:
       postgres:
         image: postgres:16
@@ -31,7 +32,12 @@ jobs:
           node-version: '22'
       - name: Conferir cliente PostgreSQL
         run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
-      - name: Disputar cancelamento e despacho em duas sessões
+      - name: Instalar dependências e Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Disputar no PostgreSQL e validar Operações em duas abas
         env:
           TURIVA_ENSAIO_POSTGRES_DESCARTAVEL: '1'
+          TURIVA_ENSAIO_BROWSER: '1'
         run: node supabase/tests/sinal-despacho-cancelamento-concorrencia.mjs
