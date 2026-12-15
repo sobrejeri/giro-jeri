@@ -141,12 +141,16 @@ try {
   prova:{reservaId:'sim-reserva',estado:'confirmado',moeda:'BRL',valorCentavos:100,estornadoCentavos:0},
   politica:{versao:'ensaio',antecedenciaMinutos:1440,publicadaEm:'2026-12-13T10:00:00-03:00'}
  };
- const resultadoPolitica=avaliarCancelamentoSinal(dadosPolitica);
+ const resultadoPolitica=avaliarCancelamentoSinal(dadosPolitica,{ambiente:'ensaio_descartavel'});
  assert.equal(resultadoPolitica.estado,'elegivel_sinal_integral');
  assert.equal(resultadoPolitica.estornoAutorizado,false);
  const ok={admin:true,politicaDefinida:resultadoPolitica.estado==='elegivel_sinal_integral',antesDoServico:true};
  dados(101);
- const atraso=avaliarCancelamentoSinal({...dadosPolitica,pedido:{...dadosPolitica.pedido,solicitadoEm:'2026-12-15T13:00:01Z'}});
+ const politicaInicial=avaliarCancelamentoSinal(dadosPolitica);
+ assert.equal(politicaInicial.motivo,'revisao_manual_inicial');
+ assert.equal(await iniciar(101,{...ok,politicaDefinida:politicaInicial.estado==='elegivel_sinal_integral'}),'revisao_manual');
+ assert.equal(mock.get(101).posts.length,0);
+ const atraso=avaliarCancelamentoSinal({...dadosPolitica,pedido:{...dadosPolitica.pedido,solicitadoEm:'2026-12-15T13:00:01Z'}},{ambiente:'ensaio_descartavel'});
  assert.equal(await iniciar(101,{...ok,politicaDefinida:atraso.estado==='elegivel_sinal_integral'}),'revisao_manual');
  assert.equal(mock.get(101).posts.length,0);
  assert.equal(await iniciar(101,{...ok,politicaDefinida:false}),'revisao_manual');

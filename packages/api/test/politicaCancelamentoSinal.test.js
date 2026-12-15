@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { avaliarCancelamentoSinal as avaliar } from '../src/services/politicaCancelamentoSinal.js';
+import { avaliarCancelamentoSinal } from '../src/services/politicaCancelamentoSinal.js';
+const avaliar=d=>avaliarCancelamentoSinal(d,{ambiente:'ensaio_descartavel'});
 const dados=()=>({
  reserva:{id:'reserva-teste',sinalCentavos:100,saldoCentavos:567,politicaAceita:'teste-v1',statusExecucao:'aguardando_inicio',
   saldoPresencialRegistrado:false,contratadoEm:'2026-12-14T10:00:00-03:00',inicioEm:'2026-12-16T10:00:00-03:00'},
@@ -27,4 +28,11 @@ for(const [nome,campo,alteracao,motivo] of [
 ]) test(nome,()=>{
  const d=dados();Object.assign(d[campo],alteracao);
  assert.deepEqual(avaliar(d),{estado:'revisao_manual',motivo,estornoAutorizado:false});
+});
+
+test('lançamento começa em revisão manual, mesmo com política, prazo e sinal válidos',()=>{
+ const esperado={estado:'revisao_manual',motivo:'revisao_manual_inicial',estornoAutorizado:false};
+ assert.deepEqual(avaliarCancelamentoSinal(dados()),esperado);
+ assert.deepEqual(avaliarCancelamentoSinal({...dados(),ambiente:'ensaio_descartavel'}),esperado);
+ assert.deepEqual(avaliarCancelamentoSinal(dados(),{ambiente:'producao'}),esperado);
 });

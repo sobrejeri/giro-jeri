@@ -6,7 +6,10 @@ const revisao = motivo => ({estado:'revisao_manual',motivo,estornoAutorizado:fal
 
 // Avalia SOMENTE dados internos da reserva, do pagamento conciliado e da política
 // aceita no fechamento. Uma decisão desta função nunca autoriza movimentar dinheiro.
-export function avaliarCancelamentoSinal({ reserva, pedido, prova, politica } = {}) {
+export function avaliarCancelamentoSinal(dados, { ambiente } = {}) {
+ // Fora do ensaio, a versão inicial não aplica prazo nem decide a devolução.
+ if(ambiente!=='ensaio_descartavel')return revisao('revisao_manual_inicial');
+ const { reserva, pedido, prova, politica } = dados ?? {};
  if(!reserva?.id || pedido?.reservaId!==reserva.id || prova?.reservaId!==reserva.id)
    return revisao('vinculo_nao_confirmado');
  if(reserva.statusExecucao!=='aguardando_inicio'||reserva.iniciadoEm!=null||reserva.saldoPresencialRegistrado!==false)
