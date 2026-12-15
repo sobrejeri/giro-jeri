@@ -1,3 +1,4 @@
+import { referenciaSinalComercial } from './contratoSinalComercial.js';
 // Server-only. Invoke after webhook authentication, or from a private reconciliation job.
 const id = value => typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value)
   ? value : Number.isSafeInteger(value) && value > 0 ? String(value) : null;
@@ -31,7 +32,7 @@ export async function conciliarSinalComercial(pagamento, {
   if (!mp || typeof liveMode !== 'boolean') return state('fora_de_escopo');
   const tentativa = await obterTentativa(mp);
   if (!tentativa || id(tentativa.pagamento_mp) !== mp || !id(tentativa.recebedor_mp)
-    || tentativa.live_mode !== liveMode || !/^turiva-sinal:[0-9a-f-]{36}$/.test(tentativa.referencia)
+    || tentativa.live_mode !== liveMode || !referenciaSinalComercial.test(tentativa.referencia)
     || !Number.isSafeInteger(Number(tentativa.valor_centavos)) || Number(tentativa.valor_centavos) <= 0)
     return state('fora_de_escopo');
   let p;
