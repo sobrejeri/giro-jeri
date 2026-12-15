@@ -123,3 +123,13 @@ begin
  or not exists(select 1 from public.bookings where id=um and status_operational='new' and status_commercial='paid')
  then raise exception 'Mudou reserva original ou não auditou ordem'; end if;
 end $tests$;
+
+-- Reservas separadas para a interação pelo navegador, no mesmo banco descartável.
+insert into public.bookings(id,user_id,status_operational,status_commercial)
+ select ('30000000-0000-4000-8000-00000000000'||i)::uuid,'10000000-0000-4000-8000-000000000001','new','paid' from generate_series(8,9) i;
+insert into public.booking_sinal_plans select id from public.bookings where id::text in
+ ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009');
+insert into ensaio_despacho.plano
+ select b.booking_id,'transfer_privativo',667,100,100,true,3,'2030-01-01 12:00Z',
+ '[2030-01-01 14:00Z,2030-01-01 15:00Z)'::tstzrange
+ from public.booking_sinal_plans b where b.booking_id::text in ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009');

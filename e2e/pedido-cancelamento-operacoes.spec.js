@@ -48,3 +48,63 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
   await expect(cartao).toHaveCount(0);expect(leituras).toBe(0);
  }
 });
+
+test('Operações móvel emite ordem persistida e bloqueia outro transfer na mesma agenda',async({page,browser})=>{
+ if(process.env.TURIVA_ORDEM_UI_DESCARTAVEL!=='1')throw Error('Use o workflow de homologação.');
+ const {execFile}=await import('node:child_process');
+ const exec=(await import('node:util')).promisify(execFile);
+ const sql=async(q)=>(await exec('psql',['-X','-qAt','-h','127.0.0.1','-p','55431','-U','ensaio',
+  '-d','ensaio_cancelamento_descartavel','-v','ON_ERROR_STOP=1','-c',q],
+  {env:{PATH:process.env.PATH,PGPASSWORD:'ensaio-sem-valor',PGCONNECT_TIMEOUT:'3',PGOPTIONS:'-c statement_timeout=4000'},timeout:7000})).stdout.trim();
+ expect(await sql('select current_database()')).toBe('ensaio_cancelamento_descartavel');
+ const ids=['30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009'];
+ let posts=0;
+ const abrir=async(p,role,idx)=>{
+  const user={id:role==='admin'?'10000000-0000-4000-8000-000000000003':userId,user_type:role,full_name:'Pessoa fictícia'};
+  await p.addInitScript(u=>{
+   localStorage.setItem('giro_coop_token','sessao-ordem-ficticia');
+   localStorage.setItem('giro_coop_user',JSON.stringify(u));
+  },user);
+  await p.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
+  await p.route('**/api/**',async r=>{
+   const path=new URL(r.request().url()).pathname;
+   if(path.endsWith('/auth/me'))return r.fulfill({json:user});
+   if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
+   if(!path.startsWith('/api/ensaio-ordem-sinal/'))return r.fulfill({json:[]});
+   const id=path.split('/').at(-1);
+   if(!ids.includes(id)||role!=='admin'||r.request().headers().authorization!=='Bearer sessao-ordem-ficticia')return r.fulfill({status:404,json:{}});
+   if(r.request().method()==='GET'){
+    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false) from ensaio_despacho.ordens where reserva='"+id+"'");
+    return r.fulfill({json:row?JSON.parse(row):{estado:'sem_ordem'}});
+   }
+   if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
+   posts++;
+   const {motorista,veiculo}=r.request().postDataJSON();
+   if(![1,2].includes(motorista)||![1,2].includes(veiculo))return r.fulfill({status:400,json:{}});
+   const o=JSON.parse(await sql("select ensaio_despacho.gerar_ordem('"+id+"','"+user.id+"',"+motorista+","+veiculo+",'2030-01-01 10:00Z')"));
+   return r.fulfill({status:o.estado==='ordem_simulada'?200:409,json:o});
+  });
+  await p.goto('http://127.0.0.1:5174/dashboard?verOrdemHml='+ids[idx]);
+  await expect(p.getByRole('button',{name:'Hoje',exact:true})).toBeVisible();
+ };
+ await abrir(page,'admin',0);
+ const cartao=page.getByRole('region',{name:'Ordem de serviço de teste'});
+ await cartao.getByRole('button',{name:'Emitir ordem de teste'}).click();
+ await expect(cartao.getByText('Ordem de teste emitida')).toBeVisible();
+ await expect(cartao.getByText(/Sinal pago à Turiva: R\$\s*1,00/)).toBeVisible();
+ await expect(cartao.getByText(/Saldo a pagar ao motorista: R\$\s*5,67/)).toBeVisible();
+ await page.reload();
+ await expect(cartao.getByText('Ordem de teste emitida')).toBeVisible();
+ expect(posts).toBe(1);
+ const outro=await browser.newPage(), operador=await browser.newPage();
+ try {
+  await abrir(outro,'admin',1);
+  const segundo=outro.getByRole('region',{name:'Ordem de serviço de teste'});
+  await segundo.getByRole('button',{name:'Emitir ordem de teste'}).click();
+  await expect(segundo.getByRole('alert')).toContainText('indisponível nesse horário');
+  await abrir(operador,'operator',1);
+  await expect(operador.getByRole('region',{name:'Ordem de serviço de teste'})).toHaveCount(0);
+ }finally{await outro.close();await operador.close()}
+ expect(await sql("select count(*) from ensaio_despacho.ordens where reserva::text in ('"+ids.join("','")+"')")).toBe('1');
+ expect(posts).toBe(2);
+});
