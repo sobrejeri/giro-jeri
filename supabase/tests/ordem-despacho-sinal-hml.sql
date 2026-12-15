@@ -183,3 +183,48 @@ begin
  or not exists(select 1 from public.bookings where id=b and status_commercial='paid' and status_operational='new')
  then raise exception 'Execução perdeu trilha ou alterou estado comercial'; end if;
 end $tests$;
+
+create table ensaio_despacho.recebimentos_presenciais(
+ ordem bigint primary key references ensaio_despacho.ordens(id),
+ conferido_por uuid not null references public.users(id),
+ conferido_em timestamptz not null,
+ valor_centavos integer not null check(valor_centavos>0)
+);
+create function ensaio_despacho.registrar_presencial(p_reserva uuid,p_ator uuid,p_valor integer,p_conferido boolean,p_agora timestamptz)
+returns jsonb language plpgsql set search_path='' as $presencial$
+declare o ensaio_despacho.ordens%rowtype; v_evento ensaio_despacho.recebimentos_presenciais%rowtype;
+begin
+ if p_conferido is distinct from true or p_agora is null then return jsonb_build_object('estado','indisponivel'); end if;
+ perform 1 from public.bookings b join public.users u on u.id=p_ator and u.is_active and u.user_type='admin'
+ where b.id=p_reserva and b.status_operational not in ('cancelled','completed') and b.status_commercial='paid' for update of b;
+ if not found then return jsonb_build_object('estado','indisponivel'); end if;
+ if exists(select 1 from public.solicitacoes_cancelamento_sinal where booking_id=p_reserva)
+ then return jsonb_build_object('estado','cancelamento_em_revisao'); end if;
+ select * into o from ensaio_despacho.ordens where reserva=p_reserva for update;
+ if not found or p_valor is distinct from o.saldo_presencial
+ then return jsonb_build_object('estado','valor_ou_ordem_invalido'); end if;
+ if not exists(select 1 from ensaio_despacho.execucao where ordem=o.id and etapa='embarque' and confirmado_em<=p_agora)
+ then return jsonb_build_object('estado','embarque_necessario'); end if;
+ insert into ensaio_despacho.recebimentos_presenciais values(o.id,p_ator,p_agora,o.saldo_presencial) on conflict(ordem) do nothing;
+ select * into strict v_evento from ensaio_despacho.recebimentos_presenciais where ordem=o.id;
+ return jsonb_build_object('estado','confirmado_presencial','valorCentavos',v_evento.valor_centavos,
+     'conferidoEm',v_evento.conferido_em,'gatewayAlterado',false);
+end $presencial$;
+do $recebimento$
+declare a uuid:='10000000-0000-4000-8000-000000000003'; b uuid:='30000000-0000-4000-8000-000000000003';
+ r jsonb; repeticao jsonb;
+begin
+ if (select count(*) from ensaio_despacho.recebimentos_presenciais)<>0
+ or ensaio_despacho.registrar_presencial('30000000-0000-4000-8000-000000000001',a,567,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'embarque_necessario'
+ or ensaio_despacho.registrar_presencial(b,a,667,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'valor_ou_ordem_invalido'
+ or ensaio_despacho.registrar_presencial(b,a,567,false,'2030-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_presencial(b,'10000000-0000-4000-8000-000000000002',567,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
+ then raise exception 'registro presencial indevido'; end if;
+ r:=ensaio_despacho.registrar_presencial(b,a,567,true,'2030-01-01 12:33Z');
+ repeticao:=ensaio_despacho.registrar_presencial(b,a,567,true,'2030-01-01 12:34Z');
+ if r is distinct from repeticao or r->>'estado' is distinct from 'confirmado_presencial'
+ or r->>'valorCentavos' is distinct from '567' or r->>'gatewayAlterado' is distinct from 'false'
+ or not exists(select 1 from ensaio_despacho.recebimentos_presenciais where conferido_por=a and conferido_em='2030-01-01 12:33Z')
+ or not exists(select 1 from ensaio_despacho.plano where reserva=b and pago=100)
+ then raise exception 'recebimento duplicado ou misturado ao sinal online'; end if;
+end $recebimento$;

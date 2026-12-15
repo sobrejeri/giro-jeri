@@ -58,7 +58,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
   {env:{PATH:process.env.PATH,PGPASSWORD:'ensaio-sem-valor',PGCONNECT_TIMEOUT:'3',PGOPTIONS:'-c statement_timeout=4000'},timeout:7000})).stdout.trim();
  expect(await sql('select current_database()')).toBe('ensaio_cancelamento_descartavel');
  const ids=['30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009'];
- let posts=0, etapas=0;
+ let posts=0, etapas=0, saldos=0;
  const abrir=async(p,role,idx)=>{
   const user={id:role==='admin'?'10000000-0000-4000-8000-000000000003':userId,user_type:role,full_name:'Pessoa fictícia'};
   await p.addInitScript(u=>{
@@ -72,8 +72,17 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
    if(!path.startsWith('/api/ensaio-ordem-sinal/'))return r.fulfill({json:[]});
    const execucao=path.endsWith('/execucao');
-   const id=path.split('/').at(execucao?-2:-1);
+   const saldo=path.endsWith('/saldo-presencial');
+   const id=path.split('/').at(execucao||saldo?-2:-1);
    if(!ids.includes(id)||role!=='admin'||r.request().headers().authorization!=='Bearer sessao-ordem-ficticia')return r.fulfill({status:404,json:{}});
+   if(saldo){
+    if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
+    const {valorCentavos,conferido}=r.request().postDataJSON();
+    if(valorCentavos!==567||conferido!==true)return r.fulfill({status:400,json:{}});
+    saldos++;
+    const o=JSON.parse(await sql("select ensaio_despacho.registrar_presencial('"+id+"','"+user.id+"',567,true,'2030-01-01 14:55Z')"));
+    return r.fulfill({status:o.estado==='confirmado_presencial'?200:409,json:o});
+   }
    if(execucao){
     if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
     const {etapa,observado}=r.request().postDataJSON();
@@ -84,7 +93,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
     return r.fulfill({status:o.estado==='registrado'?200:409,json:o});
    }
    if(r.request().method()==='GET'){
-    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false,'execucao',case when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='conclusao') then 'concluido' when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='embarque') then 'em_andamento' else 'aguarda_embarque' end) from ensaio_despacho.ordens o where reserva='"+id+"'");
+    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false,'saldoPresencialRegistrado',exists(select 1 from ensaio_despacho.recebimentos_presenciais s where s.ordem=o.id),'execucao',case when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='conclusao') then 'concluido' when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='embarque') then 'em_andamento' else 'aguarda_embarque' end) from ensaio_despacho.ordens o where reserva='"+id+"'");
     return r.fulfill({json:row?JSON.parse(row):{estado:'sem_ordem'}});
    }
    if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
@@ -122,6 +131,15 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
  await page.reload();
  await expect(cartao.getByText('Transfer concluído (teste)')).toBeVisible();
  expect(etapas).toBe(2);
+ await expect(cartao.getByText('Saldo presencial ainda não confirmado')).toBeVisible();
+ const registrarSaldo=cartao.getByRole('button',{name:'Registrar saldo presencial de teste'});
+ await expect(registrarSaldo).toBeDisabled();
+ await cartao.getByRole('checkbox',{name:'Conferi o recebimento do saldo pelo motorista'}).check();
+ await registrarSaldo.click();
+ await expect(cartao.getByText('Saldo presencial registrado (teste)')).toBeVisible();
+ await page.reload();
+ await expect(cartao.getByText('Saldo presencial registrado (teste)')).toBeVisible();
+ expect(saldos).toBe(1);
  const outro=await browser.newPage(), operador=await browser.newPage();
  try {
   await abrir(outro,'admin',1);
