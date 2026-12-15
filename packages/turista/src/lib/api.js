@@ -334,6 +334,7 @@ export const api = {
   parkingChange:        (id) => request(`/api/parking/reservations/${id}/change`),
   parkingChangePay:     (id, body) => request(`/api/parking/reservations/${id}/change-pay`, { method: 'POST', body }),
   getBooking:    (id)   => request(`/api/bookings/${id}`),
+  pixSinal:(id,body)=>request('/api/payments/pix-sinal/'+encodeURIComponent(id),{method:'POST',body}),
   consultarSinal:id=>request('/api/bookings/'+id+'/controle-sinal'),
   cancelBooking: (id, body) => request(`/api/bookings/${id}/cancel`, { method: 'POST', body }),
 

@@ -63,7 +63,7 @@ function mpDate(d) {
          `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.000${sign}${oh}:${om}`
 }
 
-export async function createPixPayment({ amount, description, payerEmail, payerName, payerDoc, externalRef, sellerAccessToken, applicationFee }) {
+export async function createPixPayment({ sinalKey, sinalVence, amount, description, payerEmail, payerName, payerDoc, externalRef, sellerAccessToken, applicationFee }) {
   const client = paymentClientFor(sellerAccessToken)
   // Sem token nenhum (nem da plataforma, nem do operador) = configuração
   // ausente. Erro claro em vez de um PIX falso que só "expira".
@@ -80,7 +80,7 @@ export async function createPixPayment({ amount, description, payerEmail, payerN
     payment_method_id:  'pix',
     external_reference: String(externalRef),
     // Validade explícita do QR (30 min) — não depende do padrão do MP.
-    date_of_expiration: mpDate(new Date(Date.now() + 30 * 60 * 1000)),
+    date_of_expiration: mpDate(sinalVence?new Date(sinalVence):new Date(Date.now() + 30 * 60 * 1000)),
     ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     payer: {
       email: payerEmail,
@@ -96,7 +96,8 @@ export async function createPixPayment({ amount, description, payerEmail, payerN
     body.application_fee = valorParaMP(applicationFee, 'application_fee')
   }
 
-  const response = await client.create({ body })
+  const response = await client.create(sinalKey?{body,requestOptions:{idempotencyKey:sinalKey}}:{body})
+  if(sinalKey&&(response.live_mode!==true||String(response.collector_id)!==process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP||response.external_reference!==String(externalRef)||Math.round(Number(response.transaction_amount)*100)!==Math.round(amount*100)))throw Error('Divergência na emissão do Pix')
 
   return {
     mp_id:         String(response.id),

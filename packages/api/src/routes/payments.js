@@ -1,3 +1,4 @@
+import {instalarSinal,avisoSinal,reservarIntegral} from '../services/pixSinalPublico.js'
 import { criarRotasPixPrivadoReal, diagnosticarAvisoPixNaRotaGeral } from '../services/rotasPixPrivadoReal.js'
 import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
@@ -1248,6 +1249,11 @@ router.get('/booking/:id/sinal-piloto-privado', authenticate, criarLeituraPiloto
 }));
 
 // ── POST /api/payments/intent ───────────────────────────
+instalarSinal(router,authenticate,supabase,async()=>{
+ const cfg=await getPaymentSettings()
+ return cfg.payment_gateway_env==='production'&&gatewayDoMetodo(cfg,'pix')==='mercado_pago'&&
+  !!(process.env.MERCADO_PAGO_ACCESS_TOKEN||process.env.MP_ACCESS_TOKEN)&&/^[1-9][0-9]*$/.test(process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP||'')
+})
 router.post('/intent', authenticate, async (req, res, next) => {
   try {
     const parsed = intentSchema.safeParse(nullToUndefined(req.body))
@@ -1404,6 +1410,7 @@ router.post('/intent', authenticate, async (req, res, next) => {
       booking     = existing
       bookingCode = existing.booking_code
       // Pagamento de reserva já solicitada/aceita: o valor cobrado é o do banco.
+      if(!await reservarIntegral(supabase,existing,req.user.id))return res.status(409).json({error:'Esta reserva tem pagamento por sinal. Retome o Pix em Minhas Reservas.'})
       chargedTotal = Number(existing.total_amount)
 
       // ── Motor de pernas (Onda A) — pay-after-all na API ─────────────────
@@ -3370,6 +3377,7 @@ router.post('/webhook', async (req, res, next) => {
       return res.status(401).json({ error: 'Assinatura inválida' })
     }
 
+    if(gatewayId&&await avisoSinal(supabase,gatewayId))return res.json({ok:true})
     if (process.env.TURIVA_PARKING_PRIVATE_PIX === 'true' && gatewayId) {
       const [{ isPrivatePixCommercialNotice }, { getMpPaymentCompleto }] = await Promise.all([
         import('../services/parking/pilotPixAccess.js'), import('../services/mercadoPago.js'),
@@ -3447,6 +3455,7 @@ router.post('/webhook', async (req, res, next) => {
       // do operador e a plataforma não a enxerga com o token dela: nesse caso
       // casamos pelo id guardado em parking_payments e reconsultamos com o
       // token do operador.
+      if(String(reservaId||'').startsWith('turiva-sinal:'))return res.status(503).json({ok:false})
       let parkId = null
       let parkOficial = oficial
       if (reservaId && String(reservaId).startsWith('parking:')) {

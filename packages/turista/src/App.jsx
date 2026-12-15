@@ -1,3 +1,4 @@
+import PixSinal from './pages/checkout/PixSinal'
 import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -156,6 +157,7 @@ export default function App() {
       <Route path="/checkout" element={<PrivateRoute><CheckoutLayout /></PrivateRoute>}>
         <Route path="resumo"      element={<CheckoutSummary />} />
         <Route path="solicitado"  element={<CheckoutSolicitado />} />
+        <Route path="sinal/:id" element={<PixSinal />} />
         <Route path="pagamento"   element={<CheckoutPayment />} />
         <Route path="processando" element={<CheckoutProcessando />} />
         <Route path="sucesso"     element={<CheckoutSucesso />} />

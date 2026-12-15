@@ -1123,9 +1123,9 @@ function ControleSinais({admin}){
  const lista=q.data?.lista||[]
  const pendente=x=>x.pedido&&!x.decisao&&!x.cancelada
  const moeda=n=>(n/100).toLocaleString('pt-BR',{currency:'BRL',style:'currency'})
- const nomes={pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
+ const nomes={embarcar:x.teste?'Simular embarque':'Confirmar embarque',concluir:'Concluir teste',pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
  async function agir(x,acao){
-  const texto=acao==='receber'?'Conferi que o motorista recebeu '+moeda(x.saldo)+' presencialmente. Registrar sem cobrar novamente?':nomes[acao]+'? Nenhum valor será devolvido automaticamente.'
+  const texto=x.teste&&acao==='receber'?'Registrar saldo simulado, sem movimentar dinheiro?':acao==='embarcar'&&!x.teste?'Confirma que o cliente embarcou com o motorista designado?':acao==='receber'?'Conferi que o motorista recebeu '+moeda(x.saldo)+' presencialmente. Registrar sem cobrar novamente?':nomes[acao]+'? Nenhum valor será devolvido automaticamente.'
   if(ocupado||!window.confirm(x.codigo+' · '+texto))return
   setOcupado(true);setErro('')
   try{await api.decidirSinal(x.id,{acao,conferido:true,...(acao==='receber'?{centavos:x.saldo}:{})})}
@@ -1140,16 +1140,19 @@ function ControleSinais({admin}){
   {(erro||q.isError)&&<p role="alert" className="text-red-700">{erro||'Consulta indisponível. Atualize a lista.'}</p>}
   {q.isPending?'Consultando…':!lista.length&&!q.isError?'Nenhum plano de sinal.':null}
   <div className="max-h-96 overflow-auto">{lista.filter(x=>String(x.codigo).toLowerCase().includes(filtro.trim().toLowerCase())).map(x=>{
-   const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{nomes[a]}</button>
+   const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{a==='receber'&&x.teste?'Simular saldo recebido':nomes[a]}</button>
    return <article key={x.id} className="border-t py-3 text-sm">
-    <strong>{x.codigo} · {x.data}</strong>
+    <strong>{x.codigo} · {x.data?.split('-').reverse().join('/')}</strong>
+    {x.teste&&<p className="text-amber-800">Teste isolado · Pix real, saldo simulado{x.concluido?' · Concluído':''}</p>}
+    {x.pendencia&&<p>Conferir pagamento no Mercado Pago.</p>}
     <p>Sinal {moeda(x.sinal)} · {x.pago?'Confirmado':'Sem confirmação'}</p>
     <p>Saldo {moeda(x.saldo)} · {x.recebido?'Recebido em '+new Date(x.recebido).toLocaleString('pt-BR'):x.cancelada?'Reserva cancelada':'Recebimento não registrado'}</p>
     <p className="font-semibold">{x.cancelada?'Cancelada':pendente(x)?'Em revisão':x.decisao==='recusar'?'Cancelamento recusado':'Sem pedido'}</p>
     {!x.cancelada&&<div className="mt-2 flex flex-wrap gap-2">
      {pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
       {!x.pedido&&!x.iniciado&&botao('pedir')}
-      {!x.recebido&&x.pago&&(x.iniciado?botao('receber'):<span>Aguardando embarque ou início registrado.</span>)}
+      {x.manual&&x.teste&&x.recebido&&!x.concluido&&botao('concluir')}
+      {!x.recebido&&x.pago&&(x.iniciado?botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
      </>}
     </div>}
    </article>
