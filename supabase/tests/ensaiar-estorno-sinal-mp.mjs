@@ -88,7 +88,7 @@ async function iniciar(id,autorizacaoDeTeste){
    return 'revisao_manual';
  if(await ler(id))return 'tentativa_existente';
  const p=await chamar('/v1/payments/'+id);
- if(!pagamentoConfere(p,id)||p.status!=='approved'||centavos(p.transaction_amount_refunded)!==0)return 'revisao_manual';
+ if(!pagamentoConfere(p,id)||p.status!=='approved'||centavos(p.transaction_amount_refunded)!==0)return await ler(id)?'tentativa_existente':'revisao_manual';
  const key=randomUUID();
  if(!await sql("insert into ensaio_estorno.tentativa values("+id+",'"+key+"',"+sinal+",'solicitando',null,0) on conflict (pagamento) do nothing returning chave"))
    return 'tentativa_existente';
