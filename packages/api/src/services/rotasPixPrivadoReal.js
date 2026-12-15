@@ -1,5 +1,6 @@
 // Fronteira HTTPS e persistência do Pix privado. Não serve checkout público.
 import {randomUUID} from 'node:crypto';
+import {montarResumoFinanceiroPilotoSinal} from './resumoFinanceiroPilotoSinal.js';
 import {criarEmissorPilotoReal,criarConciliadorPilotoReal} from './emitirPilotoSinalReal.js';
 import {lerSinalMercadoPagoAssinado} from './webhookSinalHml.js';
 
@@ -240,11 +241,16 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
     async estado(req,res){
       res.set('Cache-Control','no-store');
       const c=cfg();
-      if(!c||req.params.id!==c.reservaId||![c.compradorId,c.adminId].includes(req.user?.id))return ocultar(res);
+      if(!c||req.params.id!==c.reservaId)return ocultar(res);
+      const papel=req.user?.id===c.compradorId&&req.user?.user_type==='tourist'?'tourist':
+        req.user?.id===c.adminId&&req.user?.user_type==='admin'?'admin':null;
+      if(!papel)return ocultar(res);
       try{
         const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:req.user.id});
         if(!estado||estado?.estado==='indisponivel')return ocultar(res);
-        return res.json(estado);
+        const resumo=montarResumoFinanceiroPilotoSinal(estado,papel);
+        if(!resumo)return res.status(503).json({error:'Resumo não disponível'});
+        return res.json({...estado,resumo});
       }catch{return res.status(503).json({error:'Estado não disponível'});}
     },
   };
