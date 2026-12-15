@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
+import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import {
   calculatePrivateTour,
@@ -600,6 +601,8 @@ router.get('/:id', authenticate, async (req, res, next) => {
     res.json(data);
   } catch (err) { next(err); }
 });
+
+montarRotasCancelamentoSinalHml(router,{authenticate,db:supabase});
 
 // ── POST /api/bookings/:id/cancel ─────────────────────
 router.post('/:id/cancel', authenticate, async (req, res, next) => {

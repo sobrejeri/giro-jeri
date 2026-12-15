@@ -1,0 +1,22 @@
+import {criarPedidoCancelamentoSinalHml,criarLeituraAdminCancelamentoSinalHml} from './pedidoCancelamentoSinalHml.js';
+const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}[0-9a-f]{12}$/i;
+
+export function configCancelamentoSinalHml(env=process.env) {
+  // A rota só existe em teste, com Supabase local, fixture exata e aceite explícito.
+  if(env.NODE_ENV!=='test'||env.TURIVA_CANCELAMENTO_SINAL_HML!=='1'||!UUID.test(env.TURIVA_CANCELAMENTO_SINAL_FIXTURE_ID??''))return null;
+  if(env.SUPABASE_URL!=='http://127.0.0.1:54321')return null;
+  return {ambiente:'homologacao_isolada',reservaId:env.TURIVA_CANCELAMENTO_SINAL_FIXTURE_ID};
+}
+export function montarRotasCancelamentoSinalHml(router,{authenticate,db,env=process.env}) {
+  const configurar=()=>configCancelamentoSinalHml(env);
+  if(!configurar())return false;
+  const rpc=n=>async args=>{
+    const {data,error}=await db.rpc(n,args);
+    if(error)throw error;
+    return data;
+  };
+  const caminho='/:id/sinal-hml/pedido-cancelamento';
+  router.post(caminho,authenticate,criarPedidoCancelamentoSinalHml({configurar,registrar:rpc('solicitar_cancelamento_sinal_hml')}));
+  router.get(caminho,authenticate,criarLeituraAdminCancelamentoSinalHml({configurar,ler:rpc('ler_pedido_cancelamento_sinal_hml')}));
+  return true;
+}

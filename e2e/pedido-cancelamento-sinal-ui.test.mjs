@@ -5,7 +5,7 @@ const {outputFiles}=await build({
  stdin:{contents:`
   import React from 'react';
   import {renderToStaticMarkup} from 'react-dom/server';
-  import Card from './e2e/fixtures/PedidoCancelamentoSinalHml.jsx';
+  import Card from './packages/operador/src/components/PedidoCancelamentoSinalHml.jsx';
   export const render=pedido=>renderToStaticMarkup(<Card pedido={pedido}/>);
  `,loader:'jsx',resolveDir:process.cwd()},
  platform:'node',format:'cjs',target:'node22',bundle:true,write:false,

@@ -6,14 +6,18 @@ on:
       - 'supabase/proposals/solicitar_cancelamento_sinal_hml.sql'
       - 'supabase/tests/solicitar_cancelamento_sinal_hml.sql'
       - 'packages/api/**/pedidoCancelamentoSinalHml*'
-      - 'e2e/fixtures/PedidoCancelamentoSinalHml.jsx'
+      - 'packages/operador/src/**'
+      - 'packages/api/src/services/rotasCancelamentoSinalHml.js'
+      - 'packages/api/test/rotasCancelamentoSinalHml.test.js'
+      - 'e2e/pedido-cancelamento-operacoes.spec.js'
+      - 'playwright.cancelamento.config.mjs'
       - 'e2e/pedido-cancelamento-sinal-ui.test.mjs'
 permissions:
   contents: read
 jobs:
   hml:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:16
@@ -34,8 +38,12 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs
+      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs packages/api/test/rotasCancelamentoSinalHml.test.js
       - name: Testar registro em PostgreSQL descartável
         env:
           PGPASSWORD: ensaio-sem-valor
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55431 -U ensaio -d ensaio_cancelamento_descartavel -f supabase/tests/solicitar_cancelamento_sinal_hml.sql
+      - name: Testar o painel Operações no Chromium
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.cancelamento.config.mjs --reporter=line
