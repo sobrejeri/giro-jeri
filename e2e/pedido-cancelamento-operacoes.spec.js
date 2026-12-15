@@ -190,3 +190,97 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
  expect(posts).toBe(2);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
+
+test('botão Admin revalida o sinal e emite ordem com agenda real de teste',async({page})=>{
+ if(process.env.TURIVA_ORDEM_UI_DESCARTAVEL!=='1')throw Error('Use homologação descartável.');
+ const [{default:express},{once},{execFile},{promisify},{montarRotasCancelamentoSinalHml},{criarConciliadorSinalComercial}]=await Promise.all([
+  import('express'),import('node:events'),import('node:child_process'),import('node:util'),
+  import('../packages/api/src/services/rotasCancelamentoSinalHml.js'),import('../packages/api/src/services/conciliacaoSinalComercial.js')
+ ]);
+ const sql=async query=>(await promisify(execFile)('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','55431','-U','ensaio',
+   '-d','ensaio_previa_comercial_descartavel','-c',query],{env:{PATH:process.env.PATH,PGPASSWORD:'ensaio-sem-valor'},timeout:7000})).stdout.trim();
+ expect(await sql('select current_database()')).toBe('ensaio_previa_comercial_descartavel');
+ await sql("delete from turiva_sinal_comercial.ordem_ensaio; update public.transfer_fleet_allocations set hold_expires_at=now()+interval '10 minutes'");
+ const reserva='00000000-0000-4000-8000-000000000001',admin='00000000-0000-4000-8000-000000000002',pagamento='123457';
+ const user={id:admin,user_type:'admin',is_active:true,full_name:'Admin fictício'};
+ const rotas={
+  ler_tentativa_sinal_comercial:['p_pagamento'],
+  registrar_prova_sinal_comercial:['p_pagamento','p_recebedor','p_referencia','p_live_mode','p_metodo','p_valor','p_aprovado'],
+  ler_ordem_sinal_agenda_hml:['p_reserva','p_admin'],
+  emitir_ordem_sinal_agenda_hml:['p_reserva','p_admin','p_pagamento']
+ };
+ let emissoes=0, consultas=0, status='pending';
+ const db={rpc:async(nome,p)=>{
+  if(!Object.hasOwn(rotas,nome))throw Error('RPC fora do ensaio');
+  if(nome==='emitir_ordem_sinal_agenda_hml')emissoes++;
+  const args=rotas[nome].map(k=>"'"+String(p[k]).replaceAll("'","''")+"'");
+  return {data:JSON.parse(await sql('set role service_role; select public.'+nome+'('+args.join(',')+')'))};
+ }};
+ const tentativa=(await db.rpc('ler_tentativa_sinal_comercial',{p_pagamento:pagamento})).data;
+ const conciliacao=criarConciliadorSinalComercial({supabase:db,accessToken:'local-ficticio',liveMode:true,
+  fetchImpl:async(url,opts)=>{
+   expect(url).toBe('https://api.mercadopago.com/v1/payments/'+pagamento);
+   expect(opts.method).toBe('GET');consultas++;
+   return {ok:true,json:async()=>({id:123457,live_mode:true,collector_id:712,external_reference:tentativa.referencia,currency_id:'BRL',
+      transaction_amount:1,transaction_amount_refunded:0,refunds:[],payment_type_id:'bank_transfer',payment_method_id:'pix',status,
+      date_approved:new Date(Date.parse(tentativa.criado_em)+60000).toISOString()})};
+ }});
+ const app=express();
+ app.use(express.json());
+ const autenticar=(req,res,next)=>{
+   const t=req.get('authorization');
+   if(!['Bearer sessao-agenda','Bearer sessao-operador'].includes(t))return res.sendStatus(401);
+   req.user=t==='Bearer sessao-agenda'?user:{...user,user_type:'operator'};
+   next();
+ };
+ const router=express.Router();
+ expect(montarRotasCancelamentoSinalHml(router,{db,authenticate:autenticar,conciliarOrdemAgenda:conciliacao,
+  env:{NODE_ENV:'test',TURIVA_CANCELAMENTO_SINAL_HML:'1',TURIVA_CANCELAMENTO_SINAL_FIXTURE_ID:reserva,
+     TURIVA_ORDEM_SINAL_AGENDA_HML:'1',TURIVA_ORDEM_AGENDA_PAGAMENTO_HML:pagamento,SUPABASE_URL:'http://127.0.0.1:54321'}})).toBe(true);
+ app.use('/api/bookings',router);
+ const server=app.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ const root='http://127.0.0.1:'+server.address().port;
+ const path='/api/bookings/'+reserva+'/sinal-hml/ordem-agenda';
+ try {
+  const post=(token,body)=>fetch(root+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  expect((await post('sessao-operador',{})).status).toBe(404);
+  expect((await post('sessao-agenda',{pagamento:'555'})).status).toBe(400);
+  expect(consultas).toBe(0);
+  await page.addInitScript(u=>{
+    localStorage.setItem('giro_coop_token','sessao-agenda');
+    localStorage.setItem('giro_coop_user',JSON.stringify(u));
+  },user);
+  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
+  await page.route('**/api/**',async r=>{
+    const p=new URL(r.request().url()).pathname;
+    if(p.endsWith('/auth/me'))return r.fulfill({json:user});
+    if(p.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
+    if(p===path){
+      const method=r.request().method();
+      const response=await fetch(root+p,{method,headers:{Authorization:r.request().headers().authorization,'Content-Type':'application/json'},
+       ...(method==='POST'?{body:r.request().postData()}: {})});
+      return r.fulfill({status:response.status,json:await response.json()});
+    }
+    return r.fulfill({json:[]});
+  });
+  await page.goto('/dashboard?verOrdemHml='+reserva+'&fluxoOrdem=agenda');
+  const painel=page.getByRole('region',{name:'Ordem de serviço de teste'});
+  const emitir=painel.getByRole('button',{name:'Emitir ordem de teste'});
+  await emitir.click();
+  await expect(painel.getByRole('alert')).toContainText('Sinal não confirmado');
+  expect(emissoes).toBe(0);
+  status='approved';
+  await emitir.click();
+  await expect(painel.getByText('Ordem de teste emitida')).toBeVisible();
+  await expect(painel.getByText(/Sinal pago à Turiva: R\$\s*1,00/)).toBeVisible();
+  await expect(painel.getByText(/Saldo a pagar ao motorista: R\$\s*5,67/)).toBeVisible();
+  const numero=await painel.getByText(/^Nº /).innerText();
+  await page.reload();
+  await expect(painel.getByText(numero,{exact:true})).toBeVisible();
+  await expect(emitir).toHaveCount(0);
+  expect(emissoes).toBe(1);
+  expect(await sql('select count(*) from turiva_sinal_comercial.ordem_ensaio')).toBe('1');
+  expect(await sql('select count(*) from public.operational_assignments')).toBe('0');
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});

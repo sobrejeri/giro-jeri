@@ -69,3 +69,17 @@ begin
 end $$;
 revoke all on function public.emitir_ordem_sinal_agenda_hml(uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.emitir_ordem_sinal_agenda_hml(uuid,uuid,text) to service_role;
+
+create function public.ler_ordem_sinal_agenda_hml(p_reserva uuid,p_admin uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare o turiva_sinal_comercial.ordem_ensaio%rowtype;
+begin
+ if current_database()<>'ensaio_previa_comercial_descartavel'
+   or not exists(select 1 from public.users where id=p_admin and user_type='admin' and is_active)
+ then return jsonb_build_object('estado','indisponivel');end if;
+ select * into o from turiva_sinal_comercial.ordem_ensaio where reserva=p_reserva;
+ if not found then return jsonb_build_object('estado','sem_ordem');end if;
+ return jsonb_build_object('estado','ordem_emitida','ordemId',o.id,'sinalCentavos',o.sinal_centavos,'saldoCentavos',o.saldo_centavos);
+end $$;
+revoke all on function public.ler_ordem_sinal_agenda_hml(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.ler_ordem_sinal_agenda_hml(uuid,uuid) to service_role;
