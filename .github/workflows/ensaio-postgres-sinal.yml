@@ -1,0 +1,43 @@
+name: Ensaio PostgreSQL sinal
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ensaio-postgres-sinal.yml'
+      - 'supabase/tests/sinal-despacho-cancelamento-concorrencia.*'
+      - 'e2e/fixtures/OperacoesSinalEnsaio.jsx'
+permissions:
+  contents: read
+jobs:
+  concorrencia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ensaio
+          POSTGRES_PASSWORD: ensaio-sem-valor
+          POSTGRES_DB: ensaio_sinal_descartavel
+        ports:
+          - 55431:5432
+        options: >-
+          --health-cmd "pg_isready -U ensaio -d ensaio_sinal_descartavel"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Conferir cliente PostgreSQL
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Instalar dependências e Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Disputar no PostgreSQL e validar Operações em duas abas
+        env:
+          TURIVA_ENSAIO_POSTGRES_DESCARTAVEL: '1'
+          TURIVA_ENSAIO_BROWSER: '1'
+        run: node supabase/tests/sinal-despacho-cancelamento-concorrencia.mjs
