@@ -18,7 +18,7 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
   return r.fulfill({json:[]});
  });
  await page.goto('/dashboard?verCancelamentoHml='+id);
- await expect(page.getByText('Operações',{exact:true}).first()).toBeVisible();
+ await expect(page.getByText('Reservas',{exact:true}).filter({visible:true}).first()).toBeVisible();
  const cartao=page.getByRole('region',{name:'Pedido de cancelamento'});
  if(role==='admin'){
   await expect(cartao.getByText('Em revisão',{exact:true})).toBeVisible();
