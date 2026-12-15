@@ -449,7 +449,7 @@ export default function Dashboard() {
   const [abrirPreviaSinal, setAbrirPreviaSinal] = useState(false)
   const alvoCancelamentoHml=import.meta.env.DEV && import.meta.env.VITE_TURIVA_CANCELAMENTO_SINAL_HML==='1' &&
     user?.user_type==='admin' ? searchParams.get('verCancelamentoHml') : null
-  const verCancelamentoHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(alvoCancelamentoHml??'')
+  const verCancelamentoHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoCancelamentoHml??'')
   const pedidoCancelamentoHml=useQuery({
     queryKey:['pedido-cancelamento-sinal-hml',user?.id,alvoCancelamentoHml],
     queryFn:()=>api.lerPedidoCancelamentoSinalHml(alvoCancelamentoHml),
