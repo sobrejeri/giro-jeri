@@ -3,6 +3,9 @@ const id='10000000-0000-4000-8000-000000000001',userId='10000000-0000-4000-8000-
 for(const role of ['admin','operator'])test('tela Operações lê revisão exclusivamente para '+role,async({page})=>{
  const u={id:userId,user_type:role,full_name:'Pessoa de teste'};
  let leituras=0;
+ page.on('pageerror',e=>console.error('Erro de renderização:',e.stack));
+ page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
+ await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
  await page.addInitScript(user=>{
    localStorage.setItem('giro_coop_token','sessao-ficticia');
    localStorage.setItem('giro_coop_user',JSON.stringify(user));
@@ -18,7 +21,8 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
   return r.fulfill({json:[]});
  });
  await page.goto('/dashboard?verCancelamentoHml='+id);
- await expect(page.getByText('Reservas',{exact:true}).filter({visible:true}).first()).toBeVisible();
+ try { await expect(page.getByRole('button',{name:'Hoje',exact:true})).toBeVisible(); }
+ catch(e){ console.error('URL e texto renderizado:',page.url(),(await page.locator('body').innerText()).slice(0,600)); throw e; }
  const cartao=page.getByRole('region',{name:'Pedido de cancelamento'});
  if(role==='admin'){
   await expect(cartao.getByText('Em revisão',{exact:true})).toBeVisible();
