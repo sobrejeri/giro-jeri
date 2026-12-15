@@ -244,3 +244,24 @@ test('prévia do despacho é leitura exclusiva do Admin autorizado e ignora corp
  assert.equal(r.body.despachoAutorizado,false);assert.equal(r.body.saldoPresencialCobrado,false);
  assert.equal(r.body.saldoCentavos,567);assert.equal(chamadas,3);
 });
+
+
+test('Admin delegado lê só o piloto autorizado e não emite, recupera nem concilia Pix',async()=>{
+ const id='52f31b45-8774-421c-8e75-ac3afca1624d', u={id:'99dc2942-ddbe-407c-8e38-5398617eafa9',user_type:'admin',is_active:true};
+ const e={...env,TURIVA_HOMOLOGATION_BOOKING_IDS:id,TURIVA_SINAL_REAL_RESERVA:id,TURIVA_SINAL_REAL_ATE:'2026-12-15T10:50:00Z'};
+ let n=0;const db={async rpc(nome,a){
+   n++;assert.equal(a.p_reserva,id);
+   if(nome==='ler_previa_despacho_sinal_privado'){assert.equal(a.p_admin,admin);return {data:{estado:'agenda_sem_garantia'}};}
+   assert.equal(nome,'ler_estado_pix_piloto_real');assert.equal(a.p_ator,admin);
+   return {data:{estado:'sinal_real_confirmado',sinalCentavos:100,saldoPresencialCentavos:567,interno:true}};
+ }};
+ const rot=at=>criarRotasPixPrivadoReal({db,env:e,now:()=>Date.parse(at),fetchImpl:()=>assert.fail('sem gateway')});
+ const r=rot('2026-12-15T10:10:00Z'),q=agente(id,u);
+ for(const x of [agente(id,{...u,user_type:'tourist'}),agente(id,{...u,is_active:false}),agente(id,{...u,id:estranho}),agente(reserva,u)]){
+   assert.equal((await roda(r.estado,x)).codigo,404);assert.equal((await roda(r.previaDespacho,x)).codigo,404);
+ }
+ for(const h of [r.emitir,r.recuperar,r.conferir,rot('2026-12-15T10:37:00Z').estado,rot('2026-12-15T10:37:00Z').previaDespacho])assert.equal((await roda(h,q)).codigo,404);
+ assert.equal(n,0);
+ const s=await roda(r.estado,q);assert.equal(s.body.resumo.tipo,'previa_ordem_servico');assert.equal(s.body.interno,undefined);
+ assert.equal((await roda(r.previaDespacho,q)).body.despachoAutorizado,false);assert.equal(n,2);
+});

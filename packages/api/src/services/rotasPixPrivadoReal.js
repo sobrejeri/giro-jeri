@@ -9,6 +9,12 @@ const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MP='https://api.mercadopago.com/v1/payments';
 const NOTIFICACAO='https://conteudo.turivabrasil.com/api/payments/sinal-piloto-real/notificacao';
 
+// Delegação: só leitura do piloto 0003, nunca além da janela original.
+function leitorDelegadoDaPrevia(c,user,agora){
+  return c.reservaId==='52f31b45-8774-421c-8e75-ac3afca1624d' && agora<Date.parse('2026-12-15T10:36:51.231Z') &&
+    user?.is_active===true && user.user_type==='admin' && user.id==='99dc2942-ddbe-407c-8e38-5398617eafa9';
+}
+
 export function configPilotoPixPrivadoReal(env,agora=Date.now()){
   if(env.TURIVA_SINAL_REAL_MODO!=='um_pix_privado_100')return null;
   let banco;
@@ -260,7 +266,7 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
     async previaDespacho(req,res){
       res.set('Cache-Control','no-store');
       const c=cfg();
-      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.adminId||req.user?.user_type!=='admin')return ocultar(res);
+      if(!c||req.params.id!==c.reservaId||req.user?.user_type!=='admin'||(req.user.id!==c.adminId&&!leitorDelegadoDaPrevia(c,req.user,now())))return ocultar(res);
       try{
         const r=await rpc('ler_previa_despacho_sinal_privado',{p_reserva:c.reservaId,p_admin:c.adminId});
         if(!r||r.estado==='indisponivel')return ocultar(res);
@@ -275,14 +281,16 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
       res.set('Cache-Control','no-store');
       const c=cfg();
       if(!c||req.params.id!==c.reservaId)return ocultar(res);
+      const delegado=leitorDelegadoDaPrevia(c,req.user,now());
       const papel=req.user?.id===c.compradorId&&req.user?.user_type==='tourist'?'tourist':
-        req.user?.id===c.adminId&&req.user?.user_type==='admin'?'admin':null;
+        (delegado||req.user?.id===c.adminId&&req.user?.user_type==='admin')?'admin':null;
       if(!papel)return ocultar(res);
       try{
-        const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:req.user.id});
+        const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:delegado?c.adminId:req.user.id});
         if(!estado||estado?.estado==='indisponivel')return ocultar(res);
         const resumo=montarResumoFinanceiroPilotoSinal(estado,papel);
         if(!resumo)return res.status(503).json({error:'Resumo não disponível'});
+        if(delegado)return res.json({estado:estado.estado,resumo});
         return res.json({...estado,resumo});
       }catch{return res.status(503).json({error:'Estado não disponível'});}
     },
