@@ -22,7 +22,9 @@ test('o seletor usa a mesma troca do Perfil (setLang) e mostra bandeira + sigla'
   assert.match(seletor, /role="group" aria-label=\{t\('profile\.language'\)\} className="t2026-langs"/)
   assert.match(seletor, /aria-pressed=\{ativo\}/, 'leitor de tela sabe qual está ativo')
   assert.match(seletor, /aria-label=\{`\$\{lang\.label\} \(\$\{sigla\}\)`\}/, 'nome falado inclui a sigla que aparece')
-  assert.match(seletor, /<span aria-hidden="true">\{lang\.flag\}<\/span>\s*\{sigla\}/)
+  // Bandeira desenhada (redonda) em vez do emoji, que cortava a sigla no iPhone (dono, 15/12/2026).
+  assert.match(seletor, /<span className="t2026-flag" aria-hidden="true">\s*<svg viewBox="0 0 20 20">\{FLAGS\[lang\.code\]\}<\/svg>\s*<\/span>\s*\{sigla\}/)
+  for (const code of ['pt', 'en', 'es']) assert.match(seletor, new RegExp('\\n  ' + code + ': <>'), 'bandeira de ' + code)
   assert.match(seletor, /onClick=\{\(\) => \{ if \(!ativo\) setLang\(lang\.code\) \}\}/)
 })
 
@@ -39,15 +41,19 @@ test('fica no cabeçalho das 3 abas, logo depois da linha da marca (antes da bus
   assert.match(paginas.Tours, /\{visual2026 && <HeaderLanguagePicker \/>\}/)
 })
 
-test('uma pastilha debaixo de cada botão: mesma largura e espaço, também no celular pequeno', () => {
-  assert.match(css, /\.t2026-header \.absolute\.right-0 \{\s*gap: 5px;/)
+test('um seletor só (bandeira + sigla), com folga dos botões; logo sem moldura branca', () => {
+  // Pedido do dono em 15/12/2026: tirar o contorno da logo, ajustar as bandeiras e o espaçamento.
+  assert.match(css, /\.t2026-header img \{\s*height: 50px;\s*width: 50px;\s*padding: 0;[^}]*background-color: transparent;/)
+  assert.match(css, /\.t2026-header \.absolute\.right-0 \{\s*gap: 8px;/)
   assert.match(css, /\.t2026-header \.absolute\.right-0 > div > button \{\s*display: flex;[^}]*height: 36px;\s*width: 36px;/)
-  assert.match(css, /\.t2026-langs \{\s*display: grid;\s*grid-template-columns: repeat\(3, 36px\);\s*column-gap: 5px;/)
+  assert.match(css, /\.t2026-langs \{\s*display: flex;[^}]*margin: 10px 0 0 auto;/)
+  assert.match(css, /\.t2026-langs > button \{[^}]*white-space: nowrap;/, 'a sigla nunca quebra nem corta')
+  assert.match(css, /\.t2026-flag \{[^}]*border-radius: 50%;/)
   assert.match(css, /\.t2026-langs > button\[aria-pressed="true"\] \{[^}]*background: white;/, 'a ativa em branco')
   const pequeno = css.slice(css.indexOf('@media (max-width: 359px)'))
-  assert.match(pequeno, /\.absolute\.right-0 \{gap: 3px;\}/)
+  assert.match(pequeno, /\.absolute\.right-0 \{gap: 6px;\}/)
   assert.match(pequeno, /\{height: 31px;width:31px;\}/)
-  assert.match(pequeno, /\.t2026-langs \{grid-template-columns: repeat\(3, 31px\); column-gap: 3px;\}/)
+  assert.match(pequeno, /\.t2026-flag \{width: 14px; height: 14px;\}/)
 })
 
 test('só no celular: tudo dentro do @media e o cabeçalho compensa a linha nova', () => {

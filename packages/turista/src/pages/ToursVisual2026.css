@@ -44,17 +44,18 @@
     gap: 6px;
   }
   .turiva-tours-visual2026 .t2026-header > .relative:first-child > .flex:first-child {
-    gap: 10px;
-    max-width: calc(100% - 132px);
+    gap: 12px;
+    max-width: calc(100% - 140px);
   }
+  /* Logo sem moldura branca: o ícone já é o quadrado laranja da marca. */
   .turiva-tours-visual2026 .t2026-header img {
-    height: 52px;
-    width: 52px;
-    padding: 5px;
-    border-radius: 17px;
-    background-color: #fff;
-    object-fit: contain;
-    box-shadow: 0 5px 15px rgba(117,34,8,.16);
+    height: 50px;
+    width: 50px;
+    padding: 0;
+    border-radius: 15px;
+    background-color: transparent;
+    object-fit: cover;
+    box-shadow: 0 6px 16px rgba(117,34,8,.28);
   }
   .turiva-tours-visual2026 .t2026-header .font-giro {
     font-size: 23px;
@@ -69,7 +70,7 @@
     color: rgba(255,255,255,.96);
   }
   .turiva-tours-visual2026 .t2026-header .absolute.right-0 {
-    gap: 5px;
+    gap: 8px;
     right: 0;
   }
   .turiva-tours-visual2026 .t2026-header .absolute.right-0 > button,
@@ -87,40 +88,55 @@
   .turiva-tours-visual2026 .t2026-header .absolute.right-0 svg {
     color: #233049;
   }
-  /* Idioma abaixo da lupa / sino / carrinho: bandeira + sigla, uma pastilha
-     debaixo de cada botão (mesma largura e espaço), a ativa em branco. */
+  /* Idioma abaixo da lupa / sino / carrinho: um seletor só (bandeira redonda +
+     sigla), alinhado à direita, com folga dos botões de cima. */
   .turiva-tours-visual2026 .t2026-langs {
-    display: grid;
-    grid-template-columns: repeat(3, 36px);
-    column-gap: 5px;
+    display: flex;
+    gap: 2px;
     width: max-content;
-    margin: -3px 0 0 auto;
+    margin: 10px 0 0 auto;
+    padding: 3px;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px;
+    background: rgba(255,255,255,.16);
   }
   .turiva-tours-visual2026 .t2026-langs > button {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 2px;
+    gap: 4px;
     height: 24px;
-    padding: 0;
-    border: 1px solid rgba(255,255,255,.4);
+    padding: 0 7px 0 4px;
+    border: 0;
     border-radius: 999px;
-    background: rgba(255,255,255,.16);
+    background: transparent;
     color: white;
     font-size: 10.5px;
     font-weight: 800;
-    letter-spacing: .01em;
+    letter-spacing: .02em;
     line-height: 1;
+    white-space: nowrap;
   }
-  .turiva-tours-visual2026 .t2026-langs > button > span {
-    font-size: 13px;
-    line-height: 1;
+  .turiva-tours-visual2026 .t2026-flag {
+    display: block;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    overflow: hidden;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.85);
+  }
+  .turiva-tours-visual2026 .t2026-flag svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   .turiva-tours-visual2026 .t2026-langs > button[aria-pressed="true"] {
-    border-color: white;
     background: white;
     color: #e65100;
-    box-shadow: 0 3px 8px rgba(136,53,14,.18);
+    box-shadow: 0 2px 6px rgba(136,53,14,.2);
+  }
+  .turiva-tours-visual2026 .t2026-langs > button[aria-pressed="true"] .t2026-flag {
+    box-shadow: 0 0 0 1px rgba(0,0,0,.08);
   }
   .turiva-tours-visual2026 .t2026-location {
     min-height: 53px;
@@ -946,14 +962,15 @@
   }
   @media (max-width: 359px) {
     .turiva-tours-visual2026 .t2026-header .font-giro {font-size: 19px;}
-    .turiva-tours-visual2026 .t2026-header img {width: 45px; height: 45px;}
-    .turiva-tours-visual2026 .t2026-header .absolute.right-0 {gap: 3px;}
+    .turiva-tours-visual2026 .t2026-header img {width: 44px; height: 44px; border-radius: 13px;}
+    .turiva-tours-visual2026 .t2026-header > .relative:first-child > .flex:first-child {gap: 9px; max-width: calc(100% - 112px);}
+    .turiva-tours-visual2026 .t2026-header .absolute.right-0 {gap: 6px;}
     .turiva-tours-visual2026 .t2026-header .absolute.right-0 > button,
     .turiva-tours-visual2026 .t2026-header .absolute.right-0 > div > button {height: 31px;width:31px;}
-    /* Pastilhas de idioma acompanham os botões menores (31px, 3px de espaço). */
-    .turiva-tours-visual2026 .t2026-langs {grid-template-columns: repeat(3, 31px); column-gap: 3px;}
-    .turiva-tours-visual2026 .t2026-langs > button {height: 22px; gap: 1px; font-size: 9.5px; letter-spacing: 0;}
-    .turiva-tours-visual2026 .t2026-langs > button > span {font-size: 11.5px;}
+    /* Seletor de idioma acompanha os botões menores. */
+    .turiva-tours-visual2026 .t2026-langs {margin-top: 8px;}
+    .turiva-tours-visual2026 .t2026-langs > button {height: 22px; gap: 3px; padding: 0 5px 0 3px; font-size: 9.5px; letter-spacing: 0;}
+    .turiva-tours-visual2026 .t2026-flag {width: 14px; height: 14px;}
     .turiva-tours-visual2026 .t2026-tabs > button {font-size:11px;}
   }
 }
