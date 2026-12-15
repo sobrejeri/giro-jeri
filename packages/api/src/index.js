@@ -290,6 +290,11 @@ if (executadoDireto) {
       .then(r => console.info('[pix-privado-conferencia]',JSON.stringify(r)))
       .catch(() => console.info('[pix-privado-conferencia] indisponivel'));
   }
+  if (process.env.TURIVA_SINAL_REAL_DIAG_AVISO_ID) {
+    import('./services/rotasPixPrivadoReal.js')
+      .then(m => console.info('[pix-privado-config]',m.estadoConfiguracaoAvisoPix(process.env)))
+      .catch(() => console.info('[pix-privado-config] indisponivel'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')

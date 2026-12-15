@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {blocksHomologationCheckout,canRunTransferFixture} from '../src/services/homologationBookings.js';
-import {conferirPixPrivadoNoArranque,criarRotasPixPrivadoReal,configPilotoPixPrivadoReal,criarTransportePixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
+import {estadoConfiguracaoAvisoPix,conferirPixPrivadoNoArranque,criarRotasPixPrivadoReal,configPilotoPixPrivadoReal,criarTransportePixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
 
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [reserva,admin,comprador,estranho]=[1,2,3,4].map(uuid);
@@ -184,4 +184,15 @@ test('reenvio do aviso em janela de diagnóstico exige assinatura e confirma som
  assert.equal(auditoria.at(-1).estado,'assinatura_valida_pix_ja_confirmado');
  assert.equal(leitura,1);
  assert.ok(!JSON.stringify(auditoria).includes(v1));
+});
+
+test('status da configuração só indica categorias e nunca expõe a chave',()=>{
+ const e={...env,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:reserva,TURIVA_SINAL_REAL_DIAG_AVISO_ID:'23',
+   TURIVA_SINAL_REAL_DIAG_AVISO_ATE:new Date(agora+30*60_000).toISOString()};
+ assert.equal(estadoConfiguracaoAvisoPix({},agora),'nao_solicitado');
+ assert.equal(estadoConfiguracaoAvisoPix(e,agora+31*60_000),'janela_inativa');
+ assert.equal(estadoConfiguracaoAvisoPix({...e,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:estranho},agora),'escopo_incompativel');
+ assert.equal(estadoConfiguracaoAvisoPix({...e,TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO:'PENDENTE'},agora),'assinatura_nao_carregada');
+ assert.equal(estadoConfiguracaoAvisoPix(e,agora),'pronto_chave_geral');
+ assert.equal(estadoConfiguracaoAvisoPix({...e,TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO:'chave-ficticia-de-suficiente-comprimento'},agora),'pronto_chave_isolada');
 });

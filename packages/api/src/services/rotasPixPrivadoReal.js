@@ -113,6 +113,20 @@ export async function conferirPixPrivadoNoArranque({db,env=process.env,fetchImpl
 }
 
 // Diagnóstico temporário e somente de leitura para um aviso de Pix já vinculado.
+// Retorna somente códigos estáveis de prontidão; não devolve nomes ou valores da configuração.
+export function estadoConfiguracaoAvisoPix(env,agora=Date.now()){
+  const id=env.TURIVA_SINAL_REAL_DIAG_AVISO_ID, fim=Date.parse(env.TURIVA_SINAL_REAL_DIAG_AVISO_ATE??'');
+  if(!id)return 'nao_solicitado';
+  if(!Number.isFinite(fim)||fim<=agora||fim-agora>35*60_000)return 'janela_inativa';
+  if(env.SUPABASE_URL?.replace(/\/$/,'')!=='https://poqiioyadddbuxcohwjy.supabase.co')return 'projeto_incompativel';
+  if(!ID.test(id)||!UUID.test(env.TURIVA_SINAL_REAL_RESERVA??'')||
+     env.TURIVA_SINAL_REAL_RESERVA!==env.TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID||
+     !UUID.test(env.TURIVA_SINAL_REAL_COMPRADOR??''))return 'escopo_incompativel';
+  const segredo=env.TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO??env.MERCADO_PAGO_WEBHOOK_SECRET;
+  if(typeof segredo!=='string'||segredo.trim().length<32)return 'assinatura_nao_carregada';
+  return env.TURIVA_SINAL_REAL_WEBHOOK_SECRET_PILOTO?'pronto_chave_isolada':'pronto_chave_geral';
+}
+
 export function configDiagnosticoAvisoPix(env,agora=Date.now()){
   const {TURIVA_SINAL_REAL_DIAG_AVISO_ID:id,TURIVA_SINAL_REAL_DIAG_AVISO_ATE:ate,
     TURIVA_SINAL_REAL_RESERVA:reserva,TURIVA_SINAL_REAL_HOMOLOGATION_BOOKING_ID:fixture,
