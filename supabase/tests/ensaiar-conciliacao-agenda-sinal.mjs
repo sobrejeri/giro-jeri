@@ -54,3 +54,33 @@ assert.equal(await sql('select count(*) from public.operational_assignments'),'0
 assert.equal(await sql('select count(*) from public.payments'),'0');
 assert.equal(await sql('select count(*) from turiva_sinal_comercial.prova_confirmada'),'1');
 console.log('Conciliação e agenda: pendência, duplicidade simultânea, vínculo, estorno e expiração verificados.');
+
+const emitir=async ({id=reserva,autor=admin,mpId=pagamento}={})=>{
+  const recheck=await conciliar(mpId);
+  if (!['confirmado','ja_confirmado'].includes(recheck.estado)||recheck.reserva!==id)
+    return {estado:'sinal_requer_conferencia'};
+  return JSON.parse(await sql('set role service_role; select public.emitir_ordem_sinal_agenda_hml('+
+    [id,autor,mpId].map(lit).join(',')+')'));
+};
+assert.equal(await sql("select has_function_privilege('authenticated','public.emitir_ordem_sinal_agenda_hml(uuid,uuid,text)','execute')"),'f');
+assert.equal((await emitir()).estado,'agenda_sem_garantia');
+await sql("update public.transfer_fleet_allocations set hold_expires_at=now()+interval '10 minutes' where booking_id="+lit(reserva));
+const motorista='00000000-0000-4000-8000-000000000005';
+assert.equal((await emitir({autor:motorista})).estado,'indisponivel');
+mp={...dto,status:'refunded',transaction_amount_refunded:1};
+assert.equal((await emitir()).estado,'sinal_requer_conferencia');
+mp=dto;
+await sql('insert into turiva_sinal_comercial.cancelamento_ensaio values('+lit(reserva)+')');
+assert.equal((await emitir()).estado,'cancelamento_em_revisao');
+await sql('delete from turiva_sinal_comercial.cancelamento_ensaio where reserva='+lit(reserva));
+const ordens=await Promise.all([emitir(),emitir()]);
+assert.deepEqual(ordens.map(o=>o.estado).sort(),['ordem_emitida','ordem_ja_emitida']);
+assert.equal(ordens[0].ordemId,ordens[1].ordemId);
+const criada=ordens.find(o=>o.estado==='ordem_emitida');
+assert.equal(criada.sinalCentavos,100);
+assert.equal(criada.saldoCentavos,567);
+assert.equal(criada.saldoPresencialCobrado,false);
+assert.equal(await sql('select count(*) from public.transfer_fleet_allocations where booking_id='+lit(reserva)+' and released_at is null and hold_expires_at is null'),'1');
+assert.equal(await sql('select count(*) from public.operational_assignments'),'0');
+assert.equal(await sql('select count(*) from turiva_sinal_comercial.ordem_ensaio'),'1');
+console.log('Ordem de teste: uma emissão, agenda preservada e nenhum despacho de produção.');

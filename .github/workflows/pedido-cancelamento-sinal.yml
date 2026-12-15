@@ -17,6 +17,7 @@ on:
       - 'supabase/tests/previa_despacho_sinal_comercial.sql'
       - 'supabase/proposals/conciliar_sinal_comercial.sql'
       - 'supabase/tests/ensaiar-conciliacao-agenda-sinal.mjs'
+      - 'supabase/tests/emitir-ordem-sinal-agenda-hml.sql'
       - 'packages/api/**/conciliacaoSinalComercial*'
       - 'e2e/pedido-cancelamento-sinal-ui.test.mjs'
 permissions:
@@ -67,7 +68,10 @@ jobs:
       - name: Testar conciliação e agenda de ponta a ponta
         env:
           TURIVA_AGENDA_ENSAIO: '1'
-        run: node supabase/tests/ensaiar-conciliacao-agenda-sinal.mjs
+          PGPASSWORD: ensaio-sem-valor
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55431 -U ensaio -d ensaio_previa_comercial_descartavel -f supabase/tests/emitir-ordem-sinal-agenda-hml.sql
+          node supabase/tests/ensaiar-conciliacao-agenda-sinal.mjs
       - name: Testar o painel Operações no Chromium
         env:
           TURIVA_ORDEM_UI_DESCARTAVEL: '1'
