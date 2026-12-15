@@ -302,6 +302,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         )}
 
+        <p className="text-xs text-gray-600">Informe os dados de quem fará o serviço. O operador registra o embarque e a conclusão. O motorista não precisa de conta ou acesso ao app.</p>
         <Input label={`Nome do ${quem} *`} placeholder={papel.exemploNome}
           value={form.driver_name} required
           onChange={(e) => setForm({ ...form, driver_name: e.target.value })} />

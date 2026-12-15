@@ -288,3 +288,33 @@ test('botão Admin revalida o sinal e emite ordem com agenda real de teste',asyn
   expect(await sql('select count(*) from public.operational_assignments')).toBe('0');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('Operador registra o saldo sem conta do motorista nem decisão de cancelamento',async({page})=>{
+ const u={id:userId,user_type:'operator',full_name:'Operador de teste'}
+ const item={id,codigo:'OP-TESTE',pago:true,sinal:100,saldo:567,iniciado:true}
+ let pedidos=0
+ await page.addInitScript(user=>{
+  localStorage.setItem('giro_coop_token','sessao-ficticia')
+  localStorage.setItem('giro_coop_user',JSON.stringify(user))
+ },u)
+ await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
+ await page.route('**/api/**',async r=>{
+  const path=new URL(r.request().url()).pathname
+  if(path.endsWith('/auth/me'))return r.fulfill({json:u})
+  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}})
+  if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:[item]}})
+  if(path.endsWith('/'+id+'/controle-sinal')){
+   expect(r.request().postDataJSON()).toEqual({acao:'receber',centavos:567,conferido:true})
+   pedidos++;item.recebido=new Date().toISOString()
+   return r.fulfill({json:{estado:'registrado'}})
+  }
+  return r.fulfill({json:[]})
+ })
+ await page.goto('/dashboard')
+ await page.getByText(/Saldos presenciais · 1 pendentes/).click()
+ await expect(page.getByRole('button',{name:/Aprovar cancelamento|Recusar cancelamento|Abrir revisão/})).toHaveCount(0)
+ page.once('dialog',dialog=>dialog.accept())
+ await page.getByRole('button',{name:'Confirmar saldo recebido'}).click()
+ await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible()
+ expect(pedidos).toBe(1)
+})
