@@ -40,3 +40,22 @@ begin
  or not exists(select 1 from public.bookings where id=b and status_operational='new' and status_commercial='paid')
  then raise exception 'registro não preservou pedido e estado original'; end if;
 end $$;
+
+do $$
+declare
+ b uuid:='20000000-0000-4000-8000-000000000001';
+ admin uuid:='10000000-0000-4000-8000-000000000003';
+ titular uuid:='10000000-0000-4000-8000-000000000001';
+ o jsonb;
+begin
+ if has_function_privilege('authenticated','public.ler_pedido_cancelamento_sinal_hml(uuid,uuid)','execute')
+ or not has_function_privilege('service_role','public.ler_pedido_cancelamento_sinal_hml(uuid,uuid)','execute')
+ then raise exception 'permissões de leitura incorretas'; end if;
+ o:=public.ler_pedido_cancelamento_sinal_hml(b,admin);
+ if o->>'estado' is distinct from 'em_revisao' or not (o ? 'solicitadoEm') or o ? 'solicitadoPor'
+  then raise exception 'leitura não minimizou os dados'; end if;
+ if public.ler_pedido_cancelamento_sinal_hml(b,titular)->>'estado' is distinct from 'indisponivel'
+ or public.ler_pedido_cancelamento_sinal_hml(b,'10000000-0000-4000-8000-000000000004')->>'estado' is distinct from 'indisponivel'
+ or public.ler_pedido_cancelamento_sinal_hml('20000000-0000-4000-8000-000000000003',admin)->>'estado' is distinct from 'sem_pedido'
+ then raise exception 'leitura de pedido incorreta'; end if;
+end $$;

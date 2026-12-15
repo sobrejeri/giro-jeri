@@ -28,4 +28,17 @@ begin
 end $$;
 revoke all on function public.solicitar_cancelamento_sinal_hml(uuid,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.solicitar_cancelamento_sinal_hml(uuid,uuid) to service_role;
+create function public.ler_pedido_cancelamento_sinal_hml(p_reserva uuid,p_admin uuid)
+returns jsonb language sql stable security definer set search_path='' as $
+  select coalesce((
+    select case when s.booking_id is null then jsonb_build_object('estado','sem_pedido')
+      else jsonb_build_object('estado','em_revisao','solicitadoEm',s.solicitado_em) end
+    from public.booking_sinal_plans p
+    join public.users u on u.id=p_admin and u.is_active and u.user_type='admin'
+    left join public.solicitacoes_cancelamento_sinal s on s.booking_id=p.booking_id
+    where p.booking_id=p_reserva
+  ),jsonb_build_object('estado','indisponivel'));
+$;
+revoke all on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.ler_pedido_cancelamento_sinal_hml(uuid,uuid) to service_role;
 commit;

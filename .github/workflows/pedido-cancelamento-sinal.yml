@@ -6,12 +6,14 @@ on:
       - 'supabase/proposals/solicitar_cancelamento_sinal_hml.sql'
       - 'supabase/tests/solicitar_cancelamento_sinal_hml.sql'
       - 'packages/api/**/pedidoCancelamentoSinalHml*'
+      - 'e2e/fixtures/PedidoCancelamentoSinalHml.jsx'
+      - 'e2e/pedido-cancelamento-sinal-ui.test.mjs'
 permissions:
   contents: read
 jobs:
   hml:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     services:
       postgres:
         image: postgres:16
@@ -31,7 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js
+      - run: npm install --no-audit --no-fund
+      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs
       - name: Testar registro em PostgreSQL descartável
         env:
           PGPASSWORD: ensaio-sem-valor
