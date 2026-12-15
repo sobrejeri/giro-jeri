@@ -1,4 +1,4 @@
-import { criarRotasPixPrivadoReal } from '../services/rotasPixPrivadoReal.js'
+import { criarRotasPixPrivadoReal, diagnosticarAvisoPixNaRotaGeral } from '../services/rotasPixPrivadoReal.js'
 import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
 import { blocksHomologationCheckout, isPrivateOperatorFixture } from '../services/homologationBookings.js'
 import { Router }    from 'express'
@@ -3361,6 +3361,8 @@ router.post('/webhook', async (req, res, next) => {
     const eventType = event.type || event.action || 'unknown'
     // MP manda data.id no body e também na query string da URL
     const gatewayId = (req.query['data.id'] || event.data?.id)?.toString()
+
+    diagnosticarAvisoPixNaRotaGeral(req, event)
 
     if (!(await verifyMpSignature(req, event))) {
       console.warn('[webhook] assinatura inválida — evento descartado')
