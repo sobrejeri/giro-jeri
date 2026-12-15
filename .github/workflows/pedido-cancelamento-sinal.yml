@@ -12,6 +12,7 @@ on:
       - 'e2e/pedido-cancelamento-operacoes.spec.js'
       - 'playwright.cancelamento.config.mjs'
       - 'supabase/tests/ensaiar-estorno-sinal-mp.mjs'
+      - 'supabase/tests/ordem-despacho-sinal-hml.sql'
       - 'e2e/pedido-cancelamento-sinal-ui.test.mjs'
 permissions:
   contents: read
@@ -48,6 +49,10 @@ jobs:
         env:
           TURIVA_ESTORNO_ENSAIO: '1'
         run: node supabase/tests/ensaiar-estorno-sinal-mp.mjs
+      - name: Ensaiar ordem de despacho em PostgreSQL descartável
+        env:
+          PGPASSWORD: ensaio-sem-valor
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55431 -U ensaio -d ensaio_cancelamento_descartavel -f supabase/tests/ordem-despacho-sinal-hml.sql
       - name: Testar o painel Operações no Chromium
         run: |
           npx playwright install --with-deps chromium
