@@ -39,8 +39,8 @@ export function criarEmissorPilotoReal({lerControleReal,reivindicar,emitirPix,vi
 
 // Um aviso autenticado é somente gatilho. É a consulta do ID vinculado que prova o sinal.
 export function criarConciliadorPilotoReal({lerTentativaVinculada,buscarPagamento,gravarProva,recebedorId,now=Date.now}){
- return async ({id,notificacaoAutenticada})=>{
-  if(notificacaoAutenticada!==true||typeof id!=='string'||!NUM.test(id)||!NUM.test(String(recebedorId??'')))
+ return async ({id,notificacaoAutenticada,consultaTitularAutorizada})=>{
+  if((notificacaoAutenticada!==true&&consultaTitularAutorizada!==true)||typeof id!=='string'||!NUM.test(id)||!NUM.test(String(recebedorId??'')))
     return {estado:'indisponivel'};
   let t,p;
   try{

@@ -1233,6 +1233,7 @@ async function checkServiceWindow({ service_type, service_id, service_time }) {
 const pilotoPixPrivadoReal = criarRotasPixPrivadoReal({ db: supabase })
 router.post('/sinal-piloto-real/notificacao', pilotoPixPrivadoReal.notificacao)
 router.post('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.emitir)
+router.post('/sinal-piloto-real/:id/conferir', authenticate, pilotoPixPrivadoReal.conferir)
 router.get('/sinal-piloto-real/:id/codigo', authenticate, pilotoPixPrivadoReal.recuperar)
 router.get('/sinal-piloto-real/:id', authenticate, pilotoPixPrivadoReal.estado)
 

@@ -284,6 +284,12 @@ if (executadoDireto) {
       .then(r => console.info('[pix-privado-baixa]',JSON.stringify(r)))
       .catch(() => console.info('[pix-privado-baixa] indisponivel'));
   }
+  if (process.env.TURIVA_SINAL_REAL_CONFERIR_RESERVA) {
+    import('./services/rotasPixPrivadoReal.js')
+      .then(m => m.conferirPixPrivadoNoArranque({db:supabase,env:process.env}))
+      .then(r => console.info('[pix-privado-conferencia]',JSON.stringify(r)))
+      .catch(() => console.info('[pix-privado-conferencia] indisponivel'));
+  }
   // Fila privada do publicador; desativada até homologação do banco.
   if (process.env.TURIVA_METRICOOL_IMPORT_ENABLED === 'true') {
     import('./services/metricoolImport.js')

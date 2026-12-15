@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {blocksHomologationCheckout,canRunTransferFixture} from '../src/services/homologationBookings.js';
-import {criarRotasPixPrivadoReal,configPilotoPixPrivadoReal,criarTransportePixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
+import {conferirPixPrivadoNoArranque,criarRotasPixPrivadoReal,configPilotoPixPrivadoReal,criarTransportePixPrivadoReal} from '../src/services/rotasPixPrivadoReal.js';
 
 const uuid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [reserva,admin,comprador,estranho]=[1,2,3,4].map(uuid);
@@ -107,4 +107,50 @@ test('recusa do provedor registra só categoria e HTTP, sem resposta original',a
    diagnostico:x=>log.push(x),fetchImpl:async()=>({ok:false,status:400,json:async()=>({cause:[{description:'Invalid date_of_expiration + dado-reservado'}]})})});
  await assert.rejects(mp.emitir({amount:1,referencia:'sinal-piloto-real:'+reserva,venceEm:vence,chaveIdempotencia:reserva,compradorId:comprador}));
  assert.deepEqual(log,[{etapa:'solicitacao_pix',http:400,motivo:'validade'}]);
+});
+
+test('conferência recupera aprovação sem aviso, sem criar outro Pix e sem duplicar a prova',async()=>{
+ const tentativa=uuid(19);
+ let prova=false,consultas=0,gravacoes=0;
+ const db={async rpc(n,a){
+   assert.equal(a.p_reserva,reserva);
+   if(n==='ler_estado_pix_piloto_real')return {data:{estado:prova?'sinal_real_confirmado':'pix_privado_gerado'}};
+   if(n==='ler_referencia_pix_piloto_titular'){
+     assert.equal(a.p_titular,comprador);
+     return {data:{reserva_id:reserva,pagamento_id:'23',tentativa_id:tentativa}};
+   }
+   if(n==='ler_vinculo_pix_piloto_real'){
+     assert.equal(a.p_pagamento,'23');
+     return {data:{reserva_id:reserva,tentativa_id:tentativa,pagamento_id:'23',valor_centavos:100,vence_em:vence}};
+   }
+   if(n==='registrar_prova_sinal_real_privado'){
+     assert.equal(a.p_pagamento,'23');assert.equal(a.p_tentativa,tentativa);
+     prova=true;gravacoes++;return {data:true};
+   }
+   throw Error('RPC imprevista');
+ }};
+ let pagamento={id:23,live_mode:true,currency_id:'BRL',collector_id:22,payment_method_id:'pix',payment_type_id:'bank_transfer',
+   status:'approved',date_approved:new Date(agora).toISOString(),transaction_amount:1,external_reference:'sinal-piloto-real:'+tentativa};
+ const fetchImpl=async(url,init)=>{
+   consultas++;assert.equal(init.method,'GET');assert.equal(url,'https://api.mercadopago.com/v1/payments/23');
+   return {ok:true,json:async()=>pagamento};
+ };
+ const opts={db,env,now:()=>agora,fetchImpl};
+ const rota=criarRotasPixPrivadoReal(opts);
+ assert.equal((await roda(rota.conferir,agente(estranho))).codigo,404);
+ assert.equal((await roda(rota.conferir,agente(reserva,{...user,id:estranho}))).codigo,404);
+ assert.equal((await roda(rota.conferir,agente(reserva,{...user,id:admin,user_type:'admin'}))).codigo,404);
+ assert.equal((await conferirPixPrivadoNoArranque(opts)).estado,'desligado');
+ assert.equal(consultas,0);
+ for(const wrong of [{collector_id:23},{transaction_amount:2},{external_reference:'divergente'},{live_mode:false},{transaction_amount_refunded:1},{date_approved:new Date(agora+32*60_000).toISOString()}]){
+   const anterior=pagamento;pagamento={...anterior,...wrong};
+   assert.equal((await roda(rota.conferir,agente())).codigo,503);
+   assert.equal(gravacoes,0);
+   pagamento=anterior;
+ }
+ assert.equal((await conferirPixPrivadoNoArranque({...opts,env:{...env,TURIVA_SINAL_REAL_CONFERIR_RESERVA:reserva}})).estado,'sinal_real_confirmado');
+ const total=consultas;
+ assert.equal((await roda(rota.conferir,agente())).body.estado,'sinal_real_confirmado');
+ assert.equal(consultas,total);
+ assert.equal(gravacoes,1);
 });

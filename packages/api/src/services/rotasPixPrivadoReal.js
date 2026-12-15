@@ -80,6 +80,37 @@ export function criarTransportePixPrivadoReal({token,pagador,fetchImpl=globalThi
   };
 }
 
+// A reconciliação só usa o pagamento que o banco já vinculou ao titular.
+export async function conferirPixPrivadoVinculado({db,c,fetchImpl,now=Date.now}){
+  const rpc=async(n,args)=>{const {data,error}=await db.rpc(n,args);if(error)throw error;return data;};
+  try{
+    const estado=await rpc('ler_estado_pix_piloto_real',{p_reserva:c.reservaId,p_ator:c.compradorId});
+    if(estado?.estado==='sinal_real_confirmado')return {estado:'sinal_real_confirmado'};
+    if(estado?.estado!=='pix_privado_gerado')return {estado:'indisponivel'};
+    const t=await rpc('ler_referencia_pix_piloto_titular',{p_reserva:c.reservaId,p_titular:c.compradorId});
+    if(t?.reserva_id!==c.reservaId||!UUID.test(t.tentativa_id??'')||!ID.test(t.pagamento_id??''))return {estado:'indisponivel'};
+    const mp=criarTransportePixPrivadoReal({token:c.token,fetchImpl});
+    const conciliar=criarConciliadorPilotoReal({now,recebedorId:c.recebedorId,
+      lerTentativaVinculada:async id=>{
+        const v=await rpc('ler_vinculo_pix_piloto_real',{p_reserva:c.reservaId,p_pagamento:id});
+        if(v?.reserva_id!==c.reservaId||v.tentativa_id!==t.tentativa_id)return null;
+        return {reservaId:v.reserva_id,tentativaId:v.tentativa_id,gatewayId:v.pagamento_id,
+          valorCentavos:v.valor_centavos,venceMs:Date.parse(v.vence_em??'')};
+      },
+      buscarPagamento:mp.ver,
+      gravarProva:v=>rpc('registrar_prova_sinal_real_privado',{p_reserva:v.reservaId,p_tentativa:v.tentativaId,
+        p_pagamento:v.gatewayId,p_aprovado_em:v.aprovadoEm}),
+    });
+    return conciliar({id:t.pagamento_id,consultaTitularAutorizada:true});
+  }catch{return {estado:'em_revisao'};}
+}
+
+export async function conferirPixPrivadoNoArranque({db,env=process.env,fetchImpl,now=Date.now}){
+  const c=configPilotoPixPrivadoReal(env,now());
+  if(!c||env.TURIVA_SINAL_REAL_CONFERIR_RESERVA!==c.reservaId)return {estado:'desligado'};
+  return conferirPixPrivadoVinculado({db,c,fetchImpl,now});
+}
+
 export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.now,
   diagnostico=x=>console.info('[pix-privado-emissao]',JSON.stringify(x))}){
   const cfg=()=>configPilotoPixPrivadoReal(env,now());
@@ -130,6 +161,13 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
       const r=await conciliar({id:v.id,notificacaoAutenticada:true});
       // Reentrega se associação ainda não chegou ou consulta/gravação inconclusiva.
       return res.status(['em_revisao','indisponivel'].includes(r.estado)?503:200).end();
+    },
+    async conferir(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.compradorId||req.user?.user_type!=='tourist')return ocultar(res);
+      const r=await conferirPixPrivadoVinculado({db,c,fetchImpl,now});
+      return res.status(r.estado==='em_revisao'?503:r.estado==='indisponivel'?409:200).json(r);
     },
     async recuperar(req,res){
       res.set('Cache-Control','no-store');

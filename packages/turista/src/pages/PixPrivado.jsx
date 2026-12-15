@@ -25,6 +25,17 @@ function Piloto({id,userId}){
       setErro(emitir?'A emissão não foi confirmada. Não tente gerar outro Pix.':'O código existente não está disponível.')
     }finally{travado.current=false;setOcupado(false);void q.refetch()}
   }
+  async function conferir(){
+    if(travado.current)return
+    if(q.data?.estado!=='pix_privado_gerado'){void q.refetch();return}
+    travado.current=true;setOcupado(true);setErro('')
+    try{
+      const r=await api.conferirPixPrivado(id)
+      if(r?.estado==='sinal_real_confirmado'){setCodigo('');setCopiado(false)}
+      else setErro('O pagamento ainda não foi confirmado. Se você já pagou, não pague novamente.')
+    }catch{setErro('Não foi possível confirmar agora. Se você já pagou, não pague novamente.')}
+    finally{travado.current=false;setOcupado(false);void q.refetch()}
+  }
   if(q.isLoading)return <p className="p-6" role="status">Conferindo o acesso…</p>
   if(q.isError||!q.data)return <p className="p-6" role="alert">Piloto indisponível para esta conta.</p>
   const confirmado=q.data.estado==='sinal_real_confirmado'
@@ -48,7 +59,7 @@ function Piloto({id,userId}){
         </button>
       </div>}
       {erro&&<p role="alert">{erro}</p>}
-      <button className="block underline" onClick={()=>q.refetch()}>Conferir confirmação</button>
+      <button className="block underline" disabled={ocupado} onClick={conferir}>Conferir confirmação</button>
     </>}
   </main>
 }
