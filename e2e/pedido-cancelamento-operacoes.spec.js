@@ -289,7 +289,7 @@ test('botão Admin revalida o sinal e emite ordem com agenda real de teste',asyn
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',async({page})=>{
+test('Operador inicia, registra saldo e conclui pelo painel com banco isolado',async({page})=>{
  if(process.env.TURIVA_ORDEM_UI_DESCARTAVEL!=='1')throw Error('Use o workflow de homologação.');
  const {execFile}=await import('node:child_process');
  const exec=(await import('node:util')).promisify(execFile);
@@ -305,10 +305,9 @@ test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',asyn
  expect(await receber(userId)).toBe('bloqueado');
  await expect(etapa('in_progress')).rejects.toThrow(/sinal_sem_despacho/);
  await sql("insert into public.operational_assignments (booking_id,driver_name,driver_phone,real_vehicle_text) values ('"+id+"','Motorista fictício','contato fictício','Veículo fictício');");
- await etapa('in_progress');
- await expect(etapa('completed')).rejects.toThrow(/sinal_sem_saldo/);
  const u={id:userId,user_type:'operator',full_name:'Operador de teste'};
- let pedidos=0;
+ let pedidos=0, inicios=0, conclusoes=0;
+ const booking=async()=>JSON.parse(await sql("select row_to_json(b) from public.bookings b where id='"+id+"';"));
  await page.addInitScript(user=>{
   localStorage.setItem('giro_coop_token','sessao-ficticia');
   localStorage.setItem('giro_coop_user',JSON.stringify(user));
@@ -318,7 +317,29 @@ test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',asyn
  await page.route('**/api/**',async r=>{
   const path=new URL(r.request().url()).pathname;
   if(path.endsWith('/auth/me'))return r.fulfill({json:u});
-  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
+  if(path.endsWith('/admin/operational')){
+   const b={...await booking(),service_type:'transfer',users:{full_name:'Cliente fictício'},
+    operational_assignments:[{driver_name:'Motorista fictício',real_vehicle_text:'Veículo fictício'}]};
+   return r.fulfill({json:{columns:{[b.status_operational]:[b]},cancelled:[]}});
+  }
+  if(path.endsWith('/'+id+'/start')){
+   expect(r.request().method()).toBe('POST');
+   expect(r.request().postDataJSON()).toEqual({});
+   inicios++;
+   await etapa('in_progress');
+   return r.fulfill({json:{ok:true}});
+  }
+  if(path.endsWith('/'+id+'/complete')){
+   expect(r.request().method()).toBe('POST');
+   expect(r.request().postDataJSON()).toMatchObject({pin:'4826'});
+   conclusoes++;
+   try { await etapa('completed'); }
+   catch(err) {
+    if(!String(err.message).includes('sinal_sem_saldo'))throw err;
+    return r.fulfill({status:409,json:{error:'Registre o saldo antes de concluir o ensaio.'}});
+   }
+   return r.fulfill({json:{ok:true}});
+  }
   if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:await listar(userId)}});
   if(path.endsWith('/'+id+'/controle-sinal')){
    expect(r.request().method()).toBe('POST');
@@ -330,6 +351,23 @@ test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',asyn
   return r.fulfill({json:[]});
  });
  await page.goto('/dashboard');
+ const action=name=>page.getByRole('button',{name,exact:true}).filter({visible:true});
+ await action('Iniciar').click();
+ await action('Iniciar corrida').click();
+ await expect(action('Concluir')).toBeVisible();
+ expect((await booking()).status_operational).toBe('in_progress');
+ expect(inicios).toBe(1);
+ const confirmarConclusao=async()=>{
+  await action('Concluir').click();
+  await page.getByPlaceholder('0000',{exact:true}).fill('4826');
+  await action('Confirmar e concluir').click();
+ };
+ await confirmarConclusao();
+ await expect(page.getByText('Registre o saldo antes de concluir o ensaio.')).toBeVisible();
+ expect((await booking()).status_operational).toBe('in_progress');
+ await page.keyboard.press('Escape');
+ // Navegar de novo também fecha o modal sem alterar os dados.
+ await page.reload();
  await page.getByText(/Saldos presenciais · 1 pendentes/).click();
  await expect(page.getByRole('button',{name:/Aprovar cancelamento|Recusar cancelamento|Abrir revisão/})).toHaveCount(0);
  page.once('dialog',dialog=>dialog.accept());
@@ -338,7 +376,9 @@ test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',asyn
  expect(pedidos).toBe(1);
  expect(await sql("select recebido_por::text||':'||valor from public.turiva_revisao_sinal where booking_id='"+id+"';")).toBe(userId+':567');
  expect(await receber(userId)).toBe('bloqueado');
- await etapa('completed');
+ await confirmarConclusao();
+ await expect(page.getByText(/Corrida concluída!/)).toBeVisible();
+ expect(conclusoes).toBe(2);
  await page.reload();
  await page.getByText(/Saldos presenciais · 0 pendentes/).click();
  await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible();
