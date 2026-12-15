@@ -17,6 +17,8 @@ export default function OrdemDespachoSinalHml({reservaId}) {
  const [enviando,setEnviando]=useState(false)
  const [ordem,setOrdem]=useState(null)
  const [erro,setErro]=useState('')
+ const [execucao,setExecucao]=useState('aguarda_embarque')
+ const [observado,setObservado]=useState(false)
  const [motorista,setMotorista]=useState('1')
  const [veiculo,setVeiculo]=useState('1')
  const url='/api/ensaio-ordem-sinal/'+encodeURIComponent(reservaId)
@@ -28,7 +30,10 @@ export default function OrdemDespachoSinalHml({reservaId}) {
     const r=await fetch(url,{signal:abort.signal,headers:{Authorization:'Bearer '+token()}})
     if(!r.ok)throw Error()
     const o=await r.json()
-    if(ordemValida(o))setOrdem(o)
+    if(ordemValida(o)){
+     setOrdem(o)
+     if(['aguarda_embarque','em_andamento','concluido'].includes(o.execucao))setExecucao(o.execucao)
+    }
     else if(o?.estado!=='sem_ordem')throw Error()
    }catch{if(!abort.signal.aborted)setErro('Não foi possível conferir a ordem. Reabra a tela antes de tentar.')}
    finally{if(!abort.signal.aborted)setCarregando(false)}
@@ -50,6 +55,23 @@ export default function OrdemDespachoSinalHml({reservaId}) {
   }catch{setErro('Não foi possível confirmar o resultado. Reabra a tela antes de tentar.')}
   finally{setEnviando(false)}
  }
+ async function confirmar(e){
+  e.preventDefault()
+  if(!ordem||!observado||enviando||execucao==='concluido'||erro.startsWith('Não foi possível'))return
+  const etapa=execucao==='aguarda_embarque'?'embarque':'conclusao'
+  setEnviando(true);setErro('')
+  try{
+   const r=await fetch(url+'/execucao',{method:'POST',headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},
+    body:JSON.stringify({etapa,observado:true})})
+   const p=await r.json()
+   if(r.ok&&p.estado==='registrado'&&p.etapa===etapa&&p.saldoConfirmado===false&&p.mensagemEnviada===false){
+    setExecucao(etapa==='embarque'?'em_andamento':'concluido');setObservado(false)
+   }else if(r.status===409){
+    setErro(aviso[p.estado]??'Não foi possível confirmar a etapa. Reabra a tela para conferir.')
+   }else throw Error()
+  }catch{setErro('Não foi possível confirmar a etapa. Reabra a tela para conferir.')}
+  finally{setEnviando(false)}
+ }
  return <section aria-label="Ordem de serviço de teste">
   <h2>Ordem de serviço · Homologação</h2>
   <p>Nenhum motorista será acionado neste teste.</p>
@@ -57,6 +79,15 @@ export default function OrdemDespachoSinalHml({reservaId}) {
     <strong>Ordem de teste emitida</strong><p>Nº {ordem.id}</p>
     <p>Sinal pago à Turiva: {moeda(ordem.sinalPagoCentavos)}</p>
     <p>Saldo a pagar ao motorista: {moeda(ordem.saldoPresencialCentavos)}</p>
+    <p>{execucao==='concluido'?'Transfer concluído (teste)':execucao==='em_andamento'?'Em andamento (teste)':'Aguardando embarque (teste)'}</p>
+    <p>Registrar a viagem não confirma o pagamento presencial.</p>
+    {execucao!=='concluido'&&<form onSubmit={confirmar}>
+     <label><input type="checkbox" checked={observado} onChange={e=>setObservado(e.target.checked)} disabled={enviando}/>
+      {execucao==='aguarda_embarque'?'Conferi que o cliente embarcou':'Conferi que o serviço terminou'}</label>
+     <button disabled={!observado||enviando||erro.startsWith('Não foi possível')}>
+      {execucao==='aguarda_embarque'?'Registrar embarque de teste':'Registrar conclusão de teste'}
+     </button>
+    </form>}
   </div>:<form onSubmit={gerar}>
     <label>Motorista de teste <select value={motorista} onChange={e=>setMotorista(e.target.value)} disabled={enviando}>
       <option value="1">Motorista 1</option><option value="2">Motorista 2</option>

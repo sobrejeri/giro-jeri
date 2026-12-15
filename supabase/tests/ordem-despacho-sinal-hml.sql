@@ -133,3 +133,53 @@ insert into ensaio_despacho.plano
  select b.booking_id,'transfer_privativo',667,100,100,true,3,'2030-01-01 12:00Z',
  '[2030-01-01 14:00Z,2030-01-01 15:00Z)'::tstzrange
  from public.booking_sinal_plans b where b.booking_id::text in ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009');
+
+-- Eventos manuais no ensaio: não confirmam o saldo presencial nem alteram a reserva.
+create table ensaio_despacho.execucao(
+ ordem bigint not null references ensaio_despacho.ordens(id),
+ etapa text not null check(etapa in ('embarque','conclusao')),
+ confirmado_por uuid not null references public.users(id),
+ confirmado_em timestamptz not null,
+ primary key(ordem,etapa)
+);
+create function ensaio_despacho.registrar_execucao(p_reserva uuid,p_ator uuid,p_etapa text,p_observado boolean,p_agora timestamptz)
+returns jsonb language plpgsql set search_path='' as $execucao$
+declare v_id bigint; v_embarque timestamptz; v_conclusao timestamptz; v_periodo tstzrange;
+begin
+ if p_observado is distinct from true or p_agora is null or p_etapa is null or p_etapa not in ('embarque','conclusao')
+ then return jsonb_build_object('estado','indisponivel'); end if;
+ -- Trava a mesma reserva usada pelo pedido de cancelamento.
+ perform 1 from public.bookings b join public.users u on u.id=p_ator and u.is_active and u.user_type='admin'
+ where b.id=p_reserva and b.status_operational not in ('cancelled','completed') and b.status_commercial='paid' for update of b;
+ if not found then return jsonb_build_object('estado','indisponivel'); end if;
+ if exists(select 1 from public.solicitacoes_cancelamento_sinal where booking_id=p_reserva)
+ then return jsonb_build_object('estado','cancelamento_em_revisao'); end if;
+ select id,periodo into v_id,v_periodo from ensaio_despacho.ordens where reserva=p_reserva for update;
+ if not found then return jsonb_build_object('estado','indisponivel'); end if;
+ select max(confirmado_em) filter(where etapa='embarque'), max(confirmado_em) filter(where etapa='conclusao')
+ into v_embarque,v_conclusao from ensaio_despacho.execucao where ordem=v_id;
+ if p_etapa='conclusao' and (v_embarque is null or p_agora<v_embarque)
+ then return jsonb_build_object('estado','embarque_necessario'); end if;
+ if p_etapa='embarque' and v_embarque is null and not (p_agora <@ v_periodo)
+ then return jsonb_build_object('estado','fora_da_janela'); end if;
+ insert into ensaio_despacho.execucao values (v_id,p_etapa,p_ator,p_agora) on conflict(ordem,etapa) do nothing;
+ return jsonb_build_object('estado','registrado','etapa',p_etapa,'saldoConfirmado',false,'mensagemEnviada',false);
+end $execucao$;
+do $tests$
+declare a uuid:='10000000-0000-4000-8000-000000000003'; b uuid:='30000000-0000-4000-8000-000000000003';
+begin
+ if ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'embarque_necessario'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:10Z')->>'estado' is distinct from 'fora_da_janela'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',false,'2030-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_execucao(b,'10000000-0000-4000-8000-000000000001','embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_execucao('30000000-0000-4000-8000-000000000004',a,'embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'cancelamento_em_revisao'
+ then raise exception 'Falhou trava antes da execução'; end if;
+ if ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'registrado'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:33Z')->>'estado' is distinct from 'registrado'
+ or ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2030-01-01 12:50Z')->>'estado' is distinct from 'registrado'
+ then raise exception 'Fluxo manual não avançou em ordem'; end if;
+ if (select count(*) from ensaio_despacho.execucao where confirmado_por=a)<>2
+ or not exists(select 1 from ensaio_despacho.execucao where etapa='embarque' and confirmado_em='2030-01-01 12:31Z')
+ or not exists(select 1 from public.bookings where id=b and status_commercial='paid' and status_operational='new')
+ then raise exception 'Execução perdeu trilha ou alterou estado comercial'; end if;
+end $tests$;

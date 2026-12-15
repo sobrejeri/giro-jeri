@@ -58,7 +58,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
   {env:{PATH:process.env.PATH,PGPASSWORD:'ensaio-sem-valor',PGCONNECT_TIMEOUT:'3',PGOPTIONS:'-c statement_timeout=4000'},timeout:7000})).stdout.trim();
  expect(await sql('select current_database()')).toBe('ensaio_cancelamento_descartavel');
  const ids=['30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009'];
- let posts=0;
+ let posts=0, etapas=0;
  const abrir=async(p,role,idx)=>{
   const user={id:role==='admin'?'10000000-0000-4000-8000-000000000003':userId,user_type:role,full_name:'Pessoa fictícia'};
   await p.addInitScript(u=>{
@@ -71,10 +71,20 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    if(path.endsWith('/auth/me'))return r.fulfill({json:user});
    if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
    if(!path.startsWith('/api/ensaio-ordem-sinal/'))return r.fulfill({json:[]});
-   const id=path.split('/').at(-1);
+   const execucao=path.endsWith('/execucao');
+   const id=path.split('/').at(execucao?-2:-1);
    if(!ids.includes(id)||role!=='admin'||r.request().headers().authorization!=='Bearer sessao-ordem-ficticia')return r.fulfill({status:404,json:{}});
+   if(execucao){
+    if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
+    const {etapa,observado}=r.request().postDataJSON();
+    if(!['embarque','conclusao'].includes(etapa)||observado!==true)return r.fulfill({status:400,json:{}});
+    etapas++;
+    const agora=etapa==='embarque'?'2030-01-01 14:05Z':'2030-01-01 14:50Z';
+    const o=JSON.parse(await sql("select ensaio_despacho.registrar_execucao('"+id+"','"+user.id+"','"+etapa+"',true,'"+agora+"')"));
+    return r.fulfill({status:o.estado==='registrado'?200:409,json:o});
+   }
    if(r.request().method()==='GET'){
-    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false) from ensaio_despacho.ordens where reserva='"+id+"'");
+    const row=await sql("select jsonb_build_object('estado','ordem_simulada','id',id,'sinalPagoCentavos',sinal_pago,'saldoPresencialCentavos',saldo_presencial,'mensagemEnviada',false,'execucao',case when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='conclusao') then 'concluido' when exists(select 1 from ensaio_despacho.execucao e where e.ordem=o.id and e.etapa='embarque') then 'em_andamento' else 'aguarda_embarque' end) from ensaio_despacho.ordens o where reserva='"+id+"'");
     return r.fulfill({json:row?JSON.parse(row):{estado:'sem_ordem'}});
    }
    if(r.request().method()!=='POST')return r.fulfill({status:405,json:{}});
@@ -96,6 +106,22 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
  await page.reload();
  await expect(cartao.getByText('Ordem de teste emitida')).toBeVisible();
  expect(posts).toBe(1);
+ const embarque=cartao.getByRole('button',{name:'Registrar embarque de teste'});
+ await expect(embarque).toBeDisabled();
+ await cartao.getByRole('checkbox',{name:'Conferi que o cliente embarcou'}).check();
+ await embarque.click();
+ await expect(cartao.getByText('Em andamento (teste)')).toBeVisible();
+ await page.reload();
+ await expect(cartao.getByText('Em andamento (teste)')).toBeVisible();
+ const concluir=cartao.getByRole('button',{name:'Registrar conclusão de teste'});
+ await expect(concluir).toBeDisabled();
+ await cartao.getByRole('checkbox',{name:'Conferi que o serviço terminou'}).check();
+ await concluir.click();
+ await expect(cartao.getByText('Transfer concluído (teste)')).toBeVisible();
+ await expect(cartao.getByText(/não confirma o pagamento presencial/)).toBeVisible();
+ await page.reload();
+ await expect(cartao.getByText('Transfer concluído (teste)')).toBeVisible();
+ expect(etapas).toBe(2);
  const outro=await browser.newPage(), operador=await browser.newPage();
  try {
   await abrir(outro,'admin',1);
