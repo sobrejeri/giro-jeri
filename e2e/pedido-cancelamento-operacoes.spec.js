@@ -289,32 +289,60 @@ test('botão Admin revalida o sinal e emite ordem com agenda real de teste',asyn
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('Operador registra o saldo sem conta do motorista nem decisão de cancelamento',async({page})=>{
- const u={id:userId,user_type:'operator',full_name:'Operador de teste'}
- const item={id,codigo:'OP-TESTE',pago:true,sinal:100,saldo:567,iniciado:true}
- let pedidos=0
+test('Operador registra saldo pelo painel e a baixa persiste no PostgreSQL',async({page})=>{
+ if(process.env.TURIVA_ORDEM_UI_DESCARTAVEL!=='1')throw Error('Use o workflow de homologação.');
+ const {execFile}=await import('node:child_process');
+ const exec=(await import('node:util')).promisify(execFile);
+ const sql=async(q)=>(await exec('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','55431','-U','ensaio',
+  '-d','ensaio_operador_saldo_descartavel','-c',q],{env:{...process.env,PGPASSWORD:'ensaio-sem-valor'}})).stdout.trim();
+ const outro='10000000-0000-4000-8000-000000000003';
+ const listar=async(ator)=>JSON.parse(await sql("select public.turiva_controle_sinal('"+ator+"','listar');"));
+ // IDs fixos e valor validado: nenhuma entrada externa é interpolada no SQL do ensaio.
+ const receber=async(ator)=>JSON.parse(await sql("select public.turiva_controle_sinal('"+ator+"','receber','"+id+"',567);"));
+ const etapa=(estado)=>sql("update public.bookings set status_operational='"+estado+"' where id='"+id+"';");
+ expect(await listar(outro)).toEqual([]);
+ expect(await receber(outro)).toBe('negado');
+ expect(await receber(userId)).toBe('bloqueado');
+ await expect(etapa('in_progress')).rejects.toThrow(/sinal_sem_despacho/);
+ await sql("insert into public.operational_assignments (booking_id,driver_name,driver_phone,real_vehicle_text) values ('"+id+"','Motorista fictício','contato fictício','Veículo fictício');");
+ await etapa('in_progress');
+ await expect(etapa('completed')).rejects.toThrow(/sinal_sem_saldo/);
+ const u={id:userId,user_type:'operator',full_name:'Operador de teste'};
+ let pedidos=0;
  await page.addInitScript(user=>{
-  localStorage.setItem('giro_coop_token','sessao-ficticia')
-  localStorage.setItem('giro_coop_user',JSON.stringify(user))
- },u)
- await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
+  localStorage.setItem('giro_coop_token','sessao-ficticia');
+  localStorage.setItem('giro_coop_user',JSON.stringify(user));
+ },u);
+ // As chamadas do navegador são atendidas pelo ensaio, sem provedores externos.
+ await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
  await page.route('**/api/**',async r=>{
-  const path=new URL(r.request().url()).pathname
-  if(path.endsWith('/auth/me'))return r.fulfill({json:u})
-  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}})
-  if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:[item]}})
+  const path=new URL(r.request().url()).pathname;
+  if(path.endsWith('/auth/me'))return r.fulfill({json:u});
+  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
+  if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:await listar(userId)}});
   if(path.endsWith('/'+id+'/controle-sinal')){
-   expect(r.request().postDataJSON()).toEqual({acao:'receber',centavos:567,conferido:true})
-   pedidos++;item.recebido=new Date().toISOString()
-   return r.fulfill({json:{estado:'registrado'}})
+   expect(r.request().method()).toBe('POST');
+   expect(r.request().postDataJSON()).toEqual({acao:'receber',centavos:567,conferido:true});
+   pedidos++;
+   const estado=await receber(userId);
+   return r.fulfill({status:estado==='registrado'?200:409,json:{estado}});
   }
-  return r.fulfill({json:[]})
- })
- await page.goto('/dashboard')
- await page.getByText(/Saldos presenciais · 1 pendentes/).click()
- await expect(page.getByRole('button',{name:/Aprovar cancelamento|Recusar cancelamento|Abrir revisão/})).toHaveCount(0)
- page.once('dialog',dialog=>dialog.accept())
- await page.getByRole('button',{name:'Confirmar saldo recebido'}).click()
- await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible()
- expect(pedidos).toBe(1)
-})
+  return r.fulfill({json:[]});
+ });
+ await page.goto('/dashboard');
+ await page.getByText(/Saldos presenciais · 1 pendentes/).click();
+ await expect(page.getByRole('button',{name:/Aprovar cancelamento|Recusar cancelamento|Abrir revisão/})).toHaveCount(0);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'Confirmar saldo recebido'}).click();
+ await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible();
+ expect(pedidos).toBe(1);
+ expect(await sql("select recebido_por::text||':'||valor from public.turiva_revisao_sinal where booking_id='"+id+"';")).toBe(userId+':567');
+ expect(await receber(userId)).toBe('bloqueado');
+ await etapa('completed');
+ await page.reload();
+ await page.getByText(/Saldos presenciais · 0 pendentes/).click();
+ await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Confirmar saldo recebido'})).toHaveCount(0);
+ expect((await listar(userId))[0].concluido).toBe(true);
+ expect(await sql('select count(*) from public.payments;')).toBe('0');
+});

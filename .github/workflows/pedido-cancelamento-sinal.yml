@@ -10,6 +10,8 @@ on:
       - 'packages/api/src/services/rotasCancelamentoSinalHml.js'
       - 'packages/api/test/rotasCancelamentoSinalHml.test.js'
       - 'e2e/pedido-cancelamento-operacoes.spec.js'
+      - 'supabase/tests/operador-saldo-painel-isolado.sql'
+      - 'supabase/migrations/20261215211500_operador_saldo_presencial.sql'
       - 'playwright.cancelamento.config.mjs'
       - 'supabase/tests/ensaiar-estorno-sinal-mp.mjs'
       - 'supabase/tests/ordem-despacho-sinal-hml.sql'
@@ -86,6 +88,12 @@ jobs:
         env:
           TURIVA_CARRINHO_ENSAIO: '1'
         run: node supabase/tests/ensaiar-carrinho-misto-sinal.mjs
+      - name: Preparar banco descartável do Operador
+        env:
+          PGPASSWORD: ensaio-sem-valor
+        run: |
+          createdb -h 127.0.0.1 -p 55431 -U ensaio ensaio_operador_saldo_descartavel
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55431 -U ensaio -d ensaio_operador_saldo_descartavel -f supabase/tests/operador-saldo-painel-isolado.sql
       - name: Testar o painel Operações no Chromium
         env:
           TURIVA_ORDEM_UI_DESCARTAVEL: '1'
