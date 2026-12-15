@@ -151,6 +151,7 @@ let empresaDoAdmin = null
 export function setEmpresaDoAdmin(id) { empresaDoAdmin = id || null }
 
 export const api = {
+  previaDespachoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}/despacho-previa`),
   previaOrdemPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}`),
   getCompanies: () => request('/api/company/companies'),
   getCompanyCommissions: () => request('/api/company/commissions'),

@@ -200,3 +200,23 @@ test('sinal e saldo vêm do servidor, e sinal pendente nunca aparece como pago',
  assert.equal(montarResumoFinanceiroPilotoSinal(e,'operator'),null);
  assert.equal(montarResumoFinanceiroPilotoSinal({...e,estado:'indisponivel'},'admin'),null);
 });
+
+test('prévia do despacho é leitura exclusiva do Admin autorizado e ignora corpo do pedido',async()=>{
+ let estado='sinal_nao_confirmado', chamadas=0;
+ const db={async rpc(nome,args){
+   assert.equal(nome,'ler_previa_despacho_sinal_privado');
+   assert.deepEqual(args,{p_reserva:reserva,p_admin:admin});chamadas++;
+   return {data:{estado,...(estado==='apto_para_simular'?{simulacao:true,despachoAutorizado:false,saldoPresencialCobrado:false,saldoCentavos:567}:{})}};
+ }};
+ const rota=criarRotasPixPrivadoReal({db,env,now:()=>agora,fetchImpl:()=>assert.fail('sem chamada ao gateway')});
+ const pedido=agente(reserva,{id:admin,user_type:'admin'});pedido.body={forcar:true,pagamento:'confirmado'};
+ assert.equal((await roda(rota.previaDespacho,agente())).codigo,404);
+ assert.equal((await roda(rota.previaDespacho,agente(reserva,{id:estranho,user_type:'admin'}))).codigo,404);
+ assert.equal((await roda(rota.previaDespacho,agente(estranho,{id:admin,user_type:'admin'}))).codigo,404);
+ assert.equal(chamadas,0);
+ assert.equal((await roda(rota.previaDespacho,pedido)).body.estado,'sinal_nao_confirmado');
+ estado='agenda_sem_garantia';assert.equal((await roda(rota.previaDespacho,pedido)).body.estado,estado);
+ estado='apto_para_simular';const r=await roda(rota.previaDespacho,pedido);
+ assert.equal(r.body.despachoAutorizado,false);assert.equal(r.body.saldoPresencialCobrado,false);
+ assert.equal(r.body.saldoCentavos,567);assert.equal(chamadas,3);
+});

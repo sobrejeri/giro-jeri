@@ -238,6 +238,20 @@ export function criarRotasPixPrivadoReal({db,env=process.env,fetchImpl,now=Date.
         return res.json({pixCopiaCola:p.qr_code,valorCentavos:100});
       }catch{return res.status(503).json({error:'Código não disponível'});}
     },
+    async previaDespacho(req,res){
+      res.set('Cache-Control','no-store');
+      const c=cfg();
+      if(!c||req.params.id!==c.reservaId||req.user?.id!==c.adminId||req.user?.user_type!=='admin')return ocultar(res);
+      try{
+        const r=await rpc('ler_previa_despacho_sinal_privado',{p_reserva:c.reservaId,p_admin:c.adminId});
+        if(!r||r.estado==='indisponivel')return ocultar(res);
+        if(r.estado==='sinal_nao_confirmado'||r.estado==='agenda_sem_garantia')
+          return res.json({estado:r.estado,simulacao:true,despachoAutorizado:false});
+        if(r.estado!=='apto_para_simular'||r.simulacao!==true||r.despachoAutorizado!==false||
+          r.saldoPresencialCobrado!==false||r.saldoCentavos!==567)return res.status(503).json({error:'Prévia não disponível'});
+        return res.json({estado:r.estado,simulacao:true,despachoAutorizado:false,saldoPresencialCobrado:false,saldoCentavos:r.saldoCentavos});
+      }catch{return res.status(503).json({error:'Prévia não disponível'});}
+    },
     async estado(req,res){
       res.set('Cache-Control','no-store');
       const c=cfg();
