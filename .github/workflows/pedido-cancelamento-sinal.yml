@@ -17,6 +17,8 @@ on:
       - 'supabase/tests/previa_despacho_sinal_comercial.sql'
       - 'supabase/proposals/previa_sinal_modalidades.sql'
       - 'supabase/tests/previa_sinal_modalidades.sql'
+      - 'supabase/tests/ensaiar-carrinho-misto-sinal.mjs'
+      - 'packages/api/src/services/planejarCarrinhoSinal.js'
       - 'supabase/proposals/conciliar_sinal_comercial.sql'
       - 'supabase/tests/ensaiar-conciliacao-agenda-sinal.mjs'
       - 'supabase/tests/emitir-ordem-sinal-agenda-hml.sql'
@@ -80,6 +82,10 @@ jobs:
         env:
           PGPASSWORD: ensaio-sem-valor
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55431 -U ensaio -d ensaio_previa_comercial_descartavel -f supabase/tests/previa_sinal_modalidades.sql
+      - name: Ensaiar carrinho misto e concorrência pela última vaga
+        env:
+          TURIVA_CARRINHO_ENSAIO: '1'
+        run: node supabase/tests/ensaiar-carrinho-misto-sinal.mjs
       - name: Testar o painel Operações no Chromium
         env:
           TURIVA_ORDEM_UI_DESCARTAVEL: '1'
