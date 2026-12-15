@@ -20,6 +20,9 @@ create table ensaio_estorno.tentativa(
  pagamento bigint primary key, chave uuid not null unique, sinal integer not null check(sinal>0), 
  estado text not null check (estado in ('solicitando','aguarda_conferencia','revisao_manual','confirmado')),
  reembolso bigint unique, valor_estornado integer not null default 0,
+ solicitado_em timestamptz not null default clock_timestamp(),
+ origem text check(origem in ('resposta_gateway','conferencia_gateway')),
+ check ((estado='confirmado')=(origem is not null)),
  check ((estado='confirmado' and valor_estornado=sinal and reembolso is not null)
      or (estado<>'confirmado' and valor_estornado=0))
 );`);
@@ -40,11 +43,12 @@ const server=createServer(async(req,res)=>{
  if(!registro)return resposta({},404);
  const {payment,refund}=registro;
  if(req.method==='GET'&&!m[2])return resposta(payment);
+ if(req.method==='GET'&&m[2]&&!m[3])return resposta(registro.lista ?? (refund?[refund]:[]));
  if(req.method==='GET'&&m[3]&&refund?.id===Number(m[3]))return resposta(refund);
  if(req.method!=='POST'||m[2]!=='/refunds')return resposta({},404);
  const parts=[];for await(const c of req)parts.push(c);
  registro.posts.push({key:req.headers['x-idempotency-key'],body:Buffer.concat(parts).toString()});
- registro.refund={id:payment.id+1000,payment_id:payment.id,amount:registro.amount,status:registro.status};
+ registro.refund={id:payment.id+1000,payment_id:payment.id,amount:registro.amount,status:registro.status,date_created:new Date().toISOString()};
  if(registro.status==='approved'){
   payment.status='refunded';payment.transaction_amount_refunded=registro.amount;
  }
@@ -80,9 +84,32 @@ async function conferir(id){
     return 'revisao_manual';
   if(p.status!=='refunded'||centavos(p.transaction_amount_refunded)!==sinal||r.status!=='approved')
     return 'aguarda_conferencia';
-  return await sql("update ensaio_estorno.tentativa set estado='confirmado',valor_estornado=sinal where pagamento="+id+
+  return await sql("update ensaio_estorno.tentativa set estado='confirmado',valor_estornado=sinal,origem='resposta_gateway' where pagamento="+id+
     " and reembolso="+t.reembolso+" and estado='aguarda_conferencia' returning estado")||'confirmado';
  }catch{return 'aguarda_conferencia'}
+}
+// A recuperação nunca chama POST. Confirma somente o fato financeiro observado;
+ // não atribui a autoria do estorno ao Turiva quando a resposta original se perdeu.
+async function recuperarSemResposta(id){
+ const t=await ler(id);
+ if(!t||t.estado!=='revisao_manual'||t.reembolso!==null)return t?.estado??'sem_tentativa';
+ try{
+   const [p,lista]=await Promise.all([chamar('/v1/payments/'+id),chamar('/v1/payments/'+id+'/refunds')]);
+   if(!pagamentoConfere(p,id)||p.status!=='refunded'||centavos(p.transaction_amount_refunded)!==t.sinal
+      ||!Array.isArray(lista)||lista.length!==1)return 'revisao_manual';
+   const r=lista[0];
+   const criado=Date.parse(r?.date_created), inicio=Date.parse(t.solicitado_em);
+   if(!positivo(r?.id)||r.payment_id!==id||r.status!=='approved'||centavos(r.amount)!==t.sinal
+      ||![criado,inicio].every(Number.isFinite)||criado<inicio||criado>Date.now())return 'revisao_manual';
+   const detalhe=await chamar('/v1/payments/'+id+'/refunds/'+r.id);
+   if(detalhe?.id!==r.id||detalhe.payment_id!==id||detalhe.status!=='approved'||
+     centavos(detalhe.amount)!==t.sinal||Date.parse(detalhe.date_created)!==criado)return 'revisao_manual';
+   const mudou=await sql("update ensaio_estorno.tentativa set estado='confirmado',reembolso="+r.id+
+     ",valor_estornado=sinal,origem='conferencia_gateway' where pagamento="+id+
+     " and estado='revisao_manual' and reembolso is null returning estado");
+   if(mudou)return mudou;
+   return (await ler(id))?.estado??'revisao_manual';
+ }catch{return 'revisao_manual';}
 }
 async function iniciar(id,autorizacaoDeTeste){
  if(!positivo(id)||autorizacaoDeTeste?.admin!==true||autorizacaoDeTeste?.politicaDefinida!==true||autorizacaoDeTeste?.antesDoServico!==true)
@@ -91,7 +118,7 @@ async function iniciar(id,autorizacaoDeTeste){
  const p=await chamar('/v1/payments/'+id);
  if(!pagamentoConfere(p,id)||p.status!=='approved'||centavos(p.transaction_amount_refunded)!==0)return await ler(id)?'tentativa_existente':'revisao_manual';
  const key=randomUUID();
- if(!await sql("insert into ensaio_estorno.tentativa values("+id+",'"+key+"',"+sinal+",'solicitando',null,0) on conflict (pagamento) do nothing returning chave"))
+ if(!await sql("insert into ensaio_estorno.tentativa(pagamento,chave,sinal,estado,reembolso,valor_estornado) values("+id+",'"+key+"',"+sinal+",'solicitando',null,0) on conflict (pagamento) do nothing returning chave"))
    return 'tentativa_existente';
  try{
   // Como a cobrança original contém apenas o sinal, o reembolso integral dela não inclui o saldo presencial.
@@ -139,7 +166,26 @@ try {
  assert.equal(await conferir(102),'revisao_manual');
  assert.equal((await ler(102)).valor_estornado,0);
  assert.equal(mock.get(102).posts.length,1);
- console.log('PASS: resposta perdida não duplica o envio nem confirma o reembolso.');
+ const incerto=mock.get(102);
+ incerto.lista=[];
+ assert.equal(await recuperarSemResposta(102),'revisao_manual');
+ incerto.lista=[{...incerto.refund,payment_id:999}];
+ assert.equal(await recuperarSemResposta(102),'revisao_manual');
+ incerto.lista=[{...incerto.refund,date_created:'2000-01-01T00:00:00Z'}];
+ assert.equal(await recuperarSemResposta(102),'revisao_manual');
+ incerto.lista=[incerto.refund,{...incerto.refund,id:99999}];
+ assert.equal(await recuperarSemResposta(102),'revisao_manual');
+ incerto.lista=[{...incerto.refund,id:99999}];
+ assert.equal(await recuperarSemResposta(102),'revisao_manual');
+ delete incerto.lista;
+ assert.deepEqual(await Promise.all([recuperarSemResposta(102),recuperarSemResposta(102)]),['confirmado','confirmado']);
+ const recuperado=await ler(102);
+ assert.equal(recuperado.valor_estornado,100);
+ assert.equal(recuperado.origem,'conferencia_gateway');
+ assert.equal(incerto.posts.length,1);
+ assert.equal(await iniciar(102,ok),'tentativa_existente');
+ assert.equal(incerto.posts.length,1);
+ console.log('PASS: recuperação consulta o reembolso confirmado, sem duplicar POST; evidência ambígua segue manual.');
  dados(103,{status:'pending'});
  assert.equal(await iniciar(103,ok),'aguarda_conferencia');
  const r=mock.get(103);
