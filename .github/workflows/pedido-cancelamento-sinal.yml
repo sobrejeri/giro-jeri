@@ -10,6 +10,7 @@ on:
       - 'packages/api/src/services/rotasCancelamentoSinalHml.js'
       - 'packages/api/test/rotasCancelamentoSinalHml.test.js'
       - 'e2e/pedido-cancelamento-operacoes.spec.js'
+      - 'packages/api/**/despachoSaldoPresencial*'
       - 'supabase/tests/operador-saldo-painel-isolado.sql'
       - 'supabase/migrations/20261215211500_operador_saldo_presencial.sql'
       - 'playwright.cancelamento.config.mjs'
@@ -54,7 +55,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
-      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs packages/api/test/rotasCancelamentoSinalHml.test.js packages/api/test/conciliacaoSinalComercial.test.js packages/api/test/politicaCancelamentoSinal.test.js packages/api/test/contratoSinalComercial.test.js
+      - run: node --test packages/api/test/pedidoCancelamentoSinalHml.test.js packages/api/test/pedidoCancelamentoSinalHml.admin.test.js e2e/pedido-cancelamento-sinal-ui.test.mjs packages/api/test/rotasCancelamentoSinalHml.test.js packages/api/test/conciliacaoSinalComercial.test.js packages/api/test/politicaCancelamentoSinal.test.js packages/api/test/contratoSinalComercial.test.js packages/api/test/despachoSaldoPresencial.test.js
       - name: Testar registro em PostgreSQL descartável
         env:
           PGPASSWORD: ensaio-sem-valor

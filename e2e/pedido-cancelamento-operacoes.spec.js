@@ -386,3 +386,44 @@ test('Operador inicia, registra saldo e conclui pelo painel com banco isolado',a
  expect((await listar(userId))[0].concluido).toBe(true);
  expect(await sql('select count(*) from public.payments;')).toBe('0');
 });
+
+for(const direto of [true,false]) test('despacho '+(direto?'presencial sem repasse':'legado mantém repasse'),async({page})=>{
+ const u={id:userId,user_type:'operator',full_name:'Operador fictício'};
+ const booking={id,booking_code:'DESP-TESTE',service_type:'transfer',status_commercial:'paid',
+  status_operational:'awaiting_dispatch',payment_status:'approved',total_amount:6.67,
+  service_date:'2026-12-15',saldo_direto_executor:direto,users:{full_name:'Cliente fictício'}};
+ let payload;
+ await page.addInitScript(user=>{
+  localStorage.setItem('giro_coop_token','sessao-ficticia');
+  localStorage.setItem('giro_coop_user',JSON.stringify(user));
+ },u);
+ await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
+ await page.route('**/api/**',async r=>{
+  const path=new URL(r.request().url()).pathname;
+  if(path.endsWith('/auth/me'))return r.fulfill({json:u});
+  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{awaiting_dispatch:[booking]},cancelled:[]}});
+  if(path.endsWith('/operational/'+id+'/assign')){
+   payload=r.request().postDataJSON();
+   return r.fulfill({json:{id,assignment_status:'assigned'}});
+  }
+  return r.fulfill({json:[]});
+ });
+ await page.goto('/dashboard');
+ await page.getByRole('button',{name:'Despachar',exact:true}).filter({visible:true}).click();
+ const confirmar=page.getByRole('button',{name:'Confirmar Despacho'});
+ await expect(confirmar).toBeDisabled();
+ await page.getByPlaceholder('Ex: GKR-1234',{exact:true}).fill('ABC-1234');
+ await page.getByPlaceholder('Ex: João da Silva',{exact:true}).fill('Motorista fictício');
+ await page.getByPlaceholder('(88) 99999-9999',{exact:true}).fill('00000000000');
+ if(direto){
+  await expect(page.getByText(/O cliente paga o saldo diretamente ao executador/)).toBeVisible();
+  await expect(page.getByPlaceholder('chave para receber',{exact:true})).toHaveCount(0);
+  await confirmar.click();
+  await expect.poll(()=>payload).toMatchObject({driver_name:'Motorista fictício',driver_phone:'00000000000',real_vehicle_text:'ABC-1234'});
+  expect(Object.keys(payload).some(k=>/^driver_(pix|document|payout)/.test(k))).toBe(false);
+ }else{
+  await expect(page.getByPlaceholder('chave para receber',{exact:true})).toBeVisible();
+  await expect(confirmar).toBeDisabled();
+  expect(payload).toBeUndefined();
+ }
+});
