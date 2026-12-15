@@ -1,4 +1,4 @@
-import { ORIGIN, SITE, esc, validSlug } from './guideDestination.js';
+import { ORIGIN, SITE, esc, glyph, validSlug } from './guideDestination.js';
 
 export const GUIDE_MEDIA_BUCKET = 'guide-media';
 export const MEDIA_LIMIT = 25 * 1024 * 1024;
@@ -57,13 +57,20 @@ export function guideSeoImageUrl(slug, id) {
   return ORIGIN + '/midia-guia/' + slug + '/' + id;
 }
 export function renderGuideResources({ media = [], tours = [] } = {}, seoSlug = null) {
-  const gallery = media.length ? '<section><h2>Galeria do destino</h2><div class="guide-gallery-grid">' + media.map(item => {
+  // Vídeo usa a primeira foto do destino como capa. Sem nenhuma foto, vira um
+  // cartão na cor do destino que abre o vídeo no player do aparelho: o <video>
+  // sem capa aparecia como um quadro preto no iPhone.
+  const firstImage = media.find(item => item.media_type === 'image');
+  const poster = firstImage ? (guideSeoImageUrl(seoSlug, firstImage.id) || firstImage.url) : '';
+  const gallery = media.length ? '<section id="galeria"><h2>Galeria do destino</h2><div class="guide-gallery-grid">' + media.map(item => {
     const file = item.media_type === 'image'
       ? `<img loading="lazy" src="${esc(guideSeoImageUrl(seoSlug,item.id)||item.url)}" alt="${esc(item.caption)}">`
-      : `<video controls playsinline preload="metadata" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video>`;
+      : poster
+        ? `<div class="video-slot"><span class="video-badge">${glyph('play')} Vídeo</span><video controls playsinline preload="metadata" poster="${esc(poster)}" aria-label="${esc(item.caption)}" style="max-width:100%" src="${esc(item.url)}"></video></div>`
+        : `<a class="video-slot video-open" href="${esc(item.url)}" aria-label="Assistir: ${esc(item.caption)}"><span class="video-badge">${glyph('play')} Vídeo</span><span class="play-button">${glyph('play')}</span><span class="play-label">Assistir vídeo</span></a>`;
     return `<figure>${file}<figcaption>${esc(item.caption)}${item.credit ? ' · ' + esc(item.credit) : ''}</figcaption></figure>`;
   }).join('') + '</div></section>' : '';
-  const related = tours.length ? '<section><h2>Passeios relacionados</h2><ul>' + tours.map(tour =>
-    `<li><a href="${esc(tour.url)}">${esc(tour.name)}</a></li>`).join('') + '</ul></section>' : '';
+  const related = tours.length ? '<section><h2>Passeios que passam aqui</h2><ul class="related-tours">' + tours.map(tour =>
+    `<li><a href="${esc(tour.url)}"><span>${glyph('compass')}</span>${esc(tour.name)}</a></li>`).join('') + '</ul></section>' : '';
   return gallery + related;
 }

@@ -160,7 +160,10 @@ test('roteiro persiste apenas slugs válidos, respeita a ordem e galerias escapa
   assert.equal(matchesMediaType(png, 'video/mp4'), false);
   assert.equal(matchesMediaType(Buffer.from('000000186674797069736f6d', 'hex'), 'video/mp4'), true);
   const html = renderGuideResources({ media: [{ media_type: 'video', caption: '<script>', credit: 'Autora', url: 'https://example.org/video' }] });
-  assert.ok(html.includes('<video controls')); assert.ok(html.includes('&lt;script&gt;')); assert.ok(!html.includes('<script>'));
+  // Vídeo sem nenhuma foto no destino vira cartão "Assistir vídeo" (sem quadro preto no iPhone).
+  assert.ok(html.includes('class="video-slot video-open"')); assert.ok(html.includes('&lt;script&gt;')); assert.ok(!html.includes('<script>'));
+  const comFoto = renderGuideResources({ media: [{ media_type: 'video', caption: '<script>', credit: 'Autora', url: 'https://example.org/video' }, { media_type: 'image', caption: 'Foto', credit: 'Autora', url: 'https://example.org/foto' }] });
+  assert.ok(comFoto.includes('<video controls')); assert.ok(comFoto.includes('poster="https://example.org/foto"')); assert.ok(!comFoto.includes('<script>'));
 });
 
 test('SEO image endpoint exposes only authorized published images and respects flag and canonical host', async t => {
