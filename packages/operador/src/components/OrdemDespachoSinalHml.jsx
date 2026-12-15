@@ -80,7 +80,7 @@ export default function OrdemDespachoSinalHml({reservaId}) {
   if(!ordem||!saldoConferido||saldoRegistrado||execucao==='aguarda_embarque'||enviando||erro.startsWith('Não foi possível'))return
   setEnviando(true);setErro('')
   try{
-   const r=await fetch(url+'/saldo-presencial',{method:'POST',headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},
+   const r=await fetch('/api/bookings/'+encodeURIComponent(reservaId)+'/sinal-hml/saldo-presencial',{method:'POST',headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},
     body:JSON.stringify({valorCentavos:ordem.saldoPresencialCentavos,conferido:true})})
    const p=await r.json()
    if(r.ok&&p.estado==='confirmado_presencial'&&p.valorCentavos===ordem.saldoPresencialCentavos&&p.gatewayAlterado===false){

@@ -87,9 +87,9 @@ insert into public.booking_sinal_plans select id from public.bookings where id::
 insert into ensaio_despacho.plano
  select b.id,'transfer_privativo',667,100,
         case when b.id::text like '%6' then 99 else 100 end, true,3,
-        case when b.id::text like '%5' then '2030-01-01 10:00Z'::timestamptz else '2030-01-01 11:00Z'::timestamptz end,
-        case when b.id::text like '%3' then '[2030-01-01 12:30Z,2030-01-01 13:30Z)'::tstzrange
-             else '[2030-01-01 11:30Z,2030-01-01 12:30Z)'::tstzrange end
+        case when b.id::text like '%5' then '2020-01-01 10:00Z'::timestamptz else '2020-01-01 11:00Z'::timestamptz end,
+        case when b.id::text like '%3' then '[2020-01-01 12:30Z,2020-01-01 13:30Z)'::tstzrange
+             else '[2020-01-01 11:30Z,2020-01-01 12:30Z)'::tstzrange end
  from public.bookings b where b.id::text like '30000000-%';
 select public.solicitar_cancelamento_sinal_hml('30000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001');
 do $tests$
@@ -97,7 +97,7 @@ declare a uuid:='10000000-0000-4000-8000-000000000003';
   um uuid:='30000000-0000-4000-8000-000000000001';
   dois uuid:='30000000-0000-4000-8000-000000000002';
   tres uuid:='30000000-0000-4000-8000-000000000003';
-  agora timestamptz:='2030-01-01 10:00Z';
+  agora timestamptz:='2020-01-01 10:00Z';
   primeira jsonb;
 begin
  if ensaio_despacho.gerar_ordem(um,'10000000-0000-4000-8000-000000000001',1,1,agora)->>'estado' is distinct from 'indisponivel'
@@ -130,8 +130,8 @@ insert into public.bookings(id,user_id,status_operational,status_commercial)
 insert into public.booking_sinal_plans select id from public.bookings where id::text in
  ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009');
 insert into ensaio_despacho.plano
- select b.booking_id,'transfer_privativo',667,100,100,true,3,'2030-01-01 12:00Z',
- '[2030-01-01 14:00Z,2030-01-01 15:00Z)'::tstzrange
+ select b.booking_id,'transfer_privativo',667,100,100,true,3,'2020-01-01 12:00Z',
+ '[2020-01-01 14:00Z,2020-01-01 15:00Z)'::tstzrange
  from public.booking_sinal_plans b where b.booking_id::text in ('30000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000009');
 
 -- Eventos manuais no ensaio: não confirmam o saldo presencial nem alteram a reserva.
@@ -168,18 +168,18 @@ end $execucao$;
 do $tests$
 declare a uuid:='10000000-0000-4000-8000-000000000003'; b uuid:='30000000-0000-4000-8000-000000000003';
 begin
- if ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'embarque_necessario'
- or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:10Z')->>'estado' is distinct from 'fora_da_janela'
- or ensaio_despacho.registrar_execucao(b,a,'embarque',false,'2030-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
- or ensaio_despacho.registrar_execucao(b,'10000000-0000-4000-8000-000000000001','embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
- or ensaio_despacho.registrar_execucao('30000000-0000-4000-8000-000000000004',a,'embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'cancelamento_em_revisao'
+ if ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2020-01-01 12:31Z')->>'estado' is distinct from 'embarque_necessario'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2020-01-01 12:10Z')->>'estado' is distinct from 'fora_da_janela'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',false,'2020-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_execucao(b,'10000000-0000-4000-8000-000000000001','embarque',true,'2020-01-01 12:31Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_execucao('30000000-0000-4000-8000-000000000004',a,'embarque',true,'2020-01-01 12:31Z')->>'estado' is distinct from 'cancelamento_em_revisao'
  then raise exception 'Falhou trava antes da execução'; end if;
- if ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:31Z')->>'estado' is distinct from 'registrado'
- or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2030-01-01 12:33Z')->>'estado' is distinct from 'registrado'
- or ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2030-01-01 12:50Z')->>'estado' is distinct from 'registrado'
+ if ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2020-01-01 12:31Z')->>'estado' is distinct from 'registrado'
+ or ensaio_despacho.registrar_execucao(b,a,'embarque',true,'2020-01-01 12:33Z')->>'estado' is distinct from 'registrado'
+ or ensaio_despacho.registrar_execucao(b,a,'conclusao',true,'2020-01-01 12:50Z')->>'estado' is distinct from 'registrado'
  then raise exception 'Fluxo manual não avançou em ordem'; end if;
  if (select count(*) from ensaio_despacho.execucao where confirmado_por=a)<>2
- or not exists(select 1 from ensaio_despacho.execucao where etapa='embarque' and confirmado_em='2030-01-01 12:31Z')
+ or not exists(select 1 from ensaio_despacho.execucao where etapa='embarque' and confirmado_em='2020-01-01 12:31Z')
  or not exists(select 1 from public.bookings where id=b and status_commercial='paid' and status_operational='new')
  then raise exception 'Execução perdeu trilha ou alterou estado comercial'; end if;
 end $tests$;
@@ -215,16 +215,31 @@ declare a uuid:='10000000-0000-4000-8000-000000000003'; b uuid:='30000000-0000-4
  r jsonb; repeticao jsonb;
 begin
  if (select count(*) from ensaio_despacho.recebimentos_presenciais)<>0
- or ensaio_despacho.registrar_presencial('30000000-0000-4000-8000-000000000001',a,567,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'embarque_necessario'
- or ensaio_despacho.registrar_presencial(b,a,667,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'valor_ou_ordem_invalido'
- or ensaio_despacho.registrar_presencial(b,a,567,false,'2030-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
- or ensaio_despacho.registrar_presencial(b,'10000000-0000-4000-8000-000000000002',567,true,'2030-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_presencial('30000000-0000-4000-8000-000000000001',a,567,true,'2020-01-01 12:33Z')->>'estado' is distinct from 'embarque_necessario'
+ or ensaio_despacho.registrar_presencial(b,a,667,true,'2020-01-01 12:33Z')->>'estado' is distinct from 'valor_ou_ordem_invalido'
+ or ensaio_despacho.registrar_presencial(b,a,567,false,'2020-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
+ or ensaio_despacho.registrar_presencial(b,'10000000-0000-4000-8000-000000000002',567,true,'2020-01-01 12:33Z')->>'estado' is distinct from 'indisponivel'
  then raise exception 'registro presencial indevido'; end if;
- r:=ensaio_despacho.registrar_presencial(b,a,567,true,'2030-01-01 12:33Z');
- repeticao:=ensaio_despacho.registrar_presencial(b,a,567,true,'2030-01-01 12:34Z');
+ r:=ensaio_despacho.registrar_presencial(b,a,567,true,'2020-01-01 12:33Z');
+ repeticao:=ensaio_despacho.registrar_presencial(b,a,567,true,'2020-01-01 12:34Z');
  if r is distinct from repeticao or r->>'estado' is distinct from 'confirmado_presencial'
  or r->>'valorCentavos' is distinct from '567' or r->>'gatewayAlterado' is distinct from 'false'
- or not exists(select 1 from ensaio_despacho.recebimentos_presenciais where conferido_por=a and conferido_em='2030-01-01 12:33Z')
+ or not exists(select 1 from ensaio_despacho.recebimentos_presenciais where conferido_por=a and conferido_em='2020-01-01 12:33Z')
  or not exists(select 1 from ensaio_despacho.plano where reserva=b and pago=100)
  then raise exception 'recebimento duplicado ou misturado ao sinal online'; end if;
 end $recebimento$;
+
+-- Thin RPC for the authorized API. Loaded only by this disposable SQL test.
+create function public.registrar_saldo_presencial_sinal_hml(p_reserva uuid,p_ator uuid,p_valor integer,p_conferido boolean)
+returns jsonb language sql volatile security definer set search_path='' as $rpc$
+ select ensaio_despacho.registrar_presencial(p_reserva,p_ator,p_valor,p_conferido,clock_timestamp());
+$rpc$;
+revoke all on function public.registrar_saldo_presencial_sinal_hml(uuid,uuid,integer,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.registrar_saldo_presencial_sinal_hml(uuid,uuid,integer,boolean) to service_role;
+do $$
+begin
+ if has_function_privilege('authenticated','public.registrar_saldo_presencial_sinal_hml(uuid,uuid,integer,boolean)','execute')
+ or has_table_privilege('service_role','ensaio_despacho.recebimentos_presenciais','insert')
+ or not has_function_privilege('service_role','public.registrar_saldo_presencial_sinal_hml(uuid,uuid,integer,boolean)','execute')
+ then raise exception 'Escopo incorreto do registro presencial'; end if;
+end $$;

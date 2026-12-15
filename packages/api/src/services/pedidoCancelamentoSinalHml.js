@@ -66,3 +66,26 @@ export function criarEncaminhamentoCancelamentoSinalHml({configurar=()=>null, en
     }catch{return res.status(503).json(erro)}
   };
 }
+
+export function criarRegistroSaldoPresencialSinalHml({configurar=()=>null,registrar}={}) {
+  return async (req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const cfg=configurar(), id=req.params?.id, u=req.user;
+    if(cfg?.ambiente!=='homologacao_isolada'||!UUID.test(id??'')||id!==cfg.reservaId||
+      !UUID.test(u?.id??'')||u.is_active!==true||u.user_type!=='admin')return res.status(404).json(erro);
+    const body=req.body;
+    if(!body||Array.isArray(body)||Object.keys(body).length!==2||body.conferido!==true||
+      !Number.isSafeInteger(body.valorCentavos)||body.valorCentavos<=0||body.valorCentavos>2147483647)
+      return res.status(400).json({error:'Valor em centavos e conferência explícita são obrigatórios.'});
+    try{
+      const r=await registrar({p_reserva:id,p_ator:u.id,p_valor:body.valorCentavos,p_conferido:true});
+      if(r?.estado==='indisponivel')return res.status(404).json(erro);
+      if(['cancelamento_em_revisao','embarque_necessario','valor_ou_ordem_invalido'].includes(r?.estado))
+        return res.status(409).json({estado:r.estado});
+      if(r?.estado!=='confirmado_presencial'||r.valorCentavos!==body.valorCentavos||r.gatewayAlterado!==false||
+        typeof r.conferidoEm!=='string'||!Number.isFinite(Date.parse(r.conferidoEm)))
+        return res.status(503).json({error:'Registro presencial não confirmado.'});
+      return res.status(200).json({estado:r.estado,valorCentavos:r.valorCentavos,conferidoEm:r.conferidoEm,gatewayAlterado:false});
+    }catch{return res.status(503).json({error:'Registro presencial não confirmado.'})}
+  };
+}
