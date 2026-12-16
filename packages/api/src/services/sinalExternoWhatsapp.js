@@ -16,13 +16,14 @@ const pareceCartao = (s) => {
  },0)%10===0
 }
 
-export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1', aoConfirmar = async () => {}, piloto = () => process.env.TURIVA_SINAL_EXTERNO_RESERVA_PILOTO, exigeOrdem = () => process.env.TURIVA_SINAL_EXTERNO_EXIGIR_OS === '1' } = {}) {
+export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1', aoConfirmar = async () => {}, piloto = () => process.env.TURIVA_SINAL_EXTERNO_RESERVA_PILOTO, exigeOrdem = () => process.env.TURIVA_SINAL_EXTERNO_EXIGIR_OS === '1', pilotoSemOrdem = () => process.env.TURIVA_SINAL_EXTERNO_OS_EXCECAO } = {}) {
  const autorizada = id => {
   const alvo = piloto()
   return alvo == null || (typeof alvo === 'string' && ID.test(alvo) && id.toLowerCase() === alvo.toLowerCase())
  }
+ const ordemPara = id => exigeOrdem() && id !== pilotoSemOrdem()
  async function chamar(req, acao, body = {}) {
-  const comOrdem = exigeOrdem() && ['confirmar','listar'].includes(acao)
+  const comOrdem = (acao === 'listar' && exigeOrdem()) || (acao === 'confirmar' && ordemPara(req.params.id))
   return db.rpc(comOrdem ? 'turiva_confirmar_sinal_com_ordem' : 'turiva_sinal_externo', {
    p_ator: req.user.id,
    p_acao: acao,
@@ -45,7 +46,7 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
    const {data,error} = await chamar(req,'listar')
    if (error) return !habilitado() && rpcAusente(error) ? res.json({lista:[]}) : erro(res)
    if (!Array.isArray(data?.lista)) return erro(res)
-   res.json({lista: data.lista.filter(v => v && typeof v === 'object' && (v.estado !== 'elegivel' || (habilitado() && typeof v.id === 'string' && autorizada(v.id)))).map(v => ({...publico(v), ...(exigeOrdem() ? { exige_dados_ordem: true, quantidade_passageiros: v.quantidade_passageiros } : {})}))})
+   res.json({lista: data.lista.filter(v => v && typeof v === 'object' && (v.estado !== 'elegivel' || (habilitado() && typeof v.id === 'string' && autorizada(v.id)))).map(v => ({...publico(v), ...(ordemPara(v.id) ? { exige_dados_ordem: true, quantidade_passageiros: v.quantidade_passageiros } : {})}))})
   } catch { return erro(res) }
  })
  router.get('/:id/sinal-externo', cache, autenticar, async (req,res) => {
@@ -69,7 +70,7 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
   if (acao==='confirmar') {
    if (typeof referencia !== 'string' || !Number.isSafeInteger(valor_centavos) || valor_centavos <= 0)
     return res.status(400).json({error:'Informe o valor conferido e a referência da transação.'})
-   if (exigeOrdem()) {
+   if (ordemPara(req.params.id)) {
     dados_ordem = dadosDaOrdem(req.body?.dados_ordem, valor_centavos)
     if (!dados_ordem) return res.status(400).json({error:'Preencha os valores, o nome completo e o CPF válido de cada pessoa da ordem de serviço.'})
    }
