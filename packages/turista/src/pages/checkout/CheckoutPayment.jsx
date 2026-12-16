@@ -1193,156 +1193,17 @@ export default function CheckoutPayment() {
           </div>
         </div>
 
-        <PixSinal key={existing_booking_id||'completo'} reserva={order_group_id?null:existing_booking_id}>
-        {/* Pagamento (Brick unificado: cartão + PIX) */}
-        <div className="bg-white rounded-2xl shadow-[0_1px_4px_rgba(0,0,0,0.05)] overflow-hidden">
-          <p className="text-[14px] font-bold text-gray-900 px-4 pt-4 pb-1">{t('payment.choose')}</p>
-          <div className="px-3 pb-3 pt-1">
-            {/* Espera TAMBÉM as formas de pagamento chegarem. Sem isso o Brick
-                montaria uma vez sem a configuração e outra com ela — e o
-                Mercado Pago não gosta de ser montado duas vezes no mesmo
-                container: o formulário aparece duplicado. */}
-            {keyChecked && settings !== undefined ? (
-              <>
-                {acquirersDisponiveis.length > 0 && (
-                  <div className="mb-2 space-y-2">
-                    {acquirersDisponiveis.map((g) => {
-                      const b = BOTOES_CARTAO[g]
-                      if (!b) return null
+        {order_group_id || !existing_booking_id ? (
+          <section className="bg-white rounded-2xl p-4 text-sm space-y-2" aria-label="Pagamento por sinal">
+            <h2 className="font-bold">Pagamento integral não disponível</h2>
+            <p>{order_group_id
+              ? 'O pagamento online deste pacote ainda não está disponível no modelo de sinal.'
+              : 'Abra a reserva aceita em Minhas Reservas para pagar o sinal de 15%.'}</p>
+            <p>Não pague um Pix antigo emitido pelo valor integral.</p>
+            <button type="button" className="font-bold text-brand" onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
+          </section>
+        ) : <PixSinal key={existing_booking_id} reserva={existing_booking_id} />}
 
-                      // Pagar.me COM chave pública → formulário inline
-                      // tokenizado (não redireciona). É o caminho para contas
-                      // sem o checkout hospedado habilitado. Sem a chave, cai no
-                      // botão que redireciona, logo abaixo.
-                      if (g === 'pagarme' && settings?.payment_pagarme_public_key) {
-                        return (
-                          <div key="bloco-pagarme" className="space-y-2">
-                            <BotaoAdquirente
-                              estilo={b}
-                              rotulo={b.rotulo}
-                              desabilitado={!!redirecionando}
-                              onClick={() => setPagarmeAberto((v) => !v)}
-                            />
-                            {pagarmeAberto && (
-                              <FormularioCartaoPagarme
-                                amount={total_price}
-                                publicKey={settings.payment_pagarme_public_key}
-                                maxParcelas={Number(settings?.payment_max_installments) || 12}
-                                installmentFees={tabelaDeParcelas(settings?.payment_installment_fees)}
-                                onPagar={handleCardPayment}
-                              />
-                            )}
-                            {erroCartao[g] && (
-                              <div className="rounded-xl bg-red-50 border border-red-100 px-3 py-2.5">
-                                <p className="text-[12px] text-red-700 leading-relaxed">{erroCartao[g]}</p>
-                              </div>
-                            )}
-                          </div>
-                        )
-                      }
-
-                      return (
-                      <div key={`bloco-${g}`} className="space-y-2">
-                        <BotaoAdquirente
-                          estilo={b}
-                          rotulo={b.rotulo}
-                          carregando={redirecionando === g}
-                          desabilitado={!!redirecionando}
-                          /* Seta, e não a função direta: onClick passa o
-                             EVENTO como primeiro argumento, e um handler que
-                             espera outra coisa recebe o clique no lugar. */
-                          onClick={() => pagarComCartaoHospedado(g)}
-                        />
-                        {/* O erro fica COLADO no botão que falhou: é o que diz
-                            ao cliente qual caminho não deu e qual ainda vale. */}
-                        {erroCartao[g] && (
-                          <div className="rounded-xl bg-red-50 border border-red-100 px-3 py-2.5">
-                            <p className="text-[12px] text-red-700 leading-relaxed">{erroCartao[g]}</p>
-                          </div>
-                        )}
-                      </div>
-                      )
-                    })}
-
-                    {/* ── Cartão AQUI DENTRO (Bricks) ────────────────────
-                        Não redireciona: abre o formulário do Mercado Pago
-                        embaixo do botão, como o Pix faz. É o caminho de quem
-                        não tem conta no Mercado Pago e por isso não consegue
-                        usar o Checkout Pro. */}
-                    {ofereceFormulario && (
-                      <div>
-                        {/* O rótulo DEPENDE de quem mais está na tela. "Pagar
-                            com cartão" agora pertence ao botão do Pagar.me;
-                            repetir o texto aqui traria de volta dois botões
-                            iguais com comportamentos opostos — um sai do site,
-                            este abre um formulário. Tornar o nome condicional
-                            faz a colisão ser impossível por construção, e não
-                            por alguém lembrar de manter a configuração certa. */}
-                        <BotaoAdquirente
-                          estilo={ESTILO_CARTAO_SITE}
-                          rotulo={rotuloFormularioNoSite}
-                          desabilitado={!!redirecionando}
-                          onClick={() => setFormularioAberto((v) => !v)}
-                        />
-                        {formularioAberto && (
-                          <div className="mt-2">
-                            <PaymentBrick
-                              amount={total_price}
-                              publicKey={sellerKey}
-                              onCard={handleCardPayment}
-                              onPix={handlePix}
-                              settings={settingsSoCartao}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {/* ── PIX ────────────────────────────────────────────────
-                    Bloco PRÓPRIO, com a mesma forma dos botões de cartão.
-                    Antes esta parte era o Brick do Mercado Pago, e com o
-                    cartão indo para os botões acima sobrava dele só uma lista
-                    de UMA opção mais um "Pagar" genérico, azul, sempre visível
-                    — inclusive antes de o cliente escolher qualquer coisa.
-
-                    Aqui a escolha vem primeiro e o botão de pagar aparece
-                    depois dela. O caminho do pagamento em si NÃO mudou: é o
-                    mesmo handlePix, o mesmo /intent, a mesma tela de
-                    processando. Só o gatilho é nosso. */}
-                {pixProprio ? (
-                  <BlocoPix
-                    selecionado={pixSelecionado}
-                    onSelecionar={() => setPixSelecionado((v) => !v)}
-                    precisaEmail={precisaEmailNoPix}
-                    email={emailPix}
-                    onEmail={setEmailPix}
-                    erro={erroPix}
-                    enviando={enviandoPix}
-                    onPagar={pagarComPix}
-                  />
-                ) : acquirersDisponiveis.length === 0 ? (
-                  /* Modo 'bricks': o Brick ainda desenha o FORMULÁRIO DE
-                     CARTÃO, então continua inteiro, cartão e PIX. */
-                  <PaymentBrick
-                    amount={total_price}
-                    publicKey={sellerKey}
-                    onCard={handleCardPayment}
-                    onPix={handlePix}
-                    settings={settingsDoBrick}
-                  />
-                ) : null /* cartão hospedado e PIX desligado: só os botões acima */}
-              </>
-            ) : (
-              <div className="flex items-center justify-center py-8 gap-2 text-gray-400">
-                <div className="w-5 h-5 border-2 border-gray-300 border-t-brand rounded-full animate-spin" />
-                <span className="text-[13px]">Preparando pagamento seguro…</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        </PixSinal>
         <div className="bg-green-50 rounded-2xl p-3.5 border border-green-100">
           <div className="flex items-start gap-2.5">
             <ShieldCheck size={16} className="text-green-500 shrink-0 mt-0.5" />

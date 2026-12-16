@@ -3,7 +3,7 @@ import {useParams,Link} from 'react-router-dom'
 import {api} from '../../lib/api'
 const moeda=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
-export default function PixSinal({reserva,children}){
+export default function PixSinal({reserva}){
  const {id}=useParams()
  const bid=reserva||id
  const [v,set]=useState(null),[erro,falha]=useState(''),[cpf,doc]=useState(''),[busy,aguarde]=useState(false),[copiado,copia]=useState(false)
@@ -29,7 +29,11 @@ export default function PixSinal({reserva,children}){
   const timer=setTimeout(()=>api.pixSinal(bid,{acao:'conferir'}).then(r=>{if(ativo)set(r)}).catch(()=>{if(ativo)falha('Toque em conferir para atualizar.')}),7000)
   return ()=>{ativo=false;clearTimeout(timer)}
  },[bid,v])
- if(!bid||v?.estado==='indisponivel')return children||<p className="p-5">Sinal indisponível para esta conta ou reserva.</p>
+ if(!bid||v?.estado==='indisponivel')return <section className="p-5 space-y-3">
+  <h2 className="font-bold">Sinal indisponível para esta reserva</h2>
+  <p>Se você já recebeu um Pix pelo valor integral, não use esse código. Confira a reserva antes de tentar pagar novamente.</p>
+  <Link className="block font-semibold text-brand" to="/minhas-reservas">Minhas reservas</Link>
+ </section>
  const oferta=v?.estado==='oferta'
  const emitir=oferta||v?.estado==='gerando'
  return <>
@@ -55,8 +59,7 @@ export default function PixSinal({reserva,children}){
  {erro&&<p className="text-red-700" role="alert">{erro}</p>}
  {!v&&!erro&&<p>Consultando reserva…</p>}
  {(erro||['pendente','expirado','gerando'].includes(v?.estado))&&<button type="button" disabled={busy} onClick={()=>executar('conferir')} className="font-bold border rounded-xl p-3 w-full">Conferir pagamento</button>}
- {!children&&<Link className="block text-center font-semibold" to="/minhas-reservas">Minhas reservas</Link>}
+ <Link className="block text-center font-semibold" to="/minhas-reservas">Minhas reservas</Link>
  </section>
- {oferta&&!v.teste&&!busy&&!erro&&children}
  </>
 }

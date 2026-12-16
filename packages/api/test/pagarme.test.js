@@ -379,18 +379,11 @@ test('sem API Key, o Pagar.me recusa ANTES de gravar a linha', async () => {
 
 // O app manda o pedido, o servidor decide. E os dois caminhos hospedados não
 // podem se misturar: `checkout_pro` é o nome do produto do Mercado Pago.
-test('o app pede o adquirente sem mandar checkout_pro no Pagar.me', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /card_acquirer: acquirer/)
-  assert.match(jsx, /acquirer === 'mercado_pago' \? \{ checkout_pro: true \} : \{\}/,
-    'checkout_pro só vale para o Mercado Pago')
-  // O clique precisa passar o adquirente, não o evento do DOM.
-  assert.match(jsx, /onClick=\{\(\) => pagarComCartaoHospedado\(g\)\}/,
-    'onClick={handler} passaria o evento como primeiro argumento')
-  // Cartão hospedado e formulário de cartão na mesma tela confundem — e o
-  // formulário ainda tokenizaria um cartão que ninguém vai usar.
-  assert.match(jsx, /const settingsDoBrick = acquirersDisponiveis\.length > 0/)
+test('nenhum clique na tela aciona o checkout hospedado legado', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /pagarComCartaoHospedado/)
 })
 
 // O que o servidor aceita e o que o app manda precisam ser a mesma lista: um
@@ -458,14 +451,11 @@ test('o logo é carregado pela base do site, não por caminho absoluto', async (
 
 // Sem isto, o cliente clica no segundo adquirente enquanto o primeiro já está
 // redirecionando — e saem duas cobranças da mesma reserva.
-test('um adquirente abrindo desabilita o outro botão', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /desabilitado=\{!!redirecionando\}/,
-    'todos os botões param enquanto qualquer um abre')
-  assert.match(jsx, /carregando=\{redirecionando === g\}/,
-    'mas só o clicado mostra "Abrindo pagamento…"')
-  assert.match(jsx, /disabled=\{desabilitado\}/)
+test('nenhum botão de adquirente legado é montado', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /<BotaoAdquirente\b/)
 })
 
 // O logo é servido de public/, que o Vite copia cru para o dist. Some do
@@ -519,11 +509,11 @@ test('o botão de pagar com Pix só existe depois do Pix selecionado', async () 
 
 // O modo 'bricks' ainda usa o Brick para desenhar o FORMULÁRIO DE CARTÃO.
 // Removê-lo junto deixaria esse modo sem nenhuma forma de pagar.
-test('o Brick continua inteiro no modo bricks', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /acquirersDisponiveis\.length === 0 \? \([\s\S]{0,400}<PaymentBrick/,
-    'sem adquirente hospedado, o Brick precisa continuar sendo renderizado')
+test('nenhum Brick de cartão é montado no checkout do sinal', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /<PaymentBrick\b/)
 })
 
 // O caminho do pagamento NÃO muda: mesmo handlePix, mesmo /intent, mesma tela
@@ -575,18 +565,11 @@ test('o símbolo do Pix está no repositório e é branco', async () => {
 // Com o Checkout Pro restrito a quem tem conta no Mercado Pago, sem esta opção
 // quem não tem conta fica sem NENHUM caminho de cartão — só o Pix. Ela soma ao
 // Checkout Pro, não substitui: são públicos diferentes.
-test('o formulário de cartão no site é uma terceira opção, não um substituto', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-
-  // Só no fluxo NOVO: no modo 'bricks' puro o formulário já é a tela inteira, e
-  // oferecê-lo como opção o desenharia duas vezes.
-  assert.match(jsx, /const ofereceFormulario = acquirersDisponiveis\.length > 0 && formularioNoSite/)
-  // Sem crédito nem débito ligados, o Brick montaria vazio.
-  assert.match(jsx, /formasCartao\.credito \|\| formasCartao\.debito/)
-  // O botão ABRE o formulário; não redireciona.
-  assert.match(jsx, /onClick=\{\(\) => setFormularioAberto\(\(v\) => !v\)\}/)
-  assert.match(jsx, /\{formularioAberto && \([\s\S]{0,400}<PaymentBrick/)
+test('o checkout não oferece um botão para abrir cartão no site', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /setFormularioAberto/)
 })
 
 // Dois botões com o mesmo rótulo e destinos diferentes é o pior resultado
@@ -610,22 +593,20 @@ test('o botão do Pagar.me se chama "Pagar com cartão", sem nome de adquirente'
     'o rótulo pedido pertence ao bloco do Pagar.me')
 })
 
-test('com o Pagar.me na tela, o formulário embutido muda de nome', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /acquirersDisponiveis\.includes\('pagarme'\)\s*\?\s*'Pagar com cartão \(Mercado Pago\)'\s*:\s*'Pagar com cartão'/,
-    'rótulo fixo aqui reintroduziria dois botões iguais com comportamentos opostos')
-  assert.match(jsx, /estilo=\{ESTILO_CARTAO_SITE\}[\s\S]{0,160}rotulo=\{rotuloFormularioNoSite\}/,
-    'o botão embutido tem de usar o rótulo condicional')
+test('o seletor de cartão embutido não aparece', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /rotulo=\{rotuloFormularioNoSite\}/)
 })
 
 // O Pix tem bloco próprio logo abaixo. Oferecê-lo TAMBÉM dentro do formulário
 // de cartão é convite a erro — e deixa duas rotas de PIX na mesma tela.
-test('o formulário de cartão não repete o Pix', async () => {
-  const jsx = await readFile(
-    new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /const settingsSoCartao = \{ \.\.\.settings, payment_method_pix: 'false' \}/)
-  assert.match(jsx, /settings=\{settingsSoCartao\}/)
+test('o formulário de cartão legado não é montado', async () => {
+  const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
+  const tela = jsx.slice(jsx.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /settings=\{settingsSoCartao\}/)
 })
 
 test('o ícone do cartão está no repositório e é escuro (botão branco)', async () => {
