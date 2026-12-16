@@ -21,7 +21,7 @@ CREATE ROLE service_role; CREATE ROLE anon; CREATE ROLE authenticated;
 CREATE TYPE status_operational AS ENUM ('new','confirmed','assigned','awaiting_dispatch','en_route','in_progress','completed','cancelled');
 CREATE TABLE users(id uuid primary key,user_type text,is_active bool);
 CREATE TABLE bookings(id uuid primary key,user_id uuid,booking_mode text,service_type text,operator_id uuid,order_group_id uuid,shared_tour_agenda_only bool,status_commercial text,payment_status text,status_operational status_operational,cancelled_at timestamptz,booking_code text,service_datetime timestamp,payment_deadline_at timestamptz,acceptance_expires_at timestamptz,total_amount numeric,created_at timestamptz DEFAULT now(),payment_model text,service_date date,completed_at timestamptz,cancel_reason text);
-CREATE TABLE booking_legs(booking_id uuid);
+CREATE TABLE booking_legs(booking_id uuid,operator_id uuid);
 CREATE TABLE transfer_fleet_allocations(booking_id uuid,released_at timestamptz,hold_expires_at timestamptz);
 CREATE FUNCTION booking_all_legs_accepted(uuid) RETURNS bool LANGUAGE sql AS 'SELECT true';
 CREATE TABLE tour_quotes(booking_id uuid,user_id uuid,quoted_by_user_id uuid,status text,quoted_price numeric,special_notes text);
