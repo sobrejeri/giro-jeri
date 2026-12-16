@@ -902,7 +902,7 @@ router.put('/preferences/:type/:entityId/featured', async (req, res, next) => {
 // se mostraram um ponto frágil. Buscamos os dados do cliente à parte e
 // juntamos em memória.
 const BOOKING_COLUMNS = `
-  id, booking_code, service_type, service_id, booking_mode, user_id,
+  id, booking_code, payment_model, service_type, service_id, booking_mode, user_id,
   service_date, service_time, people_count, total_amount, created_at,
   origin_text, destination_text, status_commercial, status_operational, order_group_id, region_id
 `

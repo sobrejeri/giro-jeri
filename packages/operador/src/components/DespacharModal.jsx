@@ -1,3 +1,4 @@
+import { saldoDireto } from '../lib/saldoDireto'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -21,11 +22,11 @@ const FORM_VAZIO = {
 
 // Uma fonte só de verdade para habilitar o botão e para o submit.
 // Guia não tem veículo: placa/aeronave só é exigida de motorista e piloto.
-function podeDespachar(f) {
+function podeDespachar(f, direto) {
   const precisaVeiculo = !!papelExecutor(f.executor_role).campoVeiculo
   return !!(
     (!precisaVeiculo || f.real_vehicle_text.trim()) && f.driver_name.trim() && f.driver_phone.trim() &&
-    f.driver_document.trim() && f.driver_pix_key.trim() && f.driver_pix_key_type.trim()
+    (direto || (f.driver_document.trim() && f.driver_pix_key.trim() && f.driver_pix_key_type.trim()))
   )
 }
 
@@ -146,7 +147,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
       onDone?.()
       // OS em PDF sai em segundo plano — falha aqui não desfaz o despacho.
       const snapshot = booking
-      const formSnap = { ...form, ...vars }
+      const formSnap = { ...vars }
       ;(async () => {
         try {
           const pdf = await orderPDFBase64(snapshot, formSnap, operador)
@@ -174,16 +175,23 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
 
   function handleSubmit(e) {
     e.preventDefault()
-    if (!podeDespachar(form)) return
+    if (!podeDespachar(form, direto)) return
     // Combina veículo escolhido + placa digitada para a OS/PDF mostrarem os dois.
     const veic  = veiculoDaReserva(booking)
     const placa = papel.campoVeiculo ? form.real_vehicle_text.trim() : ''
     const real_vehicle_text = (veic && !placa.toLowerCase().includes(veic.toLowerCase()))
       ? [veic, placa].filter(Boolean).join(' · ') : placa
-    assignMut.mutate({ id: booking.id, ...form, real_vehicle_text })
+    const dados = direto ? {
+      executor_role: 'driver',
+      driver_name: form.driver_name.trim(),
+      driver_phone: form.driver_phone.trim(),
+      dispatch_notes: form.dispatch_notes,
+    } : form
+    assignMut.mutate({ id: booking.id, ...dados, real_vehicle_text })
   }
 
-  const canDispatch = podeDespachar(form)
+  const direto = saldoDireto(booking, form.executor_role)
+  const canDispatch = podeDespachar(form, direto)
   const papel = papelExecutor(form.executor_role)
   const quem = papel.nome.toLowerCase()
 
@@ -295,7 +303,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
                       ? 'bg-brand text-white border-brand'
                       : 'bg-white text-gray-700 border-gray-300 hover:border-brand hover:text-brand'
                   }`}>
-                  {ex.name}{ex.pix_key ? '' : ' · sem PIX'}
+                  {ex.name}{direto || ex.pix_key ? '' : ' · sem PIX'}
                 </button>
               ))}
             </div>
@@ -316,6 +324,9 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         </div>
 
+        {direto ? (
+          <p className="text-sm text-gray-600">O cliente paga o saldo diretamente ao motorista. Após o embarque, registre o recebimento em Saldos presenciais.</p>
+        ) : (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
           <div>
             <p className="text-[12px] font-bold text-gray-800">Dados para o repasse</p>
@@ -339,10 +350,12 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
             onChange={(e) => setForm({ ...form, driver_payout_amount: e.target.value })} />
         </div>
 
+        )}
         <Textarea label={papel.obs} rows={2} value={form.dispatch_notes}
           onChange={(e) => setForm({ ...form, dispatch_notes: e.target.value })} />
 
-        {!canDispatch && (
+        {!canDispatch && direto && <p className="text-xs text-amber-700">Informe placa, nome e WhatsApp do motorista.</p>}
+        {!canDispatch && !direto && (
           <p className="text-[11px] text-amber-600">Preencha {papel.campoVeiculo ? `${papel.id === 'pilot' ? 'aeronave' : 'placa'}, ` : ''}{quem}, WhatsApp e os dados de repasse (CPF/CNPJ, chave PIX e tipo). Só as observações são opcionais.</p>
         )}
         {errMsg && (

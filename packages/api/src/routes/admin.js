@@ -1505,7 +1505,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     // inclui os dados de REPASSE do executor (081) para o modal de conclusão
     // pré-preencher CPF/chave PIX a partir do que foi informado no despacho.
     const colunas = (embedAssign) => `
-        id, booking_code, service_type, service_id, booking_mode, user_id, operator_id,
+        id, booking_code, payment_model, service_type, service_id, booking_mode, user_id, operator_id,
         order_group_id, created_at,
         service_date, service_time, people_count, total_amount,
         status_commercial, status_operational, cancelled_at, cancel_reason,
@@ -1529,7 +1529,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
 
     // Com os campos de repasse; se as colunas não existirem (migração 066/081
     // pendente), relê SEM elas — o painel não pode quebrar por causa disso.
-    const EMBED_FULL = 'real_vehicle_text, dispatch_notes, driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type, assigned_driver_user_id, assigned_guide_user_id';
+    const EMBED_FULL = 'executor_role, driver_payout_amount, real_vehicle_text, dispatch_notes, driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type, assigned_driver_user_id, assigned_guide_user_id';
     const EMBED_BASE = 'real_vehicle_text, dispatch_notes, driver_name, driver_phone, assigned_driver_user_id, assigned_guide_user_id';
     let { data, error } = await montar(EMBED_FULL);
     if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {

@@ -1,3 +1,4 @@
+import { saldoDireto } from '../lib/saldoDireto'
 // ── ConfirmarExecutor ───────────────────────────────────
 // Ao concluir a corrida, o operador confirma QUEM de fato executou — com
 // documento e chave PIX. É o que a tela de repasses do admin mostra para saber
@@ -57,6 +58,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
     })
   }
 
+  const direto = saldoDireto(booking)
   const temNome = !!form.name.trim()
   const semPix  = temNome && !form.pix_key.trim()
   const pinOk   = /^\d{4}$/.test(pin.trim())
@@ -81,6 +83,9 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
           )}
         </div>
 
+        {direto ? (
+          <p className="text-[13px] text-gray-600">Motorista do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
+        ) : <>
         <p className="text-[13px] text-gray-600">
           Confira quem foi a campo. É por aqui que o pagamento chega até a pessoa.
         </p>
@@ -128,8 +133,9 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
           </p>
         )}
 
+        </>}
         <div className="flex flex-col gap-2 pt-1">
-          <Button onClick={() => onConfirm(temNome ? form : null, pin.trim())} disabled={isSending || !pinOk} className="w-full">
+          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk} className="w-full">
             {isSending
               ? 'Concluindo…'
               : <span className="flex items-center justify-center gap-2">
