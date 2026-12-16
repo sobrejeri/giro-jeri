@@ -1,3 +1,4 @@
+import AgendaOperacao from '../components/AgendaOperacao'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -471,6 +472,9 @@ export default function Dashboard() {
   // aceite de verdade fica na aba Novas, com prazo, valor e confirmação.
   const abrirNovas = () => { setTab('novas'); setPage(1) }
   const [showMore, setShowMore] = useState(false) // painel "Mais filtros"
+  // Visão da lista: calendário (padrão) ou lista. Guardada neste aparelho.
+  const [visao, setVisaoState] = useState(() => { try { return localStorage.getItem('operacoes_visao') || 'agenda' } catch { return 'agenda' } })
+  const setVisao = (v) => { setVisaoState(v); if (v === 'agenda') setDate('all'); try { localStorage.setItem('operacoes_visao', v) } catch { /* sem armazenamento */ } }
 
   const [assignModal, setAssign]           = useState(null)
   const [dispatchedBooking, setDispatched] = useState(null)
@@ -731,6 +735,7 @@ export default function Dashboard() {
 
       {/* ── Toolbar de data ─────────────────────────────── */}
       <div className="flex items-center flex-wrap gap-2">
+        {visao !== 'agenda' && <>
         <button
           onClick={() => setDate('all')}
           className={`h-9 px-3 rounded-lg text-sm font-semibold border transition-colors ${
@@ -757,6 +762,7 @@ export default function Dashboard() {
           />
           <button onClick={() => changeDate(1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronRight size={15} /></button>
         </div>
+        </>}
         <select
           value={serviceType}
           onChange={(e) => setType(e.target.value)}
@@ -817,11 +823,17 @@ export default function Dashboard() {
               {allBooks.length} reservas
             </span>
           </h2>
-          {isFetching && !isLoading && (
-            <span className="text-xs text-gray-400 flex items-center gap-1">
-              <Loader2 size={12} className="animate-spin" /> Atualizando…
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {isFetching && !isLoading && <Loader2 size={14} className="animate-spin text-gray-400" aria-label="Atualizando" />}
+            {tab !== 'novas' && (
+              <div className="flex rounded-full bg-gray-100 p-0.5" role="group" aria-label="Forma de ver as reservas">
+                {[['agenda', 'Calendário'], ['lista', 'Lista']].map(([v, rotulo]) => (
+                  <button key={v} type="button" aria-pressed={visao === v} onClick={() => setVisao(v)}
+                    className={`rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${visao === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{rotulo}</button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Busca + botão de filtros — não aplica à aba "Novas". */}
@@ -902,6 +914,16 @@ export default function Dashboard() {
         {tab === 'novas' ? (
           <div className="p-3 sm:p-4 bg-gray-50/60">
             <Reservas soNovas />
+          </div>
+        ) : visao === 'agenda' ? (
+          <div className="p-3 sm:p-4 bg-gray-50/60">
+            <AgendaOperacao
+              reservas={filtered}
+              renderReserva={(b) => (
+                <BookingCardMobile b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)}
+                  onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={b.order_group_id ? (comboSizes.get(b.order_group_id) || 0) : 0} />
+              )}
+            />
           </div>
         ) : (
         <>

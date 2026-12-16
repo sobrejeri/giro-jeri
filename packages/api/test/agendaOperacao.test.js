@@ -1,0 +1,65 @@
+// Agenda (calendário) da tela de Operações do operador: o que é vencida,
+// urgente e aguardando pagamento. Regras puras em operador/src/lib/agendaOperacao.js.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { situacaoReserva, marcasPorDia, resumoAlertas, semanasDoMes, ordenarPorAcao } from '../../operador/src/lib/agendaOperacao.js'
+
+const agora = new Date('2026-12-16T09:00:00')
+const R = (x) => ({ status_commercial: 'paid', status_operational: 'assigned', service_date: '2026-12-20', service_time: '08:00:00', operational_assignments: [], ...x })
+const os = [{ driver_name: 'Zé', real_vehicle_text: 'Buggy' }]
+
+test('não paga: vence quando o dia do serviço acaba (mesma regra do servidor)', () => {
+  const np = (d) => situacaoReserva(R({ status_commercial: 'awaiting_payment', service_date: d }), agora)
+  assert.equal(np('2026-12-15').nivel, 'vencida')
+  assert.deepEqual(np('2026-12-16'), { nivel: 'urgente', motivo: 'Pagamento vence hoje' })
+  assert.deepEqual(np('2026-12-17'), { nivel: 'urgente', motivo: 'Pagamento vence amanhã' })
+  assert.equal(np('2026-12-20').nivel, 'pagamento')
+  assert.equal(situacaoReserva(R({ status_commercial: 'payment_failed', service_date: '2026-12-16' }), agora).nivel, 'urgente')
+})
+
+test('paga: horário passou sem iniciar = vencida; sem despacho nas próximas 24h = urgente', () => {
+  assert.equal(situacaoReserva(R({ service_date: '2026-12-16', service_time: '08:00:00' }), agora).nivel, 'vencida')
+  assert.equal(situacaoReserva(R({ service_date: '2026-12-16', service_time: '08:00:00', status_operational: 'in_progress' }), agora).nivel, 'ok')
+  assert.equal(situacaoReserva(R({ service_date: '2026-12-17', service_time: '07:00:00' }), agora).nivel, 'urgente')
+  assert.equal(situacaoReserva(R({ service_date: '2026-12-17', service_time: '07:00:00', operational_assignments: os }), agora).nivel, 'ok')
+  assert.equal(situacaoReserva(R({ service_date: '2026-12-20' }), agora).nivel, 'ok')
+})
+
+test('fora da agenda: ainda não aceita; concluída e cancelada aparecem como tal', () => {
+  assert.equal(situacaoReserva(R({ status_commercial: 'awaiting_acceptance' }), agora), null)
+  assert.equal(situacaoReserva(R({ status_operational: 'completed' }), agora).nivel, 'concluida')
+  assert.equal(situacaoReserva(R({ status_commercial: 'cancelled', status_operational: 'cancelled' }), agora).nivel, 'cancelada')
+})
+
+test('marcas por dia guardam a pior situação; alertas contam só o que pede ação', () => {
+  const lista = [
+    R({ id: 1, service_date: '2026-12-16', service_time: '08:00:00' }),                       // vencida
+    R({ id: 2, service_date: '2026-12-16', service_time: '18:00:00', operational_assignments: os }), // ok
+    R({ id: 3, status_commercial: 'awaiting_payment', service_date: '2026-12-22' }),          // pagamento
+    R({ id: 4, status_commercial: 'awaiting_acceptance', service_date: '2026-12-22' }),       // fora
+  ]
+  const m = marcasPorDia(lista, agora)
+  assert.deepEqual(m.get('2026-12-16'), { total: 2, niveis: { vencida: 1, ok: 1 }, pior: 'vencida' })
+  assert.deepEqual(m.get('2026-12-22'), { total: 1, niveis: { pagamento: 1 }, pior: 'pagamento' })
+  assert.deepEqual(resumoAlertas(lista, agora), { vencida: 1, urgente: 0, pagamento: 1 })
+  assert.deepEqual(ordenarPorAcao(lista.slice(0, 3), agora).map((b) => b.id), [1, 3, 2])
+})
+
+test('calendário: semanas de domingo a sábado cobrindo o mês todo', () => {
+  const dez = semanasDoMes(2026, 11)
+  assert.equal(dez[0][0].iso, '2026-11-29'); assert.equal(dez[0][2].iso, '2026-12-01')
+  assert.ok(dez.every((s) => s.length === 7))
+  assert.equal(dez.flat().filter((d) => d.doMes).length, 31)
+  assert.equal(dez.at(-1).at(-1).iso, '2027-01-02')
+})
+
+test('tela: agenda é a visão padrão, com a lista ainda disponível', () => {
+  const tela = fs.readFileSync(new URL('../../operador/src/pages/Dashboard.jsx', import.meta.url), 'utf8')
+  assert.match(tela, /<AgendaOperacao\b/)
+  assert.match(tela, /visao === 'agenda'/)
+  assert.match(tela, /operacoes_visao/)
+  const agenda = fs.readFileSync(new URL('../../operador/src/components/AgendaOperacao.jsx', import.meta.url), 'utf8')
+  assert.match(agenda, /\.sort\(\(a, b\) => String\(a\.service_time \|\| ''\)\.localeCompare/, 'no dia, ordem de horário (linha do tempo)')
+  assert.match(agenda, /NIVEIS\[m\.pior\]\.selo/, 'cada dia mostra quantas reservas tem, na cor da pior situação')
+})
