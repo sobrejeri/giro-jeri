@@ -144,6 +144,21 @@ jobs:
         with:
           enablement: true
 
+      # A interface nova falha fechada quando não consegue confirmar o meio.
+      # Preserve a versão anterior até o Render expor a API compatível.
+      - name: Aguardar API do sinal externo
+        timeout-minutes: 6
+        run: |
+          for tentativa in $(seq 1 30); do
+            if curl -fsS --connect-timeout 3 --max-time 6 https://conteudo.turivabrasil.com/health \
+              | jq -e '.status == "ok" and .sinal_externo_api == true' >/dev/null; then
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::A API compatível ainda não está saudável; a versão atual do site foi mantida."
+          exit 1
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
