@@ -1,3 +1,4 @@
+import { trechosSolicitados } from '../lib/trechosCotacao.mjs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -566,6 +567,18 @@ function MyGroupSheet({ bookings, onClose, onConfirm, onRequestInfo, onStart, on
 const nomeDaParada = (s) => (s?.outro ? `${s.name} (outro destino)` : s?.name)
 const temOutroDestino = (q) => Array.isArray(q?.stops) && q.stops.some((s) => s?.outro && s?.name)
 
+function TrechosSolicitados({ trechos }) {
+  const dataHora = ({ data, hora }) => data.split('-').reverse().join('/') + ' às ' + hora
+  return (
+    <div aria-label="Dois trechos solicitados" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-gray-800">
+      <p className="font-bold text-amber-900">Ida e volta solicitadas · 2 trechos</p>
+      <p><strong>Ida:</strong> {trechos.ida.origem} → {trechos.ida.destino} · {dataHora(trechos.ida)}</p>
+      <p><strong>Volta:</strong> {trechos.volta.origem} → {trechos.volta.destino} · {dataHora(trechos.volta)}</p>
+      <p className="text-amber-900">A volta é um pedido do cliente, não uma reserva confirmada. O aceite desta cotação gera apenas a reserva da ida.</p>
+    </div>
+  )
+}
+
 function QuoteRequestCard({ quote, onQuote }) {
   const isTour = quote._kind === 'tour'
   const name   = quote.client_name || quote.users?.full_name || quote.user_name || 'Cliente'
@@ -574,7 +587,8 @@ function QuoteRequestCard({ quote, onQuote }) {
   // Passeio personalizado: o roteiro é origem → paradas (sem destino único).
   const stops  = Array.isArray(quote.stops) ? quote.stops.filter((s) => s?.name).map(nomeDaParada) : []
   const routeText = isTour ? [origin, ...stops].join(' → ') : `${origin} → ${dest}`
-  const notes  = quote.special_notes || quote.client_notes
+  const trechos = trechosSolicitados(quote)
+  const notes  = trechos?.notas ?? (quote.special_notes || quote.client_notes)
   const ppl    = quote.people_count || quote.passengers
   const isQuoted = quote.status === 'quoted'
 
@@ -646,8 +660,10 @@ function QuoteRequestCard({ quote, onQuote }) {
           </div>
         </div>
 
+        {trechos && <TrechosSolicitados trechos={trechos} />}
+
         {notes && (
-          <p className="text-[12px] text-gray-500 italic bg-gray-50 rounded-lg px-3 py-2">“{notes}”</p>
+          <p className="whitespace-pre-line break-words text-[12px] text-gray-500 italic bg-gray-50 rounded-lg px-3 py-2">“{notes}”</p>
         )}
 
         <div className="pt-1 border-t border-gray-100">
@@ -832,6 +848,8 @@ export default function Reservas({ soNovas = false }) {
     },
     onError: (err) => setToast({ message: err.message || 'Erro ao enviar cotação', type: 'error' }),
   })
+
+  const trechosCotacaoAberta = trechosSolicitados(quoteModal)
 
   function openQuoteModal(quote) { setQuoteModal(quote); setPrice(''); setNotes('') }
 
@@ -1307,8 +1325,9 @@ export default function Reservas({ soNovas = false }) {
               )}
               {/* Observações do cliente — inclusive "Serviços: Guia turístico",
                   que também entra no valor. */}
-              {quoteModal._kind === 'tour' && quoteModal.special_notes && (
-                <p className="text-gray-500 whitespace-pre-line">Observações: <span className="font-medium text-gray-700">{quoteModal.special_notes}</span></p>
+              {trechosCotacaoAberta && <TrechosSolicitados trechos={trechosCotacaoAberta} />}
+              {quoteModal.special_notes && (
+                <p className="text-gray-500 whitespace-pre-line break-words">Observações: <span className="font-medium text-gray-700">{trechosCotacaoAberta?.notas ?? quoteModal.special_notes}</span></p>
               )}
             </div>
 
