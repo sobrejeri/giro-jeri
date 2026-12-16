@@ -318,3 +318,55 @@ test('Operador registra o saldo sem conta do motorista nem decisão de cancelame
  await expect(page.getByText(/Saldo .*Recebido em/)).toBeVisible()
  expect(pedidos).toBe(1)
 })
+
+for (const modelo of ['deposit','full']) test('Despacho de motorista e conclusão com PIN · '+modelo,async({page})=>{
+ const u={id:userId,user_type:'operator',full_name:'Operador QA'}
+ const b={id,booking_code:'QA-DESPACHO',payment_model:modelo,status_commercial:'paid',status_operational:'assigned',service_type:'transfer',booking_mode:'private',service_date:new Date().toISOString().slice(0,10),service_time:'10:00',total_amount:6.67,people_count:1,operator_id:userId,operational_assignments:[]}
+ let despacho,conclusao
+ await page.addInitScript(user=>{
+  localStorage.setItem('giro_coop_token','sessao-ficticia')
+  localStorage.setItem('giro_coop_user',JSON.stringify(user))
+ },u)
+ await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
+ await page.route('**/api/**',async r=>{
+  const path=new URL(r.request().url()).pathname
+  if(path.endsWith('/auth/me'))return r.fulfill({json:u})
+  if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{assigned:[b]},cancelled:[]}})
+  if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:[]}})
+  if(path.endsWith('/'+id+'/assign')){
+   despacho=r.request().postDataJSON()
+   b.operational_assignments=[despacho]
+   b.status_operational='in_progress'
+   return r.fulfill({json:{ok:true}})
+  }
+  if(path.endsWith('/'+id+'/complete')){
+   conclusao=r.request().postDataJSON()
+   b.status_operational='completed'
+   return r.fulfill({json:{ok:true}})
+  }
+  return r.fulfill({json:[]})
+ })
+ await page.goto('/dashboard')
+ const button=name=>page.getByRole('button',{name,exact:true}).filter({visible:true}).first()
+ await button('Despachar').click()
+ await page.getByPlaceholder('Ex: GKR-1234').fill('TESTE05')
+ await page.getByPlaceholder('Ex: João da Silva').fill('Motorista QA')
+ const enviar=button('Confirmar Despacho')
+ await expect(enviar).toBeDisabled()
+ await page.getByPlaceholder('(88) 99999-9999').fill('00000000000')
+ if(modelo==='full'){
+  await expect(page.getByPlaceholder('chave para receber')).toBeVisible()
+  await expect(enviar).toBeDisabled()
+  return
+ }
+ await expect(page.getByPlaceholder('chave para receber')).toHaveCount(0)
+ await expect(page.getByPlaceholder('000.000.000-00')).toHaveCount(0)
+ await enviar.click()
+ await expect.poll(()=>despacho).toEqual({executor_role:'driver',driver_name:'Motorista QA',driver_phone:'00000000000',real_vehicle_text:'TESTE05',dispatch_notes:''})
+ await button('Concluir').click()
+ await expect(page.getByPlaceholder('chave para receber')).toHaveCount(0)
+ await expect(button('Confirmar e concluir')).toBeDisabled()
+ await page.getByPlaceholder('0000',{exact:true}).fill('5804')
+ await button('Confirmar e concluir').click()
+ await expect.poll(()=>conclusao).toEqual({pin:'5804'})
+})

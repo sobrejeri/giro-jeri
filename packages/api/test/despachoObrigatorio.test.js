@@ -1,10 +1,6 @@
-// Despacho: todos os campos obrigatórios, MENOS observações.
-//
-// Antes, os dados de repasse (CPF/CNPJ, chave PIX, tipo) eram opcionais — a
-// corrida saía e o pagamento ficava pendente. A pedido, agora são exigidos.
-// O ponto que o teste trava: a MESMA regra vale para o botão e para o submit,
-// senão um libera o que o outro recusa.
-
+// Despacho manual com repasse exige os dados financeiros.
+// Saldo pago diretamente ao motorista dispensa esses dados.
+import { saldoDireto } from '../../operador/src/lib/saldoDireto.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -18,7 +14,7 @@ const i = fonte.indexOf('function podeDespachar')
 assert.notEqual(i, -1, 'a validação centralizada precisa existir')
 const fn = fonte.slice(i, fonte.indexOf('\n}', i) + 2)
 
-test('exige veículo, motorista, WhatsApp e os dados de repasse', () => {
+test('mantém a validação de identificação e repasse no fluxo comum', () => {
   for (const campo of ['real_vehicle_text', 'driver_name', 'driver_phone',
                        'driver_document', 'driver_pix_key', 'driver_pix_key_type']) {
     assert.match(fn, new RegExp(`f\\.${campo}\\.trim\\(\\)`), `${campo} tem de ser obrigatório`)
@@ -26,12 +22,12 @@ test('exige veículo, motorista, WhatsApp e os dados de repasse', () => {
 })
 
 test('observações NÃO é exigida', () => {
-  assert.ok(!/dispatch_notes/.test(fn), 'observações é o único campo livre')
+  assert.ok(!/dispatch_notes/.test(fn), 'observações são opcionais')
 })
 
 test('botão e submit usam a MESMA regra', () => {
-  assert.match(fonte, /if \(!podeDespachar\(form\)\) return/, 'o submit recusa pela mesma regra')
-  assert.match(fonte, /const canDispatch = podeDespachar\(form\)/, 'o botão desabilita pela mesma regra')
+  assert.match(fonte, /if \(!podeDespachar\(form, direto\)\) return/, 'o submit recusa pela mesma regra')
+  assert.match(fonte, /const canDispatch = podeDespachar\(form, direto\)/, 'o botão desabilita pela mesma regra')
 })
 
 test('o texto não promete mais que o repasse é opcional', () => {
@@ -39,4 +35,14 @@ test('o texto não promete mais que o repasse é opcional', () => {
   const bloco = fonte.slice(i2, i2 + 400)
   assert.ok(!/Opcional/.test(bloco), 'não pode dizer "Opcional" num campo agora obrigatório')
   assert.match(bloco, /Obrigatório/)
+})
+
+test('somente motorista com sinal e sem repasse definido recebe o saldo direto', () => {
+  const booking = {payment_model:'deposit', operational_assignments:[{executor_role:'driver'}]}
+  assert.equal(saldoDireto(booking), true)
+  for (const role of ['guide','pilot']) assert.equal(saldoDireto(booking,role), false)
+  assert.equal(saldoDireto({...booking,private_fleet_dispatch:true}), false)
+  assert.equal(saldoDireto({...booking,payment_model:'full'}), false)
+  assert.equal(saldoDireto({...booking,payment_model:undefined}), false)
+  assert.equal(saldoDireto({...booking,operational_assignments:[{executor_role:'driver',driver_payout_amount:'12.00'}]}), false)
 })
