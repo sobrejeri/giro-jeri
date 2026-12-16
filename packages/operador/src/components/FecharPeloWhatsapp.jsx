@@ -42,6 +42,14 @@ export function lerValor(v) {
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const nomeCompleto = (n) => String(n || '').trim().split(/\s+/).filter(Boolean).length >= 2
 
+// Prévia igual ao WhatsApp: *negrito* e _itálico_ (o texto enviado leva os símbolos).
+function comoNoWhatsapp(texto) {
+  return String(texto).split(/(\*[^*\n]+\*|_[^_\n]+_)/g).map((parte, i) =>
+    /^\*[^*\n]+\*$/.test(parte) ? <strong key={i} className="font-bold text-gray-900">{parte.slice(1, -1)}</strong>
+      : /^_[^_\n]+_$/.test(parte) ? <em key={i} className="text-gray-500">{parte.slice(1, -1)}</em>
+      : parte)
+}
+
 export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, onPropostaEnviada }) {
   const pax = Math.max(1, Number(quote?.people_count || quote?.passengers || 1))
   const [cobrado, setCobrado] = useState('')
@@ -192,7 +200,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
             <p className="mb-2 font-semibold">Prévia da mensagem</p>
             <div className="space-y-2.5">
               {proposta.split('\n\n').map((bloco, i) => (
-                <p key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>{bloco}</p>
+                <p key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? 'text-gray-900' : 'text-gray-700'}`}>{comoNoWhatsapp(bloco)}</p>
               ))}
             </div>
           </div> : <p className="text-xs text-gray-600">{cotacaoAberta ? 'Confira o total e a taxa de 0 a 100%. Uma taxa parcial deve deixar pelo menos R$ 0,01 para cada pagamento.' : 'Esta cotação não tem mais um horário disponível.'}</p>}

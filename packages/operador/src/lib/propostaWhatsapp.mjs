@@ -43,36 +43,55 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto, taxaBps = nu
   const leg = transferGroupLeg(quote)
   const antigoIdaVolta = !leg && trechosSolicitados(quote)
   const desteTrecho = leg === 'volta' ? ' da volta' : (leg === 'ida' || antigoIdaVolta) ? ' da ida' : ''
-  const detalhes = [
-    (passeio ? 'Passeio' : 'Translado' + desteTrecho) + (trecho ? ': ' + trecho : ''),
-    data + ' às ' + hora + (Number.isSafeInteger(pax) && pax > 0 ? ' · ' + pax + (pax === 1 ? ' passageiro' : ' passageiros') : ''),
-  ].join('\n')
   if (taxaBps !== null && (!Number.isInteger(taxaBps) || calcularTaxaReservaCentavos(valor, taxaBps) !== sinalPrevisto)) return ''
+  // Formato do WhatsApp: *negrito* e _itálico_. Um bloco por assunto, com
+  // ícone, para o cliente achar de bater o olho: o que é, quando, quanto.
+  const pessoas = Number.isSafeInteger(pax) && pax > 0 ? pax + (pax === 1 ? ' passageiro' : ' passageiros') : ''
+  const detalhes = [
+    (passeio ? '🏝️ *Passeio:* ' : '🚐 *Translado' + desteTrecho + ':* ') + (trecho || (passeio ? 'Passeio' : 'Translado')),
+    '📅 ' + data + ' às ' + hora,
+    pessoas ? '👥 ' + pessoas : '',
+  ].filter(Boolean).join('\n')
   const taxaRotulo = Number.isInteger(taxaBps)
-    ? 'Taxa de Reserva (' + (taxaBps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%)'
+    ? 'Taxa de Reserva de ' + (taxaBps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%'
     : 'Taxa de Reserva'
   const quando = passeio ? 'No dia do passeio'
     : desteTrecho ? 'No dia' + desteTrecho : 'No dia do translado'
-  const noDia = (quantia) => quando + ': pague ' + dinheiro(quantia) + ' diretamente a quem vai realizar o serviço.'
+  const linhaTotal = '💰 *Valor total' + desteTrecho + ': ' + dinheiro(valor) + '*'
+  const linhaNoDia = (quantia) => '🚙 *' + quando + ':* ' + dinheiro(quantia) + ', pago direto a quem vai realizar o serviço'
   const valores = sinalPrevisto === valor
-    ? taxaRotulo + ': pague o valor total de ' + dinheiro(valor) + ' à Turiva para reservar.'
+    ? [linhaTotal, '✅ *Para garantir:* ' + dinheiro(valor) + ' (valor total, ' + taxaRotulo + '), pago à Turiva'].join('\n')
     : sinalPrevisto === 0
-      ? noDia(valor)
+      ? [linhaTotal, linhaNoDia(valor)].join('\n')
       : [
-          'Total' + desteTrecho + ': ' + dinheiro(valor),
+          linhaTotal,
           ...(sinalPrevisto !== null ? [
-            taxaRotulo + ': pague ' + dinheiro(sinalPrevisto) + ' à Turiva agora para reservar.',
-            noDia(valor - sinalPrevisto),
+            '✅ *Para garantir agora:* só ' + dinheiro(sinalPrevisto) + ' (' + taxaRotulo + '), pago à Turiva',
+            linhaNoDia(valor - sinalPrevisto),
           ] : []),
         ].join('\n')
-  const outroTrecho = leg === 'ida' || antigoIdaVolta ? 'A volta não está incluída nesta proposta.'
-    : leg === 'volta' ? 'A ida não está incluída nesta proposta.' : ''
+  const outroTrecho = leg === 'ida' || antigoIdaVolta ? 'ℹ️ A volta não está incluída nesta proposta.'
+    : leg === 'volta' ? 'ℹ️ A ida não está incluída nesta proposta.' : ''
+  const temTaxa = sinalPrevisto !== null && sinalPrevisto > 0
+  // Convite a fechar: benefícios reais da Turiva e um pedido de ação claro.
+  // Nada de urgência inventada ("últimas vagas") nem promessa que não dá
+  // para cumprir.
+  const convite = temTaxa
+    ? '👉 *Quer garantir sua data?* Responda *ACEITO* e já te enviamos os dados para pagar a Taxa de Reserva.'
+    : sinalPrevisto === 0
+      ? '👉 *Quer garantir sua data?* Responda *ACEITO* e a Turiva confirma sua reserva.'
+      : '👉 *Quer garantir sua data?* Responda *ACEITO* e combinamos o pagamento por aqui.'
   return [
-    'Proposta | Turiva Brasil',
+    '🧡 *Turiva Brasil · Sua proposta chegou!*',
+    passeio ? 'Preparamos o seu passeio com carinho:' : 'Preparamos o seu translado:',
     detalhes,
     valores,
     outroTrecho,
-    'Se estiver de acordo, responda por aqui. A reserva ainda não está confirmada.',
+    '⭐ *Reservando com a Turiva você tem:*\n• Operador local de confiança\n• Atendimento pelo WhatsApp oficial, do pedido ao passeio\n• Sua reserva acompanhada pelo app',
+    convite,
+    temTaxa
+      ? '_Quanto antes reservar, mais garantida fica a sua data. A reserva ainda não está confirmada: ela é confirmada depois do pagamento da Taxa de Reserva._'
+      : '_Quanto antes reservar, mais garantida fica a sua data. A reserva ainda não está confirmada: a Turiva confirma assim que você responder._',
   ].filter(Boolean).join('\n\n')
 }
 
