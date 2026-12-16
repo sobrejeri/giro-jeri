@@ -496,6 +496,7 @@ export default function Tours({ visual2026 = false }) {
   const [showOriginPicker, setShowOriginPicker] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [catalogoAberto, setCatalogoAberto] = useState(false)
 
   /* ── Queries ──────────────────────────────────────────────── */
   const geo = getServiceQuery()
@@ -967,6 +968,35 @@ export default function Tours({ visual2026 = false }) {
           <ChevronRight size={18} className="text-brand shrink-0" />
         </button>
 
+        <button
+          type="button"
+          aria-expanded={catalogoAberto}
+          aria-controls="catalogo-passeios-mobile"
+          onClick={() => { setCatalogoAberto(!catalogoAberto); if (!catalogoAberto) { setChip('__all'); setSearchTerm(''); setShowSearch(false) } }}
+          className="w-full flex items-center justify-between gap-3 rounded-2xl border border-brand/25 bg-white px-4 py-3 text-sm font-extrabold text-brand active:scale-[0.99]"
+        >
+          {t(catalogoAberto ? 'toursPg.catalog.back' : 'toursPg.catalog.open')}
+          {catalogoAberto ? <ChevronLeft size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />}
+        </button>
+
+        {catalogoAberto && (
+          <section id="catalogo-passeios-mobile" aria-labelledby="titulo-catalogo-passeios">
+            <h2 id="titulo-catalogo-passeios" className="mb-3 text-lg font-extrabold text-gray-900">{t('toursPg.catalog.title')}</h2>
+            {toursLoading ? <p role="status" className="text-sm text-gray-500">{t('toursPg.catalog.loading')}</p>
+              : allTours.length === 0 ? <p className="text-sm text-gray-500">{t('toursPg.traditional.empty')}</p> : (
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
+                  {allTours.map((tour) => (
+                    <TourCard key={tour.id} tour={tour} mode={mode} layout="grid"
+                      selected={selectedTour?.id === tour.id} onSelect={() => abrirPasseio(tour)}
+                      isFav={favs.has(tour.id)} onFav={() => toggleFav(tour.id)}
+                      inCart={cartIds.has(tour.id)}
+                      onToggleCart={ehSobCotacao(tour) ? undefined : () => toggleCart(tour)} />
+                  ))}
+                </div>
+              )}
+          </section>
+        )}
+
         {/* Saída, data e pessoas saíram DESTA tela.
             A vitrine só apresenta os passeios; quem cobra os dados da reserva é
             o carrinho, onde os três já são obrigatórios para poder solicitar
@@ -979,7 +1009,7 @@ export default function Tours({ visual2026 = false }) {
 
 
         {/* ── Pastilhas de filtro ───────────────────────────── */}
-        {chips.length > 1 && (
+        {!catalogoAberto && chips.length > 1 && (
           <div className="t2026-filters flex gap-2 overflow-x-auto scrollbar-hide -mr-4 pr-4">
             {chips.map((c) => (
               <FilterChip
@@ -996,7 +1026,7 @@ export default function Tours({ visual2026 = false }) {
         {/* ── Faixa ilustrativa ─────────────────────────────
             Só aparece com foto real (do admin ou de um passeio da região):
             sem imagem seria uma caixa colorida fingindo ser fotografia. */}
-        {bannerFoto && (
+        {!catalogoAberto && bannerFoto && (
           <div className="t2026-promo"><PromoBanner
             foto={bannerFoto}
             badge={t('toursPg.banner.badge')}
@@ -1010,7 +1040,7 @@ export default function Tours({ visual2026 = false }) {
             Escondida quando não sobrou nenhum tradicional MAS há vitrines de
             categoria na tela: a mensagem de vazio só faz sentido quando a
             tela está mesmo vazia. */}
-        {(tradTours.length > 0 || emCategorias.length === 0 || toursLoading) && (
+        {!catalogoAberto && (tradTours.length > 0 || emCategorias.length === 0 || toursLoading) && (
         <section className="t2026-favorites">
           <SectionHeader
             icon={Flame}
@@ -1050,7 +1080,7 @@ export default function Tours({ visual2026 = false }) {
         )}
 
         {/* Vitrines por categoria (categories.is_exclusive) */}
-        {carrosseisDeCategoria}
+        {!catalogoAberto && carrosseisDeCategoria}
 
         {/* âncora p/ rolar até os veículos ao selecionar um passeio */}
         <div ref={vehiclesRef} className="scroll-mt-4" />

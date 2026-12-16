@@ -456,6 +456,7 @@
     }
   },
   "toursPg": {
+    "catalog": {"open":"See all tours","title":"All tours","back":"Back to highlights","loading":"Loading tours…"},
     "breadcrumbHome": "Home",
     "breadcrumbTours": "Tours",
     "chooseTour": "Choose your tour",

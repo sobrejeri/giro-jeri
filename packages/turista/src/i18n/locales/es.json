@@ -456,6 +456,7 @@
     }
   },
   "toursPg": {
+    "catalog": {"open":"Ver todos los paseos","title":"Todos los paseos","back":"Volver a destacados","loading":"Cargando paseos…"},
     "breadcrumbHome": "Inicio",
     "breadcrumbTours": "Paseos",
     "chooseTour": "Elige tu paseo",
