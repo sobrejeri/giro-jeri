@@ -155,20 +155,19 @@ export async function requestOtp({ userId, channel, destination, lang = 'pt' }) 
  * @param {{ userId: string, channel: 'email'|'whatsapp', code: string }} opts
  * @returns {{ ok: boolean, attempts_left?: number, reason?: string }}
  */
-export async function verifyOtp({ userId, channel, code }) {
+export async function verifyOtp({ userId, channel, code, destination, skipProfileVerification = false }) {
   // Busca OTP ativo e não-expirado
   const now = new Date().toISOString();
-  const { data: otp, error: fetchErr } = await supabase
+  let consulta = supabase
     .from('otp_codes')
     .select('id, code_hash, attempts, max_attempts, expires_at')
     .eq('user_id', userId)
     .eq('channel', channel)
     .is('consumed_at', null)
     .is('invalidated_at', null)
-    .gt('expires_at', now)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .gt('expires_at', now);
+  if (destination !== undefined) consulta = consulta.eq('destination', destination);
+  const { data: otp, error: fetchErr } = await consulta.order('created_at', { ascending: false }).limit(1).maybeSingle();
 
   if (fetchErr) {
     const err = new Error('Erro ao verificar código.'); err.status = 500; throw err;
@@ -189,7 +188,8 @@ export async function verifyOtp({ userId, channel, code }) {
     const update = { attempts: newAttempts };
     if (hitMax) update.invalidated_at = new Date().toISOString();
 
-    await supabase.from('otp_codes').update(update).eq('id', otp.id);
+    await supabase.from('otp_codes').update(update).eq('id', otp.id)
+      .eq('attempts', otp.attempts || 0).is('consumed_at', null).is('invalidated_at', null);
 
     return {
       ok:           false,
@@ -198,10 +198,15 @@ export async function verifyOtp({ userId, channel, code }) {
   }
 
   // Código correto — marca como consumido
-  await supabase
+  const { data: consumido, error: erroConsumo } = await supabase
     .from('otp_codes')
     .update({ consumed_at: new Date().toISOString() })
-    .eq('id', otp.id);
+    .eq('id', otp.id).eq('attempts', otp.attempts || 0)
+    .is('consumed_at', null).is('invalidated_at', null).gt('expires_at', new Date().toISOString())
+    .select('id').maybeSingle();
+  if (erroConsumo) throw Object.assign(new Error('Erro ao verificar código.'), { status: 500 });
+  if (!consumido) return { ok: false, reason: 'expired' };
+  if (skipProfileVerification) return { ok: true };
 
   // Atualiza flags de verificação no perfil do usuário
   const verifiedField = channel === 'email' ? 'email_verified' : 'phone_verified';
