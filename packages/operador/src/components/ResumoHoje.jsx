@@ -1,21 +1,53 @@
-// Topo da tela de Operações: a faixa "Hoje" (quantos serviços, valor e quantos
-// estão sem despacho) e a PRÓXIMA SAÍDA com o botão certo a um toque.
-// Substitui os 4 cartões de contagem, que repetiam as abas de filtro.
-import { useEffect, useMemo, useState } from 'react'
-import { CalendarCheck, Wallet, Truck, MapPin, Users, UserCheck, Play, Clock } from 'lucide-react'
-import { proximaSaida, resumoDoDia, quandoSai } from '../lib/agendaOperacao'
+// Resumo do dia e próximas reservas, sem alterar o fluxo de despacho.
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { CalendarCheck, Wallet, Truck, MapPin, Users, UserCheck, Play, Clock, ChevronLeft, ChevronRight } from 'lucide-react'
+import { proximasSaidas, resumoDoDia, quandoSai } from '../lib/agendaOperacao'
+import Modal from './ui/Modal'
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const servico = (b) => b.service_type === 'tour' ? 'Passeio' : 'Transfer'
+const cliente = (b) => b.users?.full_name || 'Cliente'
+const STATUS = { pagamento: 'Aguardando pagamento', despachar: 'Aguardando despacho', iniciar: 'Despachada' }
 
-export default function ResumoHoje({ reservas = [], onDespachar, onIniciar }) {
+export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar }) {
   const [agora, setAgora] = useState(() => new Date())
+  const [indice, setIndice] = useState(0)
+  const [aberta, setAberta] = useState(null)
+  const trilho = useRef(null)
+  const trilhoId = useId()
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const hoje = useMemo(() => resumoDoDia(reservas, agora), [reservas, agora])
-  const prox = useMemo(() => proximaSaida(reservas, agora), [reservas, agora])
+  const fila = useMemo(() => proximasSaidas(reservasDaFila, agora), [reservasDaFila, agora])
+  const atual = Math.min(indice, Math.max(0, fila.length - 1))
+  const detalhe = fila.find(({ b }) => b.id === aberta)
+
+  function atualizarIndice() {
+    const lista = trilho.current
+    const primeiro = lista?.firstElementChild
+    if (!primeiro) return
+    let melhor = 0, distancia = Infinity
+    for (const [i, card] of [...lista.children].entries()) {
+      const delta = Math.abs(card.offsetLeft - primeiro.offsetLeft - lista.scrollLeft)
+      if (delta < distancia) { melhor = i; distancia = delta }
+    }
+    if (lista.scrollLeft + lista.clientWidth >= lista.scrollWidth - 2 && lista.scrollLeft > 0) {
+      melhor = lista.children.length - 1
+    }
+    setIndice(melhor)
+  }
+
+  function irPara(i) {
+    const lista = trilho.current
+    const card = lista?.children[i]
+    if (!card) return
+    lista.scrollTo({
+      left: card.offsetLeft - lista.firstElementChild.offsetLeft,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    })
+  }
 
   return (
     <div className="space-y-3">
-      {/* Faixa "Hoje" */}
       <div className="grid grid-cols-3 divide-x divide-gray-100 rounded-2xl bg-white py-3 shadow-sm ring-1 ring-gray-100" aria-label="Resumo de hoje">
         {[
           [CalendarCheck, hoje.servicos, hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje', 'text-brand'],
@@ -30,36 +62,81 @@ export default function ResumoHoje({ reservas = [], onDespachar, onIniciar }) {
         ))}
       </div>
 
-      {/* Próxima saída */}
-      {prox ? (() => {
-        const { b, acao } = prox
-        const q = quandoSai(b, agora)
-        return (
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 p-4 text-white shadow-sm">
-            <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brand/25 blur-2xl" />
-            <div className="relative flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-white/60">Próxima saída</p>
-                <p className={`mt-0.5 flex items-center gap-1.5 text-[17px] font-extrabold ${q.logo ? 'text-amber-300' : ''}`}>
-                  <Clock size={16} aria-hidden="true" className="shrink-0" />{q.texto}
-                </p>
-                <p className="mt-1 truncate text-sm font-semibold">{b.users?.full_name || 'Cliente'} · <span className="text-white/70">{b.service_type === 'tour' ? 'Passeio' : 'Transfer'}</span></p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-white/65">
-                  {(b.pickup_place_name || b.origin_text) && <span className="flex min-w-0 items-center gap-1"><MapPin size={12} className="shrink-0" /><span className="truncate">{b.pickup_place_name || b.origin_text}</span></span>}
-                  {b.people_count ? <span className="flex items-center gap-1"><Users size={12} />{b.people_count} pax</span> : null}
-                </p>
+      {fila.length ? (
+        <section aria-label="Próximas reservas" className="min-w-0">
+          <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-gray-600">Próximas reservas</h2>
+            {fila.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600" aria-live="polite">{atual + 1} / {fila.length}</span>
+                {[[-1, ChevronLeft, 'Reserva anterior'], [1, ChevronRight, 'Próxima reserva']].map(([delta, Icon, label]) => (
+                  <button key={label} type="button" aria-label={label} aria-controls={trilhoId}
+                    disabled={atual + delta < 0 || atual + delta >= fila.length}
+                    onClick={() => irPara(atual + delta)}
+                    className="grid h-9 w-9 place-items-center rounded-full bg-white text-gray-700 shadow-sm ring-1 ring-gray-200 disabled:opacity-35">
+                    <Icon size={16} aria-hidden="true" />
+                  </button>
+                ))}
               </div>
-              <div className="shrink-0 self-center">
-                {acao === 'despachar' && <button type="button" onClick={() => onDespachar(b)} className="flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2.5 text-sm font-bold active:scale-95"><UserCheck size={15} />Despachar</button>}
-                {acao === 'iniciar' && <button type="button" onClick={() => onIniciar(b)} className="flex items-center gap-1.5 rounded-xl bg-green-600 px-3.5 py-2.5 text-sm font-bold active:scale-95"><Play size={14} />Iniciar</button>}
-                {acao === 'pagamento' && <span className="block rounded-xl bg-white/10 px-3 py-2 text-center text-xs font-bold leading-tight text-sky-200">Aguardando<br />pagamento</span>}
-              </div>
-            </div>
+            )}
           </div>
-        )
-      })() : (
+          <div id={trilhoId} ref={trilho} onScroll={atualizarIndice}
+            className="relative flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain rounded-2xl pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {fila.map(({ b, acao }) => {
+              const q = quandoSai(b, agora)
+              return (
+                <article key={b.id} className={`relative min-w-0 shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 p-3.5 text-white shadow-sm ${fila.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'}`}>
+                  <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brand/25 blur-2xl" />
+                  <button type="button" onClick={() => setAberta(b.id)} aria-label={`Ver reserva ${b.booking_code || cliente(b)}`}
+                    className="relative block w-full min-w-0 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className={`flex min-w-0 items-center gap-1.5 text-base font-extrabold ${q.logo ? 'text-amber-300' : ''}`}>
+                        <Clock size={16} aria-hidden="true" className="shrink-0" />{q.texto}
+                      </span>
+                      <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-white/70" />
+                    </span>
+                    <span className="mt-1 block truncate text-sm font-semibold">{cliente(b)} · <span className="text-white/75">{servico(b)}</span></span>
+                    <span className="mt-1 flex min-h-4 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-white/70">
+                      {(b.pickup_place_name || b.origin_text) && <span className="flex min-w-0 items-center gap-1"><MapPin size={12} className="shrink-0" /><span className="truncate">{b.pickup_place_name || b.origin_text}</span></span>}
+                      {!!b.people_count && <span className="flex items-center gap-1"><Users size={12} />{b.people_count} pax</span>}
+                    </span>
+                  </button>
+                  <div className="relative mt-2.5 flex items-center justify-between gap-2">
+                    <span className="rounded-lg bg-white/10 px-2 py-1 text-xs font-semibold text-sky-100">{STATUS[acao]}</span>
+                    {acao === 'despachar' && onDespachar && <button type="button" onClick={() => onDespachar(b)} className="flex min-h-9 items-center gap-1 rounded-lg bg-brand px-3 text-xs font-bold"><UserCheck size={14} />Despachar</button>}
+                    {acao === 'iniciar' && onIniciar && <button type="button" onClick={() => onIniciar(b)} className="flex min-h-9 items-center gap-1 rounded-lg bg-green-600 px-3 text-xs font-bold"><Play size={14} />Iniciar</button>}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      ) : (
         <div className="rounded-2xl bg-white px-4 py-3 text-sm text-gray-500 shadow-sm ring-1 ring-gray-100">Nenhuma saída marcada daqui para frente.</div>
       )}
+
+      <Modal open={!!detalhe} onClose={() => setAberta(null)} title="Detalhes da reserva" size="sm">
+        {detalhe && (
+          <dl className="grid gap-2 text-sm">
+            {[
+              ['Reserva', detalhe.b.booking_code],
+              ['Cliente', cliente(detalhe.b)],
+              ['Serviço', servico(detalhe.b)],
+              ['Data', detalhe.b.service_date?.split('-').reverse().join('/')],
+              ['Horário', detalhe.b.service_time?.slice(0, 5)],
+              ['Embarque', detalhe.b.pickup_place_name || detalhe.b.origin_text],
+              ['Destino', detalhe.b.destination_place_name || detalhe.b.destination_text],
+              ['Passageiros', detalhe.b.people_count],
+              ['Situação', STATUS[detalhe.acao]],
+            ].filter(([, valor]) => valor).map(([rotulo, valor]) => (
+              <div key={rotulo} className="flex justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2">
+                <dt className="shrink-0 text-gray-600">{rotulo}</dt>
+                <dd className="text-right font-semibold text-gray-900">{valor}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </Modal>
     </div>
   )
 }

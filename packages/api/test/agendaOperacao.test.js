@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { situacaoReserva, marcasPorDia, resumoAlertas, semanasDoMes, ordenarPorAcao } from '../../operador/src/lib/agendaOperacao.js'
+import { situacaoReserva, marcasPorDia, resumoAlertas, semanasDoMes, ordenarPorAcao, proximasSaidas, proximaSaida } from '../../operador/src/lib/agendaOperacao.js'
 
 const agora = new Date('2026-12-16T09:00:00')
 const R = (x) => ({ status_commercial: 'paid', status_operational: 'assigned', service_date: '2026-12-20', service_time: '08:00:00', operational_assignments: [], ...x })
@@ -96,4 +96,23 @@ test('topo de Operações: faixa Hoje, próxima saída e o que pede ação', asy
   assert.doesNotMatch(tela, /\{stats\.map\(\(s\) => <StatCard/, 'os 4 cartões de contagem saíram')
   assert.match(tela, /semAvisoIndisponivel/, 'prévia indisponível não deixa quadro vazio')
   assert.match(tela, /<ControleSinais key=\{user\.id\}/, 'o quadro do teste do Pix (com o sinal externo) continua')
+})
+
+test('fila lateral mostra todas as saídas futuras uma vez, em ordem de data e horário', () => {
+  const fila = [
+    R({id:'mais-tarde', service_date:'2026-12-18', operational_assignments:os}),
+    R({id:'de-manha', service_date:'2026-12-17', service_time:'08:00:00', status_commercial:'awaiting_payment'}),
+    R({id:'de-tarde', service_date:'2026-12-17', service_time:'16:00:00'}),
+    R({id:'de-manha', service_date:'2026-12-17', service_time:'08:00:00', status_commercial:'awaiting_payment'}),
+    R({id:'passada', service_date:'2026-12-16', service_time:'08:59:00'}),
+    R({id:'cancelada', status_operational:'cancelled'}),
+    R({id:'iniciada', status_operational:'in_progress'}),
+    R({id:'concluida', status_operational:'completed'}),
+    R({id:'sem-aceite', status_commercial:'awaiting_acceptance'}),
+  ]
+  assert.deepEqual(proximasSaidas(fila,agora).map(({b,acao})=>[b.id,acao]),[
+    ['de-manha','pagamento'],['de-tarde','despachar'],['mais-tarde','iniciar'],
+  ])
+  assert.equal(proximaSaida(fila,agora)?.b.id,'de-manha')
+  assert.deepEqual(proximasSaidas([],agora),[])
 })

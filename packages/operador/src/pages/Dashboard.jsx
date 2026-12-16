@@ -506,6 +506,16 @@ export default function Dashboard() {
     refetchInterval: 15_000,
   })
 
+  // A fila de saídas não muda quando a lista abaixo é filtrada.
+  const listaFiltrada = date !== 'all' || !!serviceType
+  const { data: agendaInteira } = useQuery({
+    queryKey: ['operational', 'all', ''],
+    queryFn: () => api.getOperational(),
+    enabled: listaFiltrada,
+    refetchInterval: listaFiltrada ? 15_000 : false,
+  })
+  const filaSaidas = useMemo(() => Object.values(agendaInteira?.columns || {}).flat().filter(reservaRealNoPainel), [agendaInteira])
+
   const { data: profile } = useQuery({
     queryKey: ['operator-profile'],
     queryFn:  () => api.getProfile(),
@@ -783,7 +793,7 @@ export default function Dashboard() {
       )}
 
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
-      <ResumoHoje reservas={allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
+      <ResumoHoje reservas={allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
 
       {/* ── Reputação (resumo) ──────────────────────────── */}
       {repSummary?.rating_count > 0 && (

@@ -126,20 +126,24 @@ export function resumoDoDia(reservas, agora = new Date()) {
   return r
 }
 
-/** Próxima reserva a sair (horário ainda por vir) e a ação que ela pede. */
-export function proximaSaida(reservas, agora = new Date()) {
-  let melhor = null
+/** Reservas futuras da operação, em ordem de data e horário. */
+export function proximasSaidas(reservas, agora = new Date()) {
+  const lista = []
+  const vistos = new Set()
   for (const b of reservas || []) {
     const s = situacaoReserva(b, agora)
     if (!s || ['cancelada', 'concluida'].includes(s.nivel) || ENCERRADA.includes(b.status_operational)) continue
     const inicio = inicioDoServico(b)
-    if (!inicio || inicio.getTime() < agora.getTime()) continue
-    if (!melhor || inicio < melhor.inicio) melhor = { b, inicio }
+    if (!inicio || inicio < agora || (b.id && vistos.has(b.id))) continue
+    if (b.id) vistos.add(b.id)
+    const acao = b.status_commercial !== 'paid' ? 'pagamento' : temOS(b) ? 'iniciar' : 'despachar'
+    lista.push({ b, acao, inicio })
   }
-  if (!melhor) return null
-  const b = melhor.b
-  const acao = b.status_commercial !== 'paid' ? 'pagamento' : temOS(b) ? 'iniciar' : 'despachar'
-  return { b, acao }
+  return lista.sort((a, b) => a.inicio - b.inicio).map(({ b, acao }) => ({ b, acao }))
+}
+
+export function proximaSaida(reservas, agora = new Date()) {
+  return proximasSaidas(reservas, agora)[0] || null
 }
 
 /** "Sai em 1h20", "Sai hoje às 16:00", "Amanhã às 07:00", "Em 3 dias · 19/12". */
