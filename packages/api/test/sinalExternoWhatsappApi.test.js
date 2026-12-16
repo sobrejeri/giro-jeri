@@ -17,9 +17,9 @@ async function ensaio(t,flags={}) {
   calls.push({name,args})
   if(flags.err)return {error:{code:flags.err}}
   if(args.p_acao==='listar')return {data:{lista:[{id:bid,estado:'pendente',referencia:'nao-expor'}]}}
-  return {data:{id:bid,estado:flags.estado||'pendente',total:20000,sinal:3000,saldo:17000,meio:'pix_externo',referencia:'nao-expor'}}
+  return {data:{id:bid,estado:flags.estado||'pendente',novo:flags.novo===true,total:20000,sinal:3000,saldo:17000,meio:'pix_externo',referencia:'nao-expor'}}
  }}
- instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false})
+ instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false,aoConfirmar:flags.aoConfirmar})
  const srv=app.listen(0,'127.0.0.1')
  await new Promise(x=>srv.on('listening',x))
  t.after(()=>new Promise(x=>{srv.closeAllConnections();srv.close(x)}))
@@ -68,5 +68,17 @@ test('flag desligada não grava; quando RPC está indisponível com flag ativa n
 })
 test('montagem no router bookings usa identidade autenticada',()=>{
  const s=readFileSync(new URL('../src/routes/bookings.js',import.meta.url),'utf8')
- assert.match(s,/instalarSinalExterno\(router, authenticate, supabase\)/)
+ assert.match(s,/instalarSinalExterno\(router, authenticate, supabase,/)
+})
+test('avisa só na primeira confirmação e não expõe o marcador interno',async t=>{
+ let n=0
+ const flags={estado:'confirmado',novo:true,aoConfirmar:async()=>{n++}}
+ const {chamar}=await ensaio(t,flags)
+ const p={acao:'confirmar',meio:'pix_externo',valor_centavos:3000,referencia:'REF-FICTICIA',conferido:true}
+ const r=await chamar('/'+bid+'/sinal-externo','admin',p)
+ assert.equal((await r.json()).novo,undefined)
+ assert.equal(n,1)
+ flags.novo=false
+ assert.equal((await chamar('/'+bid+'/sinal-externo','admin',p)).status,200)
+ assert.equal(n,1)
 })
