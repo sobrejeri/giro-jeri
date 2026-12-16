@@ -976,14 +976,14 @@ export default function Tours({ visual2026 = false }) {
           onClick={() => { setCatalogoAberto(!catalogoAberto); if (!catalogoAberto) { setChip('__all'); setSearchTerm(''); setShowSearch(false) } }}
           className="w-full flex items-center justify-between gap-3 rounded-2xl border border-brand/25 bg-white px-4 py-3 text-sm font-extrabold text-brand active:scale-[0.99]"
         >
-          {t(catalogoAberto ? 'toursPg.catalog.back' : 'toursPg.catalog.open')}
+          {t(catalogoAberto ? 'toursPg.tourCatalog.back' : 'toursPg.tourCatalog.open')}
           {catalogoAberto ? <ChevronLeft size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />}
         </button>
 
         {catalogoAberto && (
           <section id="catalogo-passeios-mobile" aria-labelledby="titulo-catalogo-passeios">
-            <h2 id="titulo-catalogo-passeios" className="mb-3 text-lg font-extrabold text-gray-900">{t('toursPg.catalog.title')}</h2>
-            {toursLoading ? <p role="status" className="text-sm text-gray-500">{t('toursPg.catalog.loading')}</p>
+            <h2 id="titulo-catalogo-passeios" className="mb-3 text-lg font-extrabold text-gray-900">{t('toursPg.tourCatalog.title')}</h2>
+            {toursLoading ? <p role="status" className="text-sm text-gray-500">{t('toursPg.tourCatalog.loading')}</p>
               : toursDoCatalogo.length === 0 ? <p className="text-sm text-gray-500">{t(searchTerm.trim() ? 'toursPg.noResults' : 'toursPg.traditional.empty')}</p> : (
                 <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                   {toursDoCatalogo.map((tour) => (
