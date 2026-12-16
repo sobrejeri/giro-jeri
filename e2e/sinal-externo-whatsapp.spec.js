@@ -58,6 +58,7 @@ test('Minhas reservas abre cotações aceitas e mostra o sinal sem abrir outra c
  const normal='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
  const pendente={...row,estado:'pendente',meio:'pix_externo'}
  let estado=pendente
+ let listarReserva=false
  const cotacoes=[{id:'cotacao-whatsapp',booking_id:id,origin_place_name:'Origem de teste',destination_place_name:'Destino de teste'},
    {id:'cotacao-normal',booking_id:normal,origin_place_name:'Outra origem',destination_place_name:'Outro destino'}]
    .map(q=>({...q,status:'accepted',quoted_price:200,service_date:'2099-01-15',service_time:'11:00',people_count:1}))
@@ -71,6 +72,7 @@ test('Minhas reservas abre cotações aceitas e mostra o sinal sem abrir outra c
  await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),r=>{
   const p=new URL(r.request().url()).pathname
   if(p==='/api/transfers/quotes') return r.fulfill({json:cotacoes})
+  if(p==='/api/bookings' && listarReserva) return r.fulfill({json:[{id,booking_code:'TESTE-WA-01',booking_mode:'private',payment_model:'deposit',status_operational:'new',status_commercial:'awaiting_payment',total_amount:200,service_type:'transfer',service_date:'2099-01-15',service_time:'11:00',people_count:1}]})
   if(p==='/api/bookings/'+id+'/sinal-externo') return r.fulfill({json:estado})
   if(p==='/api/bookings/'+normal+'/sinal-externo') return r.fulfill({json:{estado:'indisponivel'}})
   if(p==='/api/bookings/'+id) return r.fulfill({json:{id,booking_code:row.codigo,booking_mode:'private',
@@ -80,8 +82,17 @@ test('Minhas reservas abre cotações aceitas e mostra o sinal sem abrir outra c
   return r.fulfill({json:[]})
  })
  await page.goto(turista+'/minhas-reservas')
- await expect(page.getByText('Pagamento combinado pelo WhatsApp',{exact:true})).toBeVisible()
+ await expect(page.getByRole('link',{name:'Enviar comprovante'})).toBeVisible()
+ await expect(page.getByRole('link',{name:'Enviar comprovante'})).toHaveAttribute('href',/wa\.me\//)
  await expect(page.getByRole('button',{name:'Pagar agora',exact:true})).toHaveCount(1)
+ listarReserva=true
+ await page.goto(turista+'/minhas-reservas')
+ await expect(page.getByText('TESTE-WA-01',{exact:true})).toBeVisible()
+ await expect(page.getByText('Origem de teste → Destino de teste')).toHaveCount(0)
+ const cta=page.getByRole('link',{name:'Enviar comprovante'})
+ await expect(cta).toHaveCount(1)
+ const box=await cta.boundingBox()
+ expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width)
  await page.goto(turista+'/minhas-reservas/'+id)
  await expect(page.getByRole('heading',{name:'Pagamento combinado pelo WhatsApp'})).toBeVisible()
  estado={...pendente,estado:'confirmado'}
