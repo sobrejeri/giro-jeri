@@ -21,11 +21,11 @@ const FORM_VAZIO = {
 
 // Uma fonte só de verdade para habilitar o botão e para o submit.
 // Guia não tem veículo: placa/aeronave só é exigida de motorista e piloto.
-function podeDespachar(f) {
+function podeDespachar(f, saldoDireto) {
   const precisaVeiculo = !!papelExecutor(f.executor_role).campoVeiculo
   return !!(
     (!precisaVeiculo || f.real_vehicle_text.trim()) && f.driver_name.trim() && f.driver_phone.trim() &&
-    f.driver_document.trim() && f.driver_pix_key.trim() && f.driver_pix_key_type.trim()
+    (saldoDireto || (f.driver_document.trim() && f.driver_pix_key.trim() && f.driver_pix_key_type.trim()))
   )
 }
 
@@ -108,6 +108,7 @@ function TransferDispatchModal(props) {
 }
 
 function ManualDispatchModal({ booking, operador, onClose, onDone }) {
+  const saldoDireto = booking?.saldo_direto_executor === true
   const [form, setForm]     = useState(FORM_VAZIO)
   const [errMsg, setErrMsg] = useState('')
   // Confirmação ao tentar fechar (X, backdrop ou Esc): abrir o despacho já
@@ -174,16 +175,19 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
 
   function handleSubmit(e) {
     e.preventDefault()
-    if (!podeDespachar(form)) return
+    if (!podeDespachar(form, saldoDireto)) return
     // Combina veículo escolhido + placa digitada para a OS/PDF mostrarem os dois.
     const veic  = veiculoDaReserva(booking)
     const placa = papel.campoVeiculo ? form.real_vehicle_text.trim() : ''
     const real_vehicle_text = (veic && !placa.toLowerCase().includes(veic.toLowerCase()))
       ? [veic, placa].filter(Boolean).join(' · ') : placa
-    assignMut.mutate({ id: booking.id, ...form, real_vehicle_text })
+    const dados = saldoDireto
+      ? { executor_role: form.executor_role, driver_name: form.driver_name, driver_phone: form.driver_phone, dispatch_notes: form.dispatch_notes }
+      : form
+    assignMut.mutate({ id: booking.id, ...dados, real_vehicle_text })
   }
 
-  const canDispatch = podeDespachar(form)
+  const canDispatch = podeDespachar(form, saldoDireto)
   const papel = papelExecutor(form.executor_role)
   const quem = papel.nome.toLowerCase()
 
@@ -316,7 +320,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
+        {saldoDireto ? <p className="text-sm text-gray-600">O cliente paga o saldo diretamente ao executador. Não é preciso informar dados de repasse para despachar.</p> : <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
           <div>
             <p className="text-[12px] font-bold text-gray-800">Dados para o repasse</p>
             <p className="text-[11px] text-gray-500">Obrigatório — é para onde o admin manda o valor da corrida.</p>
@@ -337,13 +341,13 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
             placeholder="Ex: 120,00 — pode definir depois"
             value={form.driver_payout_amount}
             onChange={(e) => setForm({ ...form, driver_payout_amount: e.target.value })} />
-        </div>
+        </div>}
 
         <Textarea label={papel.obs} rows={2} value={form.dispatch_notes}
           onChange={(e) => setForm({ ...form, dispatch_notes: e.target.value })} />
 
         {!canDispatch && (
-          <p className="text-[11px] text-amber-600">Preencha {papel.campoVeiculo ? `${papel.id === 'pilot' ? 'aeronave' : 'placa'}, ` : ''}{quem}, WhatsApp e os dados de repasse (CPF/CNPJ, chave PIX e tipo). Só as observações são opcionais.</p>
+          <p className="text-[11px] text-amber-600">Preencha {papel.campoVeiculo ? `${papel.id === 'pilot' ? 'aeronave' : 'placa'}, ` : ''}{quem}, WhatsApp {saldoDireto ? '.' : ' e os dados de repasse (CPF/CNPJ, chave PIX e tipo).'}</p>
         )}
         {errMsg && (
           <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{errMsg}</p>

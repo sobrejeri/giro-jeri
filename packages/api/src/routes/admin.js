@@ -1,4 +1,5 @@
 import { JIJOCA_FIRST_MATRIX_ROUTE, saveJijocaFirstVehicleMatrix } from '../services/jijocaFirstVehicleMatrix.js';
+import { reservasComSaldoPresencial, semDadosDeRepasse } from '../services/despachoSaldoPresencial.js';
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
 import { z }      from 'zod';
@@ -1546,8 +1547,11 @@ router.get('/operational', requireOperator, async (req, res, next) => {
       if (uErr) throw uErr;
       byId = new Map((users || []).map((u) => [u.id, u]));
     }
+    const saldosPresenciais = await reservasComSaldoPresencial(supabase,
+      (data || []).filter(b => b.status_commercial === 'paid' && !canRunTransferFixture(b.id, req.user)).map(b => b.id));
     let enriched = (data || []).map((b) => ({
       ...b,
+      saldo_direto_executor: saldosPresenciais.has(b.id),
       users:    byId.get(b.user_id) || null,
       operator: b.operator_id ? (byId.get(b.operator_id) || null) : null,
     }));
@@ -1611,7 +1615,7 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // telefone informado por ela. Admin passa direto.
     const { data: alvo } = await supabase
       .from('bookings')
-      .select('id, operator_id')
+      .select('id, operator_id, status_commercial, service_type')
       .eq('id', bookingId)
       .maybeSingle();
     if (!alvo) return res.status(404).json({ error: 'Reserva não encontrada' });
@@ -1619,11 +1623,17 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       return res.status(403).json({ error: 'Esta reserva não é da sua operação.' });
     }
 
+    if (alvo.status_commercial !== 'paid') {
+      return res.status(409).json({ error: 'Aguarde a confirmação do pagamento antes de despachar.' });
+    }
+
     if ((await scopedAgendaRows(supabase,[bookingId])).has(bookingId)) {
       return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
     }
 
-    const payload   = {
+    const saldoDireto = alvo.status_commercial === 'paid' &&
+      (await reservasComSaldoPresencial(supabase,[bookingId])).has(bookingId);
+    let payload   = {
       booking_id:                bookingId,
       assigned_operator_user_id: req.user.id,
       assigned_driver_user_id:   assigned_driver_user_id || null,
@@ -1658,6 +1668,15 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // veio no corpo e é válido — redespacho antigo não rebaixa um piloto a
     // motorista. Guia não tem veículo: o texto de placa não é exigido aqui.
     if (papelValido(req.body?.executor_role)) payload.executor_role = req.body.executor_role;
+
+    if (saldoDireto) {
+      const informado = v => typeof v === 'string' && !!v.trim();
+      const precisaVeiculo = alvo.service_type === 'transfer' || req.body?.executor_role !== 'guide';
+      if (!informado(driver_name) || !informado(driver_phone) || (precisaVeiculo && !informado(real_vehicle_text))) {
+        return res.status(400).json({error:'Informe quem executa, o contato e o veículo quando aplicável.'});
+      }
+      payload = semDadosDeRepasse(payload);
+    }
 
     // Verifica se já existe um assignment para essa reserva. `.limit(1)` em vez
     // de `.maybeSingle()`: não há UNIQUE em booking_id, e duas linhas fariam o
