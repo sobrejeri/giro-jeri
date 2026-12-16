@@ -1,4 +1,4 @@
-import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
+import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -897,13 +897,13 @@ export default function TransfersDesktop() {
 
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.dateLabel')}</label>
+                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{rotaDaVitrine ? 'Data da ida' : t('transfersPg.dateLabel')}</label>
                   <div className="mt-1 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-brand">
                     <DesktopDatePicker valueIso={customDate} onChange={setCustomDate} minIso={customMinDateIso} seasons={seasons} />
                   </div>
                 </div>
                 <div>
-                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.timeLabel')}</label>
+                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{rotaDaVitrine ? 'Horário da ida' : t('transfersPg.timeLabel')}</label>
                   <div className="mt-1 flex items-center gap-2 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-brand">
                     <Clock size={15} className="text-brand shrink-0" />
                     <input type="time" value={customTime} min={customMinTime} onChange={e => setCustomTime(e.target.value)} className="flex-1 bg-transparent text-[14px] font-semibold text-gray-800 outline-none" />
@@ -920,6 +920,7 @@ export default function TransfersDesktop() {
                   </div>
                 </div>
               </div>
+              {rotaDaVitrine && <VoltaCotacaoTranslado key={rotaDaVitrine.id} opcoes={opcoesCotacao} />}
 
               <div>
                 <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.notesSection')}</label>
