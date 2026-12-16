@@ -1,3 +1,4 @@
+import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -153,13 +154,11 @@ export default function TransfersDesktop() {
   const [customLoading, setCustomLoading] = useState(false)
   const [customSuccess, setCustomSuccess] = useState(false)
   const [customError,   setCustomError]   = useState('')
-  // Rota SOB COTAÇÃO da vitrine (128) — mesma regra do celular: abre o
-  // personalizado com origem e destino dela e o pedido leva a etiqueta,
-  // enquanto o cliente não trocar origem ou destino.
+  // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,   setCustomRoute]   = useState(null)
   const rotaDaVitrine = customRoute
-    && customOrigin === customRoute.origin_name && customDest === customRoute.destination_name
-    ? customRoute : null
+  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, customDate, customTime)
+  const { resetar: resetarOpcoesCotacao } = opcoesCotacao
   const abrirCotacaoDaRota = useCallback((r) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
       ? { lat: Number(lat), lon: Number(lon) } : null)
@@ -168,10 +167,11 @@ export default function TransfersDesktop() {
     setCustomOriginMeta(ponto(r.origin_latitude, r.origin_longitude))
     setCustomDestMeta(ponto(r.destination_latitude, r.destination_longitude))
     setCustomRoute(r)
+    resetarOpcoesCotacao()
     setCustomSuccess(false); setCustomError('')
     setMode('custom')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [resetarOpcoesCotacao])
 
   /* ── Queries ── */
   const { data: routesData } = useQuery({
@@ -470,7 +470,7 @@ export default function TransfersDesktop() {
   const seasonAddition = Number(surchargeData?.seasonAdditional) || 0
   const grandTotal     = Math.round((cartTotal + seasonAddition) * 100) / 100
 
-  const canCustomBook = customOrigin.trim().length >= 2 && customDest.trim().length >= 2 && !!customTime && customAdvanceOk
+  const canCustomBook = customOrigin.trim().length >= 2 && customDest.trim().length >= 2 && !!customTime && customAdvanceOk && opcoesCotacao.podeCotar
 
   function handleConfirm() {
     if (!token) { navigate('/login', { state: { from: '/transfers' } }); return }
@@ -519,7 +519,7 @@ export default function TransfersDesktop() {
         service_time:             customTime,
         people_count:             customPeople,
         luggage_count:            0,
-        special_notes:            customNotes.trim() || undefined,
+        special_notes:            opcoesCotacao.especificar(customNotes),
         ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
       })
       setCustomSuccess(true)
@@ -556,7 +556,13 @@ export default function TransfersDesktop() {
           <Route size={16} /> {t('transfersPg.modeRoute')}
         </button>
         <button
-          onClick={() => { setMode('custom'); setCustomSuccess(false); setCustomError('') }}
+          onClick={() => {
+              if (customRoute) {
+                setCustomRoute(null); resetarOpcoesCotacao()
+                setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
+              }
+              setMode('custom'); setCustomSuccess(false); setCustomError('')
+            }}
           className={`flex items-center justify-center gap-2 py-3 rounded-xl text-[14px] font-bold transition-all ${mode === 'custom' ? 'bg-brand text-white shadow-sm shadow-brand/30' : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-300'}`}
         >
           <Zap size={16} /> {t('transfersPg.modeCustom')}
@@ -853,7 +859,7 @@ export default function TransfersDesktop() {
                 <div className="w-12 h-12 rounded-2xl bg-brand/10 flex items-center justify-center shrink-0"><Zap size={22} className="text-brand" /></div>
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">{t('transfersPg.modeCustom')}</h3>
-                  <p className="text-[13px] text-gray-500">{t('transfersPg.customIntroDesktop')}</p>
+                  <p className="text-[13px] text-gray-500">{rotaDaVitrine ? 'O trecho já está definido. Escolha os detalhes para pedir a cotação.' : t('transfersPg.customIntroDesktop')}</p>
                 </div>
               </div>
 
@@ -871,20 +877,22 @@ export default function TransfersDesktop() {
                 </div>
               )}
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.pickup')}</label>
-                  <div className="mt-1">
-                    <PlaceInput value={customOrigin} onChange={setCustomOrigin} onPick={setCustomOriginMeta} placeholder={t('transfersPg.placeSearchPlaceholder')} dotClass="bg-brand" sugestoes={{ tipo: 'proximos', ...proximos }} />
+              {rotaDaVitrine ? <OpcoesCotacaoTranslado opcoes={opcoesCotacao} /> : (
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.pickup')}</label>
+                    <div className="mt-1">
+                      <PlaceInput value={customOrigin} onChange={setCustomOrigin} onPick={setCustomOriginMeta} placeholder={t('transfersPg.placeSearchPlaceholder')} dotClass="bg-brand" sugestoes={{ tipo: 'proximos', ...proximos }} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.destination')}</label>
+                    <div className="mt-1">
+                      <PlaceInput value={customDest} onChange={setCustomDest} onPick={setCustomDestMeta} placeholder={t('transfersPg.placeSearchPlaceholder')} dotClass="border-2 border-gray-400 bg-transparent" sugestoes={{ tipo: 'pontos', itens: pontos }} />
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.destination')}</label>
-                  <div className="mt-1">
-                    <PlaceInput value={customDest} onChange={setCustomDest} onPick={setCustomDestMeta} placeholder={t('transfersPg.placeSearchPlaceholder')} dotClass="border-2 border-gray-400 bg-transparent" sugestoes={{ tipo: 'pontos', itens: pontos }} />
-                  </div>
-                </div>
-              </div>
+              )}
 
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>

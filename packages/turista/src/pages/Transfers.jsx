@@ -1,3 +1,4 @@
+import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -612,13 +613,11 @@ export default function Transfers() {
   const [customLoading,  setCustomLoading]  = useState(false)
   const [customSuccess,  setCustomSuccess]  = useState(false)
   const [customError,    setCustomError]    = useState('')
-  // Rota SOB COTAÇÃO escolhida na vitrine (128): o personalizado abre com a
-  // origem e o destino dela, e o pedido sai com a etiqueta da rota — enquanto
-  // o cliente não trocar origem ou destino (aí já é outro translado).
+  // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,    setCustomRoute]    = useState(null)
   const rotaDaVitrine = customRoute
-    && customOrigin === customRoute.origin_name && customDest === customRoute.destination_name
-    ? customRoute : null
+  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, format(customDate, 'yyyy-MM-dd'), customTime)
+  const { resetar: resetarOpcoesCotacao } = opcoesCotacao
   const abrirCotacaoDaRota = useCallback((r) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
       ? { lat: Number(lat), lon: Number(lon) } : null)
@@ -627,14 +626,15 @@ export default function Transfers() {
     setCustomOriginMeta(ponto(r.origin_latitude, r.origin_longitude))
     setCustomDestMeta(ponto(r.destination_latitude, r.destination_longitude))
     setCustomRoute(r)
+    resetarOpcoesCotacao()
     setCustomSuccess(false); setCustomError('')
     setMode('custom')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [resetarOpcoesCotacao])
 
   async function handleRequestQuote() {
     if (!token) { navigate('/login', { state: { from: '/transfers' } }); return }
-    if (!customOrigin.trim() || !customDest.trim() || !customTime) return
+    if (!canCustomBook) return
     setCustomLoading(true)
     setCustomError('')
     try {
@@ -654,7 +654,7 @@ export default function Transfers() {
         service_time:             customTime,
         people_count:             customPeople,
         luggage_count:            0,
-        special_notes:            customNotes.trim() || undefined,
+        special_notes:            opcoesCotacao.especificar(customNotes),
         ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
       })
       setCustomSuccess(true)
@@ -861,7 +861,7 @@ export default function Transfers() {
     const d = new Date(customDate); d.setHours(th || 0, tm || 0, 0, 0); return d
   })()
   const customAdvanceOk = customChosen >= customMinBookable
-  const canCustomBook = customOrigin.trim().length >= 2 && customDest.trim().length >= 2 && !!customTime && customAdvanceOk
+  const canCustomBook = customOrigin.trim().length >= 2 && customDest.trim().length >= 2 && !!customTime && customAdvanceOk && opcoesCotacao.podeCotar
 
   const suggestion = useMemo(() => suggestVehicles(vehicles, people), [vehicles, people])
 
@@ -1054,7 +1054,13 @@ export default function Transfers() {
             {t('transfersPg.modeRoute')}
           </button>
           <button
-            onClick={() => { setMode('custom'); setCustomSuccess(false); setCustomError('') }}
+            onClick={() => {
+              if (customRoute) {
+                setCustomRoute(null); resetarOpcoesCotacao()
+                setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
+              }
+              setMode('custom'); setCustomSuccess(false); setCustomError('')
+            }}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[12px] font-bold transition-all ${
               mode === 'custom' ? 'bg-brand text-white shadow-sm' : 'bg-gray-100 text-gray-500'
             }`}
@@ -1101,7 +1107,7 @@ export default function Transfers() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-brand">{t('transfersPg.quoteTagTitle')}</p>
                     <p className="text-[14px] font-extrabold text-gray-900 leading-snug">
-                      {shortPlace(rotaDaVitrine.origin_name)} → {shortPlace(rotaDaVitrine.destination_name)}
+                      {rotaDaVitrine.origin_name} → {rotaDaVitrine.destination_name}
                     </p>
                     <p className="text-[11px] text-gray-500 leading-snug mt-0.5">{t('transfersPg.quoteTagDesc')}</p>
                   </div>
@@ -1111,42 +1117,43 @@ export default function Transfers() {
               <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-3">
                 <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
                 <p className="text-[12px] text-amber-700 leading-relaxed">
-                  {t('transfersPg.customIntro')}
+                  {rotaDaVitrine ? 'O trecho já está definido. Escolha os detalhes para pedir a cotação.' : t('transfersPg.customIntro')}
                 </p>
               </div>
 
-              {/* Origin / Dest */}
-              <section className="bg-white rounded-2xl border border-gray-100 relative overflow-visible">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">{t('transfersPg.routeSection')}</p>
-                <div className="px-4 pb-4 space-y-3">
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.pickup')}</label>
-                    <div className="mt-1">
-                      <PlaceInput
-                        value={customOrigin}
-                        onChange={setCustomOrigin}
-                        onPick={setCustomOriginMeta}
-                        placeholder={t('transfersPg.placeSearchPlaceholder')}
-                        dotClass="bg-brand"
-                        sugestoes={{ tipo: 'proximos', ...proximos }}
-                      />
+              {rotaDaVitrine ? <OpcoesCotacaoTranslado opcoes={opcoesCotacao} /> : (
+                <section className="bg-white rounded-2xl border border-gray-100 relative overflow-visible">
+                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">{t('transfersPg.routeSection')}</p>
+                  <div className="px-4 pb-4 space-y-3">
+                    <div>
+                      <label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.pickup')}</label>
+                      <div className="mt-1">
+                        <PlaceInput
+                          value={customOrigin}
+                          onChange={setCustomOrigin}
+                          onPick={setCustomOriginMeta}
+                          placeholder={t('transfersPg.placeSearchPlaceholder')}
+                          dotClass="bg-brand"
+                          sugestoes={{ tipo: 'proximos', ...proximos }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.destination')}</label>
+                      <div className="mt-1">
+                        <PlaceInput
+                          value={customDest}
+                          onChange={setCustomDest}
+                          onPick={setCustomDestMeta}
+                          placeholder={t('transfersPg.placeSearchPlaceholder')}
+                          dotClass="border-2 border-gray-400 bg-transparent"
+                          sugestoes={{ tipo: 'pontos', itens: pontos }}
+                        />
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.destination')}</label>
-                    <div className="mt-1">
-                      <PlaceInput
-                        value={customDest}
-                        onChange={setCustomDest}
-                        onPick={setCustomDestMeta}
-                        placeholder={t('transfersPg.placeSearchPlaceholder')}
-                        dotClass="border-2 border-gray-400 bg-transparent"
-                        sugestoes={{ tipo: 'pontos', itens: pontos }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
+                </section>
+              )}
 
               {/* Data & Horário */}
               <section className="bg-white rounded-2xl border border-gray-100">

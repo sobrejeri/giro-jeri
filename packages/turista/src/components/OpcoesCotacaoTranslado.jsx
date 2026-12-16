@@ -1,0 +1,122 @@
+import { useCallback, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Car, Plus, Check } from 'lucide-react'
+import { api } from '../lib/api'
+import { somenteTransporte, somenteServicos } from '../lib/transporte'
+
+const lista = (r) => Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []
+const nomeLimpo = (item) => String(item.name || '').replace(/\s+/g, ' ').trim()
+
+export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda) {
+  const [escolha, setEscolha] = useState({ veiculos: [], extras: [] })
+  const [idaVolta, setIdaVolta] = useState(false)
+  const [dataVolta, setDataVolta] = useState('')
+  const [horaVolta, setHoraVolta] = useState('')
+  const voltaValida = !idaVolta || (!!dataVolta && !!horaVolta && !!dataIda && !!horaIda
+    && `${dataVolta}T${horaVolta}` > `${dataIda}T${horaIda}`)
+  const resetar = useCallback(() => {
+    setEscolha({ veiculos: [], extras: [] })
+    setIdaVolta(false)
+    setDataVolta('')
+    setHoraVolta('')
+  }, [])
+  const frota = useQuery({
+    queryKey: ['transfer-quote-fleet', rota?.id, regionId],
+    queryFn: () => api.getRouteVehicles(rota.id, regionId ? { region_id: regionId } : {}),
+    enabled: !!rota?.id,
+  })
+  const adicionais = useQuery({
+    queryKey: ['transfer-quote-extras'],
+    queryFn: () => api.getVehicles({ is_active: 'true' }),
+    enabled: !!rota?.id,
+  })
+  const veiculos = somenteTransporte(lista(frota.data)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
+  const extras = somenteServicos(lista(adicionais.data)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
+  const alternar = (grupo, id) => setEscolha(prev => ({
+    ...prev, [grupo]: prev[grupo].includes(id) ? prev[grupo].filter(item => item !== id) : [...prev[grupo], id],
+  }))
+  const veiculosEscolhidos = veiculos.filter(v => escolha.veiculos.includes(v.id))
+  const extrasEscolhidos = extras.filter(v => escolha.extras.includes(v.id))
+  const especificar = (notas) => {
+    if (!rota) return notas.trim() || undefined
+    return [
+      'Veículos desejados: ' + veiculosEscolhidos.map(nomeLimpo).join(', '),
+      extrasEscolhidos.length ? 'Serviços adicionais: ' + extrasEscolhidos.map(nomeLimpo).join(', ') : '',
+      idaVolta && voltaValida
+        ? `Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ${rota.destination_name} → ${rota.origin_name}, ${dataVolta.split('-').reverse().join('/')} às ${horaVolta} (Fortaleza).`
+        : '',
+      notas.trim(),
+    ].filter(Boolean).join('\n')
+  }
+  return {
+    veiculos, extras, escolha, alternar, especificar,
+    resetar, rota, dataIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
+    podeCotar: !rota || (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida),
+    carregando: frota.isPending,
+    falhou: frota.isError,
+    refazer: frota.refetch,
+  }
+}
+
+function Opcao({ item, ligado, onClick, extra = false }) {
+  return (
+    <button type="button" aria-pressed={ligado} onClick={onClick}
+      className={`flex min-h-11 w-full items-center gap-3 rounded-xl border p-2.5 text-left ${ligado ? 'border-brand bg-brand/5' : 'border-gray-200 bg-white'}`}>
+      {item.image_url
+        ? <img src={item.image_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-gray-50 object-contain" />
+        : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand"><Car size={19} /></span>}
+      <span className="min-w-0 flex-1 text-sm font-bold text-gray-900">{item.name}</span>
+      <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-brand">
+        {ligado ? <Check size={16} /> : <Plus size={16} />}
+        {extra ? (ligado ? 'Incluído' : 'Adicionar') : (ligado ? 'Selecionado' : 'Selecionar')}
+      </span>
+    </button>
+  )
+}
+
+export default function OpcoesCotacaoTranslado({ opcoes }) {
+  return (
+    <>
+      <section aria-label="Veículos desejados" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
+        <div className="flex justify-between gap-2"><h2 className="text-xs font-bold uppercase text-gray-500">Veículos desejados</h2><span className="text-xs font-semibold text-brand">obrigatório</span></div>
+        {opcoes.carregando ? <p className="text-sm text-gray-600">Carregando veículos da rota…</p>
+          : opcoes.falhou ? <p className="text-sm text-gray-600">Não foi possível carregar os veículos. <button type="button" className="font-bold text-brand" onClick={() => opcoes.refazer()}>Tentar de novo</button></p>
+          : opcoes.veiculos.length ? (
+            <details className="rounded-xl border border-gray-200 px-3 py-2">
+              <summary className="min-h-9 cursor-pointer py-2 text-sm font-bold text-gray-800">Escolher veículos <span className="text-brand">({opcoes.veiculos.length})</span></summary>
+              <div className="space-y-2 pb-1">
+                {opcoes.veiculos.map(v => <Opcao key={v.id} item={v} ligado={opcoes.escolha.veiculos.includes(v.id)} onClick={() => opcoes.alternar('veiculos', v.id)} />)}
+              </div>
+            </details>
+          ) : <p className="text-sm text-gray-600">Nenhum veículo está disponível para esta rota.</p>}
+      </section>
+      {opcoes.extras.length > 0 && (
+        <section aria-label="Serviços adicionais" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
+          <div className="flex justify-between gap-2"><h2 className="text-xs font-bold uppercase text-gray-500">Serviços adicionais</h2><span className="text-xs text-gray-500">opcional</span></div>
+          {opcoes.extras.map(item => <Opcao key={item.id} item={item} extra ligado={opcoes.escolha.extras.includes(item.id)} onClick={() => opcoes.alternar('extras', item.id)} />)}
+        </section>
+      )}
+      <section aria-label="Ida ou ida e volta" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-gray-900">
+          <input type="checkbox" checked={opcoes.idaVolta} onChange={e => opcoes.setIdaVolta(e.target.checked)} className="h-5 w-5 accent-orange-600" />
+          Incluir volta
+        </label>
+        {opcoes.idaVolta && (
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-gray-800">{opcoes.rota.destination_name} → {opcoes.rota.origin_name}</p>
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <label className="min-w-0 text-xs font-semibold text-gray-600">Data da volta
+                <input type="date" min={opcoes.dataIda} value={opcoes.dataVolta} onChange={e => opcoes.setDataVolta(e.target.value)} className="mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-2 text-sm" />
+              </label>
+              <label className="min-w-0 text-xs font-semibold text-gray-600">Horário da volta
+                <input type="time" value={opcoes.horaVolta} onChange={e => opcoes.setHoraVolta(e.target.value)} className="mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-2 text-sm" />
+              </label>
+            </div>
+            <p className="text-xs text-gray-600">Mesmos passageiros, veículos desejados e adicionais. A cotação inclui os dois trechos.</p>
+            {!opcoes.voltaValida && <p className="text-xs text-amber-800">Escolha data e horário da volta posteriores à ida.</p>}
+          </div>
+        )}
+      </section>
+    </>
+  )
+}

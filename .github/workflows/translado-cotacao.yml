@@ -1,0 +1,19 @@
+name: Translado com rota definida
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+  push:
+    branches: ['dot/translado-rota-definida-cotacao-20261216']
+permissions:
+  contents: read
+jobs:
+  navegador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.translado-cotacao.config.mjs --reporter=line
