@@ -613,12 +613,10 @@ export default function Transfers() {
   const [customLoading,  setCustomLoading]  = useState(false)
   const [customSuccess,  setCustomSuccess]  = useState(false)
   const [customError,    setCustomError]    = useState('')
-  // Rota SOB COTAÇÃO escolhida na vitrine (128): o personalizado abre com a
-  // origem e o destino dela, e o pedido sai com a etiqueta da rota — enquanto
-  // o cliente não trocar origem ou destino (aí já é outro translado).
+  // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,    setCustomRoute]    = useState(null)
   const rotaDaVitrine = customRoute
-  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id)
+  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, format(customDate, 'yyyy-MM-dd'), customTime)
   const { resetar: resetarOpcoesCotacao } = opcoesCotacao
   const abrirCotacaoDaRota = useCallback((r) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
