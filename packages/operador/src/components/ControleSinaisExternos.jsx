@@ -29,7 +29,7 @@ function Registro({ row, versao, ocupado, registrar }) {
   return <article className="space-y-1 border-t py-3 text-sm">
     <h3 className="font-bold">{row.codigo}</h3>
     <p>{estados[row.estado] || 'Situação a conferir'}</p>
-    {divisao ? <p>Total {moeda.format(row.total/100)} · Sinal (15%) <strong>{moeda.format(row.sinal/100)}</strong> · Saldo direto ao motorista (85%) <strong>{moeda.format(row.saldo/100)}</strong></p>
+    {divisao ? <p>Total {moeda.format(row.total/100)} · Sinal (15%) <strong>{moeda.format(row.sinal/100)}</strong> · Saldo direto ao prestador (85%) <strong>{moeda.format(row.saldo/100)}</strong></p>
       : <p className="text-red-700">A divisão do valor não pôde ser conferida. Nenhuma ação está disponível.</p>}
     {divisao && (elegivel || pendente) && <form className="mt-2 space-y-2" onSubmit={enviar}>
       {elegivel ? <label className="block">Meio combinado no WhatsApp
@@ -92,7 +92,7 @@ export default function ControleSinaisExternos({ adminId }) {
   return <details className="rounded-xl border bg-white p-3" onToggle={e=>setAberto(e.currentTarget.open)}>
     <summary className="cursor-pointer font-bold">Sinal externo combinado no WhatsApp</summary>
     {aberto && <div className="mt-2 space-y-2">
-      <p className="text-sm">O painel só registra o sinal. Ele não cobra, não gera links e não envia mensagens. Não faça nova cobrança se houver dúvida sobre um pagamento anterior.</p>
+      <p className="text-sm">O painel registra o sinal, não gera cobrança nem link. Se os avisos estiverem habilitados, o cliente é avisado após a primeira confirmação. Não cobre de novo se houver dúvida sobre um pagamento anterior.</p>
       <input aria-label="Código da reserva com sinal externo" className="w-full rounded-lg border p-2"
         placeholder="Buscar código da reserva" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
       <button type="button" className="text-sm font-bold disabled:opacity-50" disabled={ocupado || q.isFetching}
