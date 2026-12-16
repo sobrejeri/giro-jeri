@@ -1,0 +1,58 @@
+// Pedido de cotação sem cadastro: entrada só com WhatsApp + código.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+
+process.env.SUPABASE_URL ||= 'http://x'
+process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'chave-de-teste-com-mais-de-32-caracteres'
+
+const { assinarLoginToken, lerLoginToken, variacoesTelefone, emailTecnico } = await import('../src/routes/whatsappLogin.js')
+const fonte = fs.readFileSync(new URL('../src/routes/whatsappLogin.js', import.meta.url), 'utf8')
+
+test('token do código: vale 15 min, não aceita adulteração nem outro propósito', () => {
+  const agora = Date.parse('2026-12-16T12:00:00Z')
+  const t = assinarLoginToken({ user_id: 'u1', e164: '+5588999990002' }, agora)
+  assert.equal(lerLoginToken(t, agora).user_id, 'u1')
+  assert.equal(lerLoginToken(t, agora + 16 * 60_000), null, 'expira')
+  const [corpo, sig] = t.split('.')
+  const outro = Buffer.from(JSON.stringify({ purpose: 'whatsapp-login', user_id: 'u2', exp: 9e9 })).toString('base64url')
+  assert.equal(lerLoginToken(`${outro}.${sig}`, agora), null, 'troca de conta barrada')
+  assert.equal(lerLoginToken(`${corpo}.x`, agora), null)
+  assert.equal(lerLoginToken('', agora), null)
+})
+
+test('número: variações de contas antigas e e-mail técnico que nunca vai para o perfil', () => {
+  assert.deepEqual(variacoesTelefone('+5588999990002'), ['+5588999990002', '5588999990002', '88999990002'])
+  assert.equal(emailTecnico('+5588999990002'), '5588999990002@wa.girojeri.app')
+  assert.doesNotMatch(fonte, /email:\s+emailTecnico/, 'users.email não recebe o e-mail técnico')
+})
+
+test('sessão só sai DEPOIS do código certo; parceiros não entram por aqui', () => {
+  const verify = fonte.slice(fonte.indexOf("router.post('/verify'"))
+  assert.ok(verify.indexOf('verifyOtp(') > 0)
+  assert.ok(verify.indexOf('verifyOtp(') < verify.indexOf('abrirSessao('), 'código antes da sessão')
+  assert.ok(verify.indexOf('verifyOtp(') < verify.indexOf('auth.admin.createUser('), 'acesso só nasce no código certo')
+  const start = fonte.slice(fonte.indexOf("router.post('/start'"), fonte.indexOf("router.post('/verify'"))
+  assert.doesNotMatch(start, /abrirSessao\(|createUser\(/)
+  assert.match(start, /user_type !== 'tourist'/)
+  assert.match(start, /!envio\?\.delivered/, 'sem atalho quando o WhatsApp não entrega')
+  assert.match(verify, /conta\.user_type !== 'tourist'/)
+})
+
+test('rota montada com limite próprio; cadastro normal reaproveita contato não confirmado', () => {
+  const idx = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8')
+  assert.ok(idx.indexOf("app.use('/api/auth/whatsapp', rateLimit(") < idx.indexOf("app.use('/api/auth/whatsapp', whatsappLoginRoutes)"))
+  const auth = fs.readFileSync(new URL('../src/routes/auth.js', import.meta.url), 'utf8')
+  assert.match(auth, /contatoSolto = info && !info\.auth_id && !info\.phone_verified/)
+  assert.doesNotMatch(auth, /from\('users'\)\.delete\(\)/, 'nada é apagado')
+})
+
+test('turista: pedido de passeio sem cadastro e entrada por WhatsApp', () => {
+  const pag = fs.readFileSync(new URL('../../turista/src/pages/PasseioPersonalizado.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(pag, /navigate\('\/login'/, 'não manda mais para o cadastro')
+  assert.match(pag, /\(!!token \|\| contatoCompleto\(contatoNome, contatoTel\)\)/)
+  assert.match(pag, /onEntrou=\{async \(\) => \{ setEnvioCodigo\(null\); await enviarPedido\(\) \}\}/)
+  const auth = fs.readFileSync(new URL('../../turista/src/pages/Auth.jsx', import.meta.url), 'utf8')
+  assert.match(auth, /useState\('whatsapp'\)/)
+  assert.match(auth, /<EntrarComWhatsApp/)
+})

@@ -138,7 +138,8 @@ test('turista: passeio sob cotacao usa roteiro fixo e nao exige partida duplicad
   assert.match(pp, /passeioId \? !!roteiroFixo : origin\.trim\(\)\.length >= 2/, 'sem passeio, origem continua obrigatoria')
   assert.match(pp, /\.\.\.\(passeio\?\.id \? \{ tour_id: passeio\.id \} : \{\}\)/)
   assert.match(pp, /Passeio escolhido · sob cotação/)
-  assert.match(pp, /`\/passeio-personalizado\$\{passeioId \? `\?passeio=/, 'login volta para o mesmo passeio')
+  // Sem conta, o pedido não sai da tela: confirma o WhatsApp por código ali mesmo.
+  assert.doesNotMatch(pp, /navigate\('\/login'/, 'sem ida ao login no meio do pedido')
   assert.doesNotMatch(pp, /Roteiro já preenchido — ajuste se quiser/, 'nao prometer editor ou parada quando nao ha roteiro estruturado')
 })
 

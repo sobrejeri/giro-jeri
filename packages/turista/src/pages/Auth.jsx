@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { MapPin, Eye, EyeOff, ArrowLeft, CheckCircle2 } from 'lucide-react'
 import PhoneInput from '../components/PhoneInput'
 import { destinoSeguro } from '../lib/destinoSeguro'
+import EntrarComWhatsApp from '../components/EntrarComWhatsApp'
 
 function TextField({ label, type = 'text', value, onChange, placeholder, required, autoFocus, hint }) {
   const [show, setShow] = useState(false)
@@ -53,6 +54,8 @@ export default function Auth({ defaultTab = 'login' }) {
   const from      = destinoSeguro(rawNext)
 
   const [tab,     setTab]     = useState(location.state?.tab || defaultTab)
+  // Entrar: WhatsApp + código (padrão, sem senha) ou usuário e senha.
+  const [metodo,  setMetodo]  = useState('whatsapp')
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState('')
   const [success, setSuccess] = useState('')
@@ -270,7 +273,20 @@ export default function Auth({ defaultTab = 'login' }) {
           <p className="text-[13px] text-red-600 bg-red-50 border border-red-200 px-4 py-2.5 rounded-xl mb-4">{error}</p>
         )}
 
-        {tab === 'login' ? (
+        {tab === 'login' && metodo === 'whatsapp' ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-[#25D366]/[0.07] border border-[#25D366]/20 px-4 py-3">
+              <p className="text-[13px] font-bold text-gray-800">Entre com seu WhatsApp</p>
+              <p className="text-[12px] text-gray-500 mt-0.5 leading-relaxed">Use o número dos seus pedidos para acompanhar cotações e reservas.</p>
+            </div>
+            <EntrarComWhatsApp onEntrou={() => navigate(from, { replace: true })} />
+            <p className="text-center pt-1">
+              <button type="button" onClick={() => { setMetodo('senha'); setError(''); setSuccess('') }} className="text-[12px] text-gray-500 hover:text-brand font-semibold">
+                Entrar com usuário e senha
+              </button>
+            </p>
+          </div>
+        ) : tab === 'login' ? (
           <form onSubmit={handleLogin} className="space-y-4">
             <TextField
               label="Usuário"
@@ -302,6 +318,11 @@ export default function Auth({ defaultTab = 'login' }) {
             <p className="text-center pt-1">
               <button type="button" onClick={() => { setTab('forgot'); setError(''); setSuccess('') }} className="text-[12px] text-gray-400 hover:text-brand font-medium">
                 Esqueci minha senha
+              </button>
+            </p>
+            <p className="text-center">
+              <button type="button" onClick={() => { setMetodo('whatsapp'); setError(''); setSuccess('') }} className="text-[12px] text-[#1DA851] font-semibold">
+                Entrar só com WhatsApp (sem senha)
               </button>
             </p>
             <p className="text-center text-[12px] text-gray-400 pt-1">

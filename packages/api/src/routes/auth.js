@@ -103,6 +103,7 @@ router.post('/register', async (req, res, next) => {
     // verificação — e como phone_e164 é NULL em TODAS as contas antigas, dava
     // para criar uma conta nova com um número já cadastrado (duas contas, mesmo
     // WhatsApp → o reset por telefone fica ambíguo). 42703 = coluna 023 ausente.
+    let contatoParaReusar = null;
     if (phoneToStore) {
       const variants = [...new Set([phoneToStore, phoneE164].filter(Boolean))];
       const orExpr = variants.map((v) => `phone.eq.${v}`).join(',');
@@ -115,8 +116,18 @@ router.post('/register', async (req, res, next) => {
         if (e164Err && e164Err.code !== '42703') throw e164Err;
         dup = dupE164;
       }
+      // Contato guardado por um pedido de código pelo WhatsApp que nunca foi
+      // confirmado (sem acesso e sem número verificado): não é conta de
+      // ninguém, então não pode travar o cadastro de quem é dono do número.
       if (dup) {
-        return res.status(409).json({ error: GENERIC_ERROR });
+        const { data: info } = await supabase
+          .from('users').select('auth_id, phone_verified, user_type').eq('id', dup.id).maybeSingle();
+        const contatoSolto = info && !info.auth_id && !info.phone_verified && info.user_type === 'tourist';
+        if (contatoSolto) {
+          contatoParaReusar = dup.id;
+        } else {
+          return res.status(409).json({ error: GENERIC_ERROR });
+        }
       }
     }
 
@@ -174,16 +185,18 @@ router.post('/register', async (req, res, next) => {
     // saiu no WhatsApp (mais abaixo). Se gravássemos antes, um Z-API fora do ar
     // deixaria a conta presa pedindo um código que nunca chega.
 
-    let { data: profile, error: profileError } = await supabase
-      .from('users')
-      .insert(insertRow)
+    // Contato solto do WhatsApp: a mesma linha vira a conta (nada é apagado).
+    const gravarPerfil = (row) => (contatoParaReusar
+      ? supabase.from('users').update({ ...row, phone_e164: null }).eq('id', contatoParaReusar)
+      : supabase.from('users').insert(row));
+    let { data: profile, error: profileError } = await gravarPerfil(insertRow)
       .select('id, full_name, username, email, phone, user_type, profile_photo_url, document_number, email_verified, phone_verified, lang:language')
       .single();
 
     // Migration 061 (coluna username) ainda não rodou → insere sem ela.
     if (profileError?.code === '42703') {
       const { username, ...rowNoUser } = insertRow;
-      const retry = await supabase.from('users').insert(rowNoUser)
+      const retry = await gravarPerfil(rowNoUser)
         .select('id, full_name, email, phone, user_type, profile_photo_url, document_number, email_verified, phone_verified, lang:language')
         .single();
       profile = retry.data; profileError = retry.error;

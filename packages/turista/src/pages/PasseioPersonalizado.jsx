@@ -5,6 +5,7 @@
 // A cooperativa precifica (app do operador), o cliente aceita e paga em
 // "Minhas reservas", e a cotação vira uma reserva normal (service_type='tour').
 import { useState, useRef, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { format, startOfDay, isToday, isSameDay, addDays } from 'date-fns'
@@ -24,6 +25,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { roteiroFixoDoPasseio } from '../lib/roteiroFixoPasseio'
 import { avaliarPrazoCotacaoPasseio } from '../../../api/src/lib/tourQuoteSchedule.js'
+import { CamposContato, CodigoWhatsApp, AvisoWhatsApp, contatoCompleto, pedirCodigo } from '../components/EntrarComWhatsApp'
 
 // Próximo horário "redondo" (de 30 em 30 min) a partir de agora — usado quando
 // a data é hoje e o horário escolhido já passou.
@@ -135,6 +137,10 @@ export default function PasseioPersonalizado() {
   const [agoraMs, setAgoraMs] = useState(() => Date.now())
   const [people, setPeople] = useState(2)
   const [notes, setNotes] = useState('')
+  // Pedido sem cadastro: nome + WhatsApp, confirmado por código.
+  const [contatoNome, setContatoNome] = useState('')
+  const [contatoTel,  setContatoTel]  = useState('')
+  const [envioCodigo, setEnvioCodigo] = useState(null)
   const [showDate, setShowDate] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -226,6 +232,7 @@ export default function PasseioPersonalizado() {
   // Só o guia (sem transporte) também vale; o que não pode é pedir sem nada.
   const temItem   = veiculoEscolhido || servicosEscolhidos.length > 0
   const canSubmit = !!region?.id && temItem && prazo.ok
+    && (!!token || contatoCompleto(contatoNome, contatoTel))
     && (passeioId ? !!roteiroFixo : origin.trim().length >= 2)
 
   // Setter funcional: nunca sobrescreve uma parada com um valor antigo.
@@ -242,8 +249,6 @@ export default function PasseioPersonalizado() {
   }
 
   async function handleSubmit() {
-    // Volta para ESTA tela depois do login — com o passeio escolhido, se houver.
-    if (!token) { navigate('/login', { state: { from: `/passeio-personalizado${passeioId ? `?passeio=${encodeURIComponent(passeioId)}` : ''}` } }); return }
     // O prazo pode vencer entre a exibição e o clique; a API valida novamente.
     const regraAtual = avaliarPrazoCotacaoPasseio({
       date: format(date, 'yyyy-MM-dd'), time, tour: passeioId ? passeio : null,
@@ -254,6 +259,21 @@ export default function PasseioPersonalizado() {
       return
     }
     if (!canSubmit) return
+    // Sem conta: nada de cadastro. Manda o código no WhatsApp informado; ao
+    // confirmar, a pessoa já entra e o pedido sai na sequência (folha abaixo).
+    if (!token) {
+      setLoading(true); setError('')
+      try {
+        setEnvioCodigo(await pedirCodigo({ nome: contatoNome, telefone: contatoTel }))
+      } catch (err) {
+        setError(err.message || 'Não foi possível enviar o código no WhatsApp. Confira o número.')
+      } finally { setLoading(false) }
+      return
+    }
+    await enviarPedido()
+  }
+
+  async function enviarPedido() {
     setLoading(true); setError('')
     // Veículos para a cooperativa: "2× Buggy + 1× Quadriciclo". O campo aceita
     // até 80 caracteres; se a lista não couber, vai um resumo curto nele e a
@@ -631,6 +651,22 @@ export default function PasseioPersonalizado() {
               </div>
             </section>
 
+            {/* Contato — só para quem ainda não entrou. Sem cadastro: o número
+                é confirmado por código e vira a "conta" da pessoa. */}
+            {!token && (
+              <section className="bg-white rounded-2xl border border-gray-100">
+                <div className="flex items-baseline justify-between px-4 pt-3 pb-2">
+                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Seu contato</p>
+                  <span className="text-[10px] font-semibold text-[#1DA851]">sem cadastro</span>
+                </div>
+                <div className="px-4 pb-4 space-y-3">
+                  <CamposContato compacto nome={contatoNome} telefone={contatoTel}
+                    onNome={(v) => { setError(''); setContatoNome(v) }} onTelefone={(v) => { setError(''); setContatoTel(v) }} />
+                  <AvisoWhatsApp />
+                </div>
+              </section>
+            )}
+
             {error && (
               <p className="text-[12px] text-red-500 bg-red-50 rounded-xl px-4 py-2.5">{error}</p>
             )}
@@ -652,12 +688,13 @@ export default function PasseioPersonalizado() {
                   canSubmit ? 'bg-brand text-white active:scale-[0.98] shadow-md shadow-brand/20' : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                 }`}>
                 {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={16} />}
-                {loading ? 'Enviando…' : 'Pedir cotação do passeio'}
+                {loading ? 'Enviando…' : token ? 'Pedir cotação do passeio' : 'Receber código e pedir cotação'}
               </button>
               {!canSubmit && !loading && (
                 <p className="text-[11px] text-gray-400 text-center">
                   {!region?.id ? 'Selecione uma região no topo do app.'
                     : !temItem ? 'Selecione um veículo ou um serviço adicional para continuar.'
+                    : !token && !contatoCompleto(contatoNome, contatoTel) ? 'Informe seu nome e WhatsApp para receber a cotação.'
                     : !prazo.ok ? prazo.error
                     : passeioId && !roteiroFixo ? 'Aguarde o carregamento do passeio para pedir a cotação.'
                     : 'Informe o ponto de partida para pedir a cotação.'}
@@ -670,6 +707,21 @@ export default function PasseioPersonalizado() {
         {showDate && (
           <DateSheet value={date} onChange={setDate} onClose={() => setShowDate(false)}
             minDate={minDate} seasons={[]} highSeasonMonths={new Set()} />
+        )}
+
+        {/* Código do WhatsApp: confirmou → já entra e o pedido sai em seguida. */}
+        {envioCodigo && !success && createPortal(
+          <div className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label="Confirmar WhatsApp">
+            <div className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl px-6 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] relative">
+              <button type="button" onClick={() => setEnvioCodigo(null)} aria-label="Fechar"
+                className="absolute right-4 top-4 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center"><X size={16} className="text-gray-500" /></button>
+              <CodigoWhatsApp envio={envioCodigo} nome={contatoNome} telefone={contatoTel}
+                textoBotao="Confirmar e pedir cotação"
+                onTrocarNumero={() => setEnvioCodigo(null)}
+                onEntrou={async () => { setEnvioCodigo(null); await enviarPedido() }} />
+            </div>
+          </div>,
+          document.body,
         )}
       </div>
     </div>

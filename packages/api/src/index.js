@@ -8,6 +8,7 @@ import rateLimit      from 'express-rate-limit';
 import { supabase }   from './supabase.js';
 import authRoutes     from './routes/auth.js';
 import otpRoutes      from './routes/otp.js';
+import whatsappLoginRoutes from './routes/whatsappLogin.js';
 import broadcastRoutes from './routes/broadcast.js';
 import osRoutes       from './routes/os.js';
 import toursRoutes    from './routes/tours.js';
@@ -155,6 +156,14 @@ const otpLimiter = rateLimit({
   message:  { error: 'Muitas tentativas de verificação. Aguarde 15 minutos.' },
 });
 app.use('/api/auth/otp', otpLimiter);
+// Entrada só com WhatsApp (pedir cotação sem cadastro / voltar para acompanhar).
+// Cada "start" manda uma mensagem de WhatsApp: limite próprio por IP, além do
+// teto por número (1/min, 5/h) que o serviço de código já aplica.
+app.use('/api/auth/whatsapp', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max:      20,
+  message:  { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
+}));
 
 // ── Health check ───────────────────────────────────────
 // Além do status, verifica a CHAVE do Supabase de duas formas (sem expor nada
@@ -200,6 +209,7 @@ app.get('/health', async (_req, res) => {
 // ── Rotas ──────────────────────────────────────────────
 app.use('/api/auth',      authRoutes);
 app.use('/api/auth/otp',  otpRoutes);
+app.use('/api/auth/whatsapp', whatsappLoginRoutes);
 app.use('/api/tours',     toursRoutes);
 app.use('/api/transfers', transfersRoutes);
 app.use('/api/private-transfer-pix', privateTransferPixPilot);
