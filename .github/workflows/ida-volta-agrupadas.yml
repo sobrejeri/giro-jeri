@@ -18,3 +18,9 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/turiva-grupos" --ignore-scripts @electric-sql/pglite@0.6.3
           PGLITE_PACKAGE="$RUNNER_TEMP/turiva-grupos/package.json" node supabase/tests/20261215214600_turiva_criar_cotacoes_ida_volta.pglite.mjs
       - run: npm run build --workspace=packages/operador && npm run build --workspace=packages/turista
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/translado-cotacao-definida.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
+          PLAYWRIGHT_LOOPBACK: '127.0.0.1'
