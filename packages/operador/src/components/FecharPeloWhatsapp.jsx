@@ -158,7 +158,11 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
           </div>
           {proposta ? <div className="rounded-xl bg-gray-50 p-3 text-sm">
             <p className="mb-2 font-semibold">Prévia da mensagem</p>
-            <p className="whitespace-pre-wrap break-words">{proposta}</p>
+            <div className="space-y-2.5">
+              {proposta.split('\n\n').map((bloco, i) => (
+                <p key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>{bloco}</p>
+              ))}
+            </div>
           </div> : <p className="text-xs text-gray-600">{cotacaoAberta ? 'Informe um total válido. Se houver sinal, ele não pode passar do total.' : 'Esta cotação não tem mais um horário disponível.'}</p>}
           {linkProposta && <a href={linkProposta} target="_blank" rel="noopener noreferrer"
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-2 text-center text-sm font-bold text-white">

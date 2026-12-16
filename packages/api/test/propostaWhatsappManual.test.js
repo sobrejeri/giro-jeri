@@ -46,9 +46,9 @@ test('proposta opcional separa valores sem marcar recebimento, sem link de cobra
   assert.match(texto,/Translado da ida: Fortaleza → Jeri/)
   assert.match(texto,/17\/12\/2026 às 08:00 · 2 passageiros/)
   assert.match(texto,/Total da ida: R\$\s*450,00/)
-  assert.match(texto,/Valor para confirmar a reserva: R\$\s*67,50/)
-  assert.match(texto,/Saldo de R\$\s*382,50/)
-  assert.match(texto,/A volta é tratada separadamente/)
+  assert.match(texto,/Sinal para reservar: R\$\s*67,50/)
+  assert.match(texto,/Saldo no embarque: R\$\s*382,50/)
+  assert.match(texto,/A volta não está incluída nesta proposta/)
   assert.match(texto,/reserva ainda não está confirmada/)
   assert.doesNotMatch(texto,/https:|já recebido|CPF/)
   const url = new URL(abrirPropostaWhatsappUrl('5585987654321',texto))
@@ -56,5 +56,16 @@ test('proposta opcional separa valores sem marcar recebimento, sem link de cobra
   assert.equal(url.searchParams.get('text'),texto)
   assert.equal(abrirPropostaWhatsappUrl('https://outro.site',texto),null)
   assert.equal(montarPropostaWhatsapp(q,45000,45001),'')
-  assert.doesNotMatch(montarPropostaWhatsapp(q,45000,null),/Saldo de|Valor para confirmar/)
+  assert.doesNotMatch(montarPropostaWhatsapp(q,45000,null),/Saldo no embarque|Sinal para reservar/)
+})
+
+test('prévia agrupa dados e não repete valor quando o pagamento é integral', () => {
+  const q = {...quote,_kind:'tour',tour_name:'Litoral Leste Tradicional',people_count:2}
+  const texto = montarPropostaWhatsapp(q,25000,25000)
+  assert.deepEqual(texto.replace(/\u00a0/g,' ').split('\n\n'),[
+    'Proposta | Turiva Brasil',
+    'Passeio: Litoral Leste Tradicional\n17/12/2026 às 08:00 · 2 passageiros',
+    'Valor total para reservar: R$ 250,00',
+    'Se estiver de acordo, responda por aqui. A reserva ainda não está confirmada.',
+  ])
 })

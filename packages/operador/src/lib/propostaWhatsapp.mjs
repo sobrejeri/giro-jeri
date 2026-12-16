@@ -25,17 +25,27 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto) {
   const leg = transferGroupLeg(quote)
   const antigoIdaVolta = !leg && trechosSolicitados(quote)
   const desteTrecho = leg === 'volta' ? ' da volta' : (leg === 'ida' || antigoIdaVolta) ? ' da ida' : ''
-  return [
-    'Olá! Segue sua proposta da Turiva Brasil.',
+  const detalhes = [
     (passeio ? 'Passeio' : 'Translado' + desteTrecho) + (trecho ? ': ' + trecho : ''),
-    data+' às '+hora + (Number.isSafeInteger(pax) && pax > 0 ? ' · '+pax+(pax===1?' passageiro':' passageiros') : ''),
-    'Total'+desteTrecho+': '+dinheiro(valor)+'.',
-    sinalPrevisto > 0 ? 'Valor para confirmar a reserva: '+dinheiro(sinalPrevisto)+'.' : '',
-    sinalPrevisto !== null && sinalPrevisto < valor ? 'Saldo de '+dinheiro(valor-sinalPrevisto)+' direto ao prestador no embarque.' : '',
-    leg === 'ida' || antigoIdaVolta ? 'A volta é tratada separadamente e não está incluída neste valor.' : '',
-    leg === 'volta' ? 'A ida é tratada separadamente e não está incluída neste valor.' : '',
-    'Se estiver de acordo, me avise por aqui. A reserva ainda não está confirmada.',
+    data + ' às ' + hora + (Number.isSafeInteger(pax) && pax > 0 ? ' · ' + pax + (pax === 1 ? ' passageiro' : ' passageiros') : ''),
+  ].join('\n')
+  const valores = [
+    sinalPrevisto === valor
+      ? 'Valor total para reservar: ' + dinheiro(valor)
+      : 'Total' + desteTrecho + ': ' + dinheiro(valor),
+    sinalPrevisto > 0 && sinalPrevisto < valor ? 'Sinal para reservar: ' + dinheiro(sinalPrevisto) : '',
+    sinalPrevisto !== null && sinalPrevisto < valor
+      ? 'Saldo no embarque: ' + dinheiro(valor - sinalPrevisto) + ' (direto ao prestador)' : '',
   ].filter(Boolean).join('\n')
+  const outroTrecho = leg === 'ida' || antigoIdaVolta ? 'A volta não está incluída nesta proposta.'
+    : leg === 'volta' ? 'A ida não está incluída nesta proposta.' : ''
+  return [
+    'Proposta | Turiva Brasil',
+    detalhes,
+    valores,
+    outroTrecho,
+    'Se estiver de acordo, responda por aqui. A reserva ainda não está confirmada.',
+  ].filter(Boolean).join('\n\n')
 }
 
 export function abrirPropostaWhatsappUrl(numero, texto) {
