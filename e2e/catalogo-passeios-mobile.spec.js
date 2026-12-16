@@ -10,7 +10,7 @@ test('abre todos os passeios da região numa lista vertical, incluindo categoria
   tags:i===0?['Lagoas']:[],...(i===6?{categorias:[categoria]}:{})
  }));
  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname;
   return r.fulfill({json:path==='/api/tours'?{tours}:[]});
  });
