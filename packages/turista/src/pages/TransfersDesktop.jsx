@@ -16,6 +16,7 @@ import { useLocaisProximos } from '../lib/locaisProximos'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { isHighSeasonIso } from '../lib/season'
 import { horasDeAntecedencia, primeiroReservavel, HORAS_PADRAO_TRANSFER } from '../lib/antecedencia'
+import { rascunhosIdaEVolta, voltaDoTransfer } from '../lib/transferRoundTrip'
 import { useCart } from '../contexts/CartContext'
 import DesktopDatePicker from '../components/DesktopDatePicker'
 import { format, startOfDay, addDays, isToday, isSameDay } from 'date-fns'
@@ -115,7 +116,7 @@ export default function TransfersDesktop() {
   const { t } = useTranslation()
   const navigate  = useNavigate()
   const { token } = useAuth()
-  const { upsertItem: saveCartItem } = useCart()
+  const { upsertItem: saveCartItem, addTransferPair } = useCart()
   const { region } = useRegion()
   const pontos = pontosDaRegiao(region) // atalhos de pontos turísticos (translado personalizado)
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
@@ -470,6 +471,8 @@ export default function TransfersDesktop() {
   const seasonAddition = Number(surchargeData?.seasonAdditional) || 0
   const grandTotal     = Math.round((cartTotal + seasonAddition) * 100) / 100
 
+  const voltaDisponivel = voltaDoTransfer(rotaEscolhida,todasRotas)
+
   const canCustomBook = customOrigin.trim().length >= 2 && customDest.trim().length >= 2 && !!customTime && customAdvanceOk
 
   function handleConfirm() {
@@ -687,6 +690,15 @@ export default function TransfersDesktop() {
                 </button>
               </div>
 
+              {voltaDisponivel && (
+                <button type="button" className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-brand/30 px-3 py-2.5 text-left text-sm font-bold text-brand"
+                  onClick={() => {
+                    addTransferPair(rascunhosIdaEVolta(rotaEscolhida,voltaDisponivel,{region_id:region?.id || null}))
+                    navigate('/carrinho')
+                  }}>
+                  {t('transfersPg.roundTrip.addBoth')} <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              )}
               {/* Descrição do trecho (rota, com fallback na categoria) */}
               {matchedDesc && (
                 <p className="mt-3 border-t border-gray-100 pt-3 text-[13px] text-gray-600 leading-relaxed whitespace-pre-line">

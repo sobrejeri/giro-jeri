@@ -1,0 +1,25 @@
+name: Translado ida e volta
+on:
+  pull_request:
+    paths:
+      - 'packages/turista/**'
+      - 'e2e/translado-ida-volta.unit.test.mjs'
+      - 'playwright.translado-ida-volta.config.mjs'
+      - 'e2e/translado-ida-volta-mobile.spec.js'
+      - '.github/workflows/translado-ida-volta.yml'
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: node --test e2e/translado-ida-volta.unit.test.mjs
+      - run: npm run build -w packages/turista
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.translado-ida-volta.config.mjs --reporter=line

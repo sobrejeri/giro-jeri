@@ -7,6 +7,7 @@ import { useAuth }     from '../contexts/AuthContext'
 import { useRegion }   from '../contexts/RegionContext'
 import { useCart }     from '../contexts/CartContext'
 import { useFavorites } from '../contexts/FavoritesContext'
+import { rascunhosIdaEVolta, voltaDoTransfer } from '../lib/transferRoundTrip'
 import { draftFromRoute } from '../lib/cartDraft'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { horasDeAntecedencia, primeiroReservavel, HORAS_PADRAO_TRANSFER } from '../lib/antecedencia'
@@ -377,8 +378,10 @@ function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, isFav, o
  * descrição/roteiro e o preço, e só então mandar para o carrinho — para o
  * cliente conferir antes de reservar. Veículo, data e horário ficam no carrinho.
  */
-function TransferSheet({ route, onClose, onAdd }) {
+function TransferSheet({ route, returnRoute, onClose, onAdd }) {
   const { t } = useTranslation()
+  const [comVolta, setComVolta] = useState(false)
+  const idaEVolta = comVolta && !!returnRoute
   const { dragRef, sheetStyle, backdropStyle } = useSheetSwipe(onClose)
   if (!route) return null
   const exclusivo = route.transfers?.is_exclusive
@@ -419,6 +422,15 @@ function TransferSheet({ route, onClose, onAdd }) {
             <p className="text-[13px] text-gray-600 leading-relaxed mt-3 whitespace-pre-line">{desc}</p>
           )}
 
+          {returnRoute && (
+            <div className="mt-4 rounded-2xl border border-brand/20 p-3">
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('transfersPg.roundTrip.label')}>
+                <button type="button" aria-pressed={!idaEVolta} onClick={() => setComVolta(false)} className={`rounded-xl border px-3 py-2 text-sm font-bold ${!idaEVolta ? 'border-brand bg-orange-50 text-brand' : 'border-gray-200 text-gray-600'}`}>{t('transfersPg.roundTrip.one')}</button>
+                <button type="button" aria-pressed={idaEVolta} onClick={() => setComVolta(true)} className={`rounded-xl border px-3 py-2 text-sm font-bold ${idaEVolta ? 'border-brand bg-orange-50 text-brand' : 'border-gray-200 text-gray-600'}`}>{t('transfersPg.roundTrip.both')}</button>
+              </div>
+              {idaEVolta && <p className="mt-2 text-xs text-gray-600">{t('transfersPg.roundTrip.return')}: {shortPlace(returnRoute.origin_name)} → {shortPlace(returnRoute.destination_name)}. {t('transfersPg.roundTrip.cartHelp')}</p>}
+            </div>
+          )}
           <p className="text-[12px] text-gray-400 mt-4">
             Veículo, data e horário você escolhe no carrinho.
           </p>
@@ -431,8 +443,8 @@ function TransferSheet({ route, onClose, onAdd }) {
               {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
-          <button onClick={onAdd} className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">
-            <ShoppingCart size={16} /> Adicionar ao carrinho
+          <button onClick={() => onAdd(idaEVolta ? returnRoute : null)} className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">
+            <ShoppingCart size={16} /> {idaEVolta ? t('transfersPg.roundTrip.addBoth') : 'Adicionar ao carrinho'}
           </button>
         </div>
       </div>
@@ -531,7 +543,7 @@ export default function Transfers() {
   const navigate  = useNavigate()
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
   const { state: navState, search: urlSearch } = useLocation()
-  const { upsertItem: saveCartItem, items: savedCartItems, removeItem: dropCartItem, count: cartCount } = useCart()
+  const { upsertItem: saveCartItem, addTransferPair, items: savedCartItems, removeItem: dropCartItem, count: cartCount } = useCart()
   const { token } = useAuth()
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
   const pontos = pontosDaRegiao(region) // atalhos de pontos turísticos (translado personalizado)
@@ -1372,9 +1384,20 @@ export default function Transfers() {
           carrinho" é que leva ao carrinho (revisão antes de reservar). */}
       {sheetRoute && (
         <TransferSheet
+          key={sheetRoute.id}
           route={sheetRoute}
+          returnRoute={voltaDoTransfer(sheetRoute, todasRotas)}
           onClose={() => setSheetRoute(null)}
-          onAdd={() => { const r = sheetRoute; setSheetRoute(null); abrirNoCarrinho(r) }}
+          onAdd={(volta) => {
+            const ida = sheetRoute
+            setSheetRoute(null)
+            if (!volta) { abrirNoCarrinho(ida); return }
+            addTransferPair(rascunhosIdaEVolta(ida, volta, {
+              region_id: region?.id || null,
+              shortName: (o, d) => `${shortPlace(o)} → ${shortPlace(d)}`,
+            }))
+            navigate('/carrinho')
+          }}
         />
       )}
     </div>

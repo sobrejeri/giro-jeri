@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
+import { juntarRascunhosDeIdaEVolta } from '../lib/transferRoundTrip'
 import { api } from '../lib/api'
 
 // ── Carrinho persistido ────────────────────────────────────────
@@ -51,8 +52,19 @@ export function CartProvider({ children }) {
     })
   }, [])
 
+  const addTransferPair = useCallback(rascunhos => {
+    setItems(prev=>juntarRascunhosDeIdaEVolta(prev,rascunhos))
+  }, [])
+
   const removeItem = useCallback((id) => {
-    setItems((prev) => prev.filter((i) => i.id !== id))
+    setItems((prev) => {
+      const chave=prev.find(i=>i.id===id)?.round_trip_key
+      return prev.filter(i=>i.id!==id).map(i=>{
+        if(!chave||i.round_trip_key!==chave)return i
+        const {round_trip_key,round_trip_leg,...avulso}=i
+        return avulso
+      })
+    })
   }, [])
 
   const clearCart = useCallback(() => setItems([]), [])
@@ -63,7 +75,7 @@ export function CartProvider({ children }) {
   const total = items.reduce((s, i) => s + (Number(i.total) || 0), 0)
 
   return (
-    <CartContext.Provider value={{ items, count, total, upsertItem, removeItem, clearCart }}>
+    <CartContext.Provider value={{ items, count, total, upsertItem, addTransferPair, removeItem, clearCart }}>
       {children}
     </CartContext.Provider>
   )
