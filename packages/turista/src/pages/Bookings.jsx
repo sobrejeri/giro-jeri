@@ -5,7 +5,8 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTranslation } from 'react-i18next'
-import { SinalExterno, useSinalExterno } from '../components/SinalExterno'
+import { useSinalExterno } from '../components/SinalExterno'
+import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
 import ReviewSheet from '../components/ReviewSheet'
@@ -119,12 +120,33 @@ function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
   )
 }
 
+const sinalVisivel = (externo) => externo.estado === 'pendente' || externo.estado === 'confirmado'
+
+function SinalNoCartao({ externo, piloto = false }) {
+  const { dados, estado } = externo
+  const mensagem = dados.codigo
+    ? `Olá! Quero enviar o comprovante do sinal da reserva ${dados.codigo}.`
+    : 'Olá! Quero enviar o comprovante do sinal da minha reserva.'
+  return (
+    <section aria-label="Pagamento pelo WhatsApp" className="grid min-w-0 gap-2 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5">
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="min-w-0"><p className="text-gray-600">{estado === 'confirmado' ? 'Sinal recebido' : 'Sinal pelo WhatsApp'}</p><strong className="block whitespace-nowrap text-sm text-gray-900">{fmt(dados.sinal / 100)}</strong></div>
+        <div className="min-w-0"><p className="text-gray-600">{piloto ? 'Saldo demonstrativo' : 'Saldo com o prestador'}</p><strong className="block whitespace-nowrap text-sm text-gray-900">{fmt(dados.saldo / 100)}</strong></div>
+      </div>
+      {estado === 'pendente' && <a href={waSupportLink(mensagem)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-center text-sm font-bold text-white">
+        <MessageSquare size={14} className="shrink-0" /> Enviar comprovante
+      </a>}
+    </section>
+  )
+}
+
 /* ── Booking Card ───────────────────────────────────────────── */
 function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = false, groupSize = 0, noStretch = false }) {
   const { t } = useTranslation()
   const STATUS_CFG = getStatusCfg(t)
   const status  = resolveStatus(booking)
-  const externo = useSinalExterno(booking.id, status === 'waiting_payment')
+  const externo = useSinalExterno(booking.id, status === 'waiting_payment' || booking.payment_model === 'deposit')
+  const mostraSinal = !['cancelled', 'expired'].includes(status) && sinalVisivel(externo)
   const cfg     = STATUS_CFG[status] || STATUS_CFG.waiting_payment
   const idx     = gi(booking.id)
   const [from, to] = GRADIENTS[idx]
@@ -169,7 +191,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
         {/* status badge */}
         <div className="absolute top-3 right-3">
           <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${cfg.bg} ${cfg.text}`}>
-            {cfg.label}
+            {mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : cfg.label}
           </span>
         </div>
 
@@ -219,17 +241,17 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
           </div>
         )}
 
+        {mostraSinal && <SinalNoCartao externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />}
         {/* Total + actions */}
-        <div className="mt-auto flex items-center justify-between gap-3 pt-0.5">
-          <div>
+        <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="min-w-0">
             <p className="text-[10px] text-gray-400 leading-none">
               {pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)}
             </p>
-            <p className="text-[15px] font-bold text-gray-900 leading-none mt-0.5">{fmt(pilotoPix ? 1 : booking.total_amount)}</p>
+            <p className="whitespace-nowrap text-[15px] font-bold text-gray-900 leading-none mt-0.5">{fmt(pilotoPix ? 1 : booking.total_amount)}</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {status === 'waiting_payment' && <SinalExterno consulta={externo} compacto />}
             {status === 'waiting_payment' && externo.estado === 'interno' && (
               <button
                 onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
@@ -497,6 +519,7 @@ function QuoteDetailDialog({ quote, onClose }) {
 /* ── Quote Card — mesmo formato das reservas (categoria "Translado") ── */
 function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, rejectLoading }) {
   const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
+  const mostraSinal = sinalVisivel(externo)
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
   const idx   = gi(quote.id)
   const [from, to] = GRADIENTS[idx]
@@ -580,13 +603,14 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
           </p>
         )}
 
+        {mostraSinal && <SinalNoCartao externo={externo} piloto={externo.dados.codigo?.startsWith('TESTE-WA-')} />}
         {/* Total + ações (mesmo layout das reservas) */}
-        <div className="mt-auto flex items-center justify-between gap-3 pt-0.5">
-          <div>
+        <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="min-w-0">
             <p className="text-[10px] text-gray-400 leading-none">
-              {quote.status === 'accepted' ? 'Total a pagar' : (isTour ? 'Valor do passeio' : 'Valor da corrida')}
+              {mostraSinal ? 'Total da reserva' : quote.status === 'accepted' ? 'Total a pagar' : (isTour ? 'Valor do passeio' : 'Valor da corrida')}
             </p>
-            <p className="text-[15px] font-bold text-gray-900 leading-none mt-0.5">
+            <p className="whitespace-nowrap text-[15px] font-bold text-gray-900 leading-none mt-0.5">
               {hasPrice ? fmt(quote.quoted_price) : 'A definir'}
             </p>
           </div>
@@ -601,7 +625,6 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
                 {acceptLoading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Aceitar
               </button>
             )}
-            {['accepted', 'paid'].includes(quote.status) && <SinalExterno consulta={externo} compacto />}
             {quote.status === 'accepted' && externo.estado === 'interno' && (
               <button
                 onClick={(e) => { e.stopPropagation(); onPay?.(quote) }}
@@ -1216,11 +1239,12 @@ export default function Bookings() {
   // Cotação que já virou reserva (booking com service_id = quote.id) não deve
   // duplicar nas abas de reservas.
   const bookedServiceIds = new Set(all.map(b => b.service_id).filter(Boolean))
+  const bookedIds = new Set(all.map(b => b.id).filter(Boolean))
 
   // Cotações que entram nas abas Todas/Ativas (a paga já vira reserva)
   const quotesForTab = (() => {
     if (tab === 'concluidos') return []
-    let list = quotes.filter(qq => qq.status !== 'paid' && !bookedServiceIds.has(qq.id))
+    let list = quotes.filter(qq => qq.status !== 'paid' && !bookedServiceIds.has(qq.id) && !bookedIds.has(qq.booking_id))
     if (tab === 'ativos')     list = list.filter(qq => QUOTE_ACTIVE.includes(qq.status))
     if (tab === 'cancelados') list = list.filter(qq => ['cancelled', 'rejected', 'expired'].includes(qq.status))
     if (q) list = list.filter(qq => quoteRouteText(qq).toLowerCase().includes(q))
