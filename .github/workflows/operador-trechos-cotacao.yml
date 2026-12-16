@@ -1,0 +1,19 @@
+name: Trechos da cotação no Operador
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+  push:
+    branches: ['dot/operador-ida-e-volta-20261216']
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --test packages/api/test/operadorTrechosCotacao.test.js
+      - run: npm install
+      - run: npm run build --workspace=packages/operador
