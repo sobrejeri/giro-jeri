@@ -381,7 +381,7 @@ test('sem API Key, o Pagar.me recusa ANTES de gravar a linha', async () => {
 // podem se misturar: `checkout_pro` é o nome do produto do Mercado Pago.
 test('nenhum clique na tela aciona o checkout hospedado legado', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /pagarComCartaoHospedado/)
 })
@@ -453,7 +453,7 @@ test('o logo é carregado pela base do site, não por caminho absoluto', async (
 // redirecionando — e saem duas cobranças da mesma reserva.
 test('nenhum botão de adquirente legado é montado', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /<BotaoAdquirente\b/)
 })
@@ -511,7 +511,7 @@ test('o botão de pagar com Pix só existe depois do Pix selecionado', async () 
 // Removê-lo junto deixaria esse modo sem nenhuma forma de pagar.
 test('nenhum Brick de cartão é montado no checkout do sinal', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /<PaymentBrick\b/)
 })
@@ -567,7 +567,7 @@ test('o símbolo do Pix está no repositório e é branco', async () => {
 // Checkout Pro, não substitui: são públicos diferentes.
 test('o checkout não oferece um botão para abrir cartão no site', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /setFormularioAberto/)
 })
@@ -595,7 +595,7 @@ test('o botão do Pagar.me se chama "Pagar com cartão", sem nome de adquirente'
 
 test('o seletor de cartão embutido não aparece', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /rotulo=\{rotuloFormularioNoSite\}/)
 })
@@ -604,7 +604,7 @@ test('o seletor de cartão embutido não aparece', async () => {
 // de cartão é convite a erro — e deixa duas rotas de PIX na mesma tela.
 test('o formulário de cartão legado não é montado', async () => {
   const jsx = await readFile(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx', import.meta.url), 'utf8')
-  const tela = jsx.slice(jsx.indexOf('<main'))
+  const tela = jsx.slice(jsx.lastIndexOf('<main'))
   assert.match(tela, /<PixSinal\b/)
   assert.doesNotMatch(tela, /settings=\{settingsSoCartao\}/)
 })
