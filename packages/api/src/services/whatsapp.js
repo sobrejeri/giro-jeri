@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 // ── whatsapp.js ─────────────────────────────────────────
 // Envio de mensagens via Z-API (https://z-api.io).
 // Sem credenciais configuradas, vira no-op silencioso — nunca
@@ -359,10 +360,27 @@ async function enviarCotacaoPrivada([phone], message) {
 export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = enviarCotacaoPrivada } = {}) {
   const id = process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID || ''
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) || !quote?.user_id) return { skipped: true }
-  const admin = await supabase.from('users').select('phone').eq('id', id)
-    .eq('user_type', 'admin').eq('is_active', true).eq('phone_verified', true).maybeSingle()
-  if (admin.error) throw new Error('Consulta do destinatário privado da cotação falhou')
-  const telAdmin = toZapiPhone(admin.data?.phone)
+  const contatoId = process.env.TURIVA_COTACAO_WHATSAPP_CONTATO_ID || ''
+  const contatoHash = process.env.TURIVA_COTACAO_WHATSAPP_CONTATO_HASH || ''
+  const contatoSeparado = Boolean(contatoId || contatoHash)
+  if (contatoSeparado && (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(contatoId)
+    || !/^[a-f\d]{64}$/.test(contatoHash))) return { skipped: true }
+  let admin = supabase.from('users').select('id, phone').eq('id', id)
+    .eq('user_type', 'admin').eq('is_active', true)
+  if (!contatoSeparado) admin = admin.eq('phone_verified', true)
+  const responsavel = await admin.maybeSingle()
+  if (responsavel.error) throw new Error('Consulta do administrador da cotação falhou')
+  if (!responsavel.data) return { skipped: true }
+  let telAdmin = toZapiPhone(responsavel.data.phone)
+  if (contatoSeparado) {
+    // Contato de avisos, não identidade de login. Mudança de número, conta
+    // desativada ou perda da verificação interrompem os envios.
+    const vinculo = await supabase.from('users').select('phone, phone_e164')
+      .eq('id', contatoId).eq('is_active', true).eq('phone_verified', true).maybeSingle()
+    if (vinculo.error) throw new Error('Consulta do contato privado da cotação falhou')
+    telAdmin = toZapiPhone(vinculo.data?.phone_e164 || vinculo.data?.phone)
+    if (createHash('sha256').update(telAdmin).digest('hex') !== contatoHash) return { skipped: true }
+  }
   if (!/^55[1-9]\d9\d{8}$/.test(telAdmin)) return { skipped: true }
   const cliente = await supabase.from('users').select('phone, full_name').eq('id', quote.user_id)
     .eq('is_active', true).eq('phone_verified', true).maybeSingle()
