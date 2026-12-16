@@ -140,3 +140,21 @@ test('baixa no painel pede valores e dados de todos os passageiros',async ({page
  expect(baixas[0].dados_ordem.passageiros).toHaveLength(1)
  expect(baixas[0].valor_centavos).toBe(3000)
 })
+
+test('link e PDF da OS mostram os valores separados e documentos mascarados',async ({page})=>{
+ await page.route(u=>u.hostname!=='127.0.0.1',r=>r.abort())
+ await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),r=>r.fulfill({json:{
+   booking:{id,booking_code:'OS-FICTICIA',service_type:'transfer',booking_mode:'private',service_date:'2099-01-15',people_count:2,total_amount:200,
+    users:{full_name:'Conta Fictícia'}},
+   assignment:{driver_name:'Motorista Fictício'},vehicles:[],
+   dados_ordem:{responsavel:{nome:'Pessoa Responsável',cpf:'***.***.***-25'},responsavel_viaja:true,
+    passageiros:[{nome:'Outra Pessoa',cpf:'***.***.***-35'}],total_centavos:20000,sinal_centavos:3000,saldo_centavos:17000},
+ }}))
+ await page.goto(operador+'/os/token-ficticio')
+ await expect(page.getByText('Sinal confirmado',{exact:true})).toBeVisible()
+ await expect(page.getByText('Saldo direto ao prestador',{exact:true})).toBeVisible()
+ await expect(page.getByText('Outra Pessoa · ***.***.***-35',{exact:true})).toBeVisible()
+ await expect(page.getByText(/52998224725|11144477735/)).toHaveCount(0)
+ const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Baixar PDF'}).click()])
+ expect(download.suggestedFilename()).toBe('OS-OS-FICTICIA.pdf')
+})

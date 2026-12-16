@@ -365,6 +365,8 @@ export function generateOrderPDF(booking, form, operador = null) {
   y += 10
   y += 3
 
+  const ordem = booking.dados_ordem
+  if (!ordem) {
   // ── 4. LISTAGEM DE PASSAGEIROS ─────────────────────────
   y = sectionTitle(doc, '4. LISTAGEM DE PASSAGEIROS', M, y, CW)
   y += 1
@@ -385,8 +387,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.text('DOCUMENTO', M + pCols[0] + 4, y + 4.8)
   y += pRowH
 
-  const ordem = booking.dados_ordem
-  const rowCount = ordem ? 0 : Math.max(Number(booking.people_count || 1), 3)
+  const rowCount = Math.max(Number(booking.people_count || 1), 3)
   for (let i = 0; i < rowCount; i++) {
     const bg = i % 2 === 0 ? WHITE : [252, 252, 252]
     doc.setFillColor(...bg)
@@ -407,6 +408,8 @@ export function generateOrderPDF(booking, form, operador = null) {
     y += pRowH
   }
   y += 3
+
+  }
 
   // ── 5. OBSERVAÇÕES ─────────────────────────────────────
   const notes = [form.dispatch_notes, booking.special_notes].filter(Boolean).join(' | ')
