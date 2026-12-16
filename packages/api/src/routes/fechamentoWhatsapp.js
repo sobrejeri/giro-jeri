@@ -59,7 +59,6 @@ const fecharSchema = z.object({
   referencia:    z.string().trim().max(40),
   meio:          z.enum(['pix_externo', 'cartao_externo_1x']),
   conferido:     z.literal(true),
-  operador_id:   z.string().uuid().optional().nullable(),
   passageiros:   z.array(z.object({
     nome: z.string().trim().min(3, 'Informe o nome completo de cada passageiro.').max(160),
     cpf:  z.string().trim().max(20),
@@ -121,16 +120,10 @@ export function referenciaExterna(meio, valor) {
 const rpcAusente = (e) => e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || ''))
 const INDISPONIVEL = 'O fechamento pelo WhatsApp ainda está sendo ativado no banco. Tente novamente mais tarde.'
 
-// ── Operadores ativos (Admin escolhe para quem vai a reserva) ──────────────
-router.get('/operadores', async (req, res, next) => {
-  try {
-    if (req.user.user_type !== 'admin') return res.status(403).json({ error: 'Somente o Admin escolhe o operador.' })
-    const { data, error } = await supabase.from('users').select('id, full_name')
-      .or(`user_type.eq.operator,and(user_type.eq.admin,id.eq.${req.user.id})`)
-      .eq('is_active', true).order('full_name')
-    if (error) throw error
-    res.json(data || [])
-  } catch (err) { next(err) }
+// Compatibilidade com versões abertas do painel: só oferece o Admin logado.
+router.get('/operadores', (req, res) => {
+  res.set('Cache-Control', 'private, no-store')
+  res.json([{ id: req.user.id, full_name: req.user.full_name }])
 })
 
 // ── Fechar a cotação ────────────────────────────────────────────────────────
@@ -155,9 +148,6 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
       return res.status(400).json({ error: 'Há CPF repetido na lista de passageiros.' })
     }
 
-    const operadorId = body.operador_id
-    if (!operadorId) return res.status(400).json({ error: MENSAGENS.operador_invalido[1] })
-
     const textos = await textosDaReserva(tipo, id)
     if (!textos) return res.status(404).json({ error: MENSAGENS.nao_encontrada[1] })
     if (passageiros.length !== Number(textos.quote.people_count)) {
@@ -165,7 +155,7 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
     }
 
     const { data, error } = await supabase.rpc('turiva_fechar_cotacao_whatsapp', {
-      p_ator: req.user.id, p_tipo: tipo, p_cotacao: id, p_operador: operadorId,
+      p_ator: req.user.id, p_tipo: tipo, p_cotacao: id, p_operador: req.user.id,
       p_total_centavos: total, p_pago_centavos: pago, p_referencia: referencia,
       p_passageiros: passageiros,
       p_reserva: { meio: body.meio, conferido: body.conferido, origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes },

@@ -60,7 +60,6 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
   const [meio, setMeio]       = useState('pix_externo')
   const [conferido, setConferido] = useState(false)
   const [ref, setRef]         = useState('')
-  const [operador, setOperador] = useState('')
   const [passageiros, setPassageiros] = useState([])
   const [tentou, setTentou]   = useState(false)
   const [enviando, setEnviando] = useState(false)
@@ -73,7 +72,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     setEtapa(isAdmin && !registrada ? 'proposta' : 'baixa')
     setTaxaPercentual(registrada?.taxa_bps != null ? String(registrada.taxa_bps / 100).replace('.', ',') : '')
     setAvisoProposta('')
-    setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setOperador(''); setErro(''); setTentou(false)
+    setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setErro(''); setTentou(false)
     setPassageiros(Array.from({ length: pax }, (_, i) => ({ nome: i === 0 ? (quote.client_name || quote.users?.full_name || '') : '', cpf: '' })))
   }, [quote?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -124,13 +123,6 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     }
   }
 
-  const { data: operadores } = useQuery({
-    queryKey: ['operadores-ativos'],
-    queryFn:  () => api.getOperadoresAtivos(),
-    enabled:  !!quote && isAdmin && !montandoProposta,
-    staleTime: 5 * 60_000,
-  })
-
   const total = lerValor(cobrado)
   const pg    = lerValor(pago)
   const saldo = Number.isFinite(total) && Number.isFinite(pg) ? Math.max(0, total - pg) : null
@@ -139,7 +131,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
   const repetido = (i) => cpfs[i].length === 11 && cpfs.indexOf(cpfs[i]) !== i
   const passageiroOk = (p, i) => nomeCompleto(p.nome) && cpfValido(p.cpf) && !repetido(i)
   const refOk = (meio === 'pix_externo' ? /^E[A-Z0-9]{31}$/i : /^(?:NSU:\s*)?\d{6,12}$/i).test(ref.trim())
-  const tudoOk = conferido && refOk && valoresOk && (!isAdmin || operador) && passageiros.length === pax && passageiros.every(passageiroOk)
+  const tudoOk = isAdmin && conferido && refOk && valoresOk && passageiros.length === pax && passageiros.every(passageiroOk)
 
   const prontos = useMemo(() => passageiros.filter(passageiroOk).length, [passageiros]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -155,7 +147,6 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     try {
       const r = await api.fecharCotacaoWhatsapp(quote._kind, quote.id, {
         valor_cobrado: cobrado, valor_pago: pago, meio, referencia: ref, conferido,
-        ...(isAdmin ? { operador_id: operador } : {}),
         passageiros: passageiros.map((p) => ({ nome: p.nome.trim(), cpf: soDigitos(p.cpf) })),
       })
       onDone?.(r)
@@ -289,16 +280,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
             </label>
           </section>
 
-          {isAdmin && (
-            <label className="block">
-              <span className={rotulo}>Operador que vai executar</span>
-              <select className={campo} value={operador} onChange={(e) => setOperador(e.target.value)}>
-                <option value="">Escolha o operador…</option>
-                {(Array.isArray(operadores) ? operadores : []).map((o) => <option key={o.id} value={o.id}>{o.full_name}</option>)}
-              </select>
-              {tentou && !operador && <p className="text-[12px] text-red-600 mt-1">Escolha quem vai executar.</p>}
-            </label>
-          )}
+          <p className="text-[12px] text-gray-600">A reserva fica na sua conta Admin. Informe o motorista depois, em Despachar.</p>
 
           {/* Passageiros */}
           <section className="space-y-2">

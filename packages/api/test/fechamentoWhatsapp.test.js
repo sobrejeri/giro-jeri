@@ -36,8 +36,8 @@ test('rota montada e exclusiva do administrador', () => {
   const index = ler('../src/index.js')
   assert.match(index, /app\.use\('\/api\/cotacoes-whatsapp', fechamentoWhatsappRoutes\)/)
   assert.match(rota, /router\.use\(authenticate, requireAdmin\)/)
-  // Admin escolhe o operador que vai executar
-  assert.match(rota, /const operadorId = body\.operador_id/)
+  assert.match(rota, /p_operador: req\.user\.id/)
+  assert.doesNotMatch(rota, /body\.operador_id/)
   // número de passageiros tem de bater com a cotação
   assert.match(rota, /passageiros\.length !== Number\(textos\.quote\.people_count\)/)
   // banco sem a migração → 503 amigável, não erro 500

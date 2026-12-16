@@ -214,7 +214,6 @@ export const api = {
   contatoPropostaWhatsapp: (kind, id)   => request(`/api/cotacoes-whatsapp/${kind === 'tour' ? 'passeio' : 'translado'}/${id}/contato-proposta`),
   registrarPropostaEnviada: (kind, id, body) => request(`/api/cotacoes-whatsapp/${kind === 'tour' ? 'passeio' : 'translado'}/${id}/proposta-enviada-com-taxa`, { method: 'POST', body }),
   fecharCotacaoWhatsapp: (kind, id, body) => request(`/api/cotacoes-whatsapp/${kind === 'tour' ? 'passeio' : 'translado'}/${id}/fechar`, { method: 'POST', body }),
-  getOperadoresAtivos:   ()             => request('/api/cotacoes-whatsapp/operadores'),
   getFechamentoWhatsapp: (bookingId)    => request(`/api/cotacoes-whatsapp/reservas/${bookingId}`),
   registrarSaldoWhatsapp:(bookingId)    => request(`/api/cotacoes-whatsapp/reservas/${bookingId}/saldo`, { method: 'POST' }),
 

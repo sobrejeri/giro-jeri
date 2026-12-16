@@ -20,11 +20,12 @@ test('Admin pode consultar fechamento mascarado; operador não acessa o fluxo di
     let role
     const q = {select:()=>q,eq:(_k,v)=>{role=v;return q},
       single:async()=>({data:{id,user_type:role,is_active:true}}),
-      maybeSingle:async()=>({data:table === 'bookings' ? {id} : {
+      maybeSingle:async()=>({data:table === 'bookings' ? {id} : table === 'tour_quotes' ? {id,people_count:1} : {
         total_centavos:20000,pago_centavos:3000,saldo_centavos:17000,passageiros:[{nome:'Cliente fictício',cpf:'00000000019'}],
       }})}
     return q
   })
+  const rpc = t.mock.method(supabase, 'rpc', async () => ({data:{estado:'ja_respondida'},error:null}))
   const app = express()
   app.use(express.json(),)
   app.use('/wa',whatsapp)
@@ -50,6 +51,19 @@ test('Admin pode consultar fechamento mascarado; operador não acessa o fluxo di
   assert.equal(detalhes.status,200)
   const f=(await detalhes.json()).fechamento
   assert.equal(f.passageiros[0].cpf,'***.***.***-19')
+  const payload = {valor_cobrado:'200,00',valor_pago:'30,00',meio:'cartao_externo_1x',referencia:'123456',conferido:true,
+    passageiros:[{nome:'Pessoa Ficticia',cpf:'52998224725'}]}
+  for (const body of [payload, {...payload,operador_id:'bbbbbbbb-0000-4000-8000-000000000020'}]) {
+    const fechamento = await req(`/wa/passeio/${id}/fechar`,'admin','POST',body)
+    assert.equal(fechamento.status,409)
+    await fechamento.text()
+  }
+  assert.equal(rpc.mock.calls.length,2)
+  for(const {arguments:[nome,args]} of rpc.mock.calls) {
+    assert.equal(nome,'turiva_fechar_cotacao_whatsapp')
+    assert.equal(args.p_operador,args.p_ator)
+    assert.equal(args.p_operador,id)
+  }
   for(const path of [`/passeio/${id}/quote`,`/translado/quotes/${id}/quote`]) {
     const normal=await req(path,'operator','PATCH',{quoted_price:0})
     assert.equal(normal.status,400)
