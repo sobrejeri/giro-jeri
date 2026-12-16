@@ -33,6 +33,7 @@ import { useAuth } from '../contexts/AuthContext'
 import PedidoCancelamentoSinalHml from '../components/PedidoCancelamentoSinalHml'
 import OrdemDespachoSinalHml from '../components/OrdemDespachoSinalHml'
 import SaldoWhatsapp from '../components/SaldoWhatsapp'
+import { PILOTO_PRIVADO_PIX_ID, reservaRealNoPainel } from '../lib/pilotoPrivadoPainel.mjs'
 import ReembolsoManual, { BotaoReembolso } from '../components/ReembolsoManual'
 
 const fmt = (v) =>
@@ -458,7 +459,6 @@ const PER_PAGE = 8
 export default function Dashboard() {
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
-  const [abrirPreviaSinal, setAbrirPreviaSinal] = useState(false)
   const alvoOrdemHml=import.meta.env.DEV&&import.meta.env.VITE_TURIVA_ORDEM_SINAL_HML==='1'&&
     user?.user_type==='admin'?searchParams.get('verOrdemHml'):null
   const verOrdemHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoOrdemHml??'')
@@ -608,13 +608,10 @@ export default function Dashboard() {
     setSavedForm(null)
   }
 
-  const columns  = data?.columns || {}
-  const allBooks = useMemo(() => Object.values(columns).flat(), [columns])
-  // Descoberta visual de um único piloto já autorizado. A API continua validando acesso e prazo.
-  const pilotoPrivadoId = '52f31b45-8774-421c-8e75-ac3afca1624d'
-  const veioLinkPrevia = searchParams.get('previaSinal') === pilotoPrivadoId
-  const podeMostrarPrevia = user?.user_type === 'admin' &&
-    (veioLinkPrevia || allBooks.some(b => b?.id === pilotoPrivadoId))
+  const columns = data?.columns
+  const allBooks = useMemo(() => Object.values(columns || {}).flat().filter(reservaRealNoPainel), [columns])
+  // A prévia histórica só aparece no link privado explícito; nunca na fila real.
+  const podeMostrarPrevia = user?.user_type === 'admin' && searchParams.get('previaSinal') === PILOTO_PRIVADO_PIX_ID
   // Reservas canceladas vêm à parte (fora das colunas ativas) — o operador
   // acompanha aqui quando o cliente desiste, em vez de a reserva sumir.
   const cancelledBooks = useMemo(() => (Array.isArray(data?.cancelled) ? data.cancelled : []), [data])
@@ -747,19 +744,8 @@ export default function Dashboard() {
       {['admin','operator'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type==='operator'}/>} 
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
-      {podeMostrarPrevia && (veioLinkPrevia || abrirPreviaSinal ? (
-        // Sem prévia para mostrar, nada aparece (antes ficava um quadro amarelo
-        // só com "Prévia de ordem indisponível").
-        <PreviaOrdemPixPrivado key={`${user.id}:${pilotoPrivadoId}`} id={pilotoPrivadoId} adminId={user.id} semAvisoIndisponivel />
-      ) : (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-          {(
-            <button type="button" className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-900" onClick={() => setAbrirPreviaSinal(true)}>
-              Abrir prévia de despacho do teste Pix
-            </button>
-          )}
-        </div>
-      ))}
+      {podeMostrarPrevia &&
+        <PreviaOrdemPixPrivado key={`${user.id}:${PILOTO_PRIVADO_PIX_ID}`} id={PILOTO_PRIVADO_PIX_ID} adminId={user.id} semAvisoIndisponivel />}
 
       {/* ── Toolbar de data ─────────────────────────────── */}
       {visao !== 'agenda' && (
