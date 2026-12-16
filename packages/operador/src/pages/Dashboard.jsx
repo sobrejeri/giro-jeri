@@ -33,6 +33,7 @@ import { useAuth } from '../contexts/AuthContext'
 import PedidoCancelamentoSinalHml from '../components/PedidoCancelamentoSinalHml'
 import OrdemDespachoSinalHml from '../components/OrdemDespachoSinalHml'
 import SaldoWhatsapp from '../components/SaldoWhatsapp'
+import ReembolsoManual, { BotaoReembolso } from '../components/ReembolsoManual'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -172,7 +173,7 @@ function StatCard({ icon: Icon, iconBg, value, label, pct, ringColor, trend }) {
 }
 
 // ── Linha da tabela ────────────────────────────────────
-function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0 }) {
+function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0, onReembolso, resumoReembolsos }) {
   const pago     = estaPago(b)
   const st       = seloDe(b)
   const name     = b.users?.full_name || '—'
@@ -268,6 +269,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
           pagamento"/"Cancelada"). */}
       <td className="py-3 pl-3 pr-5">
         <div className="flex items-center justify-end gap-1">
+          {onReembolso && cancelInfo(b).cancelada && <BotaoReembolso resumo={resumoReembolsos?.[b.id]} onClick={() => onReembolso(b)} />}
           {aguardaAceite(b) && onAceitar && (
             <button
               onClick={() => onAceitar(b)}
@@ -331,7 +333,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
 }
 
 // ── Card mobile (mesma info da linha da tabela) ────────
-function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0 }) {
+function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0, onReembolso, resumoReembolsos }) {
   const pago     = estaPago(b)
   const st       = seloDe(b)
   const name     = b.users?.full_name || '—'
@@ -395,6 +397,7 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
             <CheckCircle2 size={13} /> Aceitar
           </button>
         )}
+        {onReembolso && cancelInfo(b).cancelada && <BotaoReembolso resumo={resumoReembolsos?.[b.id]} onClick={() => onReembolso(b)} />}
         {/* Sem pagamento/cancelada NÃO repete o status aqui — o selo no topo do
             card já informa. Só mostramos AÇÕES quando há o que fazer. */}
         {pago && !cancelInfo(b).cancelada && (
@@ -485,6 +488,7 @@ export default function Dashboard() {
   const [alerta, setAlerta] = useState(null)
   const setVisao = (v) => { setAlerta(null); setVisaoState(v); if (v === 'agenda') setDate('all'); try { localStorage.setItem('operacoes_visao', v) } catch { /* sem armazenamento */ } }
 
+  const [reservaReembolso, setReservaReembolso] = useState(null)
   const [assignModal, setAssign]           = useState(null)
   const [dispatchedBooking, setDispatched] = useState(null)
   const [savedForm, setSavedForm]          = useState(null)
@@ -695,6 +699,17 @@ export default function Dashboard() {
     }
     return ordem.map((u) => u.type === 'combo' ? { ...u, items: grupos.get(u.gid) } : u)
   })()
+
+  const idsReembolso = (tab === 'cancelled' && user?.user_type === 'admin'
+    ? (visao === 'agenda' ? filtered : pageItems).slice(0, 100).map(b=>b.id) : [])
+  const resumoReembolsos = useQuery({
+    queryKey:['reembolsos-manuais-resumo', idsReembolso],
+    queryFn:()=>api.resumoReembolsosManuais(idsReembolso),
+    enabled:idsReembolso.length>0,
+    retry:false,
+  }).data
+  const propsReembolso = user?.user_type === 'admin'
+    ? { resumoReembolsos, onReembolso:setReservaReembolso } : {}
 
   // Despachadas (aba) = com OS e ainda NÃO iniciadas; as em andamento têm aba
   // própria ("Iniciadas").
@@ -916,7 +931,7 @@ export default function Dashboard() {
             {moreTabs.map((t) => (
               <button
                 key={t.key}
-                onClick={() => { setTab(t.key); setPage(1) }}
+                onClick={() => { setTab(t.key); setPage(1); if (t.key === 'cancelled') { setVisaoState('lista'); setDate('all'); setAlerta(null) } }}
                 className={`px-3.5 py-2 rounded-full text-[13px] font-semibold border transition-colors flex items-center gap-1.5 ${
                   tab === t.key ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-gray-500 hover:bg-gray-50 bg-white'
                 }`}
@@ -943,7 +958,7 @@ export default function Dashboard() {
               filtro={alerta}
               onFiltro={setAlerta}
               renderReserva={(b) => (
-                <BookingCardMobile b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)}
+                <BookingCardMobile {...propsReembolso} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)}
                   onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={b.order_group_id ? (comboSizes.get(b.order_group_id) || 0) : 0} />
               )}
             />
@@ -962,13 +977,13 @@ export default function Dashboard() {
               </div>
               <div className="divide-y divide-gray-100">
                 {u.items.map((b) => (
-                  <BookingCardMobile key={b.id} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
+                  <BookingCardMobile {...propsReembolso} key={b.id} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
                 ))}
               </div>
             </div>
           ) : (
             <div key={u.b.id} className="rounded-2xl border border-gray-100 bg-white overflow-hidden shadow-sm">
-              <BookingCardMobile b={u.b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
+              <BookingCardMobile {...propsReembolso} b={u.b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
             </div>
           ))}
           {pageItems.length === 0 && (
@@ -1003,11 +1018,11 @@ export default function Dashboard() {
                     </span>
                   </td>
                 </tr>
-                {u.items.map((b) => <BookingRow key={b.id} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />)}
+                {u.items.map((b) => <BookingRow {...propsReembolso} key={b.id} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />)}
               </tbody>
             ) : (
               <tbody key={u.b.id}>
-                <BookingRow b={u.b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
+                <BookingRow {...propsReembolso} b={u.b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)} onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={0} />
               </tbody>
             ))}
           </table>
@@ -1045,6 +1060,8 @@ export default function Dashboard() {
         </>
         )}
       </div>
+
+      {reservaReembolso && user?.user_type === 'admin' && <ReembolsoManual key={reservaReembolso.id} reserva={reservaReembolso} onClose={()=>setReservaReembolso(null)} />}
 
       {/* ── Modal Ordem de Serviço (pós-despacho) ──────── */}
       <Modal open={!!dispatchedBooking} onClose={closeDispatch} title="Ordem de Serviço gerada" size="sm">

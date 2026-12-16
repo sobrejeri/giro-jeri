@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { montarRotasReembolsoManual } from '../services/reembolsoManual.js';
 import { fechamentosWhatsapp, saldoPublicoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { instalarSinalExterno } from '../services/sinalExternoWhatsapp.js';
 import { avisarSinalExternoConfirmado } from '../services/whatsapp.js';
@@ -29,6 +30,7 @@ import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js'
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
 
 const router = Router();
+montarRotasReembolsoManual(router,authenticate,requireOperator,supabase);
 instalarSinalExterno(router, authenticate, supabase, {
   aoConfirmar: (bid, plano) => process.env.TURIVA_SINAL_EXTERNO_AVISAR_WHATSAPP === '1'
     ? avisarSinalExternoConfirmado(supabase,bid,plano.saldo) : undefined,
