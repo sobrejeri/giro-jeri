@@ -96,8 +96,6 @@ function Opcao({ item, ligado, onClick, extra = false }) {
 }
 
 export default function OpcoesCotacaoTranslado({ opcoes }) {
-  const [calendarioVoltaAberto, setCalendarioVoltaAberto] = useState(false)
-  const minDataVolta = opcoes.dataIda ? parseISO(opcoes.dataIda) : undefined
   return (
     <>
       <section aria-label="Veículos desejados" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
@@ -122,6 +120,15 @@ export default function OpcoesCotacaoTranslado({ opcoes }) {
         </label>
         <p className="text-xs text-gray-600">Incluído no pedido de cotação, sujeito a confirmação.</p>
       </section>
+    </>
+  )
+}
+
+export function VoltaCotacaoTranslado({ opcoes }) {
+  const [calendarioVoltaAberto, setCalendarioVoltaAberto] = useState(false)
+  const minDataVolta = opcoes.dataIda ? parseISO(opcoes.dataIda) : undefined
+  return (
+    <>
       {opcoes.rota && <section aria-label="Ida ou ida e volta" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-gray-900">
           <input type="checkbox" checked={opcoes.idaVolta} onChange={e => opcoes.setIdaVolta(e.target.checked)} className="h-5 w-5 accent-orange-600" />
