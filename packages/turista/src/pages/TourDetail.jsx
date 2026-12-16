@@ -316,16 +316,16 @@ export default function TourDetail() {
   const canContinuePrivate = mode === 'private' && cartHasItems && cartCapacity >= people
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <Link to="/passeios" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-brand mb-6 transition-colors">
+    <div className="max-w-5xl lg:max-w-[1440px] mx-auto px-4 lg:px-6 2xl:px-10 py-8 lg:py-6">
+      <Link to="/passeios" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-brand mb-6 lg:mb-4 transition-colors">
         <ChevronLeft size={16} />
         {t('tourDetailPg.backToTours')}
       </Link>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_400px] gap-8 lg:gap-6 items-start">
         {/* ── Tour info ─────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="h-64 md:h-80 rounded-2xl relative overflow-hidden">
+        <div className="space-y-6">
+          <div className="h-64 md:h-80 lg:h-[420px] 2xl:h-[500px] rounded-2xl relative overflow-hidden">
             {tour.cover_image_url ? (
               <img src={tour.cover_image_url} alt={tour.name} className="w-full h-full object-cover" />
             ) : (
@@ -419,7 +419,7 @@ export default function TourDetail() {
         </div>
 
         {/* ── Booking sidebar ───────────────────────── */}
-        <div className="lg:col-span-1">
+        <div>
           <Card className="p-5 sticky top-20 space-y-4">
             <h3 className="font-semibold text-gray-900">{t('tourDetailPg.bookTitle')}</h3>
 

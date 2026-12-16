@@ -45,7 +45,7 @@ function PlaceProfile({ place }) {
     }
   }, [articles.data, hash])
 
-  return <main className="max-w-[1440px] mx-auto px-4 xl:px-6 py-5 lg:py-6 space-y-5 turiva-place-premium">
+  return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-5 lg:py-6 space-y-5 turiva-place-premium">
     <nav aria-label="Localização" className="text-sm text-gray-500">
       <Link reloadDocument className="text-brand" to="/eventos/?aba=guia">Descubra a Vila · Guia Turiva</Link> / {place.name}
     </nav>

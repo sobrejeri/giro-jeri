@@ -236,7 +236,7 @@ export default function ProfileDesktop() {
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
+    <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-6">
       {/* ── Banner / capa editável ───────────────────────── */}
       <div className="relative rounded-2xl overflow-hidden h-44 xl:h-48">
         {coverUrl

@@ -341,7 +341,7 @@ export default function PasseioPersonalizado() {
     <div className="min-h-full pb-28 bg-gray-50">
       {/* Header */}
       <header className="bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-40 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
-        <div className="relative flex items-center justify-center min-h-[32px] lg:max-w-3xl lg:mx-auto">
+        <div className="relative flex items-center justify-center min-h-[32px] lg:max-w-6xl lg:mx-auto lg:px-6">
           <button onClick={() => navigate(-1)}
             className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
             aria-label="Voltar">
@@ -351,7 +351,9 @@ export default function PasseioPersonalizado() {
         </div>
       </header>
 
-      <div className="px-4 pt-4 space-y-3 lg:max-w-3xl lg:mx-auto">
+      {/* PC: formulário à esquerda e "Como funciona" fixo à direita. No celular, coluna única como sempre. */}
+      <div className="lg:max-w-6xl lg:mx-auto lg:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
+      <div className="px-4 pt-4 space-y-3 lg:px-0 min-w-0">
         {success ? (
           <PedidoEnviado resumo={success} telefone={user?.phone}
             onVer={() => navigate('/minhas-reservas')} onOutro={resetForm} />
@@ -716,7 +718,46 @@ export default function PasseioPersonalizado() {
           document.body,
         )}
       </div>
+      {!success && <ComoFuncionaPC />}
+      </div>
     </div>
+  )
+}
+
+// Só no PC: explica o pedido sob cotação ao lado do formulário (ocupa o
+// espaço que sobrava e dá confiança para pedir).
+function ComoFuncionaPC() {
+  const passos = [
+    ['Monte o roteiro', 'Ponto de partida, paradas, veículo e data.'],
+    ['A Turiva te chama no WhatsApp', 'Do número oficial, com o valor do passeio.'],
+    ['Você decide', 'Só paga se a proposta servir para você.'],
+  ]
+  return (
+    <aside className="hidden lg:block sticky top-[140px] mt-4 space-y-3">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-brand">Como funciona</p>
+        <ol className="mt-3 space-y-3.5">
+          {passos.map(([t, d], i) => (
+            <li key={t} className="flex gap-3">
+              <span className="w-7 h-7 rounded-full bg-brand/10 text-brand text-[13px] font-extrabold flex items-center justify-center shrink-0">{i + 1}</span>
+              <div>
+                <p className="text-[14px] font-bold text-gray-900 leading-snug">{t}</p>
+                <p className="text-[12px] text-gray-500 leading-snug mt-0.5">{d}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <a href={waSupportLink('Olá! Quero ajuda para montar um passeio.')} target="_blank" rel="noreferrer"
+        className="flex items-center gap-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:border-[#25D366]/50 transition-colors">
+        <span className="w-10 h-10 rounded-xl bg-[#25D366]/10 flex items-center justify-center shrink-0"><Send size={17} className="text-[#128C7E]" /></span>
+        <span className="min-w-0">
+          <span className="block text-[13px] font-bold text-gray-900">Prefere falar com a gente?</span>
+          <span className="block text-[12px] text-gray-500">Chame a Turiva no WhatsApp</span>
+        </span>
+      </a>
+      <p className="flex items-center gap-1.5 text-[12px] text-gray-500 px-1"><CheckCircle2 size={14} className="text-emerald-500" /> Sem cadastro e sem compromisso.</p>
+    </aside>
   )
 }
 

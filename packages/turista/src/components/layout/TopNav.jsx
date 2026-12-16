@@ -67,7 +67,7 @@ export default function TopNav({ collapsed, onToggle }) {
         </nav>
         <div className="turiva-sidebar-dunes" aria-hidden="true" />
       </aside>
-      <div className="h-14 flex items-center gap-3 px-4 xl:px-6">
+      <div className="h-14 flex items-center gap-3 px-4 lg:px-6 2xl:px-10">
         <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'} className="w-9 h-9 rounded-lg hover:bg-orange-50 flex items-center justify-center text-gray-600 shrink-0">
           <Menu size={20} />
         </button>

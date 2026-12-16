@@ -541,7 +541,7 @@ export default function TransfersDesktop() {
   ]
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 xl:px-6 py-6">
+    <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-6">
       <nav className="flex items-center gap-1.5 text-[13px] text-gray-400 mb-1.5">
         <span>{t('transfersPg.breadcrumbHome', 'Início')}</span>
         <ChevronRight size={13} className="text-gray-300" />
@@ -633,7 +633,7 @@ export default function TransfersDesktop() {
                   {search.trim() ? t('transfersPg.noRoutesSearch', 'Nenhuma rota encontrada para essa busca.') : t('transfersPg.noRoutesFromHere')}
                 </p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[2300px]:grid-cols-4 gap-4">
                   {routesToShow.map((r, i) => (
                     <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                   ))}
@@ -649,7 +649,7 @@ export default function TransfersDesktop() {
                       <h3 className="text-[15px] font-bold text-gray-900">{cat.nome}</h3>
                       <span className="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-full">{t('transfersPg.exclusiveBadge')}</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[2300px]:grid-cols-4 gap-4">
                       {rotasCat.map((r, i) => (
                         <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                       ))}

@@ -111,7 +111,7 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
   const pick = id => { setKind(id); setVisibleCount(batch); document.getElementById('guia-resultados')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
 
   return (
-    <main className="max-w-5xl lg:max-w-[1440px] mx-auto px-4 xl:px-6 py-4 lg:py-4 space-y-6 turiva-guide-premium">
+    <main className="max-w-5xl lg:max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-4 lg:py-4 space-y-6 turiva-guide-premium">
       {!embedded && <nav aria-label="Localização" className="text-sm text-gray-500">
         <Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / Guia Turiva
       </nav>}

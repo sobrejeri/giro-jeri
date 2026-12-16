@@ -378,7 +378,7 @@ export default function HomeDesktop() {
       {/* z-30 (não overflow-hidden na section): o popover do calendário abre
           para baixo e precisa transbordar o hero sem ser cortado nem ficar
           atrás da seção seguinte. Só a CAMADA DE FUNDO recorta a imagem. */}
-      <section className="relative z-30 bg-fundo mx-4 xl:mx-6 mt-4 rounded-2xl">
+      <section className="relative z-30 bg-white mt-5 mx-auto w-[calc(100%-48px)] 2xl:w-[calc(100%-80px)] max-w-[1920px] rounded-2xl border border-gray-200/70 shadow-sm">
         <div className="absolute inset-0 overflow-hidden rounded-2xl">
           {heroImg ? (
             <img src={heroImg} alt={placeName} className="absolute inset-0 w-full h-full object-cover" />
@@ -404,10 +404,9 @@ export default function HomeDesktop() {
             className="absolute inset-0"
             style={{ background: 'linear-gradient(90deg, rgba(255,253,250,.97) 0%, rgba(255,253,250,.93) 36%, rgba(255,253,250,.7) 50%, rgba(255,253,250,.16) 66%, rgba(255,253,250,0) 78%)' }}
           />
-          <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-fundo to-transparent" />
         </div>
 
-        <div className="relative z-10 max-w-[1440px] mx-auto px-6 xl:px-8 py-8 xl:py-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_460px] gap-6 items-center">
+        <div className="relative z-10 px-8 2xl:px-12 py-8 xl:py-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_460px] gap-6 items-center">
           {/* ESQUERDA — convite */}
           <div>
             <p className="text-brand font-bold text-[13px] tracking-[0.22em] uppercase">
@@ -571,7 +570,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── SEU PRÓXIMO PASSEIO COMEÇA AQUI ─────────────────── */}
-      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="flex items-end justify-between gap-6 mb-5">
           <div>
             <h2 className="flex items-center gap-2.5 text-[22px] font-extrabold text-gray-900 leading-tight">
@@ -640,7 +639,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── SERVIÇOS EM DESTAQUE (passeios + rotas de transfer) ── */}
-      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="flex items-end justify-between mb-5">
           <div>
             <h2 className="text-[24px] font-extrabold text-gray-900">{t('homePg.featuredServicesTitle')}</h2>
@@ -704,7 +703,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── FAIXA DE TRANSFERS ──────────────────────────────── */}
-      <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d3b46] via-[#155e75] to-[#1c8ba3] p-10 lg:p-12">
           {/* Ornamentos */}
           <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-white/5" />
@@ -743,7 +742,7 @@ export default function HomeDesktop() {
       {/* ── BENEFÍCIOS ───────────────────────────────────────── */}
       {/* `scroll-mt-20` desconta o cabeçalho fixo: sem ele o topo da seção para
           EMBAIXO da barra e o clique em "Sobre nós" parece não ter feito nada. */}
-      <section id="sobre" className="scroll-mt-20 mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+      <section id="sobre" className="scroll-mt-20 mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="grid grid-cols-4 gap-4">
           {BENEFITS.map(({ icon: Icon, titleKey, descKey }) => (
             <div key={titleKey} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -759,7 +758,7 @@ export default function HomeDesktop() {
 
       {/* ── OPERADORES PARCEIRAS ───────────────────────────── */}
       {partners.length > 0 && (
-        <section className="mt-8 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+        <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-11 h-11 rounded-xl bg-teal-50 flex items-center justify-center shrink-0">
@@ -795,7 +794,7 @@ export default function HomeDesktop() {
 
       {/* ── DEPOIMENTOS (REAIS) ──────────────────────────────── */}
       {homeReviews.length > 0 && (
-        <section className="mt-10 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+        <section className="mt-10 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
           <div className="flex items-end justify-between mb-6">
             <div>
               <h2 className="text-[26px] font-extrabold text-gray-900">{t('homePg.testimonialsTitle')}</h2>
@@ -837,7 +836,7 @@ export default function HomeDesktop() {
       )}
 
       {/* ── CTA FINAL ────────────────────────────────────────── */}
-      <section className="mt-10 w-full max-w-[1440px] mx-auto px-4 xl:px-6">
+      <section className="mt-10 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1c8ba3] via-[#0d3b46] to-[#0a2e37] p-10 lg:p-12">
           <div className="absolute -top-16 -right-10 w-64 h-64 rounded-full bg-brand/20 blur-2xl" />
           <div className="relative flex items-center justify-between gap-8">
@@ -867,7 +866,7 @@ export default function HomeDesktop() {
 
       {/* ── FOOTER ───────────────────────────────────────────── */}
       <footer className="mt-16 border-t border-gray-100 pt-10 pb-8 bg-white">
-        <div className="max-w-[1440px] mx-auto px-4 xl:px-6">
+        <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="grid grid-cols-4 gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">

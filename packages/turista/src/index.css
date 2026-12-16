@@ -69,22 +69,26 @@
     padding-left: var(--turiva-sidebar-width);
   }
   .turiva-desktop-shell[data-sidebar-collapsed="true"] { --turiva-sidebar-width: 72px; }
-  .turiva-desktop-topbar { background: #fffdfa; }
+  .turiva-desktop-topbar { background: #ffffff; }
+  /* PC: fundo limpo de loja (cinza bem claro) em vez da areia — os cards
+     brancos se destacam e combinam com o laranja/verde da marca. O celular
+     continua com a textura de areia. */
+  body::before { background-color: #f4f5f7; background-image: none; }
   .turiva-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0;
     width: var(--turiva-sidebar-width);
-    background: linear-gradient(180deg, #fffdfa, #faf4ec);
-    border-right: 1px solid #e9dfd4;
+    background: #ffffff;
+    border-right: 1px solid #eceef1;
     display: flex; flex-direction: column;
     padding: 12px; overflow: hidden;
   }
   .turiva-sidebar-brand { display:flex; align-items:center; gap:10px; min-height:56px; padding: 4px 8px; margin-bottom: 18px; color:#211b18; }
   .turiva-side-nav { display:flex; flex-direction:column; gap:5px; overflow-y:auto; min-height:0; padding-bottom:8px; }
   .turiva-side-link { display:flex; align-items:center; gap:12px; min-height:42px; padding:8px 12px; border-radius:10px; font-size:14px; font-weight:500; color:#3e3631; white-space:nowrap; }
-  .turiva-side-link:hover { background:#fff0e3; color:#b94700; }
-  .turiva-side-link.is-active { background:#ffead7; color:#a83d00; font-weight:700; }
+  .turiva-side-link:hover { background:#fff4ec; color:#b94700; }
+  .turiva-side-link.is-active { background:#fff0e5; color:#a83d00; font-weight:700; }
   .turiva-side-link:focus-visible, .turiva-sidebar-brand:focus-visible { outline:2px solid #bd4b00; outline-offset:-2px; }
-  .turiva-sidebar-dunes { margin:auto -12px -12px; flex:0 0 90px; background:radial-gradient(ellipse at 15% 150%,#f5cba4 49%,transparent 50%),radial-gradient(ellipse at 100% 150%,#f8dfc5 66%,transparent 67%); pointer-events:none; }
+  .turiva-sidebar-dunes { display:none; }
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-sidebar-label { display:none; }
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-side-link,
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-sidebar-brand { justify-content:center; padding-inline:0; }
@@ -99,7 +103,7 @@
 /* Descubra a Vila — catálogo editorial para PC. Mobile conserva o feed original. */
 @media (min-width: 1024px) {
   .turiva-feed-desktop {
-    max-width: 1440px;
+    max-width: 2000px;
     margin-inline: auto;
     padding: 16px 24px 40px;
     background: transparent;
@@ -247,7 +251,7 @@
 
 /* Guia Turiva — desktop editorial, sem blocos vazios ou excesso de informação. */
 @media (min-width: 1024px) {
-  .turiva-place-premium, .turiva-guide-premium { max-width: 1440px; padding: 20px 24px 40px; }
+  .turiva-place-premium, .turiva-guide-premium { max-width: 2000px; padding: 20px 24px 40px; }
   .turiva-place-premium > nav:first-child { font-size: 13px; }
   .turiva-place-premium .turiva-place-hero { grid-template-columns: minmax(0, .95fr) minmax(0,1.05fr); border: 1px solid #e9dfd4; border-radius: 16px; }
   .turiva-place-premium .turiva-place-hero[data-has-cover="false"] { display: block; background: linear-gradient(115deg,#fffdfa,#fff0df); }
