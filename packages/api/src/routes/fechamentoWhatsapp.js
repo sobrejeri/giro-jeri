@@ -108,7 +108,8 @@ router.get('/operadores', async (req, res, next) => {
   try {
     if (req.user.user_type !== 'admin') return res.status(403).json({ error: 'Somente o Admin escolhe o operador.' })
     const { data, error } = await supabase.from('users').select('id, full_name')
-      .eq('user_type', 'operator').eq('is_active', true).order('full_name')
+      .or(`user_type.eq.operator,and(user_type.eq.admin,id.eq.${req.user.id})`)
+      .eq('is_active', true).order('full_name')
     if (error) throw error
     res.json(data || [])
   } catch (err) { next(err) }
