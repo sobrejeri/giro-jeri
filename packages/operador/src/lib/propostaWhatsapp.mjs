@@ -76,11 +76,17 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto, taxaBps = nu
   // Convite a fechar: benefícios reais da Turiva e um pedido de ação claro.
   // Nada de urgência inventada ("últimas vagas") nem promessa que não dá
   // para cumprir.
-  const convite = temTaxa
-    ? '👉 *Quer garantir sua data?* Responda *ACEITO* e já te enviamos os dados para pagar a Taxa de Reserva.'
+  // O cliente aceita JÁ mandando nome e CPF de cada passageiro (o despacho
+  // precisa). Só depois disso a Turiva envia a cobrança — nunca antes.
+  const depois = temTaxa
+    ? 'Com os dados em mãos, te enviamos o pagamento da Taxa de Reserva.'
     : sinalPrevisto === 0
-      ? '👉 *Quer garantir sua data?* Responda *ACEITO* e a Turiva confirma sua reserva.'
-      : '👉 *Quer garantir sua data?* Responda *ACEITO* e combinamos o pagamento por aqui.'
+      ? 'Com os dados em mãos, a Turiva confirma sua reserva.'
+      : 'Com os dados em mãos, combinamos o pagamento por aqui.'
+  const convite = '👉 *Quer garantir sua data?* Responda *ACEITO* com o *nome completo e o CPF de cada passageiro*. ' + depois
+  const linhas = Number.isSafeInteger(pax) && pax > 0 && pax <= 20 ? pax : 1
+  const modelo = '📝 *Modelo para responder:*\nACEITO\n'
+    + Array.from({ length: linhas }, (_, n) => (n + 1) + '. Nome completo – CPF').join('\n')
   return [
     '🧡 *Turiva Brasil · Sua proposta chegou!*',
     passeio ? 'Preparamos o seu passeio com carinho:' : 'Preparamos o seu translado:',
@@ -89,9 +95,11 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto, taxaBps = nu
     outroTrecho,
     '⭐ *Reservando com a Turiva você tem:*\n• Operador local de confiança\n• Atendimento pelo WhatsApp oficial, do pedido ao passeio\n• Sua reserva acompanhada pelo app',
     convite,
-    temTaxa
-      ? '_Quanto antes reservar, mais garantida fica a sua data. A reserva ainda não está confirmada: ela é confirmada depois do pagamento da Taxa de Reserva._'
-      : '_Quanto antes reservar, mais garantida fica a sua data. A reserva ainda não está confirmada: a Turiva confirma assim que você responder._',
+    modelo,
+    '_Os dados servem só para a sua reserva e a lista de passageiros. Quanto antes reservar, mais garantida fica a sua data. '
+      + (temTaxa
+        ? 'A reserva ainda não está confirmada: ela é confirmada depois do pagamento da Taxa de Reserva._'
+        : 'A reserva ainda não está confirmada: a Turiva confirma assim que receber os dados._'),
   ].filter(Boolean).join('\n\n')
 }
 
