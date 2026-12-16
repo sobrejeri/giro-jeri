@@ -40,9 +40,10 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   const adicionais = useQuery({
     queryKey: ['transfer-quote-catalog'],
     queryFn: () => api.getVehicles({ is_active: 'true' }),
-    enabled: !!rota?.id,
+    enabled: ativo,
   })
-  const veiculos = frota.data || []
+  const veiculos = rota ? frota.data || [] : frotaValida(adicionais.data)
+    .filter(v => v.is_transfer_allowed === true && v.modal === 'terrestre' && v.requires_opt_in !== true)
   const extras = somenteServicos(lista(adicionais.data)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
   const alternar = (grupo, id) => setEscolha(prev => ({
     ...prev, [grupo]: prev[grupo].includes(id) ? prev[grupo].filter(item => item !== id) : [...prev[grupo], id],
@@ -53,7 +54,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     return [
       veiculosEscolhidos.length ? 'Veículos desejados: ' + veiculosEscolhidos.map(nomeLimpo).join(', ') : '',
       extrasEscolhidos.length ? 'Serviços adicionais: ' + extrasEscolhidos.map(nomeLimpo).join(', ') : '',
-      idaVolta && voltaValida
+      rota && idaVolta && voltaValida
         ? `Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ${rota.destination_name} → ${rota.origin_name}, ${dataVolta.split('-').reverse().join('/')} às ${horaVolta} (Fortaleza).`
         : '',
       pedidoExtra.trim() ? 'Serviço opcional solicitado (sujeito a confirmação): ' + pedidoExtra.trim() : '',
