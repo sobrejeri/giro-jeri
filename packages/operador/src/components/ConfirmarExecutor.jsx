@@ -61,13 +61,15 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
   const direto = saldoDireto(booking)
   const temNome = !!form.name.trim()
   const semPix  = temNome && !form.pix_key.trim()
-  const pinOk   = /^\d{4}$/.test(pin.trim())
+  const whatsapp = booking?.fechamento_whatsapp === true
+  const saldoPendente = whatsapp && booking.dados_ordem?.saldo_centavos > 0 && !booking.dados_ordem.saldo_recebido
+  const pinOk   = whatsapp || /^\d{4}$/.test(pin.trim())
 
   return (
     <Modal open={!!booking} onClose={onCancel} title="Concluir corrida" size="md">
       <div className="space-y-4">
         {/* ── PIN de conclusão (trava de segurança) ───────────────── */}
-        <div className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
+        {!whatsapp && <div className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
           <p className="text-[13px] font-bold text-gray-900">Código de conclusão (PIN)</p>
           <p className="text-[12px] text-gray-600">
             Peça ao cliente o código de 4 dígitos que aparece no app dele e digite abaixo para encerrar.
@@ -81,10 +83,11 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
           {errorMsg && (
             <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorMsg}</p>
           )}
-        </div>
+        </div>}
+        {whatsapp && (saldoPendente || errorMsg) && <p role="alert" className="text-red-700 text-sm">{errorMsg || 'Registre o saldo recebido antes de concluir.'}</p>}
 
         {direto ? (
-          <p className="text-[13px] text-gray-600">Motorista do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
+          <p className="text-[13px] text-gray-600">Prestador do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
         ) : <>
         <p className="text-[13px] text-gray-600">
           Confira quem foi a campo. É por aqui que o pagamento chega até a pessoa.
@@ -135,7 +138,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
 
         </>}
         <div className="flex flex-col gap-2 pt-1">
-          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk} className="w-full">
+          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk || saldoPendente} className="w-full">
             {isSending
               ? 'Concluindo…'
               : <span className="flex items-center justify-center gap-2">

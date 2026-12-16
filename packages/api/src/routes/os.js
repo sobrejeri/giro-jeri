@@ -7,6 +7,7 @@
 // operador, cadastro do cliente ou outras reservas.
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { verifyOsToken } from '../lib/osToken.js';
 
 const router = Router();
@@ -32,14 +33,14 @@ router.get('/:token', async (req, res, next) => {
     let { data: assignment, error: aErr } = await supabase
       .from('operational_assignments')
       .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role')
-      .eq('booking_id', booking.id)
+      .eq('booking_id', booking.id).order('updated_at', { ascending: false }).limit(1)
       .maybeSingle();
     // executor_role é da migração 132 — sem ela, todo executor é motorista.
     if (aErr && (aErr.code === '42703' || aErr.code === 'PGRST204')) {
       ({ data: assignment } = await supabase
         .from('operational_assignments')
         .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes')
-        .eq('booking_id', booking.id)
+        .eq('booking_id', booking.id).order('updated_at', { ascending: false }).limit(1)
         .maybeSingle());
     }
 
@@ -57,7 +58,7 @@ router.get('/:token', async (req, res, next) => {
       if (op) {
         operador = {
           name:              op.full_name,
-          cnpj:              op.document_number,
+          cnpj:              String(op.document_number || '').replace(/\D/g, '').length === 14 ? op.document_number : null,
           phone:             op.phone,
           profile_photo_url: op.profile_photo_url,
         };
@@ -75,8 +76,13 @@ router.get('/:token', async (req, res, next) => {
       .select('quantity, vehicle_name_snapshot')
       .eq('booking_id', booking.id);
 
-    const { data: dadosOrdem, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
-    if (ordemErr && !['PGRST202', '42883'].includes(ordemErr.code)) throw ordemErr;
+    const externo = resumoOsWhatsapp((await fechamentosWhatsapp(supabase, [booking.id], true)).get(booking.id));
+    let dadosOrdem = externo;
+    if (!dadosOrdem) {
+      const { data, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
+      if (ordemErr && !['PGRST202', '42883'].includes(ordemErr.code)) throw ordemErr;
+      dadosOrdem = data;
+    }
     res.set('Cache-Control', 'private, no-store');
     res.set('Referrer-Policy', 'no-referrer');
     res.json({

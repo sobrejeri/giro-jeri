@@ -39,6 +39,8 @@ export default function SaldoWhatsapp({ booking }) {
     try {
       await api.registrarSaldoWhatsapp(booking.id)
       qc.invalidateQueries({ queryKey: ['fechamento-whatsapp', booking.id] })
+      qc.invalidateQueries({ queryKey: ['operational'] })
+      qc.invalidateQueries({ queryKey: ['dispatch'] })
     } catch (err) {
       setErro(err.message || 'Não foi possível registrar.')
     } finally {

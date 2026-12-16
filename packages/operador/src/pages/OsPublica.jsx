@@ -170,7 +170,7 @@ export default function OsPublica() {
           <Linha label="Valor total">{fmtMoney(booking.total_amount)}</Linha>
           {ordem && <>
             <Linha label="Sinal confirmado">{fmtMoney(ordem.sinal_centavos / 100)}</Linha>
-            <Linha label="Saldo direto ao prestador">{fmtMoney(ordem.saldo_centavos / 100)}</Linha>
+            <Linha label={ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}>{fmtMoney(ordem.saldo_centavos / 100)}</Linha>
           </>}
         </div>
         {ordem && <div className="bg-white rounded-2xl shadow-sm p-5">

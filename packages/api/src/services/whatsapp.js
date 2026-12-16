@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 // Sem credenciais configuradas, vira no-op silencioso — nunca
 // derruba o fluxo de cadastro/verificação.
 
+import { foneDespachoWhatsapp } from './fechamentoWhatsappOs.js';
 import { papelDe } from '../lib/papelExecutor.js';
 import { isPrivateOperatorFixture } from './homologationBookings.js';
 
@@ -99,7 +100,7 @@ const fmtBRL = (v) =>
 async function sendToMany(numbers, message) {
   const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
   const url = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}/send-text`
-  await Promise.allSettled(
+  const resultados = await Promise.allSettled(
     numbers
       .filter(Boolean)
       .map((phone) =>
@@ -110,6 +111,7 @@ async function sendToMany(numbers, message) {
         }).catch((err) => console.error('[whatsapp] envio falhou:', err.message))
       )
   )
+  return resultados.length > 0 && resultados.every(r => r.status === 'fulfilled' && r.value?.ok === true)
 }
 
 // Envia uma mensagem com BOTÃO de link (Z-API send-button-actions). Se a conta
@@ -767,6 +769,8 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   } catch (e) {
     console.error('[whatsapp] não foi possível gerar o link da OS:', e.message)
   }
+  if (!osUrl) return { sent: false, reason: 'link_indisponivel' }
+  let clienteAceito = false, executorAceito = false
   const { tipo, data } = bookingSummary(booking)
   const hora       = booking.service_time ? booking.service_time.slice(0, 5) : null
   const quando     = `${data}${hora ? ` às ${hora}` : ''}`
@@ -780,7 +784,8 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
 
   // Cliente
-  const clientePhone = await userPhone(supabase, booking.user_id)
+  const clienteOriginal = await userPhone(supabase, booking.user_id)
+  const clientePhone = foneDespachoWhatsapp(clienteOriginal) || clienteOriginal
   if (clientePhone) {
     const msg =
       `*TURIVA* · Tudo pronto para o seu ${tipo.toLowerCase()}! 🎉\n\n` +
@@ -792,7 +797,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '') +
       `\n\nQualquer dúvida, é só chamar. Boa viagem! 🌴`
-    await sendToMany([clientePhone], msg)
+    clienteAceito = await sendToMany([clientePhone], msg)
   }
 
   // Motorista (a OS)
@@ -806,11 +811,11 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       `👥 ${booking.people_count || '—'} pax\n` +
       (embarque ? `📍 Embarque: ${embarque}\n` : '') +
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
-      `🚗 Veículo: ${veiculo}\n` +
+      (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${cli.phone}` : ''}\n` +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '')
-    await sendToMany([motoFone], msg)
+    executorAceito = await sendToMany([motoFone], msg)
     // Pin nativo com a localização do turista (ponto de embarque) — o motorista
     // toca e abre a navegação no Waze/Maps. No-op se a reserva não tiver coords.
     await sendLocationPin(motoFone, {
@@ -820,7 +825,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
     })
   }
 
-  return { sent: true }
+  return { sent: clienteAceito && executorAceito, clienteAceito, executorAceito }
 }
 
 // Ao INICIAR a corrida, reenvia ao MOTORISTA o ponto de embarque com o pin de

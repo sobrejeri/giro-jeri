@@ -128,7 +128,8 @@ export function generateOrderPDF(booking, form, operador = null) {
   const colW2    = CW / 2 - 4
 
   const coopName    = operador?.full_name      || 'Turiva Passeios & Transfers'
-  const coopCNPJ    = operador?.document_number
+  const documento   = operador?.document_number
+  const coopCNPJ    = booking.dados_ordem && String(documento || '').replace(/\D/g, '').length === 11 ? null : documento
   const coopPhone   = operador?.phone
   const coopAddress = operador?.address
   const coopCEP     = operador?.cep
@@ -260,7 +261,7 @@ export function generateOrderPDF(booking, form, operador = null) {
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11)
     doc.setTextColor(...DARK)
-    const linhasNome = doc.splitTextToSize(String(servico), CW)
+    const linhasNome = doc.splitTextToSize(String(servico).replaceAll('→', ' / '), CW)
     doc.text(linhasNome, M, y + 8.5)
     y += 6 + linhasNome.length * 5
 
@@ -334,7 +335,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(...DARK)
-  doc.text(origin.toUpperCase(), M + labW + 5, y + 4.8)
+  doc.text(origin.replaceAll('→', ' / ').toUpperCase(), M + labW + 5, y + 4.8)
   y += tH
 
   doc.setFillColor(...XLGRAY)
@@ -351,7 +352,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(...DARK)
-  doc.text(dest.toUpperCase(), M + labW + 5, y + 4.8)
+  doc.text(dest.replaceAll('→', ' / ').toUpperCase(), M + labW + 5, y + 4.8)
   y += tH + 3
 
   // ── 3. DADOS DO CLIENTE ────────────────────────────────
@@ -444,8 +445,17 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(7.5)
   doc.setTextColor(50, 130, 50)
-  doc.text(ordem ? 'SINAL CONFIRMADO · SALDO DIRETO AO PRESTADOR' : '✓  PAGAMENTO CONFIRMADO', M + 4, y + 4)
-  y += 9
+  if (ordem) {
+    const detalhes = doc.splitTextToSize(
+      `Sinal confirmado: ${fmtMoney(ordem.sinal_centavos / 100)}   |   ` +
+      `${ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}: ${fmtMoney(ordem.saldo_centavos / 100)}`, CW - 8
+    )
+    doc.text(detalhes, M + 4, y + 4)
+    y += 5 + detalhes.length * 4
+  } else {
+    doc.text('PAGAMENTO CONFIRMADO', M + 4, y + 4)
+    y += 9
+  }
 
   // ── Termos de Responsabilidade ─────────────────────────
   const coopRef = coopName !== 'Turiva Passeios & Transfers' ? `"${coopName}"` : 'o operador parceiro credenciado'
@@ -511,7 +521,7 @@ export function generateOrderPDF(booking, form, operador = null) {
     pessoa('Responsável', ordem.responsavel)
     doc.text(`Valor total: ${fmtMoney(ordem.total_centavos / 100)}`, M, yy)
     doc.text(`Sinal confirmado: ${fmtMoney(ordem.sinal_centavos / 100)}`, M, yy+6)
-    doc.text(`Saldo direto ao prestador: ${fmtMoney(ordem.saldo_centavos / 100)}`, M, yy+12)
+    doc.text(`${ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}: ${fmtMoney(ordem.saldo_centavos / 100)}`, M, yy+12)
     yy += 25
     const passageiros = [...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...ordem.passageiros]
     passageiros.forEach((p,i)=>pessoa(`Passageiro ${i+1}`,p))

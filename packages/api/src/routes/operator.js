@@ -1,3 +1,4 @@
+import { fechamentosWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
@@ -1791,14 +1792,25 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       if (state !== 'started') return res.status(409).json({ error: 'Registre o despacho do piloto antes de iniciar.' });
       return res.json({ ok: true });
     }
+    const diretoWhatsapp = (await fechamentosWhatsapp(supabase, [req.params.id])).has(req.params.id);
+    if (diretoWhatsapp) {
+      const { data: despacho, error } = await supabase.from('operational_assignments')
+        .select('driver_name,driver_phone,real_vehicle_text,executor_role')
+        .eq('booking_id', req.params.id).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) throw error
+      if (!despacho?.driver_name || !despacho?.driver_phone || (despacho.executor_role !== 'guide' && !despacho.real_vehicle_text)) {
+        return res.status(409).json({ error: 'Despache a reserva antes de iniciar.' })
+      }
+    }
     // Marca a corrida como em andamento.
-    const { data, error } = await supabase
+    const iniciar = supabase
       .from('bookings')
       .update({ status_operational: 'in_progress' })
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
       .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name, pickup_latitude, pickup_longitude')
+    const { data, error } = await (diretoWhatsapp ? iniciar.in('status_operational', ['assigned', 'en_route']) : iniciar)
 
     if(error?.message==='sinal_sem_despacho')return res.status(409).json({error:'Despache a corrida com nome, telefone e veículo antes de iniciar.'})
     if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
@@ -1814,7 +1826,7 @@ router.post('/bookings/:id/start', async (req, res, next) => {
     // sobrescrevem. Coluna ausente (migração pendente) ou qualquer erro é
     // ignorado: a corrida iniciou e o resto segue, só sem a trava.
     let pinAtual = null
-    if (b) {
+    if (b && !diretoWhatsapp) {
       const pin = String(Math.floor(1000 + Math.random() * 9000))
       await supabase
         .from('bookings')
@@ -2043,8 +2055,9 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     }
     // Só valida quando HÁ um PIN gravado. Corridas antigas (iniciadas antes
     // desta trava) não têm código e concluem como antes.
+    const diretoWhatsapp = (await fechamentosWhatsapp(supabase, [alvo.id])).has(alvo.id);
     const pinInformado = String(req.body?.pin || '').trim()
-    if (alvo.completion_pin) {
+    if (!diretoWhatsapp && alvo.completion_pin) {
       if (pinInformado !== String(alvo.completion_pin)) {
         return res.status(422).json({ error: 'PIN incorreto. Peça ao cliente o código que aparece no app dele.', code: 'pin_mismatch' })
       }
@@ -2056,14 +2069,15 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     }
     // Registra como a conclusão foi confirmada (best-effort: se as colunas 096
     // não existirem, o update abaixo reexecuta sem elas).
-    let updateRes = await supabase
+    const concluir = supabase
       .from('bookings')
-      .update({ ...patch, completion_confirmed_via: 'pin', completion_confirmed_by: req.user.id })
+      .update({ ...patch, completion_confirmed_via: diretoWhatsapp ? 'admin_override' : 'pin', completion_confirmed_by: req.user.id })
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
       .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name')
-    if (updateRes.error?.code === '42703') {
+    let updateRes = await (diretoWhatsapp ? concluir.eq('status_operational', 'in_progress') : concluir)
+    if (!diretoWhatsapp && updateRes.error?.code === '42703') {
       updateRes = await supabase
         .from('bookings')
         .update(patch)
@@ -2085,7 +2099,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // Best-effort de propósito: a corrida JÁ foi concluída acima e o cliente já
     // foi avisado. Falhar em gravar o executor não pode desfazer isso — o dado
     // que se perde o admin consegue lançar na mão, a conclusão não.
-    await registrarExecutor(req, b?.id).catch((err) =>
+    if (!diretoWhatsapp) await registrarExecutor(req, b?.id).catch((err) =>
       console.error('[executor] registro na conclusão falhou:', err.message))
     if (b) notifyUser({
       userId:      b.user_id,

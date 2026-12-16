@@ -148,7 +148,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
       // OS em PDF sai em segundo plano — falha aqui não desfaz o despacho.
       const snapshot = booking
       const formSnap = { ...vars }
-      ;(async () => {
+      if (!booking.fechamento_whatsapp) (async () => {
         try {
           const pdf = await orderPDFBase64(snapshot, formSnap, operador)
           if (pdf) await api.sendOsPdf(vars.id, pdf)
@@ -182,7 +182,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
     const real_vehicle_text = (veic && !placa.toLowerCase().includes(veic.toLowerCase()))
       ? [veic, placa].filter(Boolean).join(' · ') : placa
     const dados = direto ? {
-      executor_role: 'driver',
+      executor_role: form.executor_role,
       driver_name: form.driver_name.trim(),
       driver_phone: form.driver_phone.trim(),
       dispatch_notes: form.dispatch_notes,
@@ -354,7 +354,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
         <Textarea label={papel.obs} rows={2} value={form.dispatch_notes}
           onChange={(e) => setForm({ ...form, dispatch_notes: e.target.value })} />
 
-        {!canDispatch && direto && <p className="text-xs text-amber-700">Informe placa, nome e WhatsApp do motorista.</p>}
+        {!canDispatch && direto && <p className="text-xs text-amber-700">Informe o nome, WhatsApp e veículo, quando aplicável.</p>}
         {!canDispatch && !direto && (
           <p className="text-[11px] text-amber-600">Preencha {papel.campoVeiculo ? `${papel.id === 'pilot' ? 'aeronave' : 'placa'}, ` : ''}{quem}, WhatsApp e os dados de repasse (CPF/CNPJ, chave PIX e tipo). Só as observações são opcionais.</p>
         )}

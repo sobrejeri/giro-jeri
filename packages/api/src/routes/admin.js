@@ -13,6 +13,7 @@ import {
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
+import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { notifyDispatchOS } from '../services/whatsapp.js';
 import dayjs from 'dayjs';
 import crypto from 'node:crypto';
@@ -1463,7 +1464,7 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
     if (!bk) return res.status(404).json({ error: 'Reserva não encontrada.' });
 
     // Operador só reenvia OS da própria reserva; admin pode qualquer uma.
-    if (req.user.user_type !== 'admin' && bk.operator_id && bk.operator_id !== req.user.id) {
+    if (req.user.user_type !== 'admin' && bk.operator_id !== req.user.id) {
       return res.status(403).json({ error: 'Reserva de outro operador.' });
     }
 
@@ -1472,11 +1473,13 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
     }
 
     const { data: assignment } = await supabase.from('operational_assignments')
-      .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes')
-      .eq('booking_id', bk.id).maybeSingle();
+      .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role')
+      .eq('booking_id', bk.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    if (!assignment?.driver_name) return res.status(409).json({ error: 'Despache a reserva antes de reenviar a OS.' });
 
     const r = await notifyDispatchOS(supabase, { booking: bk, assignment: assignment || null });
-    res.json(r || { sent: true });
+    if (!r?.sent) return res.status(502).json({ error: 'O WhatsApp não confirmou as duas vias da OS.', ...r });
+    res.json(r);
   } catch (err) { next(err); }
 });
 
@@ -1556,6 +1559,10 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     // Serviço mostravam só "Passeio — Privativo", sem dizer QUAL passeio.
     const { attachServiceDetails } = await import('../services/serviceDetails.js');
     enriched = await attachServiceDetails(supabase, enriched);
+    const porWhatsapp = await fechamentosWhatsapp(supabase,
+      enriched.filter(b => b.source_channel === 'whatsapp').map(b => b.id), true);
+    enriched = enriched.map(b => porWhatsapp.has(b.id)
+      ? { ...b, fechamento_whatsapp: true, dados_ordem: resumoOsWhatsapp(porWhatsapp.get(b.id)) } : b);
 
     // Cancelamentos saem das colunas ativas e viajam à parte: o operador
     // precisa VER a reserva que o cliente cancelou, mas ela não entra no kanban,
@@ -1623,6 +1630,15 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
     }
 
+    const diretoWhatsapp = (await fechamentosWhatsapp(supabase, [bookingId])).has(bookingId);
+    const papelWhatsapp = req.body?.executor_role || 'driver';
+    const foneWhatsapp = diretoWhatsapp ? foneDespachoWhatsapp(driver_phone) : null;
+    if (diretoWhatsapp && (!papelValido(papelWhatsapp)
+        || typeof driver_name !== 'string' || !driver_name.trim()
+        || !foneWhatsapp
+        || (papelWhatsapp !== 'guide' && (typeof real_vehicle_text !== 'string' || !real_vehicle_text.trim())))) {
+      return res.status(400).json({ error: 'Informe o nome, WhatsApp e veículo, quando aplicável.' });
+    }
     const payload   = {
       booking_id:                bookingId,
       assigned_operator_user_id: req.user.id,
@@ -1631,22 +1647,24 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       real_vehicle_text:         real_vehicle_text        || null,
       dispatch_notes:            dispatch_notes           || null,
       driver_name:               driver_name              || null,
-      driver_phone:              driver_phone             || null,
+      driver_phone:              foneWhatsapp || driver_phone || null,
       assignment_status:         'assigned',
       updated_at:                new Date().toISOString(),
     };
     // Valor do repasse ao motorista (opcional no despacho — pode ser definido
     // depois na aba de Repasses). Só entra no payload quando informado, para
     // não zerar um valor já combinado ao redespachar.
-    if (driver_payout_amount !== undefined && driver_payout_amount !== null && driver_payout_amount !== '') {
+    if (!diretoWhatsapp && driver_payout_amount !== undefined && driver_payout_amount !== null && driver_payout_amount !== '') {
       payload.driver_payout_amount = Number(driver_payout_amount);
     }
+
+    if (diretoWhatsapp) payload.driver_payout_amount = null;
 
     // Identificação de quem executa (081). Mesma regra do valor acima: só entra
     // quando veio no corpo, senão um redespacho que não mexeu na chave PIX a
     // apagaria — e o repasse ficaria sem destino sem ninguém perceber.
     for (const campo of ['driver_document', 'driver_pix_key', 'driver_pix_key_type']) {
-      const v = req.body?.[campo];
+      const v = diretoWhatsapp ? null : req.body?.[campo];
       if (v !== undefined) payload[campo] = (typeof v === 'string' ? v.trim() : v) || null;
     }
     // O tipo da chave PIX tem CHECK em minúsculas ('cpf','cnpj','email','phone',
@@ -1715,10 +1733,11 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     }
 
     // Atualiza status operacional da reserva
-    await supabase
+    const { error: assignStatusError } = await supabase
       .from('bookings')
       .update({ status_operational: 'assigned' })
       .eq('id', bookingId);
+    if (assignStatusError) throw assignStatusError;
 
     // OS automática (item 12): envia para cliente e motorista via Z-API.
     // Best-effort — nunca derruba a resposta do despacho.
