@@ -340,7 +340,23 @@ const MODAL_DA_COTACAO = 'terrestre'
  */
 // Modo assistido opt-in: um único administrador escolhido no servidor,
 // nunca os telefones fornecidos no pedido nem a lista de operadores.
-export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = sendToMany } = {}) {
+async function enviarCotacaoPrivada([phone], message) {
+  const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
+  const url = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}/send-text`
+  try {
+    const resposta = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Client-Token': ZAPI_CLIENT_TOKEN },
+      body: JSON.stringify({ phone, message }),
+    })
+    if (!resposta.ok) throw new Error()
+  } catch {
+    // Não inclua URL, token, contato nem corpo no log do erro.
+    throw new Error('Provedor não aceitou o aviso privado da cotação')
+  }
+}
+
+export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = enviarCotacaoPrivada } = {}) {
   const id = process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID || ''
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) || !quote?.user_id) return { skipped: true }
   const admin = await supabase.from('users').select('phone').eq('id', id)
@@ -364,6 +380,9 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
     trecho ? 'Rota/roteiro: ' + limpar(trecho, 350) : '',
     'Data e horário: ' + limpar(quote.service_date, 10) + ' às ' + limpar(quote.service_time, 5) + ' (Fortaleza)',
     'Passageiros: ' + limpar(quote.people_count, 4),
+    quote.luggage_count > 0 ? 'Bagagens: ' + limpar(quote.luggage_count, 4) : '',
+    quote.origin_address_text ? 'Embarque: ' + limpar(quote.origin_address_text) : '',
+    quote.destination_address_text ? 'Destino: ' + limpar(quote.destination_address_text) : '',
     quote.vehicle_type ? 'Veículo desejado: ' + limpar(quote.vehicle_type) : '',
     quote.special_notes ? 'Preferências, adicionais e volta (informados pelo cliente):\n' + limpar(quote.special_notes, 800) : '',
     /^55[1-9]\d9\d{8}$/.test(telCliente)
