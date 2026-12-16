@@ -56,28 +56,10 @@ test('a mensagem crua do gateway NÃO vai para o cliente', () => {
     'sem a marca, continua valendo o texto genérico')
 })
 
-test('o erro é renderizado DENTRO do bloco do adquirente, depois do botão', () => {
-  // Janela de tamanho fixo NÃO serve aqui: o bloco do Pagar.me inline foi
-  // inserido antes do genérico e empurrou o erro para fora dos 1400
-  // caracteres, quebrando o teste sem que nada de errado tivesse acontecido.
-  // A verificação passou a ser estrutural — para CADA lugar que mostra o erro,
-  // existe um botão antes dele, e nenhum fica órfão.
-  const i = fonte.indexOf('acquirersDisponiveis.map')
-  assert.notEqual(i, -1)
-  const regiao = fonte.slice(i)
-
-  const ocorrencias = [...regiao.matchAll(/erroCartao\[g\] &&/g)].map((m) => m.index)
-  assert.ok(ocorrencias.length >= 2,
-    'cada caminho de cartão (inline do Pagar.me e o que redireciona) mostra o próprio erro')
-
-  for (const pos of ocorrencias) {
-    const antes = regiao.lastIndexOf('<BotaoAdquirente', pos)
-    assert.notEqual(antes, -1, 'erro exibido sem um botão antes dele')
-    // Nada de outro adquirente pode se meter entre o botão e o seu erro.
-    const entre = regiao.slice(antes, pos)
-    assert.ok(!entre.includes('acquirersDisponiveis.map'),
-      'o erro precisa pertencer ao botão imediatamente anterior')
-  }
+test('a tela do sinal não renderiza os blocos de erro dos adquirentes legados', () => {
+  const tela = fonte.slice(fonte.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /acquirersDisponiveis\.map|erroCartao\[g\]/)
 })
 
 test('não sobrou caixa de erro global acima dos botões', () => {
@@ -133,15 +115,8 @@ test('nenhum rótulo de botão de cartão se repete', () => {
     `rótulo duplicado em botões com comportamentos diferentes: ${repetidos.join(', ')}`)
 })
 
-test('o botão do Pagar.me não carrega o nome do adquirente', () => {
-  // A convenção anterior era "todo botão hospedado nomeia o adquirente", e ela
-  // resolvia a colisão de rótulos dando um nome único a cada um. Mudou a
-  // pedido: "Pagar.me" não significa nada para um turista. A colisão passou a
-  // ser evitada pelo outro lado — o rótulo do formulário embutido é que é
-  // condicional (ver pagarme.test.js).
-  assert.doesNotMatch(fonte, /rotulo: 'Pagar com Pagar\.me'/)
-  assert.match(fonte, /rotulo: 'Pagar com Mercado Pago'/,
-    'o do Mercado Pago continua nomeando: é conta lá que ele exige')
-  assert.match(fonte, /estilo=\{ESTILO_CARTAO_SITE\}[\s\S]{0,160}rotulo=\{rotuloFormularioNoSite\}/,
-    'o formulário embutido usa o rótulo condicional')
+test('nenhum adquirente de cartão aparece no checkout só com sinal', () => {
+  const tela = fonte.slice(fonte.indexOf('<main'))
+  assert.match(tela, /<PixSinal\b/)
+  assert.doesNotMatch(tela, /rotulo=\{|rotulo="Pagar com (cartão|Mercado Pago)/)
 })
