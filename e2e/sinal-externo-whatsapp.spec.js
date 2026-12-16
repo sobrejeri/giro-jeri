@@ -100,3 +100,43 @@ test('Minhas reservas abre cotações aceitas e mostra o sinal sem abrir outra c
  expect(erros).toEqual([])
  expect(cobrancas).toEqual([])
 })
+
+test('baixa no painel pede valores e dados de todos os passageiros',async ({page})=>{
+ let estado='pendente'
+ const baixas=[]
+ await page.addInitScript(admin=>{
+  localStorage.setItem('giro_coop_token','admin-ficticio')
+  localStorage.setItem('giro_coop_user',JSON.stringify(admin))
+ },admin)
+ await page.route(u=>u.hostname!=='127.0.0.1',r=>r.abort())
+ await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),async r=>{
+  const {pathname}=new URL(r.request().url())
+  if(pathname.endsWith('/controle/sinais-externos')) return r.fulfill({json:{lista:[{...row,estado,meio:'pix_externo',exige_dados_ordem:true,quantidade_passageiros:2}]}})
+  if(pathname.endsWith('/sinal-externo') && r.request().method()==='POST'){
+   baixas.push(r.request().postDataJSON())
+   estado='confirmado'
+   return r.fulfill({json:{...row,estado}})
+  }
+  if(pathname.endsWith('/me')) return r.fulfill({json:{user:admin}})
+  return r.fulfill({json:[]})
+ })
+ await page.goto(operador+'/dashboard')
+ await page.getByText(/Sinais e cancelamentos/).click()
+ await page.getByText('Sinal externo combinado no WhatsApp',{exact:true}).click()
+ await page.getByLabel('Referência da transação ou aprovação').fill('E'+'A'.repeat(31))
+ await page.getByRole('checkbox',{name:/Conferi no banco/}).check()
+ const enviar=page.getByRole('button',{name:'Confirmar sinal e salvar dados da OS'})
+ await expect(enviar).toBeDisabled()
+ await page.getByLabel('Valor total cobrado').fill('200,00')
+ await page.getByLabel('Sinal recebido').fill('30,00')
+ await page.getByLabel('Nome completo (Responsável)').fill('Pessoa Responsável')
+ await page.getByLabel('CPF (Responsável)').fill('529.982.247-25')
+ await expect(enviar).toBeDisabled()
+ await page.getByLabel('Nome completo (Passageiro 2)').fill('Outra Pessoa')
+ await page.getByLabel('CPF (Passageiro 2)').fill('111.444.777-35')
+ await enviar.click()
+ await expect(page.getByText('Sinal externo confirmado',{exact:true})).toBeVisible()
+ expect(baixas).toHaveLength(1)
+ expect(baixas[0].dados_ordem.passageiros).toHaveLength(1)
+ expect(baixas[0].valor_centavos).toBe(3000)
+})

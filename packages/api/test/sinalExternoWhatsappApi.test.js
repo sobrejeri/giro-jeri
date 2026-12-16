@@ -19,7 +19,7 @@ async function ensaio(t,flags={}) {
   if(args.p_acao==='listar')return {data:{lista:flags.lista||[{id:bid,estado:'pendente',referencia:'nao-expor'}]}}
   return {data:{id:bid,estado:flags.estado||'pendente',novo:flags.novo===true,total:20000,sinal:3000,saldo:17000,meio:'pix_externo',referencia:'nao-expor'}}
  }}
- instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false,aoConfirmar:flags.aoConfirmar,piloto:()=>flags.piloto})
+ instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false,aoConfirmar:flags.aoConfirmar,piloto:()=>flags.piloto,exigeOrdem:()=>flags.os===true})
  const srv=app.listen(0,'127.0.0.1')
  await new Promise(x=>srv.on('listening',x))
  t.after(()=>new Promise(x=>{srv.closeAllConnections();srv.close(x)}))
@@ -95,4 +95,21 @@ test('piloto aceita só a reserva configurada e uma configuração inválida nã
  flags.piloto='configuracao-invalida'
  assert.equal((await chamar('/'+bid+'/sinal-externo','admin',p)).status,409)
  assert.deepEqual((await (await chamar('/controle/sinais-externos','admin')).json()).lista,[])
+})
+
+test('baixa com OS rejeita documento inválido e usa gravação atômica sem devolver CPF',async t=>{
+ const {chamar,calls}=await ensaio(t,{os:true,estado:'confirmado'})
+ const url='/'+bid+'/sinal-externo'
+ const p={acao:'confirmar',meio:'pix_externo',valor_centavos:3000,referencia:'E'+'A'.repeat(31),conferido:true}
+ const responsavel={nome:'Pessoa Fictícia',cpf:'529.982.247-25'}
+ const dados_ordem={total_centavos:20000,responsavel,responsavel_viaja:true,passageiros:[]}
+ assert.equal((await chamar(url,'admin',p)).status,400)
+ assert.equal((await chamar(url,'admin',{...p,dados_ordem:{...dados_ordem,responsavel:{...responsavel,cpf:'11111111111'}}})).status,400)
+ assert.equal((await chamar(url,'admin',{...p,dados_ordem:{...dados_ordem,passageiros:[responsavel]}})).status,400)
+ assert.equal(calls.length,0)
+ const res=await chamar(url,'admin',{...p,dados_ordem})
+ assert.equal(res.status,200)
+ assert.equal(calls[0].name,'turiva_confirmar_sinal_com_ordem')
+ assert.equal(calls[0].args.p_dados.responsavel.cpf,'52998224725')
+ assert.equal((await res.json()).dados_ordem,undefined)
 })

@@ -71,7 +71,7 @@ export default function OsPublica() {
     try {
       const { booking, assignment, operador } = data
       await downloadOrderPDF(
-        { ...booking, booking_vehicles: (data.vehicles || []).map((v) => ({
+        { ...booking, dados_ordem: data.dados_ordem, booking_vehicles: (data.vehicles || []).map((v) => ({
             quantity: v.quantity, vehicle_name_snapshot: v.vehicle_name_snapshot })) },
         {
           real_vehicle_text: assignment?.real_vehicle_text || '',
@@ -109,7 +109,7 @@ export default function OsPublica() {
     )
   }
 
-  const { booking, assignment, operador, vehicles } = data
+  const { booking, assignment, operador, vehicles, dados_ordem: ordem } = data
   const papel = papelExecutor(assignment?.executor_role)
   const veiculoCliente = (vehicles || [])
     .map((v) => `${v.quantity > 1 ? v.quantity + 'x ' : ''}${v.vehicle_name_snapshot || ''}`.trim())
@@ -164,10 +164,20 @@ export default function OsPublica() {
 
         <div className="bg-white rounded-2xl shadow-sm p-5">
           <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Cliente</p>
-          <Linha label="Nome">{booking.users?.full_name}</Linha>
+          <Linha label="Responsável">{ordem?.responsavel?.nome || booking.users?.full_name}</Linha>
+          {ordem && <Linha label="CPF">{ordem.responsavel?.cpf}</Linha>}
           <Linha label="Contato">{booking.users?.phone}</Linha>
           <Linha label="Valor total">{fmtMoney(booking.total_amount)}</Linha>
+          {ordem && <>
+            <Linha label="Sinal confirmado">{fmtMoney(ordem.sinal_centavos / 100)}</Linha>
+            <Linha label="Saldo direto ao prestador">{fmtMoney(ordem.saldo_centavos / 100)}</Linha>
+          </>}
         </div>
+        {ordem && <div className="bg-white rounded-2xl shadow-sm p-5">
+          <h2 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Passageiros da reserva</h2>
+          {[...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...ordem.passageiros].map((p,i)=>
+            <Linha key={i} label={`Passageiro ${i+1}`}>{p.nome} · {p.cpf}</Linha>)}
+        </div>}
 
         <p className="text-center text-[11px] text-gray-400 px-4 pt-1">
           Turiva — Plataforma de Passeios &amp; Transfers · Jericoacoara, CE
