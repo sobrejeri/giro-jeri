@@ -1,0 +1,18 @@
+name: Proposta manual no WhatsApp
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: node --check packages/api/src/routes/transfers.js && node --check packages/api/src/routes/tourQuotes.js
+      - run: node --test packages/api/test/propostaWhatsAppManual.test.js
+      - run: npm run build --workspace=packages/operador
