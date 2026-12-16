@@ -338,8 +338,50 @@ const MODAL_DA_COTACAO = 'terrestre'
  * WhatsApp pras operadores — nova cotação de translado personalizado.
  * Diferente da reserva: a coop precisa abrir e enviar o PREÇO, não só aceitar.
  */
+// Modo assistido opt-in: um único administrador escolhido no servidor,
+// nunca os telefones fornecidos no pedido nem a lista de operadores.
+export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = sendToMany } = {}) {
+  const id = process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID || ''
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) || !quote?.user_id) return { skipped: true }
+  const admin = await supabase.from('users').select('phone').eq('id', id)
+    .eq('user_type', 'admin').eq('is_active', true).eq('phone_verified', true).maybeSingle()
+  if (admin.error) throw new Error('Consulta do destinatário privado da cotação falhou')
+  const telAdmin = toZapiPhone(admin.data?.phone)
+  if (!/^55[1-9]\d9\d{8}$/.test(telAdmin)) return { skipped: true }
+  const cliente = await supabase.from('users').select('phone, full_name').eq('id', quote.user_id)
+    .eq('is_active', true).eq('phone_verified', true).maybeSingle()
+  if (cliente.error) throw new Error('Consulta do contato verificado da cotação falhou')
+  const telCliente = toZapiPhone(cliente.data?.phone)
+  const limpar = (valor, max = 180) => String(valor ?? '').slice(0, max * 2)
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').trim().slice(0, max)
+  const trecho = tipo === 'Passeio' ? roteiroTexto(quote, { marcarOutro: true })
+    : [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
+  const msg = [
+    'TURIVA · Nova cotação privada',
+    'Referência: ' + limpar(quote.id, 64),
+    tipo + (quote.tour_name ? ': ' + limpar(quote.tour_name) : ''),
+    trecho ? 'Rota/roteiro: ' + limpar(trecho, 350) : '',
+    'Data e horário: ' + limpar(quote.service_date, 10) + ' às ' + limpar(quote.service_time, 5) + ' (Fortaleza)',
+    'Passageiros: ' + limpar(quote.people_count, 4),
+    quote.vehicle_type ? 'Veículo desejado: ' + limpar(quote.vehicle_type) : '',
+    quote.special_notes ? 'Preferências, adicionais e volta (informados pelo cliente):\n' + limpar(quote.special_notes, 800) : '',
+    /^55[1-9]\d9\d{8}$/.test(telCliente)
+      ? 'Cliente: ' + limpar(cliente.data.full_name) + '\nWhatsApp verificado: +' + telCliente
+      : 'WhatsApp do cliente não verificado. Consulte o pedido no painel.',
+    'Negocie manualmente. Este aviso não confirma serviço nem pagamento.',
+  ].filter(Boolean).join('\n')
+  await enviar([telAdmin], msg)
+  return { skipped: false }
+}
+
+function cotacaoPrivadaAtiva() {
+  return process.env.TURIVA_COTACAO_WHATSAPP_PRIVADO === '1'
+}
+
 export async function notifyOperatorsNewQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
+  if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Translado')
 
   // Cotação nasce SEM veículo — o cliente só diz de onde, para onde e quando —
   // então o filtro por veículo não tem no que se apoiar. O corte é o MODAL:
@@ -384,6 +426,7 @@ function roteiroTexto(quote, { marcarOutro = false } = {}) {
 // translado livre, a coop precisa abrir e enviar o PREÇO (não só aceitar).
 export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
+  if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
   // Passeio personalizado é de rua (buggy/4x4) — mesmo corte do translado livre.
   const { eligibleOperatorsForModal } = await import('./fleet.js')
   const operators = await eligibleOperatorsForModal(supabase, MODAL_DA_COTACAO)
