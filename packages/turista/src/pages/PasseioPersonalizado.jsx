@@ -329,8 +329,11 @@ export default function PasseioPersonalizado() {
               <CheckCircle2 size={32} className="text-emerald-500" />
             </div>
             <p className="text-[18px] font-extrabold text-gray-900 mb-2">Pedido enviado!</p>
-            <p className="text-[13px] text-gray-500 max-w-[260px] mb-6">
-              A cooperativa vai montar o valor do seu passeio e te avisar. Acompanhe em “Minhas reservas”.
+            <p className="text-[15px] font-semibold text-gray-900 max-w-[300px] mb-2">
+              O operador vai falar com você pelo WhatsApp.
+            </p>
+            <p className="text-[13px] text-gray-600 max-w-[300px] mb-6">
+              Ele envia o valor do passeio por lá e dá continuidade ao atendimento.
             </p>
             <button onClick={() => navigate('/minhas-reservas')}
               className="bg-brand text-white font-bold rounded-2xl px-6 py-3 text-[14px] active:scale-95 transition-transform">
@@ -352,10 +355,10 @@ export default function PasseioPersonalizado() {
                   <p className="text-[10px] font-bold uppercase tracking-wide text-brand">Passeio escolhido · sob cotação</p>
                   <p className="text-[14px] font-extrabold text-gray-900 leading-snug">{passeio.name}</p>
                   <p className="text-[11px] text-gray-500 leading-snug mt-0.5">
-                    {passeio.short_description?.trim() || 'Roteiro definido no passeio. A cooperativa envia o valor.'}
+                    {passeio.short_description?.trim() || 'Roteiro definido. Você recebe o valor pelo WhatsApp.'}
                   </p>
                   {!passeio.meeting_point_name && (
-                    <p className="text-[11px] text-gray-400 mt-1">Ponto de partida a combinar com a cooperativa.</p>
+                    <p className="text-[11px] text-gray-400 mt-1">Ponto de partida a combinar com o operador.</p>
                   )}
                 </div>
               </section>
@@ -365,10 +368,10 @@ export default function PasseioPersonalizado() {
               <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[12px] text-amber-700 leading-relaxed">
                 {roteiroFixo
-                  ? 'O roteiro deste passeio já está definido. Escolha os detalhes e a cooperativa envia o valor — sem compromisso.'
+                  ? 'Escolha os detalhes do passeio. O operador envia a proposta pelo WhatsApp, sem compromisso.'
                   : passeioId
                     ? (carregandoPasseio ? 'Carregando o passeio selecionado…' : 'Confira se o passeio está disponível para cotação.')
-                    : 'Monte o roteiro do seu jeito. A cooperativa envia o valor e você decide se aceita — sem compromisso.'}
+                    : 'Monte seu roteiro. O operador envia a proposta pelo WhatsApp e você decide se aceita.'}
               </p>
             </div>
 
@@ -635,7 +638,7 @@ export default function PasseioPersonalizado() {
             <div className="flex items-start gap-2 px-1">
               <Info size={13} className="text-blue-400 shrink-0 mt-0.5" />
               <p className="text-[11px] text-gray-400 leading-relaxed">
-                O preço é definido pela cooperativa. Você recebe o valor em “Minhas reservas” e só paga se aceitar.
+                Após enviar, aguarde o contato do operador pelo WhatsApp. Você só paga se aceitar a proposta.
               </p>
             </div>
 
