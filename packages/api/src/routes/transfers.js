@@ -727,6 +727,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
       .select('*')
       .single();
 
+    if (error?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' });
     if (error) { console.error('[quote] update falhou:', error); return res.status(500).json({ error: error.message }); }
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' });
 
@@ -772,10 +773,12 @@ router.post('/quotes/:id/accept', authenticate, async (req, res, next) => {
       return res.status(400).json({ error: 'Esta cotação expirou. Solicite uma nova.' });
     }
 
-    await supabase
-      .from('transfer_quotes')
+    const { data: aceite, error: erroAceite } = await supabase.from('transfer_quotes')
       .update({ status: 'accepted', client_responded_at: new Date().toISOString() })
-      .eq('id', quote.id);
+      .eq('id', quote.id).eq('user_id', req.user.id).eq('status','quoted').select('id').maybeSingle();
+    if (erroAceite?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' });
+    if (erroAceite) throw erroAceite;
+    if (!aceite) return res.status(409).json({ error: 'Cotação não está mais disponível.' });
 
     // Cria a reserva já atribuída ao operador que cotou — pula a fila geral
     // de aceite, pois o preço e o prestador já foram negociados na cotação.

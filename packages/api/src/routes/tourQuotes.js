@@ -209,6 +209,7 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
       .from('tour_quotes')
       .update({ quoted_price, quote_notes, status: 'quoted', quoted_by_user_id: req.user.id, quoted_at: new Date().toISOString(), expires_at: expiresAt })
       .eq('id', req.params.id).eq('status', 'pending_quote').select('*').single()
+    if (error?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' })
     if (error) return res.status(500).json({ error: error.message })
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' })
 
@@ -255,8 +256,12 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
     })
     if (!prazo.ok) return res.status(409).json({ error: `${prazo.error} Solicite uma nova cotação para outra data.` })
 
-    await supabase.from('tour_quotes')
-      .update({ status: 'accepted', client_responded_at: new Date().toISOString() }).eq('id', quote.id)
+    const { data: aceite, error: erroAceite } = await supabase.from('tour_quotes')
+      .update({ status: 'accepted', client_responded_at: new Date().toISOString() })
+      .eq('id', quote.id).eq('user_id', req.user.id).eq('status','quoted').select('id').maybeSingle()
+    if (erroAceite?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' })
+    if (erroAceite) throw erroAceite
+    if (!aceite) return res.status(409).json({ error: 'Cotação não está mais disponível.' })
 
     // Reserva já atribuída ao operador que cotou (preço e prestador negociados).
     const bookingCode = `GJ${Date.now().toString(36).toUpperCase().slice(-6)}`

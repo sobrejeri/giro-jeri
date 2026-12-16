@@ -165,6 +165,7 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
       p_reserva: { meio: body.meio, conferido: body.conferido, origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes },
     })
     if (rpcAusente(error)) return res.status(503).json({ error: INDISPONIVEL })
+    if (error?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' })
     if (error) throw error
     if (data?.estado !== 'fechada') {
       const [status, msg] = MENSAGENS[data?.estado] || [409, 'Não foi possível fechar esta cotação.']

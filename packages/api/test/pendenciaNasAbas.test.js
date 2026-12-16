@@ -19,7 +19,7 @@ const dashboard  = ler('../../operador/src/pages/Dashboard.jsx')
 test('o que conta como pendente em cada painel', () => {
   assert.match(pendencias, /bookings\?\.pending\?\.length/, 'solicitação aguardando aceite')
   assert.match(pendencias, /q\.status === 'pending_quote'/, 'cotação aguardando valor')
-  assert.match(pendencias, /aguardandoValor\(transferQuotes\) \+ aguardandoValor\(tourQuotes\)/, 'translado E passeio personalizado')
+  assert.match(pendencias, /aguardandoValor\(transferQuotes, agora\) \+ aguardandoValor\(tourQuotes, agora\)/, 'translado E passeio personalizado')
   assert.match(pendencias, /r\.status === 'awaiting_partner'/, 'vaga nova aguardando o parceiro')
   assert.match(pendencias, /c\.status === 'pending'/, 'alteração de período pendente')
 })
@@ -43,5 +43,5 @@ test('o botão do menu (celular) acende quando algum painel tem pendência', () 
 })
 
 test('a aba "Novas" do painel conta também o passeio personalizado', () => {
-  assert.match(dashboard, /const novasCount = pendenciasPasseios\(\{ bookings: obData, transferQuotes: quotesPendRaw, tourQuotes: tourQuotesPendRaw \}\)/)
+  assert.match(dashboard, /const novasCount = pendenciasPasseios\(\{ bookings: obData, transferQuotes: quotesPendRaw, tourQuotes: tourQuotesPendRaw, agora: agoraCotacoes \}\)/)
 })

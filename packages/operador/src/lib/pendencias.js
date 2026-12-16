@@ -11,12 +11,14 @@
 // consultas são as dela, sem chamada a mais.
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { horarioCotacao } from './cotacaoHorario.mjs'
+import { useAgoraCotacoes } from './useAgoraCotacoes'
 
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
-const aguardandoValor = (raw) => lista(raw).filter((q) => q.status === 'pending_quote').length
+const aguardandoValor = (raw, agora) => lista(raw).filter((q) => q.status === 'pending_quote' && horarioCotacao(q, agora) === 'futuro').length
 
-export function pendenciasPasseios({ bookings, transferQuotes, tourQuotes } = {}) {
-  return (bookings?.pending?.length || 0) + aguardandoValor(transferQuotes) + aguardandoValor(tourQuotes)
+export function pendenciasPasseios({ bookings, transferQuotes, tourQuotes, agora = new Date() } = {}) {
+  return (bookings?.pending?.length || 0) + aguardandoValor(transferQuotes, agora) + aguardandoValor(tourQuotes, agora)
 }
 
 export function pendenciasEstacionamento({ reservas, alteracoes } = {}) {
@@ -26,6 +28,7 @@ export function pendenciasEstacionamento({ reservas, alteracoes } = {}) {
 
 // `ativo`: só o admin tem o seletor — operador comum não faz estas consultas.
 export function usePendencias({ ativo = true } = {}) {
+  const agora = useAgoraCotacoes()
   const opts = { enabled: ativo, refetchInterval: 30_000, staleTime: 10_000 }
   const { data: bookings }       = useQuery({ queryKey: ['operator-bookings'],   queryFn: () => api.getOperatorBookings(), ...opts, refetchInterval: 15_000 })
   const { data: transferQuotes } = useQuery({ queryKey: ['quotes-pending'],      queryFn: () => api.getPendingQuotes(), ...opts })
@@ -33,7 +36,7 @@ export function usePendencias({ ativo = true } = {}) {
   const { data: reservas }       = useQuery({ queryKey: ['parking-partner'],     queryFn: () => api.parkingPartnerReservations(), ...opts })
   const { data: alteracoes }     = useQuery({ queryKey: ['parking-changes'],     queryFn: () => api.parkingChangeRequests(), ...opts })
   return {
-    tours:   pendenciasPasseios({ bookings, transferQuotes, tourQuotes }),
+    tours:   pendenciasPasseios({ bookings, transferQuotes, tourQuotes, agora }),
     parking: pendenciasEstacionamento({ reservas, alteracoes }),
   }
 }

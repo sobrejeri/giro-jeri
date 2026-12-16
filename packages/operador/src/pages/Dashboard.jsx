@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { pendenciasPasseios } from '../lib/pendencias'
+import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { downloadOrderPDF } from '../lib/orderPDF'
 import SendOsButton from '../components/SendOsButton'
 import DespacharModal from '../components/DespacharModal'
@@ -538,7 +539,8 @@ export default function Dashboard() {
     queryFn:         () => api.getPendingTourQuotes(),
     refetchInterval: 30_000,
   })
-  const novasCount = pendenciasPasseios({ bookings: obData, transferQuotes: quotesPendRaw, tourQuotes: tourQuotesPendRaw })
+  const agoraCotacoes = useAgoraCotacoes()
+  const novasCount = pendenciasPasseios({ bookings: obData, transferQuotes: quotesPendRaw, tourQuotes: tourQuotesPendRaw, agora: agoraCotacoes })
 
   const operador = profile ? {
     full_name:         profile.full_name,

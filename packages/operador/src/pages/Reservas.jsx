@@ -1,4 +1,6 @@
 import { trechosSolicitados } from '../lib/trechosCotacao.mjs'
+import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
+import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { operatorQuoteRows, transferLegLabel } from '../lib/operatorQuoteGroups.mjs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -581,7 +583,7 @@ function TrechosSolicitados({ trechos }) {
   )
 }
 
-function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp }) {
+function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = false }) {
   const isTour = quote._kind === 'tour'
   const name   = quote.client_name || quote.users?.full_name || quote.user_name || 'Cliente'
   const origin = quote.origin_place_name || quote.origin_description || '—'
@@ -601,7 +603,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp }) {
         <div className="flex items-center gap-2">
           <div className={`w-2 h-2 rounded-full ${isQuoted ? 'bg-blue-400' : 'bg-brand animate-pulse'}`} />
           <span className={`text-[11px] font-bold uppercase tracking-wide ${isQuoted ? 'text-blue-600' : 'text-brand'}`}>
-            {isQuoted ? 'Aguardando cliente' : 'Nova cotação'}
+            {somenteConsulta ? (quote._horario === 'passado' ? 'Horário passado' : 'Horário indisponível') : isQuoted ? 'Aguardando cliente' : 'Nova cotação'}
           </span>
         </div>
         <span className="text-[11px] text-gray-400">{timeAgo(quote.created_at)}</span>
@@ -684,18 +686,18 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp }) {
                 </div>
               )}
             </div>
-          ) : (
+          ) : !somenteConsulta && onQuote ? (
             <button
               onClick={() => onQuote(quote)}
               className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold py-3 rounded-xl text-[14px] active:scale-95 transition-all shadow-md shadow-brand/30"
             >
               <DollarSign size={16} /> {isTour ? 'Enviar valor do passeio' : 'Enviar valor da corrida'}
             </button>
-          )}
+          ) : null}
           {/* Negociado no WhatsApp oficial: registra valor cobrado/pago e
               passageiros; vira reserva paga e vai para o Despacho, sem o
               cliente precisar aceitar no app. */}
-          {onFecharWhatsapp && (
+          {!somenteConsulta && onFecharWhatsapp && (
             <button
               onClick={() => onFecharWhatsapp(quote)}
               className="mt-2 w-full flex items-center justify-center gap-2 border-2 border-[#25D366] text-[#128C7E] bg-[#25D366]/5 font-bold py-2.5 rounded-xl text-[13px] active:scale-95 transition-all"
@@ -709,7 +711,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp }) {
   )
 }
 
-function QuoteRequestRows({ quotes, onQuote, onFecharWhatsapp }) {
+function QuoteRequestRows({ quotes, onQuote, onFecharWhatsapp, somenteConsulta = false }) {
   return operatorQuoteRows(quotes).map((row) => row.groupId ? (
     <section key={row.key} aria-label="Pedido de transfer de ida e volta" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-3">
       <div className="space-y-1">
@@ -717,10 +719,10 @@ function QuoteRequestRows({ quotes, onQuote, onFecharWhatsapp }) {
         <p className="text-xs text-sky-800">Cada trecho tem sua própria cotação, aceite e pagamento.</p>
         {row.quotes.length === 1 && <p className="text-xs text-gray-600">Só um trecho está visível nesta lista.</p>}
       </div>
-      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} />)}
+      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />)}
     </section>
   ) : (
-    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} />
+    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />
   ))
 }
 
@@ -855,18 +857,26 @@ export default function Reservas({ soNovas = false }) {
   // saberem como mostrar o roteiro e qual API chamar ao precificar.
   const tourQuotesArr = (Array.isArray(tourQuotesRaw) ? tourQuotesRaw : (tourQuotesRaw?.data || []))
     .map((q) => ({ ...q, _kind: 'tour' }))
-  const pendingQuotes = [
+  const todosPendentes = [
     ...(Array.isArray(pendingQuotesRaw) ? pendingQuotesRaw : (pendingQuotesRaw?.data || []))
       .filter((q) => q.status === 'pending_quote')
       .map((q) => ({ ...q, _kind: 'transfer' })),
     ...tourQuotesArr.filter((q) => q.status === 'pending_quote'),
   ]
-  const quotedQuotes  = [
+  const todosCotados  = [
     ...(Array.isArray(quotesHistoryRaw) ? quotesHistoryRaw : (quotesHistoryRaw?.data || []))
       .filter((q) => q.status === 'quoted')
       .map((q) => ({ ...q, _kind: 'transfer' })),
     ...tourQuotesArr.filter((q) => q.status === 'quoted'),
   ]
+
+  const agoraCotacoes = useAgoraCotacoes()
+  const classificarHorario = q => ({ ...q, _horario: horarioCotacao(q, agoraCotacoes) })
+  const pendentesPorHorario = todosPendentes.map(classificarHorario)
+  const cotadosPorHorario = todosCotados.map(classificarHorario)
+  const pendingQuotes = pendentesPorHorario.filter(q => q._horario === 'futuro')
+  const quotedQuotes = cotadosPorHorario.filter(q => q._horario === 'futuro')
+  const foraDaFila = [...pendentesPorHorario, ...cotadosPorHorario].filter(q => q._horario !== 'futuro')
 
   const setQuoteMut = useMutation({
     // Passeio personalizado usa /tour-quotes; translado usa /transfers/quotes.
@@ -1327,6 +1337,18 @@ export default function Reservas({ soNovas = false }) {
       )}
 
       {/* Modal: definir valor da cotação */}
+      {(tab === 'pending' || tab === 'cotacoes') && foraDaFila.length > 0 && (
+        <details className="rounded-2xl border border-gray-200 bg-white p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-700">
+            Cotações fora da fila ({foraDaFila.length})
+          </summary>
+          <p className="my-2 text-xs text-gray-500">Horário passado ou indisponível. Consulte o histórico ou peça uma nova cotação para outra data.</p>
+          <div className="space-y-3">
+            <QuoteRequestRows quotes={foraDaFila} somenteConsulta />
+          </div>
+        </details>
+      )}
+
       <FecharPeloWhatsapp
         quote={fecharZap}
         isAdmin={isElevated}
