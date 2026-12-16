@@ -182,7 +182,11 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
   try {
     const quoted_price = Number(req.body.quoted_price)
     const quote_notes  = req.body.quote_notes ?? req.body.operator_notes ?? null
-    if (!quoted_price || quoted_price <= 0) return res.status(400).json({ error: 'Informe um preço válido' })
+    const propostaManual = req.body.entrega_whatsapp_manual === true
+    if (propostaManual && req.user.user_type !== 'admin') {
+      return res.status(403).json({ error: 'Somente o administrador pode registrar uma proposta enviada manualmente' })
+    }
+    if (!Number.isFinite(quoted_price) || quoted_price <= 0) return res.status(400).json({ error: 'Informe um preço válido' })
 
     const { data: existing } = await supabase
       .from('tour_quotes').select('id, status').eq('id', req.params.id).maybeSingle()
@@ -201,12 +205,14 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
     if (error) return res.status(500).json({ error: error.message })
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' })
 
-    notifyUser({
-      userId: data.user_id, templateKey: 'quote_ready', title: 'Sua cotação de passeio está pronta 💸',
-      body: `Seu passeio ${roteiroTexto(data)} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
-    })
-    notifyClientTourQuoteReady(supabase, data).catch((err) =>
-      console.error('[whatsapp] aviso cliente cotação de passeio falhou:', err.message))
+    if (!propostaManual) {
+      notifyUser({
+        userId: data.user_id, templateKey: 'quote_ready', title: 'Sua cotação de passeio está pronta 💸',
+        body: `Seu passeio ${roteiroTexto(data)} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
+      })
+      notifyClientTourQuoteReady(supabase, data).catch((err) =>
+        console.error('[whatsapp] aviso cliente cotação de passeio falhou:', err.message))
+    }
 
     res.json(data)
   } catch (err) { next(err) }

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTranslation } from 'react-i18next'
+import { SinalExterno, useSinalExterno } from '../components/SinalExterno'
 import { api } from '../lib/api'
 import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
 import ReviewSheet from '../components/ReviewSheet'
@@ -123,6 +124,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   const { t } = useTranslation()
   const STATUS_CFG = getStatusCfg(t)
   const status  = resolveStatus(booking)
+  const externo = useSinalExterno(booking.id, status === 'waiting_payment')
   const cfg     = STATUS_CFG[status] || STATUS_CFG.waiting_payment
   const idx     = gi(booking.id)
   const [from, to] = GRADIENTS[idx]
@@ -227,7 +229,8 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {status === 'waiting_payment' && (
+            {status === 'waiting_payment' && <SinalExterno consulta={externo} compacto />}
+            {status === 'waiting_payment' && externo.estado === 'interno' && (
               <button
                 onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
@@ -445,6 +448,7 @@ function quoteRouteText(q) {
 
 /* ── Quote Detail Dialog ────────────────────────────────────── */
 function QuoteDetailDialog({ quote, onClose }) {
+  const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
   const isTour = quoteIsTour(quote)
   const rows = [
@@ -597,7 +601,8 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
                 {acceptLoading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Aceitar
               </button>
             )}
-            {quote.status === 'accepted' && (
+            {['accepted', 'paid'].includes(quote.status) && <SinalExterno consulta={externo} compacto />}
+            {quote.status === 'accepted' && externo.estado === 'interno' && (
               <button
                 onClick={(e) => { e.stopPropagation(); onPay?.(quote) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"

@@ -777,6 +777,7 @@ export default function Reservas({ soNovas = false }) {
   const [quoteModal, setQuoteModal]= useState(null)
   const [price,      setPrice]     = useState('')
   const [notes,      setNotes]     = useState('')
+  const [propostaManual, setPropostaManual] = useState(false)
   const queryClient = useQueryClient()
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -856,13 +857,16 @@ export default function Reservas({ soNovas = false }) {
 
   const setQuoteMut = useMutation({
     // Passeio personalizado usa /tour-quotes; translado usa /transfers/quotes.
-    mutationFn: ({ id, quoted_price, quote_notes, kind }) =>
-      (kind === 'tour' ? api.setTourQuotePrice : api.setQuotePrice)(id, { quoted_price: Number(quoted_price), quote_notes }),
-    onSuccess: () => {
+    mutationFn: ({ id, quoted_price, quote_notes, kind, manual }) =>
+      (kind === 'tour' ? api.setTourQuotePrice : api.setQuotePrice)(id, {
+        quoted_price: Number(quoted_price), quote_notes,
+        ...(manual ? { entrega_whatsapp_manual: true } : {}),
+      }),
+    onSuccess: (_data, { manual }) => {
       queryClient.invalidateQueries({ queryKey: ['quotes-pending'] })
       queryClient.invalidateQueries({ queryKey: ['tour-quotes-pending'] })
       setQuoteModal(null); setPrice(''); setNotes('')
-      setToast({ message: 'Cotação enviada ao cliente!', type: 'success' })
+      setToast({ message: manual ? 'Proposta registrada, sem reenviar ao cliente.' : 'Cotação enviada ao cliente!', type: 'success' })
     },
     onError: (err) => setToast({ message: err.message || 'Erro ao enviar cotação', type: 'error' }),
   })
@@ -870,12 +874,34 @@ export default function Reservas({ soNovas = false }) {
   const trechoCotacaoAberta = transferLegLabel(quoteModal)
   const trechosCotacaoAberta = trechoCotacaoAberta ? null : trechosSolicitados(quoteModal)
 
-  function openQuoteModal(quote) { setQuoteModal(quote); setPrice(''); setNotes('') }
+  function openQuoteModal(quote) { setQuoteModal(quote); setPrice(''); setNotes(''); setPropostaManual(false) }
 
   function submitQuote(e) {
     e.preventDefault()
-    if (!price || isNaN(Number(price)) || Number(price) <= 0) return
-    setQuoteMut.mutate({ id: quoteModal.id, quoted_price: price, quote_notes: notes, kind: quoteModal._kind })
+    if (!Number.isFinite(Number(price)) || Number(price) <= 0) return
+    setQuoteMut.mutate({ id: quoteModal.id, quoted_price: price, quote_notes: notes, kind: quoteModal._kind, manual: isElevated && propostaManual })
+  }
+
+  async function copiarPropostaWhatsApp() {
+    if (!isElevated || !quoteModal || !Number.isFinite(Number(price)) || Number(price) <= 0) return
+    const q = quoteModal
+    const tipo = q._kind === 'tour' ? 'Passeio' : 'Translado'
+    const trecho = q._kind === 'tour' ? (q.tour_name || q.origin_place_name) : [q.origin_place_name, q.destination_place_name].filter(Boolean).join(' → ')
+    const agendamento = [String(q.service_date || '').split('-').reverse().join('/'), q.service_time?.slice(0, 5)].filter(Boolean).join(' às ')
+    const mensagem = [
+      `Olá! Aqui é da Turiva Brasil. Segue sua proposta de ${tipo.toLowerCase()}.`,
+      trecho,
+      agendamento,
+      trechosCotacaoAberta ? `Valor da ida: ${fmt(price)}. A volta solicitada precisa de confirmação separada.` : `Valor da proposta: ${fmt(price)}.`,
+      notes.trim(),
+      'Se estiver de acordo, me avise por aqui para seguirmos com a reserva.',
+    ].filter(Boolean).join('\n')
+    try {
+      await navigator.clipboard.writeText(mensagem)
+      setToast({ message: 'Proposta copiada. Abra o WhatsApp para revisar e enviar.', type: 'success' })
+    } catch {
+      setToast({ message: 'Não foi possível copiar a proposta neste navegador.', type: 'error' })
+    }
   }
 
   async function handleAccept(item) {
@@ -1341,12 +1367,25 @@ export default function Reservas({ soNovas = false }) {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
+              {isElevated && (
+                <fieldset className="space-y-2 rounded-xl border border-gray-200 p-3">
+                  <legend className="px-1 text-sm font-semibold text-gray-700">Atendimento pelo WhatsApp</legend>
+                  <button type="button" disabled={!Number.isFinite(Number(price)) || Number(price) <= 0} onClick={copiarPropostaWhatsApp}
+                    className="text-sm font-bold text-emerald-700 disabled:opacity-50">
+                    Copiar proposta para WhatsApp
+                  </button>
+                  <label className="flex items-start gap-2 text-sm text-gray-700">
+                    <input type="checkbox" className="mt-1" checked={propostaManual} onChange={e => setPropostaManual(e.target.checked)} />
+                    Já enviei a proposta pelo WhatsApp. Registrar sem reenviar.
+                  </label>
+                </fieldset>
+              )}
               <button
                 type="submit"
                 disabled={setQuoteMut.isPending}
                 className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold py-3 rounded-xl text-[14px] active:scale-95 transition-all disabled:opacity-60"
               >
-                <Send size={16} /> {setQuoteMut.isPending ? 'Enviando…' : 'Enviar cotação ao cliente'}
+                <Send size={16} /> {setQuoteMut.isPending ? 'Salvando…' : isElevated && propostaManual ? 'Registrar proposta enviada' : 'Enviar cotação ao cliente'}
               </button>
             </form>
           </div>

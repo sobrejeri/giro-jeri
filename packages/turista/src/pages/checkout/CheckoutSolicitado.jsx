@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Send, Clock, ArrowRight, Home, Calendar, Users, CheckCircle2, CreditCard } from 'lucide-react'
+import { SinalExterno, useSinalExterno } from '../../components/SinalExterno'
 import { api } from '../../lib/api'
 import { resolveStatusReserva } from '../../lib/statusReserva'
 
@@ -88,7 +89,8 @@ export default function CheckoutSolicitado() {
   const done      = ['confirmed', 'in_progress', 'completed'].includes(status)
   const cancelled = status === 'cancelled' || status === 'expired'
   // Pode pagar agora nesta tela? (grupo com itens pagáveis OU reserva única aceita)
-  const canPay    = isBatch ? groupPayable.length > 0 : accepted
+  const externo = useSinalExterno(booking_id, !isBatch && !!live)
+  const canPay    = isBatch ? groupPayable.length > 0 : accepted && externo.estado === 'interno'
 
   // Estimativa inicial (antes do grupo carregar) = soma dos itens do lote.
   const batchEstimate = Array.isArray(batchResults)
@@ -287,6 +289,7 @@ export default function CheckoutSolicitado() {
         </p>
 
         <div className="w-full space-y-2.5">
+          {!isBatch && live && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
           {canPay ? (
             <>
               <button

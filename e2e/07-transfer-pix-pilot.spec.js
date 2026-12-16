@@ -100,6 +100,9 @@ test('private transfer Pix: accept, issue once, recover QR, verify payment, neve
     await context.route('https://**',r=>r.abort())
     await context.route(url=>['127.0.0.1','localhost'].includes(url.hostname)&&url.pathname.startsWith('/api/'),async r=>{
       const req=r.request(), path=new URL(req.url()).pathname
+      // Backend novo, com sinal externo desligado para esta reserva privada.
+      if(path==='/api/bookings/'+booking+'/sinal-externo' && req.method()==='GET')
+        return r.fulfill({json:{estado:'indisponivel'}})
       if(!path.startsWith('/api/private-transfer-pix/'))return r.fulfill({json:{}})
       const token=req.headers().authorization?.replace(/^Bearer /,'')
       if(!['fixture-buyer','fixture-other'].includes(token))return r.fulfill({status:401,json:{error:'Autenticação necessária'}})

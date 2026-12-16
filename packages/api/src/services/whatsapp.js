@@ -961,6 +961,33 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
   await enviarEmbarquePinCliente(supabase, booking, phone)
 }
 
+
+export function mensagemSinalExternoConfirmado(booking, saldoCentavos) {
+ const { tipo, rota, data } = bookingSummary(booking)
+ const texto = s => String(s || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi,'').replace(/[\r\n\u0000-\u001F]/g,' ').trim().slice(0,350)
+ return [
+  'Turiva · Sinal confirmado',
+  `${tipo} ${texto(booking.booking_code)}`,
+  texto(rota),
+  `${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}`,
+  `Saldo de ${fmtBRL(saldoCentavos / 100)}: pague direto ao prestador.`,
+ ].filter(Boolean).join('\n')
+}
+
+export async function avisarSinalExternoConfirmado(db, bid, saldo, { enviar = enviarCotacaoPrivada } = {}) {
+ if (!isWhatsappEnabled() || isPrivateOperatorFixture(bid) || !Number.isSafeInteger(saldo) || saldo<=0) return {skipped:true}
+ const {data:booking,error} = await db.from('bookings')
+  .select('id,user_id,booking_code,service_type,origin_text,destination_text,service_date,service_time')
+  .eq('id',bid).eq('status_commercial','paid').eq('payment_status','approved').maybeSingle()
+ if (error || !booking) return {skipped:true}
+ const {data:cliente,error:erroContato} = await db.from('users').select('phone,phone_e164')
+  .eq('id',booking.user_id).eq('phone_verified',true).eq('is_active',true).maybeSingle()
+ const tel = toZapiPhone(cliente?.phone_e164 || cliente?.phone)
+ if (erroContato || !/^55[1-9]\d9\d{8}$/.test(tel)) return {skipped:true}
+ await enviar([tel],mensagemSinalExternoConfirmado(booking,saldo))
+ return {skipped:false}
+}
+
 // ── OPERADOR ────────────────────────────────────────
 // Cliente pagou → a coop que aceitou precisa confirmar/despachar. Momento
 // em que a coop tem que AGIR, por isso vale o WhatsApp (além da central).
