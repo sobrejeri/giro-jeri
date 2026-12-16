@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { duracao } from '../lib/formato'
 import { lerOferta } from '../lib/oferta'
+import { ordemIdaEVoltaValida } from '../lib/transferRoundTrip'
 import { itemMissing, requestPayloadFor, resumoDosVeiculos } from '../lib/cartCheckout'
 import { getPartner as getPartnerAttribution } from '../lib/partner'
 import { getPreferredOp } from '../lib/preferredOp'
@@ -1321,7 +1322,8 @@ export default function CartPage() {
   }
 
   const list = batch || items
-  const allComplete = items.length > 0 && items.every((i) => itemMissing(i).length === 0)
+  const ordemValida = ordemIdaEVoltaValida(items)
+  const allComplete = ordemValida && items.length > 0 && items.every((i) => itemMissing(i).length === 0)
   const okCount  = Object.values(results).filter((r) => r.status === 'ok').length
   const errCount = Object.values(results).filter((r) => r.status === 'error').length
 
@@ -1519,7 +1521,12 @@ export default function CartPage() {
                   {/* Infos */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-[13.5px] font-bold text-gray-900 leading-tight">{item.name}</p>
+                      <div className="min-w-0">
+                        {item.kind === 'transfer' && item.round_trip_leg && (
+                          <p className="mb-0.5 text-[11px] font-bold text-brand">{t(item.round_trip_leg === 'return' ? 'transfersPg.roundTrip.return' : 'transfersPg.roundTrip.outbound')}</p>
+                        )}
+                        <p className="text-[13.5px] font-bold text-gray-900 leading-tight">{item.name}</p>
+                      </div>
                       {!batch && (
                         <button onClick={(e) => { e.stopPropagation(); removeItem(item.id) }} aria-label={t('cartPg.card.removeAria')}
                           className="w-7 h-7 rounded-lg bg-gray-50 flex items-center justify-center shrink-0 active:scale-95">
@@ -1822,7 +1829,7 @@ export default function CartPage() {
               )}
               {!allComplete && items.length > 0 && (
                 <p className="text-[10.5px] text-amber-600 font-semibold text-center">
-                  {t('cartPg.footer.completeAllHint')}
+                  {ordemValida ? t('cartPg.footer.completeAllHint') : t('transfersPg.roundTrip.orderError')}
                 </p>
               )}
             </>

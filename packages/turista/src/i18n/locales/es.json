@@ -936,6 +936,7 @@
     "timeDays": "{{count}}d"
   },
   "transfersPg": {
+    "roundTrip": {"label":"Tipo de viaje","one":"Solo ida","both":"Ida y vuelta","outbound":"Ida","return":"Vuelta","cartHelp":"Elige la fecha, la hora y el vehículo de cada tramo en el carrito.","addBoth":"Añadir ida y vuelta","orderError":"La vuelta debe ser posterior a la ida. Ajusta la fecha o la hora."},
     "back": "Volver",
     "searchReservation": "Buscar reserva",
     "title": "Traslado",

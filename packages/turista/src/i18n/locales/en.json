@@ -936,6 +936,7 @@
     "timeDays": "{{count}}d"
   },
   "transfersPg": {
+    "roundTrip": {"label":"Trip type","one":"One way","both":"Round trip","outbound":"Outbound","return":"Return","cartHelp":"Choose the date, time and vehicle for each leg in the cart.","addBoth":"Add round trip","orderError":"The return must be after the outbound trip. Adjust the date or time."},
     "back": "Back",
     "searchReservation": "Search booking",
     "title": "Transfer",
