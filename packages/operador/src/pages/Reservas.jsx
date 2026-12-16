@@ -1243,7 +1243,7 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
           </div>
         )
       ) : tab === 'cotacoes' ? (
@@ -1255,7 +1255,7 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
           </div>
         )
       ) : (
@@ -1275,7 +1275,7 @@ export default function Reservas({ soNovas = false }) {
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}

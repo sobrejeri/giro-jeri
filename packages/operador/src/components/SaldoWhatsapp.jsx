@@ -7,11 +7,6 @@ import { MessageCircle, Wallet, CheckCircle2, Users, ChevronDown } from 'lucide-
 import { api } from '../lib/api'
 
 const brl = (centavos) => (Number(centavos || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const cpfMostrado = (cpf) => {
-  const d = String(cpf || '').replace(/\D/g, '')
-  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d
-}
-
 export default function SaldoWhatsapp({ booking }) {
   const qc = useQueryClient()
   const [abrir, setAbrir] = useState(false)
@@ -63,16 +58,15 @@ export default function SaldoWhatsapp({ booking }) {
           </p>
         </div>
       </div>
-      {f.referencia && <p className="text-[11px] text-gray-500 break-words">Obs.: {f.referencia}</p>}
 
       {temSaldo && (recebido ? (
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><CheckCircle2 size={13} /> Saldo recebido no embarque</p>
-      ) : (
+      ) : booking.status_operational === 'in_progress' ? (
         <button type="button" onClick={registrar} disabled={enviando}
           className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold py-2 transition-colors disabled:opacity-60">
           <Wallet size={13} /> {enviando ? 'Registrando…' : `Saldo recebido · ${brl(f.saldo_centavos)}`}
         </button>
-      ))}
+      ) : <p className="text-[11px] text-gray-600">Inicie o serviço para registrar o saldo que o motorista recebeu.</p>)}
       {erro && <p className="text-[11px] text-red-600">{erro}</p>}
 
       {passageiros.length > 0 && (
@@ -86,7 +80,7 @@ export default function SaldoWhatsapp({ booking }) {
               {passageiros.map((p, i) => (
                 <li key={i} className="flex justify-between gap-2 rounded-lg bg-white px-2 py-1">
                   <span className="truncate">{i + 1}. {p.nome}</span>
-                  <span className="text-[11px] tabular-nums text-gray-500 shrink-0">{cpfMostrado(p.cpf)}</span>
+                  <span className="text-[11px] tabular-nums text-gray-500 shrink-0">{p.cpf}</span>
                 </li>
               ))}
             </ol>

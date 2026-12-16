@@ -38,11 +38,12 @@ export function cpfValido(cpf) {
 
 /** "1.234,56" | "1234.56" | 1234.56 → centavos (inteiro) ou null. */
 export function emCentavos(valor) {
-  if (typeof valor === 'number') return Number.isFinite(valor) && valor > 0 ? Math.round(valor * 100) : null
+  if (typeof valor === 'number' && (!Number.isFinite(valor) || Math.abs(Math.round(valor * 100) - valor * 100) > 1e-6)) return null
   const t = String(valor ?? '').trim().replace(/^R\$\s*/i, '')
-  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(t)) return null
+  if (!/^(?:\d{1,3}(?:\.\d{3})*,\d{1,2}|\d+(?:[.,]\d{1,2})?)$/.test(t)) return null
   const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null
+  const centavos = Math.round(n * 100)
+  return n > 0 && Number.isSafeInteger(centavos) && centavos <= 100_000_000 ? centavos : null
 }
 
 export const mascararCpf = (cpf) => `***.***.***-${String(cpf || '').slice(-2)}`
@@ -50,17 +51,22 @@ export const mascararCpf = (cpf) => `***.***.***-${String(cpf || '').slice(-2)}`
 const fecharSchema = z.object({
   valor_cobrado: z.union([z.string(), z.number()]),
   valor_pago:    z.union([z.string(), z.number()]),
-  referencia:    z.string().trim().max(120).optional().nullable(),
-  operador_id:   z.string().uuid().optional().nullable(),
+  meio: z.enum(['pix_externo', 'cartao_externo_1x']),
+  referencia: z.string().trim().max(40),
+  conferido: z.literal(true),
+  responsavel: z.object({ nome: z.string().trim().min(3).max(160), cpf: z.string().trim().max(20) }),
+  responsavel_viaja: z.boolean(),
   passageiros:   z.array(z.object({
     nome: z.string().trim().min(3, 'Informe o nome completo de cada passageiro.').max(160),
     cpf:  z.string().trim().max(20),
-  })).min(1).max(100),
+  })).max(100),
 })
 
 const MENSAGENS = {
   negado:                [403, 'Você não pode fechar esta cotação.'],
-  operador_invalido:     [400, 'Escolha um operador ativo para a reserva.'],
+  referencia_invalida:   [400, 'Informe o EndToEnd do Pix ou o NSU do cartão.'],
+  referencia_usada:      [409, 'Esta referência já foi registrada em outro pagamento.'],
+  cotacao_agrupada:      [409, 'O fechamento de ida e volta exige o fluxo por trecho.'],
   valores_invalidos:     [400, 'Confira os valores: o pago deve ser maior que zero e no máximo o valor cobrado.'],
   nao_encontrada:        [404, 'Cotação não encontrada.'],
   ja_respondida:         [409, 'Esta cotação já virou reserva ou foi encerrada. Atualize a lista.'],
@@ -101,6 +107,12 @@ async function textosDaReserva(tipo, id) {
 }
 
 const rpcAusente = (e) => e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || ''))
+const fechamentoAtivo = () => process.env.TURIVA_FECHAMENTO_WHATSAPP === '1' && process.env.TURIVA_SINAL_EXTERNO_WHATSAPP !== '1'
+export function referenciaExterna(meio, referencia) {
+  const ref = String(referencia || '').trim().toUpperCase()
+  return (meio === 'pix_externo' && /^E[A-Z0-9]{31}$/.test(ref)) ||
+    (meio === 'cartao_externo_1x' && /^NSU:[0-9]{6,12}$/.test(ref)) ? ref : null
+}
 const INDISPONIVEL = 'O fechamento pelo WhatsApp ainda está sendo ativado no banco. Tente novamente mais tarde.'
 
 // ── Operadores ativos (Admin escolhe para quem vai a reserva) ──────────────
@@ -117,6 +129,8 @@ router.get('/operadores', async (req, res, next) => {
 // ── Fechar a cotação ────────────────────────────────────────────────────────
 router.post('/:tipo/:id/fechar', async (req, res, next) => {
   try {
+    if (req.user.user_type !== 'admin') return res.status(403).json({ error: MENSAGENS.negado[1] })
+    if (!fechamentoAtivo()) return res.status(503).json({ error: INDISPONIVEL })
     const { tipo, id } = req.params
     if (tipo !== 'passeio' && tipo !== 'translado') return res.status(404).json({ error: 'Cotação não encontrada.' })
     if (!z.string().uuid().safeParse(id).success) return res.status(404).json({ error: 'Cotação não encontrada.' })
@@ -125,29 +139,31 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
     const pago  = emCentavos(body.valor_pago)
     if (!total || !pago || pago > total) return res.status(400).json({ error: MENSAGENS.valores_invalidos[1] })
 
-    const passageiros = body.passageiros.map((p) => ({ nome: p.nome.replace(/\s+/g, ' ').trim(), cpf: p.cpf.replace(/\D/g, '') }))
-    const invalido = passageiros.findIndex((p) => p.nome.split(' ').length < 2 || !cpfValido(p.cpf))
+    const referencia = referenciaExterna(body.meio, body.referencia)
+    if (!referencia) return res.status(400).json({ error: MENSAGENS.referencia_invalida[1] })
+    const pessoa = (p) => ({ nome: p.nome.replace(/\s+/g, ' ').trim(), cpf: p.cpf.replace(/\D/g, '') })
+    const responsavel = pessoa(body.responsavel)
+    const passageiros = body.passageiros.map(pessoa)
+    const invalido = [responsavel, ...passageiros].findIndex((p) => p.nome.split(' ').length < 2 || !cpfValido(p.cpf))
     if (invalido >= 0) {
-      return res.status(400).json({ error: `Passageiro ${invalido + 1}: informe nome e sobrenome e um CPF válido.` })
+      return res.status(400).json({ error: `${invalido ? 'Passageiro ' + invalido : 'Responsável'}: informe nome e sobrenome e um CPF válido.` })
     }
-    if (new Set(passageiros.map((p) => p.cpf)).size !== passageiros.length) {
+    if (new Set([responsavel, ...passageiros].map((p) => p.cpf)).size !== passageiros.length + 1) {
       return res.status(400).json({ error: 'Há CPF repetido na lista de passageiros.' })
     }
 
-    const operadorId = req.user.user_type === 'admin' ? body.operador_id : req.user.id
-    if (!operadorId) return res.status(400).json({ error: MENSAGENS.operador_invalido[1] })
-
     const textos = await textosDaReserva(tipo, id)
     if (!textos) return res.status(404).json({ error: MENSAGENS.nao_encontrada[1] })
-    if (passageiros.length !== Number(textos.quote.people_count)) {
+    if (passageiros.length + Number(body.responsavel_viaja) !== Number(textos.quote.people_count)) {
       return res.status(400).json({ error: `A cotação é para ${textos.quote.people_count} pessoa(s): informe ${textos.quote.people_count} passageiro(s).` })
     }
 
     const { data, error } = await supabase.rpc('turiva_fechar_cotacao_whatsapp', {
-      p_ator: req.user.id, p_tipo: tipo, p_cotacao: id, p_operador: operadorId,
-      p_total_centavos: total, p_pago_centavos: pago, p_referencia: body.referencia || null,
+      p_ator: req.user.id, p_tipo: tipo, p_cotacao: id, p_operador: req.user.id,
+      p_total_centavos: total, p_pago_centavos: pago, p_referencia: referencia,
       p_passageiros: passageiros,
-      p_reserva: { origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes },
+      p_reserva: { origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes,
+        meio: body.meio, conferido: body.conferido, responsavel, responsavel_viaja: body.responsavel_viaja },
     })
     if (rpcAusente(error)) return res.status(503).json({ error: INDISPONIVEL })
     if (error) throw error
@@ -182,18 +198,19 @@ router.get('/reservas/:bookingId', async (req, res, next) => {
     if (eB) throw eB
     if (!b || (req.user.user_type !== 'admin' && b.operator_id !== req.user.id)) return res.status(404).json({ error: 'Reserva não encontrada.' })
     const { data: f, error } = await supabase.from('turiva_fechamentos_whatsapp')
-      .select('total_centavos, pago_centavos, saldo_centavos, referencia, passageiros, registrado_em, saldo_recebido_em')
+      .select('total_centavos, pago_centavos, saldo_centavos, passageiros, registrado_em, saldo_recebido_em')
       .eq('booking_id', bookingId).maybeSingle()
     if (error && (error.code === '42P01' || error.code === 'PGRST205')) return res.json({ fechamento: null })
     if (error) throw error
     res.set('Cache-Control', 'private, no-store')
-    res.json({ fechamento: f || null })
+    res.json({ fechamento: f ? { ...f, passageiros: f.passageiros.map(({ nome, cpf }) => ({ nome, cpf: mascararCpf(cpf) })) } : null })
   } catch (err) { next(err) }
 })
 
 // ── Saldo recebido no embarque ──────────────────────────────────────────────
 router.post('/reservas/:bookingId/saldo', async (req, res, next) => {
   try {
+    if (!fechamentoAtivo()) return res.status(503).json({ error: INDISPONIVEL })
     const { bookingId } = req.params
     if (!z.string().uuid().safeParse(bookingId).success) return res.status(404).json({ error: 'Reserva não encontrada.' })
     const { data, error } = await supabase.rpc('turiva_saldo_whatsapp_recebido', { p_ator: req.user.id, p_reserva: bookingId })

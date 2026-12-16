@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 process.env.SUPABASE_URL ||= 'http://localhost'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'teste'
-const { cpfValido, emCentavos, mascararCpf } = await import('../src/routes/fechamentoWhatsapp.js')
+const { cpfValido, emCentavos, mascararCpf, referenciaExterna } = await import('../src/routes/fechamentoWhatsapp.js')
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const rota = ler('../src/routes/fechamentoWhatsapp.js')
@@ -36,10 +36,11 @@ test('rota montada e protegida (admin e operadores)', () => {
   const index = ler('../src/index.js')
   assert.match(index, /app\.use\('\/api\/cotacoes-whatsapp', fechamentoWhatsappRoutes\)/)
   assert.match(rota, /router\.use\(authenticate, requireOperator\)/)
-  // operador só fecha para si; Admin escolhe o operador
-  assert.match(rota, /req\.user\.user_type === 'admin' \? body\.operador_id : req\.user\.id/)
+  assert.match(rota, /req\.user\.user_type !== 'admin'/)
+  assert.match(rota, /p_operador: req\.user\.id/)
+  assert.match(rota, /TURIVA_FECHAMENTO_WHATSAPP === '1'/)
   // número de passageiros tem de bater com a cotação
-  assert.match(rota, /passageiros\.length !== Number\(textos\.quote\.people_count\)/)
+  assert.match(rota, /passageiros\.length \+ Number\(body\.responsavel_viaja\) !== Number\(textos\.quote\.people_count\)/)
   // banco sem a migração → 503 amigável, não erro 500
   assert.match(rota, /PGRST202/)
 })
@@ -66,4 +67,21 @@ test('painel do operador: botão Fechar pelo WhatsApp e aviso de saldo no Despac
   assert.match(despacho, /<SaldoWhatsapp booking=\{b\} \/>/)
   assert.match(modal, /Confirmar e enviar para o Despacho/)
   assert.match(modal, /Saldo a receber no embarque/)
+})
+
+test('referência normalizada, sem texto livre e de acordo com o método', () => {
+  const p = 'E' + '1'.repeat(31)
+  assert.equal(referenciaExterna('pix_externo', ' ' + p.toLowerCase() + ' '), p)
+  assert.equal(referenciaExterna('pix_externo', 'comprovante conferido'), null)
+  assert.equal(referenciaExterna('cartao_externo_1x', 'nsu:123456'), 'NSU:123456')
+  assert.equal(referenciaExterna('cartao_externo_1x', p), null)
+})
+test('sinal parcial não é quitação e a OS só expõe CPFs mascarados após despacho', () => {
+  const os = ler('../src/routes/os.js')
+  assert.match(migracao, /referencia\s+text NOT NULL UNIQUE/)
+  assert.match(migracao, /p_pago_centavos < p_total_centavos THEN 'deposit'/)
+  assert.match(migracao, /'awaiting_dispatch'::public\.status_operational/)
+  assert.match(migracao, /turiva_os_fechamento_whatsapp_resumo/)
+  assert.match(migracao, /'\*\*\*\.\*\*\*\.\*\*\*-'/)
+  assert.match(os, /turiva_os_fechamento_whatsapp_resumo/)
 })
