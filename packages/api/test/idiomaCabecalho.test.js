@@ -44,9 +44,14 @@ test('fica no cabeçalho das 3 abas, logo depois da linha da marca (antes da bus
 test('um seletor só (bandeira + sigla), com folga dos botões; logo sem moldura branca', () => {
   // Pedido do dono em 15/12/2026: tirar o contorno da logo, ajustar as bandeiras e o espaçamento.
   assert.match(css, /\.t2026-header img \{\s*height: 50px;\s*width: 50px;\s*padding: 0;[^}]*background-color: transparent;/)
-  assert.match(css, /\.t2026-header \.absolute\.right-0 \{\s*gap: 8px;/)
   assert.match(css, /\.t2026-header \.absolute\.right-0 > div > button \{\s*display: flex;[^}]*height: 36px;\s*width: 36px;/)
-  assert.match(css, /\.t2026-langs \{\s*display: flex;[^}]*margin: 10px 0 0 auto;/)
+  // O seletor sobe para junto dos botões (dono, 16/12/2026): linha de 78px, botões no topo.
+  assert.match(css, /\.t2026-header > \.relative:first-child \{\s*min-height: 78px;/)
+  assert.match(css, /\.t2026-header \.absolute\.right-0 \{\s*gap: 8px;\s*top: 0;/)
+  assert.match(css, /\.t2026-langs \{\s*display: flex;[^}]*margin: -34px 0 0 auto;/)
+  assert.match(css, /\.t2026-langs > button\[aria-pressed="false"\] \{[^}]*font-size: 0;/, 'só a ativa mostra a sigla')
+  // A Fredoka vai até 700: 800 engrossava as letras e o "IV" de TURIVA virava "M".
+  assert.match(css, /\.t2026-header \.font-giro \{\s*font-size: 23px;\s*font-weight: 700;\s*letter-spacing: \.05em;/)
   assert.match(css, /\.t2026-langs > button \{[^}]*white-space: nowrap;/, 'a sigla nunca quebra nem corta')
   assert.match(css, /\.t2026-flag \{[^}]*border-radius: 50%;/)
   assert.match(css, /\.t2026-langs > button\[aria-pressed="true"\] \{[^}]*background: white;/, 'a ativa em branco')

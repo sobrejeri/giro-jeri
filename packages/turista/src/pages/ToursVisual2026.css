@@ -39,8 +39,10 @@
   /* Só a linha da marca (1º filho). A caixa de busca que abre logo abaixo
      também é .relative e, com altura mínima de 60px, deslocava a lupa para
      fora do campo. */
+  /* Linha da marca com a altura dos botões + o seletor de idioma empilhados
+     à direita: o seletor sobe para junto dos botões e o laranja fica mais baixo. */
   .turiva-tours-visual2026 .t2026-header > .relative:first-child {
-    min-height: 60px;
+    min-height: 78px;
     gap: 6px;
   }
   .turiva-tours-visual2026 .t2026-header > .relative:first-child > .flex:first-child {
@@ -57,10 +59,12 @@
     object-fit: cover;
     box-shadow: 0 6px 16px rgba(117,34,8,.28);
   }
+  /* A Fredoka vai até 700. Pedir 800 fazia o celular engrossar as letras
+     artificialmente e o "IV" de TURIVA virava um "M" (dono, 16/12/2026). */
   .turiva-tours-visual2026 .t2026-header .font-giro {
     font-size: 23px;
-    font-weight: 800;
-    letter-spacing: 0;
+    font-weight: 700;
+    letter-spacing: .05em;
     color: white;
   }
   .turiva-tours-visual2026 .t2026-header .font-giro + p {
@@ -71,6 +75,7 @@
   }
   .turiva-tours-visual2026 .t2026-header .absolute.right-0 {
     gap: 8px;
+    top: 0;
     right: 0;
   }
   .turiva-tours-visual2026 .t2026-header .absolute.right-0 > button,
@@ -93,8 +98,10 @@
   .turiva-tours-visual2026 .t2026-langs {
     display: flex;
     gap: 2px;
+    position: relative;
     width: max-content;
-    margin: 10px 0 0 auto;
+    /* 78px da linha − (36px dos botões + 8px de folga) = sobe 34px. */
+    margin: -34px 0 0 auto;
     padding: 3px;
     border: 1px solid rgba(255,255,255,.35);
     border-radius: 999px;
@@ -129,6 +136,13 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+  /* Só o idioma ativo mostra a sigla; os outros, só a bandeira (o nome
+     completo continua no aria-label). Assim o seletor cabe sob os 3 botões. */
+  .turiva-tours-visual2026 .t2026-langs > button[aria-pressed="false"] {
+    gap: 0;
+    padding: 0 4px;
+    font-size: 0;
   }
   .turiva-tours-visual2026 .t2026-langs > button[aria-pressed="true"] {
     background: white;
@@ -961,14 +975,15 @@
     font-size: 15px;
   }
   @media (max-width: 359px) {
-    .turiva-tours-visual2026 .t2026-header .font-giro {font-size: 19px;}
+    .turiva-tours-visual2026 .t2026-header .font-giro {font-size: 19px; letter-spacing: .04em;}
+    .turiva-tours-visual2026 .t2026-header > .relative:first-child {min-height: 67px;}
     .turiva-tours-visual2026 .t2026-header img {width: 44px; height: 44px; border-radius: 13px;}
     .turiva-tours-visual2026 .t2026-header > .relative:first-child > .flex:first-child {gap: 9px; max-width: calc(100% - 112px);}
     .turiva-tours-visual2026 .t2026-header .absolute.right-0 {gap: 6px;}
     .turiva-tours-visual2026 .t2026-header .absolute.right-0 > button,
     .turiva-tours-visual2026 .t2026-header .absolute.right-0 > div > button {height: 31px;width:31px;}
     /* Seletor de idioma acompanha os botões menores. */
-    .turiva-tours-visual2026 .t2026-langs {margin-top: 8px;}
+    .turiva-tours-visual2026 .t2026-langs {margin-top: -30px;}
     .turiva-tours-visual2026 .t2026-langs > button {height: 22px; gap: 3px; padding: 0 5px 0 3px; font-size: 9.5px; letter-spacing: 0;}
     .turiva-tours-visual2026 .t2026-flag {width: 14px; height: 14px;}
     .turiva-tours-visual2026 .t2026-tabs > button {font-size:11px;}

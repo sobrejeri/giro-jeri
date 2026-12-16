@@ -14,7 +14,7 @@ const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 
 test('a altura mínima do cabeçalho vale só para a linha da marca (1º filho)', () => {
   const css = ler('../../turista/src/pages/ToursVisual2026.css')
-  assert.match(css, /\.t2026-header > \.relative:first-child \{\s*min-height: 60px;/)
+  assert.match(css, /\.t2026-header > \.relative:first-child \{\s*min-height: 78px;/)
   assert.doesNotMatch(css, /\.t2026-header > \.relative \{/, 'sem a regra larga que pegava a busca')
   // As caixas de busca do cabeçalho continuam sendo .relative logo depois da marca.
   const tours = ler('../../turista/src/pages/Tours.jsx')
