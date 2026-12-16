@@ -29,14 +29,20 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto) {
     (passeio ? 'Passeio' : 'Translado' + desteTrecho) + (trecho ? ': ' + trecho : ''),
     data + ' às ' + hora + (Number.isSafeInteger(pax) && pax > 0 ? ' · ' + pax + (pax === 1 ? ' passageiro' : ' passageiros') : ''),
   ].join('\n')
-  const valores = [
-    sinalPrevisto === valor
-      ? 'Valor total para reservar: ' + dinheiro(valor)
-      : 'Total' + desteTrecho + ': ' + dinheiro(valor),
-    sinalPrevisto > 0 && sinalPrevisto < valor ? 'Sinal para reservar: ' + dinheiro(sinalPrevisto) : '',
-    sinalPrevisto !== null && sinalPrevisto < valor
-      ? 'Saldo no embarque: ' + dinheiro(valor - sinalPrevisto) + ' (direto ao prestador)' : '',
-  ].filter(Boolean).join('\n')
+  const quando = passeio ? 'No dia do passeio'
+    : desteTrecho ? 'No dia' + desteTrecho : 'No dia do translado'
+  const noDia = (quantia) => quando + ': pague ' + dinheiro(quantia) + ' diretamente a quem vai realizar o serviço.'
+  const valores = sinalPrevisto === valor
+    ? 'Para reservar agora, pague o valor total de ' + dinheiro(valor) + ' à Turiva.'
+    : sinalPrevisto === 0
+      ? noDia(valor)
+      : [
+          'Total' + desteTrecho + ': ' + dinheiro(valor),
+          ...(sinalPrevisto !== null ? [
+            'Para reservar agora: pague ' + dinheiro(sinalPrevisto) + ' à Turiva.',
+            noDia(valor - sinalPrevisto),
+          ] : []),
+        ].join('\n')
   const outroTrecho = leg === 'ida' || antigoIdaVolta ? 'A volta não está incluída nesta proposta.'
     : leg === 'volta' ? 'A ida não está incluída nesta proposta.' : ''
   return [
