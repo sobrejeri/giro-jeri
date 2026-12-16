@@ -20,14 +20,14 @@ jobs:
           node-version: '22'
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.39.2
       - run: npm install --no-audit --no-fund
       - name: Subir Supabase local, sem vínculos nem credenciais externas
         run: |
           mkdir -p "$RUNNER_TEMP/turiva-operator-auth"
           cd "$RUNNER_TEMP/turiva-operator-auth"
           supabase init
-          supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
           supabase status -o env > "$RUNNER_TEMP/turiva-operator-auth.env"
       - name: Testar login e baixa pelas rotas reais
         env:
