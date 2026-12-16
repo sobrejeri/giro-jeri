@@ -328,6 +328,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
             </>
           )}
         </div>
+        {pago && !cancelInfo(b).cancelada && <SaldoWhatsapp booking={b} />}
       </td>
     </tr>
   )

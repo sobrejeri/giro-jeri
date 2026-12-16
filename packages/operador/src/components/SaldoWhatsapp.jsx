@@ -5,19 +5,16 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, Wallet, CheckCircle2, Users, ChevronDown } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 
 const brl = (centavos) => (Number(centavos || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const cpfMostrado = (cpf) => {
-  const d = String(cpf || '').replace(/\D/g, '')
-  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d
-}
-
 export default function SaldoWhatsapp({ booking }) {
   const qc = useQueryClient()
+  const { user } = useAuth()
   const [abrir, setAbrir] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
-  const ativo = booking?.source_channel === 'whatsapp'
+  const ativo = user?.user_type === 'admin' && booking?.source_channel === 'whatsapp'
   const { data } = useQuery({
     queryKey: ['fechamento-whatsapp', booking?.id],
     queryFn:  () => api.getFechamentoWhatsapp(booking.id),
@@ -88,7 +85,7 @@ export default function SaldoWhatsapp({ booking }) {
               {passageiros.map((p, i) => (
                 <li key={i} className="flex justify-between gap-2 rounded-lg bg-white px-2 py-1">
                   <span className="truncate">{i + 1}. {p.nome}</span>
-                  <span className="text-[11px] tabular-nums text-gray-500 shrink-0">{cpfMostrado(p.cpf)}</span>
+                  <span className="text-[11px] tabular-nums text-gray-500 shrink-0">{p.cpf}</span>
                 </li>
               ))}
             </ol>

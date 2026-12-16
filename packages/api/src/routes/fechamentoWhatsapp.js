@@ -7,9 +7,9 @@
 // embarque; sem registrar o saldo, a reserva não pode ser concluída.
 //
 //   GET  /api/cotacoes-whatsapp/operadores                (admin) operadores ativos
-//   POST /api/cotacoes-whatsapp/:tipo/:id/fechar          (admin|operador)
-//   GET  /api/cotacoes-whatsapp/reservas/:bookingId       (admin|operador da reserva)
-//   POST /api/cotacoes-whatsapp/reservas/:bookingId/saldo (admin|operador da reserva)
+//   POST /api/cotacoes-whatsapp/:tipo/:id/fechar          (admin)
+//   GET  /api/cotacoes-whatsapp/reservas/:bookingId       (admin)
+//   POST /api/cotacoes-whatsapp/reservas/:bookingId/saldo (admin)
 //
 // Regras e travas ficam no banco (migração 20261216170000): esta rota valida
 // a entrada, monta os textos da reserva e traduz o resultado.
@@ -17,13 +17,14 @@
 import { createRegistrarPropostaEnviada } from '../services/propostaWhatsappEnviada.js'
 import { createContatoPropostaWhatsapp } from '../services/contatoPropostaWhatsapp.js'
 import { Router } from 'express'
+import { resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js'
 import { z }      from 'zod'
 import { supabase } from '../supabase.js'
-import { authenticate, requireOperator } from '../middleware/auth.js'
+import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { notifyUser } from '../services/notify.js'
 
 const router = Router()
-router.use(authenticate, requireOperator)
+router.use(authenticate, requireAdmin)
 router.get('/:tipo/:id/contato-proposta', createContatoPropostaWhatsapp({ db: supabase }))
 router.post('/:tipo/:id/proposta-enviada', createRegistrarPropostaEnviada({ db: supabase }))
 router.post('/:tipo/:id/proposta-enviada-com-taxa', createRegistrarPropostaEnviada({ db: supabase }))
@@ -154,7 +155,7 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
       return res.status(400).json({ error: 'Há CPF repetido na lista de passageiros.' })
     }
 
-    const operadorId = req.user.user_type === 'admin' ? body.operador_id : req.user.id
+    const operadorId = body.operador_id
     if (!operadorId) return res.status(400).json({ error: MENSAGENS.operador_invalido[1] })
 
     const textos = await textosDaReserva(tipo, id)
@@ -201,14 +202,15 @@ router.get('/reservas/:bookingId', async (req, res, next) => {
     if (!z.string().uuid().safeParse(bookingId).success) return res.status(404).json({ error: 'Reserva não encontrada.' })
     const { data: b, error: eB } = await supabase.from('bookings').select('id, operator_id').eq('id', bookingId).maybeSingle()
     if (eB) throw eB
-    if (!b || (req.user.user_type !== 'admin' && b.operator_id !== req.user.id)) return res.status(404).json({ error: 'Reserva não encontrada.' })
+    if (!b) return res.status(404).json({ error: 'Reserva não encontrada.' })
     const { data: f, error } = await supabase.from('turiva_fechamentos_whatsapp')
       .select('total_centavos, pago_centavos, saldo_centavos, referencia, passageiros, registrado_em, saldo_recebido_em')
       .eq('booking_id', bookingId).maybeSingle()
     if (error && (error.code === '42P01' || error.code === 'PGRST205')) return res.json({ fechamento: null })
     if (error) throw error
     res.set('Cache-Control', 'private, no-store')
-    res.json({ fechamento: f || null })
+    const ordem = resumoOsWhatsapp(f)
+    res.json({ fechamento: f ? { ...f, passageiros: ordem ? [ordem.responsavel, ...ordem.passageiros] : [] } : null })
   } catch (err) { next(err) }
 })
 
@@ -223,7 +225,7 @@ router.post('/reservas/:bookingId/saldo', async (req, res, next) => {
     const estado = data?.estado
     if (estado === 'registrado' || estado === 'ja_registrado') return res.json({ ok: true, estado })
     const msg = {
-      negado: [403, 'Somente o operador da reserva ou o Admin registra o saldo.'],
+      negado: [403, 'Somente o Admin registra o saldo.'],
       sem_fechamento: [404, 'Esta reserva não foi fechada pelo WhatsApp.'],
       bloqueado: [409, 'A reserva não permite registrar o saldo agora.'],
     }[estado] || [409, 'Não foi possível registrar o saldo.']

@@ -32,12 +32,12 @@ test('valores em reais viram centavos inteiros', () => {
   assert.equal(emCentavos('-10'), null)
 })
 
-test('rota montada e protegida (admin e operadores)', () => {
+test('rota montada e exclusiva do administrador', () => {
   const index = ler('../src/index.js')
   assert.match(index, /app\.use\('\/api\/cotacoes-whatsapp', fechamentoWhatsappRoutes\)/)
-  assert.match(rota, /router\.use\(authenticate, requireOperator\)/)
-  // operador só fecha para si; Admin escolhe o operador
-  assert.match(rota, /req\.user\.user_type === 'admin' \? body\.operador_id : req\.user\.id/)
+  assert.match(rota, /router\.use\(authenticate, requireAdmin\)/)
+  // Admin escolhe o operador que vai executar
+  assert.match(rota, /const operadorId = body\.operador_id/)
   // número de passageiros tem de bater com a cotação
   assert.match(rota, /passageiros\.length !== Number\(textos\.quote\.people_count\)/)
   // banco sem a migração → 503 amigável, não erro 500

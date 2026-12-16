@@ -11,7 +11,7 @@ import { Router } from 'express'
 import { z }      from 'zod'
 import { supabase } from '../supabase.js'
 import { authenticate, requireOperator } from '../middleware/auth.js'
-import { comPropostasEnviadas } from '../services/propostaWhatsappEnviada.js'
+import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js'
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js'
 import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js'
 import { colunaFaltante } from '../lib/colunaFaltante.js'
@@ -182,7 +182,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .from('v_tour_quotes_dashboard').select('*')
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
-    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await comEtiquetaDoPasseio(data))))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await comEtiquetaDoPasseio(data)), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 
@@ -201,6 +201,10 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
       .from('tour_quotes').select('id, status').eq('id', req.params.id).maybeSingle()
     if (!existing) return res.status(404).json({ error: `Cotação ${req.params.id} não encontrada` })
     if (existing.status !== 'pending_quote') return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' })
+
+    if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'passeio', existing.id)) {
+      return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' })
+    }
 
     const { data: setting } = await supabase
       .from('system_settings').select('setting_value').eq('setting_key', 'quote_expiry_hours').maybeSingle()

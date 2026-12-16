@@ -9,7 +9,7 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
-import { comPropostasEnviadas } from '../services/propostaWhatsappEnviada.js';
+import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
@@ -637,7 +637,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data)))));
+    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data))), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -672,7 +672,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
       return liberado
         ? { ...q, users: byId.get(q.user_id) || null }
         : { ...q, users: null, customer_locked: true };
-    })));
+    }), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -704,6 +704,10 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     }
     if (existing.status !== 'pending_quote') {
       return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' });
+    }
+
+    if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'translado', existing.id)) {
+      return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });
     }
 
     // Prazo para o cliente responder (configurável — padrão 2h)

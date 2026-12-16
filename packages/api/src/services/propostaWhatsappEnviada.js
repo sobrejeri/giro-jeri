@@ -40,7 +40,13 @@ export function createRegistrarPropostaEnviada({ db, now = () => new Date() }) {
   }
 }
 
-export async function comPropostasEnviadas(db, tipo, cotacoes) {
+export async function propostaWhatsappRegistrada(db, tipo, id) {
+  const { data, error } = await db.from(tabela).select('cotacao_id').eq('tipo', tipo).eq('cotacao_id', id).maybeSingle()
+  if (error) throw error
+  return !!data
+}
+
+export async function comPropostasEnviadas(db, tipo, cotacoes, { admin = true } = {}) {
   const linhas = cotacoes || []
   const ids = [...new Set(linhas.filter(q => q.id && !q.booking_id && ['pending_quote', 'quoted'].includes(q.status)).map(q => q.id))]
   const propostas = new Map()
@@ -50,5 +56,6 @@ export async function comPropostasEnviadas(db, tipo, cotacoes) {
     if (error) throw error
     for (const { cotacao_id, ...dados } of data || []) propostas.set(cotacao_id, dados)
   }
+  if (!admin) return linhas.filter(q => !propostas.has(q.id))
   return linhas.map(q => propostas.has(q.id) ? { ...q, proposta_whatsapp: propostas.get(q.id) } : q)
 }

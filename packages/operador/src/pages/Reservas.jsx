@@ -886,10 +886,10 @@ export default function Reservas({ soNovas = false }) {
   ].map(classificarHorario).filter(q => q._horario === 'futuro')
   const idsPropostas = new Set(propostasEnviadas.map(q => q.id))
   const cotadasNoApp = quotedQuotes.filter(q => !idsPropostas.has(q.id))
-  const secaoPropostasEnviadas = propostasEnviadas.length > 0 && (
+  const secaoPropostasEnviadas = isElevated && propostasEnviadas.length > 0 && (
     <section className="space-y-3" aria-label="Propostas enviadas">
       <h3 className="text-sm font-bold text-blue-800">Propostas enviadas ({propostasEnviadas.length})</h3>
-      <QuoteRequestRows quotes={propostasEnviadas} onFecharWhatsapp={setFecharZap} />
+      <QuoteRequestRows quotes={propostasEnviadas} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
     </section>
   )
   const foraDaFila = [...pendentesPorHorario, ...cotadosPorHorario].filter(q => q._horario !== 'futuro')
@@ -1269,7 +1269,7 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {soNovas && secaoPropostasEnviadas}
           </div>
         )
@@ -1282,7 +1282,7 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {secaoPropostasEnviadas}
           </div>
         )
@@ -1303,7 +1303,7 @@ export default function Reservas({ soNovas = false }) {
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}
@@ -1367,7 +1367,7 @@ export default function Reservas({ soNovas = false }) {
         </details>
       )}
 
-      <FecharPeloWhatsapp
+      {isElevated && <FecharPeloWhatsapp
         quote={fecharZap}
         isAdmin={isElevated}
         onClose={() => setFecharZap(null)}
@@ -1387,7 +1387,7 @@ export default function Reservas({ soNovas = false }) {
           queryClient.invalidateQueries({ queryKey: ['dispatch'] })
           setToast({ message: `Reserva ${r?.booking_code || ''} criada e enviada para o Despacho.`, type: 'success' })
         }}
-      />
+      />}
 
       <Modal open={!!quoteModal} onClose={() => setQuoteModal(null)} title={quoteModal?._kind === 'tour' ? 'Definir valor do passeio' : (trechoCotacaoAberta ? `Definir valor · ${trechoCotacaoAberta}` : 'Definir valor da corrida')} size="sm">
         {quoteModal && (
