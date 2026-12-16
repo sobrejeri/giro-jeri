@@ -49,9 +49,11 @@ test('POST grouped quote: auth, active regional quote-only catalog, independent 
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}))
-  const post=(body,auth=true)=>fetch('http://127.0.0.1:'+server.address().port+'/api/transfers/quotes',{
+  const post=(body,auth=true,path='/quotes/round-trip')=>fetch('http://127.0.0.1:'+server.address().port+'/api/transfers'+path,{
     method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer fixture'}:{})},body:JSON.stringify(body)})
   assert.equal((await post(payload,false)).status,401)
+  assert.equal((await post(payload,true,'/quotes')).status,400)
+  assert.equal((await post({...payload,volta_hora:undefined,volta_data:undefined,chave_grupo:undefined})).status,400)
   assert.equal((await post({...payload,volta_hora:null})).status,400)
   allow=false; assert.equal((await post(payload)).status,400); assert.equal(calls.length,0)
   allow=true

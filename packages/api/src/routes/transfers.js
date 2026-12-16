@@ -488,12 +488,14 @@ async function comGrupoDaCotacao(linhas) {
 }
 
 // ── POST /api/transfers/quotes ─────────────────────────
-router.post('/quotes', authenticate, async (req, res, next) => {
+router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, next) => {
   try {
     const body = quoteSchema.parse(req.body);
 
     const roundTrip = readRoundTripQuote(req.body);
     if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
+    const pedidoAgrupado = req.path === '/quotes/round-trip';
+    if (pedidoAgrupado !== Boolean(roundTrip)) return res.status(400).json({ error: 'Use o formulário correto para cotar um ou dois trechos.' });
     if (roundTrip) {
       const { data: selected, error: routeError } = await supabase
         .from('transfer_routes')

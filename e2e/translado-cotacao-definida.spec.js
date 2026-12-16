@@ -7,6 +7,7 @@ const rota = {
 
 test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na cotação', async ({ page }) => {
   const pedidos = []
+  const caminhos = []
   const livre = { id:'hilux', name:'Hilux terrestre', modal:'terrestre', is_transport:true, is_transfer_allowed:true }
   const aereo = { ...livre, id:'heli', name:'Helicóptero', modal:'aereo' }
   const consultasFrota = []
@@ -29,7 +30,8 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
       return r.fulfill({ json: regiao ? [] : [veiculo] })
     }
     if (p === '/api/vehicles') return r.fulfill({ json: [livre, aereo, extra, {...extra, id:'oculto', name:'Guia desabilitado', is_transfer_allowed:false}] })
-    if (p === '/api/transfers/quotes' && r.request().method() === 'POST') {
+    if (['/api/transfers/quotes', '/api/transfers/quotes/round-trip'].includes(p) && r.request().method() === 'POST') {
+      caminhos.push(p)
       pedidos.push(r.request().postDataJSON())
       return r.fulfill({ status: 201, json: pedidos.at(-1).chave_grupo ? { group_id:'grupo-ficticio', ida:{id:'ida',estado:'pending_quote'}, volta:{id:'volta',estado:'pending_quote'} } : { id:'cotacao-ficticia' } })
     }
@@ -76,6 +78,7 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   expect(pedidos[0].special_notes).toContain('Serviços adicionais: Guia turístico')
   expect(pedidos[0].special_notes).toContain('Serviço opcional solicitado (sujeito a confirmação): Cadeirinha')
   expect(pedidos[0]).toMatchObject({volta_data:'19/12/2026'.split('/').reverse().join('-'),volta_hora:'19:00'})
+  expect(caminhos[0]).toBe('/api/transfers/quotes/round-trip')
   expect(pedidos[0].chave_grupo).toMatch(/^[0-9a-f-]{36}$/i)
   await page.getByRole('button', { name: 'Translado personalizado', exact: true }).click()
   await expect(page.locator('.t2026-quote-tag:visible')).toHaveCount(0)
