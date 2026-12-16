@@ -142,10 +142,13 @@ test('turista: passeio sob cotacao usa roteiro fixo e nao exige partida duplicad
   assert.doesNotMatch(pp, /Roteiro já preenchido — ajuste se quiser/, 'nao prometer editor ou parada quando nao ha roteiro estruturado')
 })
 
-test('turista: translado personalizado com a rota — etiqueta só enquanto origem e destino forem os dela', () => {
+test('turista: cotação de translado mantém a rota fixa e solta a etiqueta no modo livre', () => {
   for (const f of ['pages/Transfers.jsx', 'pages/TransfersDesktop.jsx']) {
     const s = turista(f)
-    assert.match(s, /customOrigin === customRoute\.origin_name && customDest === customRoute\.destination_name/, f)
+    assert.match(s, /const rotaDaVitrine = customRoute/, f)
+    assert.match(s, /setCustomOrigin\(r\.origin_name \|\| ''\)[\s\S]*?setCustomDest\(r\.destination_name \|\| ''\)/, f)
+    assert.match(s, /rotaDaVitrine \? <OpcoesCotacaoTranslado[^>]+\/> : \(/, f)
+    assert.match(s, /setCustomRoute\(null\); resetarOpcoesCotacao\(\)/, f)
     assert.match(s, /\.\.\.\(rotaDaVitrine \? \{ route_id: rotaDaVitrine\.id \} : \{\}\)/, f)
     assert.match(s, /navState\?\.cotacaoRotaId/, `${f}: atalho da página inicial`)
   }
