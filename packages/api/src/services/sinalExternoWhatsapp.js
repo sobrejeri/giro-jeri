@@ -14,7 +14,7 @@ const pareceCartao = (s) => {
  },0)%10===0
 }
 
-export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1' } = {}) {
+export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1', aoConfirmar = async () => {} } = {}) {
  async function chamar(req, acao, body = {}) {
   return db.rpc('turiva_sinal_externo', {
    p_ator: req.user.id,
@@ -37,7 +37,7 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
    const {data,error} = await chamar(req,'listar')
    if (error) return !habilitado() && rpcAusente(error) ? res.json({lista:[]}) : erro(res)
    if (!Array.isArray(data?.lista)) return erro(res)
-   res.json({lista: data.lista.filter(v => v && typeof v === 'object').map(publico)})
+   res.json({lista: data.lista.filter(v => v && typeof v === 'object' && (habilitado() || v.estado !== 'elegivel')).map(publico)})
   } catch { return erro(res) }
  })
  router.get('/:id/sinal-externo', cache, autenticar, async (req,res) => {
@@ -70,6 +70,12 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
     ...publico(data),error:'Ação bloqueada. Confira o estado da reserva e qualquer cobrança anterior.',
    })
    res.json(publico(data))
+   if (acao === 'confirmar' && data.estado === 'confirmado' && data.novo === true) {
+    // Disparo pós-gravação e somente na primeira confirmação. Uma repetição
+    // da requisição não tenta enviar de novo, inclusive em timeout do provedor.
+    Promise.resolve().then(() => aoConfirmar(req.params.id, publico(data)))
+      .catch(() => console.warn('[sinal-externo] aviso não confirmado'))
+   }
   } catch { return erro(res) }
  })
 }
