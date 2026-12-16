@@ -14,8 +14,9 @@ import {
   Star, Clock, Heart, ArrowRight, Compass, Car, Users,
   ShieldCheck, MapPin, CalendarCheck, Headphones, Lock, RefreshCcw,
   ChevronDown, Instagram, Send, Sparkles, HeartHandshake, Plane,
-  Sun, Search, Smartphone, Waves, Mountain,
+  Sun, Search, Smartphone, Waves, Mountain, ParkingSquare, Route, Sunset, CarFront, MessageCircle,
 } from 'lucide-react'
+import { waSupportLink } from '../lib/support'
 
 const fmtPrice   = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR')}`
 const todayIso   = () => new Date().toISOString().slice(0, 10)
@@ -203,15 +204,61 @@ function FeaturedCard({ tour, tag, gradient, isFav, onToggleFav, onClick }) {
   )
 }
 
-// Ícone da pastilha de categoria por palavra-chave (os nomes vêm do admin).
-function chipIcon(name = '') {
-  const s = name.toLowerCase()
-  if (/lago|lagoa/.test(s)) return Waves
-  if (/aventura|adventure|trilha/.test(s)) return Mountain
-  if (/buggy|4x4|quadri/.test(s)) return Car
-  if (/sol|sunset|pôr|por do/.test(s)) return Sun
-  return Compass
+// Card do mosaico (PC): foto ocupando tudo, texto em branco por cima.
+function MosaicoCard({ tour, grande, tag, gradient, isFav, onToggleFav, onClick }) {
+  const { t } = useTranslation()
+  const precoEntrada = precoDeEntrada(tour)
+  return (
+    <div onClick={onClick} role="button" tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
+      className={`group relative cursor-pointer overflow-hidden rounded-3xl shadow-sm hover:shadow-xl transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40 ${grande ? 'col-span-2 row-span-2' : ''}`}>
+      {tour?.cover_image_url
+        ? <img src={tour.cover_image_url} alt={tour.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+        : <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`} />}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+      {tag && <span className="absolute top-4 left-4 bg-white/95 text-gray-800 text-[11px] font-bold px-3 py-1 rounded-full shadow-sm">{tag}</span>}
+      <button onClick={(e) => { e.stopPropagation(); onToggleFav?.(tour.id) }} aria-label={t('homePg.favoriteAria')}
+        className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow-sm flex items-center justify-center">
+        <Heart size={15} className={isFav ? 'fill-red-500 text-red-500' : 'text-gray-600'} />
+      </button>
+      <div className={`absolute inset-x-0 bottom-0 ${grande ? 'p-7' : 'p-5'}`}>
+        <h3 className={`text-white font-extrabold leading-tight drop-shadow ${grande ? 'text-[30px] 2xl:text-[34px]' : 'text-[18px] line-clamp-2'}`}>{tour?.name}</h3>
+        {grande && tour?.short_description && <p className="text-white/85 text-[14px] mt-2 line-clamp-2 max-w-[520px]">{tour.short_description}</p>}
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-white text-[14px] font-bold">
+            {precoEntrada
+              ? <>{t('homePg.fromLabel')} <span className="text-[18px]">{fmtPrice(precoEntrada.valor)}</span></>
+              : <span className="text-orange-300">{ehSobCotacao(tour) ? t('toursPg.card.quoteOnly') : t('homePg.checkPrices')}</span>}
+          </span>
+          <span className="inline-flex items-center gap-1.5 bg-white text-gray-900 group-hover:bg-brand group-hover:text-white font-bold text-[13px] rounded-full px-4 py-2 transition-colors shrink-0">
+            {t('homePg.viewDetails')} <ArrowRight size={14} />
+          </span>
+        </div>
+      </div>
+    </div>
+  )
 }
+
+// Ícone da pastilha de categoria por palavra-chave (os nomes vêm do admin).
+// Ícone + cor de cada categoria (pastilhas da home no PC). Cada tipo de
+// passeio tem a sua cor — antes era um traço cinza igual para todos.
+function chipVisual(name = '') {
+  const s = name.toLowerCase()
+  if (/voo|panor|heli|aéreo|aereo/.test(s)) return { Icon: Plane, cor: 'from-sky-500 to-indigo-500' }
+  if (/lago|lagoa|praia/.test(s)) return { Icon: Waves, cor: 'from-cyan-500 to-teal-500' }
+  if (/aventura|adventure|trilha/.test(s)) return { Icon: Mountain, cor: 'from-emerald-500 to-lime-500' }
+  if (/buggy|4x4|quadri/.test(s)) return { Icon: CarFront, cor: 'from-orange-500 to-amber-400' }
+  if (/sol|sunset|pôr|por do/.test(s)) return { Icon: Sunset, cor: 'from-rose-500 to-orange-400' }
+  return { Icon: Compass, cor: 'from-brand to-orange-400' }
+}
+
+// Faixa de confiança logo abaixo da busca (PC): só o que é verdade na Turiva.
+const CONFIANCA = [
+  [MessageCircle, 'from-emerald-500 to-green-400', 'trustNoSignupTitle', 'trustNoSignupDesc'],
+  [ShieldCheck,   'from-teal-600 to-cyan-500',     'trustPayAfterTitle', 'trustPayAfterDesc'],
+  [Users,         'from-orange-500 to-amber-400',  'trustLocalTitle',    'trustLocalDesc'],
+  [Headphones,    'from-indigo-500 to-sky-500',    'trustSupportTitle',  'trustSupportDesc'],
+]
 
 // Esta tela busca os PRÓPRIOS dados. Já recebeu tudo por propriedade — nove
 // delas — e quando a home de celular foi redesenhada o `<HomeDesktop />` passou
@@ -269,6 +316,15 @@ export default function HomeDesktop() {
     staleTime: 10 * 60 * 1000,
   })
   const partners = Array.isArray(partnersData) ? partnersData : []
+  // Nota geral REAL (média ponderada das notas dos operadores). Sem avaliação, não aparece.
+  const notaGeral = useMemo(() => {
+    let soma = 0, total = 0
+    for (const p of partners) {
+      const n = Number(p.rating_count) || 0, m = Number(p.rating_average) || 0
+      if (n > 0 && m > 0) { soma += m * n; total += n }
+    }
+    return total > 0 ? { valor: soma / total, media: (soma / total).toFixed(1).replace('.', ','), total } : null
+  }, [partners])
 
   // Nome do lugar — segue SEMPRE a região atual do app (localização
   // selecionada/detectada), e NUNCA o título do banner do admin: aquilo é texto
@@ -303,7 +359,7 @@ export default function HomeDesktop() {
   }, [list])
   const featuredList = useMemo(() => {
     const base = chip ? list.filter((tr) => tr?.categories?.id === chip) : list
-    return base.slice(0, 3)
+    return base.slice(0, 5)
   }, [list, chip])
 
   // Alta temporada: datas exatas em laranja no calendário da busca.
@@ -361,7 +417,7 @@ export default function HomeDesktop() {
   }, [routeDests, tDest])
 
   const topThree = list.slice(0, 3)
-  const gridRest = list.slice(3, 9)
+  const gridRest = list.slice(5, 11)
   const heroImg  = bannerImg || list.find((t) => t.cover_image_url)?.cover_image_url || null
 
   function handleSearch() {
@@ -374,206 +430,158 @@ export default function HomeDesktop() {
 
   return (
     <div className="w-full">
-      {/* ── HERO (2 colunas: convite à esquerda, busca à direita) ── */}
-      {/* z-30 (não overflow-hidden na section): o popover do calendário abre
-          para baixo e precisa transbordar o hero sem ser cortado nem ficar
-          atrás da seção seguinte. Só a CAMADA DE FUNDO recorta a imagem. */}
-      <section className="relative z-30 bg-white mt-5 mx-auto w-[calc(100%-48px)] 2xl:w-[calc(100%-80px)] max-w-[1920px] rounded-2xl border border-gray-200/70 shadow-sm">
-        <div className="absolute inset-0 overflow-hidden rounded-2xl">
-          {heroImg ? (
-            <img src={heroImg} alt={placeName} className="absolute inset-0 w-full h-full object-cover" />
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-sky-300 via-cyan-200 to-amber-100" />
+      {/* ── HERO IMERSIVO: foto de ponta a ponta, título grande em branco ── */}
+      <section className="relative isolate overflow-hidden min-h-[520px] 2xl:min-h-[600px] flex items-start">
+        {heroImg ? (
+          <img src={heroImg} alt={placeName} className="absolute inset-0 -z-10 w-full h-full object-cover" />
+        ) : (
+          <div className="absolute inset-0 -z-10 bg-gradient-to-br from-[#0d3b46] via-[#1c8ba3] to-orange-300" />
+        )}
+        {/* Escurece à esquerda e embaixo: texto branco legível sobre qualquer foto. */}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/35 to-black/0" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/55 via-transparent to-black/20" />
+
+        <div className="w-full max-w-[2000px] mx-auto px-6 2xl:px-10 pt-16 2xl:pt-20 pb-36">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[13px] font-semibold px-3.5 py-1.5">
+            <MapPin size={14} className="text-orange-300" /> {t('homePg.heroEyebrow', { place: placeName })}
+          </span>
+          <h1 className="mt-5 font-giro text-white font-extrabold leading-[1.02] text-[48px] xl:text-[60px] 2xl:text-[72px] max-w-[820px] drop-shadow-[0_2px_18px_rgba(0,0,0,.35)] break-words">
+            {bannerTitle || t('homePg.heroHeadline', { place: placeName })}
+          </h1>
+          <p className="mt-4 text-white/90 text-[18px] 2xl:text-[20px] font-medium leading-relaxed max-w-[560px]">
+            {bannerSubtitle || t('homePg.heroTagline')}
+          </p>
+          {notaGeral && (
+            <Link to="/avaliacoes" className="mt-5 inline-flex items-center gap-2 text-white text-[14px] font-semibold hover:underline">
+              <span className="inline-flex">{[1,2,3,4,5].map((n) => <Star key={n} size={16} className={n <= Math.round(notaGeral.valor) ? 'fill-amber-400 text-amber-400' : 'text-white/40'} />)}</span>
+              <span className="font-extrabold">{notaGeral.media}</span>
+              <span className="text-white/80">· {t('homePg.heroRatingCount', { count: notaGeral.total })}</span>
+            </Link>
           )}
-          {/* Clareia a esquerda (texto escuro legível) e funde a base no fundo
-              areia. O véu era 55% no meio — exatamente onde fica o título —, e
-              com um banner que já traz texto ou é muito movimentado o título
-              ficava ilegível. Agora a coluna do texto fica quase opaca e a
-              foto aparece inteira da busca para a direita. */}
-          {/* Desfoque só na coluna do texto (a máscara o apaga rumo à direita):
-              letras e detalhes da foto viravam "fantasmas" atrás do título. */}
-          <div
-            className="absolute inset-0"
-            style={{
-              backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
-              maskImage: 'linear-gradient(90deg, #000 0%, #000 46%, transparent 68%)',
-              WebkitMaskImage: 'linear-gradient(90deg, #000 0%, #000 46%, transparent 68%)',
-            }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{ background: 'linear-gradient(90deg, rgba(255,253,250,.97) 0%, rgba(255,253,250,.93) 36%, rgba(255,253,250,.7) 50%, rgba(255,253,250,.16) 66%, rgba(255,253,250,0) 78%)' }}
-          />
-        </div>
-
-        <div className="relative z-10 px-8 2xl:px-12 py-8 xl:py-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_460px] gap-6 items-center">
-          {/* ESQUERDA — convite */}
-          <div>
-            <p className="text-brand font-bold text-[13px] tracking-[0.22em] uppercase">
-              {t('homePg.heroEyebrow', { place: placeName })}
-            </p>
-            <div className="relative inline-block mt-1">
-              <h1 className="font-giro text-[#35251d] font-extrabold leading-[1.08] text-[32px] xl:text-[40px] 2xl:text-[46px] max-w-[620px] break-words">
-                {bannerTitle || t('homePg.heroHeadline', { place: placeName })}
-              </h1>
-              <Sun size={24} className="hidden 2xl:block absolute -top-1 -right-7 text-brand" strokeWidth={2.2} />
-            </div>
-            <div className="mt-3 max-w-[440px]">
-              <p className="text-[#134e5e] text-[18px] font-semibold leading-relaxed">
-                {bannerSubtitle || t('homePg.heroTagline')}
-              </p>
-              {/* rabisco à mão sob o texto */}
-              <svg viewBox="0 0 240 12" className="mt-1 w-52 h-3 text-brand" fill="none" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M2 8 Q 40 1 80 6 T 160 6 T 238 5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-            </div>
-            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3">
-              <div className="inline-flex items-center gap-2 text-[#134e5e] text-[14px] font-semibold">
-                <span className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center">
-                  <Users size={16} className="text-brand" />
-                </span>
-                {t('homePg.heroBadgeLocalOperators')}
-              </div>
-              <div className="inline-flex items-center gap-2 text-[#134e5e] text-[14px] font-semibold">
-                <span className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center">
-                  <Smartphone size={16} className="text-brand" />
-                </span>
-                {t('homePg.heroBadgeAppBooking')}
-              </div>
-            </div>
-          </div>
-
-          {/* DIREITA — cartão de busca */}
-          <div className="bg-white/95 rounded-2xl shadow-lg border border-white p-4 xl:p-5 min-w-0">
-            <h2 className="text-[24px] font-extrabold text-gray-900 leading-tight">{t('homePg.searchCardTitle')}</h2>
-            <p className="text-[13px] text-gray-500 mt-1">{t('homePg.searchCardSubtitle', { place: placeShort })}</p>
-
-            {/* Busca livre */}
-            <div className="relative mt-4">
-              <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}
-                placeholder={t('homePg.searchPlaceholder')}
-                className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
-              />
-            </div>
-
-            {/* Dois modos (Passeios / Transfers) */}
-            <div className="grid grid-cols-2 gap-3 mt-3">
-              <button
-                onClick={() => setTab('passeios')}
-                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-left transition-all ${
-                  tab === 'passeios' ? 'bg-brand text-white shadow-md shadow-brand/25 ring-2 ring-brand/30' : 'bg-brand/90 text-white/95 hover:bg-brand'
-                }`}
-              >
-                <Compass size={20} className="shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-[14px] font-bold leading-tight">{t('homePg.toursCardTitle')}</span>
-                  <span className="block text-[11px] text-white/85 leading-tight truncate">{t('homePg.toursCardTagline')}</span>
-                </span>
-              </button>
-              <button
-                onClick={() => setTab('transfers')}
-                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-left transition-all ${
-                  tab === 'transfers' ? 'bg-[#155e75] text-white shadow-md shadow-[#155e75]/25 ring-2 ring-[#155e75]/30' : 'bg-[#155e75]/90 text-white/95 hover:bg-[#155e75]'
-                }`}
-              >
-                <Car size={20} className="shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-[14px] font-bold leading-tight">{t('homePg.transfersCardTitle')}</span>
-                  <span className="block text-[11px] text-white/85 leading-tight truncate">{t('homePg.transfersCardTagline')}</span>
-                </span>
-              </button>
-            </div>
-
-            {/* Campos. Colunas desiguais: com três iguais o "Saindo de" cortava
-                "Jijoca de Jeric…" (e no translado a origem e o destino). */}
-            <div className={`grid gap-2.5 mt-3 ${tab === 'transfers' ? 'grid-cols-[1.2fr_1.2fr_1fr]' : 'grid-cols-[1.45fr_1fr_1fr]'}`}>
-              {/* 1ª coluna: Saindo de (região no passeio, origem no transfer) */}
-              {tab === 'transfers' ? (
-                <div className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 focus-within:border-brand transition-colors">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.leavingFrom')}</label>
-                  <div className="relative w-full min-w-0">
-                    <select value={tOrigin} onChange={(e) => setTOrigin(e.target.value)} className="text-[13px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
-                      {routeOrigins.length === 0 && <option value="">{t('homePg.loadingRoutes')}</option>}
-                      {routeOrigins.map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                  </div>
-                </div>
-              ) : (
-                <button type="button" onClick={openPicker} className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors text-left">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.leavingFrom')}</span>
-                  <span className="flex items-center gap-1 min-w-0">
-                    <MapPin size={12} className="text-brand shrink-0" />
-                    <span className="text-[13px] font-semibold text-gray-800 truncate">{region?.name || t('homePg.selectRegion')}</span>
-                  </span>
-                </button>
-              )}
-              {/* 2ª coluna: destino (transfers) OU data (passeios) */}
-              {tab === 'transfers' ? (
-                <div className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 focus-within:border-brand transition-colors">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.whereTo')}</label>
-                  <div className="relative w-full min-w-0">
-                    <select value={tDest} onChange={(e) => setTDest(e.target.value)} className="text-[13px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
-                      <option value="">{routeDests.length ? t('homePg.selectDestination') : t('homePg.chooseOriginFirst')}</option>
-                      {routeDests.map((d) => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                  </div>
-                </div>
-              ) : (
-                <div className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 focus-within:border-brand transition-colors">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.dateLabel')}</label>
-                  <DesktopDatePicker valueIso={date} onChange={setDate} minIso={todayIso()} seasons={seasons} />
-                </div>
-              )}
-              {/* 3ª coluna: pessoas (passeios) OU data (transfers) */}
-              {tab === 'transfers' ? (
-                <div className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 focus-within:border-brand transition-colors">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.dateLabel')}</label>
-                  <DesktopDatePicker valueIso={date} onChange={setDate} minIso={todayIso()} seasons={seasons} />
-                </div>
-              ) : (
-                <div className="min-w-0 flex flex-col gap-0.5 px-3 py-2.5 rounded-xl border border-gray-200 focus-within:border-brand transition-colors">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.peopleLabel')}</label>
-                  <div className="relative w-full min-w-0">
-                    <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="text-[13px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
-                      {[1,2,3,4,5,6,7,8,9,10,12,15,20].map((n) => (
-                        <option key={n} value={n}>{n} {t(n !== 1 ? 'homePg.personPlural' : 'homePg.personSingular')}</option>
-                      ))}
-                    </select>
-                    <ChevronDown size={13} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Buscar */}
-            <button
-              onClick={handleSearch}
-              className="mt-3 w-full inline-flex items-center justify-center gap-2 bg-brand hover:bg-brand-600 text-white font-bold text-[15px] rounded-xl px-4 py-3.5 transition-colors shadow-md shadow-brand/30"
-            >
-              {tab === 'transfers' ? t('homePg.searchTransfersCta') : t('homePg.searchToursCta')} <ArrowRight size={17} />
-            </button>
-
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-gray-500">
-              <ShieldCheck size={14} className="text-emerald-500 shrink-0" /> {t('homePg.payAfterAccept')}
-            </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link to="/passeios" className="inline-flex items-center gap-2 bg-brand hover:bg-brand-600 text-white font-bold text-[15px] px-6 py-3.5 rounded-xl shadow-lg shadow-black/25 transition-colors">
+              {t('homePg.heroCtaTours')} <ArrowRight size={17} />
+            </Link>
+            <a href={waSupportLink(t('homePg.heroWhatsText'))} target="_blank" rel="noreferrer"
+              className="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-bold text-[15px] px-6 py-3.5 rounded-xl transition-colors">
+              <MessageCircle size={17} /> {t('homePg.heroCtaWhats')}
+            </a>
           </div>
         </div>
-
-        {/* (A legenda com o nome do lugar no canto da foto saiu: o nome já
-            está no menu, no título e no "Saindo de" da busca.) */}
       </section>
 
+      {/* ── BARRA DE BUSCA (sobe por cima da foto) ── */}
+      <div className="relative z-30 w-full max-w-[2000px] mx-auto px-6 2xl:px-10 -mt-24">
+        <div className="flex items-end gap-1.5 pl-2">
+          {[
+            ['passeios', Compass, t('homePg.toursCardTitle')],
+            ['transfers', CarFront, t('homePg.transfersCardTitle')],
+          ].map(([id, Icone, rotulo]) => (
+            <button key={id} type="button" onClick={() => setTab(id)}
+              className={`inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold transition-colors ${
+                tab === id ? 'bg-white text-gray-900' : 'bg-black/35 hover:bg-black/45 text-white backdrop-blur-md'
+              }`}>
+              <Icone size={17} className={tab === id ? 'text-brand' : ''} /> {rotulo}
+            </button>
+          ))}
+          <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+            <Route size={17} /> {t('homePg.svcCustomTitle')}
+          </Link>
+          <Link to="/estacionamento" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+            <ParkingSquare size={17} /> {t('homePg.svcParkingTitle')}
+          </Link>
+        </div>
+        <div className="bg-white rounded-2xl rounded-tl-none shadow-[0_18px_50px_-12px_rgba(0,0,0,.28)] border border-gray-100 p-2.5 flex items-stretch gap-1">
+          {tab === 'transfers' ? (
+            <>
+              <div className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors flex-1">
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.leavingFrom')}</label>
+                <div className="relative w-full min-w-0">
+                  <select value={tOrigin} onChange={(e) => setTOrigin(e.target.value)} className="text-[14px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
+                    {routeOrigins.length === 0 && <option value="">{t('homePg.loadingRoutes')}</option>}
+                    {routeOrigins.map((o) => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                  <ChevronDown size={14} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                </div>
+              </div>
+              <div className="w-px bg-gray-100 my-2" />
+              <div className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors flex-1">
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.whereTo')}</label>
+                <div className="relative w-full min-w-0">
+                  <select value={tDest} onChange={(e) => setTDest(e.target.value)} className="text-[14px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
+                    <option value="">{routeDests.length ? t('homePg.selectDestination') : t('homePg.chooseOriginFirst')}</option>
+                    {routeDests.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                  <ChevronDown size={14} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors flex-[1.6]">
+                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.searchWhatLabel')}</label>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Search size={15} className="text-brand shrink-0" />
+                  <input value={search} onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}
+                    placeholder={t('homePg.searchPlaceholder')}
+                    className="w-full min-w-0 text-[14px] font-semibold text-gray-800 placeholder-gray-400 placeholder:font-normal bg-transparent outline-none" />
+                </div>
+              </div>
+              <div className="w-px bg-gray-100 my-2" />
+              <button type="button" onClick={openPicker} className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors flex-1 text-left">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.leavingFrom')}</span>
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <MapPin size={14} className="text-brand shrink-0" />
+                  <span className="text-[14px] font-semibold text-gray-800 truncate">{region?.name || t('homePg.selectRegion')}</span>
+                </span>
+              </button>
+            </>
+          )}
+          <div className="w-px bg-gray-100 my-2" />
+          <div className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors w-[170px] shrink-0">
+            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.dateLabel')}</label>
+            <DesktopDatePicker valueIso={date} onChange={setDate} minIso={todayIso()} seasons={seasons} />
+          </div>
+          <div className="w-px bg-gray-100 my-2" />
+          <div className="min-w-0 flex flex-col justify-center gap-0.5 px-4 py-2.5 rounded-xl hover:bg-gray-50 focus-within:bg-gray-50 transition-colors w-[150px] shrink-0">
+            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.peopleLabel')}</label>
+            <div className="relative w-full min-w-0">
+              <select value={people} onChange={(e) => setPeople(Number(e.target.value))} className="text-[14px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
+                {[1,2,3,4,5,6,7,8,9,10,12,15,20].map((n) => (
+                  <option key={n} value={n}>{n} {t(n !== 1 ? 'homePg.personPlural' : 'homePg.personSingular')}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+          <button onClick={handleSearch}
+            className="shrink-0 inline-flex items-center justify-center gap-2 bg-brand hover:bg-brand-600 text-white font-bold text-[15px] rounded-xl px-7 transition-colors shadow-md shadow-brand/30">
+            <Search size={17} /> {tab === 'transfers' ? t('homePg.searchTransfersCta') : t('homePg.searchToursCta')}
+          </button>
+        </div>
+
+        {/* Faixa de confiança: o que tira o medo de pedir. */}
+        <div className="mt-5 grid grid-cols-2 xl:grid-cols-4 gap-3">
+          {CONFIANCA.map(([Icone, cor, titulo, texto]) => (
+            <div key={titulo} className="flex items-center gap-3 rounded-2xl bg-white border border-gray-100 shadow-sm px-4 py-3.5">
+              <span className={`w-11 h-11 rounded-xl bg-gradient-to-br ${cor} text-white flex items-center justify-center shrink-0 shadow-sm`}>
+                <Icone size={20} strokeWidth={2.2} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-extrabold text-gray-900 leading-tight">{t(`homePg.${titulo}`)}</span>
+                <span className="block text-[12px] text-gray-500 leading-snug mt-0.5">{t(`homePg.${texto}`)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* ── SEU PRÓXIMO PASSEIO COMEÇA AQUI ─────────────────── */}
-      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-12 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="flex items-end justify-between gap-6 mb-5">
           <div>
-            <h2 className="flex items-center gap-2.5 text-[22px] font-extrabold text-gray-900 leading-tight">
+            <h2 className="flex items-center gap-2.5 text-[28px] font-extrabold text-gray-900 leading-tight">
               {t('homePg.nextTourHeading')} <Sun size={26} className="text-brand shrink-0" strokeWidth={2.2} />
             </h2>
             <p className="text-[13px] text-gray-500 mt-1">{t('homePg.nextTourSubtitle')}</p>
@@ -588,24 +596,26 @@ export default function HomeDesktop() {
           <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-hide pb-1 mb-5">
             <button
               onClick={() => setChip('')}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-semibold transition-all ${
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-5 py-[13px] text-[13px] font-semibold transition-all ${
                 !chip ? 'bg-brand text-white shadow-sm shadow-brand/25' : 'bg-white text-gray-700 border border-gray-100 shadow-sm hover:border-gray-200'
               }`}
             >
               {t('homePg.chipAll')}
             </button>
             {homeCats.map((c) => {
-              const Icon = chipIcon(c.name)
+              const { Icon, cor } = chipVisual(c.name)
               const ativo = chip === c.id
               return (
                 <button
                   key={c.id}
                   onClick={() => setChip(ativo ? '' : c.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-semibold transition-all ${
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-full pl-1.5 pr-4 py-1.5 text-[13px] font-semibold transition-all ${
                     ativo ? 'bg-brand text-white shadow-sm shadow-brand/25' : 'bg-white text-gray-700 border border-gray-100 shadow-sm hover:border-gray-200'
                   }`}
                 >
-                  <Icon size={14} className={ativo ? 'text-white' : 'text-gray-400'} strokeWidth={2.2} />
+                  <span className={`w-8 h-8 rounded-full flex items-center justify-center ${ativo ? 'bg-white/20' : `bg-gradient-to-br ${cor}`} text-white`}>
+                    <Icon size={15} strokeWidth={2.3} />
+                  </span>
                   {c.name}
                 </button>
               )
@@ -622,12 +632,14 @@ export default function HomeDesktop() {
             {t('homePg.noToursInRegion')}
           </div>
         ) : (
-          <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
+          // Mosaico: o primeiro passeio em destaque grande, os outros ao lado.
+          <div className={`grid gap-4 h-[520px] 2xl:h-[600px] ${featuredList.length >= 5 ? 'grid-cols-4 grid-rows-2' : featuredList.length >= 3 ? 'grid-cols-3 grid-rows-2' : 'grid-cols-2 grid-rows-1'}`}>
             {featuredList.map((tour, i) => (
-              <FeaturedCard
+              <MosaicoCard
                 key={tour.id}
                 tour={tour}
-                tag={tagFor(tour, [t('homePg.tagBestSeller'), t('homePg.tagAdventure'), t('homePg.tagSunset')][i])}
+                grande={i === 0}
+                tag={tagFor(tour, tour?.categories?.name || null)}
                 gradient={FALLBACK_GRADIENTS[i % FALLBACK_GRADIENTS.length]}
                 isFav={favs?.has?.(tour.id)}
                 onToggleFav={toggleFav}
@@ -636,6 +648,27 @@ export default function HomeDesktop() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* ── COMO FUNCIONA ─────────────────────────────────────── */}
+      <section className="mt-12 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+        <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-8 2xl:p-10 grid grid-cols-[minmax(0,.8fr)_minmax(0,2fr)] gap-10 items-center">
+          <div>
+            <p className="text-brand text-[12px] font-bold uppercase tracking-[.18em]">{t('homePg.howEyebrow')}</p>
+            <h2 className="mt-2 text-[30px] font-extrabold text-gray-900 leading-tight">{t('homePg.howTitle')}</h2>
+            <p className="mt-2 text-[14px] text-gray-500 leading-relaxed">{t('homePg.howDesc')}</p>
+          </div>
+          <ol className="grid grid-cols-3 gap-5">
+            {[['howStep1Title', 'howStep1Desc', Search], ['howStep2Title', 'howStep2Desc', MessageCircle], ['howStep3Title', 'howStep3Desc', CalendarCheck]].map(([tt, dd, Icone], n) => (
+              <li key={tt} className="relative rounded-2xl bg-gray-50 p-5">
+                <span className="absolute top-4 right-5 text-[44px] font-black text-gray-200 leading-none">{n + 1}</span>
+                <span className="w-12 h-12 rounded-2xl bg-brand text-white flex items-center justify-center shadow-md shadow-brand/30"><Icone size={22} /></span>
+                <p className="mt-4 text-[16px] font-extrabold text-gray-900">{t(`homePg.${tt}`)}</p>
+                <p className="mt-1 text-[13px] text-gray-500 leading-relaxed">{t(`homePg.${dd}`)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       {/* ── SERVIÇOS EM DESTAQUE (passeios + rotas de transfer) ── */}

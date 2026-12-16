@@ -44,13 +44,14 @@ test('região: nome com truncamento seguro e sem a faixa repetida na home', () =
   assert.match(menu, /title=\{region\?\.name \|\| undefined\}/)
   assert.match(layout, /const mostraRegiao = pathname\.startsWith\('\/passeios'\) \|\| pathname\.startsWith\('\/transfers'\)/)
   assert.doesNotMatch(inicio, /<MapPin size=\{13\} \/> \{placeName\}/)
-  assert.match(inicio, /'grid-cols-\[1\.2fr_1\.2fr_1fr\]' : 'grid-cols-\[1\.45fr_1fr_1fr\]'/)
+  // Barra de busca: o "Saindo de" corta com reticências em vez de estourar.
+  assert.match(inicio, /truncate">\{region\?\.name \|\| t\('homePg\.selectRegion'\)\}/)
 })
 
-test('título legível sobre qualquer banner: desfoque e véu na coluna do texto', () => {
-  assert.match(inicio, /backdropFilter: 'blur\(10px\)', WebkitBackdropFilter: 'blur\(10px\)'/)
-  assert.match(inicio, /maskImage: 'linear-gradient\(90deg, #000 0%, #000 46%, transparent 68%\)'/)
-  assert.match(inicio, /rgba\(255,253,250,\.97\) 0%, rgba\(255,253,250,\.93\) 36%/)
+test('título legível sobre qualquer banner: foto escurecida à esquerda e embaixo, texto branco', () => {
+  assert.match(inicio, /bg-gradient-to-r from-black\/70 via-black\/35 to-black\/0/)
+  assert.match(inicio, /bg-gradient-to-t from-black\/55 via-transparent to-black\/20/)
+  assert.match(inicio, /font-giro text-white font-extrabold/)
   assert.doesNotMatch(inicio, /from-white\/90 via-white\/55 to-white\/10/, 'sem o véu antigo (55% bem onde fica o título)')
 })
 
