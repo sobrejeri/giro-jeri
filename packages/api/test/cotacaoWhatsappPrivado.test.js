@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { notifyPrivateAdminQuote, notifyOperatorsNewQuote, notifyOperatorsNewTourQuote } from '../src/services/whatsapp.js'
@@ -44,4 +45,25 @@ test('modo explícito sem admin não retorna ao disparo de operadores', async t 
  const db={from:()=>assert.fail('não deve procurar operadores')}
  assert.deepEqual(await notifyOperatorsNewQuote(db,quote),{skipped:true})
  assert.deepEqual(await notifyOperatorsNewTourQuote(db,quote),{skipped:true})
+})
+
+test('contato de avisos independente não muda login e não segue um número alterado', async t => {
+ const idContato='22222222-1111-3333-4444-555555555555'
+ const env={
+  TURIVA_COTACAO_WHATSAPP_ADMIN_ID:admin,
+  TURIVA_COTACAO_WHATSAPP_CONTATO_ID:idContato,
+  TURIVA_COTACAO_WHATSAPP_CONTATO_HASH:createHash('sha256').update('5588999990001').digest('hex'),
+ }
+ const old=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]))
+ Object.assign(process.env,env)
+ t.after(()=>Object.entries(old).forEach(([k,v])=>{if(v===undefined)delete process.env[k];else process.env[k]=v}))
+ const db=banco([{id:admin,phone:null},{phone_e164:adminPhone},null]), out=[]
+ await notifyPrivateAdminQuote(db,quote,'Passeio',{enviar:async (alvos)=>out.push(alvos)})
+ assert.deepEqual(out,[['5588999990001']])
+ assert.deepEqual(db.consultas[0],{table:'users',id:admin,user_type:'admin',is_active:true})
+ assert.deepEqual(db.consultas[1],{table:'users',id:idContato,is_active:true,phone_verified:true})
+ const mudou=banco([{id:admin,phone:null},{phone_e164:'+5588999990003'}])
+ assert.deepEqual(await notifyPrivateAdminQuote(mudou,quote,'Passeio',{enviar:async()=>assert.fail('número diferente não deve receber')}),{skipped:true})
+ const desativado=banco([null])
+ assert.deepEqual(await notifyPrivateAdminQuote(desativado,quote,'Passeio',{enviar:async()=>assert.fail('Admin inativo não deve receber')}),{skipped:true})
 })
