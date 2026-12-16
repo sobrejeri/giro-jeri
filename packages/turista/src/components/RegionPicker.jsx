@@ -71,12 +71,13 @@ export default function RegionPicker() {
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/50 z-50"
+        className="fixed inset-0 bg-black/50 z-50 lg:z-[75] lg:backdrop-blur-sm"
         onClick={canClose ? () => setShowPicker(false) : undefined}
       />
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-50">
+      {/* PC: janela no centro da tela (não gaveta cortada embaixo), acima do aviso de métricas. */}
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-50 lg:z-[76] lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:max-w-[560px] lg:rounded-3xl lg:shadow-2xl lg:max-h-[86vh] lg:flex lg:flex-col lg:pt-3">
         {/* Handle */}
-        <div className="flex justify-center pt-3 pb-1">
+        <div className="flex justify-center pt-3 pb-1 lg:hidden">
           <div className="w-10 h-1 bg-gray-200 rounded-full" />
         </div>
 
@@ -175,7 +176,7 @@ export default function RegionPicker() {
         </div>
 
         {/* Region list */}
-        <div className="px-5 pb-8 space-y-2 max-h-[30vh] overflow-y-auto">
+        <div className="px-5 pb-8 space-y-2 max-h-[30vh] overflow-y-auto lg:max-h-none lg:flex-1 lg:min-h-0 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0 lg:content-start lg:pb-5">
           {regions.length === 0 && (
             <p className="text-sm text-gray-400 text-center py-4">{t('pickersCmp.loadingRegions')}</p>
           )}
@@ -186,7 +187,7 @@ export default function RegionPicker() {
                 key={r.id}
                 onClick={() => selectRegion(r)}
                 className={`w-full flex items-center gap-3 rounded-2xl px-4 py-3 active:scale-[0.98] transition-all ${
-                  active ? 'bg-brand text-white' : 'bg-gray-50 text-gray-900'
+                  active ? 'bg-brand text-white' : 'bg-gray-50 text-gray-900 lg:hover:bg-orange-50'
                 }`}
               >
                 <MapPin size={16} className={active ? 'text-white' : 'text-brand'} />
