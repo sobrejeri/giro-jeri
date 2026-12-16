@@ -2,16 +2,16 @@
 // alertas do que pede ação e as reservas do dia escolhido.
 // `renderReserva(b)` desenha o cartão de cada reserva (com os botões de sempre).
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, AlertTriangle, Clock, Wallet, CalendarDays, X } from 'lucide-react'
-import { NIVEIS, situacaoReserva, marcasPorDia, resumoAlertas, semanasDoMes, ordenarPorAcao, isoDoDia } from '../lib/agendaOperacao'
+import { ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, Clock, Wallet, CalendarDays, X } from 'lucide-react'
+import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia } from '../lib/agendaOperacao'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
-const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const DIAS_LONGOS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
-const ALERTAS = [
-  { nivel: 'vencida', rotulo: 'Vencidas', dica: 'agir agora', Icone: AlertTriangle, fundo: 'bg-red-50 text-red-700 ring-1 ring-red-100', icone: 'bg-red-500 text-white', ativo: 'bg-gradient-to-br from-red-500 to-red-600 text-white ring-0' },
-  { nivel: 'urgente', rotulo: 'Atenção', dica: 'próximas 24h', Icone: Clock, fundo: 'bg-amber-50 text-amber-800 ring-1 ring-amber-100', icone: 'bg-amber-500 text-white', ativo: 'bg-gradient-to-br from-amber-400 to-amber-500 text-white ring-0' },
-  { nivel: 'pagamento', rotulo: 'Pagamento', dica: 'aguardando cliente', Icone: Wallet, fundo: 'bg-sky-50 text-sky-800 ring-1 ring-sky-100', icone: 'bg-sky-500 text-white', ativo: 'bg-gradient-to-br from-sky-500 to-sky-600 text-white ring-0' },
+export const ALERTAS = [
+  { nivel: 'vencida', rotulo: 'Vencidas', dica: 'agir agora', Icone: AlertTriangle, chip: 'border-red-200 bg-red-50 text-red-700', chipAtivo: 'border-red-600 bg-red-600 text-white', fundo: 'bg-red-50 text-red-700 ring-1 ring-red-100', icone: 'bg-red-500 text-white', ativo: 'bg-gradient-to-br from-red-500 to-red-600 text-white ring-0' },
+  { nivel: 'urgente', rotulo: 'Atenção 24h', dica: 'próximas 24h', Icone: Clock, chip: 'border-amber-200 bg-amber-50 text-amber-800', chipAtivo: 'border-amber-500 bg-amber-500 text-white', fundo: 'bg-amber-50 text-amber-800 ring-1 ring-amber-100', icone: 'bg-amber-500 text-white', ativo: 'bg-gradient-to-br from-amber-400 to-amber-500 text-white ring-0' },
+  { nivel: 'pagamento', rotulo: 'Ag. pagamento', dica: 'aguardando cliente', Icone: Wallet, chip: 'border-sky-200 bg-sky-50 text-sky-800', chipAtivo: 'border-sky-600 bg-sky-600 text-white', fundo: 'bg-sky-50 text-sky-800 ring-1 ring-sky-100', icone: 'bg-sky-500 text-white', ativo: 'bg-gradient-to-br from-sky-500 to-sky-600 text-white ring-0' },
 ]
 const tituloDoDia = (iso, hoje) => {
   const d = new Date(iso + 'T12:00:00')
@@ -20,17 +20,18 @@ const tituloDoDia = (iso, hoje) => {
   return `${nome}, ${d.getDate()} de ${MESES[d.getMonth()].toLowerCase()}`
 }
 
-export default function AgendaOperacao({ reservas = [], renderReserva }) {
+// `filtro` / `onFiltro`: o alerta escolhido na fileira de filtros da tela de
+// Operações (Vencidas, Atenção, Pagamento). Sem ele, mostra o dia escolhido.
+export default function AgendaOperacao({ reservas = [], renderReserva, filtro = null, onFiltro = () => {} }) {
   // "Agora" anda sozinho: uma reserva vira "vencida" sem precisar recarregar.
   const [agora, setAgora] = useState(() => new Date())
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 60_000); return () => clearInterval(t) }, [])
   const hoje = isoDoDia(agora)
   const [dia, setDia] = useState(hoje)
   const [mes, setMes] = useState(() => ({ ano: agora.getFullYear(), mes: agora.getMonth() }))
-  const [filtro, setFiltro] = useState(null)   // 'vencida' | 'urgente' | 'pagamento' | null
+  const setFiltro = onFiltro
 
   const marcas = useMemo(() => marcasPorDia(reservas, agora), [reservas, agora])
-  const alertas = useMemo(() => resumoAlertas(reservas, agora), [reservas, agora])
   const semanas = useMemo(() => semanasDoMes(mes.ano, mes.mes), [mes])
   const doFiltro = useMemo(() => filtro ? ordenarPorAcao(reservas.filter((b) => situacaoReserva(b, agora)?.nivel === filtro), agora) : null, [filtro, reservas, agora])
   // No dia, ordem de horário (a linha do tempo mostra a hora à esquerda); a
@@ -39,8 +40,29 @@ export default function AgendaOperacao({ reservas = [], renderReserva }) {
     .sort((a, b) => String(a.service_time || '').localeCompare(String(b.service_time || ''))), [reservas, dia, agora])
 
   const andarMes = (n) => setMes(({ ano, mes: m }) => { const d = new Date(ano, m + n, 1); return { ano: d.getFullYear(), mes: d.getMonth() } })
+  // Mês inteiro ou só a semana do dia escolhido (ocupa menos no celular).
+  const [semanaSo, setSemanaSo] = useState(() => { try { return localStorage.getItem('agenda_semana') === '1' } catch { return false } })
+  const alternarSemana = () => setSemanaSo((v) => { try { localStorage.setItem('agenda_semana', v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
+  const andarSemana = (n) => {
+    const d = new Date(dia + 'T12:00:00'); d.setDate(d.getDate() + 7 * n)
+    setDia(isoDoDia(d)); setMes({ ano: d.getFullYear(), mes: d.getMonth() }); setFiltro(null)
+  }
+  const andar = (n) => (semanaSo ? andarSemana(n) : andarMes(n))
+  const semanasVisiveis = semanaSo ? [semanas.find((sem) => sem.some((d) => d.iso === dia)) || semanas[0]] : semanas
+  // Deslizar o dedo para o lado troca de mês (ou de semana).
+  const [toque, setToque] = useState(null)
+  const fimDoToque = (e) => {
+    if (toque == null) return
+    const dx = e.changedTouches[0].clientX - toque
+    setToque(null)
+    if (Math.abs(dx) > 50) andar(dx < 0 ? 1 : -1)
+  }
   const irParaHoje = () => { setDia(hoje); setMes({ ano: agora.getFullYear(), mes: agora.getMonth() }); setFiltro(null) }
-  const escolherDia = (iso) => { setDia(iso); setFiltro(null) }
+  const escolherDia = (iso) => {
+    setDia(iso); setFiltro(null)
+    const d = new Date(iso + 'T12:00:00')
+    if (d.getMonth() !== mes.mes) setMes({ ano: d.getFullYear(), mes: d.getMonth() })
+  }
   const lista = doFiltro || doDia
 
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -50,67 +72,64 @@ export default function AgendaOperacao({ reservas = [], renderReserva }) {
   return (
     <div className="lg:grid lg:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
       <div className="space-y-3 lg:sticky lg:top-4">
-        {/* Alertas: o que precisa de ação, em qualquer data */}
-        <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Reservas que pedem ação">
-          {ALERTAS.map(({ nivel, rotulo, dica, Icone, fundo, icone, ativo }) => {
-            const n = alertas[nivel]
-            const on = filtro === nivel
-            return (
-              <button key={nivel} type="button" aria-pressed={on} disabled={!n && !on}
-                onClick={() => setFiltro(on ? null : nivel)}
-                className={`relative overflow-hidden rounded-2xl p-3 text-left shadow-sm transition-all active:scale-[.98] disabled:opacity-55 ${on ? ativo : fundo}`}>
-                <span aria-hidden="true" className={`absolute -right-4 -top-4 h-14 w-14 rounded-full ${on ? 'bg-white/15' : 'bg-white/60'}`} />
-                <span className={`relative grid h-8 w-8 place-items-center rounded-xl ${on ? 'bg-white/20 text-white' : icone}`}><Icone size={16} aria-hidden="true" /></span>
-                <span className="relative mt-2 block text-[26px] font-extrabold leading-none tabular-nums">{n}</span>
-                <span className="relative mt-1 block text-[11.5px] font-bold leading-tight">{rotulo}</span>
-                <span className={`relative block text-[10px] leading-tight ${on ? 'text-white/80' : 'opacity-70'}`}>{dica}</span>
-              </button>
-            )
-          })}
-        </div>
-
         {/* Calendário */}
-        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#ff8a2a] via-[#ff6a00] to-[#e24400] p-3 pb-2 text-white shadow-[0_16px_34px_-16px_rgba(226,68,0,.7)]">
-          <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10" />
-          <div className="relative flex items-center gap-1 px-1 pb-2">
-            <button type="button" onClick={() => andarMes(-1)} aria-label="Mês anterior" className="grid h-9 w-9 place-items-center rounded-full bg-white/15 hover:bg-white/25"><ChevronLeft size={19} /></button>
-            <p className="flex-1 text-center text-base font-extrabold tracking-wide" aria-live="polite">{MESES[mes.mes]} <span className="font-semibold text-white/80">{mes.ano}</span></p>
-            <button type="button" onClick={() => andarMes(1)} aria-label="Próximo mês" className="grid h-9 w-9 place-items-center rounded-full bg-white/15 hover:bg-white/25"><ChevronRight size={19} /></button>
-            <button type="button" onClick={irParaHoje} className="ml-1 rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-brand shadow-sm">Hoje</button>
-          </div>
-          <div className="relative grid grid-cols-7 text-center text-[11px] font-bold text-white/70">
-            {SEMANA.map((d, i) => <span key={i} className="py-1">{d}</span>)}
-          </div>
-          {semanas.map((semana, i) => (
-            <div key={i} className="relative grid grid-cols-7 border-t border-white/10">
-              {semana.map((d) => {
-                const m = marcas.get(d.iso)
-                const escolhido = !filtro && d.iso === dia
-                const ehHoje = d.iso === hoje
-                return (
-                  <button key={d.iso} type="button" onClick={() => escolherDia(d.iso)}
-                    aria-label={`${d.dia}${m ? ` — ${m.total} ${m.total === 1 ? 'reserva' : 'reservas'}, ${NIVEIS[m.pior].rotulo.toLowerCase()}` : ''}`}
-                    aria-pressed={escolhido}
-                    className="flex h-[52px] flex-col items-center justify-center gap-1">
-                    <span className={`grid h-8 w-8 place-items-center rounded-full text-[14px] transition-all ${
-                      escolhido ? 'bg-white font-extrabold text-brand shadow-md scale-105'
-                        : ehHoje ? 'font-extrabold ring-2 ring-white'
-                        : d.doMes ? 'font-semibold' : 'font-medium text-white/40'}`}>{d.dia}</span>
-                    {m ? (
-                      <span className={`min-w-[18px] rounded-full px-1 text-[10px] font-extrabold leading-[15px] shadow-sm ${NIVEIS[m.pior].selo} ${d.doMes ? '' : 'opacity-60'}`}>{m.total}</span>
-                    ) : <span className="h-[15px]" aria-hidden="true" />}
-                  </button>
-                )
-              })}
+        <div onTouchStart={(e) => setToque(e.touches[0].clientX)} onTouchEnd={fimDoToque}
+          className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-[#ff7a1a] to-[#ee5200] text-white shadow-[0_18px_36px_-18px_rgba(226,68,0,.75)]">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-24 h-48 w-48 rounded-full bg-[#ffb35c]/30 blur-2xl" />
+          <div className="relative flex items-center gap-2 px-4 pt-4 pb-3">
+            <div className="min-w-0 flex-1" aria-live="polite">
+              <p className="text-[22px] font-extrabold leading-none tracking-tight">{MESES[mes.mes]}</p>
+              <p className="mt-1 text-xs font-semibold text-white/75">{mes.ano}{semanaSo ? ' · semana' : ''}</p>
             </div>
-          ))}
-          <div className="relative mt-1 flex flex-wrap justify-center gap-1.5 border-t border-white/15 px-1 pt-2 text-[10.5px] font-semibold">
-            {['vencida', 'urgente', 'pagamento', 'ok'].map((n) => (
-              <span key={n} className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
-                <span className={`h-2 w-2 rounded-full ring-1 ring-white/80 ${NIVEIS[n].cor}`} />{NIVEIS[n].rotulo}
-              </span>
+            <button type="button" onClick={irParaHoje} className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-brand shadow-sm active:scale-95">Hoje</button>
+            <div className="flex rounded-full bg-black/10 p-0.5">
+              <button type="button" onClick={() => andar(-1)} aria-label={semanaSo ? 'Semana anterior' : 'Mês anterior'} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20 active:bg-white/25"><ChevronLeft size={18} /></button>
+              <button type="button" onClick={() => andar(1)} aria-label={semanaSo ? 'Próxima semana' : 'Próximo mês'} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20 active:bg-white/25"><ChevronRight size={18} /></button>
+            </div>
+          </div>
+          <div className="relative grid grid-cols-7 px-2 text-center text-[10.5px] font-bold uppercase tracking-wide text-white/70">
+            {SEMANA.map((d, i) => <span key={i} className={i === 0 || i === 6 ? 'text-white/55' : ''}>{d}</span>)}
+          </div>
+          <div className="relative space-y-1 px-2 pb-2 pt-1.5">
+            {semanasVisiveis.map((semana, i) => (
+              <div key={i} className="grid grid-cols-7 gap-1">
+                {semana.map((d) => {
+                  const m = marcas.get(d.iso)
+                  const escolhido = !filtro && d.iso === dia
+                  const ehHoje = d.iso === hoje
+                  return (
+                    <button key={d.iso} type="button" onClick={() => escolherDia(d.iso)}
+                      aria-label={`${d.dia}${m ? ` — ${m.total} ${m.total === 1 ? 'reserva' : 'reservas'}, ${NIVEIS[m.pior].rotulo.toLowerCase()}` : ''}`}
+                      aria-pressed={escolhido}
+                      className={`relative flex h-[50px] flex-col items-center justify-center gap-[3px] rounded-2xl transition-all active:scale-95 ${
+                        escolhido ? 'bg-white text-brand shadow-lg shadow-black/10'
+                          : m && d.doMes ? 'bg-white/[.13] hover:bg-white/20'
+                          : 'hover:bg-white/10'
+                      } ${ehHoje && !escolhido ? 'ring-2 ring-inset ring-white/90' : ''}`}>
+                      <span className={`text-[15px] leading-none ${escolhido || ehHoje ? 'font-extrabold' : d.doMes ? 'font-semibold' : 'font-medium text-white/35'}`}>{d.dia}</span>
+                      {m ? (
+                        <span className={`inline-flex items-center gap-[3px] rounded-full px-1.5 text-[9.5px] font-extrabold leading-[14px] ${
+                          escolhido ? 'bg-brand/10 text-brand' : 'bg-white ' + NIVEIS[m.pior].texto} ${d.doMes ? '' : 'opacity-60'}`}>
+                          <span className={`h-[5px] w-[5px] rounded-full ${NIVEIS[m.pior].cor}`} />{m.total}
+                        </span>
+                      ) : <span className="h-[14px]" aria-hidden="true" />}
+                      {ehHoje && !escolhido && <span className="sr-only">(hoje)</span>}
+                    </button>
+                  )
+                })}
+              </div>
             ))}
           </div>
+          <button type="button" onClick={alternarSemana} aria-expanded={!semanaSo}
+            className="relative flex w-full items-center justify-center gap-1 border-t border-white/15 py-2 text-[11.5px] font-bold text-white/90 hover:bg-white/10">
+            {semanaSo ? 'Ver o mês inteiro' : 'Ver só a semana'}
+            <ChevronDown size={14} className={`transition-transform ${semanaSo ? '' : 'rotate-180'}`} />
+          </button>
+        </div>
+        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 px-2 text-[11px] font-medium text-gray-500">
+          {['vencida', 'urgente', 'pagamento', 'ok'].map((n) => (
+            <span key={n} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${NIVEIS[n].cor}`} />{NIVEIS[n].rotulo}</span>
+          ))}
         </div>
       </div>
 

@@ -1,5 +1,7 @@
 import ControleSinaisExternos from '../components/ControleSinaisExternos'
-import AgendaOperacao from '../components/AgendaOperacao'
+import AgendaOperacao, { ALERTAS } from '../components/AgendaOperacao'
+import { resumoAlertas } from '../lib/agendaOperacao'
+import ResumoHoje from '../components/ResumoHoje'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -475,7 +477,9 @@ export default function Dashboard() {
   const [showMore, setShowMore] = useState(false) // painel "Mais filtros"
   // Visão da lista: calendário (padrão) ou lista. Guardada neste aparelho.
   const [visao, setVisaoState] = useState(() => { try { return localStorage.getItem('operacoes_visao') || 'agenda' } catch { return 'agenda' } })
-  const setVisao = (v) => { setVisaoState(v); if (v === 'agenda') setDate('all'); try { localStorage.setItem('operacoes_visao', v) } catch { /* sem armazenamento */ } }
+  // Alerta escolhido na fileira de filtros (só no calendário).
+  const [alerta, setAlerta] = useState(null)
+  const setVisao = (v) => { setAlerta(null); setVisaoState(v); if (v === 'agenda') setDate('all'); try { localStorage.setItem('operacoes_visao', v) } catch { /* sem armazenamento */ } }
 
   const [assignModal, setAssign]           = useState(null)
   const [dispatchedBooking, setDispatched] = useState(null)
@@ -663,6 +667,7 @@ export default function Dashboard() {
     })
   }, [allBooks, cancelledBooks, tab, search])
 
+  const alertas = useMemo(() => resumoAlertas(filtered), [filtered])
   const pageCount  = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
   const safePage   = Math.min(page, pageCount)
   const pageItems  = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE)
@@ -722,21 +727,24 @@ export default function Dashboard() {
       {['admin','operator'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type==='operator'}/>} 
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
-      {podeMostrarPrevia && (
+      {podeMostrarPrevia && (veioLinkPrevia || abrirPreviaSinal ? (
+        // Sem prévia para mostrar, nada aparece (antes ficava um quadro amarelo
+        // só com "Prévia de ordem indisponível").
+        <PreviaOrdemPixPrivado key={`${user.id}:${pilotoPrivadoId}`} id={pilotoPrivadoId} adminId={user.id} semAvisoIndisponivel />
+      ) : (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-          {veioLinkPrevia || abrirPreviaSinal ? (
-            <PreviaOrdemPixPrivado key={`${user.id}:${pilotoPrivadoId}`} id={pilotoPrivadoId} adminId={user.id} />
-          ) : (
+          {(
             <button type="button" className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-gray-900" onClick={() => setAbrirPreviaSinal(true)}>
               Abrir prévia de despacho do teste Pix
             </button>
           )}
         </div>
-      )}
+      ))}
 
       {/* ── Toolbar de data ─────────────────────────────── */}
+      {visao !== 'agenda' && (
       <div className="flex items-center flex-wrap gap-2">
-        {visao !== 'agenda' && <>
+        <>
         <button
           onClick={() => setDate('all')}
           className={`h-9 px-3 rounded-lg text-sm font-semibold border transition-colors ${
@@ -763,29 +771,12 @@ export default function Dashboard() {
           />
           <button onClick={() => changeDate(1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronRight size={15} /></button>
         </div>
-        </>}
-        <select
-          value={serviceType}
-          onChange={(e) => setType(e.target.value)}
-          className="h-9 pl-3 pr-8 rounded-lg border border-gray-200 text-sm bg-white text-gray-700 focus:outline-none focus:border-brand"
-        >
-          <option value="">Todos os tipos</option>
-          <option value="tour">Passeios</option>
-          <option value="transfer">Transfers</option>
-        </select>
-        <button
-          onClick={() => qc.invalidateQueries({ queryKey: ['operational'] })}
-          className="ml-auto p-2 text-gray-400 hover:text-gray-600 hover:bg-white rounded-lg transition-colors"
-          title="Atualizar"
-        >
-          <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} />
-        </button>
+        </>
       </div>
+      )}
 
-      {/* ── Cards de estatística ────────────────────────── */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
-        {stats.map((s) => <StatCard key={s.label} {...s} />)}
-      </div>
+      {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
+      <ResumoHoje reservas={allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
 
       {/* ── Reputação (resumo) ──────────────────────────── */}
       {repSummary?.rating_count > 0 && (
@@ -820,7 +811,7 @@ export default function Dashboard() {
         <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
             Reservas
-            <span className="text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
               {allBooks.length} reservas
             </span>
           </h2>
@@ -864,10 +855,10 @@ export default function Dashboard() {
 
         {/* Abas primárias + "Mais filtros" — uma linha só, rolável na horizontal */}
         <div className="px-5 pb-3 flex items-center gap-2 overflow-x-auto scrollbar-hide">
-          {primaryTabs.map((t) => (
+          {primaryTabs.map((t) => [(
             <button
               key={t.key}
-              onClick={() => { setTab(t.key); setPage(1) }}
+              onClick={() => { setTab(t.key); setPage(1); setAlerta(null) }}
               className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full text-[13px] font-semibold border transition-colors flex items-center gap-1.5 ${
                 tab === t.key ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-gray-500 hover:bg-gray-50 bg-white'
               }`}
@@ -877,6 +868,30 @@ export default function Dashboard() {
               {t.count > 0 && (
                 <span className={`text-[10px] px-1.5 rounded-full ${tab === t.key ? 'bg-brand/10 text-brand' : 'bg-gray-100 text-gray-500'}`}>{t.count}</span>
               )}
+            </button>
+          ),
+          // No calendário, os alertas entram logo depois de "Ativas": Vencidas,
+          // Atenção (24h) e Pagamento — tocar mostra só essas reservas.
+          t.key === 'active' && visao === 'agenda' && tab !== 'novas' && ALERTAS.map(({ nivel, rotulo, Icone, chip, chipAtivo }) => {
+            const on = alerta === nivel
+            const n = alertas[nivel]
+            return (
+              <button key={nivel} type="button" aria-pressed={on} disabled={!n && !on}
+                onClick={() => setAlerta(on ? null : nivel)}
+                className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full text-[13px] font-semibold border transition-colors flex items-center gap-1.5 disabled:opacity-45 ${on ? chipAtivo : chip}`}>
+                <Icone size={13} aria-hidden="true" />{rotulo}
+                <span className={`text-[10px] px-1.5 rounded-full font-bold ${on ? 'bg-white/25' : 'bg-white/70'}`}>{n}</span>
+              </button>
+            )
+          })])}
+          {/* Tipo de serviço (antes era uma caixa de seleção em cima da tela) */}
+          {tab !== 'novas' && [['tour', 'Passeios'], ['transfer', 'Transfers']].map(([v, rotulo]) => (
+            <button key={v} type="button" aria-pressed={serviceType === v}
+              onClick={() => setType(serviceType === v ? '' : v)}
+              className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-full text-[13px] font-semibold border transition-colors ${
+                serviceType === v ? (v === 'tour' ? 'border-orange-500 bg-orange-500 text-white' : 'border-blue-600 bg-blue-600 text-white')
+                  : (v === 'tour' ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-blue-200 bg-blue-50 text-blue-700')}`}>
+              {rotulo}
             </button>
           ))}
           <button
@@ -920,6 +935,8 @@ export default function Dashboard() {
           <div className="p-3 sm:p-4 bg-gray-50/60">
             <AgendaOperacao
               reservas={filtered}
+              filtro={alerta}
+              onFiltro={setAlerta}
               renderReserva={(b) => (
                 <BookingCardMobile b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)}
                   onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={b.order_group_id ? (comboSizes.get(b.order_group_id) || 0) : 0} />

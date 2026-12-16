@@ -718,12 +718,12 @@ function QuoteRequestRows({ quotes, onQuote }) {
 // nem abas próprias — o cockpit já tem tudo isso). As "minhas" viraram o
 // pipeline do próprio Operações (Aguardando/Em andamento/…).
 const valorPrevia=centavos=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(centavos/100)
-export function PreviaOrdemPixPrivado({id,adminId}){
+export function PreviaOrdemPixPrivado({id,adminId,semAvisoIndisponivel=false}){
   const q=useQuery({queryKey:['previa-ordem-pix-privado',adminId,id],queryFn:()=>api.previaOrdemPixPrivado(id),retry:false,gcTime:0,staleTime:0})
   const despacho=useQuery({queryKey:['previa-despacho-pix-privado',adminId,id],queryFn:()=>api.previaDespachoPixPrivado(id),enabled:false,retry:false,gcTime:0})
   if(q.isPending)return <p role="status" className="p-3">Conferindo a ordem de teste…</p>
   const dados=q.data?.resumo
-  if(q.isError||dados?.tipo!=='previa_ordem_servico')return <p role="status" className="p-3">Prévia de ordem indisponível.</p>
+  if(q.isError||dados?.tipo!=='previa_ordem_servico')return semAvisoIndisponivel?null:<p role="status" className="p-3">Prévia de ordem indisponível.</p>
   return <section className="mb-4 space-y-3 rounded-xl border bg-white p-4" aria-label="Prévia da ordem de serviço">
     <h2 className="font-bold">Prévia da ordem de serviço</h2>
     <p>Teste privado. Não autoriza cobrança, embarque nem despacho.</p>

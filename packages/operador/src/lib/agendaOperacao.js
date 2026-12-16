@@ -17,12 +17,12 @@ const NAO_PAGAS = ['awaiting_payment', 'payment_failed']
 const DIA = 24 * 60 * 60 * 1000
 
 export const NIVEIS = {
-  vencida:   { rotulo: 'Vencida',              cor: 'bg-red-500',     anel: 'ring-red-100',     selo: 'bg-white text-red-600',     faixa: 'bg-red-50 text-red-700',         ordem: 0 },
-  urgente:   { rotulo: 'Atenção (24h)',        cor: 'bg-amber-500',   anel: 'ring-amber-100',   selo: 'bg-white text-amber-600',   faixa: 'bg-amber-50 text-amber-800',     ordem: 1 },
-  pagamento: { rotulo: 'Aguardando pagamento', cor: 'bg-sky-500',     anel: 'ring-sky-100',     selo: 'bg-white text-sky-600',     faixa: 'bg-sky-50 text-sky-800',         ordem: 2 },
-  ok:        { rotulo: 'Em dia',               cor: 'bg-emerald-500', anel: 'ring-emerald-100', selo: 'bg-white text-emerald-600', faixa: 'bg-emerald-50 text-emerald-800', ordem: 3 },
-  concluida: { rotulo: 'Concluída',            cor: 'bg-gray-400',    anel: 'ring-gray-100',    selo: 'bg-white/70 text-gray-600', faixa: 'bg-gray-50 text-gray-600',       ordem: 4 },
-  cancelada: { rotulo: 'Cancelada',            cor: 'bg-gray-300',    anel: 'ring-gray-100',    selo: 'bg-white/60 text-gray-500', faixa: 'bg-gray-50 text-gray-500',       ordem: 5 },
+  vencida:   { rotulo: 'Vencida',              cor: 'bg-red-500',     anel: 'ring-red-100',     selo: 'bg-white text-red-600', texto: 'text-red-600',     faixa: 'bg-red-50 text-red-700',         ordem: 0 },
+  urgente:   { rotulo: 'Atenção (24h)',        cor: 'bg-amber-500',   anel: 'ring-amber-100',   selo: 'bg-white text-amber-600', texto: 'text-amber-600',   faixa: 'bg-amber-50 text-amber-800',     ordem: 1 },
+  pagamento: { rotulo: 'Aguardando pagamento', cor: 'bg-sky-500',     anel: 'ring-sky-100',     selo: 'bg-white text-sky-600', texto: 'text-sky-600',     faixa: 'bg-sky-50 text-sky-800',         ordem: 2 },
+  ok:        { rotulo: 'Em dia',               cor: 'bg-emerald-500', anel: 'ring-emerald-100', selo: 'bg-white text-emerald-600', texto: 'text-emerald-600', faixa: 'bg-emerald-50 text-emerald-800', ordem: 3 },
+  concluida: { rotulo: 'Concluída',            cor: 'bg-gray-400',    anel: 'ring-gray-100',    selo: 'bg-white/70 text-gray-600', texto: 'text-gray-600', faixa: 'bg-gray-50 text-gray-600',       ordem: 4 },
+  cancelada: { rotulo: 'Cancelada',            cor: 'bg-gray-300',    anel: 'ring-gray-100',    selo: 'bg-white/60 text-gray-500', texto: 'text-gray-500', faixa: 'bg-gray-50 text-gray-500',       ordem: 5 },
 }
 
 const doisDigitos = (n) => String(n).padStart(2, '0')
@@ -107,4 +107,53 @@ export function ordenarPorAcao(reservas, agora = new Date()) {
     if (oa !== ob) return oa - ob
     return `${a.service_date} ${a.service_time || ''}`.localeCompare(`${b.service_date} ${b.service_time || ''}`)
   })
+}
+
+const ENCERRADA = ['completed', 'cancelled', 'in_progress', 'en_route']
+
+/** Resumo do dia de hoje: serviços (aceitos, não cancelados), valor e sem despacho. */
+export function resumoDoDia(reservas, agora = new Date()) {
+  const hoje = isoDoDia(agora)
+  const r = { servicos: 0, valor: 0, semDespacho: 0 }
+  for (const b of reservas || []) {
+    if (b?.service_date !== hoje) continue
+    const s = situacaoReserva(b, agora)
+    if (!s || s.nivel === 'cancelada') continue
+    r.servicos += 1
+    r.valor = Math.round((r.valor + Number(b.total_amount || 0)) * 100) / 100
+    if (b.status_commercial === 'paid' && !temOS(b) && !['in_progress', 'completed', 'en_route'].includes(b.status_operational)) r.semDespacho += 1
+  }
+  return r
+}
+
+/** Próxima reserva a sair (horário ainda por vir) e a ação que ela pede. */
+export function proximaSaida(reservas, agora = new Date()) {
+  let melhor = null
+  for (const b of reservas || []) {
+    const s = situacaoReserva(b, agora)
+    if (!s || ['cancelada', 'concluida'].includes(s.nivel) || ENCERRADA.includes(b.status_operational)) continue
+    const inicio = inicioDoServico(b)
+    if (!inicio || inicio.getTime() < agora.getTime()) continue
+    if (!melhor || inicio < melhor.inicio) melhor = { b, inicio }
+  }
+  if (!melhor) return null
+  const b = melhor.b
+  const acao = b.status_commercial !== 'paid' ? 'pagamento' : temOS(b) ? 'iniciar' : 'despachar'
+  return { b, acao }
+}
+
+/** "Sai em 1h20", "Sai hoje às 16:00", "Amanhã às 07:00", "Em 3 dias · 19/12". */
+export function quandoSai(b, agora = new Date()) {
+  const inicio = inicioDoServico(b)
+  const hhmm = (b.service_time || '').slice(0, 5)
+  const min = Math.round((inicio.getTime() - agora.getTime()) / 60000)
+  if (min <= 180) {
+    const h = Math.floor(min / 60), m = min % 60
+    return { texto: 'Sai em ' + (h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`), logo: true }
+  }
+  const hoje = isoDoDia(agora)
+  if (b.service_date === hoje) return { texto: `Hoje às ${hhmm}`, logo: false }
+  if (b.service_date === somaDias(hoje, 1)) return { texto: `Amanhã às ${hhmm}`, logo: false }
+  const dias = Math.round((new Date(b.service_date + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / DIA)
+  return { texto: `Em ${dias} dias · ${b.service_date.split('-').reverse().slice(0, 2).join('/')} às ${hhmm}`, logo: false }
 }

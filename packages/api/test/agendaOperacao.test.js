@@ -59,7 +59,41 @@ test('tela: agenda é a visão padrão, com a lista ainda disponível', () => {
   assert.match(tela, /<AgendaOperacao\b/)
   assert.match(tela, /visao === 'agenda'/)
   assert.match(tela, /operacoes_visao/)
+  // Alertas na fileira de filtros (dono, 16/12/2026): sem os cartões grandes repetidos.
+  assert.match(tela, /t\.key === 'active' && visao === 'agenda' && tab !== 'novas' && ALERTAS\.map/)
+  assert.match(tela, /filtro=\{alerta\}\s*onFiltro=\{setAlerta\}/)
   const agenda = fs.readFileSync(new URL('../../operador/src/components/AgendaOperacao.jsx', import.meta.url), 'utf8')
   assert.match(agenda, /\.sort\(\(a, b\) => String\(a\.service_time \|\| ''\)\.localeCompare/, 'no dia, ordem de horário (linha do tempo)')
-  assert.match(agenda, /NIVEIS\[m\.pior\]\.selo/, 'cada dia mostra quantas reservas tem, na cor da pior situação')
+  assert.match(agenda, /NIVEIS\[m\.pior\]\.texto/, 'cada dia mostra quantas reservas tem, na cor da pior situação')
+  assert.match(agenda, /localStorage\.getItem\('agenda_semana'\)/, 'mês ou só a semana, guardado no aparelho')
+  assert.match(agenda, /onTouchEnd=\{fimDoToque\}/, 'deslizar troca de mês ou semana')
+  assert.doesNotMatch(agenda, /aria-label="Reservas que pedem ação"/, 'os cartões grandes de alerta saíram')
+})
+
+test('topo de Operações: faixa Hoje, próxima saída e o que pede ação', async () => {
+  const { resumoDoDia, proximaSaida, quandoSai } = await import('../../operador/src/lib/agendaOperacao.js')
+  const agora = new Date('2026-12-16T09:00:00')
+  const R = (x) => ({ status_commercial: 'paid', status_operational: 'assigned', service_time: '08:00:00', operational_assignments: [], total_amount: 100, ...x })
+  const os = [{ driver_name: 'Zé' }]
+  const lista = [
+    R({ id: 'a', service_date: '2026-12-16', service_time: '06:30:00', total_amount: 480 }),                     // hoje, passou (vencida)
+    R({ id: 'b', service_date: '2026-12-16', service_time: '10:15:00', operational_assignments: os }),           // hoje, despachada → próxima
+    R({ id: 'c', service_date: '2026-12-16', service_time: '18:00:00', status_commercial: 'awaiting_payment' }), // hoje, não paga
+    R({ id: 'd', service_date: '2026-12-16', status_commercial: 'cancelled', status_operational: 'cancelled' }), // não conta
+    R({ id: 'e', service_date: '2026-12-16', status_commercial: 'awaiting_acceptance' }),                       // não conta
+    R({ id: 'f', service_date: '2026-12-18', service_time: '07:00:00' }),
+  ]
+  assert.deepEqual(resumoDoDia(lista, agora), { servicos: 3, valor: 680, semDespacho: 1 })
+  const p = proximaSaida(lista, agora)
+  assert.equal(p.b.id, 'b'); assert.equal(p.acao, 'iniciar')
+  assert.deepEqual(quandoSai(p.b, agora), { texto: 'Sai em 1h15', logo: true })
+  assert.equal(proximaSaida([lista[2]], agora).acao, 'pagamento')
+  assert.equal(proximaSaida([lista[5]], agora).acao, 'despachar')
+  assert.equal(quandoSai(lista[5], agora).texto, 'Em 2 dias · 18/12 às 07:00')
+  assert.equal(proximaSaida([lista[0], lista[3]], agora), null, 'nada daqui para frente')
+  const tela = fs.readFileSync(new URL('../../operador/src/pages/Dashboard.jsx', import.meta.url), 'utf8')
+  assert.match(tela, /<ResumoHoje reservas=\{allBooks\}/)
+  assert.doesNotMatch(tela, /\{stats\.map\(\(s\) => <StatCard/, 'os 4 cartões de contagem saíram')
+  assert.match(tela, /semAvisoIndisponivel/, 'prévia indisponível não deixa quadro vazio')
+  assert.match(tela, /<ControleSinais key=\{user\.id\}/, 'o quadro do teste do Pix (com o sinal externo) continua')
 })
