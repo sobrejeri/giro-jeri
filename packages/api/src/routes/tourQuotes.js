@@ -30,13 +30,20 @@ const stopSchema = z.object({
   outro:   z.boolean().optional(),
 })
 
+// Pedido válido: pelo menos um veículo OU um serviço adicional (ex.: só o
+// guia, sem transporte). Nenhum dos dois não dá para cotar.
+const MSG_SEM_ITEM = 'Selecione pelo menos um veículo ou um serviço adicional (ex.: guia).'
 const createSchema = z.object({
   region_id:         z.string().uuid(),
   origin_place_name: z.string().min(2).max(300),
   origin_latitude:   z.number().optional().nullable(),
   origin_longitude:  z.number().optional().nullable(),
   stops:             z.array(stopSchema).max(20).optional().default([]),
-  vehicle_type:      z.string().trim().min(2, 'Selecione pelo menos um veículo para o passeio.').max(80),
+  vehicle_type:      z.string().trim().max(80).optional().nullable()
+    .transform((v) => (v && v.length >= 2 ? v : null)),
+  // Nomes dos serviços adicionais escolhidos (o guia). Não vira coluna: o
+  // texto segue nas observações; aqui serve para validar o pedido.
+  services:          z.array(z.string().trim().min(1).max(80)).max(10).optional().default([]),
   service_date:      z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida (YYYY-MM-DD)'),
   service_time:      z.string().regex(/^\d{2}:\d{2}$/, 'Horário inválido (HH:MM)'),
   people_count:      z.number({ coerce: true }).int().min(1).max(200),
@@ -44,7 +51,7 @@ const createSchema = z.object({
   // Passeio SOB COTAÇÃO (128) de onde o pedido nasceu: a etiqueta que diz à
   // cooperativa "este é o Litoral Leste", mesmo que o cliente mude paradas.
   tour_id:           z.string().uuid().optional().nullable(),
-})
+}).refine((b) => !!b.vehicle_type || b.services.length > 0, { message: MSG_SEM_ITEM, path: ['vehicle_type'] })
 
 // Roteiro em texto (ponto de partida → paradas) para notificações e para o
 // destination_text da reserva (o motorista/operador vê para onde é o passeio).
@@ -114,7 +121,7 @@ router.post('/', authenticate, async (req, res, next) => {
     })
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
-    const { tour_id: _tourId, ...semEtiqueta } = body
+    const { tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
     const linha = { ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
     let { data, error } = await supabase
@@ -148,7 +155,7 @@ router.post('/', authenticate, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) return res.status(400).json({
       error: err.errors?.[0]?.path?.[0] === 'vehicle_type'
-        ? 'Selecione pelo menos um veículo para o passeio.' : 'Dados inválidos',
+        ? MSG_SEM_ITEM : 'Dados inválidos',
       details: err.errors,
     })
     next(err)

@@ -223,7 +223,9 @@ export default function PasseioPersonalizado() {
   // ponto de partida ainda será combinado. Para montagem livre, segue obrigatório.
   const veiculoEscolhido = escolhidos.length > 0
     || (!veiculosLoading && veiculos.length === 0 && vehicleText.trim().length >= 2)
-  const canSubmit = !!region?.id && veiculoEscolhido && prazo.ok
+  // Só o guia (sem transporte) também vale; o que não pode é pedir sem nada.
+  const temItem   = veiculoEscolhido || servicosEscolhidos.length > 0
+  const canSubmit = !!region?.id && temItem && prazo.ok
     && (passeioId ? !!roteiroFixo : origin.trim().length >= 2)
 
   // Setter funcional: nunca sobrescreve uma parada com um valor antigo.
@@ -270,7 +272,8 @@ export default function PasseioPersonalizado() {
       roteiroFixo && passeio?.short_description?.trim()
         ? `Descrição do passeio: ${passeio.short_description.trim()}` : null,
       escolhidos.length && !cabe ? `Veículos: ${listaVeiculos}` : null,
-      servicosEscolhidos.length ? `Serviços: ${servicosEscolhidos.map((s) => s.name).join(' + ')}` : null,
+      servicosEscolhidos.length
+        ? `Serviços: ${servicosEscolhidos.map((s) => s.name).join(' + ')}${vehicleType ? '' : ' (sem transporte)'}` : null,
       notes.trim() || null,
     ].filter(Boolean).join(' · ').slice(0, 2000) || undefined
     try {
@@ -289,6 +292,7 @@ export default function PasseioPersonalizado() {
           })),
         }),
         vehicle_type:  vehicleType,
+        services:      servicosEscolhidos.map((s) => s.name),
         service_date:  format(date, 'yyyy-MM-dd'),
         service_time:  time,
         people_count:  people,
@@ -429,7 +433,7 @@ export default function PasseioPersonalizado() {
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Veículos desejados</p>
                 {escolhidos.length > 0
                   ? <button type="button" onClick={() => setQtdVeiculos({})} className="text-[11px] font-semibold text-red-400">limpar</button>
-                  : <span className="text-[10px] font-semibold text-brand">obrigatório</span>}
+                  : <span className="text-[10px] font-semibold text-brand">{servicosEscolhidos.length ? 'opcional' : 'veículo ou serviço'}</span>}
               </div>
               <div className="px-4 pb-4 space-y-2.5">
                 {veiculosLoading ? (
@@ -497,9 +501,16 @@ export default function PasseioPersonalizado() {
                     className="w-full text-[13px] text-gray-700 bg-gray-50 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-brand/30 placeholder-gray-400" />
                 )}
 
-                {!veiculoEscolhido && !veiculosLoading && (
+                {!temItem && !veiculosLoading && (
                   <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
-                    Selecione ao menos um veículo para pedir a cotação.
+                    {servicos.length
+                      ? 'Escolha ao menos um veículo ou um serviço adicional (ex.: só o guia).'
+                      : 'Selecione ao menos um veículo para pedir a cotação.'}
+                  </p>
+                )}
+                {!veiculoEscolhido && servicosEscolhidos.length > 0 && (
+                  <p className="text-[11px] text-sky-700 bg-sky-50 rounded-lg px-3 py-2">
+                    Pedido sem transporte: a cotação será só de {servicosEscolhidos.map((s) => s.name.toLowerCase()).join(' e ')}.
                   </p>
                 )}
                 {/* Lugares da escolha × pessoas do grupo */}
@@ -521,7 +532,7 @@ export default function PasseioPersonalizado() {
               <section className="bg-white rounded-2xl border border-gray-100">
                 <div className="flex items-baseline justify-between px-4 pt-3 pb-2">
                   <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Serviços adicionais</p>
-                  <span className="text-[10px] text-gray-400">opcional</span>
+                  <span className="text-[10px] text-gray-400">{veiculoEscolhido ? 'opcional' : 'pode pedir só o serviço'}</span>
                 </div>
                 <div className="px-4 pb-4 space-y-2">
                   {servicos.map((s) => {
@@ -643,7 +654,7 @@ export default function PasseioPersonalizado() {
               {!canSubmit && !loading && (
                 <p className="text-[11px] text-gray-400 text-center">
                   {!region?.id ? 'Selecione uma região no topo do app.'
-                    : !veiculoEscolhido ? 'Selecione pelo menos um veículo para continuar.'
+                    : !temItem ? 'Selecione um veículo ou um serviço adicional para continuar.'
                     : !prazo.ok ? prazo.error
                     : passeioId && !roteiroFixo ? 'Aguarde o carregamento do passeio para pedir a cotação.'
                     : 'Informe o ponto de partida para pedir a cotação.'}

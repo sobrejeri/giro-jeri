@@ -61,9 +61,11 @@ test('datas impossíveis ou horas fora de 00:00-23:59 são rejeitadas', () => {
   assert.equal(avaliar('2026-11-28', '08:90').ok, false)
 })
 
-test('cotação API exige veículo e verifica prazos ANTES de inserir ou aceitar', () => {
+test('cotação API exige veículo OU serviço e verifica prazos ANTES de inserir ou aceitar', () => {
   const s = fs.readFileSync(new URL('../src/routes/tourQuotes.js', import.meta.url), 'utf8')
-  assert.match(s, /vehicle_type:\s+z\.string\(\)\.trim\(\)\.min\(2/)
+  assert.match(s, /services:\s+z\.array\(/)
+  assert.match(s, /\.refine\(\(b\) => !!b\.vehicle_type \|\| b\.services\.length > 0/)
+  assert.match(s, /services: _servicos, \.\.\.semEtiqueta/, 'services não vira coluna no INSERT')
   const criar = s.slice(s.indexOf("router.post('/', authenticate"), s.indexOf("router.get('/', authenticate"))
   assert.ok(criar.indexOf('avaliarPrazoCotacaoPasseio(') > 0)
   assert.ok(criar.indexOf('avaliarPrazoCotacaoPasseio(') < criar.indexOf(".from('tour_quotes')\n      .insert("))
@@ -72,13 +74,15 @@ test('cotação API exige veículo e verifica prazos ANTES de inserir ou aceitar
   assert.ok(aceitar.indexOf('avaliarPrazoCotacaoPasseio(') < aceitar.indexOf("status: 'accepted'"))
 })
 
-test('formulário Turista exige veículo, mostra antecedência e bloqueia data/hora inválidas', () => {
+test('formulário Turista exige veículo ou serviço (só guia vale), mostra antecedência e bloqueia data/hora inválidas', () => {
   const s = fs.readFileSync(new URL('../../turista/src/pages/PasseioPersonalizado.jsx', import.meta.url), 'utf8')
   assert.match(s, /const veiculoEscolhido = escolhidos\.length > 0/)
-  assert.match(s, /const canSubmit = !!region\?\.id && veiculoEscolhido && prazo\.ok/)
+  assert.match(s, /const temItem\s+= veiculoEscolhido \|\| servicosEscolhidos\.length > 0/)
+  assert.match(s, /const canSubmit = !!region\?\.id && temItem && prazo\.ok/)
+  assert.match(s, /services:\s+servicosEscolhidos\.map/)
   assert.match(s, /minDate=\{minDate\}/)
   assert.match(s, /min=\{minTime\}/)
-  assert.match(s, /obrigatório/)
-  assert.match(s, /Selecione pelo menos um veículo para continuar/)
+  assert.match(s, /veículo ou serviço/)
+  assert.match(s, /Selecione um veículo ou um serviço adicional para continuar/)
   assert.match(s, /Antecedência mínima: \{prazo\.hours\}/)
 })
