@@ -7,6 +7,17 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_DB: turiva_sinal_teste
+          POSTGRES_PASSWORD: turiva_sinal_teste
+        ports:
+          - 57641:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d turiva_sinal_teste"
+          --health-interval 5s --health-timeout 3s --health-retries 12
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -15,6 +26,7 @@ jobs:
       - run: npm ci
       - run: node --test packages/api/test/sinalExternoWhatsappApi.test.js packages/api/test/sinalExternoAdminUi.test.js packages/turista/test/sinalExterno.test.js
       - run: |
-          npm install --prefix "$RUNNER_TEMP/turiva-sinal" --ignore-scripts @electric-sql/pglite@0.6.3
+          npm install --prefix "$RUNNER_TEMP/turiva-sinal" --ignore-scripts @electric-sql/pglite@0.6.3 pg@8.16.3
           PGLITE_PACKAGE="$RUNNER_TEMP/turiva-sinal/package.json" node supabase/tests/20261215213000_turiva_sinal_externo.pglite.mjs
+          TURIVA_TEST_PG_RACE=1 PGLITE_PACKAGE="$RUNNER_TEMP/turiva-sinal/package.json" node supabase/tests/20261215213000_turiva_sinal_externo.pglite.mjs
       - run: npm run build --workspace=packages/operador && npm run build --workspace=packages/turista
