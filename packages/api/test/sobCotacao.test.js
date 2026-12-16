@@ -147,7 +147,7 @@ test('turista: cotação de translado mantém a rota fixa e solta a etiqueta no 
     const s = turista(f)
     assert.match(s, /const rotaDaVitrine = customRoute/, f)
     assert.match(s, /setCustomOrigin\(r\.origin_name \|\| ''\)[\s\S]*?setCustomDest\(r\.destination_name \|\| ''\)/, f)
-    assert.match(s, /rotaDaVitrine \? <OpcoesCotacaoTranslado[^>]+\/> : \(/, f)
+    assert.match(s, /!rotaDaVitrine && \([\s\S]*?<PlaceInput[\s\S]*?<OpcoesCotacaoTranslado opcoes=\{opcoesCotacao\}/, f)
     assert.match(s, /setCustomRoute\(null\); resetarOpcoesCotacao\(\)/, f)
     assert.match(s, /\.\.\.\(rotaDaVitrine \? \{ route_id: rotaDaVitrine\.id \} : \{\}\)/, f)
     assert.match(s, /navState\?\.cotacaoRotaId/, `${f}: atalho da página inicial`)
