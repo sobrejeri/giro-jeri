@@ -91,6 +91,20 @@ await assert.rejects(db.exec(`UPDATE bookings SET status_operational='completed'
 const receive=(await db.query('SELECT public.turiva_controle_sinal($1,$2,$3,$4) result',[A,'receber',B,17000])).rows[0].result;
 assert.equal(receive,'registrado');
 await db.exec(`UPDATE bookings SET status_operational='completed' WHERE id='${B}'`);
+// Simula a instalação do módulo de agrupamento após a atualização financeira.
+const G1=id(17),G2=id(18);
+await db.exec(`
+ ALTER TABLE transfer_quotes ADD COLUMN id uuid DEFAULT gen_random_uuid();
+ CREATE TABLE turiva_transfer_quote_group_legs(quote_id uuid);
+ INSERT INTO bookings(id,user_id,booking_mode,service_type,operator_id,status_commercial,payment_status,status_operational,booking_code,service_datetime,total_amount)
+ SELECT k,'${U}','private','transfer','${A}','awaiting_payment','pending','assigned',k::text,now()+interval '10 days',200
+ FROM unnest(ARRAY['${G1}','${G2}']::uuid[]) k;
+ INSERT INTO transfer_quotes(booking_id,user_id,quoted_by_user_id,status,quoted_price,special_notes)
+ SELECT id,user_id,operator_id,'accepted',total_amount,null FROM bookings WHERE id IN ('${G1}','${G2}');
+ INSERT INTO turiva_transfer_quote_group_legs SELECT id FROM transfer_quotes WHERE booking_id IN ('${G1}','${G2}');
+`);
+for(const trecho of [G1,G2]) assert.equal(await state(A,'preparar',trecho,pix,null,null,true),'bloqueado');
+assert.equal((await db.query("SELECT count(*)::int n FROM booking_sinal_plans WHERE booking_id IN ($1,$2)",[G1,G2])).rows[0].n,0);
 if(race){
  const source=readFileSync(migrations+'/20261215210000_pix_sinal_publico.sql','utf8');
  const productionFunction=source.slice(source.indexOf('create function public.turiva_pix_preparar('),source.indexOf('create function public.turiva_pix_gravar('));
