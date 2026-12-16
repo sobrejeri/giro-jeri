@@ -8,7 +8,7 @@ const relogio = new Intl.DateTimeFormat('sv-SE', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
 
-function horarioFuturo(q, agora) {
+export function horarioFuturo(q, agora) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(q.service_date || '')
       || !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?$/.test(q.service_time || '')) return false
   const local = Object.fromEntries(relogio.formatToParts(agora).map(({type,value}) => [type,value]))

@@ -94,7 +94,7 @@ test('cotação de passeio leva a etiqueta do passeio — e cai nas observaçõe
   assert.match(tourQ, /\.from\('tours'\)[\s\S]{0,220}\.eq\('id', body\.tour_id\)\.eq\('is_active', true\)/, 'id inventado não vira etiqueta')
   assert.match(tourQ, /colunaFaltante\(error\) === 'tour_id'/)
   assert.match(tourQ, /`Passeio escolhido: \$\{passeio\.name\}`/)
-  assert.match(tourQ, /res\.json\(esconderContato\(await comEtiquetaDoPasseio\(data\)\)\)/, 'a fila da cooperativa recebe o nome')
+  assert.match(tourQ, /res\.json\(await comPropostasEnviadas\(supabase, 'passeio', esconderContato\(await comEtiquetaDoPasseio\(data\)\)\)\)/, 'a fila da cooperativa recebe o nome')
   assert.match(tourQ, /nomePasseio \? `Passeio: \$\{nomePasseio\}` : null/, 'e a reserva gerada também')
 })
 
@@ -103,7 +103,7 @@ test('cotação de translado leva a etiqueta da rota — e cai nas observações
   assert.match(transfers, /\.eq\('id', body\.route_id\)\.eq\('is_active', true\)\.maybeSingle\(\)/)
   assert.match(transfers, /colunaFaltante\(error\) === 'route_id'/)
   assert.match(transfers, /`Rota da vitrine: \$\{rotuloDaRota\(rota\)\}`/)
-  assert.match(transfers, /res\.json\(esconderContatoDaCotacao\(await comGrupoDaCotacao\(await comEtiquetaDaRota\(data\)\)\)\)/)
+  assert.match(transfers, /res\.json\(await comPropostasEnviadas\(supabase, 'translado', esconderContatoDaCotacao\(await comGrupoDaCotacao\(await comEtiquetaDaRota\(data\)\)\)\)\)/)
 })
 
 // ── App do turista ──────────────────────────────────────────────────────────

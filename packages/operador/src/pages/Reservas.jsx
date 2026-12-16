@@ -595,7 +595,8 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
   const trechos = legLabel ? null : trechosSolicitados(quote)
   const notes  = trechos?.notas ?? (quote.special_notes || quote.client_notes)
   const ppl    = quote.people_count || quote.passengers
-  const isQuoted = quote.status === 'quoted'
+  const enviadaWhatsapp = quote.proposta_whatsapp
+  const isQuoted = quote.status === 'quoted' || !!enviadaWhatsapp
 
   return (
     <div className={`bg-white rounded-2xl border-2 shadow-sm overflow-hidden ${isQuoted ? 'border-blue-100' : 'border-brand/20'}`}>
@@ -603,7 +604,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
         <div className="flex items-center gap-2">
           <div className={`w-2 h-2 rounded-full ${isQuoted ? 'bg-blue-400' : 'bg-brand animate-pulse'}`} />
           <span className={`text-[11px] font-bold uppercase tracking-wide ${isQuoted ? 'text-blue-600' : 'text-brand'}`}>
-            {somenteConsulta ? (quote._horario === 'passado' ? 'Horário passado' : 'Horário indisponível') : isQuoted ? 'Aguardando cliente' : 'Nova cotação'}
+            {somenteConsulta ? (quote._horario === 'passado' ? 'Horário passado' : 'Horário indisponível') : enviadaWhatsapp ? 'Proposta enviada' : isQuoted ? 'Aguardando cliente' : 'Nova cotação'}
           </span>
         </div>
         <span className="text-[11px] text-gray-400">{timeAgo(quote.created_at)}</span>
@@ -677,9 +678,9 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] text-gray-400">Valor enviado</p>
-                <p className="text-[18px] font-extrabold text-blue-600">{fmt(quote.quoted_price)}</p>
+                <p className="text-[18px] font-extrabold text-blue-600">{fmt(enviadaWhatsapp ? enviadaWhatsapp.total_centavos / 100 : quote.quoted_price)}</p>
               </div>
-              {quote.expires_at && (
+              {!enviadaWhatsapp && quote.expires_at && (
                 <div className="text-right text-[11px] text-gray-400">
                   <p>Expira</p>
                   <p>{fmtQuoteDate(quote.expires_at)}</p>
@@ -874,8 +875,23 @@ export default function Reservas({ soNovas = false }) {
   const classificarHorario = q => ({ ...q, _horario: horarioCotacao(q, agoraCotacoes) })
   const pendentesPorHorario = todosPendentes.map(classificarHorario)
   const cotadosPorHorario = todosCotados.map(classificarHorario)
-  const pendingQuotes = pendentesPorHorario.filter(q => q._horario === 'futuro')
-  const quotedQuotes = cotadosPorHorario.filter(q => q._horario === 'futuro')
+  const pendingQuotes = pendentesPorHorario.filter(q => q._horario === 'futuro' && !q.proposta_whatsapp)
+  const quotedQuotes = cotadosPorHorario.filter(q => q._horario === 'futuro' && !q.proposta_whatsapp)
+  const transferDoPainel = (Array.isArray(pendingQuotesRaw) ? pendingQuotesRaw : pendingQuotesRaw?.data || [])
+  const transferEnviadas = [...new Map([...transferDoPainel, ...todosCotados.filter(q => q._kind === 'transfer')]
+    .filter(q => q.proposta_whatsapp && ['pending_quote', 'quoted'].includes(q.status)).map(q => [q.id, { ...q, _kind: 'transfer' }])).values()]
+  const propostasEnviadas = [
+    ...transferEnviadas,
+    ...tourQuotesArr.filter(q => q.proposta_whatsapp && ['pending_quote', 'quoted'].includes(q.status)),
+  ].map(classificarHorario).filter(q => q._horario === 'futuro')
+  const idsPropostas = new Set(propostasEnviadas.map(q => q.id))
+  const cotadasNoApp = quotedQuotes.filter(q => !idsPropostas.has(q.id))
+  const secaoPropostasEnviadas = propostasEnviadas.length > 0 && (
+    <section className="space-y-3" aria-label="Propostas enviadas">
+      <h3 className="text-sm font-bold text-blue-800">Propostas enviadas ({propostasEnviadas.length})</h3>
+      <QuoteRequestRows quotes={propostasEnviadas} onFecharWhatsapp={setFecharZap} />
+    </section>
+  )
   const foraDaFila = [...pendentesPorHorario, ...cotadosPorHorario].filter(q => q._horario !== 'futuro')
 
   const setQuoteMut = useMutation({
@@ -1181,7 +1197,7 @@ export default function Reservas({ soNovas = false }) {
           // qualquer solicitação nova, de qualquer serviço, conta como disponível.
           { key: 'pending',  label: 'Disponíveis',     short: 'Disponíveis', count: pending.length + pendingQuotes.length },
           { key: 'cotacoes', label: 'Cotações',        short: 'Cotações',    count: pendingQuotes.length },
-          { key: 'mine',     label: 'Minhas corridas', short: 'Minhas',      count: mineAtivas.length + quotedQuotes.length },
+          { key: 'mine',     label: 'Minhas corridas', short: 'Minhas',      count: mineAtivas.length + cotadasNoApp.length },
         ].map((t) => (
           <button
             key={t.key}
@@ -1225,7 +1241,7 @@ export default function Reservas({ soNovas = false }) {
       ) : tab === 'pending' ? (
         // No cockpit ("Novas"), cotações já enviadas (aguardando cliente) também
         // contam — senão a tela diria "vazio" escondendo cotação em aberto.
-        pending.length === 0 && pendingQuotes.length === 0 && !(soNovas && quotedQuotes.length > 0) ? (
+        pending.length === 0 && pendingQuotes.length === 0 && !(soNovas && (cotadasNoApp.length > 0 || propostasEnviadas.length > 0)) ? (
           <div className="text-center py-16 text-gray-400">
             <CalendarCheck size={40} className="mx-auto mb-3 opacity-30" />
             <p className="text-sm font-medium">Sem solicitações disponíveis</p>
@@ -1253,11 +1269,12 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            {soNovas && secaoPropostasEnviadas}
           </div>
         )
       ) : tab === 'cotacoes' ? (
-        pendingQuotes.length === 0 && quotedQuotes.length === 0 ? (
+        pendingQuotes.length === 0 && cotadasNoApp.length === 0 && propostasEnviadas.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <DollarSign size={40} className="mx-auto mb-3 opacity-30" />
             <p className="text-sm font-medium">Nenhuma cotação no momento</p>
@@ -1265,11 +1282,12 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+            {secaoPropostasEnviadas}
           </div>
         )
       ) : (
-        (mine.length === 0 && quotedQuotes.length === 0) ? (
+        (mine.length === 0 && cotadasNoApp.length === 0) ? (
           <div className="text-center py-16 text-gray-400">
             <Car size={40} className="mx-auto mb-3 opacity-30" />
             <p className="text-sm font-medium">Nenhuma corrida ativa</p>
@@ -1280,12 +1298,12 @@ export default function Reservas({ soNovas = false }) {
             {/* Item 6: translados personalizados aguardando o cliente aceitar —
                 status sempre visível em Minhas Corridas (aguardando aceite →
                 aguardando pagamento → pago). */}
-            {quotedQuotes.length > 0 && (
+            {cotadasNoApp.length > 0 && (
               <>
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
+                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}
@@ -1353,6 +1371,13 @@ export default function Reservas({ soNovas = false }) {
         quote={fecharZap}
         isAdmin={isElevated}
         onClose={() => setFecharZap(null)}
+        onPropostaEnviada={() => {
+          setFecharZap(null)
+          queryClient.invalidateQueries({ queryKey: ['quotes-pending'] })
+          queryClient.invalidateQueries({ queryKey: ['tour-quotes-pending'] })
+          queryClient.invalidateQueries({ queryKey: ['quotes-history'] })
+          setToast({ message: 'Proposta marcada como enviada. Nenhuma cobrança foi registrada.', type: 'success' })
+        }}
         onDone={(r) => {
           setFecharZap(null)
           queryClient.invalidateQueries({ queryKey: ['quotes-pending'] })

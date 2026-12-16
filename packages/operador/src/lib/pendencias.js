@@ -15,7 +15,7 @@ import { horarioCotacao } from './cotacaoHorario.mjs'
 import { useAgoraCotacoes } from './useAgoraCotacoes'
 
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
-const aguardandoValor = (raw, agora) => lista(raw).filter((q) => q.status === 'pending_quote' && horarioCotacao(q, agora) === 'futuro').length
+const aguardandoValor = (raw, agora) => lista(raw).filter((q) => q.status === 'pending_quote' && !q.proposta_whatsapp && horarioCotacao(q, agora) === 'futuro').length
 
 export function pendenciasPasseios({ bookings, transferQuotes, tourQuotes, agora = new Date() } = {}) {
   return (bookings?.pending?.length || 0) + aguardandoValor(transferQuotes, agora) + aguardandoValor(tourQuotes, agora)

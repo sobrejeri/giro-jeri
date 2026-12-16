@@ -9,6 +9,7 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
+import { comPropostasEnviadas } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
@@ -636,7 +637,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data))));
+    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data)))));
   } catch (err) { next(err); }
 });
 
@@ -666,12 +667,12 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
     }
 
     // Mesmo corte do /pending: contato só quando a cotação virou reserva paga.
-    res.json((await comGrupoDaCotacao(quotes)).map((q) => {
+    res.json(await comPropostasEnviadas(supabase, 'translado', (await comGrupoDaCotacao(quotes)).map((q) => {
       const liberado = q.status === 'accepted' && q.booking_id;
       return liberado
         ? { ...q, users: byId.get(q.user_id) || null }
         : { ...q, users: null, customer_locked: true };
-    }));
+    })));
   } catch (err) { next(err); }
 });
 

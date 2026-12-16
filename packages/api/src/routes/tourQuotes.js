@@ -11,6 +11,7 @@ import { Router } from 'express'
 import { z }      from 'zod'
 import { supabase } from '../supabase.js'
 import { authenticate, requireOperator } from '../middleware/auth.js'
+import { comPropostasEnviadas } from '../services/propostaWhatsappEnviada.js'
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js'
 import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js'
 import { colunaFaltante } from '../lib/colunaFaltante.js'
@@ -181,7 +182,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .from('v_tour_quotes_dashboard').select('*')
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
-    res.json(esconderContato(await comEtiquetaDoPasseio(data)))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await comEtiquetaDoPasseio(data))))
   } catch (err) { next(err) }
 })
 

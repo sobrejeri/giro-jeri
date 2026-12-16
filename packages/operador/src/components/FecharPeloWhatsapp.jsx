@@ -42,7 +42,7 @@ export function lerValor(v) {
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const nomeCompleto = (n) => String(n || '').trim().split(/\s+/).filter(Boolean).length >= 2
 
-export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) {
+export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, onPropostaEnviada }) {
   const pax = Math.max(1, Number(quote?.people_count || quote?.passengers || 1))
   const [cobrado, setCobrado] = useState('')
   const [etapa, setEtapa]     = useState('proposta')
@@ -60,8 +60,11 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
 
   useEffect(() => {
     if (!quote) return
-    setCobrado(quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
-    setEtapa(isAdmin ? 'proposta' : 'baixa'); setSinalPrevisto(''); setAvisoProposta('');
+    const registrada = quote.proposta_whatsapp
+    setCobrado(registrada ? (registrada.total_centavos / 100).toFixed(2).replace('.', ',') : quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
+    setEtapa(isAdmin && !registrada ? 'proposta' : 'baixa')
+    setSinalPrevisto(registrada?.sinal_centavos != null ? (registrada.sinal_centavos / 100).toFixed(2).replace('.', ',') : '')
+    setAvisoProposta('')
     setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setOperador(''); setErro(''); setTentou(false)
     setPassageiros(Array.from({ length: pax }, (_, i) => ({ nome: i === 0 ? (quote.client_name || quote.users?.full_name || '') : '', cpf: '' })))
   }, [quote?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,6 +83,24 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   const propostaDisponivel = !contato.isError && contato.data?.estado !== undefined
   const linkProposta = propostaDisponivel && !contato.isFetching && contato.data?.estado === 'contato_verificado'
     ? abrirPropostaWhatsappUrl(contato.data.numero, proposta) : null
+
+  async function marcarEnviada() {
+    if (!proposta || quote.proposta_whatsapp || enviando) return
+    setEnviando(true)
+    setAvisoProposta('')
+    try {
+      await api.registrarPropostaEnviada(quote._kind, quote.id, {
+        envio_confirmado: true,
+        total_centavos: valorPropostaCentavos(cobrado),
+        sinal_centavos: valorPropostaCentavos(sinalPrevisto),
+      })
+      onPropostaEnviada?.()
+    } catch (error) {
+      setAvisoProposta(error.message || 'Não foi possível registrar a proposta.')
+    } finally {
+      setEnviando(false)
+    }
+  }
 
   async function copiarProposta() {
     try {
@@ -174,6 +195,16 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
             <p className="text-xs text-amber-800">O cliente não tem WhatsApp verificado. Copie a proposta somente se já estiver falando com ele por um número que você conferiu.</p>}
           {propostaDisponivel && proposta && <button type="button" onClick={copiarProposta}
             className="min-h-10 text-sm font-semibold text-green-800 underline">Copiar proposta</button>}
+          {proposta && !quote.proposta_whatsapp && (
+            <div className="border-t border-gray-200 pt-3">
+              <p className="mb-2 text-xs text-gray-600">Já enviou no WhatsApp? Marque aqui para tirar da fila de cotações sem resposta.</p>
+              <button type="button" disabled={enviando} onClick={marcarEnviada}
+                className="min-h-10 w-full rounded-xl border border-gray-300 px-3 text-sm font-semibold text-gray-800 disabled:opacity-50">
+                {enviando ? 'Registrando…' : 'Marcar como enviada'}
+              </button>
+            </div>
+          )}
+          {quote.proposta_whatsapp && <p className="text-xs font-semibold text-blue-800">Proposta enviada já registrada.</p>}
           {avisoProposta && <p role="status" className="text-xs text-gray-600">{avisoProposta}</p>}
         </section>
       )}
