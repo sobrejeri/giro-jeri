@@ -584,6 +584,7 @@ export default function Tours({ visual2026 = false }) {
         return hay.includes(q)
       })
     : base
+  const toursDoCatalogo = searchTerm.trim() ? tours : allTours
   // CATEGORIA com carrossel próprio (categories.is_exclusive, migration 071) —
   // mesma lógica já usada nos translados. A categoria tira o passeio da lista
   // comum e ganha uma vitrine só dela, com o nome da categoria de título.
@@ -983,9 +984,9 @@ export default function Tours({ visual2026 = false }) {
           <section id="catalogo-passeios-mobile" aria-labelledby="titulo-catalogo-passeios">
             <h2 id="titulo-catalogo-passeios" className="mb-3 text-lg font-extrabold text-gray-900">{t('toursPg.catalog.title')}</h2>
             {toursLoading ? <p role="status" className="text-sm text-gray-500">{t('toursPg.catalog.loading')}</p>
-              : allTours.length === 0 ? <p className="text-sm text-gray-500">{t('toursPg.traditional.empty')}</p> : (
+              : toursDoCatalogo.length === 0 ? <p className="text-sm text-gray-500">{t(searchTerm.trim() ? 'toursPg.noResults' : 'toursPg.traditional.empty')}</p> : (
                 <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
-                  {allTours.map((tour) => (
+                  {toursDoCatalogo.map((tour) => (
                     <TourCard key={tour.id} tour={tour} mode={mode} layout="grid"
                       selected={selectedTour?.id === tour.id} onSelect={() => abrirPasseio(tour)}
                       isFav={favs.has(tour.id)} onFav={() => toggleFav(tour.id)}
