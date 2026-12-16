@@ -1562,7 +1562,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     const porWhatsapp = await fechamentosWhatsapp(supabase,
       enriched.filter(b => b.source_channel === 'whatsapp').map(b => b.id), true);
     enriched = enriched.map(b => porWhatsapp.has(b.id)
-      ? { ...b, fechamento_whatsapp: true, dados_ordem: resumoOsWhatsapp(porWhatsapp.get(b.id)) } : b);
+      ? { ...b, fechamento_whatsapp: true, dados_ordem: resumoOsWhatsapp(porWhatsapp.get(b.id), { cpfCompleto: true }) } : b);
 
     // Cancelamentos saem das colunas ativas e viajam à parte: o operador
     // precisa VER a reserva que o cliente cancelou, mas ela não entra no kanban,

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fechamentosWhatsapp, resumoOsWhatsapp } from '../src/services/fechamentoWhatsappOs.js'
+import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../src/services/fechamentoWhatsappOs.js'
 
 const dados = { booking_id: 'cotacao-teste', total_centavos: '10000', pago_centavos: '1500', saldo_centavos: '8500', passageiros: [
   { nome: 'Cliente Fictício', cpf: '52998224725', telefone: 'nunca propagar' },
@@ -16,6 +17,24 @@ test('OS das duas vias usa os centavos do fechamento e máscara, sem dados extra
   })
   assert.equal(resumoOsWhatsapp({ ...dados, saldo_recebido_em: '2026-12-16T19:00:00Z' }).saldo_recebido, true)
   assert.equal(resumoOsWhatsapp(null), null)
+})
+
+test('OS para fiscalização: CPF completo e formatado quando pedido, sem dados extras', () => {
+  const ordem = resumoOsWhatsapp(dados, { cpfCompleto: true })
+  assert.deepEqual(ordem.responsavel, { nome: 'Cliente Fictício', cpf: '529.982.247-25' })
+  assert.deepEqual(ordem.passageiros, [{ nome: 'Passageiro Fictício', cpf: '123.456.789-00' }])
+  assert.doesNotMatch(JSON.stringify(ordem), /nunca propagar/)
+})
+
+test('link público da OS: CPF completo até o dia seguinte ao serviço, depois mascarado', () => {
+  assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-16T12:00:00-03:00')), true)
+  assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-18T23:00:00-03:00')), true)
+  assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-19T00:30:00-03:00')), false)
+  assert.equal(cpfCompletoNaOs(null), false)
+  const os = readFileSync(new URL('../src/routes/os.js', import.meta.url), 'utf8')
+  assert.match(os, /cpfCompleto: cpfCompletoNaOs\(booking\.service_date\)/)
+  const admin = readFileSync(new URL('../src/routes/admin.js', import.meta.url), 'utf8')
+  assert.match(admin, /resumoOsWhatsapp\(porWhatsapp\.get\(b\.id\), \{ cpfCompleto: true \}\)/)
 })
 
 test('não confunde reserva comum com fechamento e não oculta falha real do banco', async () => {

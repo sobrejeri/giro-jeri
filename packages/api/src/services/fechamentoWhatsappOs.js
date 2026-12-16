@@ -1,7 +1,24 @@
-// Snapshot único para o painel e para a OS assinada. CPF integral fica na baixa.
+// Snapshot único para o painel e para a OS assinada. O CPF vai completo no
+// painel (com login) e no link da OS até o dia seguinte ao serviço.
 const tabela = 'turiva_fechamentos_whatsapp'
 const ausente = e => ['42P01', 'PGRST205'].includes(e?.code)
-const pessoa = p => ({ nome: String(p.nome), cpf: '***.***.***-' + String(p.cpf).slice(-2) })
+const cpfMascarado = cpf => '***.***.***-' + String(cpf).slice(-2)
+// CPF completo e formatado: o motorista apresenta a lista de passageiros se
+// for parado pela fiscalização (pedido do dono, 16/12/2026).
+const cpfCompleto = cpf => {
+  const d = String(cpf || '').replace(/\D/g, '')
+  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : cpfMascarado(d)
+}
+const pessoaCom = completo => p => ({ nome: String(p.nome), cpf: completo ? cpfCompleto(p.cpf) : cpfMascarado(p.cpf) })
+
+// Link público da OS: CPF completo só até o dia seguinte ao serviço (é quando
+// o motorista precisa). Depois disso, volta a ser mascarado.
+export function cpfCompletoNaOs(serviceDate, agora = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(serviceDate || ''))) return false
+  const limite = new Date(serviceDate + 'T23:59:59-03:00')
+  limite.setUTCDate(limite.getUTCDate() + 1)
+  return agora <= limite
+}
 
 export function saldoPublicoWhatsapp(row) {
   if (!row) return null
@@ -13,9 +30,9 @@ export function saldoPublicoWhatsapp(row) {
   }
 }
 
-export function resumoOsWhatsapp(row) {
+export function resumoOsWhatsapp(row, { cpfCompleto: completo = false } = {}) {
   if (!row) return null
-  const [responsavel, ...passageiros] = (row.passageiros || []).map(pessoa)
+  const [responsavel, ...passageiros] = (row.passageiros || []).map(pessoaCom(completo))
   if (!responsavel) return null
   return { ...saldoPublicoWhatsapp(row), responsavel, responsavel_viaja: true, passageiros }
 }
