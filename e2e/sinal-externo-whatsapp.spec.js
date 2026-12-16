@@ -53,3 +53,39 @@ test('Admin registra 15% e o cliente vê a baixa sem uma segunda cobrança', asy
  await expect(page.getByRole('button',{name:'Acompanhar reserva'})).toBeVisible()
  expect(gateway).toEqual([])
 })
+
+test('Minhas reservas abre cotações aceitas e mostra o sinal sem abrir outra cobrança', async ({ page }) => {
+ const normal='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
+ const pendente={...row,estado:'pendente',meio:'pix_externo'}
+ let estado=pendente
+ const cotacoes=[{id:'cotacao-whatsapp',booking_id:id,origin_place_name:'Origem de teste',destination_place_name:'Destino de teste'},
+   {id:'cotacao-normal',booking_id:normal,origin_place_name:'Outra origem',destination_place_name:'Outro destino'}]
+   .map(q=>({...q,status:'accepted',quoted_price:200,service_date:'2099-01-15',service_time:'11:00',people_count:1}))
+ const erros=[], cobrancas=[]
+ page.on('pageerror', e=>erros.push(e.message))
+ await page.addInitScript(()=>{
+  localStorage.setItem('giro_token','cliente-ficticio')
+  localStorage.setItem('giro_user',JSON.stringify({id:'cliente-ficticio',full_name:'Cliente teste',user_type:'tourist'}))
+ })
+ await page.route(u=>u.hostname!=='127.0.0.1',r=>r.abort())
+ await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),r=>{
+  const p=new URL(r.request().url()).pathname
+  if(p==='/api/transfers/quotes') return r.fulfill({json:cotacoes})
+  if(p==='/api/bookings/'+id+'/sinal-externo') return r.fulfill({json:estado})
+  if(p==='/api/bookings/'+normal+'/sinal-externo') return r.fulfill({json:{estado:'indisponivel'}})
+  if(p==='/api/bookings/'+id) return r.fulfill({json:{id,booking_code:row.codigo,booking_mode:'private',
+   payment_model:'deposit',status_operational:estado.estado==='pendente'?'new':'awaiting_dispatch',
+   status_commercial:estado.estado==='pendente'?'awaiting_payment':'paid',total_amount:200,service_type:'transfer',service_date:'2099-01-15',service_time:'11:00',people_count:1}})
+  if(p.startsWith('/api/payments/')) cobrancas.push(p)
+  return r.fulfill({json:[]})
+ })
+ await page.goto(turista+'/minhas-reservas')
+ await expect(page.getByText('Pagamento combinado pelo WhatsApp',{exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Pagar agora',exact:true})).toHaveCount(1)
+ await page.goto(turista+'/minhas-reservas/'+id)
+ await expect(page.getByRole('heading',{name:'Pagamento combinado pelo WhatsApp'})).toBeVisible()
+ estado={...pendente,estado:'confirmado'}
+ await expect(page.getByRole('heading',{name:'Sinal confirmado'})).toBeVisible({timeout:15000})
+ expect(erros).toEqual([])
+ expect(cobrancas).toEqual([])
+})

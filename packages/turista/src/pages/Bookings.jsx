@@ -448,7 +448,6 @@ function quoteRouteText(q) {
 
 /* ── Quote Detail Dialog ────────────────────────────────────── */
 function QuoteDetailDialog({ quote, onClose }) {
-  const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
   const isTour = quoteIsTour(quote)
   const rows = [
@@ -497,6 +496,7 @@ function QuoteDetailDialog({ quote, onClose }) {
 
 /* ── Quote Card — mesmo formato das reservas (categoria "Translado") ── */
 function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, rejectLoading }) {
+  const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
   const idx   = gi(quote.id)
   const [from, to] = GRADIENTS[idx]
