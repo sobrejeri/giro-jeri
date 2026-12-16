@@ -11,19 +11,45 @@ const estados = {
   bloqueado: 'Bloqueado', revisao: 'Em revisão',
 }
 
+const pessoaVazia = () => ({ nome: '', cpf: '' })
+const centavos = valor => /^\d{1,12}(?:[,.]\d{1,2})?$/.test(valor) ? Math.round(Number(valor.replace(',','.')) * 100) : null
+const completa = p => p.nome.trim().split(/\s+/).length > 1 && /^\d{11}$/.test(p.cpf.replace(/\D/g,''))
+function PessoaOrdem({ titulo, pessoa, atualizar, ocupado }) {
+  return <fieldset className="grid gap-2 rounded-lg border p-2 sm:grid-cols-2">
+    <legend className="px-1 font-semibold">{titulo}</legend>
+    <label>Nome completo ({titulo})<input required autoComplete="off" className="block w-full rounded border p-2"
+      value={pessoa.nome} maxLength={160} onChange={e=>atualizar({...pessoa,nome:e.target.value})} disabled={ocupado}/></label>
+    <label>CPF ({titulo})<input required inputMode="numeric" autoComplete="off" className="block w-full rounded border p-2"
+      value={pessoa.cpf} maxLength={14} onChange={e=>atualizar({...pessoa,cpf:e.target.value.replace(/[^0-9.-]/g,'')})} disabled={ocupado}/></label>
+  </fieldset>
+}
+
 function Registro({ row, versao, ocupado, registrar }) {
   const [meio, setMeio] = useState('')
   const [referencia, setReferencia] = useState('')
   const [atestado, setAtestado] = useState(false)
   const elegivel = ['elegivel','disponivel'].includes(row.estado)
   const pendente = row.estado === 'pendente'
-  const corpo = corpoSinalExterno(row, { meio, referencia, atestado })
+  const exigeOrdem = pendente && row.exige_dados_ordem === true
+  const quantidade = row.quantidade_passageiros
+  const quantidadeValida = Number.isInteger(quantidade) && quantidade >= 1 && quantidade <= 100
+  const [total, setTotal] = useState('')
+  const [pago, setPago] = useState('')
+  const [viaja, setViaja] = useState(true)
+  const [responsavel, setResponsavel] = useState(pessoaVazia)
+  const [lista, setLista] = useState([])
+  const passageiros = quantidadeValida ? Array.from({length: quantidade - Number(viaja)}, (_, i) => lista[i] || pessoaVazia()) : []
+  const base = corpoSinalExterno(row, { meio, referencia, atestado })
+  const dadosValidos = quantidadeValida && centavos(total) === row.total && centavos(pago) === row.sinal &&
+    completa(responsavel) && passageiros.every(completa)
+  const corpo = !exigeOrdem ? base : base && dadosValidos && {
+    ...base, valor_centavos: centavos(pago),
+    dados_ordem: { total_centavos: centavos(total), responsavel, responsavel_viaja: viaja, passageiros },
+  }
   const divisao = temDivisaoExterna(row)
   function enviar(e) {
     e.preventDefault()
     if (!corpo || ocupado) return
-    setAtestado(false)
-    setReferencia('')
     registrar(row.id, corpo, versao)
   }
   return <article className="space-y-1 border-t py-3 text-sm">
@@ -46,13 +72,32 @@ function Registro({ row, versao, ocupado, registrar }) {
         </label>
         <p className="text-xs">No Pix, informe o EndToEndId exibido no banco. No cartão, informe só o NSU da aprovação do pagamento à vista. Não informe número de cartão, chave Pix, CPF, URL ou imagem de comprovante.</p>
       </div>}
+      {exigeOrdem && <fieldset className="space-y-2 rounded-lg border p-3" disabled={ocupado}>
+        <legend className="px-1 font-bold">Dados da ordem de serviço</legend>
+        <p>Informe os valores combinados e os dados de quem vai viajar.</p>
+        {!quantidadeValida && <p role="alert">Confira a quantidade de passageiros na cotação antes de dar baixa.</p>}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label>Valor total cobrado (R$)<input required inputMode="decimal" maxLength={15} className="block w-full rounded border p-2"
+            value={total} onChange={e=>setTotal(e.target.value)}/></label>
+          <label>Sinal recebido (R$)<input required inputMode="decimal" maxLength={15} className="block w-full rounded border p-2"
+            value={pago} onChange={e=>setPago(e.target.value)}/></label>
+        </div>
+        {(total && centavos(total) !== row.total || pago && centavos(pago) !== row.sinal) &&
+          <p role="alert">O total e o sinal precisam bater com os valores desta cotação.</p>}
+        <PessoaOrdem titulo="Responsável" pessoa={responsavel} atualizar={setResponsavel} ocupado={ocupado}/>
+        <label className="flex gap-2"><input type="checkbox" checked={viaja} onChange={e=>setViaja(e.target.checked)}/>
+          O responsável também é passageiro
+        </label>
+        {passageiros.map((p,i)=><PessoaOrdem key={i} titulo={`Passageiro ${i + (viaja ? 2 : 1)}`} pessoa={p}
+          ocupado={ocupado} atualizar={novo=>setLista(anterior=>Object.assign([...anterior],{[i]:novo}))}/>)}
+      </fieldset>}
       <label className="flex items-start gap-2">
         <input type="checkbox" className="mt-1" checked={atestado} onChange={e=>setAtestado(e.target.checked)} disabled={ocupado}/>
         <span>{elegivel ? 'Confirmei no WhatsApp que o cliente concordou com o valor do sinal, o saldo presencial e este meio de pagamento.'
           : 'Conferi no banco o crédito do Pix ou no processador a aprovação à vista do cartão, com valor e reserva correspondentes. Print ou mensagem do cliente não bastam.'}</span>
       </label>
       <button type="submit" disabled={!corpo || ocupado} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50">
-        {elegivel ? 'Preparar registro do sinal' : 'Confirmar recebimento do sinal'}
+        {elegivel ? 'Preparar registro do sinal' : exigeOrdem ? 'Confirmar sinal e salvar dados da OS' : 'Confirmar recebimento do sinal'}
       </button>
     </form>}
   </article>
@@ -78,8 +123,9 @@ export default function ControleSinaisExternos({ adminId }) {
       if (resposta?.estado === 'confirmado') setMensagem({ texto: 'Sinal externo confirmado.' })
       else if (resposta?.estado === 'pendente') setMensagem({ texto: 'Registro preparado. Aguarde e confira o recebimento antes de confirmar.' })
       else setMensagem({ erro: true, texto: 'Situação a conferir. Consulte a lista antes de repetir.' })
-    } catch {
-      setMensagem({ erro: true, texto: 'Não foi possível confirmar o resultado. Confira a lista antes de repetir.' })
+    } catch (erro) {
+      const texto = [400,409].includes(erro?.status) && typeof erro.message === 'string' ? erro.message : 'Não foi possível confirmar o resultado. Confira a lista antes de repetir.'
+      setMensagem({ erro: true, texto })
     } finally {
       try {
         await Promise.all([q.refetch(), qc.invalidateQueries({ queryKey: ['sinais-admin', adminId] })])

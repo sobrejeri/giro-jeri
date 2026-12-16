@@ -75,7 +75,12 @@ router.get('/:token', async (req, res, next) => {
       .select('quantity, vehicle_name_snapshot')
       .eq('booking_id', booking.id);
 
+    const { data: dadosOrdem, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
+    if (ordemErr && !['PGRST202', '42883'].includes(ordemErr.code)) throw ordemErr;
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Referrer-Policy', 'no-referrer');
     res.json({
+      ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
       booking: { ...comServico, users: cliente || null },
       assignment: assignment || null,
       operador,

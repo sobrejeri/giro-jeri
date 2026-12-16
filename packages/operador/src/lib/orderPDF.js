@@ -365,6 +365,8 @@ export function generateOrderPDF(booking, form, operador = null) {
   y += 10
   y += 3
 
+  const ordem = booking.dados_ordem
+  if (!ordem) {
   // ── 4. LISTAGEM DE PASSAGEIROS ─────────────────────────
   y = sectionTitle(doc, '4. LISTAGEM DE PASSAGEIROS', M, y, CW)
   y += 1
@@ -407,6 +409,8 @@ export function generateOrderPDF(booking, form, operador = null) {
   }
   y += 3
 
+  }
+
   // ── 5. OBSERVAÇÕES ─────────────────────────────────────
   const notes = [form.dispatch_notes, booking.special_notes].filter(Boolean).join(' | ')
   if (notes) {
@@ -440,7 +444,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(7.5)
   doc.setTextColor(50, 130, 50)
-  doc.text('✓  PAGAMENTO CONFIRMADO', M + 4, y + 4)
+  doc.text(ordem ? 'SINAL CONFIRMADO · SALDO DIRETO AO PRESTADOR' : '✓  PAGAMENTO CONFIRMADO', M + 4, y + 4)
   y += 9
 
   // ── Termos de Responsabilidade ─────────────────────────
@@ -484,6 +488,34 @@ export function generateOrderPDF(booking, form, operador = null) {
     pageW / 2, footY + 2, { align: 'center' }
   )
 
+  if (ordem) {
+    const cabecalho = titulo => {
+      doc.addPage()
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(...DARK)
+      doc.setFontSize(15)
+      doc.text(titulo, M, 20)
+      doc.setFontSize(10)
+      doc.text(`Reserva ${booking.booking_code}`, M, 27)
+      return 38
+    }
+    let yy = cabecalho('Dados da ordem de serviço')
+    const pessoa = (rotulo, p) => {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10)
+      const linhas = doc.splitTextToSize(`${rotulo}: ${p.nome} | CPF ${p.cpf}`, CW)
+      if (yy + linhas.length * 6 > doc.internal.pageSize.getHeight() - 20) yy = cabecalho('Passageiros · continuação')
+      doc.text(linhas, M, yy)
+      yy += linhas.length * 6 + 2
+    }
+    pessoa('Responsável', ordem.responsavel)
+    doc.text(`Valor total: ${fmtMoney(ordem.total_centavos / 100)}`, M, yy)
+    doc.text(`Sinal confirmado: ${fmtMoney(ordem.sinal_centavos / 100)}`, M, yy+6)
+    doc.text(`Saldo direto ao prestador: ${fmtMoney(ordem.saldo_centavos / 100)}`, M, yy+12)
+    yy += 25
+    const passageiros = [...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...ordem.passageiros]
+    passageiros.forEach((p,i)=>pessoa(`Passageiro ${i+1}`,p))
+  }
   return doc
 }
 

@@ -105,6 +105,36 @@ await db.exec(`
 `);
 for(const trecho of [G1,G2]) assert.equal(await state(A,'preparar',trecho,pix,null,null,true),'bloqueado');
 assert.equal((await db.query("SELECT count(*)::int n FROM booking_sinal_plans WHERE booking_id IN ($1,$2)",[G1,G2])).rows[0].n,0);
+await db.exec("ALTER TABLE bookings ADD COLUMN people_count int; UPDATE bookings SET people_count=2");
+await db.exec(readFileSync(migrations+'/20261216151000_turiva_dados_os_sinal_externo.sql','utf8'));
+const ordem={total_centavos:20000,responsavel:{nome:'Pessoa Responsável',cpf:'52998224725'},responsavel_viaja:true,
+ passageiros:[{nome:'Outra Pessoa',cpf:'11144477735'}]};
+const ordemCall=async (actor,action,body)=>(await db.query("SELECT public.turiva_confirmar_sinal_com_ordem($1,$2,$3,'pix_externo',3000,$4,true,$5) j",[actor,action,D,'E'+'B'.repeat(31),body])).rows[0].j;
+await db.exec('SET ROLE authenticated');
+await assert.rejects(ordemCall(A,'listar',null),/permission denied/);
+await assert.rejects(db.query('SELECT dados FROM public.turiva_dados_os_sinal_externo'),/permission denied/);
+await db.exec('RESET ROLE; SET ROLE service_role');
+assert.equal((await ordemCall(U,'confirmar',ordem)).estado,'indisponivel');
+assert.equal((await ordemCall(A,'listar',null)).lista.find(r=>r.id===D).quantidade_passageiros,2);
+for(const invalido of [null,{...ordem,total_centavos:10000},{...ordem,passageiros:[]},{...ordem,passageiros:[ordem.responsavel]}]){
+ assert.equal((await ordemCall(A,'confirmar',invalido)).estado,'dados_ordem_invalidos');
+}
+assert.equal(await state(A,'consulta',D),'pendente');
+assert.equal((await ordemCall(A,'confirmar',ordem)).novo,true);
+assert.equal((await ordemCall(A,'confirmar',ordem)).novo,false);
+assert.equal((await ordemCall(A,'confirmar',{...ordem,responsavel:{...ordem.responsavel,nome:'Outro Nome'}})).estado,'dados_ordem_invalidos');
+const verOS=async()=> (await db.query('SELECT public.turiva_os_sinal_externo_resumo($1) j',[D])).rows[0].j;
+assert.equal(await verOS(),null);
+await db.exec('RESET ROLE');
+assert.equal((await db.query('SELECT count(*)::int n FROM public.turiva_dados_os_sinal_externo')).rows[0].n,1);
+await db.query('INSERT INTO operational_assignments(booking_id) VALUES ($1)',[D]);
+await db.exec('SET ROLE service_role');
+const resumo=await verOS();
+assert.equal(resumo.responsavel.cpf,'***.***.***-25');
+assert.equal(resumo.passageiros[0].cpf,'***.***.***-35');
+assert.equal(resumo.saldo_centavos,17000);
+assert.doesNotMatch(JSON.stringify(resumo),/52998224725|11144477735/);
+await db.exec('RESET ROLE');
 if(race){
  const source=readFileSync(migrations+'/20261215210000_pix_sinal_publico.sql','utf8');
  const productionFunction=source.slice(source.indexOf('create function public.turiva_pix_preparar('),source.indexOf('create function public.turiva_pix_gravar('));
