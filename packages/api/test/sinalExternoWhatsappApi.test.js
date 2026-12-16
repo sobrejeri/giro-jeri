@@ -16,10 +16,10 @@ async function ensaio(t,flags={}) {
  const db={rpc:async (name,args)=>{
   calls.push({name,args})
   if(flags.err)return {error:{code:flags.err}}
-  if(args.p_acao==='listar')return {data:{lista:[{id:bid,estado:'pendente',referencia:'nao-expor'}]}}
+  if(args.p_acao==='listar')return {data:{lista:flags.lista||[{id:bid,estado:'pendente',referencia:'nao-expor'}]}}
   return {data:{id:bid,estado:flags.estado||'pendente',novo:flags.novo===true,total:20000,sinal:3000,saldo:17000,meio:'pix_externo',referencia:'nao-expor'}}
  }}
- instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false,aoConfirmar:flags.aoConfirmar})
+ instalarSinalExterno(app,auth,db,{habilitado:()=>flags.enabled!==false,aoConfirmar:flags.aoConfirmar,piloto:()=>flags.piloto})
  const srv=app.listen(0,'127.0.0.1')
  await new Promise(x=>srv.on('listening',x))
  t.after(()=>new Promise(x=>{srv.closeAllConnections();srv.close(x)}))
@@ -81,4 +81,18 @@ test('avisa só na primeira confirmação e não expõe o marcador interno',asyn
  flags.novo=false
  assert.equal((await chamar('/'+bid+'/sinal-externo','admin',p)).status,200)
  assert.equal(n,1)
+})
+
+test('piloto aceita só a reserva configurada e uma configuração inválida não libera o fluxo',async t=>{
+ const outro='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
+ const flags={piloto:bid,lista:[{id:bid,estado:'elegivel'},{id:outro,estado:'elegivel'}]}
+ const {chamar,calls}=await ensaio(t,flags)
+ const p={acao:'preparar',meio:'pix_externo',conferido:true}
+ assert.equal((await chamar('/'+outro+'/sinal-externo','admin',p)).status,409)
+ assert.equal(calls.length,0)
+ assert.deepEqual((await (await chamar('/controle/sinais-externos','admin')).json()).lista.map(x=>x.id),[bid])
+ assert.equal((await chamar('/'+bid+'/sinal-externo','admin',p)).status,200)
+ flags.piloto='configuracao-invalida'
+ assert.equal((await chamar('/'+bid+'/sinal-externo','admin',p)).status,409)
+ assert.deepEqual((await (await chamar('/controle/sinais-externos','admin')).json()).lista,[])
 })
