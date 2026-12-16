@@ -17,7 +17,8 @@ test('o aéreo só entra ao escolher e ganha agenda própria', async ({ page }) 
  expect(await carrinho()).toEqual([['leste','2030-01-05','14:00']])
  await aereo.click()
  await expect.poll(carrinho).toEqual([['leste','2030-01-05','14:00'],['voo','','']])
- await expect(page.getByRole('button',{name:/Escolher data/i})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Fechar edição',exact:true})).toBeVisible()
+ await expect(page.locator('body > :not(#root)').getByRole('button',{name:'Escolher data',exact:true})).toBeVisible()
 })
 
 test('aéreo sob cotação não entra no carrinho como preço fixo', async ({ page }) => {
