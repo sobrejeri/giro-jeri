@@ -1,0 +1,20 @@
+name: Cotações agrupadas de ida e volta
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node --test packages/api/test/roundTripQuotes.test.js packages/api/test/roundTripQuotesHttp.test.js packages/api/test/whatsappTrechosCotacao.test.js packages/api/test/operatorQuoteGroups.test.js packages/turista/test/cotacaoIdaVolta.test.js
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/turiva-grupos" --ignore-scripts @electric-sql/pglite@0.6.3
+          PGLITE_PACKAGE="$RUNNER_TEMP/turiva-grupos/package.json" node supabase/tests/20261215214600_turiva_criar_cotacoes_ida_volta.pglite.mjs
+      - run: npm run build --workspace=packages/operador && npm run build --workspace=packages/turista

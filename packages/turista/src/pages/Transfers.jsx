@@ -1,3 +1,4 @@
+import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
@@ -638,7 +639,7 @@ export default function Transfers() {
     setCustomLoading(true)
     setCustomError('')
     try {
-      await api.requestQuote({
+      const pedido = opcoesCotacao.montarPedido({
         region_id:                region?.id || '',
         origin_place_name:        customOrigin.trim(),
         origin_place_id:          customOriginMeta?.place_id || undefined,
@@ -657,7 +658,9 @@ export default function Transfers() {
         special_notes:            opcoesCotacao.especificar(customNotes),
         ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
       })
-      setCustomSuccess(true)
+      const resposta = await api.requestQuote(pedido)
+      conferirCotacaoIdaVolta(pedido, resposta)
+      setCustomSuccess(pedido.chave_grupo ? 'ida-volta' : true)
     } catch (err) {
       setCustomError(err.message || t('transfersPg.quoteError'))
     } finally {
@@ -1081,7 +1084,7 @@ export default function Transfers() {
               </div>
               <p className="text-[18px] font-extrabold text-gray-900 mb-2">{t('transfersPg.quoteRequestedTitle')}</p>
               <p className="text-[13px] text-gray-500 max-w-[240px] mb-6">
-                {t('transfersPg.quoteSuccessDesc')}
+                {customSuccess === 'ida-volta' ? 'Ida e volta enviadas no mesmo pedido. Acompanhe o status de cada trecho em Minhas Reservas.' : t('transfersPg.quoteSuccessDesc')}
               </p>
               <button
                 onClick={() => navigate('/minhas-reservas')}
@@ -1090,7 +1093,7 @@ export default function Transfers() {
                 {t('transfersPg.viewQuotes')}
               </button>
               <button
-                onClick={() => { setCustomSuccess(false); setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null); setCustomNotes(''); setCustomRoute(null) }}
+                onClick={() => { setCustomSuccess(false); setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null); setCustomNotes(''); setCustomRoute(null); resetarOpcoesCotacao() }}
                 className="mt-3 text-[13px] text-gray-400 underline"
               >
                 {t('transfersPg.requestAnother')}

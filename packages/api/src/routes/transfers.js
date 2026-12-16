@@ -13,6 +13,7 @@ import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady } from '../services/whatsapp.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
+import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification } from '../services/roundTripQuotes.js';
 
 const router = Router();
 
@@ -468,10 +469,71 @@ async function comEtiquetaDaRota(linhas) {
   }
 }
 
+// Enrich only the exact IDs already selected by the caller's authorized list.
+async function comGrupoDaCotacao(linhas) {
+  const lista = linhas || [];
+  const ids = [...new Set(lista.map(q => q.id).filter(Boolean))];
+  if (!ids.length) return lista;
+  const { data, error } = await supabase.from('turiva_transfer_quote_group_legs')
+    .select('quote_id, user_id, group_id, direction').in('quote_id', ids);
+  if (error && ['42P01', 'PGRST205'].includes(error.code)) return lista;
+  if (error) throw error;
+  const porId = new Map((data || []).filter(q => q.group_id && ['ida', 'volta'].includes(q.direction))
+    .map(q => [q.quote_id, q]));
+  return lista.map(q => {
+    const grupo = porId.get(q.id);
+    return grupo && (!q.user_id || q.user_id === grupo.user_id)
+      ? { ...q, group_id: grupo.group_id, group_leg: grupo.direction } : q;
+  });
+}
+
 // ── POST /api/transfers/quotes ─────────────────────────
 router.post('/quotes', authenticate, async (req, res, next) => {
   try {
     const body = quoteSchema.parse(req.body);
+
+    const roundTrip = readRoundTripQuote(req.body);
+    if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
+    if (roundTrip) {
+      const { data: selected, error: routeError } = await supabase
+        .from('transfer_routes')
+        .select('id, origin_name, destination_name, transfers!inner(region_id,is_active)')
+        .eq('id', body.route_id).eq('is_active', true).eq('quote_only', true)
+        .eq('transfers.is_active', true).maybeSingle();
+      if (routeError) throw routeError;
+      if (!selected?.transfers?.region_id) return res.status(400).json({ error: 'Selecione uma rota ativa da vitrine sob cotação.' });
+      await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
+      await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
+      const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
+        p_ator: req.user.id,
+        p_chave: roundTrip.chave_grupo,
+        p_ida: {
+          ...body, route_id: selected.id, region_id: selected.transfers.region_id,
+          origin_place_name: selected.origin_name, destination_place_name: selected.destination_name,
+          special_notes: body.special_notes?.split(/\r?\n/).filter(l => !l.startsWith('Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ')).join('\n') || undefined,
+        },
+        p_volta_data: roundTrip.volta_data,
+        p_volta_hora: roundTrip.volta_hora,
+      });
+      if (error?.code === '23505') return res.status(409).json({ error: 'Esta referência já está associada a outro pedido.' });
+      if (error?.code === '22023' || error?.code === '23514') return res.status(400).json({ error: 'Não foi possível validar os dois trechos.' });
+      if (error) throw error;
+      if (data?.estado === 'conflito') return res.status(409).json({ error: 'Esta referência já está associada a outro pedido.' });
+      if (data?.estado === 'indisponivel') return res.status(403).json({ error: 'Esta conta não pode solicitar este pedido.' });
+      if (data?.estado === 'invalido') return res.status(400).json({ error: 'Não foi possível validar os dois trechos.' });
+      const group = roundTripQuoteResult(data);
+      // Confirmar o registro no banco é independente do canal de aviso.
+      void tryGroupedQuoteNotification(group, {
+        ...body, id: group.ida_id, user_id: req.user.id, route_id: selected.id,
+        origin_place_name: selected.origin_name, destination_place_name: selected.destination_name,
+        region_id: selected.transfers.region_id,
+        route_label: rotuloDaRota(selected),
+        quote_round_trip: { group_id: group.group_id, volta_id: group.volta_id,
+          service_date: roundTrip.volta_data, service_time: roundTrip.volta_hora },
+      }, quote => notifyOperatorsNewQuote(supabase, quote), () =>
+        console.error('[whatsapp] notificação de cotação ida e volta falhou'));
+      return res.status(group.novo ? 201 : 200).json(group);
+    }
 
     // Valida antecedência mínima de 4h
     await validateTransferAdvance(body.service_date, body.service_time);
@@ -537,7 +599,7 @@ router.get('/quotes', authenticate, async (req, res, next) => {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    res.json(await comEtiquetaDaRota(data));
+    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(data)));
   } catch (err) { next(err); }
 });
 
@@ -569,7 +631,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(esconderContatoDaCotacao(await comEtiquetaDaRota(data)));
+    res.json(esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data))));
   } catch (err) { next(err); }
 });
 
@@ -599,7 +661,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
     }
 
     // Mesmo corte do /pending: contato só quando a cotação virou reserva paga.
-    res.json((quotes || []).map((q) => {
+    res.json((await comGrupoDaCotacao(quotes)).map((q) => {
       const liberado = q.status === 'accepted' && q.booking_id;
       return liberado
         ? { ...q, users: byId.get(q.user_id) || null }

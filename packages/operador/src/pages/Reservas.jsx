@@ -1,4 +1,5 @@
 import { trechosSolicitados } from '../lib/trechosCotacao.mjs'
+import { operatorQuoteRows, transferLegLabel } from '../lib/operatorQuoteGroups.mjs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -587,7 +588,8 @@ function QuoteRequestCard({ quote, onQuote }) {
   // Passeio personalizado: o roteiro é origem → paradas (sem destino único).
   const stops  = Array.isArray(quote.stops) ? quote.stops.filter((s) => s?.name).map(nomeDaParada) : []
   const routeText = isTour ? [origin, ...stops].join(' → ') : `${origin} → ${dest}`
-  const trechos = trechosSolicitados(quote)
+  const legLabel = transferLegLabel(quote)
+  const trechos = legLabel ? null : trechosSolicitados(quote)
   const notes  = trechos?.notas ?? (quote.special_notes || quote.client_notes)
   const ppl    = quote.people_count || quote.passengers
   const isQuoted = quote.status === 'quoted'
@@ -606,6 +608,7 @@ function QuoteRequestCard({ quote, onQuote }) {
 
       <div className="p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
+          {legLabel && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">{legLabel}</span>}
           {isTour ? (
             <>
               <span className="bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-full">Passeio</span>
@@ -692,6 +695,21 @@ function QuoteRequestCard({ quote, onQuote }) {
       </div>
     </div>
   )
+}
+
+function QuoteRequestRows({ quotes, onQuote }) {
+  return operatorQuoteRows(quotes).map((row) => row.groupId ? (
+    <section key={row.key} aria-label="Pedido de transfer de ida e volta" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-3">
+      <div className="space-y-1">
+        <p className="text-sm font-bold text-sky-900">Transfer de ida e volta · mesmo pedido</p>
+        <p className="text-xs text-sky-800">Cada trecho tem sua própria cotação, aceite e pagamento.</p>
+        {row.quotes.length === 1 && <p className="text-xs text-gray-600">Só um trecho está visível nesta lista.</p>}
+      </div>
+      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} />)}
+    </section>
+  ) : (
+    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} />
+  ))
 }
 
 // ── Página principal ──────────────────────────────────────
@@ -849,7 +867,8 @@ export default function Reservas({ soNovas = false }) {
     onError: (err) => setToast({ message: err.message || 'Erro ao enviar cotação', type: 'error' }),
   })
 
-  const trechosCotacaoAberta = trechosSolicitados(quoteModal)
+  const trechoCotacaoAberta = transferLegLabel(quoteModal)
+  const trechosCotacaoAberta = trechoCotacaoAberta ? null : trechosSolicitados(quoteModal)
 
   function openQuoteModal(quote) { setQuoteModal(quote); setPrice(''); setNotes('') }
 
@@ -1185,21 +1204,7 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            {pendingQuotes.map((q) => (
-              <QuoteRequestCard key={q.id} quote={q} onQuote={openQuoteModal} />
-            ))}
-            {/* Cockpit: cotações já enviadas, aguardando o cliente aceitar — pra
-                não sumirem da vista do operador entre o preço e o pagamento. */}
-            {soNovas && quotedQuotes.length > 0 && (
-              <>
-                <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">
-                  Cotações enviadas · aguardando o cliente
-                </p>
-                {quotedQuotes.map((q) => (
-                  <QuoteRequestCard key={`q-sent-${q.id}`} quote={q} onQuote={openQuoteModal} />
-                ))}
-              </>
-            )}
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} />
           </div>
         )
       ) : tab === 'cotacoes' ? (
@@ -1211,19 +1216,7 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            {pendingQuotes.map((q) => (
-              <QuoteRequestCard key={q.id} quote={q} onQuote={openQuoteModal} />
-            ))}
-            {quotedQuotes.length > 0 && (
-              <>
-                <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">
-                  Aguardando resposta do cliente
-                </p>
-                {quotedQuotes.map((q) => (
-                  <QuoteRequestCard key={q.id} quote={q} onQuote={openQuoteModal} />
-                ))}
-              </>
-            )}
+            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} />
           </div>
         )
       ) : (
@@ -1243,9 +1236,7 @@ export default function Reservas({ soNovas = false }) {
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                {quotedQuotes.map((q) => (
-                  <QuoteRequestCard key={`mine-q-${q.id}`} quote={q} onQuote={openQuoteModal} />
-                ))}
+                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}
@@ -1297,7 +1288,7 @@ export default function Reservas({ soNovas = false }) {
       )}
 
       {/* Modal: definir valor da cotação */}
-      <Modal open={!!quoteModal} onClose={() => setQuoteModal(null)} title={quoteModal?._kind === 'tour' ? 'Definir valor do passeio' : 'Definir valor da corrida'} size="sm">
+      <Modal open={!!quoteModal} onClose={() => setQuoteModal(null)} title={quoteModal?._kind === 'tour' ? 'Definir valor do passeio' : (trechoCotacaoAberta ? `Definir valor · ${trechoCotacaoAberta}` : 'Definir valor da corrida')} size="sm">
         {quoteModal && (
           <div className="space-y-4">
             <div className="bg-gray-50 rounded-lg p-3 text-sm space-y-1">

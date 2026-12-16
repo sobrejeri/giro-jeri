@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Calendar, Car, Plus, Check } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import DateSheet from './DateSheet'
+import { prepararCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import { api } from '../lib/api'
 import { somenteTransporte, somenteServicos } from '../lib/transporte'
 
@@ -24,7 +25,10 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   }, [dataIda, dataVolta])
   const voltaValida = !idaVolta || (!!dataVolta && !!horaVolta && !!dataIda && !!horaIda
     && `${dataVolta}T${horaVolta}` > `${dataIda}T${horaIda}`)
+  const chavesGrupo = useRef(new Map())
+  const montarPedido = (ida) => prepararCotacaoIdaVolta(ida, rota && idaVolta ? { data: dataVolta, hora: horaVolta } : null, chavesGrupo.current)
   const resetar = useCallback(() => {
+    chavesGrupo.current.clear()
     setEscolha({ veiculos: [], extras: [] })
     setPedidoExtra('')
     setIdaVolta(false)
@@ -71,7 +75,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   }
   return {
     veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
-    resetar, rota, dataIda, horaIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
+    resetar, montarPedido, rota, dataIda, horaIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
     podeCotar: !rota || (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida),
     carregando: rota ? frota.isPending : adicionais.isPending,
     falhou: rota ? frota.isError : adicionais.isError,
@@ -136,6 +140,7 @@ export function VoltaCotacaoTranslado({ opcoes }) {
         </label>
         {opcoes.idaVolta && (
           <div className="space-y-2">
+            <p className="text-xs text-gray-600">Dois trechos no mesmo pedido. Cada trecho terá seu próprio status.</p>
             <p className="text-sm font-bold text-gray-800">{opcoes.rota.destination_name} → {opcoes.rota.origin_name}</p>
             <div className="grid min-w-0 grid-cols-2 gap-2">
               <div className="min-w-0 text-xs font-semibold text-gray-600">Data da volta

@@ -31,7 +31,7 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
     if (p === '/api/vehicles') return r.fulfill({ json: [livre, aereo, extra, {...extra, id:'oculto', name:'Guia desabilitado', is_transfer_allowed:false}] })
     if (p === '/api/transfers/quotes' && r.request().method() === 'POST') {
       pedidos.push(r.request().postDataJSON())
-      return r.fulfill({ status: 201, json: { id: 'cotacao-ficticia' } })
+      return r.fulfill({ status: 201, json: pedidos.at(-1).chave_grupo ? { group_id:'grupo-ficticio', ida:{id:'ida',estado:'pending_quote'}, volta:{id:'volta',estado:'pending_quote'} } : { id:'cotacao-ficticia' } })
     }
     return r.fulfill({ json: [] })
   })
@@ -75,7 +75,8 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   expect(pedidos[0].special_notes).toContain('Veículos desejados: Van compatível')
   expect(pedidos[0].special_notes).toContain('Serviços adicionais: Guia turístico')
   expect(pedidos[0].special_notes).toContain('Serviço opcional solicitado (sujeito a confirmação): Cadeirinha')
-  expect(pedidos[0].special_notes).toContain('Aeroporto de Jericoacoara (Cruz) → Jericoacoara, 19/12/2026 às 19:00')
+  expect(pedidos[0]).toMatchObject({volta_data:'19/12/2026'.split('/').reverse().join('-'),volta_hora:'19:00'})
+  expect(pedidos[0].chave_grupo).toMatch(/^[0-9a-f-]{36}$/i)
   await page.getByRole('button', { name: 'Translado personalizado', exact: true }).click()
   await expect(page.locator('.t2026-quote-tag:visible')).toHaveCount(0)
   await expect(inputsRota).toHaveCount(2)

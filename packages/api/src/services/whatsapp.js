@@ -63,6 +63,14 @@ export function voltaSolicitadaWhatsApp(quote) {
   const origem = quote.origin_place_name
   const destino = quote.destination_place_name
   if (!origem || !destino) return null
+  if (quote.quote_round_trip) {
+    const iso = quote.quote_round_trip.service_date
+    const hora = quote.quote_round_trip.service_time
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)
+      || typeof hora !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora)
+      || iso + hora <= String(quote.service_date || '').slice(0,10) + String(quote.service_time || '').slice(0,5)) return null
+    return { origem: destino, destino: origem, data: dataCivilWhatsApp(iso), hora }
+  }
   const linhas = String(quote.special_notes || '').split(/\r?\n/)
   if (!/^(?:Rota da vitrine: .* · )?Veículos desejados: .+$/.test(linhas[0])) return null
   const linha = linhas[linhas[1]?.startsWith('Serviços adicionais: ') ? 2 : 1]
@@ -419,7 +427,7 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
     : [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
   const msg = [
     'TURIVA · Nova cotação privada',
-    'Referência: ' + limpar(quote.id, 64),
+    'Referência: ' + limpar(quote.quote_round_trip?.group_id || quote.id, 64),
     tipo + (quote.tour_name ? ': ' + limpar(quote.tour_name) : ''),
     trecho ? (volta ? 'Ida solicitada: ' : 'Rota/partida: ') + limpar(trecho, 350) : '',
     ...paradas.map((nome, i) => (i + 1) + '. ' + nome),
@@ -434,7 +442,8 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
     /^55[1-9]\d9\d{8}$/.test(telCliente)
       ? 'Cliente: ' + limpar(cliente.data.full_name) + '\nWhatsApp verificado: +' + telCliente
       : 'WhatsApp do cliente não verificado. Consulte o pedido no painel.',
-    'Negocie manualmente. Este aviso não confirma serviço nem pagamento.',
+    quote.quote_round_trip ? 'Cote cada trecho separadamente. Este aviso não confirma serviço nem pagamento.'
+      : 'Negocie manualmente. Este aviso não confirma serviço nem pagamento.',
   ].filter(Boolean).join('\n')
   await enviar([telAdmin], msg)
   return { skipped: false }
@@ -456,6 +465,24 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   const operators = await eligibleOperatorsForModal(supabase, MODAL_DA_COTACAO)
 
   if (!operators?.length) return { skipped: true }
+
+  if (quote.quote_round_trip) {
+    const volta = voltaSolicitadaWhatsApp(quote)
+    if (!volta) return { skipped: true }
+    const limpar = s => String(s || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
+      .replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 150)
+    const msg = [
+      '*TURIVA* · Nova cotação de ida e volta',
+      'Referência: ' + limpar(quote.quote_round_trip.group_id),
+      'Ida: ' + limpar(quote.origin_place_name) + ' → ' + limpar(quote.destination_place_name)
+        + ', ' + dataCivilWhatsApp(quote.service_date) + ' às ' + limpar(quote.service_time),
+      'Volta: ' + limpar(volta.origem) + ' → ' + limpar(volta.destino) + ', ' + volta.data + ' às ' + volta.hora,
+      'Horários de Fortaleza. Cote cada trecho separadamente.',
+      'Nenhum trecho foi confirmado ou pago.',
+      '👉 Responder cotação: ' + linkCoopRides(),
+    ].join('\n')
+    return sendToMany(operators.map((op) => op.phone), msg)
+  }
 
   const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
   const data = quote.service_date
