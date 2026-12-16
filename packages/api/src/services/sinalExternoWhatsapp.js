@@ -14,7 +14,11 @@ const pareceCartao = (s) => {
  },0)%10===0
 }
 
-export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1', aoConfirmar = async () => {} } = {}) {
+export function instalarSinalExterno(router, autenticar, db, { habilitado = () => process.env.TURIVA_SINAL_EXTERNO_WHATSAPP === '1', aoConfirmar = async () => {}, piloto = () => process.env.TURIVA_SINAL_EXTERNO_RESERVA_PILOTO } = {}) {
+ const autorizada = id => {
+  const alvo = piloto()
+  return alvo == null || (typeof alvo === 'string' && ID.test(alvo) && id.toLowerCase() === alvo.toLowerCase())
+ }
  async function chamar(req, acao, body = {}) {
   return db.rpc('turiva_sinal_externo', {
    p_ator: req.user.id,
@@ -37,7 +41,7 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
    const {data,error} = await chamar(req,'listar')
    if (error) return !habilitado() && rpcAusente(error) ? res.json({lista:[]}) : erro(res)
    if (!Array.isArray(data?.lista)) return erro(res)
-   res.json({lista: data.lista.filter(v => v && typeof v === 'object' && (habilitado() || v.estado !== 'elegivel')).map(publico)})
+   res.json({lista: data.lista.filter(v => v && typeof v === 'object' && (v.estado !== 'elegivel' || (habilitado() && typeof v.id === 'string' && autorizada(v.id)))).map(publico)})
   } catch { return erro(res) }
  })
  router.get('/:id/sinal-externo', cache, autenticar, async (req,res) => {
@@ -53,6 +57,7 @@ export function instalarSinalExterno(router, autenticar, db, { habilitado = () =
   if (!habilitado()) return res.status(409).json({estado:'indisponivel',error:'O sinal externo ainda não está habilitado.'})
   const {acao,meio,valor_centavos,referencia,conferido} = req.body || {}
   if (!ID.test(req.params.id)) return res.sendStatus(404)
+  if (!autorizada(req.params.id)) return res.status(409).json({estado:'indisponivel',error:'Esta reserva não está no piloto de sinal externo.'})
   if (!['preparar','confirmar'].includes(acao) || !meios.has(meio) || conferido !== true)
    return res.status(400).json({error:'Confira o meio e confirme a declaração antes de salvar.'})
   let ref = null
