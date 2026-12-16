@@ -1107,7 +1107,7 @@ export default function Transfers() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-brand">{t('transfersPg.quoteTagTitle')}</p>
                     <p className="text-[14px] font-extrabold text-gray-900 leading-snug">
-                      {shortPlace(rotaDaVitrine.origin_name)} → {shortPlace(rotaDaVitrine.destination_name)}
+                      {rotaDaVitrine.origin_name} → {rotaDaVitrine.destination_name}
                     </p>
                     <p className="text-[11px] text-gray-500 leading-snug mt-0.5">{t('transfersPg.quoteTagDesc')}</p>
                   </div>
