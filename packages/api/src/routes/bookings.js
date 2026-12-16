@@ -454,11 +454,24 @@ router.get('/', authenticate, async (req, res, next) => {
 });
 
 // ── GET /api/bookings/:id ──────────────────────────────
+async function controleWhatsapp(req,acao) {
+  const {data,error}=await supabase.rpc('turiva_controle_wa_cancelamento',{
+    ator:req.user.id,acao,reserva:req.params.id||null
+  });
+  if(error || data==null) throw error || new Error('Revisão de cancelamento indisponível');
+  return data;
+}
 async function controleSinal(req,acao,centavos=null){
+  const wa=await controleWhatsapp(req,acao);
+  if(acao!=='listar' && wa!=='comum') return wa;
   const {data,error}=await supabase.rpc('turiva_controle_sinal',{
     ator:req.user.id,acao,reserva:req.params.id||null,centavos
   });
   if(error || data==null) throw error || new Error('Consulta indisponível');
+  if(acao==='listar' && Array.isArray(data) && Array.isArray(wa)){
+    const porId=new Map([...data,...wa].map(item=>[item.id,item]));
+    return [...porId.values()].sort((a,b)=>String(b.pedido||'').localeCompare(String(a.pedido||'')));
+  }
   return data;
 }
 router.get('/controle/sinais',authenticate,requireOperator,async(req,res,next)=>{
@@ -678,6 +691,12 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
       return res.status(400).json({ error: 'Esta reserva não pode ser cancelada' });
     }
 
+    if (booking.source_channel === 'whatsapp') {
+      const estado = await controleWhatsapp(req,'pedir');
+      if (estado === 'em_revisao') return res.status(202).json({estado});
+      if (estado === 'negado') return res.sendStatus(404);
+      if (estado !== 'comum') return res.status(409).json({error:'Este pedido não pode ser aberto. Consulte a reserva ou fale com a Turiva.'});
+    }
     const plano=await supabase.from('booking_sinal_plans').select('booking_id').eq('booking_id',booking.id).maybeSingle();
     if(plano.error)throw plano.error;
     if(plano.data){
@@ -790,6 +809,9 @@ router.patch('/:id/status', authenticate, requireOperator, async (req, res, next
 
     const { data, error } = await q.select().single();
 
+    if (['wa_cancelamento_requer_revisao','wa_cancelamento_em_revisao'].includes(error?.message)) {
+      return res.status(409).json({error:'Use a revisão manual de cancelamento no painel Admin.'});
+    }
     if (error || !data) {
       console.warn('[bookings] status negado: reserva=%s usuário=%s tipo=%s',
         req.params.id, req.user.id, req.user.user_type);

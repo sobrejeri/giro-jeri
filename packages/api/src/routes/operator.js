@@ -1813,7 +1813,7 @@ router.post('/bookings/:id/start', async (req, res, next) => {
     const { data, error } = await (diretoWhatsapp ? iniciar.in('status_operational', ['assigned', 'en_route']) : iniciar)
 
     if(error?.message==='sinal_sem_despacho')return res.status(409).json({error:'Despache a corrida com nome, telefone e veículo antes de iniciar.'})
-    if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
+    if(['sinal_em_revisao','wa_cancelamento_em_revisao'].includes(error?.message))return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
       return res.status(409).json({ error: 'Aguardando o pagamento do cliente para iniciar a corrida.' })
@@ -2088,7 +2088,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     const { data, error } = updateRes
     if(error?.message==='sinal_sem_saldo')return res.status(409).json({error:'Inicie o serviço e registre o recebimento em Saldos presenciais antes de concluir.'})
     if (error?.message === 'saldo_whatsapp_pendente') return res.status(409).json({ error: 'Registre o saldo recebido no embarque antes de concluir.', code: 'saldo_whatsapp_pendente' })
-    if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira a revisão do sinal com o Admin.'})
+    if(['sinal_em_revisao','wa_cancelamento_em_revisao'].includes(error?.message))return res.status(409).json({error:'Confira a revisão do sinal com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
       return res.status(409).json({ error: 'Esta corrida ainda não foi paga pelo cliente.' })

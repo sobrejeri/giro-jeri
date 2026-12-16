@@ -155,7 +155,7 @@ export default function BookingDetail() {
     refetchOnWindowFocus: true,
   })
 
-  const {data:planoSinal}=useQuery({queryKey:['sinal-detalhe',id],enabled:!!id&&data?.payment_model==='deposit',queryFn:()=>api.consultarSinal(id),retry:false,gcTime:0})
+  const {data:planoSinal}=useQuery({queryKey:['sinal-detalhe',id],enabled:!!id&&(data?.payment_model==='deposit'||!!data?.saldo_whatsapp),queryFn:()=>api.consultarSinal(id),retry:false,gcTime:0})
   const booking = data
   const externo = useSinalExterno(id, !!booking)
 
@@ -347,6 +347,8 @@ export default function BookingDetail() {
 
       <main className="px-4 pt-4 pb-10 max-w-2xl lg:max-w-3xl mx-auto space-y-3">
         {!isCancelled && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
+        {booking.saldo_whatsapp && planoSinal?.item?.pedido && !planoSinal.item.decisao &&
+          <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Cancelamento em revisão. A reserva continua ativa até a decisão do Admin.</p>}
         {!booking.saldo_whatsapp && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
         {!booking.saldo_whatsapp && externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
           <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>

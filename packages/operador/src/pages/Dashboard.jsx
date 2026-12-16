@@ -1189,6 +1189,7 @@ function ControleSinais({admin,operador}){
    const botao=a=><button type="button" disabled={ocupado||q.isError||q.isFetching} className="rounded-xl border px-3 py-2 font-semibold disabled:opacity-50" onClick={()=>agir(x,a)}>{a==='embarcar'&&x.teste?'Simular embarque':a==='receber'&&x.teste?'Simular saldo recebido':nomes[a]}</button>
    return <article key={x.id} className="border-t py-3 text-sm">
     <strong>{x.codigo} · {x.data?.split('-').reverse().join('/')}</strong>
+    {x.whatsapp&&<p className="text-gray-600">Cotação fechada pelo WhatsApp</p>}
     {x.teste&&<p className="text-amber-800">Teste isolado · Pix real, saldo simulado{x.concluido?' · Concluído':''}</p>}
     {x.pendencia&&<p>Conferir pagamento no Mercado Pago.</p>}
     <p>Sinal {moeda(x.sinal)} · {x.pago?'Confirmado':'Sem confirmação'}</p>
@@ -1198,7 +1199,7 @@ function ControleSinais({admin,operador}){
      {operador?(pendente(x)?<span>Em análise pelo Admin</span>:x.pago&&!x.recebido&&!x.pendencia&&(x.iniciado?botao('receber'):<span>Aguardando início pelo operador.</span>)):pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
       {!x.pedido&&!x.iniciado&&botao('pedir')}
       {x.manual&&x.teste&&x.recebido&&!x.concluido&&botao('concluir')}
-      {!x.recebido&&x.pago&&(x.iniciado?botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
+      {!x.whatsapp&&!x.recebido&&x.pago&&(x.iniciado?botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
      </>}
     </div>}
    </article>

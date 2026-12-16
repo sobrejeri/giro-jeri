@@ -69,12 +69,12 @@ export default function SaldoWhatsapp({ booking }) {
 
       {temSaldo && (recebido ? (
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><CheckCircle2 size={13} /> Saldo recebido no embarque</p>
-      ) : (
+      ) : booking.status_operational === 'in_progress' ? (
         <button type="button" onClick={registrar} disabled={enviando}
           className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold py-2 transition-colors disabled:opacity-60">
           <Wallet size={13} /> {enviando ? 'Registrando…' : `Saldo recebido · ${brl(f.saldo_centavos)}`}
         </button>
-      ))}
+      ) : <p className="text-[12px] text-gray-600">Registre o saldo após confirmar o embarque.</p>)}
       {erro && <p className="text-[11px] text-red-600">{erro}</p>}
 
       {passageiros.length > 0 && (

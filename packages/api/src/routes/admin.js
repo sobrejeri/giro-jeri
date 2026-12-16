@@ -1716,6 +1716,9 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // violação de CHECK (23514, ex.: tipo de PIX) ou valor inválido (22P02).
     // Nesses casos o DESPACHO em si não pode falhar — regrava sem os extras e
     // o repasse é completado depois na aba de Repasses. Logamos o motivo real.
+    if (gravaErr?.message === 'wa_cancelamento_em_revisao') {
+      return res.status(409).json({error:'Confira a revisão de cancelamento antes de despachar.'});
+    }
     if (gravaErr && ['42703', 'PGRST204', '23514', '22P02'].includes(gravaErr.code)) {
       console.error('[despacho] assign: regravando sem campos de repasse — code=%s msg=%s details=%s',
         gravaErr.code, gravaErr.message, gravaErr.details);
