@@ -1,4 +1,4 @@
-import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
+import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -1158,9 +1158,9 @@ export default function Transfers() {
 
               {/* Data & Horário */}
               <section className="bg-white rounded-2xl border border-gray-100">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">{t('transfersPg.dateTimeSection')}</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">{rotaDaVitrine ? 'Data e horário da ida' : t('transfersPg.dateTimeSection')}</p>
                 <div className="flex gap-2 px-4 pb-4">
-                  <button onClick={() => setShowCustomDate(true)}
+                  <button aria-label={rotaDaVitrine ? 'Escolher data da ida' : undefined} onClick={() => setShowCustomDate(true)}
                     className="flex-1 flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5 active:scale-95 transition-transform">
                     <Calendar size={13} className="text-brand" />
                     <div className="text-left">
@@ -1186,6 +1186,7 @@ export default function Transfers() {
                   </button>
                 </div>
               </section>
+              {rotaDaVitrine && <VoltaCotacaoTranslado key={rotaDaVitrine.id} opcoes={opcoesCotacao} />}
 
               {/* Passageiros */}
               <section className="bg-white rounded-2xl border border-gray-100">
