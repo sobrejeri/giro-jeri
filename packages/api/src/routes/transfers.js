@@ -614,13 +614,16 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     const quoted_price = Number(req.body.quoted_price);
     // Aceita quote_notes ou operator_notes (nome enviado pelo painel da coop.)
     const quote_notes  = req.body.quote_notes ?? req.body.operator_notes ?? null;
+    const propostaManual = req.body.entrega_whatsapp_manual === true;
+    if (propostaManual && req.user.user_type !== 'admin') {
+      return res.status(403).json({ error: 'Somente o administrador pode registrar uma proposta enviada manualmente' });
+    }
 
-    if (!quoted_price || quoted_price <= 0) {
+    if (!Number.isFinite(quoted_price) || quoted_price <= 0) {
       return res.status(400).json({ error: 'Informe um preço válido' });
     }
 
     // Confirma existência e estado da cotação — erros claros em vez de genérico
-    console.log('[quote] PATCH op=%s quote_id=%s body=%j', req.user.id, req.params.id, req.body);
     const { data: existing, error: findErr } = await supabase
       .from('transfer_quotes')
       .select('id, status')
@@ -664,16 +667,18 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' });
 
     // Notifica o cliente na central do app (best-effort)
-    notifyUser({
-      userId:      data.user_id,
-      templateKey: 'quote_ready',
-      title:       'Sua cotação está pronta 💸',
-      body:        `Seu translado ${data.origin_place_name} → ${data.destination_place_name} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
-    });
+    if (!propostaManual) {
+      notifyUser({
+        userId:      data.user_id,
+        templateKey: 'quote_ready',
+        title:       'Sua cotação está pronta 💸',
+        body:        `Seu translado ${data.origin_place_name} → ${data.destination_place_name} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
+      });
 
-    // WhatsApp pro cliente com o valor — sem isso a cotação some no app.
-    notifyClientQuoteReady(supabase, data).catch((err) =>
-      console.error('[whatsapp] aviso cliente cotação falhou:', err.message));
+      // WhatsApp pro cliente com o valor — sem isso a cotação some no app.
+      notifyClientQuoteReady(supabase, data).catch((err) =>
+        console.error('[whatsapp] aviso cliente cotação falhou:', err.message));
+    }
 
     res.json(data);
   } catch (err) { next(err); }
