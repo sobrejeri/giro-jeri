@@ -27,6 +27,6 @@ export function SinalExterno({ consulta, compacto = false }) {
     <h2 className="font-bold">{titulo}</h2>
     <p>Total da reserva: {brl(dados.total)}</p>
     <p>Sinal de 15%: {brl(dados.sinal)}{estado === 'pendente' ? ' · aguardando confirmação' : ''}</p>
-    <p>Saldo de 85%: {brl(dados.saldo)} · pague diretamente ao motorista.</p>
+    <p>Saldo de 85%: {brl(dados.saldo)} · pague diretamente ao prestador.</p>
   </section>
 }
