@@ -1623,6 +1623,10 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
       return res.status(403).json({ error: 'Esta reserva não é da sua operação.' });
     }
 
+    if (alvo.status_commercial !== 'paid') {
+      return res.status(409).json({ error: 'Aguarde a confirmação do pagamento antes de despachar.' });
+    }
+
     if ((await scopedAgendaRows(supabase,[bookingId])).has(bookingId)) {
       return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
     }
