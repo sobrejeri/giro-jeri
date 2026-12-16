@@ -58,16 +58,18 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
     })
   }
 
+  const whatsapp = booking?.fechamento_whatsapp
+  const saldoPendente = whatsapp && Number(whatsapp.saldo_centavos) > 0 && !whatsapp.saldo_recebido
   const direto = saldoDireto(booking)
   const temNome = !!form.name.trim()
   const semPix  = temNome && !form.pix_key.trim()
-  const pinOk   = /^\d{4}$/.test(pin.trim())
+  const pinOk   = !!whatsapp || /^\d{4}$/.test(pin.trim())
 
   return (
     <Modal open={!!booking} onClose={onCancel} title="Concluir corrida" size="md">
       <div className="space-y-4">
         {/* ── PIN de conclusão (trava de segurança) ───────────────── */}
-        <div className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
+        {!whatsapp && <div className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
           <p className="text-[13px] font-bold text-gray-900">Código de conclusão (PIN)</p>
           <p className="text-[12px] text-gray-600">
             Peça ao cliente o código de 4 dígitos que aparece no app dele e digite abaixo para encerrar.
@@ -78,10 +80,9 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
             className="w-full text-center tracking-[0.5em] text-2xl font-bold font-mono border border-gray-300 rounded-lg py-2 focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none"
           />
-          {errorMsg && (
-            <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorMsg}</p>
-          )}
-        </div>
+        </div>}
+        {saldoPendente && <p className="text-[12px] text-amber-700">Registre o saldo recebido antes de concluir.</p>}
+        {errorMsg && <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorMsg}</p>}
 
         {direto ? (
           <p className="text-[13px] text-gray-600">Motorista do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
@@ -135,7 +136,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
 
         </>}
         <div className="flex flex-col gap-2 pt-1">
-          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk} className="w-full">
+          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk || saldoPendente} className="w-full">
             {isSending
               ? 'Concluindo…'
               : <span className="flex items-center justify-center gap-2">

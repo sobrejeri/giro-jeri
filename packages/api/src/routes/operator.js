@@ -15,6 +15,7 @@ import dayjs      from 'dayjs';
 import { supabase } from '../supabase.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
+import { fecharWhatsappOperacoes } from '../services/fechamentoWhatsappOperacoes.js';
 import { jaCreditado } from '../services/settlement.js';
 import {
   notifyAdminExpiredBooking, notifyClientBookingAccepted,
@@ -1798,8 +1799,9 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
-      .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name, pickup_latitude, pickup_longitude')
+      .select('id, user_id, source_channel, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name, pickup_latitude, pickup_longitude')
 
+    if (error?.message === 'whatsapp_sem_despacho') return res.status(409).json({ error: 'Despache a reserva antes de iniciar o serviço.' });
     if(error?.message==='sinal_sem_despacho')return res.status(409).json({error:'Despache a corrida com nome, telefone e veículo antes de iniciar.'})
     if(error?.message==='sinal_em_revisao')return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
     if (error) throw error
@@ -1813,8 +1815,9 @@ router.post('/bookings/:id/start', async (req, res, next) => {
     // NÃO troca o código já informado ao motorista, e chamadas concorrentes não
     // sobrescrevem. Coluna ausente (migração pendente) ou qualquer erro é
     // ignorado: a corrida iniciou e o resto segue, só sem a trava.
+    const fechamentoWhatsapp = b && (await fecharWhatsappOperacoes(supabase, [b])).has(b.id);
     let pinAtual = null
-    if (b) {
+    if (b && !fechamentoWhatsapp) {
       const pin = String(Math.floor(1000 + Math.random() * 9000))
       await supabase
         .from('bookings')
@@ -2023,7 +2026,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // undefined e a conclusão segue sem trava, como antes.
     let { data: alvo, error: eAlvo } = await supabase
       .from('bookings')
-      .select('id, completion_pin')
+      .select('id, completion_pin, source_channel')
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
@@ -2031,7 +2034,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     if (eAlvo && eAlvo.code === '42703') {
       ({ data: alvo, error: eAlvo } = await supabase
         .from('bookings')
-        .select('id')
+        .select('id, source_channel')
         .eq('id', req.params.id)
         .eq('operator_id', req.user.id)
         .eq('status_commercial', 'paid')
@@ -2044,7 +2047,8 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // Só valida quando HÁ um PIN gravado. Corridas antigas (iniciadas antes
     // desta trava) não têm código e concluem como antes.
     const pinInformado = String(req.body?.pin || '').trim()
-    if (alvo.completion_pin) {
+    const fechamentoWhatsapp = (await fecharWhatsappOperacoes(supabase, [alvo])).has(alvo.id);
+    if (alvo.completion_pin && !fechamentoWhatsapp) {
       if (pinInformado !== String(alvo.completion_pin)) {
         return res.status(422).json({ error: 'PIN incorreto. Peça ao cliente o código que aparece no app dele.', code: 'pin_mismatch' })
       }
@@ -2058,7 +2062,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // não existirem, o update abaixo reexecuta sem elas).
     let updateRes = await supabase
       .from('bookings')
-      .update({ ...patch, completion_confirmed_via: 'pin', completion_confirmed_by: req.user.id })
+      .update({ ...patch, completion_confirmed_via: fechamentoWhatsapp ? 'admin_override' : 'pin', completion_confirmed_by: req.user.id })
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
@@ -2085,7 +2089,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
     // Best-effort de propósito: a corrida JÁ foi concluída acima e o cliente já
     // foi avisado. Falhar em gravar o executor não pode desfazer isso — o dado
     // que se perde o admin consegue lançar na mão, a conclusão não.
-    await registrarExecutor(req, b?.id).catch((err) =>
+    if (!fechamentoWhatsapp) await registrarExecutor(req, b?.id).catch((err) =>
       console.error('[executor] registro na conclusão falhou:', err.message))
     if (b) notifyUser({
       userId:      b.user_id,

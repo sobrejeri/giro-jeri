@@ -1338,6 +1338,7 @@ export default function Reservas({ soNovas = false }) {
           queryClient.invalidateQueries({ queryKey: ['tour-quotes-pending'] })
           queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
           queryClient.invalidateQueries({ queryKey: ['dispatch'] })
+          queryClient.invalidateQueries({ queryKey: ['operational'] })
           setToast({ message: `Reserva ${r?.booking_code || ''} criada e enviada para o Despacho.`, type: 'success' })
         }}
       />

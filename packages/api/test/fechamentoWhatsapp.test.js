@@ -85,3 +85,33 @@ test('sinal parcial não é quitação e a OS só expõe CPFs mascarados após d
   assert.match(migracao, /'\*\*\*\.\*\*\*\.\*\*\*-'/)
   assert.match(os, /turiva_os_fechamento_whatsapp_resumo/)
 })
+
+test('Operações usa apenas o vínculo real do fechamento itinerário e saldo', async () => {
+  const { fecharWhatsappOperacoes, dadosDespachoWhatsapp } = await import('../src/services/fechamentoWhatsappOperacoes.js')
+  const fake = { from(nome) {
+    assert.equal(nome, 'turiva_fechamentos_whatsapp')
+    return { select(colunas) {
+      assert.equal(colunas, 'booking_id, saldo_centavos, saldo_recebido_em')
+      return { async in(coluna, ids) {
+        assert.equal(coluna, 'booking_id')
+        assert.deepEqual(ids, ['wa-confirmada', 'whatsapp-legado'])
+        return { data: [{ booking_id: 'wa-confirmada', saldo_centavos: 8500, saldo_recebido_em: null }] }
+      } }
+    } }
+  } }
+  const achou = await fecharWhatsappOperacoes(fake, [
+    { id: 'wa-confirmada', source_channel: 'whatsapp' }, { id: 'whatsapp-legado', source_channel: 'whatsapp' },
+    { id: 'app', source_channel: 'app' },
+  ])
+  assert.deepEqual([...achou], [['wa-confirmada', { saldo_centavos: 8500, saldo_recebido: false }]])
+  const despacho = dadosDespachoWhatsapp({
+    driver_name: 'Motorista Fictício', driver_phone: '5588999990000', real_vehicle_text: 'Buggy teste',
+  }, 'driver')
+  assert.equal(despacho.driver_name, 'Motorista Fictício')
+  assert.equal(despacho.driver_pix_key, null)
+  assert.equal(despacho.driver_payout_amount, null)
+  assert.equal(dadosDespachoWhatsapp({ driver_name: 'Motorista Fictício' }, 'driver'), null)
+  const painel = ler('../../operador/src/pages/Reservas.jsx')
+  assert.match(painel, /invalidateQueries\(\{ queryKey: \['operational'\] \}\)/)
+  assert.match(migracao, /RAISE EXCEPTION 'whatsapp_sem_despacho'/)
+})

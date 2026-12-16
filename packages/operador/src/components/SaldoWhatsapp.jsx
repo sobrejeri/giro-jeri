@@ -12,7 +12,7 @@ export default function SaldoWhatsapp({ booking }) {
   const [abrir, setAbrir] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
-  const ativo = booking?.source_channel === 'whatsapp'
+  const ativo = Boolean(booking?.fechamento_whatsapp)
   const { data } = useQuery({
     queryKey: ['fechamento-whatsapp', booking?.id],
     queryFn:  () => api.getFechamentoWhatsapp(booking.id),
@@ -33,7 +33,11 @@ export default function SaldoWhatsapp({ booking }) {
     setEnviando(true); setErro('')
     try {
       await api.registrarSaldoWhatsapp(booking.id)
-      qc.invalidateQueries({ queryKey: ['fechamento-whatsapp', booking.id] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['fechamento-whatsapp', booking.id] }),
+        qc.invalidateQueries({ queryKey: ['operational'] }),
+        qc.invalidateQueries({ queryKey: ['dispatch'] }),
+      ])
     } catch (err) {
       setErro(err.message || 'Não foi possível registrar.')
     } finally {

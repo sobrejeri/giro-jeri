@@ -183,6 +183,15 @@ GRANT EXECUTE ON FUNCTION public.turiva_saldo_whatsapp_recebido(uuid,uuid) TO se
 CREATE OR REPLACE FUNCTION public.turiva_fechamento_whatsapp_trava_conclusao()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
+  IF new.status_operational = 'in_progress' AND old.status_operational IS DISTINCT FROM 'in_progress'
+     AND EXISTS (SELECT FROM public.turiva_fechamentos_whatsapp f WHERE f.booking_id = new.id)
+     AND (old.status_operational NOT IN ('assigned','confirmed','en_route') OR NOT EXISTS (
+       SELECT FROM public.operational_assignments a WHERE a.booking_id = new.id
+         AND nullif(btrim(a.driver_name), '') IS NOT NULL AND nullif(btrim(a.driver_phone), '') IS NOT NULL
+         AND (a.executor_role = 'guide' OR nullif(btrim(a.real_vehicle_text), '') IS NOT NULL)
+     )) THEN
+    RAISE EXCEPTION 'whatsapp_sem_despacho' USING ERRCODE = '23514';
+  END IF;
   IF new.status_operational = 'completed' AND old.status_operational IS DISTINCT FROM 'completed'
      AND EXISTS (SELECT FROM public.turiva_fechamentos_whatsapp f
                  WHERE f.booking_id = new.id AND (old.status_operational IS DISTINCT FROM 'in_progress'
