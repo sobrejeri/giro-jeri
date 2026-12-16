@@ -32,9 +32,9 @@ test('link público da OS: CPF completo até o dia seguinte ao serviço, depois 
   assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-19T00:30:00-03:00')), false)
   assert.equal(cpfCompletoNaOs(null), false)
   const os = readFileSync(new URL('../src/routes/os.js', import.meta.url), 'utf8')
-  assert.match(os, /cpfCompleto: cpfCompletoNaOs\(booking\.service_date\)/)
+  assert.doesNotMatch(os, /cpfCompleto:/)
   const admin = readFileSync(new URL('../src/routes/admin.js', import.meta.url), 'utf8')
-  assert.match(admin, /resumoOsWhatsapp\(porWhatsapp\.get\(b\.id\), \{ cpfCompleto: true \}\)/)
+  assert.doesNotMatch(admin, /cpfCompleto:/)
 })
 
 test('não confunde reserva comum com fechamento e não oculta falha real do banco', async () => {

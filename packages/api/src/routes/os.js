@@ -7,7 +7,7 @@
 // operador, cadastro do cliente ou outras reservas.
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
-import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
+import { fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { verifyOsToken } from '../lib/osToken.js';
 
 const router = Router();
@@ -76,8 +76,7 @@ router.get('/:token', async (req, res, next) => {
       .select('quantity, vehicle_name_snapshot')
       .eq('booking_id', booking.id);
 
-    const externo = resumoOsWhatsapp((await fechamentosWhatsapp(supabase, [booking.id], true)).get(booking.id),
-      { cpfCompleto: cpfCompletoNaOs(booking.service_date) });
+    const externo = resumoOsWhatsapp((await fechamentosWhatsapp(supabase, [booking.id], true)).get(booking.id));
     let dadosOrdem = externo;
     if (!dadosOrdem) {
       const { data, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
