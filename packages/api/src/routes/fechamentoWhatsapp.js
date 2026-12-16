@@ -26,6 +26,7 @@ const router = Router()
 router.use(authenticate, requireOperator)
 router.get('/:tipo/:id/contato-proposta', createContatoPropostaWhatsapp({ db: supabase }))
 router.post('/:tipo/:id/proposta-enviada', createRegistrarPropostaEnviada({ db: supabase }))
+router.post('/:tipo/:id/proposta-enviada-com-taxa', createRegistrarPropostaEnviada({ db: supabase }))
 
 /** CPF válido (dígitos verificadores). Recebe só os 11 dígitos. */
 export function cpfValido(cpf) {

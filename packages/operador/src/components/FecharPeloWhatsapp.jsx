@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircle, Users, Wallet, CheckCircle2, AlertTriangle } from 'lucide-react'
 import Modal from './ui/Modal'
-import { abrirPropostaWhatsappUrl, montarPropostaWhatsapp, valorPropostaCentavos } from '../lib/propostaWhatsapp.mjs'
+import { abrirPropostaWhatsappUrl, calcularTaxaReservaCentavos, montarPropostaWhatsapp, percentualReservaBps, valorPropostaCentavos } from '../lib/propostaWhatsapp.mjs'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { api } from '../lib/api'
@@ -46,7 +46,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
   const pax = Math.max(1, Number(quote?.people_count || quote?.passengers || 1))
   const [cobrado, setCobrado] = useState('')
   const [etapa, setEtapa]     = useState('proposta')
-  const [sinalPrevisto, setSinalPrevisto] = useState('')
+  const [taxaPercentual, setTaxaPercentual] = useState('')
   const [avisoProposta, setAvisoProposta] = useState('')
   const [pago, setPago]       = useState('')
   const [meio, setMeio]       = useState('pix_externo')
@@ -63,7 +63,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     const registrada = quote.proposta_whatsapp
     setCobrado(registrada ? (registrada.total_centavos / 100).toFixed(2).replace('.', ',') : quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
     setEtapa(isAdmin && !registrada ? 'proposta' : 'baixa')
-    setSinalPrevisto(registrada?.sinal_centavos != null ? (registrada.sinal_centavos / 100).toFixed(2).replace('.', ',') : '')
+    setTaxaPercentual(registrada?.taxa_bps != null ? String(registrada.taxa_bps / 100).replace('.', ',') : '')
     setAvisoProposta('')
     setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setOperador(''); setErro(''); setTentou(false)
     setPassageiros(Array.from({ length: pax }, (_, i) => ({ nome: i === 0 ? (quote.client_name || quote.users?.full_name || '') : '', cpf: '' })))
@@ -78,8 +78,12 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     enabled: !!quote && montandoProposta && cotacaoAberta,
     staleTime: 0, gcTime: 0, retry: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always',
   })
+  const registrada = quote?.proposta_whatsapp
+  const totalProposto = registrada?.total_centavos ?? valorPropostaCentavos(cobrado)
+  const taxaBps = registrada ? (registrada.taxa_bps ?? null) : percentualReservaBps(taxaPercentual)
+  const taxaCentavos = registrada ? registrada.sinal_centavos : calcularTaxaReservaCentavos(totalProposto, taxaBps)
   const proposta = cotacaoAberta && montandoProposta
-    ? montarPropostaWhatsapp(quote, valorPropostaCentavos(cobrado), valorPropostaCentavos(sinalPrevisto)) : ''
+    ? montarPropostaWhatsapp(quote, totalProposto, taxaCentavos, taxaBps) : ''
   const propostaDisponivel = !contato.isError && contato.data?.estado !== undefined
   const linkProposta = propostaDisponivel && !contato.isFetching && contato.data?.estado === 'contato_verificado'
     ? abrirPropostaWhatsappUrl(contato.data.numero, proposta) : null
@@ -91,8 +95,9 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
     try {
       await api.registrarPropostaEnviada(quote._kind, quote.id, {
         envio_confirmado: true,
-        total_centavos: valorPropostaCentavos(cobrado),
-        sinal_centavos: valorPropostaCentavos(sinalPrevisto),
+        total_centavos: totalProposto,
+        sinal_centavos: taxaCentavos,
+        taxa_bps: taxaBps,
       })
       onPropostaEnviada?.()
     } catch (error) {
@@ -171,12 +176,18 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
           <p className="text-sm text-gray-600">Prepare a proposta e revise no WhatsApp, na conta oficial da Turiva. Nada será enviado, cobrado ou confirmado aqui.</p>
           <div className="grid grid-cols-2 gap-3">
             <label><span className={rotulo}>Valor total (R$)</span>
-              <input className={campo} inputMode="decimal" placeholder="0,00" value={cobrado} onChange={e => {setCobrado(e.target.value);setConferido(false);setAvisoProposta('')}} />
+              <input className={campo} inputMode="decimal" placeholder="0,00"
+                value={registrada ? (totalProposto / 100).toFixed(2).replace('.', ',') : cobrado}
+                readOnly={!!registrada} onChange={e => {setCobrado(e.target.value);setConferido(false);setAvisoProposta('')}} />
             </label>
-            <label><span className={rotulo}>Sinal previsto (opcional)</span>
-              <input className={campo} inputMode="decimal" placeholder="0,00" value={sinalPrevisto} onChange={e => {setSinalPrevisto(e.target.value);setAvisoProposta('')}} />
+            <label><span className={rotulo}>{registrada && taxaBps === null ? 'Taxa de Reserva registrada' : 'Taxa de Reserva (%)'}</span>
+              {registrada && taxaBps === null
+                ? <input className={campo} value={taxaCentavos == null ? 'Não informada' : brl(taxaCentavos / 100)} readOnly />
+                : <input className={campo} inputMode="decimal" placeholder="Ex.: 15" value={taxaPercentual}
+                    readOnly={!!registrada} maxLength={8} onChange={e => {setTaxaPercentual(e.target.value);setAvisoProposta('')}} />}
             </label>
           </div>
+          {Number.isInteger(taxaCentavos) && <p className="text-xs text-gray-600">Taxa calculada: <strong>{brl(taxaCentavos / 100)}</strong></p>}
           {proposta ? <div className="rounded-xl bg-gray-50 p-3 text-sm">
             <p className="mb-2 font-semibold">Prévia da mensagem</p>
             <div className="space-y-2.5">
@@ -184,7 +195,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
                 <p key={i} className={`whitespace-pre-wrap break-words ${i === 0 ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>{bloco}</p>
               ))}
             </div>
-          </div> : <p className="text-xs text-gray-600">{cotacaoAberta ? 'Informe um total válido. Se houver sinal, ele não pode passar do total.' : 'Esta cotação não tem mais um horário disponível.'}</p>}
+          </div> : <p className="text-xs text-gray-600">{cotacaoAberta ? 'Confira o total e a taxa de 0 a 100%. Uma taxa parcial deve deixar pelo menos R$ 0,01 para cada pagamento.' : 'Esta cotação não tem mais um horário disponível.'}</p>}
           {linkProposta && <a href={linkProposta} target="_blank" rel="noopener noreferrer"
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-2 text-center text-sm font-bold text-white">
             <MessageCircle size={16} /> Abrir WhatsApp com a proposta pronta

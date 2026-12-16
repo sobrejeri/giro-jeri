@@ -12,7 +12,25 @@ export function valorPropostaCentavos(raw) {
   return Number.isSafeInteger(centavos) && centavos <= 999999999 ? centavos : NaN
 }
 
-export function montarPropostaWhatsapp(quote, valor, sinalPrevisto) {
+// 15,25% = 1525 pontos-base. A conta é em centavos e arredonda uma vez.
+export function percentualReservaBps(raw) {
+  const texto = String(raw ?? '').trim()
+  if (!texto) return null
+  if (!/^\d{1,3}(?:[,.]\d{1,2})?\s*%?$/.test(texto)) return NaN
+  const [inteiro, decimal = ''] = texto.replace(/\s*%$/, '').replace(',', '.').split('.')
+  const bps = Number(inteiro) * 100 + Number(decimal.padEnd(2, '0'))
+  return bps <= 10000 ? bps : NaN
+}
+
+export function calcularTaxaReservaCentavos(total, bps) {
+  if (bps === null) return null
+  if (!Number.isSafeInteger(total) || total <= 0 || total > 999999999 ||
+      !Number.isInteger(bps) || bps < 0 || bps > 10000) return NaN
+  const valor = Math.floor((total * bps + 5000) / 10000)
+  return bps > 0 && bps < 10000 && (valor === 0 || valor === total) ? NaN : valor
+}
+
+export function montarPropostaWhatsapp(quote, valor, sinalPrevisto, taxaBps = null) {
   if (!quote || !Number.isSafeInteger(valor) || valor <= 0
       || (sinalPrevisto !== null && (!Number.isSafeInteger(sinalPrevisto) || sinalPrevisto < 0 || sinalPrevisto > valor))) return ''
   const passeio = quote._kind === 'tour'
@@ -29,17 +47,21 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto) {
     (passeio ? 'Passeio' : 'Translado' + desteTrecho) + (trecho ? ': ' + trecho : ''),
     data + ' às ' + hora + (Number.isSafeInteger(pax) && pax > 0 ? ' · ' + pax + (pax === 1 ? ' passageiro' : ' passageiros') : ''),
   ].join('\n')
+  if (taxaBps !== null && (!Number.isInteger(taxaBps) || calcularTaxaReservaCentavos(valor, taxaBps) !== sinalPrevisto)) return ''
+  const taxaRotulo = Number.isInteger(taxaBps)
+    ? 'Taxa de Reserva (' + (taxaBps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%)'
+    : 'Taxa de Reserva'
   const quando = passeio ? 'No dia do passeio'
     : desteTrecho ? 'No dia' + desteTrecho : 'No dia do translado'
   const noDia = (quantia) => quando + ': pague ' + dinheiro(quantia) + ' diretamente a quem vai realizar o serviço.'
   const valores = sinalPrevisto === valor
-    ? 'Para reservar agora, pague o valor total de ' + dinheiro(valor) + ' à Turiva.'
+    ? taxaRotulo + ': pague o valor total de ' + dinheiro(valor) + ' à Turiva para reservar.'
     : sinalPrevisto === 0
       ? noDia(valor)
       : [
           'Total' + desteTrecho + ': ' + dinheiro(valor),
           ...(sinalPrevisto !== null ? [
-            'Para reservar agora: pague ' + dinheiro(sinalPrevisto) + ' à Turiva.',
+            taxaRotulo + ': pague ' + dinheiro(sinalPrevisto) + ' à Turiva agora para reservar.',
             noDia(valor - sinalPrevisto),
           ] : []),
         ].join('\n')
