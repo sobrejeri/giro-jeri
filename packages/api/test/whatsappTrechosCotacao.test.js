@@ -26,4 +26,21 @@ test('WhatsApp privado distingue ida e volta sob cotação e mantém cada parada
  assert.match(mensagens[0],/Volta solicitada: Cruz → Jeri, 17\/12\/2026 às 19:00 \(Fortaleza\)\. Ainda não confirmada\./)
  assert.match(mensagens[0],/não confirma serviço nem pagamento/)
  for (let i=1;i<=20;i++) assert.ok(mensagens[1].includes(i+'. Parada de teste '+i))
+ await notifyPrivateAdminQuote(db,{...q,special_notes:null,quote_round_trip:{ group_id:'grupo-fixture',
+   service_date:'2026-12-18',service_time:'14:00' }},'Translado',args)
+ assert.equal(mensagens.length,3)
+ assert.match(mensagens[2],/Referência: grupo-fixture/)
+ assert.match(mensagens[2],/Ida solicitada: Jeri → Cruz/)
+ assert.match(mensagens[2],/Volta solicitada: Cruz → Jeri, 18\/12\/2026 às 14:00/)
+ assert.match(mensagens[2],/Cote cada trecho separadamente.*não confirma serviço nem pagamento/)
+
+})
+
+test('grupo usa volta gravada estruturalmente e não interpreta preferência textual conflitante', () => {
+  assert.deepEqual(voltaSolicitadaWhatsApp({ ...q, quote_round_trip: {
+    group_id: 'grupo-fixture', service_date: '2026-12-18', service_time: '14:00',
+  } }), { origem:'Cruz', destino:'Jeri', data:'18/12/2026', hora:'14:00' })
+  assert.equal(voltaSolicitadaWhatsApp({ ...q, quote_round_trip: {
+    group_id: 'grupo-fixture', service_date: '2026-12-15', service_time: '14:00',
+  } }), null)
 })

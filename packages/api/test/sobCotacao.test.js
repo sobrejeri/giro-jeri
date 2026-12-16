@@ -103,7 +103,7 @@ test('cotação de translado leva a etiqueta da rota — e cai nas observações
   assert.match(transfers, /\.eq\('id', body\.route_id\)\.eq\('is_active', true\)\.maybeSingle\(\)/)
   assert.match(transfers, /colunaFaltante\(error\) === 'route_id'/)
   assert.match(transfers, /`Rota da vitrine: \$\{rotuloDaRota\(rota\)\}`/)
-  assert.match(transfers, /res\.json\(esconderContatoDaCotacao\(await comEtiquetaDaRota\(data\)\)\)/)
+  assert.match(transfers, /res\.json\(esconderContatoDaCotacao\(await comGrupoDaCotacao\(await comEtiquetaDaRota\(data\)\)\)\)/)
 })
 
 // ── App do turista ──────────────────────────────────────────────────────────
