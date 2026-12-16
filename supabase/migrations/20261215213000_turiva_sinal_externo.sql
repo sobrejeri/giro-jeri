@@ -32,7 +32,7 @@ REVOKE ALL ON FUNCTION public.turiva_sinal_externo_elegivel(public.bookings,uuid
 
 CREATE FUNCTION public.turiva_sinal_externo(p_ator uuid,p_acao text,p_reserva uuid DEFAULT null,p_meio text DEFAULT null,p_valor_centavos bigint DEFAULT null,p_referencia text DEFAULT null,p_conferido boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
-DECLARE b public.bookings; a boolean; s public.booking_sinal_plans; e public.turiva_sinais_externos; v_total bigint; v_sinal bigint; v_ref text; lista jsonb;
+DECLARE b public.bookings; a boolean; s public.booking_sinal_plans; e public.turiva_sinais_externos; v_total bigint; v_sinal bigint; v_ref text; lista jsonb; v_novo boolean:=false;
 BEGIN
  SELECT user_type='admin' INTO a FROM public.users WHERE id=p_ator AND is_active FOR SHARE;
  IF a IS NULL OR p_acao IS NULL OR (NOT a AND p_acao <> 'consulta') THEN RETURN '{"estado":"indisponivel"}'; END IF;
@@ -91,6 +91,7 @@ BEGIN
     UPDATE public.turiva_sinais_externos SET referencia=v_ref,confirmado_por=p_ator,confirmado_em=now() WHERE booking_id=b.id RETURNING * INTO e;
    EXCEPTION WHEN unique_violation THEN RETURN '{"estado":"bloqueado"}';
    END;
+   v_novo:=true;
    UPDATE public.bookings SET status_commercial='paid',payment_status='approved',
     status_operational=CASE WHEN status_operational='new' THEN 'awaiting_dispatch'::public.status_operational ELSE status_operational END WHERE id=b.id;
   END IF;
@@ -99,7 +100,7 @@ BEGIN
  END IF;
  IF e.booking_id IS NULL THEN RETURN '{"estado":"indisponivel"}'; END IF;
  RETURN jsonb_build_object('estado',CASE WHEN b.cancelled_at IS NOT NULL OR b.status_commercial IN ('cancelled','expired','refunded') THEN 'bloqueado' WHEN e.confirmado_em IS NOT NULL THEN 'confirmado' ELSE 'pendente' END,
-  'id',b.id,'codigo',b.booking_code,'total',s.total_centavos,'sinal',s.sinal_centavos,'saldo',s.saldo_centavos,'meio',e.meio);
+  'id',b.id,'codigo',b.booking_code,'total',s.total_centavos,'sinal',s.sinal_centavos,'saldo',s.saldo_centavos,'meio',e.meio,'novo',v_novo);
 END $$;
 REVOKE ALL ON FUNCTION public.turiva_sinal_externo(uuid,text,uuid,text,bigint,text,boolean) FROM public,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.turiva_sinal_externo(uuid,text,uuid,text,bigint,text,boolean) TO service_role;
