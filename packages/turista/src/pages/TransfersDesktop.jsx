@@ -154,12 +154,10 @@ export default function TransfersDesktop() {
   const [customLoading, setCustomLoading] = useState(false)
   const [customSuccess, setCustomSuccess] = useState(false)
   const [customError,   setCustomError]   = useState('')
-  // Rota SOB COTAÇÃO da vitrine (128) — mesma regra do celular: abre o
-  // personalizado com origem e destino dela e o pedido leva a etiqueta,
-  // enquanto o cliente não trocar origem ou destino.
+  // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,   setCustomRoute]   = useState(null)
   const rotaDaVitrine = customRoute
-  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id)
+  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, customDate, customTime)
   const { resetar: resetarOpcoesCotacao } = opcoesCotacao
   const abrirCotacaoDaRota = useCallback((r) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
