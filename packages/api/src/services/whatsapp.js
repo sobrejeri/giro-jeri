@@ -832,7 +832,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
 // localização do turista. Os dados do motorista já foram preenchidos no
 // despacho (tabela operational_assignments), então aqui só carregamos o
 // telefone. Best-effort: sem motorista ou sem coordenada, no-op.
-export async function notifyDriverRideStarted(supabase, booking) {
+export async function notifyDriverRideStarted(supabase, booking, { embarqueConfirmado = false } = {}) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const { data: asg } = await supabase.from('operational_assignments')
@@ -846,9 +846,9 @@ export async function notifyDriverRideStarted(supabase, booking) {
     `A corrida ${booking.booking_code || '-'} começou.\n` +
     (embarque ? `📍 Embarque: ${embarque}\n` : '') +
     (cliNome ? `🙋 Cliente: ${cliNome}\n` : '') +
-    `\nSiga para o ponto de embarque do cliente.`
+    (embarqueConfirmado ? `\nEmbarque confirmado no painel.` : `\nSiga para o ponto de embarque do cliente.`)
   await sendToMany([motoFone], msg)
-  await sendLocationPin(motoFone, {
+  if (!embarqueConfirmado) await sendLocationPin(motoFone, {
     lat: booking.pickup_latitude, lng: booking.pickup_longitude,
     title: `Embarque${cliNome ? ` — ${cliNome}` : ''}`,
     address: embarque,
@@ -899,19 +899,16 @@ export async function notifyClientBookingAccepted(supabase, booking) {
 }
 
 // ── CICLO DA CORRIDA (operador) ─────────────────────
-// Item 3: ao INICIAR a corrida, avisa o cliente que o motorista está a caminho.
+// Ao confirmar o embarque no painel, avisa que o serviço começou.
 export async function notifyClientRideStarted(supabase, booking) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
   const { tipo } = bookingSummary(booking)
-  const embarque = booking.origin_text || booking.pickup_place_name || ''
   const message =
-    `*TURIVA* · A caminho! 🚗💨\n\n` +
-    `Seu ${tipo.toLowerCase()} (${booking.booking_code || '-'}) começou e a equipe já está a caminho` +
-    `${embarque ? ` do ponto de embarque: ${embarque}` : ''}.\n\n` +
-    `Bom passeio! 🌴`
+    `*TURIVA* · Embarque confirmado ✅\n\n` +
+    `Seu ${tipo.toLowerCase()} (${booking.booking_code || '-'}) começou. Boa viagem! 🌴`
   await sendToMany([phone], message)
 }
 

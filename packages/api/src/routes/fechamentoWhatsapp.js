@@ -50,7 +50,9 @@ export const mascararCpf = (cpf) => `***.***.***-${String(cpf || '').slice(-2)}`
 const fecharSchema = z.object({
   valor_cobrado: z.union([z.string(), z.number()]),
   valor_pago:    z.union([z.string(), z.number()]),
-  referencia:    z.string().trim().max(120).optional().nullable(),
+  referencia:    z.string().trim().max(40),
+  meio:          z.enum(['pix_externo', 'cartao_externo_1x']),
+  conferido:     z.literal(true),
   operador_id:   z.string().uuid().optional().nullable(),
   passageiros:   z.array(z.object({
     nome: z.string().trim().min(3, 'Informe o nome completo de cada passageiro.').max(160),
@@ -64,6 +66,8 @@ const MENSAGENS = {
   valores_invalidos:     [400, 'Confira os valores: o pago deve ser maior que zero e no máximo o valor cobrado.'],
   nao_encontrada:        [404, 'Cotação não encontrada.'],
   ja_respondida:         [409, 'Esta cotação já virou reserva ou foi encerrada. Atualize a lista.'],
+  referencia_invalida:   [400, 'Confira o crédito e informe o EndToEnd do Pix ou o NSU do cartão.'],
+  referencia_usada:      [409, 'Este comprovante já foi usado em outro pagamento.'],
   de_outro_operador:     [409, 'Esta cotação já tem proposta de outro operador. Peça ao Admin da Turiva para fechar.'],
   passageiros_invalidos: [400, 'Informe nome completo e CPF de cada passageiro (um por pessoa, sem repetir CPF).'],
 }
@@ -100,6 +104,14 @@ async function textosDaReserva(tipo, id) {
   }
 }
 
+export function referenciaExterna(meio, valor) {
+  const ref = String(valor || '').trim().toUpperCase()
+  if (meio === 'pix_externo') return /^E[A-Z0-9]{31}$/.test(ref) ? ref : null
+  if (meio !== 'cartao_externo_1x') return null
+  const m = /^(?:NSU:\s*)?(\d{6,12})$/.exec(ref)
+  return m ? 'NSU:' + m[1] : null
+}
+
 const rpcAusente = (e) => e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || ''))
 const INDISPONIVEL = 'O fechamento pelo WhatsApp ainda está sendo ativado no banco. Tente novamente mais tarde.'
 
@@ -124,6 +136,8 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
     const body = fecharSchema.parse(req.body)
     const total = emCentavos(body.valor_cobrado)
     const pago  = emCentavos(body.valor_pago)
+    const referencia = referenciaExterna(body.meio, body.referencia)
+    if (!referencia) return res.status(400).json({ error: MENSAGENS.referencia_invalida[1] })
     if (!total || !pago || pago > total) return res.status(400).json({ error: MENSAGENS.valores_invalidos[1] })
 
     const passageiros = body.passageiros.map((p) => ({ nome: p.nome.replace(/\s+/g, ' ').trim(), cpf: p.cpf.replace(/\D/g, '') }))
@@ -146,9 +160,9 @@ router.post('/:tipo/:id/fechar', async (req, res, next) => {
 
     const { data, error } = await supabase.rpc('turiva_fechar_cotacao_whatsapp', {
       p_ator: req.user.id, p_tipo: tipo, p_cotacao: id, p_operador: operadorId,
-      p_total_centavos: total, p_pago_centavos: pago, p_referencia: body.referencia || null,
+      p_total_centavos: total, p_pago_centavos: pago, p_referencia: referencia,
       p_passageiros: passageiros,
-      p_reserva: { origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes },
+      p_reserva: { meio: body.meio, conferido: body.conferido, origem: textos.origem, destino: textos.destino, observacoes: textos.observacoes },
     })
     if (rpcAusente(error)) return res.status(503).json({ error: INDISPONIVEL })
     if (error) throw error

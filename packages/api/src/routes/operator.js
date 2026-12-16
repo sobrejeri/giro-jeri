@@ -1857,12 +1857,11 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       title:       `Seu código de conclusão: ${pinAtual} 🔐`,
       body:        `Informe o código ${pinAtual} SOMENTE ao motorista, e só ao final do serviço. Por segurança, nunca compartilhe por telefone, mensagem ou com terceiros.`,
     })
-    // Item 3: WhatsApp "motorista a caminho" (best-effort).
+    // WhatsApp de embarque confirmado (best-effort).
     if (b) notifyClientRideStarted(supabase, b).catch((err) =>
       console.error('[whatsapp] aviso a caminho falhou:', err.message))
-    // Reenvia ao MOTORISTA o ponto de embarque com o pin da localização do
-    // turista ao iniciar (dados do motorista já preenchidos no despacho).
-    if (b) notifyDriverRideStarted(supabase, b).catch((err) =>
+    // Na cotação pelo WhatsApp, não reenvia instruções de chegada após o embarque.
+    if (b) notifyDriverRideStarted(supabase, b, { embarqueConfirmado: diretoWhatsapp }).catch((err) =>
       console.error('[whatsapp] pin ao motorista (início) falhou:', err.message))
     res.json({ ok: true })
   } catch (err) { next(err) }

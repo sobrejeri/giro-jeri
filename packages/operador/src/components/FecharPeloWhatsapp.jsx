@@ -43,6 +43,8 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   const pax = Math.max(1, Number(quote?.people_count || quote?.passengers || 1))
   const [cobrado, setCobrado] = useState('')
   const [pago, setPago]       = useState('')
+  const [meio, setMeio]       = useState('pix_externo')
+  const [conferido, setConferido] = useState(false)
   const [ref, setRef]         = useState('')
   const [operador, setOperador] = useState('')
   const [passageiros, setPassageiros] = useState([])
@@ -53,7 +55,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   useEffect(() => {
     if (!quote) return
     setCobrado(quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
-    setPago(''); setRef(''); setOperador(''); setErro(''); setTentou(false)
+    setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setOperador(''); setErro(''); setTentou(false)
     setPassageiros(Array.from({ length: pax }, (_, i) => ({ nome: i === 0 ? (quote.client_name || quote.users?.full_name || '') : '', cpf: '' })))
   }, [quote?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -71,7 +73,8 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   const cpfs = passageiros.map((p) => soDigitos(p.cpf))
   const repetido = (i) => cpfs[i].length === 11 && cpfs.indexOf(cpfs[i]) !== i
   const passageiroOk = (p, i) => nomeCompleto(p.nome) && cpfValido(p.cpf) && !repetido(i)
-  const tudoOk = valoresOk && (!isAdmin || operador) && passageiros.length === pax && passageiros.every(passageiroOk)
+  const refOk = (meio === 'pix_externo' ? /^E[A-Z0-9]{31}$/i : /^(?:NSU:\s*)?\d{6,12}$/i).test(ref.trim())
+  const tudoOk = conferido && refOk && valoresOk && (!isAdmin || operador) && passageiros.length === pax && passageiros.every(passageiroOk)
 
   const prontos = useMemo(() => passageiros.filter(passageiroOk).length, [passageiros]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -86,7 +89,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
     setEnviando(true); setErro('')
     try {
       const r = await api.fecharCotacaoWhatsapp(quote._kind, quote.id, {
-        valor_cobrado: cobrado, valor_pago: pago, referencia: ref || null,
+        valor_cobrado: cobrado, valor_pago: pago, meio, referencia: ref, conferido,
         ...(isAdmin ? { operador_id: operador } : {}),
         passageiros: passageiros.map((p) => ({ nome: p.nome.trim(), cpf: soDigitos(p.cpf) })),
       })
@@ -109,7 +112,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
             <MessageCircle size={16} className="text-[#128C7E] mt-0.5 shrink-0" />
             <p className="text-[12px] text-[#0b5e55] leading-snug">
               Negociou com o cliente no WhatsApp? Registre aqui o que foi combinado.
-              A cotação vira <b>reserva paga</b> e vai direto para o <b>Despacho</b>.
+              Depois de conferir o recebimento, a reserva segue para o <b>Despacho</b>. O saldo fica com o prestador.
             </p>
           </div>
 
@@ -129,7 +132,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
               </label>
               <label className="block">
                 <span className={rotulo}>Já pago pelo cliente (R$)</span>
-                <input className={campo} inputMode="decimal" placeholder="0,00" value={pago} onChange={(e) => setPago(e.target.value)} />
+                <input className={campo} inputMode="decimal" placeholder="0,00" value={pago} onChange={(e) => { setPago(e.target.value); setConferido(false) }} />
               </label>
             </div>
             {saldo !== null && valoresOk && (
@@ -142,8 +145,21 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
               <p className="text-[12px] text-red-600">O valor pago deve ser maior que zero e no máximo o valor cobrado.</p>
             )}
             <label className="block">
-              <span className={rotulo}>Comprovante / observação <span className="font-normal text-gray-400">(opcional)</span></span>
-              <input className={campo} maxLength={120} placeholder="Ex.: Pix 16/12 10h, sinal 50%" value={ref} onChange={(e) => setRef(e.target.value)} />
+              <span className={rotulo}>Forma de pagamento</span>
+              <select className={campo} value={meio} onChange={(e) => { setMeio(e.target.value); setRef(''); setConferido(false) }}>
+                <option value="pix_externo">Pix</option>
+                <option value="cartao_externo_1x">Cartão de crédito à vista</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className={rotulo}>{meio === 'pix_externo' ? 'EndToEnd do Pix' : 'NSU do cartão'} *</span>
+              <input className={campo} maxLength={40} autoComplete="off" value={ref}
+                onChange={(e) => { setRef(e.target.value); setConferido(false) }} />
+              {ref && !refOk && <span role="status" className="text-xs text-gray-600">Confira o código da transação no comprovante.</span>}
+            </label>
+            <label className="flex gap-2 items-start text-sm text-gray-700">
+              <input type="checkbox" className="mt-1" checked={conferido} onChange={(e) => setConferido(e.target.checked)} />
+              Conferi o crédito na conta ou no painel do cartão.
             </label>
           </section>
 
