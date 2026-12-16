@@ -260,6 +260,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
       {/* Valor */}
       <td className="py-3 px-3 text-right whitespace-nowrap">
         <span className="text-[13px] font-extrabold text-gray-800">{fmt(b.total_amount)}</span>
+        {b.fechamento_whatsapp && <div className="mt-2 text-left"><SaldoWhatsapp booking={b} /></div>}
       </td>
 
       {/* Ações — o status já aparece na coluna Status; aqui só as AÇÕES quando

@@ -14,6 +14,7 @@ import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
 import { notifyDispatchOS } from '../services/whatsapp.js';
+import { fecharWhatsappOperacoes, dadosDespachoWhatsapp } from '../services/fechamentoWhatsappOperacoes.js';
 import dayjs from 'dayjs';
 import crypto from 'node:crypto';
 import { empresaDoOperador, semVinculoNoBanco, MSG_MIGRACAO_EMPRESA } from '../lib/vinculoEmpresa.js';
@@ -1546,8 +1547,10 @@ router.get('/operational', requireOperator, async (req, res, next) => {
       if (uErr) throw uErr;
       byId = new Map((users || []).map((u) => [u.id, u]));
     }
+    const whatsapp = await fecharWhatsappOperacoes(supabase, data || []);
     let enriched = (data || []).map((b) => ({
       ...b,
+      ...(whatsapp.has(b.id) ? { fechamento_whatsapp: whatsapp.get(b.id) } : {}),
       users:    byId.get(b.user_id) || null,
       operator: b.operator_id ? (byId.get(b.operator_id) || null) : null,
     }));
@@ -1609,11 +1612,12 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // Só o dono da reserva despacha. Sem isto, um operador despachava a
     // reserva de OUTRA e a plataforma mandava o itinerário do cliente para o
     // telefone informado por ela. Admin passa direto.
-    const { data: alvo } = await supabase
+    const { data: alvo, error: alvoErro } = await supabase
       .from('bookings')
-      .select('id, operator_id')
+      .select('id, operator_id, source_channel, status_commercial, status_operational')
       .eq('id', bookingId)
       .maybeSingle();
+    if (alvoErro) throw alvoErro;
     if (!alvo) return res.status(404).json({ error: 'Reserva não encontrada' });
     if (req.user.user_type !== 'admin' && alvo.operator_id !== req.user.id) {
       return res.status(403).json({ error: 'Esta reserva não é da sua operação.' });
@@ -1621,6 +1625,16 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
 
     if ((await scopedAgendaRows(supabase,[bookingId])).has(bookingId)) {
       return res.status(409).json({ error: 'Despacho não permitido em reserva de homologação.' });
+    }
+
+    const fechamentoWhatsapp = (await fecharWhatsappOperacoes(supabase, [alvo])).has(bookingId);
+    let diretoWhatsapp;
+    if (fechamentoWhatsapp) {
+      if (alvo.status_commercial !== 'paid' || !['awaiting_dispatch','assigned','confirmed','en_route'].includes(alvo.status_operational)) {
+        return res.status(409).json({ error: 'Esta reserva não está disponível para despacho.' });
+      }
+      diretoWhatsapp = dadosDespachoWhatsapp(req.body, req.body?.executor_role);
+      if (!diretoWhatsapp) return res.status(400).json({ error: 'Confira o nome, telefone e veículo de quem vai executar.' });
     }
 
     const payload   = {
@@ -1658,6 +1672,7 @@ router.post('/operational/:id/assign', requireOperator, async (req, res, next) =
     // veio no corpo e é válido — redespacho antigo não rebaixa um piloto a
     // motorista. Guia não tem veículo: o texto de placa não é exigido aqui.
     if (papelValido(req.body?.executor_role)) payload.executor_role = req.body.executor_role;
+    if (diretoWhatsapp) Object.assign(payload, diretoWhatsapp);
 
     // Verifica se já existe um assignment para essa reserva. `.limit(1)` em vez
     // de `.maybeSingle()`: não há UNIQUE em booking_id, e duas linhas fariam o

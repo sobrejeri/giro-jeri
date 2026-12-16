@@ -22,7 +22,7 @@ router.get('/:token', async (req, res, next) => {
       .select(`id, booking_code, service_type, service_id, booking_mode, service_date,
                service_time, people_count, total_amount, origin_text, destination_text,
                pickup_place_name, destination_place_name, special_notes,
-               status_commercial, status_operational, user_id, operator_id`)
+               status_commercial, status_operational, user_id, operator_id, source_channel`)
       .eq('id', claims.booking_id)
       .maybeSingle();
     if (error) throw error;
@@ -75,8 +75,13 @@ router.get('/:token', async (req, res, next) => {
       .select('quantity, vehicle_name_snapshot')
       .eq('booking_id', booking.id);
 
-    const { data: dadosOrdem, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
+    let { data: dadosOrdem, error: ordemErr } = await supabase.rpc('turiva_os_sinal_externo_resumo', { p_reserva: booking.id });
     if (ordemErr && !['PGRST202', '42883'].includes(ordemErr.code)) throw ordemErr;
+    if (!dadosOrdem && booking.source_channel === 'whatsapp' && assignment) {
+      const { data: ordemWhatsapp, error: erroWhatsapp } = await supabase.rpc('turiva_os_fechamento_whatsapp_resumo', { p_reserva: booking.id });
+      if (erroWhatsapp && !['PGRST202', '42883'].includes(erroWhatsapp.code)) throw erroWhatsapp;
+      dadosOrdem = ordemWhatsapp;
+    }
     res.set('Cache-Control', 'private, no-store');
     res.set('Referrer-Policy', 'no-referrer');
     res.json({

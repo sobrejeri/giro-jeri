@@ -148,7 +148,9 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
       // OS em PDF sai em segundo plano — falha aqui não desfaz o despacho.
       const snapshot = booking
       const formSnap = { ...vars }
-      ;(async () => {
+      // Este fluxo já envia o link assinado da OS com o saldo e os participantes.
+      // Não enviar em paralelo um PDF local incompleto.
+      if (!booking.fechamento_whatsapp) (async () => {
         try {
           const pdf = await orderPDFBase64(snapshot, formSnap, operador)
           if (pdf) await api.sendOsPdf(vars.id, pdf)
@@ -182,7 +184,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
     const real_vehicle_text = (veic && !placa.toLowerCase().includes(veic.toLowerCase()))
       ? [veic, placa].filter(Boolean).join(' · ') : placa
     const dados = direto ? {
-      executor_role: 'driver',
+      executor_role: booking.fechamento_whatsapp ? form.executor_role : 'driver',
       driver_name: form.driver_name.trim(),
       driver_phone: form.driver_phone.trim(),
       dispatch_notes: form.dispatch_notes,
