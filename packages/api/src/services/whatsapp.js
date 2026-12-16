@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 // ── whatsapp.js ─────────────────────────────────────────
 // Envio de mensagens via Z-API (https://z-api.io).
 // Sem credenciais configuradas, vira no-op silencioso — nunca
@@ -388,6 +389,13 @@ async function enviarCotacaoPrivada([phone], message) {
     // Não inclua URL, token, contato nem corpo no log do erro.
     throw new Error('Provedor não aceitou o aviso privado da cotação')
   }
+}
+
+// A confirmação de recebimento não confirma reserva nem interfere na resposta da API.
+export function notifyClientQuoteReceived(supabase, userId) {
+  void enviarAvisoCotacaoRecebida(supabase, userId, {
+    ativo: isWhatsappEnabled(), enviar: enviarCotacaoPrivada,
+  }).catch(() => console.error('[whatsapp] aviso de recebimento da cotação falhou'))
 }
 
 export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = enviarCotacaoPrivada } = {}) {

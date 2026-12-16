@@ -10,7 +10,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
-import { notifyOperatorsNewQuote, notifyClientQuoteReady } from '../services/whatsapp.js';
+import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification } from '../services/roundTripQuotes.js';
@@ -524,6 +524,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       if (data?.estado === 'indisponivel') return res.status(403).json({ error: 'Esta conta não pode solicitar este pedido.' });
       if (data?.estado === 'invalido') return res.status(400).json({ error: 'Não foi possível validar os dois trechos.' });
       const group = roundTripQuoteResult(data);
+      if (group.novo) notifyClientQuoteReceived(supabase, req.user.id);
       // Confirmar o registro no banco é independente do canal de aviso.
       void tryGroupedQuoteNotification(group, {
         ...body, id: group.ida_id, user_id: req.user.id, route_id: selected.id,
@@ -566,6 +567,8 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     }
 
     if (error) throw error;
+
+    notifyClientQuoteReceived(supabase, data.user_id);
 
     // Avisa operadores + admin sobre a nova solicitação de translado personalizado
     await notifyOperatorsAndAdmin({

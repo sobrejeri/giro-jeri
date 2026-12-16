@@ -12,7 +12,7 @@ import { z }      from 'zod'
 import { supabase } from '../supabase.js'
 import { authenticate, requireOperator } from '../middleware/auth.js'
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js'
-import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady } from '../services/whatsapp.js'
+import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js'
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
@@ -137,6 +137,7 @@ router.post('/', authenticate, async (req, res, next) => {
         .from('tour_quotes').insert({ ...linha, special_notes: obs }).select().single())
     }
     if (error) throw error
+    notifyClientQuoteReceived(supabase, data.user_id)
 
     // Central do app — operadores de rua (buggy/4x4) + admin. Mesmo corte do
     // translado personalizado (fleetModalSlug 'terrestre').
