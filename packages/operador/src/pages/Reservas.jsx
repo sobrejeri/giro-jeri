@@ -16,6 +16,7 @@ import Modal from '../components/ui/Modal'
 import Input, { Textarea } from '../components/ui/Input'
 import { elevatedModeCopy } from '../copy/fleet'
 import ConfirmarExecutor from '../components/ConfirmarExecutor'
+import FecharPeloWhatsapp from '../components/FecharPeloWhatsapp'
 import TempoServico, { PrazoAceite } from '../components/TempoServico'
 
 function fmt(v) { return `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` }
@@ -580,7 +581,7 @@ function TrechosSolicitados({ trechos }) {
   )
 }
 
-function QuoteRequestCard({ quote, onQuote }) {
+function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp }) {
   const isTour = quote._kind === 'tour'
   const name   = quote.client_name || quote.users?.full_name || quote.user_name || 'Cliente'
   const origin = quote.origin_place_name || quote.origin_description || '—'
@@ -691,13 +692,24 @@ function QuoteRequestCard({ quote, onQuote }) {
               <DollarSign size={16} /> {isTour ? 'Enviar valor do passeio' : 'Enviar valor da corrida'}
             </button>
           )}
+          {/* Negociado no WhatsApp oficial: registra valor cobrado/pago e
+              passageiros; vira reserva paga e vai para o Despacho, sem o
+              cliente precisar aceitar no app. */}
+          {onFecharWhatsapp && (
+            <button
+              onClick={() => onFecharWhatsapp(quote)}
+              className="mt-2 w-full flex items-center justify-center gap-2 border-2 border-[#25D366] text-[#128C7E] bg-[#25D366]/5 font-bold py-2.5 rounded-xl text-[13px] active:scale-95 transition-all"
+            >
+              <MessageCircle size={15} /> Fechar pelo WhatsApp
+            </button>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-function QuoteRequestRows({ quotes, onQuote }) {
+function QuoteRequestRows({ quotes, onQuote, onFecharWhatsapp }) {
   return operatorQuoteRows(quotes).map((row) => row.groupId ? (
     <section key={row.key} aria-label="Pedido de transfer de ida e volta" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-3">
       <div className="space-y-1">
@@ -705,10 +717,10 @@ function QuoteRequestRows({ quotes, onQuote }) {
         <p className="text-xs text-sky-800">Cada trecho tem sua própria cotação, aceite e pagamento.</p>
         {row.quotes.length === 1 && <p className="text-xs text-gray-600">Só um trecho está visível nesta lista.</p>}
       </div>
-      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} />)}
+      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} />)}
     </section>
   ) : (
-    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} />
+    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} />
   ))
 }
 
@@ -778,6 +790,7 @@ export default function Reservas({ soNovas = false }) {
   const [price,      setPrice]     = useState('')
   const [notes,      setNotes]     = useState('')
   const [propostaManual, setPropostaManual] = useState(false)
+  const [fecharZap, setFecharZap] = useState(null) // cotação sendo fechada pelo WhatsApp
   const queryClient = useQueryClient()
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
@@ -1230,7 +1243,7 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...quotedQuotes] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
           </div>
         )
       ) : tab === 'cotacoes' ? (
@@ -1242,7 +1255,7 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...quotedQuotes]} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
           </div>
         )
       ) : (
@@ -1262,7 +1275,7 @@ export default function Reservas({ soNovas = false }) {
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} />
+                <QuoteRequestRows quotes={quotedQuotes} onQuote={openQuoteModal} onFecharWhatsapp={setFecharZap} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}
@@ -1314,6 +1327,21 @@ export default function Reservas({ soNovas = false }) {
       )}
 
       {/* Modal: definir valor da cotação */}
+      <FecharPeloWhatsapp
+        quote={fecharZap}
+        isAdmin={isElevated}
+        onClose={() => setFecharZap(null)}
+        onDone={(r) => {
+          setFecharZap(null)
+          queryClient.invalidateQueries({ queryKey: ['quotes-pending'] })
+          queryClient.invalidateQueries({ queryKey: ['quotes-history'] })
+          queryClient.invalidateQueries({ queryKey: ['tour-quotes-pending'] })
+          queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
+          queryClient.invalidateQueries({ queryKey: ['dispatch'] })
+          setToast({ message: `Reserva ${r?.booking_code || ''} criada e enviada para o Despacho.`, type: 'success' })
+        }}
+      />
+
       <Modal open={!!quoteModal} onClose={() => setQuoteModal(null)} title={quoteModal?._kind === 'tour' ? 'Definir valor do passeio' : (trechoCotacaoAberta ? `Definir valor · ${trechoCotacaoAberta}` : 'Definir valor da corrida')} size="sm">
         {quoteModal && (
           <div className="space-y-4">

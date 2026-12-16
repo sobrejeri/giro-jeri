@@ -9,6 +9,7 @@ import { supabase }   from './supabase.js';
 import authRoutes     from './routes/auth.js';
 import otpRoutes      from './routes/otp.js';
 import whatsappLoginRoutes from './routes/whatsappLogin.js';
+import fechamentoWhatsappRoutes from './routes/fechamentoWhatsapp.js';
 import broadcastRoutes from './routes/broadcast.js';
 import osRoutes       from './routes/os.js';
 import toursRoutes    from './routes/tours.js';
@@ -214,6 +215,7 @@ app.use('/api/tours',     toursRoutes);
 app.use('/api/transfers', transfersRoutes);
 app.use('/api/private-transfer-pix', privateTransferPixPilot);
 app.use('/api/tour-quotes', tourQuotesRoutes);
+app.use('/api/cotacoes-whatsapp', fechamentoWhatsappRoutes); // cotação fechada pelo WhatsApp da Turiva
 app.use('/api/tour-stops', tourStopsRoutes);   // paradas do Montar meu passeio (lista do admin)
 app.use('/api/bookings',  bookingsRoutes);
 app.use('/api/payments',  paymentsRoutes);

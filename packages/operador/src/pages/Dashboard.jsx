@@ -31,6 +31,7 @@ import Reservas, { PreviaOrdemPixPrivado } from './Reservas'
 import { useAuth } from '../contexts/AuthContext'
 import PedidoCancelamentoSinalHml from '../components/PedidoCancelamentoSinalHml'
 import OrdemDespachoSinalHml from '../components/OrdemDespachoSinalHml'
+import SaldoWhatsapp from '../components/SaldoWhatsapp'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -438,6 +439,8 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
           </div>
         )}
       </div>
+      {/* Fechada pelo WhatsApp: pago fora, saldo no embarque, passageiros */}
+      <SaldoWhatsapp booking={b} />
     </div>
   )
 }

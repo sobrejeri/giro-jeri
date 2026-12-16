@@ -19,6 +19,7 @@ import SendOsButton from '../components/SendOsButton'
 import ConfirmarExecutor from '../components/ConfirmarExecutor'
 import DespacharModal from '../components/DespacharModal'
 import TempoServico from '../components/TempoServico'
+import SaldoWhatsapp from '../components/SaldoWhatsapp'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -107,6 +108,9 @@ function BookingRow({ b, onDispatch, onStart, onComplete, operador }) {
             {isDispatched ? 'Editar' : 'Despachar'}
           </Button>
         </div>
+
+        {/* Fechada pelo WhatsApp: pago fora, saldo no embarque, passageiros */}
+        <SaldoWhatsapp booking={b} />
 
         {/* Ações pós-despacho */}
         {isDispatched && (
