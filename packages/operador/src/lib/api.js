@@ -202,6 +202,7 @@ export const api = {
   getPendingTourQuotes: ()        => request('/api/tour-quotes/pending'),
   setTourQuotePrice:   (id, body) => request(`/api/tour-quotes/${id}/quote`, { method: 'PATCH', body }),
   // Cotação fechada pelo WhatsApp da Turiva (valor cobrado/pago + passageiros).
+  contatoPropostaWhatsapp: (kind, id)   => request(`/api/cotacoes-whatsapp/${kind === 'tour' ? 'passeio' : 'translado'}/${id}/contato-proposta`),
   fecharCotacaoWhatsapp: (kind, id, body) => request(`/api/cotacoes-whatsapp/${kind === 'tour' ? 'passeio' : 'translado'}/${id}/fechar`, { method: 'POST', body }),
   getOperadoresAtivos:   ()             => request('/api/cotacoes-whatsapp/operadores'),
   getFechamentoWhatsapp: (bookingId)    => request(`/api/cotacoes-whatsapp/reservas/${bookingId}`),

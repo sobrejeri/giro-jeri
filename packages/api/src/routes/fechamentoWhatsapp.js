@@ -14,6 +14,7 @@
 // Regras e travas ficam no banco (migração 20261216170000): esta rota valida
 // a entrada, monta os textos da reserva e traduz o resultado.
 
+import { createContatoPropostaWhatsapp } from '../services/contatoPropostaWhatsapp.js'
 import { Router } from 'express'
 import { z }      from 'zod'
 import { supabase } from '../supabase.js'
@@ -22,6 +23,7 @@ import { notifyUser } from '../services/notify.js'
 
 const router = Router()
 router.use(authenticate, requireOperator)
+router.get('/:tipo/:id/contato-proposta', createContatoPropostaWhatsapp({ db: supabase }))
 
 /** CPF válido (dígitos verificadores). Recebe só os 11 dígitos. */
 export function cpfValido(cpf) {

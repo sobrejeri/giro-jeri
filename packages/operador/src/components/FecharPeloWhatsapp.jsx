@@ -8,6 +8,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircle, Users, Wallet, CheckCircle2, AlertTriangle } from 'lucide-react'
 import Modal from './ui/Modal'
+import { abrirPropostaWhatsappUrl, montarPropostaWhatsapp, valorPropostaCentavos } from '../lib/propostaWhatsapp.mjs'
+import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
+import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { api } from '../lib/api'
 
 export const soDigitos = (s) => String(s || '').replace(/\D/g, '')
@@ -42,6 +45,9 @@ const nomeCompleto = (n) => String(n || '').trim().split(/\s+/).filter(Boolean).
 export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) {
   const pax = Math.max(1, Number(quote?.people_count || quote?.passengers || 1))
   const [cobrado, setCobrado] = useState('')
+  const [etapa, setEtapa]     = useState('proposta')
+  const [sinalPrevisto, setSinalPrevisto] = useState('')
+  const [avisoProposta, setAvisoProposta] = useState('')
   const [pago, setPago]       = useState('')
   const [meio, setMeio]       = useState('pix_externo')
   const [conferido, setConferido] = useState(false)
@@ -55,14 +61,39 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   useEffect(() => {
     if (!quote) return
     setCobrado(quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
+    setEtapa(isAdmin ? 'proposta' : 'baixa'); setSinalPrevisto(''); setAvisoProposta('');
     setPago(''); setRef(''); setMeio('pix_externo'); setConferido(false); setOperador(''); setErro(''); setTentou(false)
     setPassageiros(Array.from({ length: pax }, (_, i) => ({ nome: i === 0 ? (quote.client_name || quote.users?.full_name || '') : '', cpf: '' })))
   }, [quote?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const montandoProposta = !!isAdmin && etapa === 'proposta'
+  const agora = useAgoraCotacoes()
+  const cotacaoAberta = !!quote && horarioCotacao(quote, agora) === 'futuro'
+  const contato = useQuery({
+    queryKey: ['contato-proposta-whatsapp', quote?._kind, quote?.id],
+    queryFn: () => api.contatoPropostaWhatsapp(quote._kind, quote.id),
+    enabled: !!quote && montandoProposta && cotacaoAberta,
+    staleTime: 0, gcTime: 0, retry: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always',
+  })
+  const proposta = cotacaoAberta && montandoProposta
+    ? montarPropostaWhatsapp(quote, valorPropostaCentavos(cobrado), valorPropostaCentavos(sinalPrevisto)) : ''
+  const propostaDisponivel = !contato.isError && contato.data?.estado !== undefined
+  const linkProposta = propostaDisponivel && !contato.isFetching && contato.data?.estado === 'contato_verificado'
+    ? abrirPropostaWhatsappUrl(contato.data.numero, proposta) : null
+
+  async function copiarProposta() {
+    try {
+      await navigator.clipboard.writeText(proposta)
+      setAvisoProposta('Proposta copiada. Confira a conversa antes de enviar.')
+    } catch {
+      setAvisoProposta('Selecione e copie o texto da prévia.')
+    }
+  }
+
   const { data: operadores } = useQuery({
     queryKey: ['operadores-ativos'],
     queryFn:  () => api.getOperadoresAtivos(),
-    enabled:  !!quote && isAdmin,
+    enabled:  !!quote && isAdmin && !montandoProposta,
     staleTime: 5 * 60_000,
   })
 
@@ -85,7 +116,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
   async function enviar(e) {
     e.preventDefault()
     setTentou(true)
-    if (!tudoOk || enviando) return
+    if (!tudoOk || enviando || montandoProposta) return
     setEnviando(true); setErro('')
     try {
       const r = await api.fecharCotacaoWhatsapp(quote._kind, quote.id, {
@@ -106,7 +137,43 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
 
   return (
     <Modal open={!!quote} onClose={onClose} title="Fechar pelo WhatsApp" size="sm">
-      {quote && (
+      {quote && isAdmin && (
+        <div role="group" aria-label="Etapa do atendimento" className="mb-4 grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={montandoProposta} disabled={enviando} onClick={() => setEtapa('proposta')}
+            className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${montandoProposta ? 'border-green-700 bg-green-50 text-green-800' : 'border-gray-200 text-gray-600'}`}>Proposta</button>
+          <button type="button" aria-pressed={!montandoProposta} disabled={enviando} onClick={() => setEtapa('baixa')}
+            className={`rounded-xl border px-2 py-2.5 text-sm font-semibold ${!montandoProposta ? 'border-green-700 bg-green-50 text-green-800' : 'border-gray-200 text-gray-600'}`}>Registrar pagamento</button>
+        </div>
+      )}
+      {quote && montandoProposta && (
+        <section className="space-y-3" aria-label="Proposta pelo WhatsApp">
+          <p className="text-sm text-gray-600">Prepare a proposta e revise no WhatsApp, na conta oficial da Turiva. Nada será enviado, cobrado ou confirmado aqui.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <label><span className={rotulo}>Valor total (R$)</span>
+              <input className={campo} inputMode="decimal" placeholder="0,00" value={cobrado} onChange={e => {setCobrado(e.target.value);setConferido(false);setAvisoProposta('')}} />
+            </label>
+            <label><span className={rotulo}>Sinal previsto (opcional)</span>
+              <input className={campo} inputMode="decimal" placeholder="0,00" value={sinalPrevisto} onChange={e => {setSinalPrevisto(e.target.value);setAvisoProposta('')}} />
+            </label>
+          </div>
+          {proposta ? <div className="rounded-xl bg-gray-50 p-3 text-sm">
+            <p className="mb-2 font-semibold">Prévia da mensagem</p>
+            <p className="whitespace-pre-wrap break-words">{proposta}</p>
+          </div> : <p className="text-xs text-gray-600">{cotacaoAberta ? 'Informe um total válido. Se houver sinal, ele não pode passar do total.' : 'Esta cotação não tem mais um horário disponível.'}</p>}
+          {linkProposta && <a href={linkProposta} target="_blank" rel="noopener noreferrer"
+            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-2 text-center text-sm font-bold text-white">
+            <MessageCircle size={16} /> Abrir WhatsApp com a proposta pronta
+          </a>}
+          {cotacaoAberta && contato.isPending && <p role="status" className="text-xs text-gray-600">Conferindo o WhatsApp do cliente…</p>}
+          {contato.isError && <p role="alert" className="text-xs text-amber-800">Não foi possível conferir o contato. Atualize a cotação antes de prosseguir.</p>}
+          {contato.data?.estado === 'sem_contato_verificado' &&
+            <p className="text-xs text-amber-800">O cliente não tem WhatsApp verificado. Copie a proposta somente se já estiver falando com ele por um número que você conferiu.</p>}
+          {propostaDisponivel && proposta && <button type="button" onClick={copiarProposta}
+            className="min-h-10 text-sm font-semibold text-green-800 underline">Copiar proposta</button>}
+          {avisoProposta && <p role="status" className="text-xs text-gray-600">{avisoProposta}</p>}
+        </section>
+      )}
+      {quote && !montandoProposta && (
         <form onSubmit={enviar} className="space-y-4" noValidate>
           <div className="flex items-start gap-2.5 rounded-xl bg-[#25D366]/10 border border-[#25D366]/30 px-3 py-2.5">
             <MessageCircle size={16} className="text-[#128C7E] mt-0.5 shrink-0" />
