@@ -15,13 +15,13 @@ REVOKE ALL ON public.turiva_sinais_externos FROM public, anon, authenticated, se
 -- O agrupamento de cotação pode ser instalado antes ou depois deste lote.
 -- Duas cotações agrupadas não são elegíveis ao sinal avulso, em nenhum trecho.
 CREATE FUNCTION public.turiva_cotacao_transfer_agrupada(bid uuid) RETURNS boolean
-LANGUAGE plpgsql STABLE SET search_path='' AS $
+LANGUAGE plpgsql STABLE SET search_path='' AS $group_guard$
 DECLARE agrupada boolean;
 BEGIN
  IF pg_catalog.to_regclass('public.turiva_transfer_quote_group_legs') IS NULL THEN RETURN false; END IF;
  EXECUTE 'SELECT EXISTS(SELECT FROM public.transfer_quotes q JOIN public.turiva_transfer_quote_group_legs l ON l.quote_id=q.id WHERE q.booking_id=$1)' INTO agrupada USING bid;
  RETURN agrupada;
-END $;
+END $group_guard$;
 REVOKE ALL ON FUNCTION public.turiva_cotacao_transfer_agrupada(uuid) FROM public,anon,authenticated,service_role;
 
 CREATE FUNCTION public.turiva_sinal_externo_elegivel(b public.bookings, ator uuid) RETURNS boolean
