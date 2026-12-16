@@ -33,7 +33,8 @@ alter table public.bookings add column region_id uuid,add column service_id uuid
  add column shared_tour_agenda_operator_id uuid,add column acceptance_expires_at timestamptz,
  add column preferred_operator_id uuid,add column priority_until timestamptz,add column service_time time,
  add column people_count int,add column origin_text text,add column destination_text text,add column pickup_place_name text,
- add column destination_place_name text,add column pickup_latitude numeric,add column pickup_longitude numeric;
+ add column destination_place_name text,add column pickup_latitude numeric,add column pickup_longitude numeric,
+ add column completion_pin text,add column completion_confirmed_via text,add column completion_confirmed_by uuid;
 alter table public.operational_assignments add column id uuid primary key default gen_random_uuid(),
  add column assigned_operator_user_id uuid,add column assigned_driver_user_id uuid,add column assigned_guide_user_id uuid,
  add column dispatch_notes text,add column assignment_status text,add column updated_at timestamptz,
@@ -95,6 +96,8 @@ try{
  assert.equal((await call(lista)).status,401);
  const t1=await entrar(0), t2=await entrar(1);
  const aceitar='/api/operator/bookings/'+reserva+'/accept';
+ const iniciar='/api/operator/bookings/'+reserva+'/start';
+ const concluir='/api/operator/bookings/'+reserva+'/complete';
  const despachar='/api/admin/operational/'+reserva+'/assign';
  const corpo={executor_role:'driver',driver_name:'Motorista fictício',driver_phone:'ramal fictício',real_vehicle_text:'Veículo de ensaio'};
  const aceite=await call(aceitar,t1,{});
@@ -102,10 +105,14 @@ try{
  assert.equal(sql("select operator_id::text||':'||status_commercial from public.bookings where id='"+reserva+"';"),ids[0]+':awaiting_payment');
  assert.equal((await call(aceitar,t2,{})).status,409);
  assert.equal((await call(despachar,t1,corpo)).status,409);
+ assert.equal((await call(iniciar,t1,{})).status,409);
  assert.equal(sql('select count(*) from public.operational_assignments;'),'0');
 
  // Estado de sinal aprovado inserido somente no banco descartável; nenhum gateway é chamado.
  sql("update public.bookings set status_commercial='paid', payment_status='approved',status_operational='awaiting_dispatch' where id='"+reserva+"'; insert into public.turiva_pix_sinal(booking_id,teste,aprovado,revisao,mp) values ('"+reserva+"',false,now(),false,'referencia-ficticia');");
+ const semDespacho=await call(iniciar,t1,{});
+ assert.equal(semDespacho.status,409,await semDespacho.clone().text());
+ assert.match((await semDespacho.json()).error,/Despache/);
  assert.equal((await call(despachar,t2,corpo)).status,403);
  const despacho=await call(despachar,t1,corpo);
  assert.equal(despacho.status,200,await despacho.clone().text());
@@ -119,15 +126,30 @@ try{
  assert.deepEqual((await (await call(lista,t2)).json()).lista,[]);
  assert.equal((await call(baixa,t2,saldo)).status,409);
  assert.equal((await call(baixa,t1,saldo)).status,409);
- sql("update public.bookings set status_operational='in_progress' where id='"+reserva+"';");
+ assert.equal((await call(iniciar,t2,{})).status,409);
+ const inicio=await call(iniciar,t1,{});
+ assert.equal(inicio.status,200,await inicio.clone().text());
+ assert.equal(sql("select status_operational from public.bookings where id='"+reserva+"';"),'in_progress');
+ const pin=sql("select completion_pin from public.bookings where id='"+reserva+"';");
+ assert.match(pin,/^[0-9]{4}$/);
+ const antesDaBaixa=await call(concluir,t1,{pin});
+ assert.equal(antesDaBaixa.status,409,await antesDaBaixa.clone().text());
+ assert.match((await antesDaBaixa.json()).error,/registre o recebimento/);
  const confirmada=await call(baixa,t1,saldo);
  assert.equal(confirmada.status,200,await confirmada.clone().text());
  assert.deepEqual(await confirmada.json(),{estado:'registrado'});
  assert.equal((await call(baixa,t1,saldo)).status,409);
  assert.equal((await call(baixa,t1,{acao:'aprovar',conferido:true})).status,403);
  assert.ok((await (await call(lista,t1)).json()).lista[0].recebido);
+ const incorreto=pin==='0000'?'1111':'0000';
+ assert.equal((await call(concluir,t2,{pin})).status,409);
+ assert.equal((await call(concluir,t1,{pin:incorreto})).status,422);
+ const final=await call(concluir,t1,{pin});
+ assert.equal(final.status,200,await final.clone().text());
+ assert.equal(sql("select status_operational||':'||completion_confirmed_via||':'||completion_confirmed_by::text from public.bookings where id='"+reserva+"' and completed_at is not null;"),'completed:pin:'+ids[0]);
+ assert.equal((await (await call(lista,t1)).json()).lista[0].concluido,true);
  assert.equal(sql('select count(*) from public.payments;'),'0');
- console.log('Login, aceite, despacho e baixa autenticados no Supabase descartável; sem cobrança nem WhatsApp.');
+ console.log('Login, aceite, despacho, início, baixa e conclusão passaram nas rotas autenticadas; sinal simulado, sem cobrança nem WhatsApp.');
 }finally{
  server.closeAllConnections();
  await new Promise(resolve=>server.close(resolve));
