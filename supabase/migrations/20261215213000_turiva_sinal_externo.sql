@@ -12,6 +12,18 @@ CREATE TABLE public.turiva_sinais_externos (
 ALTER TABLE public.turiva_sinais_externos ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.turiva_sinais_externos FROM public, anon, authenticated, service_role;
 
+-- O agrupamento de cotação pode ser instalado antes ou depois deste lote.
+-- Duas cotações agrupadas não são elegíveis ao sinal avulso, em nenhum trecho.
+CREATE FUNCTION public.turiva_cotacao_transfer_agrupada(bid uuid) RETURNS boolean
+LANGUAGE plpgsql STABLE SET search_path='' AS $
+DECLARE agrupada boolean;
+BEGIN
+ IF pg_catalog.to_regclass('public.turiva_transfer_quote_group_legs') IS NULL THEN RETURN false; END IF;
+ EXECUTE 'SELECT EXISTS(SELECT FROM public.transfer_quotes q JOIN public.turiva_transfer_quote_group_legs l ON l.quote_id=q.id WHERE q.booking_id=$1)' INTO agrupada USING bid;
+ RETURN agrupada;
+END $;
+REVOKE ALL ON FUNCTION public.turiva_cotacao_transfer_agrupada(uuid) FROM public,anon,authenticated,service_role;
+
 CREATE FUNCTION public.turiva_sinal_externo_elegivel(b public.bookings, ator uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $$
  SELECT coalesce(b.booking_mode='private' AND b.service_type IN ('tour','transfer')
@@ -24,6 +36,7 @@ LANGUAGE sql STABLE SET search_path='' AS $$
   AND (b.acceptance_expires_at IS NULL OR b.acceptance_expires_at>now())
   AND round(b.total_amount*15)>=100 AND round(b.total_amount*100)<=9007199254740991
   AND NOT EXISTS(SELECT FROM public.booking_legs l WHERE l.booking_id=b.id)
+  AND NOT public.turiva_cotacao_transfer_agrupada(b.id)
   AND NOT EXISTS(SELECT FROM public.transfer_fleet_allocations f WHERE f.booking_id=b.id)
   AND ((b.service_type='tour' AND EXISTS(SELECT FROM public.tour_quotes q WHERE q.booking_id=b.id AND q.user_id=b.user_id AND q.quoted_by_user_id=ator AND q.status='accepted' AND q.quoted_price=b.total_amount))
     OR (b.service_type='transfer' AND EXISTS(SELECT FROM public.transfer_quotes q WHERE q.booking_id=b.id AND q.user_id=b.user_id AND q.quoted_by_user_id=ator AND q.status='accepted' AND q.quoted_price=b.total_amount AND position('Ida e volta (mesmos passageiros, veículos e adicionais). Volta:' in coalesce(q.special_notes,''))=0))),false)
