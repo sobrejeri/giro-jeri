@@ -47,7 +47,7 @@ function etiquetaDe(tour) {
   return tag || null
 }
 
-export default function TourCard({ tour, mode = 'private', selected, onSelect, isFav, onFav, inCart, onToggleCart }) {
+export default function TourCard({ tour, mode = 'private', selected, onSelect, isFav, onFav, inCart, onToggleCart, layout = 'carousel' }) {
   const { t } = useTranslation()
   const { aprox } = useMoeda()
   // Sob cotação (migração 128): sem preço e sem atalho de carrinho — o toque
@@ -72,7 +72,7 @@ export default function TourCard({ tour, mode = 'private', selected, onSelect, i
       // ~2,3 cartões na largura de um celular comum: o próximo aparece pela
       // metade e deixa claro que rola para o lado. O mínimo em px impede que em
       // telas de 360px o cartão fique menor do que o texto comporta.
-      className={`snap-start shrink-0 w-[44%] min-w-[166px] max-w-[230px] flex flex-col cursor-pointer rounded-[22px] overflow-hidden bg-white transition-all duration-200 active:scale-[0.98] ${
+      className={`${layout === 'grid' ? 'w-full min-w-0' : 'snap-start shrink-0 w-[44%] min-w-[166px] max-w-[230px]'} flex flex-col cursor-pointer rounded-[22px] overflow-hidden bg-white transition-all duration-200 active:scale-[0.98] ${
         selected
           ? 'ring-2 ring-brand shadow-[0_6px_24px_rgba(255,101,0,0.18)]'
           : 'shadow-[0_4px_20px_rgba(0,0,0,0.06)]'

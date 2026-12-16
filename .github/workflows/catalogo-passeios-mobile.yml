@@ -1,0 +1,22 @@
+name: Catálogo de passeios no celular
+on:
+  pull_request:
+    paths:
+      - 'packages/turista/**'
+      - 'playwright.catalogo-passeios.config.mjs'
+      - 'e2e/catalogo-passeios-mobile.spec.js'
+      - '.github/workflows/catalogo-passeios-mobile.yml'
+permissions:
+  contents: read
+jobs:
+  catalogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.catalogo-passeios.config.mjs --reporter=line
