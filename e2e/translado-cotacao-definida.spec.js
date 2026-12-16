@@ -7,19 +7,26 @@ const rota = {
 
 test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na cotação', async ({ page }) => {
   const pedidos = []
+  const consultasFrota = []
   const veiculo = { id: 'van', name: 'Van compatível', seat_capacity: 12, is_transport: true }
   const extra = { id: 'guia', name: 'Guia turístico', is_transport: false, is_transfer_allowed: true }
   await page.clock.setFixedTime(new Date('2026-12-16T15:00:00.000Z'))
   await page.addInitScript(() => {
     localStorage.setItem('giro_lang', 'pt')
     localStorage.setItem('giro_token', 'token-ficticio')
+    localStorage.setItem('giro_region', JSON.stringify({id:'regiao-sem-frota',name:'Região sem frota'}))
+    localStorage.setItem('giro_region_manual', '1')
   })
   await page.route(url => url.hostname !== '127.0.0.1', r => r.abort())
   await page.route(url => url.hostname === '127.0.0.1' && url.pathname.startsWith('/api/'), r => {
     const p = new URL(r.request().url()).pathname
     if (p === '/api/transfers/routes') return r.fulfill({ json: [rota] })
-    if (p === '/api/transfers/routes/trecho-teste/vehicles') return r.fulfill({ json: [veiculo] })
-    if (p === '/api/vehicles') return r.fulfill({ json: [extra] })
+    if (p === '/api/transfers/routes/trecho-teste/vehicles') {
+      const regiao = new URL(r.request().url()).searchParams.get('region_id')
+      consultasFrota.push(regiao)
+      return r.fulfill({ json: regiao ? [] : [veiculo] })
+    }
+    if (p === '/api/vehicles') return r.fulfill({ json: [extra, {...extra, id:'oculto', name:'Guia desabilitado', is_transfer_allowed:false}] })
     if (p === '/api/transfers/quotes' && r.request().method() === 'POST') {
       pedidos.push(r.request().postDataJSON())
       return r.fulfill({ status: 201, json: { id: 'cotacao-ficticia' } })
@@ -35,7 +42,10 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   await expect(submit).toBeDisabled()
   await page.getByRole('region', {name: 'Veículos desejados'}).locator('summary').click()
   await page.getByRole('button', { name: /Van compatível/ }).click()
+  expect(consultasFrota).toEqual(['regiao-sem-frota', null])
+  await expect(page.getByRole('button', { name: /Guia desabilitado/ })).toHaveCount(0)
   await page.getByRole('button', { name: /Guia turístico/ }).click()
+  await page.getByRole('region', { name:'Serviços adicionais' }).getByLabel('Pedir um serviço adicional').fill('Cadeirinha')
   await page.locator('input[type=time]:visible').fill('20:00')
   await expect(submit).toBeEnabled()
   const volta = page.getByRole('region', {name: 'Ida ou ida e volta'})
@@ -52,6 +62,7 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   expect(pedidos[0]).toMatchObject({ route_id: rota.id, origin_place_name: rota.origin_name, destination_place_name: rota.destination_name })
   expect(pedidos[0].special_notes).toContain('Veículos desejados: Van compatível')
   expect(pedidos[0].special_notes).toContain('Serviços adicionais: Guia turístico')
+  expect(pedidos[0].special_notes).toContain('Serviço opcional solicitado (sujeito a confirmação): Cadeirinha')
   expect(pedidos[0].special_notes).toContain('Aeroporto de Jericoacoara (Cruz) → Jericoacoara, 17/12/2026 às 19:00')
   await page.getByRole('button', { name: 'Translado personalizado', exact: true }).click()
   await expect(page.locator('.t2026-quote-tag:visible')).toHaveCount(0)
