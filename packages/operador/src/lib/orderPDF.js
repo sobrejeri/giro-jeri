@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { papelExecutor } from './papelExecutor'
+import { papelExecutor } from './papelExecutor.js'
 
 // ── Paleta ─────────────────────────────────────────────
 const BRAND  = [255, 106,  0]
@@ -586,6 +586,24 @@ export async function orderPDFBase64(booking, form, operador = null, opts = {}) 
 
 // ── Exportações públicas (assíncronas — carregam logo) ──
 export async function downloadOrderPDF(booking, form, operador = null) {
+  if (booking.fechamento_whatsapp && booking.id) {
+    try {
+      const { api } = await import('./api.js')
+      const pdf = await api.baixarOsPdf(booking.id)
+      if (!pdf) return
+      const url = URL.createObjectURL(pdf)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `OS-${booking.booking_code}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      window.alert(err.message || 'Não foi possível baixar a OS.')
+    }
+    return
+  }
   const enriched = await _enrichWithLogo(operador)
   generateOrderPDF(booking, form, enriched).save(`OS-${booking.booking_code}.pdf`)
 }

@@ -1,6 +1,7 @@
 import { JIJOCA_FIRST_MATRIX_ROUTE, saveJijocaFirstVehicleMatrix } from '../services/jijocaFirstVehicleMatrix.js';
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
+import { createOsHandler } from './os.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import {
@@ -1446,6 +1447,12 @@ router.post('/financial/reconcile-pagarme-fees', requireAdmin, async (req, res, 
       aviso: 'Experimental. A taxa real vem dos recebíveis (payables), assíncronos; rode em dry-run e confira contra o painel Pagar.me antes de aplicar.',
     });
   } catch (err) { next(err); }
+});
+
+const baixarOsOperador = createOsHandler({ pdf: true, operadorAutenticado: true });
+router.get('/operational/:id/os-pdf', requireOperator, (req, res, next) => {
+  if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
+  return baixarOsOperador(req, res, next);
 });
 
 // ── POST /api/admin/operational/:id/os-link ────────────

@@ -11,8 +11,8 @@ import { papelExecutor } from '../lib/papelExecutor'
 // controlado pelo token assinado na URL (API: GET /api/os/:token).
 //
 // Substitui o envio do PDF como anexo pelo Z-API, que esbarrava no limite de
-// tamanho do corpo. Aqui o arquivo é gerado no próprio aparelho de quem abre,
-// no botão "Baixar PDF" — usando o MESMO gerador do operador.
+// tamanho do corpo. O arquivo vem do servidor como download, sem trazer
+// os CPFs integrais para o JSON da tela.
 const BASE = import.meta.env.VITE_API_URL || ''
 
 const fmtMoney = (v) =>
@@ -49,6 +49,7 @@ export default function OsPublica() {
   const [data, setData]   = useState(null)
   const [erro, setErro]   = useState('')
   const [baixando, setBaixando] = useState(false)
+  const [erroPdf, setErroPdf] = useState('')
 
   useEffect(() => {
     let vivo = true
@@ -68,22 +69,33 @@ export default function OsPublica() {
   async function baixar() {
     if (!data || baixando) return
     setBaixando(true)
+    setErroPdf('')
     try {
-      const { booking, assignment, operador } = data
-      await downloadOrderPDF(
-        { ...booking, dados_ordem: data.dados_ordem, booking_vehicles: (data.vehicles || []).map((v) => ({
-            quantity: v.quantity, vehicle_name_snapshot: v.vehicle_name_snapshot })) },
-        {
+      if (!data.pdf_no_servidor) {
+        const { booking, assignment, operador, vehicles, dados_ordem } = data
+        await downloadOrderPDF({ ...booking, dados_ordem, booking_vehicles: vehicles || [] }, {
           real_vehicle_text: assignment?.real_vehicle_text || '',
-          driver_name:       assignment?.driver_name       || '',
-          driver_phone:      assignment?.driver_phone      || '',
-          dispatch_notes:    assignment?.dispatch_notes    || '',
-          executor_role:     assignment?.executor_role     || 'driver',
-        },
-        operador,
-      )
+          driver_name: assignment?.driver_name || '',
+          driver_phone: assignment?.driver_phone || '',
+          dispatch_notes: assignment?.dispatch_notes || '',
+          executor_role: assignment?.executor_role || 'driver',
+        }, operador)
+        return
+      }
+      const res = await fetch(`${BASE}/api/os/${encodeURIComponent(token)}/pdf`, { cache: 'no-store' })
+      if (!res.ok || !res.headers.get('content-type')?.startsWith('application/pdf')) {
+        throw new Error('PDF indisponível')
+      }
+      const url = URL.createObjectURL(await res.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `OS-${data.booking.booking_code}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch {
-      setErro('Não foi possível gerar o PDF neste aparelho.')
+      setErroPdf('Não foi possível baixar o PDF. Tente novamente.')
     } finally { setBaixando(false) }
   }
 
@@ -184,8 +196,9 @@ export default function OsPublica() {
         </p>
       </div>
 
-      {/* Baixar: gerado no próprio aparelho de quem abre o link */}
+      {/* Baixar: gerado no servidor, sem expor o CPF no HTML */}
       <div className="fixed bottom-0 inset-x-0 p-4 bg-gradient-to-t from-gray-50 via-gray-50 to-transparent">
+        {erroPdf && <p role="alert" className="text-sm text-red-700">{erroPdf}</p>}
         <button
           onClick={baixar}
           disabled={baixando}

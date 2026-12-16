@@ -26,13 +26,11 @@ test('OS para fiscalização: CPF completo e formatado quando pedido, sem dados 
   assert.doesNotMatch(JSON.stringify(ordem), /nunca propagar/)
 })
 
-test('link público da OS: CPF completo até o dia seguinte ao serviço, depois mascarado', () => {
+test('PDF da OS: CPF completo até o dia seguinte ao serviço, depois mascarado', () => {
   assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-16T12:00:00-03:00')), true)
   assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-18T23:00:00-03:00')), true)
   assert.equal(cpfCompletoNaOs('2026-12-17', new Date('2026-12-19T00:30:00-03:00')), false)
   assert.equal(cpfCompletoNaOs(null), false)
-  const os = readFileSync(new URL('../src/routes/os.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(os, /cpfCompleto:/)
   const admin = readFileSync(new URL('../src/routes/admin.js', import.meta.url), 'utf8')
   assert.doesNotMatch(admin, /cpfCompleto:/)
 })

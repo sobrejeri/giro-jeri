@@ -98,6 +98,7 @@ async function request(path, options = {}, isRetry = false) {
   const token = getToken()
   let res
   try {
+    const { responseType: _responseType, ...fetchOptions } = options
     res = await fetch(`${BASE}${path}`, {
       headers: {
         'Content-Type': 'application/json',
@@ -105,7 +106,7 @@ async function request(path, options = {}, isRetry = false) {
         // Admin operando o painel de uma empresa: diz ao servidor QUAL.
         ...(empresaDoAdmin && path.startsWith('/api/company/') ? { 'X-Company-Id': empresaDoAdmin } : {}),
       },
-      ...options,
+      ...fetchOptions,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
@@ -137,6 +138,10 @@ async function request(path, options = {}, isRetry = false) {
   }
 
   if (res.status === 204) return null
+  if (res.ok && options.responseType === 'pdf') {
+    if (!res.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('O servidor não devolveu um PDF.')
+    return res.blob()
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const e = new Error(data?.error || `Erro ${res.status}`)
@@ -195,6 +200,7 @@ export const api = {
   getFleetDispatch:     (id)          => request(`/api/admin/operational/${id}/fleet-dispatch`),
   dispatchFleet:        (id, body)    => request(`/api/admin/operational/${id}/fleet-dispatch`, { method: 'POST', body }),
   assignBooking:        (id, body)    => request(`/api/admin/operational/${id}/assign`, { method: 'POST', body }),
+  baixarOsPdf: (id) => request(`/api/admin/operational/${encodeURIComponent(id)}/os-pdf`, { responseType: 'pdf', cache: 'no-store' }),
   sendOsLink:           (id)          => request(`/api/admin/operational/${id}/os-link`, { method: 'POST', body: {} }),
 
   // Cotações
