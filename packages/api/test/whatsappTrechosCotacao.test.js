@@ -27,3 +27,17 @@ test('WhatsApp privado distingue ida e volta sob cotação e mantém cada parada
  assert.match(mensagens[0],/não confirma serviço nem pagamento/)
  for (let i=1;i<=20;i++) assert.ok(mensagens[1].includes(i+'. Parada de teste '+i))
 })
+
+
+test('aviso de sinal externo confirmado é curto e só usa o trecho reservado',async()=>{
+ const {mensagemSinalExternoConfirmado} = await import('../src/services/whatsapp.js')
+ const m=mensagemSinalExternoConfirmado({
+  service_type:'transfer',booking_code:'TESTE',origin_text:'Jeri',destination_text:'Cruz',
+  service_date:'2026-12-16',service_time:'20:00:00',special_notes:'Volta Cruz → Jeri dia 17',
+ },17000)
+ assert.match(m,/Turiva · Sinal confirmado/)
+ assert.match(m,/Jeri → Cruz/)
+ assert.match(m,/16\/12\/2026 às 20:00/)
+ assert.match(m,/170,00/)
+ assert.doesNotMatch(m,/Volta|17\/12|Pagamento integral/)
+})
