@@ -103,7 +103,11 @@ export default function NotificationBell({ bookingsPath = '/reservas', dark = fa
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[min(340px,calc(100vw-24px))] bg-white rounded-2xl shadow-2xl border border-gray-100 z-[200] overflow-hidden">
+        // No celular o sino não fica na borda (o avatar está à direita dele):
+        // preso ao sino, o painel de 340px saía pela esquerda da tela. Lá ele
+        // ocupa a largura da tela, logo abaixo do cabeçalho; no computador
+        // continua preso ao sino.
+        <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[340px] bg-white rounded-2xl shadow-2xl border border-gray-100 z-[200] overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-50 flex items-center justify-between">
             <p className="text-[14px] font-bold text-gray-900">Notificações</p>
             {unread > 0 && <span className="text-[11px] text-gray-400">{unread} nova(s)</span>}
