@@ -41,7 +41,7 @@ export function toZapiPhone(e164) {
 
 const MESSAGES = {
   pt: (code) =>
-    `Turiva: seu código de verificação é ${code}. Válido por 10 minutos. Não compartilhe.`,
+    `🧡 *Turiva*\nSeu código de verificação: *${code}*\n\nVale por 10 minutos. Não compartilhe este código com ninguém.`,
   en: (code) =>
     `Turiva: your verification code is ${code}. Valid for 10 minutes. Do not share.`,
   es: (code) =>
@@ -425,26 +425,65 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
     .map(s => limpar(s?.name, 115)).filter(Boolean) : []
   const trecho = tipo === 'Passeio' ? quote.origin_place_name
     : [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
-  const msg = [
-    'TURIVA · Nova cotação privada',
-    'Referência: ' + limpar(quote.quote_round_trip?.group_id || quote.id, 64),
-    tipo + (quote.tour_name ? ': ' + limpar(quote.tour_name) : ''),
-    trecho ? (volta ? 'Ida solicitada: ' : 'Rota/partida: ') + limpar(trecho, 350) : '',
-    ...paradas.map((nome, i) => (i + 1) + '. ' + nome),
-    volta ? 'Volta solicitada: ' + limpar(volta.origem, 150) + ' → ' + limpar(volta.destino, 150) + ', ' + volta.data + ' às ' + volta.hora + ' (Fortaleza). Ainda não confirmada.' : '',
-    'Data e horário: ' + limpar(quote.service_date, 10) + ' às ' + limpar(quote.service_time, 5) + ' (Fortaleza)',
-    'Passageiros: ' + limpar(quote.people_count, 4),
-    quote.luggage_count > 0 ? 'Bagagens: ' + limpar(quote.luggage_count, 4) : '',
-    quote.origin_address_text ? 'Embarque: ' + limpar(quote.origin_address_text) : '',
-    quote.destination_address_text ? 'Destino: ' + limpar(quote.destination_address_text) : '',
-    quote.vehicle_type ? 'Veículo desejado: ' + limpar(quote.vehicle_type) : '',
-    quote.special_notes ? 'Preferências, adicionais e volta (informados pelo cliente):\n' + limpar(quote.special_notes, 800) : '',
-    /^55[1-9]\d9\d{8}$/.test(telCliente)
-      ? 'Cliente: ' + limpar(cliente.data.full_name) + '\nWhatsApp verificado: +' + telCliente
-      : 'WhatsApp do cliente não verificado. Consulte o pedido no painel.',
-    quote.quote_round_trip ? 'Cote cada trecho separadamente. Este aviso não confirma serviço nem pagamento.'
-      : 'Negocie manualmente. Este aviso não confirma serviço nem pagamento.',
-  ].filter(Boolean).join('\n')
+  // Mensagem em blocos (dono, 16/12/2026): o essencial em cima, o pedido do
+  // cliente e o contato em seções próprias, a referência no fim. Negrito e
+  // itálico são os do WhatsApp (*texto* e _texto_).
+  const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+  const dataBR = (() => {
+    const iso = limpar(quote.service_date, 10)
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+    if (!m) return iso
+    const dia = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)).getUTCDay()
+    return SEMANA[dia] + ', ' + m[3] + '/' + m[2] + '/' + m[1]
+  })()
+  const hora = limpar(quote.service_time, 5)
+  const veiculo = quote.vehicle_type ? limpar(quote.vehicle_type) : ''
+  const iconeTipo = /helic/i.test(veiculo) ? '🚁' : tipo === 'Passeio' ? '🧭' : '🚐'
+  const pessoas = Number(quote.people_count) || 0
+  // As observações chegam como "Descrição do passeio: … · Serviços: … · texto
+  // livre". Cada parte vai para o bloco certo: serviços junto do veículo, a
+  // descrição no roteiro e só o que o cliente escreveu em "Pedido do cliente".
+  const partesNota = String(quote.special_notes || '').split(' · ').map(p => p.trim()).filter(Boolean)
+  const tirarNota = (rotulo) => {
+    const i = partesNota.findIndex(p => p.toLowerCase().startsWith(rotulo.toLowerCase() + ':'))
+    return i < 0 ? '' : partesNota.splice(i, 1)[0].slice(rotulo.length + 1).trim()
+  }
+  const servicosNota = tirarNota('Serviços')
+  const descricaoNota = tirarNota('Descrição do passeio')
+  const veiculosNota = tirarNota('Veículos')
+  const semTransporte = /\(sem transporte\)/i.test(servicosNota)
+  const servicosTexto = servicosNota.replace(/\s*\(sem transporte\)/i, '')
+    .split(' + ').map(n => n.trim()).filter(Boolean)
+    .map(n => n === n.toUpperCase() ? n.charAt(0) + n.slice(1).toLowerCase() : n).join(' + ')
+  const blocos = [
+    ['🧡 *TURIVA · Nova cotação*',
+      iconeTipo + ' ' + tipo + (quote.tour_name ? ': *' + limpar(quote.tour_name) + '*' : '')],
+    ['📅 *' + dataBR + ' às ' + hora + '* (Fortaleza)',
+      '👥 ' + limpar(quote.people_count, 4) + (pessoas === 1 ? ' passageiro' : ' passageiros')
+        + (quote.luggage_count > 0 ? ' · 🧳 ' + limpar(quote.luggage_count, 4) + ' bagagens' : ''),
+      veiculosNota ? '🚙 Veículos desejados: ' + limpar(veiculosNota, 300)
+        : veiculo ? '🚙 Veículo desejado: ' + veiculo
+        : semTransporte ? '🚙 Sem transporte' : '',
+      servicosTexto ? '🧑‍🏫 Serviços: ' + limpar(servicosTexto, 200) : ''],
+    [tipo === 'Passeio' ? '📍 *Roteiro*' : '📍 *Trajeto*',
+      trecho ? (volta ? 'Ida solicitada: ' : tipo === 'Passeio' ? 'Partida: ' : 'Rota: ') + limpar(trecho, 350) : '',
+      ...paradas.map((nome, i) => (i + 1) + '. ' + nome),
+      descricaoNota ? 'Paradas: ' + limpar(descricaoNota, 400) : '',
+      volta ? 'Volta solicitada: ' + limpar(volta.origem, 150) + ' → ' + limpar(volta.destino, 150) + ', ' + volta.data + ' às ' + volta.hora + ' (Fortaleza). Ainda não confirmada.' : '',
+      quote.origin_address_text ? 'Embarque: ' + limpar(quote.origin_address_text) : '',
+      quote.destination_address_text ? 'Destino: ' + limpar(quote.destination_address_text) : ''],
+    partesNota.length ? ['📝 *Pedido do cliente*', limpar(partesNota.join('\n'), 800)] : [],
+    ['👤 *Cliente*',
+      /^55[1-9]\d9\d{8}$/.test(telCliente)
+        ? limpar(cliente.data.full_name) + '\nWhatsApp verificado: +' + telCliente
+        : 'WhatsApp do cliente não verificado. Consulte o pedido no painel.'],
+    [quote.quote_round_trip ? '⚠️ _Cote cada trecho separadamente. Este aviso não confirma serviço nem pagamento._'
+      : '⚠️ _Negocie manualmente. Este aviso não confirma serviço nem pagamento._',
+      'Referência: ' + limpar(quote.quote_round_trip?.group_id || quote.id, 64)],
+  ]
+  // Bloco sem conteúdo além do título (ex.: trajeto vazio) não aparece.
+  const msg = blocos.map(b => b.filter(Boolean)).filter(b => b.length > 1 || (b.length === 1 && !/^📍/.test(b[0])))
+    .map(b => b.join('\n')).join('\n\n')
   await enviar([telAdmin], msg)
   return { skipped: false }
 }

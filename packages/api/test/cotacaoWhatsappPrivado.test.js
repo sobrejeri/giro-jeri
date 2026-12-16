@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { notifyPrivateAdminQuote, notifyOperatorsNewQuote, notifyOperatorsNewTourQuote } from '../src/services/whatsapp.js'
@@ -66,4 +67,46 @@ test('contato de avisos independente não muda login e não segue um número alt
  assert.deepEqual(await notifyPrivateAdminQuote(mudou,quote,'Passeio',{enviar:async()=>assert.fail('número diferente não deve receber')}),{skipped:true})
  const desativado=banco([null])
  assert.deepEqual(await notifyPrivateAdminQuote(desativado,quote,'Passeio',{enviar:async()=>assert.fail('Admin inativo não deve receber')}),{skipped:true})
+})
+
+test('mensagem organizada em blocos: data brasileira com dia da semana, pedido e cliente em seções, referência no fim', async t => {
+ const orig=process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID
+ t.after(()=>orig===undefined?delete process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID:process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID=orig)
+ process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID='11111111-2222-3333-4444-555555555555'
+ const db={from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{id:'x',phone:'5588999990002',full_name:'Cliente Teste'}})})}
+ const msgs=[]
+ await notifyPrivateAdminQuote(db,{id:'ref-1',user_id:'c',tour_name:'Litoral Leste',origin_place_name:'A combinar',service_date:'2026-12-16',service_time:'14:21:00',
+   people_count:2,vehicle_type:'1× Helicóptero',special_notes:'Paradas: Buraco Azul.'},'Passeio',{enviar:async (_t,m)=>msgs.push(m)})
+ const m=msgs[0]
+ assert.match(m,/^🧡 \*TURIVA · Nova cotação\*\n🚁 Passeio: \*Litoral Leste\*\n\n/)
+ assert.match(m,/📅 \*Qua, 16\/12\/2026 às 14:21\* \(Fortaleza\)\n👥 2 passageiros\n🚙 Veículo desejado: 1× Helicóptero/)
+ assert.match(m,/📍 \*Roteiro\*\nPartida: A combinar/)
+ assert.match(m,/📝 \*Pedido do cliente\*\nParadas: Buraco Azul\./)
+ assert.match(m,/👤 \*Cliente\*\nCliente Teste\nWhatsApp verificado: \+5588999990002/)
+ assert.match(m,/⚠️ _Negocie manualmente\. Este aviso não confirma serviço nem pagamento\._\nReferência: ref-1$/)
+ assert.doesNotMatch(m,/2026-12-16/, 'sem data no formato de sistema')
+})
+
+test('observações do app viram linhas no bloco certo: serviços com o veículo, descrição no roteiro', async t => {
+ const orig=process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID
+ t.after(()=>orig===undefined?delete process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID:process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID=orig)
+ process.env.TURIVA_COTACAO_WHATSAPP_ADMIN_ID='11111111-2222-3333-4444-555555555555'
+ const db={from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{id:'x',phone:'5588999990002',full_name:'Cliente Teste'}})})}
+ const envia=async (q)=>{const msgs=[];await notifyPrivateAdminQuote(db,{id:'r',user_id:'c',tour_name:'Litoral Leste',origin_place_name:'Ponto de partida a combinar',service_date:'2026-12-17',service_time:'08:00',people_count:2,...q},'Passeio',{enviar:async (_t,m)=>msgs.push(m)});return msgs[0]}
+ const m=await envia({vehicle_type:'1× Buggy',special_notes:'Descrição do passeio: Árvore da Preguiça, Lagoa Azul. · Serviços: GUIA TURISTICO · Levar cadeirinha'})
+ assert.match(m,/🚙 Veículo desejado: 1× Buggy\n🧑‍🏫 Serviços: Guia turistico/)
+ assert.match(m,/📍 \*Roteiro\*\nPartida: Ponto de partida a combinar\nParadas: Árvore da Preguiça, Lagoa Azul\./)
+ assert.match(m,/📝 \*Pedido do cliente\*\nLevar cadeirinha/)
+ assert.doesNotMatch(m,/Serviços: GUIA|Lagoa Azul\. · /)
+ const so=await envia({vehicle_type:null,special_notes:'Serviços: Guia turístico (sem transporte)'})
+ assert.match(so,/🚙 Sem transporte\n🧑‍🏫 Serviços: Guia turístico/)
+ assert.doesNotMatch(so,/Pedido do cliente/)
+})
+
+test('turista: depois do pedido, negociação segue no WhatsApp oficial da Turiva', () => {
+ const pp=readFileSync(new URL('../../turista/src/pages/PasseioPersonalizado.jsx',import.meta.url),'utf8')
+ assert.match(pp,/import \{ TURIVA_WHATSAPP, waSupportLink \} from '\.\.\/lib\/support'/)
+ assert.match(pp,/WhatsApp oficial da Turiva/)
+ assert.match(pp,/A Turiva te chama no WhatsApp/)
+ assert.doesNotMatch(pp,/Operador te chama|contato do operador/)
 })

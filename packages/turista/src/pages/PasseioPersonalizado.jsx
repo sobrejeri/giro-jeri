@@ -25,6 +25,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { roteiroFixoDoPasseio } from '../lib/roteiroFixoPasseio'
 import { avaliarPrazoCotacaoPasseio } from '../../../api/src/lib/tourQuoteSchedule.js'
+import { TURIVA_WHATSAPP, waSupportLink } from '../lib/support'
 import { CamposContato, CodigoWhatsApp, AvisoWhatsApp, contatoCompleto, pedirCodigo } from '../components/EntrarComWhatsApp'
 
 // Próximo horário "redondo" (de 30 em 30 min) a partir de agora — usado quando
@@ -88,7 +89,7 @@ function VeiculoLinha({ v, qty, onMais, onMenos }) {
 
 export default function PasseioPersonalizado() {
   const navigate = useNavigate()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { region } = useRegion()
   // Partida: busca de lugar, com os lugares perto da localização escolhida
   // (pousadas, mercados, praças…) — é onde o cliente está.
@@ -320,7 +321,15 @@ export default function PasseioPersonalizado() {
         // Etiqueta do passeio da vitrine (sob cotação), quando veio de um.
         ...(passeio?.id ? { tour_id: passeio.id } : {}),
       })
-      setSuccess(true)
+      // Resumo do que foi pedido, para a tela de "aguardando a Turiva".
+      setSuccess({
+        titulo:   passeio?.name || 'Passeio personalizado',
+        roteiro:  roteiroFixo ? (passeio?.short_description?.trim() || '') : [origin.trim(), ...stops.map((x) => x.name.trim()).filter(Boolean)].join(' → '),
+        quando:   `${format(date, "EEE, dd/MM", { locale: ptBR })} às ${time}`,
+        pessoas:  people,
+        veiculos: vehicleType || '',
+        servicos: servicosEscolhidos.map((x) => x.name),
+      })
     } catch (err) {
       setError(err.message || 'Não foi possível enviar o pedido. Tente novamente.')
     } finally {
@@ -344,25 +353,8 @@ export default function PasseioPersonalizado() {
 
       <div className="px-4 pt-4 space-y-3 lg:max-w-3xl lg:mx-auto">
         {success ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center mb-4">
-              <CheckCircle2 size={32} className="text-emerald-500" />
-            </div>
-            <p className="text-[18px] font-extrabold text-gray-900 mb-2">Pedido enviado!</p>
-            <p className="text-[15px] font-semibold text-gray-900 max-w-[300px] mb-2">
-              O operador vai falar com você pelo WhatsApp.
-            </p>
-            <p className="text-[13px] text-gray-600 max-w-[300px] mb-6">
-              Ele envia o valor do passeio por lá e dá continuidade ao atendimento.
-            </p>
-            <button onClick={() => navigate('/minhas-reservas')}
-              className="bg-brand text-white font-bold rounded-2xl px-6 py-3 text-[14px] active:scale-95 transition-transform">
-              Ver minhas cotações
-            </button>
-            <button onClick={resetForm} className="mt-3 text-[13px] text-gray-400 underline">
-              Montar outro passeio
-            </button>
-          </div>
+          <PedidoEnviado resumo={success} telefone={user?.phone}
+            onVer={() => navigate('/minhas-reservas')} onOutro={resetForm} />
         ) : (
           <>
             {/* Passeio escolhido na vitrine: a etiqueta que acompanha o pedido. */}
@@ -378,7 +370,7 @@ export default function PasseioPersonalizado() {
                     {passeio.short_description?.trim() || 'Roteiro definido. Você recebe o valor pelo WhatsApp.'}
                   </p>
                   {!passeio.meeting_point_name && (
-                    <p className="text-[11px] text-gray-400 mt-1">Ponto de partida a combinar com o operador.</p>
+                    <p className="text-[11px] text-gray-400 mt-1">Ponto de partida a combinar com a Turiva.</p>
                   )}
                 </div>
               </section>
@@ -388,10 +380,10 @@ export default function PasseioPersonalizado() {
               <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[12px] text-amber-700 leading-relaxed">
                 {roteiroFixo
-                  ? 'Escolha os detalhes do passeio. O operador envia a proposta pelo WhatsApp, sem compromisso.'
+                  ? 'Escolha os detalhes do passeio. A Turiva envia a proposta pelo WhatsApp oficial, sem compromisso.'
                   : passeioId
                     ? (carregandoPasseio ? 'Carregando o passeio selecionado…' : 'Confira se o passeio está disponível para cotação.')
-                    : 'Monte seu roteiro. O operador envia a proposta pelo WhatsApp e você decide se aceita.'}
+                    : 'Monte seu roteiro. A Turiva envia a proposta pelo WhatsApp oficial e você decide se aceita.'}
               </p>
             </div>
 
@@ -674,7 +666,7 @@ export default function PasseioPersonalizado() {
             <div className="flex items-start gap-2 px-1">
               <Info size={13} className="text-blue-400 shrink-0 mt-0.5" />
               <p className="text-[11px] text-gray-400 leading-relaxed">
-                Após enviar, aguarde o contato do operador pelo WhatsApp. Você só paga se aceitar a proposta.
+                Após enviar, a Turiva te chama no WhatsApp oficial com a proposta. Você só paga se aceitar.
               </p>
             </div>
 
@@ -724,6 +716,101 @@ export default function PasseioPersonalizado() {
           document.body,
         )}
       </div>
+    </div>
+  )
+}
+
+// ── Tela de "aguardando a Turiva" ───────────────────────────────────────────
+// A negociação segue no WhatsApp OFICIAL da Turiva (lib/support.js).
+// O pedido saiu; o próximo passo acontece no WhatsApp. Mostra o que foi pedido,
+// em que etapa está e o que vem depois — sem deixar a pessoa olhando um vazio.
+function mascararTelefone(tel) {
+  const d = String(tel || '').replace(/\D/g, '')
+  if (d.length < 10) return ''
+  const local = d.startsWith('55') ? d.slice(2) : d
+  return `(${local.slice(0, 2)}) •••••-${local.slice(-4)}`
+}
+
+function PedidoEnviado({ resumo, telefone, onVer, onOutro }) {
+  const tel = mascararTelefone(telefone)
+  const numeroOficial = `(${TURIVA_WHATSAPP.slice(2, 4)}) ${TURIVA_WHATSAPP.slice(4, 9)}-${TURIVA_WHATSAPP.slice(9)}`
+  const etapas = [
+    { t: 'Pedido recebido', d: 'Já está com a equipe Turiva.', estado: 'feito' },
+    { t: 'A Turiva te chama no WhatsApp', d: tel ? `Do nosso número oficial para o seu ${tel}, com o valor do passeio.` : 'Do nosso número oficial, com o valor do passeio.', estado: 'agora' },
+    { t: 'Você aceita e paga', d: 'Só se a proposta servir para você.', estado: 'depois' },
+    { t: 'Passeio confirmado', d: 'Tudo fica em "Minhas reservas".', estado: 'depois' },
+  ]
+  return (
+    <div className="pt-2 pb-4 space-y-3">
+      <div className="rounded-3xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white px-5 py-6 text-center shadow-md shadow-emerald-600/20">
+        <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center mx-auto mb-3">
+          <CheckCircle2 size={30} className="text-white" />
+        </div>
+        <p className="text-[20px] font-extrabold leading-tight">Pedido enviado!</p>
+        <p className="text-[13px] text-white/90 mt-1.5 leading-relaxed">Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.</p>
+      </div>
+
+      <section className="bg-white rounded-2xl border border-gray-100 px-4 py-3.5">
+        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-2">Seu pedido</p>
+        <p className="text-[15px] font-bold text-gray-900 leading-snug">{resumo.titulo}</p>
+        {resumo.roteiro && <p className="text-[12px] text-gray-500 mt-0.5 leading-relaxed line-clamp-2">{resumo.roteiro}</p>}
+        <div className="flex flex-wrap gap-1.5 mt-3">
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 bg-gray-50 rounded-full px-2.5 py-1"><Calendar size={12} className="text-brand" /> {resumo.quando}</span>
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 bg-gray-50 rounded-full px-2.5 py-1"><Users size={12} className="text-brand" /> {resumo.pessoas} {resumo.pessoas === 1 ? 'pessoa' : 'pessoas'}</span>
+          {resumo.veiculos && (
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 bg-gray-50 rounded-full px-2.5 py-1"><Car size={12} className="text-brand" /> {resumo.veiculos}</span>
+          )}
+          {resumo.servicos.map((it) => (
+            <span key={it} className="inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 bg-gray-50 rounded-full px-2.5 py-1"><UserRound size={12} className="text-brand" /> {it}</span>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-white rounded-2xl border border-gray-100 px-4 py-3.5">
+        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-3">O que acontece agora</p>
+        <ol className="space-y-0">
+          {etapas.map((e, i) => (
+            <li key={e.t} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <span className={`relative w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                  e.estado === 'feito' ? 'bg-emerald-500 text-white' : e.estado === 'agora' ? 'bg-brand text-white' : 'bg-gray-100 text-gray-400'}`}>
+                  {e.estado === 'feito' ? <Check size={13} /> : i + 1}
+                  {e.estado === 'agora' && <span className="absolute inset-0 rounded-full bg-brand/40 animate-ping motion-reduce:hidden" />}
+                </span>
+                {i < etapas.length - 1 && <span className={`w-0.5 flex-1 min-h-[18px] my-1 ${e.estado === 'feito' ? 'bg-emerald-300' : 'bg-gray-100'}`} />}
+              </div>
+              <div className="pb-3 min-w-0">
+                <p className={`text-[14px] font-bold leading-tight ${e.estado === 'depois' ? 'text-gray-400' : 'text-gray-900'}`}>
+                  {e.t}{e.estado === 'agora' && <span className="ml-1.5 align-middle text-[10px] font-bold text-brand bg-brand/10 rounded-full px-2 py-0.5">aguardando</span>}
+                </p>
+                <p className={`text-[12px] mt-0.5 leading-relaxed ${e.estado === 'depois' ? 'text-gray-400' : 'text-gray-500'}`}>{e.d}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <div className="rounded-2xl bg-[#25D366]/[0.08] border border-[#25D366]/20 px-4 py-3.5">
+        <p className="text-[11px] font-bold text-[#1A8F47] uppercase tracking-wide">WhatsApp oficial da Turiva</p>
+        <p className="text-[18px] font-extrabold text-gray-900 mt-0.5 tracking-wide">{numeroOficial}</p>
+        <p className="text-[12px] text-gray-600 leading-relaxed mt-1">
+          Salve este número: a proposta chega por ele. Desconfie de valores enviados por outro número.
+        </p>
+        <a href={waSupportLink(`Olá, Turiva! Acabei de pedir uma cotação: ${resumo.titulo} — ${resumo.quando}, ${resumo.pessoas} ${resumo.pessoas === 1 ? 'pessoa' : 'pessoas'}.`)}
+          target="_blank" rel="noopener noreferrer"
+          className="mt-3 w-full flex items-center justify-center gap-2 bg-[#1DA851] text-white font-bold rounded-xl py-2.5 text-[14px] active:scale-[0.98] transition-transform">
+          💬 Falar com a Turiva agora
+        </a>
+        <p className="text-[11px] text-gray-500 mt-2 text-center">Para voltar aqui depois, entre com o seu WhatsApp — sem senha.</p>
+      </div>
+
+      <button onClick={onVer}
+        className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform shadow-md shadow-brand/20">
+        Ver minhas cotações
+      </button>
+      <button onClick={onOutro} className="w-full text-[13px] font-semibold text-gray-500 py-2">
+        Montar outro passeio
+      </button>
     </div>
   )
 }
