@@ -5,7 +5,7 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTranslation } from 'react-i18next'
-import { useSinalExterno } from '../components/SinalExterno'
+import { useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
 import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
@@ -241,7 +241,8 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
           </div>
         )}
 
-        {mostraSinal && <SinalNoCartao externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />}
+        {!['cancelled', 'expired'].includes(status) && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
+        {!booking.saldo_whatsapp && mostraSinal && <SinalNoCartao externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />}
         {/* Total + actions */}
         <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="min-w-0">

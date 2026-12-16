@@ -30,3 +30,12 @@ export function SinalExterno({ consulta, compacto = false }) {
     <p>Saldo de 85%: {brl(dados.saldo)} · pague diretamente ao prestador.</p>
   </section>
 }
+
+
+export function SaldoWhatsappCotacao({ saldo }) {
+  if (!saldo) return null
+  return <section aria-label="Pagamento da cotação pelo WhatsApp" className="min-w-0 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5 text-sm">
+    <p><strong>{saldo.saldo_centavos > 0 ? 'Sinal confirmado' : 'Pagamento confirmado'}:</strong> {brl(saldo.sinal_centavos)}</p>
+    <p><strong>{saldo.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}:</strong> {brl(saldo.saldo_centavos)}</p>
+  </section>
+}

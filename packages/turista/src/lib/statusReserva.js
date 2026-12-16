@@ -61,5 +61,6 @@ export function resolveStatusReserva(b) {
 // mãos, o rótulo neutro: melhor não afirmar do que afirmar errado.
 export function rotuloDoTotal(status, booking) {
   if (!booking) return 'Total'
+  if (booking.saldo_whatsapp?.saldo_centavos > 0 && !booking.saldo_whatsapp.saldo_recebido) return 'Total da reserva'
   return booking.status_commercial === 'paid' ? 'Total pago' : 'Total'
 }

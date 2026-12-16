@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { SinalExterno, useSinalExterno } from '../components/SinalExterno'
+import { SinalExterno, useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
 import { api } from '../lib/api'
 import { waSupportLink } from '../lib/support'
 import { resolveStatusReserva } from '../lib/statusReserva'
@@ -346,8 +346,9 @@ export default function BookingDetail() {
       </header>
 
       <main className="px-4 pt-4 pb-10 max-w-2xl lg:max-w-3xl mx-auto space-y-3">
-        {externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
-        {externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
+        {!isCancelled && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
+        {!booking.saldo_whatsapp && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
+        {!booking.saldo_whatsapp && externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
           <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
           <p>Saldo {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Recebido':'Recebimento não registrado'}</p>
           {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}

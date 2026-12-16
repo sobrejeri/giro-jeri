@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { fechamentosWhatsapp, saldoPublicoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { instalarSinalExterno } from '../services/sinalExternoWhatsapp.js';
 import { avisarSinalExternoConfirmado } from '../services/whatsapp.js';
 import { z }      from 'zod';
@@ -414,7 +415,7 @@ router.get('/', authenticate, async (req, res, next) => {
     let query = supabase
       .from('bookings')
       .select(`
-        id, booking_code, service_type, service_id, booking_mode,
+        id, booking_code, service_type, service_id, booking_mode, source_channel,
         service_date, service_time, people_count,
         total_amount, status_commercial, status_operational,
         pickup_place_name, destination_place_name,
@@ -442,6 +443,11 @@ router.get('/', authenticate, async (req, res, next) => {
     if (error) throw error;
 
     await enrichServiceInfo(data || []).catch(() => {});
+    const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
+      .map(b => b.id), 'saldo');
+    for (const reserva of data || []) {
+      if (baixas.has(reserva.id)) reserva.saldo_whatsapp = saldoPublicoWhatsapp(baixas.get(reserva.id));
+    }
 
     res.json({ data, total: count, page: Number(page), limit: Number(limit) });
   } catch (err) { next(err); }
@@ -526,6 +532,14 @@ router.get('/:id', authenticate, async (req, res, next) => {
         req.params.id, req.user.id, req.user.user_type);
       // 404, não 403: não confirma que a reserva existe.
       return res.status(404).json({ error: 'Reserva não encontrada' });
+    }
+
+    if (data.source_channel === 'whatsapp') {
+      const baixa = (await fechamentosWhatsapp(supabase, [data.id], 'saldo')).get(data.id);
+      if (baixa) {
+        data.saldo_whatsapp = saldoPublicoWhatsapp(baixa);
+        delete data.completion_pin;
+      }
     }
 
     // PIN de conclusão (096) é segredo do CLIENTE — o operador não pode vê-lo,

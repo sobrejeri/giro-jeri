@@ -3,24 +3,28 @@ const tabela = 'turiva_fechamentos_whatsapp'
 const ausente = e => ['42P01', 'PGRST205'].includes(e?.code)
 const pessoa = p => ({ nome: String(p.nome), cpf: '***.***.***-' + String(p.cpf).slice(-2) })
 
-export function resumoOsWhatsapp(row) {
+export function saldoPublicoWhatsapp(row) {
   if (!row) return null
-  const [responsavel, ...passageiros] = (row.passageiros || []).map(pessoa)
-  if (!responsavel) return null
   return {
     total_centavos: Number(row.total_centavos),
     sinal_centavos: Number(row.pago_centavos),
     saldo_centavos: Number(row.saldo_centavos),
     saldo_recebido: !!row.saldo_recebido_em,
-    responsavel, responsavel_viaja: true, passageiros,
   }
 }
 
-export async function fechamentosWhatsapp(db, ids, comOrdem = false) {
+export function resumoOsWhatsapp(row) {
+  if (!row) return null
+  const [responsavel, ...passageiros] = (row.passageiros || []).map(pessoa)
+  if (!responsavel) return null
+  return { ...saldoPublicoWhatsapp(row), responsavel, responsavel_viaja: true, passageiros }
+}
+
+export async function fechamentosWhatsapp(db, ids, modo = false) {
   const rows = new Map()
-  const colunas = comOrdem
-    ? 'booking_id,total_centavos,pago_centavos,saldo_centavos,saldo_recebido_em,passageiros'
-    : 'booking_id'
+  const financeiro = 'booking_id,total_centavos,pago_centavos,saldo_centavos,saldo_recebido_em'
+  const colunas = modo === true ? financeiro + ',passageiros'
+    : modo === 'saldo' ? financeiro : 'booking_id'
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await db.from(tabela).select(colunas).in('booking_id', ids.slice(i, i + 100))
     if (ausente(error)) return new Map()

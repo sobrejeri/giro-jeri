@@ -102,3 +102,13 @@ test('link assinado serve a OS sem login e sem CPF integral', async (t) => {
   assert.equal(os.assignment.driver_name, 'Prestador Fictício')
   assert.equal((await fetch(base + token + 'x')).status, 400)
 })
+
+test('na conta do turista, sinal confirmado não aparece como total pago e não expõe passageiros', async () => {
+  const { saldoPublicoWhatsapp } = await import('../src/services/fechamentoWhatsappOs.js')
+  const { rotuloDoTotal } = await import('../../turista/src/lib/statusReserva.js')
+  const saldo = saldoPublicoWhatsapp(dados)
+  assert.deepEqual(Object.keys(saldo), ['total_centavos','sinal_centavos','saldo_centavos','saldo_recebido'])
+  const reserva = { status_commercial: 'paid', saldo_whatsapp: saldo }
+  assert.equal(rotuloDoTotal('confirmed', reserva), 'Total da reserva')
+  assert.equal(rotuloDoTotal('confirmed', { ...reserva, saldo_whatsapp: { ...saldo, saldo_recebido: true } }), 'Total pago')
+})
