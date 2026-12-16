@@ -1267,7 +1267,7 @@ export default function CartPage() {
   const ehAereo = tour => [tour.categories, ...(tour.categorias || [])].some(cat => cat && (
     cat.modal === 'aereo' || /panoramic|aere/.test(String(cat.slug || '').toLowerCase())
   ))
-  const passeioAereo = catalogo.find(tour => !ehSobCotacao(tour) && ehAereo(tour))
+  const passeioAereo = catalogo.find(tour => !ehSobCotacao(tour) && ehAereo(tour)) || catalogo.find(ehAereo)
   const suggestedTours = catalogo.filter(tour => tour.id !== passeioAereo?.id).slice(0, 8)
 
   async function adicionarPasseio(tour) {
@@ -1720,8 +1720,8 @@ export default function CartPage() {
             <p className="text-xs text-gray-600">Escolha uma data e um horário para cada passeio.</p>
             {passeioAereo && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-brand/5 p-3">
-                <div><p className="text-xs font-bold text-brand">Passeio aéreo opcional</p><p className="text-sm font-bold text-gray-900">{passeioAereo.name}</p></div>
-                <button type="button" disabled={!!adicionandoPasseio} onClick={() => adicionarPasseio(passeioAereo)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-brand">Adicionar passeio aéreo</button>
+                <div><p className="text-xs font-bold text-brand">Passeio aéreo opcional</p><p className="text-sm font-bold text-gray-900">{passeioAereo.name}</p>{ehSobCotacao(passeioAereo) && <p className="text-xs text-gray-600">Cotação à parte, sem alterar o carrinho.</p>}</div>
+                <button type="button" disabled={!!adicionandoPasseio} onClick={() => adicionarPasseio(passeioAereo)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-brand">{ehSobCotacao(passeioAereo) ? 'Pedir cotação do passeio aéreo' : 'Adicionar passeio aéreo'}</button>
               </div>
             )}
             {erroPasseio && <p role="alert" className="text-xs text-red-700">{erroPasseio}</p>}
