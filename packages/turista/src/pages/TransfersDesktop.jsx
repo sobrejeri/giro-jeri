@@ -157,7 +157,7 @@ export default function TransfersDesktop() {
   // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,   setCustomRoute]   = useState(null)
   const rotaDaVitrine = customRoute
-  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, customDate, customTime)
+  const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, customDate, customTime, mode === 'custom')
   const { resetar: resetarOpcoesCotacao } = opcoesCotacao
   const abrirCotacaoDaRota = useCallback((r) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
@@ -877,7 +877,7 @@ export default function TransfersDesktop() {
                 </div>
               )}
 
-              {rotaDaVitrine ? <OpcoesCotacaoTranslado opcoes={opcoesCotacao} /> : (
+              {!rotaDaVitrine && (
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="text-[11px] text-gray-400 font-semibold uppercase tracking-wide">{t('transfersPg.pickup')}</label>
@@ -893,6 +893,7 @@ export default function TransfersDesktop() {
                   </div>
                 </div>
               )}
+              <OpcoesCotacaoTranslado opcoes={opcoesCotacao} />
 
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
