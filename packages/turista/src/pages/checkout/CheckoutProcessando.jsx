@@ -392,6 +392,22 @@ function VoltandoDoCheckout({ paymentId, statusDaUrl }) {
 }
 
 export default function CheckoutProcessando() {
+  const { state } = useLocation()
+  // O Pix de sinal fica na própria tela PixSinal e nunca usa estes dados legados.
+  if (state && (state.pix_code || state.qr_base64 || state.manual_mode)) {
+    return (
+      <section role="alert" className="mx-auto max-w-md p-6 space-y-3">
+        <h1 className="text-lg font-bold">Não pague este Pix</h1>
+        <p>Este código foi emitido pelo fluxo antigo. Confira a reserva antes de pagar o sinal.</p>
+        <p>Se já pagou, não faça outro pagamento. Confira a situação em Minhas Reservas.</p>
+        <Link to="/minhas-reservas" className="block text-brand font-bold">Minhas reservas</Link>
+      </section>
+    )
+  }
+  return <CheckoutProcessandoLegado />
+}
+
+function CheckoutProcessandoLegado() {
   const navigate  = useNavigate()
   const { state } = useLocation()
   const { t }     = useTranslation()

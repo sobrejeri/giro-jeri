@@ -1,3 +1,4 @@
+import { bloquearCobrancaIntegral } from '../services/politicaCheckoutSinal.js'
 import {instalarSinal,avisoSinal,reservarIntegral} from '../services/pixSinalPublico.js'
 import { criarRotasPixPrivadoReal, diagnosticarAvisoPixNaRotaGeral } from '../services/rotasPixPrivadoReal.js'
 import { criarLeituraPilotoSinalPrivado } from '../services/lerPilotoSinalPrivado.js'
@@ -1254,7 +1255,7 @@ instalarSinal(router,authenticate,supabase,async()=>{
  return cfg.payment_gateway_env==='production'&&gatewayDoMetodo(cfg,'pix')==='mercado_pago'&&
   !!(process.env.MERCADO_PAGO_ACCESS_TOKEN||process.env.MP_ACCESS_TOKEN)&&/^[1-9][0-9]*$/.test(process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP||'')
 })
-router.post('/intent', authenticate, async (req, res, next) => {
+router.post('/intent', authenticate, bloquearCobrancaIntegral, async (req, res, next) => {
   try {
     const parsed = intentSchema.safeParse(nullToUndefined(req.body))
     if (!parsed.success) {

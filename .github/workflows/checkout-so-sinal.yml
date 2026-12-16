@@ -1,0 +1,21 @@
+name: Checkout somente com sinal
+on:
+  pull_request:
+    paths:
+      - 'packages/api/**'
+      - 'packages/turista/src/pages/checkout/**'
+      - '.github/workflows/checkout-so-sinal.yml'
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: node --test packages/api/test/politicaCheckoutSinal.test.js
+      - run: npm run build -w packages/turista
