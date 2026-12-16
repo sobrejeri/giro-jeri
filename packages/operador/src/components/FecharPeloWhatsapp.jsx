@@ -152,9 +152,14 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone }) 
               </select>
             </label>
             <label className="block">
-              <span className={rotulo}>{meio === 'pix_externo' ? 'EndToEnd do Pix' : 'NSU do cartão'} *</span>
-              <input className={campo} maxLength={40} autoComplete="off" value={ref}
+              <span className={rotulo}>{meio === 'pix_externo' ? 'ID Pix' : 'ID do cartão'} *</span>
+              <input className={campo} maxLength={40} autoComplete="off" value={ref} aria-describedby="ajuda-id-pagamento-whatsapp"
                 onChange={(e) => { setRef(e.target.value); setConferido(false) }} />
+              <span id="ajuda-id-pagamento-whatsapp" className="mt-1 block text-xs text-gray-500">
+                {meio === 'pix_externo'
+                  ? 'No comprovante, procure o ID da transação (EndToEnd). Começa com E.'
+                  : 'Informe o NSU que aparece no comprovante do cartão.'}
+              </span>
               {ref && !refOk && <span role="status" className="text-xs text-gray-600">Confira o código da transação no comprovante.</span>}
             </label>
             <label className="flex gap-2 items-start text-sm text-gray-700">
