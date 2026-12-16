@@ -1,3 +1,4 @@
+import ControleSinaisExternos from '../components/ControleSinaisExternos'
 import AgendaOperacao from '../components/AgendaOperacao'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -1159,6 +1160,7 @@ function ControleSinais({admin,operador}){
  return <details className="rounded-2xl border bg-white p-4">
   <summary className="cursor-pointer font-bold">{operador?'Saldos presenciais · '+lista.filter(x=>x.iniciado&&!x.recebido&&!x.cancelada&&!pendente(x)).length+' pendentes':'Sinais e cancelamentos · '+lista.filter(pendente).length+' em revisão'}</summary>
   <p className="my-2 text-sm">{operador?'Identifique o motorista no despacho. Após o embarque, inicie a corrida e confirme o saldo somente quando o recebimento for informado.':'A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.'}</p>
+  {!operador&&<ControleSinaisExternos adminId={admin}/>}
   <input aria-label="Código da reserva" className="rounded-xl border p-2 w-full" placeholder="Buscar pelo código da reserva" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
   <button type="button" className="my-2 text-sm font-bold" onClick={()=>q.refetch()}>Atualizar lista</button>
   {(erro||q.isError)&&<p role="alert" className="text-red-700">{erro||'Consulta indisponível. Atualize a lista.'}</p>}

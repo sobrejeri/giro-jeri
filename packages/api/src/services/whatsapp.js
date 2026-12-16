@@ -53,12 +53,35 @@ const MESSAGES = {
  * @param {{ phone: string, code: string, lang?: string }} opts
  *   phone deve estar em E.164 ('+55...')
  */
+function dataCivilWhatsApp(value) {
+  const iso = String(value || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : 'a definir'
+}
+
+export function voltaSolicitadaWhatsApp(quote) {
+  if (!quote?.route_id && !quote?.route_label) return null
+  const origem = quote.origin_place_name
+  const destino = quote.destination_place_name
+  if (!origem || !destino) return null
+  const linhas = String(quote.special_notes || '').split(/\r?\n/)
+  if (!/^(?:Rota da vitrine: .* · )?Veículos desejados: .+$/.test(linhas[0])) return null
+  const linha = linhas[linhas[1]?.startsWith('Serviços adicionais: ') ? 2 : 1]
+  const prefixo = 'Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ' + destino + ' → ' + origem + ', '
+  if (!linha?.startsWith(prefixo)) return null
+  const dados = /^(\d{2})\/(\d{2})\/(\d{4}) às ((?:[01]\d|2[0-3]):[0-5]\d) \(Fortaleza\)\.$/.exec(linha.slice(prefixo.length))
+  if (!dados) return null
+  const [, dia, mes, ano, hora] = dados
+  const iso = ano + '-' + mes + '-' + dia
+  const d = new Date(iso + 'T00:00:00Z')
+  if (!Number.isFinite(+d) || d.toISOString().slice(0,10) !== iso
+      || iso + hora <= String(quote.service_date || '').slice(0,10) + String(quote.service_time || '').slice(0,5)) return null
+  return { origem: destino, destino: origem, data: dataCivilWhatsApp(iso), hora }
+}
+
 function bookingSummary(booking) {
   const tipo = booking.service_type === 'transfer' ? 'Translado' : 'Passeio'
   const rota = [booking.origin_text, booking.destination_text].filter(Boolean).join(' → ')
-  const data = booking.service_date
-    ? new Date(booking.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    : 'a definir'
+  const data = dataCivilWhatsApp(booking.service_date)
   return { tipo, rota, data }
 }
 
@@ -389,13 +412,18 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
   const limpar = (valor, max = 180) => String(valor ?? '').slice(0, max * 2)
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
     .replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').trim().slice(0, max)
-  const trecho = tipo === 'Passeio' ? roteiroTexto(quote, { marcarOutro: true })
+  const volta = tipo === 'Translado' ? voltaSolicitadaWhatsApp(quote) : null
+  const paradas = tipo === 'Passeio' && Array.isArray(quote.stops) ? quote.stops.slice(0, 20)
+    .map(s => limpar(s?.name, 115)).filter(Boolean) : []
+  const trecho = tipo === 'Passeio' ? quote.origin_place_name
     : [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
   const msg = [
     'TURIVA · Nova cotação privada',
     'Referência: ' + limpar(quote.id, 64),
     tipo + (quote.tour_name ? ': ' + limpar(quote.tour_name) : ''),
-    trecho ? 'Rota/roteiro: ' + limpar(trecho, 350) : '',
+    trecho ? (volta ? 'Ida solicitada: ' : 'Rota/partida: ') + limpar(trecho, 350) : '',
+    ...paradas.map((nome, i) => (i + 1) + '. ' + nome),
+    volta ? 'Volta solicitada: ' + limpar(volta.origem, 150) + ' → ' + limpar(volta.destino, 150) + ', ' + volta.data + ' às ' + volta.hora + ' (Fortaleza). Ainda não confirmada.' : '',
     'Data e horário: ' + limpar(quote.service_date, 10) + ' às ' + limpar(quote.service_time, 5) + ' (Fortaleza)',
     'Passageiros: ' + limpar(quote.people_count, 4),
     quote.luggage_count > 0 ? 'Bagagens: ' + limpar(quote.luggage_count, 4) : '',
@@ -851,6 +879,7 @@ export async function notifyClientQuoteReady(supabase, quote) {
   const phone = await userPhone(supabase, quote.user_id)
   if (!phone) return { skipped: true }
   const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
+  const volta = voltaSolicitadaWhatsApp(quote)
   const message =
     `*TURIVA* · Cotação pronta 💸\n` +
     `\n` +
@@ -858,7 +887,9 @@ export async function notifyClientQuoteReady(supabase, quote) {
     `${rota ? `${rota}\n` : ''}` +
     `💰 *${fmtBRL(quote.quoted_price)}*\n` +
     `\n` +
-    `Aceite e pague para confirmar (válido por tempo limitado).`
+    (volta
+      ? 'Você também solicitou a volta. O aceite desta cotação reserva apenas a ida. Combine a volta separadamente antes de pagar.'
+      : 'Aceite e pague para confirmar (válido por tempo limitado).')
   // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
   await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings())
 }
@@ -891,9 +922,9 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
   const message =
     `*TURIVA* · Pagamento confirmado ✅\n` +
     `\n` +
-    `Tudo certo com seu ${tipo.toLowerCase()}!\n` +
+    `Pagamento confirmado para a reserva de ${tipo.toLowerCase()} abaixo.\n` +
     `${rota ? `${rota}\n` : ''}` +
-    `🗓 ${data}\n` +
+    `🗓 ${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`

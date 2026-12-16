@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { SinalExterno, useSinalExterno } from '../components/SinalExterno'
 import { api } from '../lib/api'
 import { waSupportLink } from '../lib/support'
 import { resolveStatusReserva } from '../lib/statusReserva'
@@ -156,6 +157,7 @@ export default function BookingDetail() {
 
   const {data:planoSinal}=useQuery({queryKey:['sinal-detalhe',id],enabled:!!id&&data?.payment_model==='deposit',queryFn:()=>api.consultarSinal(id),retry:false,gcTime:0})
   const booking = data
+  const externo = useSinalExterno(id, !!booking)
 
   // ── Avaliação ───────────────────────────────────────────────────────────
   // A nota do cliente é o que forma a reputação do operador na plataforma, e
@@ -344,7 +346,8 @@ export default function BookingDetail() {
       </header>
 
       <main className="px-4 pt-4 pb-10 max-w-2xl lg:max-w-3xl mx-auto space-y-3">
-        {planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
+        {externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
+        {externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
           <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
           <p>Saldo {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Recebido':'Recebimento não registrado'}</p>
           {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}
@@ -426,7 +429,7 @@ export default function BookingDetail() {
 
         {/* Aceite parcial (R3) — 1+ veículo aceito, ainda há pendentes.
             O cliente confirma e paga só o aceito, ou cancela a corrida. */}
-        {isPartial && (
+        {isPartial && externo.estado === 'interno' && (
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-200">
             <div className="flex items-start gap-3 mb-3">
               <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
@@ -482,7 +485,7 @@ export default function BookingDetail() {
         )}
 
         {/* Pay CTA — operador aceitou, falta pagar */}
-        {status === 'waiting_payment' && (
+        {status === 'waiting_payment' && externo.estado === 'interno' && (
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-brand/20">
             <div className="flex items-start gap-3 mb-3">
               <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center shrink-0">

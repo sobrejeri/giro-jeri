@@ -1,3 +1,4 @@
+import { SinalExterno, useSinalExterno } from '../../components/SinalExterno'
 import PixSinal from './PixSinal'
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -666,6 +667,17 @@ export function FormularioCartaoPagarme({ amount, publicKey, maxParcelas = 12, o
 
 // ─── CheckoutPayment (página principal) ─────────────────────
 export default function CheckoutPayment() {
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const id = !state?.order_group_id ? state?.existing_booking_id : null
+  const externo = useSinalExterno(id)
+  if (id && externo.estado !== 'interno') return <main className="mx-auto max-w-md space-y-4 p-6">
+    <SinalExterno consulta={externo} />
+    <button type="button" className="underline" onClick={() => navigate('/minhas-reservas/' + encodeURIComponent(id))}>Acompanhar reserva</button>
+  </main>
+  return <CheckoutPaymentInterno key={id || 'checkout'} />
+}
+function CheckoutPaymentInterno() {
   const navigate   = useNavigate()
   const { state }  = useLocation()
   const { t }      = useTranslation()

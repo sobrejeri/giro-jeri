@@ -1,0 +1,20 @@
+name: Sinal externo integrado
+on:
+  pull_request:
+    branches: ['claude/giro-jeri-platform-GFBFR']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node --test packages/api/test/sinalExternoWhatsappApi.test.js packages/api/test/sinalExternoAdminUi.test.js packages/turista/test/sinalExterno.test.js
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/turiva-sinal" --ignore-scripts @electric-sql/pglite@0.6.3
+          PGLITE_PACKAGE="$RUNNER_TEMP/turiva-sinal/package.json" node supabase/tests/20261215213000_turiva_sinal_externo.pglite.mjs
+      - run: npm run build --workspace=packages/operador && npm run build --workspace=packages/turista
