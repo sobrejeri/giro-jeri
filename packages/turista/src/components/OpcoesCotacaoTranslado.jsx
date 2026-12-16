@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Car, Plus, Check } from 'lucide-react'
 import { api } from '../lib/api'
@@ -9,6 +9,7 @@ const nomeLimpo = (item) => String(item.name || '').replace(/\s+/g, ' ').trim()
 
 export function useOpcoesCotacaoTranslado(rota, regionId) {
   const [escolha, setEscolha] = useState({ veiculos: [], extras: [] })
+  const resetar = useCallback(() => setEscolha({ veiculos: [], extras: [] }), [])
   const frota = useQuery({
     queryKey: ['transfer-quote-fleet', rota?.id, regionId],
     queryFn: () => api.getRouteVehicles(rota.id, regionId ? { region_id: regionId } : {}),
@@ -36,7 +37,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId) {
   }
   return {
     veiculos, extras, escolha, alternar, especificar,
-    resetar: () => setEscolha({ veiculos: [], extras: [] }),
+    resetar,
     podeCotar: !rota || (veiculosEscolhidos.length > 0 && !frota.isError),
     carregando: frota.isPending,
     falhou: frota.isError,
