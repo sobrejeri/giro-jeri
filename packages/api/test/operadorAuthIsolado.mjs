@@ -25,7 +25,7 @@ const schema=source.replace('ensaio_operador_saldo_descartavel','postgres').repl
 const sql=(input)=>execFileSync('psql',['-X','-qAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres'],{input,encoding:'utf8',env:{...process.env,PGPASSWORD:'postgres'}}).trim();
 sql(schema+`
 alter table public.users add column auth_id uuid unique,add column full_name text,add column email text,
- add column phone text,add column profile_photo_url text,add column document_number text,
+ add column phone text,add column profile_photo_url text,add column document_number text,add column document_type text,
  add column preferred_region_id uuid,add column email_verified boolean,add column phone_verified boolean;
 grant select on public.users to authenticated;
 grant all on all tables in schema public to service_role;
@@ -41,7 +41,7 @@ const ids=['10000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-00000
 const docs=['00000000001','00000000002'];
 const senha='Ficticia-Operador-CI-901!';
 for(let i=0;i<2;i++){
- const email='claim-operador-'+i+'@example.com';
+ const email=docs[i]+'@op.girojeri.app';
  const {data,error}=await supabase.auth.admin.createUser({email,password:senha,email_confirm:true});
  if(error||!data.user)throw Error('Não foi possível criar o operador no Supabase isolado: '+error?.message);
  sql("update public.users set auth_id='"+data.user.id+"',email='"+email+"', full_name='Operador de ensaio',document_number='"+docs[i]+"' where id='"+ids[i]+"';");
