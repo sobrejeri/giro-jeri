@@ -1,0 +1,47 @@
+name: Operador com autenticação isolada
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/operador-auth-isolado.yml'
+      - 'packages/api/test/operadorAuthIsolado.mjs'
+      - 'packages/api/src/middleware/auth.js'
+      - 'packages/api/src/routes/auth.js'
+      - 'packages/api/src/routes/bookings.js'
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: npm install --no-audit --no-fund
+      - name: Subir Supabase local, sem vínculos nem credenciais externas
+        run: |
+          mkdir -p "$RUNNER_TEMP/turiva-operator-auth"
+          cd "$RUNNER_TEMP/turiva-operator-auth"
+          supabase init
+          supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase status -o env > "$RUNNER_TEMP/turiva-operator-auth.env"
+      - name: Testar login e baixa pelas rotas reais
+        env:
+          TURIVA_AUTH_DESCARTAVEL: '1'
+        run: |
+          set -a
+          source "$RUNNER_TEMP/turiva-operator-auth.env"
+          set +a
+          node packages/api/test/operadorAuthIsolado.mjs
+      - name: Descartar ambiente
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/turiva-operator-auth" ]; then
+            cd "$RUNNER_TEMP/turiva-operator-auth"
+            supabase stop --no-backup || true
+          fi
+          rm -f "$RUNNER_TEMP/turiva-operator-auth.env"
