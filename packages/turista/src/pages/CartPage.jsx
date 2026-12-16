@@ -9,6 +9,9 @@ import {
   CheckCircle2, AlertTriangle, Loader2, Send, X, Plus, Minus, ChevronRight, ChevronLeft, ChevronDown, Sparkles,
   Check, UserRound,
 } from 'lucide-react'
+import { draftFromTour } from '../lib/cartDraft'
+import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
+import { useRegion } from '../contexts/RegionContext'
 import { useCart } from '../contexts/CartContext'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
@@ -1249,18 +1252,48 @@ export default function CartPage() {
     // aplicado, aviso de pendência, erro) já chegam pelo ResizeObserver.
   }, [items.length > 0, done])
 
-  // Sugestões (cross-sell): incentiva o cliente a adicionar passeios. Mostra
-  // passeios que ainda não estão no carrinho — aparece quando já há um item
-  // (transfer ou passeio) para estimular a montar mais da viagem.
+  const { region } = useRegion()
+  const [adicionandoPasseio, setAdicionandoPasseio] = useState(null)
+  const [erroPasseio, setErroPasseio] = useState('')
   const { data: toursData } = useQuery({
-    queryKey:  ['cart-suggested-tours'],
-    queryFn:   () => api.getTours({ limit: 10 }),
+    queryKey: ['cart-suggested-tours', region?.id || null],
+    queryFn: () => api.getTours(region?.id ? { region_id: region.id } : {}),
+    enabled: items.length > 0 && !done,
     staleTime: 5 * 60_000,
   })
-  const cartIds = new Set(items.map((i) => i.id))
-  const suggestedTours = (Array.isArray(toursData) ? toursData : toursData?.data || toursData?.tours || [])
-    .filter((t) => t && !cartIds.has(t.id))
-    .slice(0, 8)
+  const cartIds = new Set(items.map(i => i.id))
+  const catalogo = (Array.isArray(toursData) ? toursData : toursData?.data || toursData?.tours || [])
+    .filter(tour => tour?.id && tour.is_active !== false && !cartIds.has(tour.id))
+  const ehAereo = tour => [tour.categories, ...(tour.categorias || [])].some(cat => cat && (
+    cat.modal === 'aereo' || /panoramic|aere/.test(String(cat.slug || '').toLowerCase())
+  ))
+  const passeioAereo = catalogo.find(tour => !ehSobCotacao(tour) && ehAereo(tour))
+  const suggestedTours = catalogo.filter(tour => tour.id !== passeioAereo?.id).slice(0, 8)
+
+  async function adicionarPasseio(tour) {
+    if (adicionandoPasseio || cartIds.has(tour.id)) return
+    if (ehSobCotacao(tour)) {
+      navigate(linkCotacaoDoPasseio(tour))
+      return
+    }
+    setAdicionandoPasseio(tour.id)
+    setErroPasseio('')
+    try {
+      const detalhe = await api.getTour(tour.id)
+      if (!detalhe || detalhe.id !== tour.id || detalhe.is_active === false) throw new Error()
+      if (ehSobCotacao(detalhe)) {
+        navigate(linkCotacaoDoPasseio(detalhe))
+        return
+      }
+      const item = draftFromTour({ ...tour, ...detalhe }, { region_id: region?.id || null })
+      upsertItem(item)
+      abrirEditor(item, null)
+    } catch {
+      setErroPasseio('Não foi possível abrir este passeio. Tente novamente.')
+    } finally {
+      setAdicionandoPasseio(null)
+    }
+  }
 
   /* ── Cupom de desconto no carrinho ──────────────────────
      Valida contra os tipos presentes (passeio/transfer); no envio o código
@@ -1673,18 +1706,32 @@ export default function CartPage() {
           "confiro o que pedi → finalizo", e uma vitrine de outros passeios bem
           na hora de solicitar tira o cliente do fluxo em vez de ajudar.
           É um convite para DEPOIS de fechar, não parte do pedido. */}
-      {items.length > 0 && !done && suggestedTours.length > 0 && (
+      {items.length > 0 && !done && (
         <div className="t2026-cart-suggest mt-10 pt-6 border-t border-gray-200/70 lg:max-w-2xl lg:mx-auto">
           <div className="px-4 flex items-center gap-2">
             <Sparkles size={15} className="text-brand" />
             <p className="text-[14px] font-extrabold text-gray-900">{t('cartPg.suggestions.title')}</p>
           </div>
           <p className="px-4 text-[12px] text-gray-400 mt-0.5 mb-3">{t('cartPg.suggestions.subtitle')}</p>
+          <div className="mx-4 mb-3 space-y-2">
+            <button type="button" onClick={() => navigate('/passeios')} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand/30 px-3 text-sm font-bold text-brand">
+              <Plus size={16} /> Adicionar outro passeio
+            </button>
+            <p className="text-xs text-gray-600">Escolha uma data e um horário para cada passeio.</p>
+            {passeioAereo && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-brand/5 p-3">
+                <div><p className="text-xs font-bold text-brand">Passeio aéreo opcional</p><p className="text-sm font-bold text-gray-900">{passeioAereo.name}</p></div>
+                <button type="button" disabled={!!adicionandoPasseio} onClick={() => adicionarPasseio(passeioAereo)} className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-brand">Adicionar passeio aéreo</button>
+              </div>
+            )}
+            {erroPasseio && <p role="alert" className="text-xs text-red-700">{erroPasseio}</p>}
+          </div>
           <div className="flex gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide">
             {suggestedTours.map((tour) => (
               <button
                 key={tour.id}
-                onClick={() => navigate('/passeios', { state: { selectedId: tour.id } })}
+                onClick={() => adicionarPasseio(tour)}
+                disabled={!!adicionandoPasseio}
                 className="shrink-0 w-[150px] bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden text-left active:scale-[0.97] transition-transform"
               >
                 <div className="h-[90px] bg-gray-100">
@@ -1695,7 +1742,7 @@ export default function CartPage() {
                 <div className="p-2.5">
                   <p className="text-[12px] font-bold text-gray-900 leading-tight line-clamp-2 min-h-[30px]">{tour.name}</p>
                   <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-brand">
-                    <Plus size={12} /> {t('cartPg.add')}
+                    <Plus size={12} /> {ehSobCotacao(tour) ? 'Pedir cotação à parte' : t('cartPg.add')}
                   </span>
                 </div>
               </button>
