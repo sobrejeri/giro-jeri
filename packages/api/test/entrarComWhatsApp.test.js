@@ -6,7 +6,7 @@ import fs from 'node:fs'
 process.env.SUPABASE_URL ||= 'http://x'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'chave-de-teste-com-mais-de-32-caracteres'
 
-const { assinarLoginToken, lerLoginToken, variacoesTelefone, emailTecnico } = await import('../src/routes/whatsappLogin.js')
+const { assinarLoginToken, lerLoginToken, variacoesTelefone, emailTecnico, telefonePodeEntrar } = await import('../src/routes/whatsappLogin.js')
 const fonte = fs.readFileSync(new URL('../src/routes/whatsappLogin.js', import.meta.url), 'utf8')
 
 test('token do código: vale 15 min, não aceita adulteração nem outro propósito', () => {
@@ -55,4 +55,16 @@ test('turista: pedido de passeio sem cadastro e entrada por WhatsApp', () => {
   const auth = fs.readFileSync(new URL('../../turista/src/pages/Auth.jsx', import.meta.url), 'utf8')
   assert.match(auth, /useState\('whatsapp'\)/)
   assert.match(auth, /<EntrarComWhatsApp/)
+})
+
+test('login existente exige número verificado e vinculado ao perfil', () => {
+ const e164 = '+5588999990002'
+ const cadastro = { auth_id:'usuario-teste', email:'pessoa@example.test', phone:e164 }
+ assert.equal(telefonePodeEntrar(cadastro,e164),false)
+ assert.equal(telefonePodeEntrar({...cadastro,phone_verified:true},e164),true)
+ assert.equal(telefonePodeEntrar({...cadastro,phone_verified:true,phone_e164:'+5588999990003'},e164),false)
+ assert.equal(telefonePodeEntrar({phone:e164,phone_verified:false},e164),true)
+ assert.equal(telefonePodeEntrar({phone:e164,email:'pessoa@example.test'},e164),false)
+ assert.doesNotMatch(fonte,/update\(\{ auth_id: null \}\)/)
+ assert.match(fonte,/destination: claims.e164, skipProfileVerification: true/)
 })

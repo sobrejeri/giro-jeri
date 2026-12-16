@@ -95,6 +95,18 @@ async function contaPeloTelefone(e164) {
   return achados[0];
 }
 
+// Um número digitado, mas ainda não verificado, não é uma credencial
+// para entrar em conta existente. Contatos criados neste mesmo fluxo não
+// têm e-mail, login ou histórico de autenticação antes do primeiro código.
+export function telefonePodeEntrar(conta, e164) {
+  if (!conta || !e164 || normalizeToE164(conta.phone_e164 || conta.phone, 'BR') !== e164) return false;
+  return conta.phone_verified === true || (!conta.auth_id && !conta.email && !conta.email_verified);
+}
+
+const usarOutroLogin = res => res.status(403).json({
+  error: 'Entre pelo seu acesso habitual e confirme este WhatsApp no perfil antes de usá-lo para login.',
+});
+
 const authLimpo = () => createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -150,6 +162,9 @@ router.post('/start', async (req, res, next) => {
       }
     }
 
+    if (conta.user_type !== 'tourist' || !perfilAtivoParaLogin(conta)) return usarOutroLogin(res);
+    if (!telefonePodeEntrar(conta, e164)) return usarOutroLogin(res);
+
     let envio;
     try {
       envio = await requestOtp({ userId: conta.id, channel: 'whatsapp', destination: e164, lang: body.lang });
@@ -182,19 +197,19 @@ router.post('/verify', async (req, res, next) => {
     const claims = lerLoginToken(body.login_token);
     if (!claims) return res.status(410).json({ error: 'O código expirou. Peça um novo.' });
 
-    const r = await verifyOtp({ userId: claims.user_id, channel: 'whatsapp', code: body.code });
+    const { data: conta, error: contaErr } = await supabase.from('users').select(PERFIL).eq('id', claims.user_id).single();
+    if (contaErr || !conta) return res.status(404).json({ error: 'Conta não encontrada. Peça um novo código.' });
+    if (conta.user_type !== 'tourist' || !perfilAtivoParaLogin(conta) || !telefonePodeEntrar(conta, claims.e164)) {
+      return usarOutroLogin(res);
+    }
+    const r = await verifyOtp({ userId: claims.user_id, channel: 'whatsapp', code: body.code,
+      destination: claims.e164, skipProfileVerification: true });
     if (!r.ok) {
       if (r.reason === 'expired') return res.status(410).json({ error: 'O código expirou. Peça um novo.' });
       return res.status(400).json({
         error: r.attempts_left ? `Código incorreto. Restam ${r.attempts_left} tentativa(s).` : 'Código incorreto. Peça um novo.',
         attempts_left: r.attempts_left,
       });
-    }
-
-    const { data: conta, error: contaErr } = await supabase.from('users').select(PERFIL).eq('id', claims.user_id).single();
-    if (contaErr || !conta) return res.status(404).json({ error: 'Conta não encontrada. Peça um novo código.' });
-    if (conta.user_type !== 'tourist' || !perfilAtivoParaLogin(conta)) {
-      return res.status(403).json({ error: 'Esta conta não pode entrar por aqui.' });
     }
 
     // E-mail que o Supabase Auth usa para esta conta.
@@ -216,28 +231,23 @@ router.post('/verify', async (req, res, next) => {
         user_metadata: { full_name: conta.full_name, origem: 'whatsapp' },
       });
       if (criarErr) {
-        // Já existe no Auth (tentativa anterior interrompida): o link mágico
-        // devolve o usuário, e com ele o id para religar.
-        const { data: link, error: linkErr } = await supabase.auth.admin.generateLink({ type: 'magiclink', email: emailAuth });
-        if (linkErr || !link?.user?.id) throw new Error(`createUser: ${criarErr.message}`);
-        authId = link.user.id;
+        // Nunca retire o acesso de outro perfil para resolver um conflito.
+        return res.status(409).json({ error: 'Já existe um acesso para este número. Fale com a Turiva para recuperar a conta.' });
       } else {
         authId = criado.user.id;
       }
-      await supabase.from('users').update({ auth_id: null }).eq('auth_id', authId).neq('id', conta.id);
+
     }
 
+    const agora = new Date().toISOString();
+    const marcar = { auth_id: authId, phone_e164: claims.e164, phone_verified: true, phone_verified_at: agora, last_login_at: agora };
+    let update = supabase.from('users').update(marcar).eq('id', conta.id).eq('user_type','tourist');
+    for (const campo of ['auth_id', 'email', 'phone', 'phone_e164', 'phone_verified', 'is_active']) {
+      update = conta[campo] == null ? update.is(campo, null) : update.eq(campo, conta[campo]);
+    }
+    const { data: atual, error: upPerfilErr } = await update.select(PERFIL).maybeSingle();
+    if (upPerfilErr || !atual) return res.status(409).json({ error: 'Não foi possível confirmar o vínculo deste WhatsApp. Use seu acesso habitual.' });
     const sessao = await abrirSessao(emailAuth);
-
-    const marcar = { auth_id: authId, phone_e164: claims.e164, phone_verified: true, last_login_at: new Date().toISOString() };
-    let { data: atual, error: upPerfilErr } = await supabase.from('users').update(marcar).eq('id', conta.id).select(PERFIL).single();
-    // Outra linha já segura este phone_e164 (resto de tentativa antiga): mantém
-    // o acesso e não briga pelo índice único.
-    if (upPerfilErr?.code === '23505') {
-      const { phone_e164: _semE164, ...semE164 } = marcar;
-      ({ data: atual, error: upPerfilErr } = await supabase.from('users').update(semE164).eq('id', conta.id).select(PERFIL).single());
-    }
-    if (upPerfilErr) throw upPerfilErr;
 
     return res.json({
       token:         sessao.access_token,
