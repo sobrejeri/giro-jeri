@@ -7,6 +7,8 @@ const rota = {
 
 test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na cotação', async ({ page }) => {
   const pedidos = []
+  const livre = { id:'hilux', name:'Hilux terrestre', modal:'terrestre', is_transport:true, is_transfer_allowed:true }
+  const aereo = { ...livre, id:'heli', name:'Helicóptero', modal:'aereo' }
   const consultasFrota = []
   const veiculo = { id: 'van', name: 'Van compatível', seat_capacity: 12, is_transport: true }
   const extra = { id: 'guia', name: 'Guia turístico', is_transport: false, is_transfer_allowed: true }
@@ -26,7 +28,7 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
       consultasFrota.push(regiao)
       return r.fulfill({ json: regiao ? [] : [veiculo] })
     }
-    if (p === '/api/vehicles') return r.fulfill({ json: [extra, {...extra, id:'oculto', name:'Guia desabilitado', is_transfer_allowed:false}] })
+    if (p === '/api/vehicles') return r.fulfill({ json: [livre, aereo, extra, {...extra, id:'oculto', name:'Guia desabilitado', is_transfer_allowed:false}] })
     if (p === '/api/transfers/quotes' && r.request().method() === 'POST') {
       pedidos.push(r.request().postDataJSON())
       return r.fulfill({ status: 201, json: { id: 'cotacao-ficticia' } })
@@ -66,6 +68,21 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   expect(pedidos[0].special_notes).toContain('Aeroporto de Jericoacoara (Cruz) → Jericoacoara, 17/12/2026 às 19:00')
   await page.getByRole('button', { name: 'Translado personalizado', exact: true }).click()
   await expect(page.locator('.t2026-quote-tag:visible')).toHaveCount(0)
-  await expect(page.getByRole('region', {name: 'Veículos desejados'})).toHaveCount(0)
   await expect(inputsRota).toHaveCount(2)
+  const veiculosLivres = page.getByRole('region', {name:'Veículos desejados'})
+  await veiculosLivres.locator('summary').click()
+  await expect(veiculosLivres.getByRole('button', {name:/Helicóptero/})).toHaveCount(0)
+  await veiculosLivres.getByRole('button', {name:/Hilux terrestre/}).click()
+  await inputsRota.nth(0).fill('Pousada em Jericoacoara')
+  await inputsRota.nth(1).fill('Praia do Preá')
+  await page.getByRole('region', {name:'Serviços adicionais'}).getByLabel('Pedir um serviço adicional').fill('Bagagem extra')
+  await page.locator('input[type=time]:visible').fill('20:00')
+  await expect(submit).toBeEnabled()
+  await submit.click()
+  await expect.poll(() => pedidos.length).toBe(2)
+  expect(pedidos[1]).toMatchObject({origin_place_name:'Pousada em Jericoacoara',destination_place_name:'Praia do Preá'})
+  expect(pedidos[1].route_id).toBeUndefined()
+  expect(pedidos[1].special_notes).toContain('Veículos desejados: Hilux terrestre')
+  expect(pedidos[1].special_notes).toContain('Bagagem extra')
+  expect(pedidos[1].special_notes).not.toContain('Cadeirinha')
 })
