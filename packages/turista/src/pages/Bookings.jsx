@@ -1,3 +1,4 @@
+import { pilotoEstacionamentoNoHistorico, reservasEstacionamentoDaAba } from '../lib/estacionamentoPilotoHistorico.mjs'
 import { isSinalPixPrivado } from '../lib/sinalPixPrivado.js'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -689,9 +690,7 @@ function ParkingReservas({ tab = 'todos' }) {
     && cardPilot?.currency === 'BRL' && cardPilot?.installments === 1 && cardPilot?.recipient_verified === true
   const cardAlreadyStarted = pixPilot && cardPilot?.state === 'claimed'
   // Cada seção respeita a aba selecionada (antes aparecia em todas).
-  const ativas = (tab === 'todos' || tab === 'ativos')
-    ? todas.filter((r) => !['completed', 'cancelled', 'rejected', 'expired_no_answer', 'expired_no_payment'].includes(r.status))
-    : []
+  const ativas = reservasEstacionamentoDaAba(todas, tab)
   // Concluídas e ainda sem avaliação (fecha o ciclo de reputação).
   const aAvaliar = (tab === 'todos' || tab === 'concluidos')
     ? todas.filter((r) => r.status === 'completed' && r.reviewed === false)
@@ -721,11 +720,14 @@ function ParkingReservas({ tab = 'todos' }) {
         </Link>
       )}
       {ativas.map((r) => {
-        const st = PARK_STATUS[r.status] || { label: r.status, cls: 'bg-gray-100 text-gray-600' }
-        const mostraEntrada = r.entry_code && ['confirmed', 'in_lot', 'withdrawal_requested'].includes(r.status)
-        const podeRetirar = ['in_lot', 'withdrawal_requested'].includes(r.status)
-        const podeEstender = ['confirmed', 'in_lot'].includes(r.status) && r.payment_status === 'paid'
-        const podeCancelar = ['awaiting_partner', 'accepted_awaiting_payment', 'confirmed'].includes(r.status)
+        const pilotoNoHistorico = pilotoEstacionamentoNoHistorico(r)
+        const st = pilotoNoHistorico
+          ? { label: 'Teste arquivado', cls: 'bg-gray-100 text-gray-600' }
+          : PARK_STATUS[r.status] || { label: r.status, cls: 'bg-gray-100 text-gray-600' }
+        const mostraEntrada = !pilotoNoHistorico && r.entry_code && ['confirmed', 'in_lot', 'withdrawal_requested'].includes(r.status)
+        const podeRetirar = !pilotoNoHistorico && ['in_lot', 'withdrawal_requested'].includes(r.status)
+        const podeEstender = !pilotoNoHistorico && ['confirmed', 'in_lot'].includes(r.status) && r.payment_status === 'paid'
+        const podeCancelar = !pilotoNoHistorico && ['awaiting_partner', 'accepted_awaiting_payment', 'confirmed'].includes(r.status)
         return (
           <div key={r.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
             <button onClick={() => navigate(`/estacionamento/reserva/${r.id}`)} className="w-full text-left active:scale-[0.99] transition-transform">
@@ -758,7 +760,7 @@ function ParkingReservas({ tab = 'todos' }) {
             )}
 
             {/* Translado sugerido (spec 3.4): leva ao fluxo de transfer existente. */}
-            {['confirmed', 'in_lot'].includes(r.status) && (
+            {!pilotoNoHistorico && ['confirmed', 'in_lot'].includes(r.status) && (
               <button onClick={() => navigate('/transfers')}
                 className="mt-2 w-full flex items-center justify-center gap-1.5 text-[12px] font-semibold text-brand bg-brand/5 border border-brand/15 rounded-xl py-2 active:scale-[0.98]">
                 <Car size={13} /> Precisa de translado até o pátio?
