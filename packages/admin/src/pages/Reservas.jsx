@@ -7,6 +7,7 @@ import { PageSpinner } from '../components/ui/Spinner'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
+import AgendaReservas from '../components/AgendaReservas'
 
 // Na ordem do ciclo de vida da reserva, não alfabética: é assim que a fila é
 // lida. `awaiting_acceptance` entrou no enum na migration 035 e nunca chegou
@@ -167,6 +168,10 @@ export default function Reservas() {
   const [dateFrom, setDateFrom]   = useState('')
   const [dateTo, setDateTo]       = useState('')
   const [roteando, setRoteando]   = useState(null)
+  // Calendário (padrão, igual ao painel de Operações do operador) ou lista.
+  // Guardado neste aparelho.
+  const [visao, setVisaoState] = useState(() => { try { return localStorage.getItem('admin_reservas_visao') || 'agenda' } catch { return 'agenda' } })
+  const setVisao = (v) => { setVisaoState(v); try { localStorage.setItem('admin_reservas_visao', v) } catch { /* sem armazenamento */ } }
   // Celular: o período fica recolhido atrás de um botão (as duas datas
   // empilhadas ocupavam metade da tela). Abre sozinho se já houver data.
   const [verPeriodo, setVerPeriodo] = useState(false)
@@ -277,10 +282,34 @@ export default function Reservas() {
     </div>
   )
 
+  const alternador = (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-sm text-gray-400">{visao === 'agenda' ? 'Calendário com a situação de cada dia, como no painel de Operações.' : 'Todas as reservas, com filtros por status e período.'}</p>
+      <div role="group" aria-label="Forma de ver as reservas" className="flex shrink-0 rounded-full border border-gray-700 bg-gray-900 p-1">
+        {[['agenda', 'Calendário'], ['lista', 'Lista']].map(([id, rotulo]) => (
+          <button key={id} type="button" aria-pressed={visao === id} onClick={() => setVisao(id)}
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-colors ${visao === id ? 'bg-gray-100 text-gray-900' : 'text-gray-400 hover:text-gray-200'}`}>
+            {rotulo}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
+  if (visao === 'agenda') return (
+    <div className="space-y-4">
+      {alternador}
+      <AgendaReservas onRoteamento={setRoteando}
+        onVerAguardandoAceite={() => { setStatus('awaiting_acceptance'); setPage(1); setVisao('lista') }} />
+      <PainelRoteamento booking={roteando} onClose={() => setRoteando(null)} />
+    </div>
+  )
+
   if (isLoading) return <PageSpinner />
 
   return (
     <div className="space-y-4">
+      {alternador}
       {/* Filtros */}
       <Card className="p-4">
         {/* Abas por status. Os três primeiros aparecem sempre — são a operação
