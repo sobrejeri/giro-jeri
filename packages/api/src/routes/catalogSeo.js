@@ -30,29 +30,141 @@ export function catalogItem(kind,row){
     if(!name)return null;
     return {id,title:name,imageAlt:'Foto de capa do passeio '+name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
       detail:Number(row.duration_hours)>0?'Duração estimada: '+Number(row.duration_hours)+' h':'',
-      url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/?passeio='+id,ctaLabel:'Consultar opções e reservar passeio'};
+      url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/?passeio='+id,ctaLabel:'Consultar opções e reservar passeio',kind:'passeios'};
   }
   if(kind==='transfers'){
     const from=clean(row.origin_name),to=clean(row.destination_name);
     if(!from||!to||!row.transfers)return null;
     return {id,title:'Transfer de '+from+' para '+to,imageAlt:'Foto de capa do transfer de '+from+' para '+to,body:clean(row.description)||clean(row.transfers.full_description)||clean(row.transfers.short_description),image:imageUrl(row.cover_image_url),
-      detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/?rota='+id,ctaLabel:'Consultar rotas, veículos e preços'};
+      detail:clean(row.transfers.name),url:ORIGIN+'/transfers/'+id,cta:SITE+'/transfers/?rota='+id,ctaLabel:'Consultar rotas, veículos e preços',kind:'transfers',from,to};
   }
   return null;
 }
+// WhatsApp oficial da Turiva (o mesmo de packages/turista/src/lib/support.js).
+const WHATSAPP = '5588981581999';
+// Ícones em SVG embutido (a página não carrega nada de fora além da foto).
+const ICON = {
+  check: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  car: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2M8 14h.01M16 14h.01"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1 1 2 1.3 2.3 1.4.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.6z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+};
+
+// Organiza o texto cadastrado no admin: linhas com "•"/"-" viram lista,
+// "TÍTULO:" vira subtítulo e o resto, parágrafo. "Chave: valor" das linhas
+// de duração/veículos vira etiqueta rápida no topo.
+function estruturarTexto(texto) {
+  const blocos = []; const fatos = []
+  for (const bruta of String(texto || '').split(/\r?\n/)) {
+    const linha = bruta.trim()
+    if (!linha) continue
+    const item = linha.match(/^[•\-–*·]\s*(.+)$/)
+    if (item) {
+      const t = item[1].trim()
+      const kv = t.match(/^([^:]{3,40}):\s*(.+)$/)
+      if (kv && /dura[çc][aã]o|tempo/i.test(kv[1])) fatos.push({ tipo: 'clock', rotulo: kv[2].replace(/\.$/, '').replace(/^aproximadamente\s+/i, '≈ ') })
+      if (kv && /ve[ií]culo/i.test(kv[1])) fatos.push({ tipo: 'car', rotulo: kv[2].replace(/\.$/, '') })
+      const ultimo = blocos[blocos.length - 1]
+      const aviso = /n[aã]o inclu|n[aã]o est[aá] inclu|taxa/i.test(t)
+      if (ultimo && ultimo.tipo === 'lista') ultimo.itens.push({ t, kv, aviso }); else blocos.push({ tipo: 'lista', itens: [{ t, kv, aviso }] })
+      continue
+    }
+    if (/:$/.test(linha) && linha.length <= 60) {
+      // "INFORMAÇÕES DO SERVIÇO:" já é o título do cartão; não repete.
+      if (!/^informa[çc][õo]es do servi[çc]o:?$/i.test(linha)) blocos.push({ tipo: 'titulo', t: linha.replace(/:$/, '') })
+      continue
+    }
+    blocos.push({ tipo: 'p', t: linha })
+  }
+  return { blocos, fatos }
+}
+const capitalizar = (t) => { const s = String(t).toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1) }
+
 export function renderCatalogItem(item){
   const desc=(item.body||item.title).replace(/\s+/g,' ').slice(0,160);
   const imageAlt=item.imageAlt||item.title;
+  const transfer=item.kind==='transfers';
+  const { blocos, fatos } = estruturarTexto(item.body);
+  const etiquetas = [
+    ...fatos.map((f) => ({ icone: ICON[f.tipo], t: f.rotulo })),
+    { icone: ICON.lock, t: transfer ? (item.detail || 'Transfer privativo') : 'Com operador local' },
+    ...(item.detail && !transfer ? [{ icone: ICON.clock, t: item.detail.replace(/^Duração estimada:\s*/, '') }] : []),
+  ].slice(0, 4);
+  const corpo = blocos.map((b) => b.tipo === 'titulo'
+      ? '<h3>'+esc(capitalizar(b.t))+'</h3>'
+      : b.tipo === 'lista'
+        ? '<ul class="itens">'+b.itens.map((i) => '<li class="'+(i.aviso?'aviso':'')+'"><span class="ic">'+(i.aviso?ICON.alert:ICON.check)+'</span><span>'+(i.kv?'<strong>'+esc(i.kv[1])+':</strong> '+esc(i.kv[2]):esc(i.t))+'</span></li>').join('')+'</ul>'
+        : '<p>'+esc(b.t)+'</p>').join('');
+  const rota = transfer ? esc(item.from)+' <span class="seta">'+ICON.arrow+'</span> '+esc(item.to) : '';
+  const zap = 'https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent('Olá! Quero saber o valor do '+item.title+'.');
+  const secao = transfer ? 'Transfers' : 'Passeios';
+  const secaoUrl = SITE+(transfer?'/transfers/':'/passeios/');
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>'+esc(item.title)+' | Turiva Brasil</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+esc(item.url)+'">'+
+    '<meta name="theme-color" content="#ff6a00">'+
     '<meta property="og:site_name" content="Turiva Brasil"><meta property="og:title" content="'+esc(item.title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+esc(item.url)+'">'+
     (item.image?'<meta property="og:image" content="'+esc(item.image)+'"><meta property="og:image:alt" content="'+esc(imageAlt)+'">':'')+
-    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818}header,main,footer{max-width:760px;margin:auto;padding:20px}a{color:#a73d00}h1{line-height:1.2}img{width:100%;max-height:65vh;object-fit:contain;border-radius:12px}figure{margin:0}figcaption{font-size:.9rem;color:#555;margin-top:8px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 18px;background:#ff6a00;color:#181818;font-weight:bold;border-radius:10px;text-decoration:none}</style></head><body>'+
-    '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><h1>'+esc(item.title)+'</h1>'+
-    (item.image?'<figure><img src="'+esc(item.image)+'" alt="'+esc(imageAlt)+'"><figcaption>'+esc(item.title)+' — Turiva Brasil</figcaption></figure>':'')+
-    (item.body?'<p>'+esc(item.body)+'</p>':'')+(item.detail?'<p>'+esc(item.detail)+'</p>':'')+
-    '<p>Consulte as condições, disponibilidade e valores atualizados na plataforma Turiva.</p><a class="cta" href="'+esc(item.cta)+'">'+esc(item.ctaLabel)+'</a></main>'+
-    '<footer><a href="'+SITE+'/eventos/">Descubra a Vila</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
+    '<style>'+
+    ':root{--laranja:#ff6a00;--texto:#1b1b1f;--suave:#5f6368;--linha:#ececef;--fundo:#f6f7f9}'+
+    '*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);background:var(--fundo)}'+
+    'a{color:#b84a00}.topo{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--linha)}'+
+    '.topo div{max-width:1080px;margin:auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}'+
+    '.marca{font-weight:800;font-size:19px;color:var(--texto);text-decoration:none;letter-spacing:-.02em}.marca b{color:var(--laranja)}.marca small{display:block;font-size:11px;font-weight:600;color:var(--suave);letter-spacing:0}'+
+    '.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;font-weight:700;text-decoration:none;padding:12px 18px;font-size:15px}'+
+    '.btn-l{background:var(--laranja);color:#fff}.btn-z{background:#25d366;color:#fff}.btn-o{border:1.5px solid var(--linha);background:#fff;color:var(--texto)}.topo .btn{padding:9px 14px;font-size:14px}'+
+    'main{max-width:1080px;margin:auto;padding:16px 20px 120px}'+
+    '.trilha{font-size:13px;color:var(--suave);margin:4px 0 12px}.trilha a{color:var(--suave);text-decoration:none}'+
+    'figure{margin:0;position:relative;border-radius:22px;overflow:hidden;background:#dde1e6}figure img{display:block;width:100%;height:clamp(240px,48vw,460px);object-fit:cover}'+
+    'figure .veu{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.72),rgba(0,0,0,.05) 60%)}'+
+    'figure .sobre{position:absolute;left:0;right:0;bottom:0;padding:22px}figcaption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}'+
+    'h1{margin:0;color:#fff;font-size:clamp(26px,4.6vw,44px);line-height:1.12;letter-spacing:-.02em;text-shadow:0 2px 14px rgba(0,0,0,.35)}'+
+    '.sem-foto h1{color:var(--texto);text-shadow:none}.rota{margin-top:8px;display:flex;align-items:center;gap:8px;color:#fff;font-weight:600;opacity:.95}.seta{display:inline-flex}'+
+    '.etiquetas{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}.etiquetas span{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:600}.etiquetas svg{color:var(--laranja)}'+
+    '.grade{display:grid;gap:18px;margin-top:18px}@media(min-width:900px){.grade{grid-template-columns:minmax(0,1fr) 340px;align-items:start}.lateral{position:sticky;top:82px}.barra{display:none!important}main{padding-bottom:48px}}'+
+    '.cartao{background:#fff;border:1px solid var(--linha);border-radius:20px;padding:20px}.cartao h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em}.cartao h3{margin:16px 0 6px;font-size:16px}'+
+    '.cartao p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#33363b}'+
+    '.itens{list-style:none;margin:8px 0;padding:0;display:grid;gap:10px}.itens li{display:flex;gap:10px;align-items:flex-start}.itens .ic{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#fff1e6;color:var(--laranja)}'+
+    '.itens li.aviso{background:#fff8eb;border:1px solid #ffe2b3;border-radius:12px;padding:10px}.itens li.aviso .ic{background:#ffe9c7;color:#b45309}'+
+    '.passos{counter-reset:p;list-style:none;margin:0;padding:0;display:grid;gap:12px}.passos li{display:flex;gap:12px}.passos li::before{counter-increment:p;content:counter(p);flex:none;width:30px;height:30px;border-radius:50%;background:var(--laranja);color:#fff;font-weight:800;display:grid;place-items:center}'+
+    '.passos b{display:block}.passos small{color:var(--suave);font-size:14px}'+
+    '.confianca{display:grid;gap:10px;margin:0;padding:0;list-style:none}.confianca li{display:flex;gap:10px;align-items:center;font-size:15px}.confianca .ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e8f8ef;color:#0f9d58}'+
+    '.lateral .cartao{display:grid;gap:10px}.lateral .preco{font-size:14px;color:var(--suave)}.lateral strong.grande{font-size:22px;letter-spacing:-.01em}'+
+    'details{border-top:1px solid var(--linha);padding:12px 0}details:first-of-type{border-top:0}summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:10px}summary::after{content:"+";color:var(--laranja);font-size:20px;line-height:1}details[open] summary::after{content:"–"}details p{margin:8px 0 0;color:var(--suave)}'+
+    '.barra{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--linha);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px}.barra .btn-l{flex:1}.barra .btn-z{width:52px;padding:0}'+
+    'footer{max-width:1080px;margin:auto;padding:24px 20px 40px;color:var(--suave);font-size:14px}footer a{color:var(--suave)}'+
+    '</style></head><body>'+
+    '<header class="topo"><div><a class="marca" href="'+SITE+'/"><b>Turiva</b> Brasil<small>Passeios e Transfers</small></a><a class="btn btn-l" href="'+esc(item.cta)+'">Ver valores</a></div></header>'+
+    '<main><nav class="trilha" aria-label="Você está em"><a href="'+SITE+'/">Início</a> › <a href="'+secaoUrl+'">'+secao+'</a> › '+esc(transfer?item.from+' → '+item.to:item.title)+'</nav>'+
+    (item.image
+      ? '<figure><img src="'+esc(item.image)+'" alt="'+esc(imageAlt)+'"><span class="veu"></span><div class="sobre"><h1>'+esc(item.title)+'</h1>'+(rota?'<div class="rota">'+ICON.pin+rota+'</div>':'')+'</div><figcaption>'+esc(item.title)+' — Turiva Brasil</figcaption></figure>'
+      : '<div class="sem-foto"><h1>'+esc(item.title)+'</h1></div>')+
+    '<div class="etiquetas">'+etiquetas.map((e)=>'<span>'+e.icone+esc(e.t)+'</span>').join('')+'</div>'+
+    '<div class="grade"><div style="display:grid;gap:18px">'+
+      '<section class="cartao"><h2>Informações do serviço</h2>'+(corpo||'<p>'+esc(desc)+'</p>')+'</section>'+
+      '<section class="cartao"><h2>Como funciona</h2><ol class="passos">'+
+        '<li><span><b>Escolha a data e o número de pessoas</b><small>Direto na plataforma, em poucos toques.</small></span></li>'+
+        '<li><span><b>Receba o valor pelo WhatsApp oficial</b><small>A Turiva confirma disponibilidade e envia a proposta.</small></span></li>'+
+        '<li><span><b>Confirme e viaje tranquilo</b><small>Você só paga se aceitar. Tudo fica em Minhas reservas.</small></span></li>'+
+      '</ol></section>'+
+      '<section class="cartao"><h2>Perguntas frequentes</h2>'+
+        '<details><summary>Como sei o valor?</summary><p>O valor depende da data, do horário e do número de pessoas. Toque em “Ver valores” ou chame a Turiva no WhatsApp.</p></details>'+
+        '<details><summary>Preciso fazer cadastro?</summary><p>Basta entrar com o seu WhatsApp: você recebe um código e pronto, sem senha.</p></details>'+
+        '<details><summary>Quando eu pago?</summary><p>Só depois que a proposta é aceita por você. Antes disso nada é cobrado.</p></details>'+
+      '</section>'+
+    '</div><aside class="lateral"><div class="cartao"><span class="preco">'+esc(transfer?(item.detail||'Transfer privativo'):'Passeio')+'</span><strong class="grande">Consulte o valor para a sua data</strong>'+
+      '<a class="btn btn-l" href="'+esc(item.cta)+'">'+esc(item.ctaLabel)+'</a><a class="btn btn-z" href="'+esc(zap)+'" rel="noopener">'+ICON.chat+' Falar no WhatsApp</a>'+
+      '<ul class="confianca">'+
+        '<li><span class="ic">'+ICON.check+'</span>Entre só com o WhatsApp, sem senha</li>'+
+        '<li><span class="ic">'+ICON.check+'</span>Você só paga depois do aceite</li>'+
+        '<li><span class="ic">'+ICON.check+'</span>Operadores locais da região</li>'+
+        '<li><span class="ic">'+ICON.check+'</span>Atendimento pelo WhatsApp oficial</li>'+
+      '</ul><p style="margin:0;font-size:13px;color:var(--suave)">Consulte as condições, disponibilidade e valores atualizados na plataforma Turiva.</p></div></aside></div></main>'+
+    '<div class="barra"><a class="btn btn-l" href="'+esc(item.cta)+'">Ver valores e reservar</a><a class="btn btn-z" href="'+esc(zap)+'" rel="noopener" aria-label="Falar no WhatsApp">'+ICON.chat+'</a></div>'+
+    '<footer><a href="'+SITE+'/eventos/">Descubra a Vila</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a> · © Turiva Brasil</footer></body></html>';
 }
 
 // URLs públicas do Storage do Turiva; não incluir objetos privados, assinados
