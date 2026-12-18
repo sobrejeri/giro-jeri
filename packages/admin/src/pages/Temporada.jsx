@@ -87,6 +87,21 @@ const fmtDateBR = (iso) => {
   return `${d}/${m}/${y}`
 }
 
+// Interruptor liga/desliga (alta temporada e datas especiais). Muda na hora,
+// sem abrir o formulário; o cartão desligado fica apagado.
+function Interruptor({ ativo, onChange, ocupado, rotulo }) {
+  return (
+    <button type="button" role="switch" aria-checked={!!ativo} aria-label={rotulo} title={ativo ? 'Ativo — clique para desativar' : 'Inativo — clique para ativar'}
+      disabled={ocupado} onClick={() => onChange(!ativo)}
+      className="inline-flex items-center gap-2 shrink-0 rounded-full pl-1 pr-2.5 py-1 hover:bg-gray-700/40 transition-colors disabled:opacity-60">
+      <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${ativo ? 'bg-green-500' : 'bg-gray-600'}`}>
+        <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${ativo ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+      </span>
+      <span className={`text-xs font-semibold w-11 text-left ${ativo ? 'text-green-400' : 'text-gray-400'}`}>{ativo ? 'Ativo' : 'Inativo'}</span>
+    </button>
+  )
+}
+
 export default function Temporada() {
   // Explicações recolhidas atrás do ⓘ (antes ficavam sempre abertas).
   const [infoTemporada, setInfoTemporada] = useState(false)
@@ -105,6 +120,12 @@ export default function Temporada() {
     mutationFn: (body) =>
       modal?.isNew ? api.createSeason(body) : api.updateSeason(modal.id, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['seasons'] }); setModal(null) },
+  })
+
+  const toggleSeason = useMutation({
+    mutationFn: ({ id, is_active }) => api.updateSeason(id, { is_active }),
+    onSuccess:  () => qc.invalidateQueries({ queryKey: ['seasons'] }),
+    onError:    (e) => alert(e.message || 'Não foi possível mudar a regra.'),
   })
 
   const deleteMut = useMutation({
@@ -151,6 +172,11 @@ export default function Temporada() {
   const saveHoliday = useMutation({
     mutationFn: (body) => hmodal?.isNew ? api.createHoliday(body) : api.updateHoliday(hmodal.id, body),
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['holidays'] }); setHmodal(null) },
+  })
+  const toggleHoliday = useMutation({
+    mutationFn: ({ id, is_active }) => api.updateHoliday(id, { is_active }),
+    onSuccess:  () => qc.invalidateQueries({ queryKey: ['holidays'] }),
+    onError:    (e) => alert(e.message || 'Não foi possível mudar a data.'),
   })
   const deleteHoliday = useMutation({
     mutationFn: (id) => api.deleteHoliday(id),
@@ -233,7 +259,7 @@ export default function Temporada() {
         <Card>
           <div className="p-3 grid grid-cols-1 lg:grid-cols-2 gap-2">
             {seasons.map((s) => (
-              <div key={s.id} className="flex items-center gap-3 p-3 rounded-xl bg-gray-900/40 border border-gray-700/60">
+              <div key={s.id} className={`flex items-center gap-3 p-3 rounded-xl bg-gray-900/40 border border-gray-700/60 transition-opacity ${s.is_active ? '' : 'opacity-55'}`}>
                 <div className="w-9 h-9 rounded-lg bg-amber-900/30 flex items-center justify-center text-amber-400 shrink-0">
                   <Sun size={18} />
                 </div>
@@ -259,9 +285,9 @@ export default function Temporada() {
                     </span>
                   )}
                 </div>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${s.is_active ? 'bg-green-900/40 text-green-400' : 'bg-gray-700 text-gray-400'}`}>
-                  {s.is_active ? 'Ativa' : 'Inativa'}
-                </span>
+                <Interruptor ativo={s.is_active} rotulo={`Ativar ou desativar ${s.name || 'regra de alta temporada'}`}
+                  ocupado={toggleSeason.isPending && toggleSeason.variables?.id === s.id}
+                  onChange={(v) => toggleSeason.mutate({ id: s.id, is_active: v })} />
                 <MenuAcoes
                   onEdit={() => openEdit(s)}
                   onDelete={() => { if (confirm('Remover regra?')) deleteMut.mutate(s.id) }}
@@ -335,7 +361,7 @@ export default function Temporada() {
         <Card>
           <div className="p-3 grid grid-cols-1 lg:grid-cols-2 gap-2">
             {holidays.map((h) => (
-              <div key={h.id} className="flex items-center gap-3 p-3 rounded-xl bg-gray-900/40 border border-gray-700/60">
+              <div key={h.id} className={`flex items-center gap-3 p-3 rounded-xl bg-gray-900/40 border border-gray-700/60 transition-opacity ${h.is_active ? '' : 'opacity-55'}`}>
                 <div className="w-9 h-9 rounded-lg bg-rose-900/30 flex items-center justify-center text-rose-400 shrink-0">
                   <CalendarDays size={18} />
                 </div>
@@ -345,9 +371,9 @@ export default function Temporada() {
                     {fmtDateBR(h.holiday_date)} · {h.regions?.name || 'Todas as regiões'} · +{h.additional_value}%
                   </p>
                 </div>
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${h.is_active ? 'bg-green-900/40 text-green-400' : 'bg-gray-700 text-gray-400'}`}>
-                  {h.is_active ? 'Ativo' : 'Inativo'}
-                </span>
+                <Interruptor ativo={h.is_active} rotulo={`Ativar ou desativar ${h.name}`}
+                  ocupado={toggleHoliday.isPending && toggleHoliday.variables?.id === h.id}
+                  onChange={(v) => toggleHoliday.mutate({ id: h.id, is_active: v })} />
                 <MenuAcoes
                   onEdit={() => openEditHoliday(h)}
                   onDelete={() => { if (confirm('Remover esta data?')) deleteHoliday.mutate(h.id) }}
