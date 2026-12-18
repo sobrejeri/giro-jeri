@@ -11,8 +11,11 @@ import {
   CalendarCheck, Clock, XCircle, TrendingUp, DollarSign,
   Plus, User, Phone, Mail, Calendar, Users, Banknote, Check,
   Filter, Car, MapPin, Briefcase, Trophy, ArrowDown, Hourglass,
-  Wallet, ChevronRight, KeyRound,
+  Wallet, ChevronRight, KeyRound, CalendarDays, Search, SlidersHorizontal, CheckCircle2,
+  BookOpen, UsersRound, LineChart, Inbox, CalendarClock, UserRoundSearch, QrCode, BadgeDollarSign,
+  Truck, UserPlus, Sunrise, Sun, Moon, Percent, Ticket, CarFront, Route, Siren, ClipboardList, Eye, EyeOff,
 } from 'lucide-react'
+import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
@@ -80,18 +83,92 @@ const BOOKING_EMPTY = {
   notes: '',
 }
 
-function KpiCard({ icon: Icon, label, value, sub, color = 'text-brand' }) {
+// Indicador do topo: ícone colorido, número grande e uma frase do que fazer.
+// Com `to`, o cartão inteiro leva à lista correspondente.
+const TONS = {
+  brand:   { icone: 'bg-brand/15 text-brand',          valor: 'text-gray-50', borda: 'hover:border-brand/50' },
+  violet:  { icone: 'bg-violet-500/15 text-violet-300', valor: 'text-gray-50', borda: 'hover:border-violet-400/50' },
+  amber:   { icone: 'bg-amber-500/15 text-amber-300',   valor: 'text-gray-50', borda: 'hover:border-amber-400/50' },
+  emerald: { icone: 'bg-emerald-500/15 text-emerald-300', valor: 'text-emerald-300', borda: 'hover:border-emerald-400/50' },
+  red:     { icone: 'bg-red-500/15 text-red-300',       valor: 'text-red-300', borda: 'hover:border-red-400/50' },
+}
+function KpiCard({ icon: Icon, label, curto, value, sub, tone = 'brand', to, color }) {
+  const T = TONS[tone] || TONS.brand
+  const corpo = (
+    <div className="flex items-center gap-3 min-w-0">
+      <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${T.icone}`}><Icon size={17} /></div>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[18px] sm:text-[22px] font-extrabold leading-tight tabular-nums ${color || T.valor} truncate`}>{value}</p>
+        <p className="text-[11px] sm:text-[12px] font-semibold text-gray-400 leading-tight truncate"><span className="sm:hidden">{curto || label}</span><span className="hidden sm:inline">{label}</span></p>
+        {sub && <p className="hidden sm:block text-[11px] text-gray-500 truncate">{sub}</p>}
+      </div>
+      {to && <ChevronRight size={15} className="hidden sm:block shrink-0 text-gray-600 group-hover:text-gray-300 transition-colors" />}
+    </div>
+  )
+  const cls = `group block rounded-xl border border-gray-700/80 bg-gray-800/70 px-3 py-2.5 sm:px-4 sm:py-3 transition-colors ${to ? T.borda : ''}`
+  return to ? <Link to={to} className={cls}>{corpo}</Link> : <div className={cls}>{corpo}</div>
+}
+
+// Semana da operação (hoje + 6 dias): uma consulta só, usada pelo resumo do
+// topo, pela agenda da semana e pelo "O que precisa de você agora".
+const isoDia = (d) => format(d, 'yyyy-MM-dd')
+function useSemana() {
+  const hoje = new Date()
+  const dias = Array.from({ length: 7 }, (_, n) => { const d = new Date(hoje); d.setDate(d.getDate() + n); return d })
+  const q = useQuery({
+    queryKey: ['admin-proximos-7', isoDia(dias[0])],
+    queryFn: () => api.getOperational({ date: 'all', from: isoDia(dias[0]), to: isoDia(dias[6]) }),
+    refetchInterval: 60_000,
+  })
+  const ativas = Object.values(q.data?.columns || {}).flat()
+    .filter((b) => b && b.status_commercial !== 'cancelled' && b.status_operational !== 'cancelled')
+  return { dias, ativas, isLoading: q.isLoading }
+}
+const ehPaga = (b) => b.status_commercial === 'paid'
+const naoIniciada = (b) => !['en_route', 'in_progress', 'completed'].includes(b.status_operational)
+const hhmm = (b) => String(b.service_time || '').slice(0, 5)
+
+const DIA_SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+function AgendaSemana({ dias, ativas, isLoading }) {
+  const porDia = dias.map((d) => {
+    const l = ativas.filter((b) => b.service_date === isoDia(d))
+    return { d, total: l.length, passeios: l.filter((b) => b.service_type !== 'transfer').length, transfers: l.filter((b) => b.service_type === 'transfer').length,
+      valor: l.reduce((t, b) => t + Number(b.total_amount || 0), 0), semOs: l.filter((b) => !temOS(b) && ehPaga(b) && naoIniciada(b)).length }
+  })
+  const totalSemana = porDia.reduce((t, x) => t + x.total, 0)
+  const valorSemana = porDia.reduce((t, x) => t + x.valor, 0)
   return (
-    <Card className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
-      <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center bg-gray-900 ${color} flex-shrink-0`}>
-        <Icon size={18} />
+    <section className="rounded-xl border border-gray-700/80 bg-gray-800/50 p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3 mb-2.5">
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-bold text-gray-100 flex items-center gap-2"><CalendarClock size={15} className="text-brand" /> Agenda da semana</h2>
+          <p className="text-[11px] text-gray-500 truncate">{isLoading ? 'Carregando…' : `${totalSemana} ${totalSemana === 1 ? 'saída' : 'saídas'} · ${fmt(valorSemana).replace(',00', '')} em reservas`}</p>
+        </div>
+        <Link to="/reservas" className="shrink-0 text-[12px] font-semibold text-brand inline-flex items-center gap-1">Abrir calendário <ChevronRight size={14} /></Link>
       </div>
-      <div className="min-w-0">
-        <p className="text-[10px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide leading-tight">{label}</p>
-        <p className={`text-xl sm:text-2xl font-bold mt-0.5 ${color} truncate`}>{value}</p>
-        {sub && <p className="text-[11px] sm:text-xs text-gray-600 mt-0.5 truncate">{sub}</p>}
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {porDia.map(({ d, total, passeios, transfers, valor, semOs }, n) => (
+          <Link key={isoDia(d)} to="/reservas" title={`${passeios} passeio(s) · ${transfers} transfer(s)${semOs ? ` · ${semOs} paga(s) sem despacho` : ''}`}
+            className={`relative flex flex-col items-center rounded-lg px-0.5 pt-1.5 pb-1.5 border transition-colors ${n === 0 ? 'border-brand/60 bg-brand/10' : 'border-gray-700/70 bg-gray-900/50 hover:border-gray-500'}`}>
+            <span className={`text-[9px] sm:text-[10px] font-bold uppercase ${n === 0 ? 'text-brand' : 'text-gray-500'}`}>{n === 0 ? 'Hoje' : DIA_SEM[d.getDay()]}</span>
+            <span className="text-[14px] sm:text-[15px] font-extrabold text-gray-100 leading-tight">{d.getDate()}</span>
+            {total ? (
+              <span className="mt-1 flex flex-col items-center gap-0.5 text-[11px] font-bold tabular-nums leading-none">
+                {passeios > 0 && <span className="inline-flex items-center gap-0.5 text-orange-300"><MapPin size={10} />{passeios}</span>}
+                {transfers > 0 && <span className="inline-flex items-center gap-0.5 text-teal-300"><CarFront size={10} />{transfers}</span>}
+              </span>
+            ) : <span className="mt-1 text-[10px] text-gray-600 leading-none">{isLoading ? '…' : 'livre'}</span>}
+            <span className="hidden sm:block mt-1 text-[10px] text-gray-500 truncate max-w-full">{total ? fmt(valor).replace(',00', '') : ''}</span>
+            {semOs > 0 && <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />}
+          </Link>
+        ))}
       </div>
-    </Card>
+      <div className="mt-2 flex items-center gap-3 text-[10.5px] text-gray-500">
+        <span className="inline-flex items-center gap-1"><MapPin size={10} className="text-orange-300" /> Passeios</span>
+        <span className="inline-flex items-center gap-1"><CarFront size={10} className="text-teal-300" /> Transfers</span>
+        <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Paga sem despacho</span>
+      </div>
+    </section>
   )
 }
 
@@ -450,29 +527,47 @@ function AcompanhamentoOperacional() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="!px-3 !py-2.5 sm:!px-4 sm:!py-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
-            <Filter size={15} className="text-brand" /> Reservas da operação
+          <h2 className="text-[14px] font-bold text-gray-100 flex items-center gap-2">
+            <ClipboardList size={15} className="text-brand" /> Reservas por período
           </h2>
           {isFetching && <span className="text-[11px] text-gray-600">atualizando…</span>}
         </div>
       </CardHeader>
-      <CardBody>
-        <div className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <input aria-label="Buscar reserva ou cliente" placeholder="Buscar reserva ou cliente" value={search} onChange={e => setSearch(e.target.value)} className={`${selectCls} min-w-0 min-h-11`} />
-            <select aria-label="Período" value={periodo} onChange={e => aplicarPeriodo(PERIODOS.find(p => p.id === e.target.value))} className={`${selectCls} min-h-11`}>
-              <option value="" disabled>Personalizado</option>
-              {PERIODOS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
-            <select aria-label="Status operacional" value={status} onChange={e => setStatus(e.target.value)} className={`${selectCls} min-h-11`}>
-              <option value="">Todos os status ({base.length})</option>
-              {OP_ORDER.map(st => <option key={st} value={st}>{OP_STATUS[st].label} ({counts[st]})</option>)}
-            </select>
+      <CardBody className="!px-3 !py-3 sm:!px-4">
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                <input aria-label="Buscar reserva ou cliente" placeholder="Buscar reserva ou cliente" value={search} onChange={e => setSearch(e.target.value)} className={`${selectCls} w-full pl-9 h-10`} />
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5" role="group" aria-label="Período">
+              {PERIODOS.map((p) => (
+                <button key={p.id} type="button" aria-pressed={periodo === p.id} onClick={() => aplicarPeriodo(p)}
+                  className={`shrink-0 h-7 sm:h-8 px-3 rounded-full text-[12px] sm:text-[13px] font-semibold border transition-colors ${periodo === p.id ? 'border-brand bg-brand text-white' : 'border-gray-700 bg-gray-900 text-gray-400 hover:text-gray-200'}`}>
+                  {p.label}
+                </button>
+              ))}
+              {!periodo && <span className="shrink-0 h-8 px-3.5 rounded-full text-[13px] font-semibold border border-brand/60 text-brand inline-flex items-center">Personalizado</span>}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5" role="group" aria-label="Status operacional">
+              <button type="button" aria-pressed={!status} onClick={() => setStatus('')}
+                className={`shrink-0 h-8 px-3 rounded-lg text-[12px] font-semibold transition-colors ${!status ? 'bg-gray-100 text-gray-900' : 'bg-gray-900 text-gray-400 hover:text-gray-200'}`}>
+                Todos <span className="tabular-nums opacity-70">{base.length}</span>
+              </button>
+              {OP_ORDER.filter((st) => counts[st] > 0 || status === st).map((st) => (
+                <button key={st} type="button" aria-pressed={status === st} onClick={() => setStatus(status === st ? '' : st)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-semibold transition-colors ${status === st ? `${OP_STATUS[st].chip} ${OP_STATUS[st].text} ring-1 ring-current` : 'bg-gray-900 text-gray-400 hover:text-gray-200'}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${OP_STATUS[st].dot}`} />{OP_STATUS[st].label} <span className="tabular-nums opacity-70">{counts[st]}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <details className="rounded-lg border border-gray-700 p-3">
-            <summary className="cursor-pointer text-xs text-gray-300">Mais filtros{operatorId || serviceType || tourId ? ' · filtros ativos' : ''}</summary>
+          <details className="rounded-xl border border-gray-700/80 bg-gray-900/40 px-3 py-2.5">
+            <summary className="cursor-pointer text-[13px] font-semibold text-gray-300 inline-flex items-center gap-2"><SlidersHorizontal size={14} className="text-gray-500" /> Mais filtros{operatorId || serviceType || tourId ? <span className="text-brand"> · filtros ativos</span> : ''}</summary>
             <div className="mt-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} className={selectCls}>
@@ -525,7 +620,13 @@ function AcompanhamentoOperacional() {
           {isError ? <p role="alert" className="py-6 text-sm text-red-300">Não foi possível carregar as reservas. Tente novamente em instantes.</p> : isLoading ? (
             <div className="py-10 text-center text-gray-600 text-sm">Carregando…</div>
           ) : list.length === 0 ? (
-            <div className="py-10 text-center text-gray-600 text-sm">Nenhuma atividade para os filtros selecionados.</div>
+            <div className="py-6 sm:py-8 text-center">
+              <span className="mx-auto mb-2 grid h-10 w-10 place-items-center rounded-2xl bg-gray-900 text-gray-600"><Inbox size={22} /></span>
+              <p className="text-sm font-semibold text-gray-300">Nenhuma reserva {periodo === 'hoje' ? 'para hoje' : 'neste período'}</p>
+              <p className="text-xs text-gray-500 mt-1">Veja o que vem pela frente ou amplie o período.</p>
+              {periodo !== 'prox7' && <button type="button" onClick={() => aplicarPeriodo(PERIODOS.find((p) => p.id === 'prox7'))}
+                className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-brand/15 text-brand text-[13px] font-semibold hover:bg-brand/25">Ver próximos 7 dias <ChevronRight size={14} /></button>}
+            </div>
           ) : (
             <>
             <div className="hidden lg:block overflow-x-auto">
@@ -562,7 +663,7 @@ function AcompanhamentoOperacional() {
                         {b.users?.full_name || 'Cliente'} · {fmtDateShort(b.service_date)}{b.service_time ? ` ${String(b.service_time).slice(0, 5)}` : ''} · {b.people_count || 1}p
                       </p>
                       {b.operator?.full_name ? (
-                        <div className="mt-0.5"><UserIdentity name={b.operator.full_name} userType={b.operator.user_type} photo={b.operator.profile_photo_url} size={20} nameClass="text-gray-400" /></div>
+                        <div className="mt-0.5"><UserIdentity name={b.operator.full_name} userType={b.operator.user_type} photo={b.operator.profile_photo_url} size={16} nameClass="text-gray-400 text-[11px]" /></div>
                       ) : (
                         <p className="text-[11px] text-gray-600 italic flex items-center gap-1 mt-0.5"><Briefcase size={10} /> sem operador</p>
                       )}
@@ -810,6 +911,12 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [showModal, setShowModal] = useState(false)
   const [view, setView] = useState('operation')
+  const { user } = useAuth() || {}
+  const semana = useSemana()
+  const [busca, setBusca] = useState('')
+  // Olho do topo: esconde os valores (fica salvo neste aparelho).
+  const [valoresOcultos, setValoresOcultos] = useState(() => { try { return localStorage.getItem('admin_valores_ocultos') === '1' } catch { return false } })
+  const alternarValores = () => setValoresOcultos((v) => { try { localStorage.setItem('admin_valores_ocultos', v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
 
   const { data: stats, isLoading: l1, isError: statsError } = useQuery({
     queryKey: ['admin-stats'],
@@ -825,6 +932,29 @@ export default function Dashboard() {
 
   if (l1) return <PageSpinner />
   if (statsError) return <p role="alert" className="text-sm text-red-300">Não foi possível carregar o resumo da operação. Atualize a página para tentar novamente.</p>
+
+  // Dia de hoje, com dados reais da operação.
+  const agoraH = new Date().getHours()
+  const saudacao = agoraH < 12 ? ['Bom dia', Sunrise] : agoraH < 18 ? ['Boa tarde', Sun] : ['Boa noite', Moon]
+  const primeiroNome = String(user?.full_name || '').trim().split(/\s+/)[0] || ''
+  const hojeIso = isoDia(new Date())
+  const amanhaIso = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return isoDia(d) })()
+  const deHoje = semana.ativas.filter((b) => b.service_date === hojeIso).sort((a, b) => hhmm(a).localeCompare(hhmm(b)))
+  const horarios = deHoje.map(hhmm).filter(Boolean)
+  const paraDespachar = semana.ativas.filter((b) => [hojeIso, amanhaIso].includes(b.service_date) && ehPaga(b) && !temOS(b) && naoIniciada(b))
+  const aReceber = semana.ativas.filter((b) => ['awaiting_payment', 'payment_failed'].includes(b.status_commercial)).reduce((t, b) => t + Number(b.total_amount || 0), 0)
+  const resumoHoje = semana.isLoading ? 'Carregando o dia…'
+    : deHoje.length === 0 ? 'Nenhuma saída marcada para hoje.'
+    : `Hoje: ${deHoje.length} ${deHoje.length === 1 ? 'saída' : 'saídas'}${paraDespachar.filter((b) => b.service_date === hojeIso).length ? `, ${paraDespachar.filter((b) => b.service_date === hojeIso).length} sem despacho` : ', todas despachadas'}.`
+  const acoes = [
+    paraDespachar.length > 0 && { to: '/reservas', Icone: Truck, cor: 'border-amber-500/30 bg-amber-900/15 text-amber-200', icone: 'text-amber-300',
+      titulo: `Despachar ${paraDespachar.length} ${paraDespachar.length === 1 ? 'reserva paga' : 'reservas pagas'}`,
+      detalhe: paraDespachar.slice(0, 2).map((b) => `${b.service_date === hojeIso ? 'hoje' : 'amanhã'} ${hhmm(b)} · ${b.users?.full_name?.split(' ')[0] || b.booking_code}`).join(' · ') },
+    (stats?.aguardando_aceite ?? 0) > 0 && { to: '/reservas', Icone: UserPlus, cor: 'border-violet-500/30 bg-violet-900/15 text-violet-200', icone: 'text-violet-300',
+      titulo: `Escolher operador para ${stats.aguardando_aceite} ${stats.aguardando_aceite === 1 ? 'pedido' : 'pedidos'}`, detalhe: 'Ninguém aceitou ainda' },
+    (stats?.pendencias ?? 0) > 0 && { to: '/reservas?status=awaiting_payment', Icone: QrCode, cor: 'border-sky-500/30 bg-sky-900/15 text-sky-200', icone: 'text-sky-300',
+      titulo: `Cobrar ${stats.pendencias} ${stats.pendencias === 1 ? 'cliente' : 'clientes'}`, detalhe: aReceber > 0 ? `${fmt(aReceber)} a receber nesta semana` : 'Pagamento ainda não feito' },
+  ].filter(Boolean)
 
   // /financial-daily passou a devolver { series, gateways } (ganho do Turiva por
   // gateway). Somamos os gateways por dia para o total do dia. As guardas evitam
@@ -842,50 +972,254 @@ export default function Dashboard() {
       : (Number(d.total) || Number(d.ganho) || 0),
   }))
 
+  // "O que precisa de você agora": no PC fica na lateral; no celular, logo
+  // abaixo dos indicadores (antes ficava no fim da página).
+  const blocoAcoes = (
+          <div className="rounded-xl border border-gray-700/80 bg-gray-800/50 p-3 space-y-2">
+            <h2 className="text-[14px] font-bold text-gray-100 flex items-center gap-2"><Siren size={15} className="text-brand" /> O que precisa de você agora</h2>
+            {acoes.map(({ to, Icone, cor, icone, titulo, detalhe }) => (
+              <Link key={titulo} to={to} className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${cor}`}>
+                <Icone size={17} className={`shrink-0 ${icone}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-semibold leading-tight">{titulo}</span>
+                  {detalhe && <span className="block text-[11px] text-gray-400 truncate">{detalhe}</span>}
+                </span>
+                <ChevronRight size={15} className="shrink-0 opacity-60" />
+              </Link>
+            ))}
+            {/* Solicitações de redefinição de senha (some quando não há) */}
+            <SolicitacoesResetSenha />
+            {acoes.length === 0 && (
+              <div className="flex items-center gap-2.5 rounded-lg bg-emerald-900/15 border border-emerald-500/25 px-3 py-2">
+                <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+                <div>
+                  <p className="text-[13px] font-semibold text-emerald-300">Operação em dia</p>
+                  <p className="text-[11px] text-gray-400">Tudo pago, despachado e com operador.</p>
+                </div>
+              </div>
+            )}
+          </div>
+  )
+
+  // Estilo Nubank: valor grande no centro, ações redondas, cartões e listas.
+  const esconder = valoresOcultos
+  const din = (v) => esconder ? 'R$ ••••' : fmt(v)
+  const proximos = semana.dias.slice(1).map((d) => {
+    const l = semana.ativas.filter((b) => b.service_date === isoDia(d))
+    return { d, l, valor: l.reduce((t, b) => t + Number(b.total_amount || 0), 0) }
+  }).filter((x) => x.l.length).slice(0, 3)
+  const previstoSemana = semana.ativas.reduce((t, b) => t + Number(b.total_amount || 0), 0)
+  const termo = busca.trim().toLocaleLowerCase('pt-BR')
+  const historico = semana.ativas
+    .filter((b) => !termo || `${b.booking_code} ${b.users?.full_name || ''} ${b.service_name || ''}`.toLocaleLowerCase('pt-BR').includes(termo))
+    .sort((x, y) => `${x.service_date} ${hhmm(x)}`.localeCompare(`${y.service_date} ${hhmm(y)}`))
+  const grupos = []
+  for (const b of historico) {
+    const g = grupos[grupos.length - 1]
+    if (g && g.dia === b.service_date) g.itens.push(b); else grupos.push({ dia: b.service_date, itens: [b] })
+  }
+  const rotuloDia = (iso) => iso === hojeIso ? 'Hoje' : iso === amanhaIso ? 'Amanhã'
+    : (() => { const t = format(parseISO(iso), "d MMM", { locale: ptBR }); return t.replace(/^(\d+) (\w)/, (m, n, l) => `${n} ${l.toUpperCase()}`) })()
+  const situacao = (b) => !ehPaga(b) ? ['Aguardando pagamento', 'text-amber-300'] : !temOS(b) && naoIniciada(b) ? ['Paga · sem despacho', 'text-amber-300']
+    : b.status_operational === 'completed' ? ['Concluída', 'text-gray-400'] : ['in_progress', 'en_route'].includes(b.status_operational) ? ['Em andamento', 'text-purple-300'] : ['Despachada', 'text-emerald-300']
+
+  // Estilo C6 Bank: cartões escuros arredondados, blocos quadrados de ação.
+  const cartao = 'rounded-[22px] bg-[#17191f] border border-white/[.06]'
+  const bloco = (Icone, rotulo, props, extra = null) => {
+    const Tag = props.to ? Link : 'button'
+    return (
+      <Tag {...props} className={`relative flex flex-col items-center justify-center gap-2 h-[84px] sm:h-[92px] ${cartao} hover:bg-[#1d2027] active:scale-[.97] transition`}>
+        <Icone size={20} className="text-gray-200" />
+        <span className="text-[12px] sm:text-[13px] font-medium text-gray-200 text-center leading-tight px-1">{rotulo}</span>
+        {extra}
+      </Tag>
+    )
+  }
+  const contagem = (n) => n > 0 && <span className="absolute top-2 right-2 min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] font-bold grid place-items-center">{n}</span>
+  const iniciais = String(user?.full_name || 'A').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-gray-100">Sua operação hoje</h2>
-          <p className="text-sm text-gray-400 mt-1">Reservas, equipe e pendências em um só lugar.</p>
+    <div className="mx-auto w-full max-w-[760px] lg:max-w-[1600px] space-y-5 pb-8">
+      {/* Topo: usuário à esquerda, olho à direita */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="grid place-items-center h-9 w-9 rounded-full bg-[#17191f] border border-white/10 text-[12px] font-bold text-gray-200 shrink-0">{iniciais}</span>
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-gray-100 truncate">{saudacao[0]}{primeiroNome ? `, ${primeiroNome}` : ''}</p>
+            <p className="text-[12px] text-gray-500 truncate">{(() => { const t = format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR }); return t.charAt(0).toUpperCase() + t.slice(1) })()}</p>
+          </div>
         </div>
-        <Button onClick={() => setShowModal(true)}><Plus size={15} /> Nova reserva</Button>
+        <div className="flex items-center gap-1">
+          <div role="group" aria-label="Visualização do painel" className="hidden sm:flex rounded-full bg-[#17191f] border border-white/[.06] p-0.5">
+            {[['operation', 'Operação'], ['reports', 'Relatórios']].map(([id, label]) => (
+              <button key={id} onClick={() => setView(id)} aria-pressed={view === id}
+                className={`h-8 px-3 rounded-full text-[12px] font-semibold transition-colors ${view === id ? 'bg-gray-100 text-gray-900' : 'text-gray-400 hover:text-gray-200'}`}>{label}</button>
+            ))}
+          </div>
+          <button type="button" onClick={alternarValores} aria-pressed={esconder} aria-label={esconder ? 'Mostrar valores' : 'Esconder valores'}
+            className="grid place-items-center h-9 w-9 rounded-full text-gray-300 hover:bg-white/5">
+            {esconder ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+        </div>
       </div>
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <KpiCard icon={CalendarCheck} label="Reservas hoje" value={stats?.reservas_hoje ?? '—'} />
-        <KpiCard icon={Hourglass} label="Sem operador" value={stats?.aguardando_aceite ?? '—'} />
-        <KpiCard icon={Clock} label="Aguardando pagamento" value={stats?.pendencias ?? '—'} />
-        <KpiCard icon={Wallet} label="Receita hoje" value={stats?.valor_bruto_hoje != null ? fmt(stats.valor_bruto_hoje) : '—'} sub="Receita bruta" />
-      </div>
-      <div role="group" aria-label="Visualização do painel" className="grid grid-cols-2 max-w-md gap-1 rounded-xl border border-gray-700 p-1 bg-gray-900">
-        {[['operation', 'Operação'], ['reports', 'Relatórios']].map(([id, label]) => <button key={id} onClick={() => setView(id)} aria-pressed={view === id} className={`min-h-11 rounded-lg text-sm font-medium ${view === id ? 'bg-brand/20 text-brand ring-1 ring-brand/60' : 'text-gray-400 hover:bg-gray-800'}`}>{label}</button>)}
-      </div>
-      {view === 'operation' && <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px] items-start">
-        <div className="min-w-0"><AcompanhamentoOperacional /></div>
-        <aside className="space-y-3" aria-label="Atenção necessária">
-          <h2 className="text-sm font-semibold text-gray-200">Atenção necessária</h2>
-          {(stats?.aguardando_aceite ?? 0) > 0 && <Link to="/reservas" className="flex items-center gap-2 p-4 rounded-xl border border-orange-500/30 bg-orange-900/10 text-sm text-orange-300"><Hourglass size={18} className="shrink-0" /><span>{stats.aguardando_aceite} reserva(s) sem operador</span><ChevronRight size={16} className="shrink-0" /></Link>}
-      {/* Atalho: pendências de pagamento (some quando não há) */}
-      {(stats?.pendencias ?? 0) > 0 && (
-        <button
-          onClick={() => navigate('/reservas?status=awaiting_payment')}
-          className="w-full flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-900/15 px-4 py-3 text-left active:scale-[0.99] transition-transform"
-        >
-          <Clock size={18} className="text-amber-400 shrink-0" />
-          <span className="text-sm font-semibold text-amber-300 flex-1">
-            {stats.pendencias} reserva{stats.pendencias > 1 ? 's' : ''} aguardando pagamento
-          </span>
-          <ChevronRight size={16} className="text-amber-400/70" />
-        </button>
-      )}
 
-      {/* Solicitações de redefinição de senha (some quando não há) */}
-      <SolicitacoesResetSenha />
+      <div role="group" aria-label="Visualização do painel (celular)" className="sm:hidden grid grid-cols-2 rounded-full bg-[#17191f] border border-white/[.06] p-0.5">
+        {[['operation', 'Operação'], ['reports', 'Relatórios']].map(([id, label]) => (
+          <button key={id} onClick={() => setView(id)} aria-pressed={view === id}
+            className={`h-9 rounded-full text-[13px] font-semibold transition-colors ${view === id ? 'bg-gray-100 text-gray-900' : 'text-gray-400'}`}>{label}</button>
+        ))}
+      </div>
 
-          {(stats?.pendencias === 0 && stats?.aguardando_aceite === 0) && <p className="text-sm text-gray-400">Nenhuma pendência de pagamento ou de operador.</p>}
-          <Link to="/financeiro" className="inline-flex min-h-11 items-center text-sm text-brand">Ver financeiro <ChevronRight size={16} /></Link>
-        </aside>
-      </div>}
+      {view === 'operation' && <>
+        {/* Busca (como o "Posso te ajudar?") */}
+        <div className="relative">
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar reserva, cliente ou código…" aria-label="Buscar reserva"
+            onKeyDown={(e) => { if (e.key === 'Enter') document.getElementById('historico-semana')?.scrollIntoView({ behavior: 'smooth' }) }}
+            className="w-full h-12 rounded-full bg-[#17191f] border border-white/[.06] pl-11 pr-4 text-[14px] text-gray-100 placeholder-gray-500 outline-none focus:border-brand/50" />
+        </div>
+
+        {/* Saldos */}
+        <section>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-[13px] font-medium text-gray-400">Resumo</h3>
+            <Link to="/financeiro" className="text-[13px] font-semibold text-brand">Meu financeiro</Link>
+          </div>
+          <div className="flex gap-3 overflow-x-auto scrollbar-hide snap-x pb-1 lg:grid lg:grid-cols-[1.3fr_1fr_1fr] lg:overflow-visible lg:pb-0">
+            {[
+              { titulo: 'Faturado hoje', ponto: 'bg-emerald-400', valor: stats?.valor_bruto_hoje != null ? din(stats.valor_bruto_hoje) : '—', link: ['/financeiro', 'Ver financeiro'], destaque: true,
+                extra: deHoje.length ? `${deHoje.length} ${deHoje.length === 1 ? 'saída' : 'saídas'} hoje${horarios.length ? ` · 1ª às ${horarios[0]}` : ''}` : 'Dia livre' },
+              { titulo: 'A receber', ponto: 'bg-amber-400', valor: din(aReceber), link: ['/reservas?status=awaiting_payment', 'Cobrar'], extra: `${stats?.pendencias ?? 0} ${(stats?.pendencias ?? 0) === 1 ? 'cliente' : 'clientes'} sem pagar` },
+              { titulo: 'Previsto na semana', ponto: 'bg-sky-400', valor: din(previstoSemana), link: ['/reservas', 'Agenda'], extra: `${semana.ativas.length} saídas até ${format(semana.dias[6], "d 'de' MMM", { locale: ptBR })}` },
+            ].map(({ titulo, ponto, valor, link, extra, destaque }) => (
+              <div key={titulo} className={`snap-start shrink-0 ${destaque ? 'w-[78%] sm:w-[46%]' : 'w-[62%] sm:w-[34%]'} lg:w-auto ${cartao} p-4 lg:p-5 flex flex-col justify-between min-h-[128px]`}>
+                <div>
+                  <p className="flex items-center gap-1.5 text-[13px] text-gray-400"><span className={`h-2 w-2 rounded-full ${ponto}`} />{titulo}</p>
+                  <p className={`mt-1.5 font-bold text-gray-50 tabular-nums ${destaque ? 'text-[26px] lg:text-[32px]' : 'text-[20px] lg:text-[24px]'}`}>{valor}</p>
+                  <p className="text-[12px] text-gray-500 truncate">{extra}</p>
+                </div>
+                <Link to={link[0]} className="mt-2 text-[13px] font-semibold text-brand">{link[1]}</Link>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* PC: duas colunas (ações e operação à esquerda, reservas à direita). */}
+        <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] lg:gap-6 lg:items-start">
+        <div className="space-y-5 min-w-0">
+        {/* Blocos quadrados de ação */}
+        <div className="grid grid-cols-4 gap-2.5">
+          {bloco(Plus, 'Nova reserva', { type: 'button', onClick: () => setShowModal(true) })}
+          {bloco(CalendarDays, 'Agenda', { to: '/reservas' })}
+          {bloco(QrCode, 'Cobrar', { to: '/reservas?status=awaiting_payment' }, contagem(stats?.pendencias ?? 0))}
+          {bloco(Truck, 'Despachar', { to: '/reservas' }, contagem(paraDespachar.length))}
+        </div>
+
+        {/* Operação de hoje (como o cartão do Pix) */}
+        <section>
+          <h3 className="text-[13px] font-medium text-gray-400 mb-2">Operação de hoje</h3>
+          <div className={`${cartao} p-3 space-y-3`}>
+            <Link to="/reservas" className="flex items-center gap-3 rounded-2xl bg-[#0f1115] border border-white/[.05] pl-4 pr-1.5 py-1.5">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] text-gray-200 truncate">{resumoHoje}</span>
+                <span className="block text-[12px] text-gray-500 truncate">{acoes.length ? `${acoes.length} ${acoes.length === 1 ? 'pendência' : 'pendências'} para resolver` : 'Tudo pago, despachado e com operador'}</span>
+              </span>
+              <span className="grid place-items-center h-11 w-11 rounded-xl bg-brand text-white shrink-0"><ChevronRight size={20} /></span>
+            </Link>
+            <div className="grid grid-cols-3 divide-x divide-gray-700/70">
+              {[
+                { to: '/reservas', Icone: Truck, rotulo: 'Despachar', n: paraDespachar.length },
+                { to: '/reservas', Icone: UserPlus, rotulo: 'Escolher operador', n: stats?.aguardando_aceite ?? 0 },
+                { to: '/reservas?status=awaiting_payment', Icone: QrCode, rotulo: 'Cobrar cliente', n: stats?.pendencias ?? 0 },
+              ].map(({ to, Icone, rotulo, n }) => (
+                <Link key={rotulo} to={to} className="flex flex-col items-center gap-1.5 py-2 px-1 text-center">
+                  <span className="relative"><Icone size={19} className={n ? 'text-gray-100' : 'text-gray-500'} />{n > 0 && <span className="absolute -top-1.5 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-brand text-white text-[10px] font-bold grid place-items-center">{n}</span>}</span>
+                  <span className={`text-[12px] leading-tight ${n ? 'text-gray-200' : 'text-gray-500'}`}>{rotulo}</span>
+                </Link>
+              ))}
+            </div>
+            {acoes.length > 0 && acoes[0].detalhe && (
+              <p className="px-1 text-[12px] text-gray-500 truncate"><span className="text-gray-300 font-medium">{acoes[0].titulo}:</span> {esconder ? acoes[0].detalhe.replace(/R\$\s?[\d.,]+/g, 'R$ ••••') : acoes[0].detalhe}</p>
+            )}
+            <SolicitacoesResetSenha />
+          </div>
+        </section>
+
+        {/* Pendências */}
+        <section>
+          <h3 className="text-[13px] font-medium text-gray-400 mb-2">Próximos dias</h3>
+          <div className={`${cartao} px-4`}>
+            {proximos.length === 0 && <p className="py-4 text-[13px] text-gray-500">Nenhuma saída nos próximos dias.</p>}
+            {proximos.map(({ d, l, valor }) => (
+              <Link key={isoDia(d)} to="/reservas" className="flex items-center justify-between gap-3 py-3 border-b border-gray-700/70 last:border-0">
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="grid place-items-center h-10 w-10 rounded-xl bg-[#0f1115] text-center leading-none shrink-0">
+                    <span><span className="block text-[9px] font-bold uppercase text-gray-500">{format(d, 'EEE', { locale: ptBR }).replace('.', '')}</span><span className="block text-[15px] font-bold text-gray-100">{d.getDate()}</span></span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold text-gray-100">{rotuloDia(isoDia(d))}</span>
+                    <span className="block text-[12px] text-gray-500 truncate">
+                      {[l.filter((b) => b.service_type !== 'transfer').length && `${l.filter((b) => b.service_type !== 'transfer').length} passeio(s)`, l.filter((b) => b.service_type === 'transfer').length && `${l.filter((b) => b.service_type === 'transfer').length} transfer(s)`].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[14px] font-semibold text-gray-100 tabular-nums">{din(valor)}</span>
+                  <ChevronRight size={17} className="text-gray-500" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* Gestão em blocos */}
+        <section>
+          <h3 className="text-[13px] font-medium text-gray-400 mb-2">Gestão da plataforma</h3>
+          <div className="grid grid-cols-4 gap-2.5">
+            {bloco(Percent, 'Temporadas', { to: '/temporada' })}
+            {bloco(Banknote, 'Repasses', { to: '/repasses' })}
+            {bloco(Ticket, 'Cupons', { to: '/cupons' })}
+            {bloco(Route, 'Passeios e rotas', { to: '/catalogo' })}
+          </div>
+        </section>
+
+        </div>
+        {/* Histórico */}
+        <section id="historico-semana" className="lg:sticky lg:top-4">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-[13px] font-medium text-gray-400">Reservas da semana{termo ? ` · “${busca.trim()}”` : ''}</h3>
+            <Link to="/reservas" className="text-[13px] font-semibold text-brand">Ver todas</Link>
+          </div>
+          <div className={`${cartao} px-4 pb-2 lg:max-h-[calc(100vh-170px)] lg:overflow-y-auto scrollbar-thin`}>
+            {semana.isLoading && <p className="py-6 text-center text-sm text-gray-500">Carregando…</p>}
+            {!semana.isLoading && grupos.length === 0 && <p className="py-6 text-center text-sm text-gray-500">{termo ? 'Nada encontrado.' : 'Nenhuma reserva nesta semana.'}</p>}
+            {grupos.map((g) => (
+              <div key={g.dia}>
+                <p className="pt-3 pb-1 text-[12px] font-medium text-gray-500">{rotuloDia(g.dia)}</p>
+                {g.itens.map((b) => {
+                  const [txt, cor] = situacao(b)
+                  return (
+                    <Link key={b.id} to="/reservas" className="flex items-center gap-3 py-2.5 border-b border-gray-700/60 last:border-0">
+                      <span className={`grid place-items-center h-10 w-10 rounded-xl shrink-0 ${b.service_type === 'transfer' ? 'bg-teal-500/15 text-teal-300' : 'bg-orange-500/15 text-orange-300'}`}>
+                        {b.service_type === 'transfer' ? <CarFront size={18} /> : <MapPin size={18} />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-semibold text-gray-100 truncate">{b.users?.full_name || 'Cliente'}</span>
+                        <span className="block text-[12px] text-gray-500 truncate">{hhmm(b) || '—'} · {b.service_name || (b.service_type === 'transfer' ? 'Transfer' : 'Passeio')}</span>
+                      </span>
+                      <span className="text-right shrink-0">
+                        <span className="block text-[14px] font-bold text-gray-100 tabular-nums">{din(b.total_amount)}</span>
+                        <span className={`block text-[11px] ${cor}`}>{txt}</span>
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </section>
+        </div>
+      </>}
       {view === 'reports' && <div className="space-y-4">
       <KpiCard icon={XCircle} label="Cancelamentos hoje" value={stats?.cancelamentos ?? '—'} color="text-red-400" />
       {/* Ranking comparativo de operadores */}
