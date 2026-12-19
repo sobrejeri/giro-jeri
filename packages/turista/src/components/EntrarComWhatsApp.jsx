@@ -18,13 +18,13 @@ export function CamposContato({ nome, telefone, onNome, onTelefone, compacto = f
   return (
     <div className={compacto ? 'space-y-2.5' : 'space-y-3'}>
       <div>
-        <label htmlFor="contato-nome" className="block text-[12px] font-semibold text-gray-500 mb-1">Seu nome</label>
+        <label htmlFor="contato-nome" className="block text-[13px] font-semibold text-gray-700 mb-1.5">Seu nome</label>
         <input id="contato-nome" value={nome} onChange={(e) => onNome(e.target.value)} autoComplete="name"
           placeholder="Como podemos te chamar?"
-          className="w-full h-12 px-4 rounded-xl border border-gray-200 bg-gray-50 text-[14px] text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand focus:bg-white" />
+          className="w-full h-12 px-4 rounded-xl border border-gray-300 bg-white text-[15px] text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
       </div>
       <div>
-        <label className="block text-[12px] font-semibold text-gray-500 mb-1">Seu WhatsApp</label>
+        <label className="block text-[13px] font-semibold text-gray-700 mb-1.5">Seu WhatsApp</label>
         <PhoneInput value={telefone} onChange={onTelefone} placeholder="(88) 99999-9999" />
       </div>
     </div>
