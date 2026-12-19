@@ -2,17 +2,11 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, MapPin, Search, X, Sparkles, Lightbulb, Landmark, Gem, Palette, Waves, UtensilsCrossed, CalendarDays,
-  Bus, Compass, Car, Newspaper, Mountain, Droplets, Umbrella, ChevronRight, LayoutGrid } from 'lucide-react'
+  Bus, Compass, Car, Newspaper, Mountain, Droplets, Umbrella, ChevronRight } from 'lucide-react'
 import { api } from '../lib/api'
 import { buildIndex, directoryPlaces, namedPlaces, searchGuide } from '../lib/jeriGuideSearch.mjs'
 import { GuideItinerary } from '../components/GuideResources'
 
-const suggestions = {
-  jeri: ['O que fazer em Jeri?', 'Como surgiu a Pedra Furada?', 'Lagoa do Paraíso', 'História da igreja', 'O que fazer à noite?'],
-  prea: ['Onde fica o Preá?', 'Kitesurf no Preá', 'Mundial de kitesurf', 'Roteiro Preá e Jericoacoara', 'Como chegar ao Preá?'],
-  regiao: ['Tatajuba', 'Buraco Azul de Castelhano', 'Praia da Barrinha'],
-  todos: ['O que fazer em Jeri?', 'Kitesurf no Preá', 'Buraco Azul', 'Lagoa do Paraíso', 'Curiosidades'],
-}
 const categories = {
   todos: 'Tudo', guia: 'Dúvidas e dicas', local: 'Locais', historia: 'História', curiosidade: 'Curiosidades',
   cultura: 'Cultura', natureza: 'Natureza e esportes', gastronomia: 'Gastronomia', evento: 'Eventos',
@@ -44,11 +38,11 @@ export const toneFor = item => (item?.type && placeKind(item.type)?.[2]) || regi
 const shelves = [
   { id: 'passeio', title: 'Passeios para reservar', variant: 'media' },
   { id: 'local', title: 'Lugares para conhecer', variant: 'media' },
-  { id: 'publicacao', title: 'Novidades da vila', variant: 'media' },
   { id: 'guia', title: 'Dúvidas e dicas', variant: 'tip' },
-  { id: 'transfer', title: 'Transfers', variant: 'media' },
 ]
-const shelfKinds = new Set(shelves.map(s => s.id))
+// Novidades (já ficam na aba Novidades) e transfers (página própria) não viram
+// prateleira nem entram em "Histórias": continuam no filtro e na pesquisa.
+const shelfKinds = new Set([...shelves.map(s => s.id), 'publicacao', 'transfer'])
 
 function GuideLink({ item, children, className }) {
   if (item.external) return <a href={item.external} className={className}>{children}</a>
@@ -85,7 +79,6 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
   const loading = sources.some(source => source.isLoading)
   const partial = sources.some(source => source.isError)
   const directory = places.filter(p => destination === 'todos' || p.region === destination || p.slug === place?.slug)
-  const examples = place ? [place.name, ...place.sections.slice(0, 2).map(s => s.title)] : suggestions[destination] || []
 
   function search(value) {
     setDraft(value)
@@ -105,7 +98,6 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
   // passeios, transfers e publicações, mas as prateleiras e os números os mostram.
   const byKind = useMemo(() => query ? {} : Object.fromEntries(Object.keys(categories).filter(id => id !== 'todos')
     .map(id => [id, searchGuide(index, '', id, destination, strictRegion)])), [index, query, destination, strictRegion])
-  const counts = useMemo(() => Object.fromEntries(Object.entries(byKind).map(([id, list]) => [id, list.length])), [byKind])
   const extras = showShelves ? results.filter(item => !shelfKinds.has(item.kind)) : []
   const [allPlaces, setAllPlaces] = useState(false)
   const pick = id => { setKind(id); setVisibleCount(batch); document.getElementById('guia-resultados')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
@@ -116,54 +108,39 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
         <Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / Guia Turiva
       </nav>}
 
-      {/* Capa do guia: busca em destaque sobre a cor da marca */}
-      <header className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#ff8a2a] via-[#ff6a00] to-[#d94400] px-5 pt-6 pb-5 lg:px-8 lg:py-8 text-white shadow-[0_18px_40px_-18px_rgba(217,68,0,.65)]">
-        <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10"/>
-        <span aria-hidden="true" className="pointer-events-none absolute -left-10 bottom-[-70px] h-44 w-44 rounded-full bg-white/10"/>
-        <div className="relative">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur"><MapPin size={14} aria-hidden="true"/> Guia Turiva</p>
-          <h1 className="mt-3 text-[28px] leading-[1.1] lg:text-[38px] font-extrabold tracking-tight">O que você quer descobrir?</h1>
-          <p className="mt-2 text-sm lg:text-base text-white/85">Histórias, lugares e roteiros de Jericoacoara, do Preá e da região.</p>
-          <form onSubmit={e => { e.preventDefault(); search(draft) }} className="mt-5 space-y-2.5 lg:grid lg:grid-cols-[minmax(220px,1fr)_minmax(0,2.2fr)] lg:gap-3 lg:space-y-0">
-            <label className="relative block">
-              <span className="sr-only">Pesquisar em</span>
-              <MapPin size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white"/>
-              <select value={destination} onChange={e => { setDestination(e.target.value); setStrictRegion(true); setVisibleCount(batch) }}
-                className="block w-full appearance-none rounded-2xl border border-white/30 bg-white/15 py-3 pl-10 pr-9 text-[15px] font-semibold text-white backdrop-blur focus:outline-none focus:ring-2 focus:ring-white/70 [&>option]:text-gray-900 [&>optgroup]:text-gray-900">
-                {Object.entries(regionLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                <optgroup label="Pontos turísticos">
-                  {places.map(p => <option key={p.slug} value={'destino:' + p.slug}>{p.name}</option>)}
-                </optgroup>
-              </select>
-              <ChevronRight size={16} aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 rotate-90 text-white"/>
-            </label>
-            <div className="flex items-center gap-1 rounded-2xl bg-white p-1.5 pl-3.5 shadow-lg shadow-black/10 focus-within:ring-2 focus-within:ring-white/70">
-              <Search size={20} aria-hidden="true" className="shrink-0 text-gray-400"/>
-              <input aria-label="Pergunta ou pesquisa turística" type="text" enterKeyHint="search" value={draft} maxLength={200}
-                onChange={e => setDraft(e.target.value)} placeholder={destination === 'prea' ? 'Ex.: Kitesurf no Preá' : 'Ex.: Como surgiu a Pedra Furada?'}
-                className="min-w-0 flex-1 bg-transparent px-1.5 py-2.5 text-base lg:text-[15px] text-gray-900 outline-none placeholder:text-gray-400"/>
-              {draft && <button type="button" onClick={reset} aria-label="Limpar pesquisa" className="p-2 text-gray-400"><X size={18}/></button>}
-              <button type="submit" aria-label="Buscar" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand text-white active:scale-95 transition-transform"><ArrowRight size={20} aria-hidden="true"/></button>
-            </div>
-          </form>
-          <div className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 scrollbar-hide lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Sugestões de pesquisa">
-            {examples.map(example => <button key={example} type="button" onClick={() => { setKind('todos'); search(example) }}
-              className="shrink-0 rounded-full border border-white/30 bg-white/15 px-3.5 py-2 text-[13px] font-semibold text-white backdrop-blur hover:bg-white/25">{example}</button>)}
+      {/* Topo enxuto: só a busca e o destino (pedido: "muita informação") */}
+      <header>
+        <h1 className={embedded ? 'sr-only' : 'mb-3 text-2xl font-extrabold text-gray-900'}>Guia Turiva</h1>
+        <form onSubmit={e => { e.preventDefault(); search(draft) }} className="space-y-2 lg:flex lg:items-center lg:gap-3 lg:space-y-0">
+          <div className="flex items-center gap-1 rounded-xl bg-gray-100 pl-3 focus-within:ring-2 focus-within:ring-brand/40 lg:flex-1">
+            <Search size={18} aria-hidden="true" className="shrink-0 text-gray-500"/>
+            <input aria-label="Pergunta ou pesquisa turística" type="text" enterKeyHint="search" value={draft} maxLength={200}
+              onChange={e => setDraft(e.target.value)} placeholder="Pesquisar lugares, dicas e histórias"
+              className="min-w-0 flex-1 bg-transparent px-1.5 py-3 text-base lg:text-[15px] text-gray-900 outline-none placeholder:text-gray-500"/>
+            {draft && <button type="button" onClick={reset} aria-label="Limpar pesquisa" className="p-2 text-gray-400"><X size={18}/></button>}
+            <button type="submit" aria-label="Buscar" className="grid h-11 w-11 shrink-0 place-items-center text-brand"><ArrowRight size={20} aria-hidden="true"/></button>
           </div>
-          {showShelves && !loading && <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-            {[[directory.length, 'destinos'], [counts.passeio || 0, 'passeios'], [(counts.guia || 0) + (counts.historia || 0) + (counts.curiosidade || 0) + (counts.cultura || 0) + (counts.natureza || 0), 'dicas e histórias']].map(([n, label]) =>
-              <div key={label} className="rounded-2xl bg-black/10 px-2 py-2.5"><dt className="sr-only">{label}</dt><dd><span className="block text-xl font-extrabold leading-none">{n}</span><span className="mt-1 block text-[11px] font-semibold text-white/85">{label}</span></dd></div>)}
-          </dl>}
-        </div>
+          <label className="relative inline-block">
+            <span className="sr-only">Pesquisar em</span>
+            <MapPin size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand"/>
+            <select value={destination} onChange={e => { setDestination(e.target.value); setStrictRegion(true); setVisibleCount(batch) }}
+              className="appearance-none rounded-full border border-gray-200 bg-white py-2 pl-8 pr-8 text-[13px] font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand/40">
+              {Object.entries(regionLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              <optgroup label="Pontos turísticos">
+                {places.map(p => <option key={p.slug} value={'destino:' + p.slug}>{p.name}</option>)}
+              </optgroup>
+            </select>
+            <ChevronRight size={15} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-gray-500"/>
+          </label>
+        </form>
       </header>
 
       {/* Destinos: carrossel de cartões; "Ver todos" abre a grade completa */}
       {!query && <section aria-labelledby="guia-destinos">
         <div className="mb-3 flex items-end justify-between gap-3">
-          <div><h2 id="guia-destinos" className="text-lg font-extrabold text-gray-900">Explore os destinos</h2>
-            <p className="text-xs text-gray-500">{directory.length} {directory.length === 1 ? 'ponto turístico' : 'pontos turísticos'}</p></div>
-          <button type="button" aria-expanded={allPlaces} onClick={() => setAllPlaces(v => !v)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand">
-            <LayoutGrid size={14} aria-hidden="true"/> {allPlaces ? 'Ver menos' : 'Ver todos'}
+          <h2 id="guia-destinos" className="text-lg font-extrabold text-gray-900">Destinos</h2>
+          <button type="button" aria-expanded={allPlaces} onClick={() => setAllPlaces(v => !v)} className="inline-flex shrink-0 items-center gap-0.5 text-sm font-bold text-brand">
+            {allPlaces ? 'Ver menos' : 'Ver todos'}<ChevronRight size={16} aria-hidden="true" className={allPlaces ? '-rotate-90' : ''}/>
           </button>
         </div>
         <div className={allPlaces ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3' : '-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide lg:mx-0 lg:px-0'}>
@@ -184,7 +161,7 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
         {Object.entries(categories).map(([id, label]) => { const Icon = categoryIcons[id]; return <button key={id} type="button" aria-pressed={kind === id}
           onClick={() => { setKind(id); setVisibleCount(batch) }}
           className={'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ' + (kind === id ? 'bg-gray-900 text-white shadow-sm' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-brand/50')}>
-          {Icon && <Icon size={15} aria-hidden="true" className={kind === id ? 'text-white' : 'text-brand'}/>}{label}{!query && counts[id] ? <span className={'rounded-full px-1.5 text-[11px] ' + (kind === id ? 'bg-white/20' : 'bg-gray-100 text-gray-500')}>{counts[id]}</span> : null}</button> })}
+          {Icon && <Icon size={15} aria-hidden="true" className={kind === id ? 'text-white' : 'text-brand'}/>}{label}</button> })}
       </div>
 
       <div aria-live="polite" aria-atomic="true">
@@ -220,8 +197,8 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
         })}
         {extras.length > 0 && <section aria-labelledby="prateleira-historias">
           <h2 id="prateleira-historias" className="mb-3 text-lg font-extrabold text-gray-900">Histórias e curiosidades</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">{extras.slice(0, visibleCount - batch + 6).map(item => <ListCard key={item.id} item={withType(item)}/>)}</div>
-          {extras.length > visibleCount - batch + 6 && <button type="button" onClick={() => setVisibleCount(count => count + batch)}
+          <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">{extras.slice(0, visibleCount - batch + 3).map(item => <ListCard key={item.id} item={withType(item)}/>)}</div>
+          {extras.length > visibleCount - batch + 3 && <button type="button" onClick={() => setVisibleCount(count => count + batch)}
             className="mx-auto mt-4 block rounded-full bg-white px-5 py-2.5 text-sm font-bold text-brand ring-1 ring-brand/40">Mostrar mais</button>}
         </section>}
       </> : <>
@@ -232,20 +209,18 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
           className="mx-auto block rounded-full bg-white px-5 py-2.5 text-sm font-bold text-brand ring-1 ring-brand/40">Mostrar mais resultados</button>}
       </>}
 
-      <nav aria-label="Guias por destino" className="grid grid-cols-2 gap-3">
+      {!embedded && <nav aria-label="Guias por destino" className="grid grid-cols-2 gap-3">
         <Link reloadDocument to="/jericoacoara/" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff8a2a] to-[#e24a00] p-4 text-white">
           <Mountain aria-hidden="true" size={56} strokeWidth={1.4} className="absolute -right-2 -bottom-2 text-white/25"/>
           <span className="relative block text-[11px] font-semibold text-white/85">Guia completo</span><span className="relative block font-extrabold">Jericoacoara</span></Link>
         <Link reloadDocument to="/prea/" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#19b5a6] to-[#0b6f86] p-4 text-white">
           <Waves aria-hidden="true" size={56} strokeWidth={1.4} className="absolute -right-2 -bottom-2 text-white/25"/>
           <span className="relative block text-[11px] font-semibold text-white/85">Guia completo</span><span className="relative block font-extrabold">Preá</span></Link>
-      </nav>
+      </nav>}
     </main>
   )
 }
 
-// Rótulo de origem do conteúdo (catálogo, publicação ou guia).
-const originLabel = item => item.kind === 'publicacao' ? 'Descubra a Vila' : ['passeio', 'transfer'].includes(item.kind) ? 'Catálogo Turiva' : 'Guia Turiva'
 const fmtDate = date => date ? date.split('-').reverse().join('/') : ''
 // Capa do cartão: foto quando houver; senão, cor da região com o ícone do assunto.
 function Cover({ item, className = '' }) {
@@ -263,7 +238,6 @@ const stretch = 'after:absolute after:inset-0 after:content-[""] focus:outline-n
 function MediaCard({ item }) {
   return <article className="relative flex w-60 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-100 transition-shadow hover:shadow-md">
     <Cover item={item} className="h-32"/>
-    <span className="absolute left-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-gray-800 backdrop-blur">{categories[item.kind]}</span>
     <div className="flex flex-1 flex-col gap-1 p-3">
       <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-gray-900">{item.title}</h3>
       <p className="line-clamp-2 text-xs text-gray-500">{item.date ? fmtDate(item.date) + ' · ' : ''}{item.text}</p>
@@ -286,7 +260,7 @@ function ListCard({ item }) {
   return <article className="relative flex min-w-0 gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
     <Cover item={item} className="h-[88px] w-[88px] shrink-0 rounded-xl"/>
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-gray-500"><span className="font-bold text-brand">{categories[item.kind]}</span><span>· {originLabel(item)}</span>{item.date && <time dateTime={item.date}>· {fmtDate(item.date)}</time>}</p>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-gray-500"><span className="font-bold text-brand">{categories[item.kind]}</span>{item.date && <time dateTime={item.date}>· {fmtDate(item.date)}</time>}</p>
       <h3 className="line-clamp-2 break-words text-[15px] font-bold leading-snug text-gray-900">{item.title}</h3>
       <p className="line-clamp-2 break-words text-[13px] leading-snug text-gray-500">{item.text}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">

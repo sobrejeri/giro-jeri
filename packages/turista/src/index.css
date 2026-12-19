@@ -265,7 +265,7 @@
   .turiva-place-search { padding: 0 12px; min-height: 40px; margin-top: 14px; max-width: 500px; background: #fffdfa; font-size: 14px; }
   .turiva-place-actions { margin-top: 14px; gap: 10px; }
   .turiva-place-actions > :is(a,button) { padding: 9px 14px; min-height: 40px; border: 1px solid #eaded1; border-radius: 10px; background: white; font-size: 13px; }
-  .turiva-place-actions > a:last-child { background: #d94e00; color: white; border-color: #d94e00; }
+  .turiva-place-actions > a:first-child { background: #d94e00; color: white; border-color: #d94e00; }
   .turiva-place-columns { gap: 16px; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
   .turiva-place-reading > section, .turiva-place-resources > section { padding: 20px; border-color: #e9dfd4; border-radius: 14px; }
   .turiva-place-reading > section h2, .turiva-place-resources > section h2 { font-size: 18px; line-height: 1.35; }

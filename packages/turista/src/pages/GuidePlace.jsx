@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, MapPin, Search, Camera, Compass } from 'lucide-react'
+import { ArrowLeft, ArrowRight, MapPin, Camera, Compass } from 'lucide-react'
 import { api } from '../lib/api'
 import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { directoryPlaces, httpsUrl, isPublicArticle, matchesGuideText, postLinks } from '../lib/jeriGuideSearch.mjs'
@@ -24,7 +24,10 @@ function UnknownPlace() {
 function PlaceProfile({ place }) {
   const { slug } = place
   const { hash } = useLocation()
-  const [query, setQuery] = useState('')
+  // A busca dentro do destino saiu (pedido: "muita informação"); os filtros
+  // abaixo seguem prontos caso ela volte.
+  const query = ''
+  const bloco = 'border-t border-gray-100 pt-5 lg:bg-white lg:rounded-2xl lg:border lg:border-gray-100 lg:p-6'
   const articles = useQuery({ queryKey: ['guide-content', slug], queryFn: () => api.getGuideContent(slug), retry: 1 })
   const feed = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 30_000, retry: 1 })
   const gallery = useQuery({ queryKey: ['guide-resources', slug], queryFn: () => api.getGuideResources(slug), staleTime: 30_000, retry: 1 })
@@ -45,41 +48,37 @@ function PlaceProfile({ place }) {
     }
   }, [articles.data, hash])
 
-  return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-5 lg:py-6 space-y-5 turiva-place-premium">
+  return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-3 lg:py-6 space-y-5 max-lg:bg-white max-lg:min-h-[calc(100dvh-68px)] turiva-place-premium">
     <nav aria-label="Localização" className="text-sm text-gray-500">
-      <Link reloadDocument className="text-brand" to="/eventos/?aba=guia">Descubra a Vila · Guia Turiva</Link> / {place.name}
+      <Link reloadDocument className="inline-flex items-center gap-1 font-semibold text-brand lg:font-normal" to="/eventos/?aba=guia"><ArrowLeft size={16} aria-hidden="true" className="lg:hidden"/>Guia Turiva</Link><span className="max-lg:hidden"> / {place.name}</span>
     </nav>
-    <header className="overflow-hidden bg-white rounded-3xl border border-gray-100 shadow-sm lg:grid lg:grid-cols-2 turiva-place-hero" data-has-cover={Boolean(cover)}>
-      <div className="relative min-h-48 lg:min-h-72 bg-gradient-to-br from-orange-100 via-amber-50 to-orange-200 overflow-hidden flex items-center justify-center turiva-place-cover">
-        {cover ? <img src={cover.url} alt={cover.caption} className="absolute inset-0 h-full w-full object-cover" fetchPriority="high"/> : <div className="text-center px-8 py-10 text-orange-900"><Compass size={48} className="mx-auto mb-3 text-brand"/><p className="text-sm font-semibold tracking-widest uppercase">Guia Turiva</p><p className="text-lg font-bold mt-2">Descubra a região</p></div>}
-        {cover && <p className="absolute bottom-3 left-3 right-3 text-white text-xs rounded-lg bg-black/60 px-3 py-2 w-fit max-w-[calc(100%-1.5rem)]">{cover.credit ? `Foto: ${cover.credit}` : cover.caption}</p>}
-      </div>
-      <div className="p-6 lg:p-8 flex flex-col justify-center turiva-place-intro">
-      <p className="flex items-center gap-2 text-brand font-semibold text-sm"><MapPin size={16} aria-hidden="true"/>{place.municipality} · {place.type}</p>
-      <h1 className="text-3xl lg:text-[30px] font-extrabold text-gray-900 mt-3">{place.name}</h1>
-      <p className="text-gray-600 mt-3 leading-relaxed">{place.summary}</p>
-      <a href={place.source} target="_blank" rel="noopener noreferrer" className="inline-block mt-2 text-sm underline text-gray-600 turiva-place-source">
+    <header className="lg:overflow-hidden lg:bg-white lg:rounded-3xl lg:border lg:border-gray-100 lg:shadow-sm lg:grid lg:grid-cols-2 turiva-place-hero" data-has-cover={Boolean(cover)}>
+      {/* Sem foto não há capa de enfeite: o nome do lugar já abre a página. */}
+      {cover && <div className="relative -mx-4 aspect-[4/3] lg:mx-0 lg:aspect-auto lg:min-h-72 overflow-hidden bg-gray-100 turiva-place-cover">
+        <img src={cover.url} alt={cover.caption} className="absolute inset-0 h-full w-full object-cover" fetchPriority="high"/>
+        <p className="absolute bottom-3 left-3 right-3 text-white text-xs rounded-lg bg-black/60 px-3 py-2 w-fit max-w-[calc(100%-1.5rem)]">{cover.credit ? `Foto: ${cover.credit}` : cover.caption}</p>
+      </div>}
+      <div className="pt-4 lg:p-8 flex flex-col justify-center turiva-place-intro">
+      <h1 className="text-[26px] lg:text-[30px] font-extrabold leading-tight text-gray-900">{place.name}</h1>
+      <p className="flex items-center gap-1.5 text-gray-500 text-sm mt-1"><MapPin size={15} aria-hidden="true" className="text-brand"/>{place.municipality} · {place.type}</p>
+      <p className="text-gray-700 mt-3 leading-relaxed">{place.summary}</p>
+      <a href={place.source} target="_blank" rel="noopener noreferrer" className="inline-block mt-1 text-xs underline text-gray-500 turiva-place-source">
         {place.sourceLabel || 'Fonte da informação'}
       </a>
-      <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 mt-5 turiva-place-search">
-        <Search size={18} aria-hidden="true"/>
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={150} placeholder="Pesquisar neste destino"
-          aria-label="Pesquisar neste destino" className="flex-1 min-w-0 outline-none"/>
-      </label>
-      <div className="flex flex-wrap gap-3 mt-4 turiva-place-actions"><a href="#galeria-destino" className="inline-flex items-center gap-2 text-sm text-brand font-semibold"><Camera size={17}/> Fotos e vídeos</a><Link to={'/eventos/?aba=guia&parada=' + slug + '#meu-roteiro'} className="inline-flex items-center gap-2 text-sm text-brand font-semibold"><Compass size={17}/> Montar roteiro</Link></div>
+      <div className="flex flex-wrap gap-2 mt-4 turiva-place-actions"><Link to={'/eventos/?aba=guia&parada=' + slug + '#meu-roteiro'} className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm text-white font-semibold"><Compass size={17} aria-hidden="true"/> Montar roteiro</Link>{gallery.data?.media?.length > 0 && <a href="#galeria-destino" className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm text-gray-800 font-semibold"><Camera size={17} aria-hidden="true"/> Fotos e vídeos</a>}</div>
       </div>
     </header>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] items-start turiva-place-columns">
     <div className="min-w-0 space-y-5 turiva-place-reading">
-    {sections.length > 0 && <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5">
-      <h2 className="text-xl font-bold">Conheça este lugar</h2>
-      <div className="grid gap-3 sm:grid-cols-2 turiva-place-facts">{sections.map(s => <article key={s.title} className="rounded-xl border border-gray-100 bg-orange-50/30 p-4">
-        <h3 className="font-bold text-gray-900">{s.title}</h3><p className="text-gray-600 mt-2 leading-relaxed">{s.text}</p>
-        {s.source && <a href={s.source} target="_blank" rel="noopener noreferrer" className="text-sm underline text-gray-600">{s.sourceLabel || 'Consultar fonte'}</a>}
+    {sections.length > 0 && <section className={bloco + ' space-y-4'}>
+      <h2 className="text-lg font-bold">Conheça este lugar</h2>
+      <div className="grid gap-4 turiva-place-facts">{sections.map(s => <article key={s.title}>
+        <h3 className="font-bold text-gray-900">{s.title}</h3><p className="text-gray-600 mt-1 leading-relaxed">{s.text}</p>
+        {s.source && <a href={s.source} target="_blank" rel="noopener noreferrer" className="text-xs underline text-gray-500">{s.sourceLabel || 'Consultar fonte'}</a>}
       </article>)}</div>
     </section>}
-    {visibleArticles.length > 0 && <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-5">
-      <h2 className="text-xl font-bold">Histórias e informações deste destino</h2>
+    {visibleArticles.length > 0 && <section className={bloco + ' space-y-5'}>
+      <h2 className="text-lg font-bold">Histórias e informações deste destino</h2>
       {visibleArticles.map(a => <article key={a.id} id={'conteudo-' + a.id} className="scroll-mt-24 rounded-xl border border-gray-200 p-4 lg:p-5 space-y-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand">Guia Turiva · Artigo</p>
         <h3 className="font-bold text-lg">{a.title}</h3>
@@ -90,11 +89,9 @@ function PlaceProfile({ place }) {
       </article>)}
     </section>}
     {articles.isError && <p role="status" className="text-sm text-amber-700">O conteúdo complementar está indisponível no momento.</p>}
-    <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-3 turiva-place-publications" data-empty={!feed.isLoading && !feed.isError && !visiblePosts.length && !query}>
-      <h2 className="text-xl font-bold">Publicações deste destino</h2>
-      {feed.isLoading ? <p>Carregando novidades…</p> : feed.isError ? <p>Não foi possível consultar as novidades agora.</p> :
-        !visiblePosts.length ? <p className="text-gray-500 text-sm">{query ? 'Nenhuma publicação corresponde à pesquisa.' : 'Ainda não há publicações vinculadas a este local.'}</p> :
-        visiblePosts.map(p => {
+    {visiblePosts.length > 0 && <section className={bloco + ' space-y-3 turiva-place-publications'}>
+      <h2 className="text-lg font-bold">Publicações deste destino</h2>
+      {visiblePosts.map(p => {
           const { link, external } = postLinks(p)
           return <article key={p.id} className="border border-gray-100 rounded-xl p-3">
             <h3 className="font-bold">{p.title}</h3><p className="text-sm text-gray-600 whitespace-pre-line break-words">{p.body?.slice(0, 450)}</p>
@@ -102,33 +99,29 @@ function PlaceProfile({ place }) {
               <Link to={link} className="text-brand font-bold text-sm">Ver publicação</Link>}
           </article>
         })}
-    </section>
+    </section>}
     {query && !articles.isLoading && !feed.isLoading && !sections.length && !visibleArticles.length && !visiblePosts.length &&
       <p role="status" className="text-gray-600">Nenhuma informação encontrada neste destino para “{query}”.</p>}
     </div>
     <aside className="min-w-0 space-y-5 turiva-place-resources">
     <GuidePlaceResources slug={slug}/>
-    <section className="bg-white rounded-2xl border border-gray-100 p-6 space-y-3">
-      <h2 className="text-xl font-bold">Planeje a visita</h2>
-      <p className="text-gray-600">Confirme o local de embarque, as paradas previstas e as condições do dia com o operador.</p>
-      <div className="flex flex-wrap gap-4">
-        <Link className="text-brand font-bold" to="/passeios/">Consultar passeios <ArrowRight size={15} className="inline"/></Link>
-        <Link className="text-brand font-bold" to="/transfers/">Consultar transfers</Link>
+    <section className={bloco + ' space-y-3'}>
+      <h2 className="text-lg font-bold">Planeje a visita</h2>
+      <div className="flex flex-wrap gap-2">
+        <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/passeios/">Ver passeios <ArrowRight size={15} aria-hidden="true"/></Link>
+        <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/transfers/">Ver transfers <ArrowRight size={15} aria-hidden="true"/></Link>
       </div>
     </section>
-    {related.length > 0 && <section className="bg-white rounded-2xl border border-gray-100 p-6">
-      <h2 className="text-xl font-bold">Outros destinos relacionados</h2>
-      <div className="grid sm:grid-cols-2 gap-3 mt-4">
-        {related.map(p => <Link reloadDocument to={placePath(p.slug)} key={p.slug} className="rounded-xl border border-gray-200 p-4 hover:border-brand">
-          <span className="block font-bold">{p.name}</span><span className="block text-sm text-gray-500">{p.municipality}</span>
+    {related.length > 0 && <section className={bloco}>
+      <h2 className="text-lg font-bold">Destinos próximos</h2>
+      <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide lg:mx-0 lg:flex-wrap lg:px-0">
+        {related.map(p => <Link reloadDocument to={placePath(p.slug)} key={p.slug} className="shrink-0 rounded-xl border border-gray-200 px-3.5 py-2.5 hover:border-brand">
+          <span className="block text-sm font-bold">{p.name}</span><span className="block text-xs text-gray-500">{p.municipality}</span>
         </Link>)}
       </div>
     </section>}
     </aside>
     </div>
-    <nav aria-label="Guias por destino" className="flex flex-wrap gap-4 text-brand font-semibold">
-      <Link reloadDocument to="/jericoacoara/">Jericoacoara</Link><Link reloadDocument to="/prea/">Preá</Link>
-    </nav>
   </main>
 }
 
