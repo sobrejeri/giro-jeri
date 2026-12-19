@@ -1,3 +1,4 @@
+import GradePublicacoes from '../components/GradePublicacoes'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -31,7 +32,8 @@ export default function PerfilPublico() {
   const { data: highlights } = useQuery({ queryKey: ['stories'], queryFn: () => api.getStories(), staleTime: 60_000 })
 
   const posts = (Array.isArray(feed) ? feed : (feed?.data || [])).filter((p) => p.image_url || p.video_url)
-  const avatarUrl = posts.find((p) => p.author_avatar)?.author_avatar || null
+  // Sem foto do autor nas publicações, usa a logo da Turiva (antes era só um "T").
+  const avatarUrl = posts.find((p) => p.author_avatar)?.author_avatar || `${import.meta.env.BASE_URL}logo-icon.jpeg`
   const highlightCount = Array.isArray(highlights) ? highlights.length : 0
   // Curtidas somadas de todas as publicações (o feed já traz like_count por post).
   const totalCurtidas = posts.reduce((s, p) => s + (Number(p.like_count) || 0), 0)
@@ -97,29 +99,8 @@ export default function PerfilPublico() {
           <Stories />
         </div>
 
-        {/* Grade de publicações */}
-        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
-            <span className="font-semibold text-gray-800 text-[14px]">Publicações</span>
-            <span className="text-[12px] font-bold text-gray-400">{posts.length} posts</span>
-          </div>
-          {posts.length === 0 ? (
-            <p className="text-center text-[13px] text-gray-500 py-10">Nenhuma publicação ainda.</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-0.5 p-0.5">
-              {posts.map((p) => (
-                <button key={p.id} onClick={() => setPostoAberto(p.id)} className="relative aspect-square bg-gray-100 overflow-hidden active:opacity-80">
-                  {p.image_url ? (
-                    <img src={p.image_url} alt={p.title || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
-                  ) : (
-                    <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
-                  )}
-                  {p.video_url && <span className="absolute top-1 right-1 text-white drop-shadow"><Play size={13} className="fill-white" /></span>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Grade de publicações (estilo perfil do Instagram) */}
+        <GradePublicacoes posts={posts} onOpen={setPostoAberto} />
       </main>
 
       {storyOpen && grupoTuriva && (

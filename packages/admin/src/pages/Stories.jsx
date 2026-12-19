@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus, Pencil, Trash2, PlayCircle, Upload, Loader2,
-  Eye, EyeOff, Image as ImageIcon, ChevronRight, X, Film,
+  Eye, EyeOff, Image as ImageIcon, ChevronRight, X, Film, Clapperboard,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -13,7 +13,7 @@ import Card, { CardBody } from '../components/ui/Card'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
+export function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = reject
@@ -37,7 +37,7 @@ function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
 const HL_EMPTY   = { title: '', cover_image_url: '', sort_order: 0, is_active: true }
 const ITEM_EMPTY = { media_url: '', media_type: 'image', duration_sec: 15, sort_order: 0, display_name: '' }
 const TYPE_DURATION  = { image: 15, video: 30 }
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024  // 50 MB — teto do bucket avatars (migration 032)
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024  // 50 MB — teto do bucket avatars (migration 032)
 
 // Upload de imagem (resize no cliente → base64 → API)
 function UploadBtn({ onUrl, label = 'Upload', size = 1280 }) {
@@ -65,7 +65,7 @@ function UploadBtn({ onUrl, label = 'Upload', size = 1280 }) {
 // Corta vídeo para no máximo maxSec segundos usando MediaRecorder + captureStream.
 // Devolve { blob, content_type, ext }. Se o vídeo já for curto ou captureStream não
 // estiver disponível, devolve o arquivo original sem modificação.
-function trimVideoTo30s(file, maxSec = 30) {
+export function trimVideoTo30s(file, maxSec = 30) {
   return new Promise((resolve) => {
     const fallback = () => {
       URL.revokeObjectURL(url)
@@ -199,7 +199,7 @@ function VideoUploadBtn({ onUrl }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-export default function Stories({ embedded = false }) {
+export default function Stories({ embedded = false, acao = null, onCriar = null }) {
   const qc = useQueryClient()
 
   const { data: highlights = [], isLoading } = useQuery({
@@ -325,137 +325,87 @@ export default function Stories({ embedded = false }) {
     openEditItem(post)
   }
 
+  // Botões do topo da página de Publicações ("Publicar story", "Novo destaque").
+  useEffect(() => {
+    if (acao?.tipo === 'story') openPublish()
+    if (acao?.tipo === 'destaque') openNewHl()
+  }, [acao?.n]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (isLoading) return <PageSpinner />
 
   return (
-    <div className="space-y-4">
-
-      {/* ── Page header ───────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3">
-        {!embedded && (
+    <div className="space-y-5">
+      {!embedded && (
+        <div className="flex items-center gap-3">
           <div>
             <h2 className="text-lg font-semibold text-gray-100">Destaques</h2>
-            <p className="text-sm text-gray-500">
-              Tópicos exibidos na home do turista, estilo Destaques do Instagram.
-            </p>
+            <p className="text-sm text-gray-500">Tópicos exibidos na home do turista, estilo Destaques do Instagram.</p>
           </div>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          <Button variant="secondary" onClick={openPublish} className="flex items-center gap-1.5">
-            <Upload size={15} /> Publicar story
-          </Button>
-          <Button onClick={openNewHl} className="flex items-center gap-1.5">
-            <Plus size={15} /> Novo Destaque
-          </Button>
-        </div>
-      </div>
-
-      {/* ── Grade de publicações (feed, estilo Instagram) ─────────────── */}
-      {gradePosts.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <ImageIcon size={15} className="text-brand" />
-            <h2 className="text-sm font-bold text-gray-200">Grade de publicações</h2>
-            <span className="text-xs text-gray-500">{gradePosts.length} no feed</span>
-          </div>
-          <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1">
-            {gradePosts.map((post) => (
-              <button
-                key={post.id}
-                onClick={() => abrirPost(post)}
-                title={`${post._hl.title}${post.display_name ? ' · ' + post.display_name : ''}`}
-                className="group relative aspect-square overflow-hidden bg-gray-900 rounded-md"
-              >
-                {post.media_type === 'video' ? (
-                  <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
-                    <Film size={20} className="text-white/50" />
-                  </div>
-                ) : post.media_url ? (
-                  <img src={post.media_url} alt="" className="w-full h-full object-cover"
-                    onError={(e) => { e.target.style.visibility = 'hidden' }} />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center"><ImageIcon size={18} className="text-white/30" /></div>
-                )}
-                {/* Selo do destaque + estado */}
-                <span className="absolute top-1 left-1 text-[9px] font-semibold bg-black/55 text-white px-1.5 py-0.5 rounded max-w-[90%] truncate">
-                  {post._hl.title}
-                </span>
-                {post._hl.is_active === false && (
-                  <span className="absolute top-1 right-1 text-[9px] bg-gray-900/80 text-gray-300 px-1 py-0.5 rounded inline-flex items-center gap-0.5">
-                    <EyeOff size={9} />
-                  </span>
-                )}
-                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                  <Pencil size={16} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                </span>
-              </button>
-            ))}
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="secondary" onClick={openPublish} className="flex items-center gap-1.5"><Upload size={15} /> Publicar story</Button>
+            <Button onClick={openNewHl} className="flex items-center gap-1.5"><Plus size={15} /> Novo Destaque</Button>
           </div>
         </div>
       )}
 
-      {/* ── Empty state ───────────────────────────────────────────────── */}
-      {highlights.length === 0 && (
-        <Card>
-          <CardBody>
-            <div className="py-12 text-center">
-              <PlayCircle size={36} className="mx-auto text-gray-700 mb-3" />
-              <p className="text-gray-500 text-sm">Nenhum destaque criado ainda.</p>
-              <p className="text-gray-600 text-xs mt-1">Crie um tópico e adicione fotos ou vídeos.</p>
-            </div>
-          </CardBody>
-        </Card>
-      )}
-
-      {/* ── Highlights grid ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+      {/* ── Destaques em círculos, como no perfil do Instagram ───────── */}
+      <div className="flex gap-4 sm:gap-6 overflow-x-auto scrollbar-hide pb-1">
+        <button type="button" onClick={openNewHl} className="shrink-0 flex flex-col items-center gap-1.5 w-[72px] sm:w-[88px]">
+          <span className="grid place-items-center h-[64px] w-[64px] sm:h-[80px] sm:w-[80px] rounded-full border border-gray-600 text-gray-300 hover:border-gray-400"><Plus size={28} strokeWidth={1.6} /></span>
+          <span className="text-[12px] font-medium text-gray-300">Novo</span>
+        </button>
         {highlights.map((h) => (
-          <Card key={h.id}>
-            {/* Cover */}
-            <div className="relative h-24 rounded-t-xl overflow-hidden bg-gray-900 flex items-center justify-center">
-              {h.cover_image_url ? (
-                <img src={h.cover_image_url} alt={h.title} className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center"
-                  style={{ background: 'linear-gradient(135deg,#f09433,#dc2743,#bc1888)' }}>
-                  <PlayCircle size={32} className="text-white/50" />
-                </div>
-              )}
-              <span className={`absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                h.is_active ? 'bg-emerald-500/90 text-white' : 'bg-gray-700 text-gray-300'
-              }`}>
-                {h.is_active ? <Eye size={10} /> : <EyeOff size={10} />}
-                {h.is_active ? 'Ativo' : 'Inativo'}
+          <button key={h.id} type="button" onClick={() => { setItemsHl(h); setItemModal(null) }} title={`${h.title} · ${(h.stories || []).length} ${(h.stories || []).length === 1 ? 'item' : 'itens'}`}
+            className="shrink-0 flex flex-col items-center gap-1.5 w-[72px] sm:w-[88px]">
+            <span className={`rounded-full p-[2px] ${h.is_active ? 'bg-[conic-gradient(from_180deg,#f58529,#dd2a7b,#8134af,#515bd4,#f58529)]' : 'bg-gray-700'}`}>
+              <span className="block rounded-full p-[2px] bg-gray-950">
+                <span className={`relative block h-[58px] w-[58px] sm:h-[74px] sm:w-[74px] rounded-full overflow-hidden bg-gray-800 ${h.is_active ? '' : 'opacity-50 grayscale'}`}>
+                  {h.cover_image_url
+                    ? <img src={h.cover_image_url} alt={h.title} className="w-full h-full object-cover" />
+                    : <span className="w-full h-full grid place-items-center" style={{ background: 'linear-gradient(135deg,#f09433,#dc2743,#bc1888)' }}><PlayCircle size={24} className="text-white/70" /></span>}
+                </span>
               </span>
-              <span className="absolute bottom-2 left-2 text-[10px] bg-black/60 text-white px-2 py-0.5 rounded-full">
-                {(h.stories || []).length} {(h.stories || []).length === 1 ? 'item' : 'itens'}
-              </span>
-            </div>
-
-            <CardBody>
-              <p className="font-semibold text-gray-100 truncate">{h.title}</p>
-              <p className="text-xs text-gray-500 mt-0.5">Ordem: {h.sort_order}</p>
-              <div className="flex gap-1 mt-3">
-                <button
-                  onClick={() => { setItemsHl(h); setItemModal(null) }}
-                  className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium px-3 py-1.5 bg-brand/10 text-brand hover:bg-brand/20 rounded-lg transition-colors"
-                >
-                  <Film size={13} /> Gerenciar itens <ChevronRight size={13} />
-                </button>
-                <button onClick={() => openEditHl(h)}
-                  className="p-1.5 text-gray-500 hover:text-gray-200 hover:bg-gray-700 rounded-lg">
-                  <Pencil size={14} />
-                </button>
-                <button
-                  onClick={() => confirm(`Excluir "${h.title}" e todos os seus itens?`) && hlDelete.mutate(h.id)}
-                  className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg">
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </CardBody>
-          </Card>
+            </span>
+            <span className="text-[12px] font-medium text-gray-200 max-w-full truncate">{h.title}</span>
+            {!h.is_active && <span className="-mt-1 inline-flex items-center gap-0.5 text-[10px] text-gray-500"><EyeOff size={10} /> oculto</span>}
+          </button>
         ))}
       </div>
+
+      {/* ── Grade dos stories (3 colunas, como o perfil) ─────────────── */}
+      {gradePosts.length === 0 ? (
+        <button type="button" onClick={onCriar || openPublish} className="w-full py-14 text-center rounded-2xl border border-dashed border-gray-700 hover:border-gray-500">
+          <span className="mx-auto mb-3 grid place-items-center h-16 w-16 rounded-full border-2 border-gray-500 text-gray-300"><Upload size={26} /></span>
+          <p className="text-[18px] font-bold text-gray-100">Publique o primeiro story</p>
+          <p className="text-sm text-gray-500 mt-1">Fotos e vídeos ficam guardados nos destaques do app.</p>
+        </button>
+      ) : (
+        <div className="grid grid-cols-3 gap-[3px] sm:gap-1">
+          {gradePosts.map((post) => (
+            <button key={post.id} type="button" onClick={() => abrirPost(post)}
+              title={`${post._hl.title}${post.display_name ? ' · ' + post.display_name : ''}`}
+              className="group relative aspect-[4/5] overflow-hidden bg-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+              {post.media_type === 'video' ? (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900"><Film size={26} className="text-white/40" /></div>
+              ) : post.media_url ? (
+                <img src={post.media_url} alt="" className={`w-full h-full object-cover ${post._hl.is_active === false ? 'opacity-50 grayscale' : ''}`} onError={(e) => { e.target.style.visibility = 'hidden' }} />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center"><ImageIcon size={22} className="text-white/30" /></div>
+              )}
+              {post.media_type === 'video' && (
+                <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]"><Clapperboard size={17} /></span>
+              )}
+              <span className="absolute left-0 right-0 bottom-0 p-1.5 sm:p-2 bg-gradient-to-t from-black/70 to-transparent text-left">
+                <span className="block text-[11px] sm:text-[12px] font-semibold text-white truncate">{post._hl.title}</span>
+                {post.display_name && <span className="block text-[10px] sm:text-[11px] text-white/75 truncate">{post.display_name}</span>}
+              </span>
+              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                <Pencil size={18} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* ── Highlight create/edit modal ───────────────────────────────── */}
       <Modal open={!!hlModal} onClose={() => setHlModal(null)}
@@ -517,6 +467,16 @@ export default function Stories({ embedded = false }) {
       >
         {freshItemsHl && (
           <div className="space-y-4">
+            {/* Ações do destaque (antes ficavam nos cartões da lista) */}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => openEditHl(freshItemsHl)} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-gray-700/60 text-[13px] font-semibold text-gray-100 hover:bg-gray-700"><Pencil size={14} /> Editar destaque</button>
+              <button type="button" onClick={() => hlSave.isPending || api.updateHighlight(freshItemsHl.id, { is_active: !freshItemsHl.is_active }).then(() => qc.invalidateQueries(['stories-admin']))}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-gray-700/60 text-[13px] font-semibold text-gray-100 hover:bg-gray-700">
+                {freshItemsHl.is_active ? <><EyeOff size={14} /> Ocultar do app</> : <><Eye size={14} /> Mostrar no app</>}
+              </button>
+              <button type="button" onClick={() => { if (confirm(`Excluir "${freshItemsHl.title}" e todos os seus itens?`)) { hlDelete.mutate(freshItemsHl.id); setItemsHl(null) } }}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-red-900/60 text-[13px] font-semibold text-red-400 hover:bg-red-900/20"><Trash2 size={14} /> Excluir</button>
+            </div>
             {/* Existing items */}
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {(freshItemsHl.stories || []).length === 0 && (

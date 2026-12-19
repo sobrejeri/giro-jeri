@@ -1,3 +1,4 @@
+import GradePublicacoes from '../components/GradePublicacoes'
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -251,64 +252,7 @@ function MinhaLojinha({ meId }) {
 // publica na "Descubra". Assim o cliente que visita o perfil vê tudo
 // organizado numa grade de miniaturas; tocar leva ao feed.
 function PostsGrid({ posts, onOpen }) {
-  const lista = (posts || []).filter((p) => p.image_url || p.video_url)
-
-  return (
-    <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
-        <span className="font-semibold text-gray-800 text-[14px]">Publicações</span>
-        <span className="text-[12px] font-bold text-gray-400">
-          {posts === null ? '—' : `${lista.length} ${lista.length === 1 ? 'post' : 'posts'}`}
-        </span>
-      </div>
-      {posts === null ? (
-        <div className="grid grid-cols-3 gap-0.5 p-0.5">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="aspect-square bg-gray-100 animate-pulse" />
-          ))}
-        </div>
-      ) : lista.length === 0 ? (
-        <div className="text-center py-10 px-6">
-          <p className="text-[13px] text-gray-500">Nenhuma publicação ainda.</p>
-          <p className="text-[11px] text-gray-400 mt-1">O que você publicar na Descubra aparece aqui.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-3 gap-0.5 p-0.5">
-          {lista.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => onOpen?.(p.id)}
-              className="relative aspect-square bg-gray-100 overflow-hidden active:opacity-80"
-            >
-              {p.image_url ? (
-                <img
-                  src={p.image_url}
-                  alt={p.title || ''}
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              ) : (
-                // Vídeo sem capa: mostra o 1º frame via <video> (um <img> com
-                // src de vídeo quebra e vira o "?"). #t=0.1 força o quadro.
-                <video
-                  src={`${p.video_url}#t=0.1`}
-                  muted
-                  playsInline
-                  preload="metadata"
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              )}
-              {p.video_url && (
-                <span className="absolute top-1 right-1 text-white drop-shadow">
-                  <Play size={13} className="fill-white" />
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  return <GradePublicacoes posts={posts} onOpen={onOpen} dicaVazio="O que você publicar na Descubra aparece aqui." />
 }
 
 export default function Profile() {
