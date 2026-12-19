@@ -996,6 +996,14 @@
 @media (max-width: 1023px) {
   .turiva-tours-visual2026.t2026-feed { background: #fff; padding-bottom: 90px; }
   .turiva-tours-visual2026.t2026-feed .t2026-feed-chips { margin-top: 6px; }
+  /* Stories soltos na tela (sem o cartão branco com borda e sombra). */
+  .turiva-tours-visual2026.t2026-feed .t2026-stories {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+  }
   .turiva-tours-visual2026.t2026-feed .t2026-feed-chips button {
     background: #f3f4f6;
     border-color: transparent;
