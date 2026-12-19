@@ -84,6 +84,22 @@ function getCats(t) {
     compras:     { label: t('feedPg.catShop', 'Lojas'),            Icon: ShoppingBag },
   }
 }
+// Cor de cada categoria nos ícones do filtro (celular).
+const COR_CATEGORIA = {
+  tudo:        { fundo: 'bg-orange-50 text-brand',      ativo: 'bg-brand' },
+  eventos:     { fundo: 'bg-violet-50 text-violet-600', ativo: 'bg-violet-600' },
+  promocoes:   { fundo: 'bg-emerald-50 text-emerald-600', ativo: 'bg-emerald-600' },
+  gastronomia: { fundo: 'bg-red-50 text-red-500',       ativo: 'bg-red-500' },
+  bar:         { fundo: 'bg-fuchsia-50 text-fuchsia-600', ativo: 'bg-fuchsia-600' },
+  hospedagem:  { fundo: 'bg-sky-50 text-sky-600',       ativo: 'bg-sky-600' },
+  mercado:     { fundo: 'bg-lime-50 text-lime-700',     ativo: 'bg-lime-600' },
+  farmacia:    { fundo: 'bg-teal-50 text-teal-600',     ativo: 'bg-teal-600' },
+  beleza:      { fundo: 'bg-pink-50 text-pink-500',     ativo: 'bg-pink-500' },
+  moda:        { fundo: 'bg-amber-50 text-amber-600',   ativo: 'bg-amber-500' },
+  kite:        { fundo: 'bg-cyan-50 text-cyan-600',     ativo: 'bg-cyan-600' },
+  compras:     { fundo: 'bg-indigo-50 text-indigo-600', ativo: 'bg-indigo-600' },
+  outra:       { fundo: 'bg-gray-100 text-gray-600',    ativo: 'bg-gray-800' },
+}
 const CATEGORY_IDS = ['gastronomia', 'bar', 'hospedagem', 'mercado', 'farmacia', 'beleza', 'moda', 'kite', 'compras']
 const CAT_ICONS = Object.fromEntries(
   Object.entries(getCats((k, d) => d || k)).map(([k, v]) => [k, v.Icon]))
@@ -820,6 +836,13 @@ export default function Feed() {
   const cats = useMemo(() => getCats(t), [t])
   const [searchFocus, setSearchFocus] = useState(false)
   const [buscaAberta, setBuscaAberta] = useState(false)   // lupa do topo abre/fecha o buscador
+  // No celular a lupa fica no topo da Descubra (ao lado do título), fora deste
+  // componente: ela avisa por um evento para abrir/fechar a busca.
+  useEffect(() => {
+    const alternar = () => setBuscaAberta((v) => { if (v) { setSearchQuery(''); setSearchFocus(false) } return !v })
+    window.addEventListener('turiva:busca-descubra', alternar)
+    return () => window.removeEventListener('turiva:busca-descubra', alternar)
+  }, [])
 
   // Ordem do feed estilo Instagram: embaralha a cada abertura/atualização, mas
   // mantém o que é novo no topo. `feedSeed` troca no mount (reabrir a Descubra) e
@@ -1130,9 +1153,10 @@ export default function Feed() {
 
       {/* ── Buscador — escondido por padrão; a lupa do topo mostra/esconde ─── */}
       {buscaAberta && (
-        <div className="max-w-2xl mx-auto px-4 pt-3">
-          <div className="relative">
-            <Search size={19} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand" />
+        <div className="max-w-2xl mx-auto px-4 pt-3 lg:pt-3 max-lg:pt-1">
+          <div className="flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search size={19} className="absolute left-4 max-lg:left-3.5 max-lg:text-gray-500 max-lg:w-[17px] top-1/2 -translate-y-1/2 text-brand" />
             <input
               type="text"
               autoFocus
@@ -1141,7 +1165,7 @@ export default function Feed() {
               onFocus={() => setSearchFocus(true)}
               onBlur={() => setTimeout(() => setSearchFocus(false), 150)}
               placeholder={t('feedPg.searchPlaceholder')}
-              className="w-full h-12 pl-12 pr-11 rounded-2xl bg-white border border-gray-200 shadow-sm text-[14px] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition"
+              className="w-full h-12 pl-12 pr-11 rounded-2xl bg-white border border-gray-200 shadow-sm text-[14px] text-gray-800 placeholder-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 transition max-lg:h-10 max-lg:pl-10 max-lg:rounded-xl max-lg:bg-gray-100 max-lg:border-transparent max-lg:shadow-none max-lg:focus:ring-0 max-lg:focus:border-transparent"
             />
 
             {/* Sugestões enquanto digita — toca e preenche a busca. */}
@@ -1170,7 +1194,9 @@ export default function Feed() {
               </button>
             )}
           </div>
-          <p className="text-[12px] text-gray-400 text-center mt-2">{t('feedPg.subtitle')}</p>
+          {!desktop && <button type="button" onClick={() => { setSearchQuery(''); setSearchFocus(false); setBuscaAberta(false) }} className="shrink-0 text-[14px] font-semibold text-gray-900">Cancelar</button>}
+          </div>
+          <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle')}</p>
           {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no Guia Turiva →</Link>}
         </div>
       )}
@@ -1178,6 +1204,7 @@ export default function Feed() {
       {/* ── Filtros (cards) — abaixo do buscador ───────────────────────────── */}
       {/* Sem faixa branca: sobre o fundo de areia ela virava uma listra no meio
           da tela. As pastilhas ficam soltas, como na home. */}
+      {desktop ? (
       <div className="t2026-feed-chips mt-3">
         <div className="max-w-2xl mx-auto px-4 py-2.5">
           <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide turiva-feed-filters">
@@ -1208,6 +1235,27 @@ export default function Feed() {
           </div>
         </div>
       </div>
+      ) : (
+        /* Celular (19/12/2026): categorias em ícones coloridos com o nome
+           embaixo. A busca abre pela lupa no topo da Descubra. */
+        <div className="max-w-2xl mx-auto pt-1">
+          <div className="flex gap-1 overflow-x-auto px-3 pt-3 pb-2 scrollbar-hide" role="tablist" aria-label="Categorias">
+            {filtersAll.map(({ id, label, Icon }) => {
+              const active = filter === id
+              const cor = COR_CATEGORIA[id] || COR_CATEGORIA.outra
+              return (
+                <button key={id} type="button" role="tab" aria-selected={active} onClick={() => setFilter(id)}
+                  className="flex w-[70px] shrink-0 flex-col items-center gap-1.5 rounded-xl py-1 active:scale-95 transition-transform">
+                  <span className={`flex h-[52px] w-[52px] items-center justify-center rounded-2xl transition-colors ${active ? cor.ativo + ' text-white shadow-md' : cor.fundo}`}>
+                    <Icon size={22} strokeWidth={2} />
+                  </span>
+                  <span className={`line-clamp-2 text-center text-[11px] leading-tight ${active ? 'font-bold text-gray-900' : 'font-medium text-gray-600'}`}>{label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <main className="t2026-feed-main max-w-2xl mx-auto px-4 pt-4 space-y-6">
         <>
