@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { ChevronLeft, Heart, MessageCircle, Send, Volume2, VolumeX, MapPin } from 'lucide-react'
 import { api } from '../lib/api'
 import { usePostLikes } from '../hooks/usePostLikes'
@@ -30,6 +30,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
   const [aviso, setAviso] = useState(false)
   const [comentarios, setComentarios] = useState(false)
   const [legendaAberta, setLegendaAberta] = useState(false)
+  const [carregando, setCarregando] = useState(true)
 
   useEffect(() => {
     const el = video.current
@@ -40,7 +41,12 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
   useEffect(() => {
     const el = video.current
     if (!el) return
-    if (ativo) { el.currentTime = 0; el.play?.().catch(() => {}) } else el.pause?.()
+    if (!ativo) { el.pause?.(); return }
+    el.currentTime = 0
+    // O iPhone só deixa tocar com som depois de um toque. Se recusar, toca
+    // sem som (o ícone de som mostra isso) em vez de ficar a tela preta.
+    el.play?.().catch(() => { el.muted = true; setMudo(true); el.play?.().catch(() => {}) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ativo])
 
   // Um toque: som. Dois toques: curtir (com o coração no meio da tela).
@@ -60,19 +66,25 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
   const operador = post.author_type === 'operator'
   const nome = operador ? (post.author_username || post.author_name || 'Operador') : 'turiva'
   const avatar = post.author_avatar || (operador ? null : logo)
-  const legenda = [post.title, post.body].filter(Boolean).join(' · ')
+  const titulo = (post.title || '').trim()
+  // A descrição costuma repetir o título no começo: tira a repetição.
+  const corpoBruto = (post.body || '').trim()
+  const descricao = titulo && corpoBruto.toLowerCase().startsWith(titulo.toLowerCase()) ? corpoBruto.slice(titulo.length).replace(/^[\s.,:·–-]+/, '') : corpoBruto
+  const longa = descricao.length > 70 || descricao.includes('\n')
 
   return (
     <section className="relative h-[100dvh] w-full snap-start snap-always overflow-hidden bg-black">
       <video ref={video} src={post.image_url ? post.video_url : `${post.video_url}#t=0.1`} poster={post.image_url || undefined}
-        loop playsInline muted={mudo} preload={ativo ? 'auto' : 'metadata'} onClick={tocar}
+        loop playsInline muted={mudo} preload="auto" onClick={tocar}
+        onWaiting={() => setCarregando(true)} onPlaying={() => setCarregando(false)} onLoadedData={() => setCarregando(false)}
         className="absolute inset-0 h-full w-full object-cover" />
 
       {/* Sombras em cima e embaixo para ler os textos sobre o vídeo */}
       <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-black/30 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/50 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-80 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+      <div className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent transition-all ${legendaAberta ? 'h-[70dvh] from-black/90' : 'h-80'}`} />
 
+      {ativo && carregando && <div className="pointer-events-none absolute left-1/2 top-1/2 -ml-5 -mt-5 h-10 w-10 rounded-full border-[3px] border-white/30 border-t-white animate-spin" />}
       {aviso && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-black/50 text-white">
         {mudo ? <VolumeX size={28} /> : <Volume2 size={28} />}
       </div>}
@@ -106,8 +118,16 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
           <span className="text-[14px] font-bold drop-shadow">{nome}</span>
           {!operador && <VerifiedBadge size={14} />}
         </button>
-        {legenda && <button type="button" onClick={() => setLegendaAberta(v => !v)}
-          className={`mt-2 block w-full text-left text-[13.5px] leading-snug drop-shadow ${legendaAberta ? 'max-h-48 overflow-y-auto' : 'line-clamp-2'}`}>{legenda}</button>}
+        {titulo && <p className="mt-2 text-[15px] font-bold leading-snug">{titulo}</p>}
+        {descricao && (legendaAberta
+          ? <div className="mt-1 max-h-[38dvh] overflow-y-auto overscroll-contain pr-1 text-[13.5px] leading-snug whitespace-pre-line">
+              {descricao}
+              <button type="button" onClick={() => setLegendaAberta(false)} className="ml-1 font-semibold text-white/70">menos</button>
+            </div>
+          : <button type="button" onClick={() => longa && setLegendaAberta(true)} className="mt-0.5 flex w-full items-end text-left text-[13.5px] leading-snug text-white/90">
+              <span className="line-clamp-1 min-w-0 flex-1">{descricao}</span>
+              {longa && <span className="ml-1 shrink-0 font-semibold text-white/70">… mais</span>}
+            </button>)}
         {post.location && <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-white/85"><MapPin size={12} /> {post.location}</p>}
       </div>
 
@@ -118,6 +138,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
 
 export default function ReelsViewer({ posts, startId, onClose, user }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { likedSet, handleLike } = usePostLikes(user)
   // Números sempre atualizados (curtidas e comentários) a partir do feed.
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
@@ -145,16 +166,36 @@ export default function ReelsViewer({ posts, startId, onClose, user }) {
     return () => io.disconnect()
   }, [lista.length])
 
+  // Os vídeos ganham uma entrada própria no histórico: o "voltar" do celular
+  // (arrastar da borda no iPhone, botão voltar no Android) fecha os vídeos e
+  // volta para a tela de onde saíram, em vez de sair dela.
+  const fecharRef = useRef(onClose)
+  fecharRef.current = onClose
+  useEffect(() => {
+    window.history.pushState({ ...(window.history.state || {}), turivaVideos: true }, '')
+    const voltar = () => fecharRef.current()
+    window.addEventListener('popstate', voltar)
+    return () => window.removeEventListener('popstate', voltar)
+  }, [])
+  const fechar = () => { if (window.history.state?.turivaVideos) window.history.back(); else onClose() }
+
   // Trava a página de trás e fecha com Esc.
   useEffect(() => {
     const antes = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const esc = (e) => e.key === 'Escape' && onClose()
+    const esc = (e) => e.key === 'Escape' && fechar()
     window.addEventListener('keydown', esc)
     return () => { document.body.style.overflow = antes; window.removeEventListener('keydown', esc) }
-  }, [onClose])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  const abrirAutor = (p) => { onClose(); navigate(p.author_type === 'operator' ? `/op/${p.created_by_user_id}` : '/turiva') }
+  // Abrir o perfil troca a entrada dos vídeos pela do perfil: o "voltar" de lá
+  // volta para a Descubra.
+  const abrirAutor = (p) => {
+    const destino = p.author_type === 'operator' ? `/op/${p.created_by_user_id}` : '/turiva'
+    if (location.pathname === destino) return fechar()   // já está no perfil: só fecha
+    navigate(destino, { replace: true })
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-black" role="dialog" aria-modal="true" aria-label="Vídeos">
@@ -168,7 +209,7 @@ export default function ReelsViewer({ posts, startId, onClose, user }) {
         ))}
       </div>
       <header className="pointer-events-none absolute inset-x-0 top-0 mx-auto flex max-w-[430px] items-center gap-2 px-3 pt-[max(env(safe-area-inset-top),14px)]">
-        <button type="button" onClick={onClose} aria-label="Voltar" className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full text-white active:scale-90"><ChevronLeft size={28} className="drop-shadow" /></button>
+        <button type="button" onClick={fechar} aria-label="Voltar" className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full text-white active:scale-90"><ChevronLeft size={28} className="drop-shadow" /></button>
         <h2 className="text-[22px] font-bold text-white drop-shadow">Vídeos</h2>
       </header>
     </div>,

@@ -26,3 +26,20 @@ test('abre pelo vídeo do feed no celular e pela aba Vídeos do perfil', () => {
   assert.match(feed, /export function CommentsSection/)
   assert.match(perfil, /onOpenVideo=\{setReelsInicio\}/)
 })
+
+test('voltar do celular fecha os vídeos e fica na tela de origem', () => {
+  assert.match(reels, /history\.pushState\(\{ \.\.\.\(window\.history\.state \|\| \{\}\), turivaVideos: true \}/)
+  assert.match(reels, /addEventListener\('popstate'/)
+  assert.match(reels, /onClick=\{fechar\} aria-label="Voltar"/)
+})
+
+test('título em destaque e descrição recolhida com "mais"', () => {
+  assert.match(reels, /text-\[15px\] font-bold leading-snug">\{titulo\}/)
+  assert.match(reels, /line-clamp-1/)
+  assert.match(reels, /… mais/)
+  assert.match(reels, />menos</)
+})
+
+test('se o iPhone recusar o som, o vídeo toca sem som em vez de ficar preto', () => {
+  assert.match(reels, /el\.play\?\.\(\)\.catch\(\(\) => \{ el\.muted = true; setMudo\(true\)/)
+})
