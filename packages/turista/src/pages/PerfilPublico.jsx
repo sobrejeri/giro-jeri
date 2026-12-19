@@ -1,9 +1,10 @@
 import GradePublicacoes from '../components/GradePublicacoes'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Play } from 'lucide-react'
 import { api } from '../lib/api'
+import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { useLiveStories } from '../hooks/useLiveStories'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
@@ -31,6 +32,10 @@ export default function PerfilPublico() {
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
   const { data: highlights } = useQuery({ queryKey: ['stories'], queryFn: () => api.getStories(), staleTime: 60_000 })
 
+  // Aba Guia da grade: os destinos do Guia Turiva (mesma lista da página do guia).
+  const { data: destinosGuia } = useQuery({ queryKey: ['guide-destinations'], queryFn: () => api.getGuideDestinations(), retry: 1 })
+  const guia = useMemo(() => directoryPlaces(destinosGuia), [destinosGuia])
+
   const posts = (Array.isArray(feed) ? feed : (feed?.data || [])).filter((p) => p.image_url || p.video_url)
   // Sem foto do autor nas publicações, usa a logo da Turiva (antes era só um "T").
   const avatarUrl = posts.find((p) => p.author_avatar)?.author_avatar || `${import.meta.env.BASE_URL}logo-icon.jpeg`
@@ -45,8 +50,8 @@ export default function PerfilPublico() {
     : 'bg-transparent'
 
   return (
-    <div className="min-h-full pb-6 bg-[#f3efe9]">
-      <header className="bg-white px-4 pt-5 pb-3 sticky top-0 z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+    <div className="min-h-[calc(100dvh-68px)] pb-6 bg-white">
+      <header className="bg-white px-4 pt-5 pb-3 sticky top-0 z-40 border-b border-gray-100">
         <div className="relative flex items-center justify-center min-h-[32px] max-w-lg mx-auto">
           <button onClick={() => navigate(-1)} className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95" aria-label="Voltar">
             <ChevronLeft size={20} className="text-gray-700" />
@@ -55,9 +60,9 @@ export default function PerfilPublico() {
         </div>
       </header>
 
-      <main className="px-4 pt-4 space-y-3 max-w-lg mx-auto">
+      <main className="max-w-lg mx-auto">
         {/* Cabeçalho estilo Instagram */}
-        <div className="bg-white rounded-2xl shadow-sm px-5 py-5">
+        <div className="px-4 pt-4 pb-2">
           <div className="flex items-center gap-5">
             <button
               onClick={() => { if (hasStories) setStoryOpen(true) }}
@@ -95,12 +100,10 @@ export default function PerfilPublico() {
         </div>
 
         {/* Destaques */}
-        <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-          <Stories />
-        </div>
+        <Stories className="!bg-transparent !border-0" />
 
-        {/* Grade de publicações (estilo perfil do Instagram) */}
-        <GradePublicacoes posts={posts} onOpen={setPostoAberto} />
+        {/* Grade em abas: Imagens · Vídeos · Guia (estilo perfil do Instagram) */}
+        <GradePublicacoes posts={posts} onOpen={setPostoAberto} guia={guia} plano />
       </main>
 
       {storyOpen && grupoTuriva && (

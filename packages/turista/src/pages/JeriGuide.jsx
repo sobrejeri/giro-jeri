@@ -39,7 +39,7 @@ const placeKinds = [
 ]
 const placeKind = type => placeKinds.find(([re]) => re.test(String(type || '').toLocaleLowerCase('pt-BR')))
 export const placeIcon = type => placeKind(type)?.[1] || MapPin
-const toneFor = item => (item?.type && placeKind(item.type)?.[2]) || regionTone[item?.region || item?.destination] || 'from-[#ff8a2a] to-[#e24a00]'
+export const toneFor = item => (item?.type && placeKind(item.type)?.[2]) || regionTone[item?.region || item?.destination] || 'from-[#ff8a2a] to-[#e24a00]'
 // Prateleiras da página inicial do guia (sem pesquisa): uma por tipo de conteúdo.
 const shelves = [
   { id: 'passeio', title: 'Passeios para reservar', variant: 'media' },

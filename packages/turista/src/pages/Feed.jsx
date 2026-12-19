@@ -381,6 +381,15 @@ function FeedVideo({ src, poster }) {
     return () => { _feedMuteListeners.delete(fn) }
   }, [])
 
+  // O React não grava "muted" como atributo, e sem ele o iPhone não toca o vídeo sozinho.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.muted = muted
+    if (muted) el.setAttribute('muted', '')
+    else el.removeAttribute('muted')
+  }, [muted])
+
   // Play/pause conforme a visibilidade na tela.
   useEffect(() => {
     const el = ref.current
@@ -410,9 +419,12 @@ function FeedVideo({ src, poster }) {
     <>
       <video
         ref={ref}
-        src={src}
+        // Sem capa, o iPhone mostra uma tela preta até o vídeo tocar.
+        // "#t=0.1" faz ele exibir o primeiro quadro no lugar.
+        src={poster ? src : `${src}#t=0.1`}
         poster={poster || undefined}
         muted={muted}
+        preload="metadata"
         autoPlay loop playsInline
         className="relative z-10 w-full h-full object-cover bg-black"
       />
