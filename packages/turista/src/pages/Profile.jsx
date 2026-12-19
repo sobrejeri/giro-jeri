@@ -773,12 +773,28 @@ export default function Profile() {
         </>
       ) : (
         <>
-          <div className="px-6 pt-10 pb-8 flex flex-col items-center text-center">
-            <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mb-4"><User size={32} className="text-gray-300" /></div>
-            <p className="font-bold text-gray-900 text-[17px] mb-1">{t('profile.guestTitle')}</p>
-            <p className="text-[13px] text-gray-500 mb-5">{t('profile.guestSub')}</p>
-            <button onClick={() => navigate('/login')} className="w-full h-11 bg-brand text-white rounded-lg font-bold text-sm active:opacity-90 mb-2">{t('profile.loginBtn')}</button>
-            <button onClick={() => navigate('/cadastro', { state: { tab: 'register' } })} className="w-full h-11 bg-gray-100 text-gray-900 rounded-lg font-bold text-sm active:bg-gray-200">{t('profile.registerBtn')}</button>
+          {/* Visitante: convite para entrar, com o que a conta oferece de fato */}
+          <div className="px-5 pt-8 pb-6">
+            <img src={`${import.meta.env.BASE_URL}logo-icon.jpeg`} alt="Turiva" className="h-14 w-14 rounded-2xl object-cover" />
+            <h2 className="mt-4 text-[24px] font-extrabold leading-tight text-gray-900">Sua viagem a Jeri<br />num só lugar</h2>
+            <p className="mt-1.5 text-[14px] text-gray-500">Entre ou crie sua conta grátis para reservar e acompanhar tudo pelo app.</p>
+            <ul className="mt-5 space-y-3.5">
+              {[
+                { Icon: CalendarCheck, titulo: 'Suas reservas', texto: 'Passeios e transfers com data, horário e status.' },
+                { Icon: Star, titulo: 'Pontos Turiva', texto: 'Ganhe 1 ponto a cada R$ 1 em reservas pagas.' },
+                { Icon: Heart, titulo: 'Favoritos', texto: 'Guarde os passeios que você quer fazer.' },
+              ].map(({ Icon, titulo, texto }) => (
+                <li key={titulo} className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-50 text-brand"><Icon size={18} /></span>
+                  <span className="min-w-0 pt-0.5">
+                    <span className="block text-[14px] font-bold text-gray-900">{titulo}</span>
+                    <span className="block text-[13px] text-gray-500">{texto}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <button onClick={() => navigate('/login')} className="mt-6 w-full h-12 bg-brand text-white rounded-xl font-bold text-[15px] active:opacity-90">{t('profile.loginBtn')}</button>
+            <button onClick={() => navigate('/cadastro', { state: { tab: 'register' } })} className="mt-2 w-full h-12 border border-gray-300 text-gray-900 rounded-xl font-bold text-[15px] active:bg-gray-50">Criar conta grátis</button>
           </div>
           {faixa}
           <section>{idiomaConteudo}</section>

@@ -51,3 +51,16 @@ test('tudo isso vale só no celular (o PC continua igual)', () => {
 test('perfil sem login não quebra (dados pessoais só com usuário logado)', () => {
   assert.match(perfil, /const dadosConteudo = !user \? null : \(/)
 })
+
+test('visitante vê o convite com o que a conta oferece e o botão de criar conta', () => {
+  assert.match(perfil, /Sua viagem a Jeri<br \/>num só lugar/)
+  assert.match(perfil, /Criar conta grátis/)
+  assert.match(perfil, /Ganhe 1 ponto a cada R\$ 1 em reservas pagas\./)
+})
+
+test('minhas reservas no celular: fundo branco, abas sublinhadas, reservas de ponta a ponta', () => {
+  const bloco = css.slice(css.indexOf('/* Minhas reservas no celular (19/12/2026)'))
+  assert.match(bloco, /\.t2026-bookings \.t2026-bookings-header \{[^}]*background: #fff;/)
+  assert.match(bloco, /\.t2026-bookings-list > \* \{[^}]*border-radius: 0;[^}]*\}/)
+  assert.match(bloco, /span\.absolute \{ display: block;/)
+})

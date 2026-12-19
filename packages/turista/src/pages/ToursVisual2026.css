@@ -1019,3 +1019,60 @@
   }
   .turiva-tours-visual2026.t2026-feed .t2026-feed-main article + article { margin-top: 0; }
 }
+
+/* Minhas reservas no celular (19/12/2026): mesmo visual da Descubra e do
+   perfil — fundo branco, cabeçalho branco, abas sublinhadas e reservas de
+   ponta a ponta, sem cantos redondos, separadas por uma faixa cinza fina. */
+@media (max-width: 1023px) {
+  .turiva-tours-visual2026.t2026-bookings { background: #fff; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header {
+    position: sticky;
+    top: 0;
+    margin-bottom: 0;
+    padding: 12px 16px 0;
+    background: #fff;
+    box-shadow: none;
+    border-bottom: 1px solid #f0f0f0;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header h1 { font-size: 18px; font-weight: 700; color: #111827; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header > div:first-child button {
+    background: transparent;
+    box-shadow: none;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header > div:first-child button.bg-brand { background: #ff6a00; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header > div:first-child button.bg-brand svg { color: #fff; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header > p { padding-bottom: 8px; color: #6b7280; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header > p .text-brand { color: #ff6200; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs {
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    margin-top: 0;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button {
+    padding: 10px 0 12px;
+    border-radius: 0;
+    font-size: 13px;
+    color: #9ca3af;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button.text-brand {
+    color: #111827;
+    background: none;
+    box-shadow: none;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button > span.absolute { display: block; height: 2px; border-radius: 0; background: #111827; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button.text-brand > span.bg-brand { background: #ff6a00; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list > * {
+    margin-left: -16px;
+    margin-right: -16px;
+    border: 0;
+    border-bottom: 8px solid #f3f4f6;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list > * + * { margin-top: 0; }
+}
