@@ -11,6 +11,7 @@ import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import VerifiedBadge from '../components/VerifiedBadge'
 import Stories from '../components/Stories'
 import ProfilePostsFeed from '../components/ProfilePostsFeed'
+import ReelsViewer from '../components/ReelsViewer'
 
 // "10 mil", "1,5 mil", "1,2 mi" — número em formato compacto (pt-BR). Para a
 // contagem de curtidas caber sem virar "10000".
@@ -27,6 +28,7 @@ export default function PerfilPublico() {
   const hasStories = !!grupoTuriva
   const hasUnseen  = grupoTuriva?.hasUnseen
   const [storyOpen, setStoryOpen] = useState(false)
+  const [reelsInicio, setReelsInicio] = useState(null)   // vídeo tocado na aba Vídeos
   const [postoAberto, setPostoAberto] = useState(null)   // id do post tocado (abre o feed no perfil)
 
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
@@ -103,7 +105,7 @@ export default function PerfilPublico() {
         <Stories className="!bg-transparent !border-0" />
 
         {/* Grade em abas: Imagens · Vídeos · Guia (estilo perfil do Instagram) */}
-        <GradePublicacoes posts={posts} onOpen={setPostoAberto} guia={guia} plano />
+        <GradePublicacoes posts={posts} onOpen={setPostoAberto} guia={guia} plano onOpenVideo={setReelsInicio} />
       </main>
 
       {storyOpen && grupoTuriva && (
@@ -115,6 +117,8 @@ export default function PerfilPublico() {
           onSeen={bumpSeen}
         />
       )}
+
+      {reelsInicio && <ReelsViewer posts={posts} startId={reelsInicio} onClose={() => setReelsInicio(null)} user={user} />}
 
       {/* Feed do perfil (abre ao tocar numa publicação da grade). */}
       {postoAberto && (

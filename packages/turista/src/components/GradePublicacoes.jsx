@@ -20,7 +20,7 @@ function Curtidas({ n }) {
 
 const quadro = 'group relative block w-full bg-black/5 overflow-hidden active:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand'
 
-export default function GradePublicacoes({ posts, onOpen, guia, plano = false, vazio = 'Nenhuma publicação ainda.', dicaVazio = '' }) {
+export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, plano = false, vazio = 'Nenhuma publicação ainda.', dicaVazio = '' }) {
   const [aba, setAba] = useState('imagens')
   const carregando = posts === null
   const lista = (posts || []).filter((p) => p.image_url || p.video_url)
@@ -91,7 +91,7 @@ export default function GradePublicacoes({ posts, onOpen, guia, plano = false, v
       ) : (
         <div className="grid grid-cols-3 gap-[2px]">
           {itens.map((p) => (
-            <button key={p.id} type="button" onClick={() => onOpen?.(p.id)} aria-label={p.title || 'Abrir publicação'}
+            <button key={p.id} type="button" onClick={() => (aba === 'videos' && onOpenVideo ? onOpenVideo(p.id) : onOpen?.(p.id))} aria-label={p.title || 'Abrir publicação'}
               className={`${quadro} ${aba === 'videos' ? 'aspect-[9/16]' : 'aspect-[4/5]'}`}>
               {p.image_url ? (
                 <img src={p.image_url} alt={p.title || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />

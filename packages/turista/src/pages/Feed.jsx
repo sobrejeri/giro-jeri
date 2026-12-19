@@ -12,6 +12,7 @@ import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import LiveStoriesRow from '../components/LiveStoriesRow'
 import { useLiveStories } from '../hooks/useLiveStories'
 import FeedPublisher from '../components/FeedPublisher'
+import ReelsViewer from '../components/ReelsViewer'
 import {
   MapPin, Calendar, Clock, Heart, Share2, CalendarDays, PartyPopper,
   BadgePercent, BedDouble, UtensilsCrossed, ShoppingBag, Sparkles,
@@ -136,7 +137,7 @@ function StarRating({ value, onChange, size = 18 }) {
 }
 
 /* ── Comments Section ──────────────────────────────────── */
-function CommentsSection({ postId, commentCount, user, open, setOpen }) {
+export function CommentsSection({ postId, commentCount, user, open, setOpen }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const qc = useQueryClient()
@@ -439,7 +440,7 @@ function FeedVideo({ src, poster }) {
   )
 }
 
-export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, onDelete, compactDesktop = false }) {
+export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, onDelete, compactDesktop = false, onOpenReels }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { grupoDe, bumpSeen } = useLiveStories()
@@ -540,7 +541,11 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
       {/* ── Mídia de ponta a ponta, na proporção da própria foto ── */}
       <div className="relative w-full overflow-hidden bg-gray-100 turiva-feed-media" style={{ aspectRatio: String(proporcao) }}>
         {post.video_url ? (
-          <FeedVideo src={post.video_url} poster={post.image_url} />
+          <>
+            <FeedVideo src={post.video_url} poster={post.image_url} />
+            {/* Toque no vídeo abre os Reels em tela cheia (o botão de som continua por cima). */}
+            {onOpenReels && <button type="button" onClick={() => onOpenReels(post.id)} aria-label={`Assistir ${post.title} em tela cheia`} className="absolute inset-0 z-20" />}
+          </>
         ) : post.image_url ? (
           <img src={post.image_url} alt={post.title}
             onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) setProporcao(Math.min(1.91, Math.max(0.8, w / h))) }}
@@ -989,11 +994,13 @@ export default function Feed() {
     </div>
   )
 
+  const [reelsInicio, setReelsInicio] = useState(null)   // id do vídeo tocado (abre os Reels)
   const renderPost = (p) => (
     <PostCard key={p.id} post={p} compactDesktop={desktop} liked={likedSet.has(p.id)} onLike={() => handleLike(p.id)} user={user}
       isAdmin={isAdmin}
       canEdit={isAdmin || (isOperator && p.created_by_user_id === user?.id)}
-      onEdit={(post) => setComposerPost(post)} onDelete={handleDeletePost} />
+      onEdit={(post) => setComposerPost(post)} onDelete={handleDeletePost}
+      onOpenReels={!desktop ? setReelsInicio : undefined} />
   )
   // Avaliação interna só vale para estabelecimento do NOSSO banco (id uuid).
   // Item vindo do Google (id "g:..." / "geo:...") mostra a nota do próprio
@@ -1212,6 +1219,8 @@ export default function Feed() {
           )}
         </>
       </main>
+
+      {reelsInicio && <ReelsViewer posts={posts} startId={reelsInicio} onClose={() => setReelsInicio(null)} user={user} />}
 
       {reviewPlace && (
         <ReviewModal place={reviewPlace} onClose={() => setReviewPlace(null)} user={user} />
