@@ -17,7 +17,7 @@ import './ToursVisual2026.css'
 import {
   User, Mail, LogOut, ChevronLeft, ChevronRight, CalendarCheck, Megaphone,
   Camera, Pencil, Check, X, Heart, Star,
-  Phone, Flag, AlertCircle, Globe, Loader2, Calendar, CreditCard, Play, Map,
+  Phone, Flag, AlertCircle, Globe, Loader2, Calendar, CreditCard, Play, Map, Gift, BadgeCheck,
 } from 'lucide-react'
 
 const MAX_DESTAQUES = 5
@@ -122,27 +122,30 @@ function PontosCard({ token }) {
     return () => { vivo = false }
   }, [token])
   const saldo = data?.saldo || 0
+  // Pontos Turiva (19/12/2026): seção plana, sem cartão, com o saldo em
+  // destaque e as últimas movimentações embaixo.
   return (
-    <div className="t2026-points rounded-2xl p-4 bg-gradient-to-br from-brand to-orange-400 text-white shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="t2026-points-label text-[12px] font-semibold text-white/90">⭐ Pontos Turiva</p>
-          <p className="t2026-points-value text-[26px] font-extrabold leading-tight mt-0.5">{saldo.toLocaleString('pt-BR')}</p>
-          <p className="t2026-points-hint text-[11px] text-white/85 mt-0.5">Ganhe 1 ponto a cada R$ 1 em reservas pagas.</p>
+    <section className="px-4 py-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-50 text-brand"><Star size={20} className="fill-brand" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12px] font-semibold text-gray-500">Pontos Turiva</p>
+          <p className="text-[24px] font-extrabold leading-none text-gray-900 mt-0.5">{saldo.toLocaleString('pt-BR')} <span className="text-[13px] font-semibold text-gray-400">pontos</span></p>
         </div>
-        <div className="t2026-points-gift w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-2xl">🎁</div>
+        <Gift size={22} className="shrink-0 text-brand" />
       </div>
+      <p className="mt-2 text-[12px] text-gray-500">Ganhe 1 ponto a cada R$ 1 em reservas pagas.</p>
       {data?.itens?.length > 0 && (
-        <div className="t2026-points-history mt-3 pt-3 border-t border-white/20 space-y-1">
+        <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-100">
           {data.itens.slice(0, 3).map((i) => (
-            <div key={i.id} className="flex items-center justify-between text-[11.5px] text-white/90">
-              <span className="truncate pr-2">{i.description || (i.points >= 0 ? 'Pontos ganhos' : 'Resgate')}</span>
-              <span className="font-bold shrink-0">{i.points >= 0 ? '+' : ''}{i.points}</span>
-            </div>
+            <li key={i.id} className="flex items-center justify-between py-2 text-[13px]">
+              <span className="truncate pr-3 text-gray-700">{i.description || (i.points >= 0 ? 'Pontos ganhos' : 'Resgate')}</span>
+              <span className={`shrink-0 font-bold ${i.points >= 0 ? 'text-emerald-600' : 'text-gray-500'}`}>{i.points >= 0 ? '+' : ''}{i.points}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -488,154 +491,9 @@ export default function Profile() {
   const docLabel    = DOC_TYPES.find((d) => d.value === user?.document_type)?.label
   const genderLabel = GENDERS.find((g) => g.value === user?.gender)?.label
 
-  return (
+  // Blocos usados nos dois visuais (turista e criador).
+  const dadosConteudo = (
     <>
-    <div className="lg:hidden min-h-full pb-4 turiva-tours-visual2026 t2026-profile">
-      {/* `turiva-tours-visual2026 t2026-profile`: visual novo da Lojinha (celular). */}
-
-      <header className="t2026-profile-header bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)] lg:max-w-lg lg:mx-auto">
-        <div className="relative flex items-center justify-center min-h-[32px]">
-          <button
-            onClick={() => navigate(-1)}
-            className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
-            aria-label="Voltar"
-          >
-            <ChevronLeft size={20} className="text-gray-700" />
-          </button>
-          <h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('profile.title')}</h1>
-        </div>
-      </header>
-
-      <main className="t2026-profile-main px-4 pt-4 space-y-3 max-w-lg mx-auto">
-
-        {token && user ? (
-          <>
-            {!isCreator && <PontosCard token={token} />}
-            {/* Identity card */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-              {/* Capa editável — some nos perfis de criador (admin/operador), para
-                  o visual limpo estilo Instagram. */}
-              {!isCreator && (
-              <div className="relative h-24">
-                {coverUrl
-                  ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
-                  : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
-                <button
-                  onClick={() => !uploadingCover && coverRef.current?.click()}
-                  className="absolute top-2 right-2 inline-flex items-center gap-1 bg-black/40 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg backdrop-blur-sm active:scale-95 transition-transform"
-                >
-                  {uploadingCover ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
-                  {uploadingCover ? 'Enviando…' : 'Capa'}
-                </button>
-                <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
-              </div>
-              )}
-
-              {isCreator ? (
-                /* Cabeçalho estilo Instagram: avatar à esquerda + stats, nome com
-                   selo/etiqueta abaixo. Vale para admin E operador. */
-                <div className="px-5 py-5">
-                  <div className="flex items-center gap-5">
-                    {/* Admin e operador: avatar com anel de story (24h) e "+"
-                        para adicionar/gerenciar o PRÓPRIO story (é o dono). */}
-                    <LiveAvatarStories
-                      avatarUrl={avatarUrl}
-                      initials={initials}
-                      isAdmin={isCreator}
-                      uploadingPhoto={uploadingPhoto}
-                      onPickPhoto={() => fileRef.current?.click()}
-                    />
-                    <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
-                    <div className="flex-1 flex justify-around text-center pl-4">
-                      <div>
-                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{postCount}</p>
-                        <p className="text-[12px] text-gray-500 mt-0.5">publicações</p>
-                      </div>
-                      <div>
-                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{highlightCount ?? '—'}</p>
-                        <p className="text-[12px] text-gray-500 mt-0.5">destaques</p>
-                      </div>
-                      <div>
-                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{fmtCompacto(totalCurtidas)}</p>
-                        <p className="text-[12px] text-gray-500 mt-0.5">curtidas</p>
-                      </div>
-                    </div>
-                  </div>
-                  {photoError && (
-                    <p className="text-[11px] text-red-500 bg-red-50 rounded-lg px-3 py-1.5 mt-2 text-center">{photoError}</p>
-                  )}
-                  <div className="mt-3">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="font-bold text-gray-900 text-[15px] leading-tight break-words">{user.full_name}</p>
-                      {isAdmin
-                        ? <VerifiedBadge size={16} />
-                        : <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-50 text-brand">Operador</span>}
-                    </div>
-                    <p className="text-[12.5px] text-gray-400 break-all mt-0.5">{user.email}</p>
-                  </div>
-                </div>
-              ) : (
-              <div className="px-6 pb-6 -mt-10 flex flex-col items-center text-center">
-                <div className="relative mb-4">
-                  <div className="w-[88px] h-[88px] rounded-full bg-brand/10 flex items-center justify-center overflow-hidden ring-4 ring-white shadow-md">
-                    {avatarUrl ? (
-                      <img src={avatarUrl} alt="Foto de perfil" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-brand font-bold text-[28px] leading-none select-none">{initials}</span>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => !uploadingPhoto && fileRef.current?.click()}
-                    className="absolute bottom-0 right-0 w-8 h-8 bg-brand rounded-full flex items-center justify-center shadow-md active:scale-95 transition-transform"
-                  >
-                    {uploadingPhoto
-                      ? <Loader2 size={14} className="text-white animate-spin" />
-                      : <Camera size={14} className="text-white" />
-                    }
-                  </button>
-                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
-                </div>
-                {(photoError || coverError) && (
-                  <p className="text-[11px] text-red-500 bg-red-50 rounded-lg px-3 py-1.5 mb-2 w-full text-center">{photoError || coverError}</p>
-                )}
-                <p className="font-extrabold text-gray-900 text-[18px] leading-tight break-words w-full">{user.full_name}</p>
-                <div className="flex items-center gap-1.5 mt-1.5 text-gray-400">
-                  <Mail size={12} />
-                  <span className="text-[13px] break-all">{user.email}</span>
-                </div>
-                <div className="flex items-center gap-2 mt-3">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-orange-50 text-brand">
-                    {user.user_type === 'operator' ? 'Operador'
-                      : user.affiliate_code ? 'Turista · Afiliado' : 'Turista'}
-                  </span>
-                  {user.whatsapp_valid === true && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-50 text-emerald-600">
-                      ✓ WhatsApp
-                    </span>
-                  )}
-                </div>
-              </div>
-              )}
-            </div>
-
-            {/* Destaques (stories) — admin (Turiva) e operador (os próprios) */}
-            {isCreator && (
-              <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-                <Stories owner={isOperator ? user.id : undefined} canManage />
-              </div>
-            )}
-
-            {/* Lojinha do operador — os serviços que ele oferece (o que o
-                cliente vê no perfil público). */}
-            {isOperator && <MinhaLojinha meId={user.id} />}
-
-            {/* Grade de publicações (estilo Instagram) — admin e operador */}
-            {isCreator && <PostsGrid posts={meusPosts} onOpen={setPostoAberto} />}
-
-            {/* Dados pessoais — ocultos no perfil do admin (visual limpo) */}
-            {user.user_type !== 'admin' && (
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
                 <span className="font-semibold text-gray-800 text-[14px]">{t('profile.personalData')}</span>
                 {!editing ? (
@@ -816,6 +674,285 @@ export default function Profile() {
                   )
                 })()}
               </div>
+    </>
+  )
+  const idiomaConteudo = (
+    <>
+          <div className="px-5 py-3.5 border-b border-gray-50 flex items-center gap-2">
+            <Globe size={15} className="text-brand" />
+            <span className="font-semibold text-gray-800 text-[14px]">{t('profile.language')}</span>
+          </div>
+          <div className="flex">
+            {LANGS.map((lang, i) => {
+              const active = i18n.language === lang.code
+              return (
+                <button
+                  key={lang.code}
+                  onClick={() => setLang(lang.code)}
+                  className={`flex-1 flex flex-col items-center gap-1 py-3 text-[12px] font-semibold transition-colors ${i > 0 ? 'border-l border-gray-50' : ''} ${active ? 'bg-orange-50 text-brand' : 'text-gray-500 active:bg-gray-50'}`}
+                >
+                  <span className="text-[22px]">{lang.flag}</span>
+                  {lang.label}
+                </button>
+              )
+            })}
+          </div>
+    </>
+  )
+
+  // Perfil do turista no celular (19/12/2026): fundo branco, sem cartões de
+  // cantos redondos; capa, foto e nome no topo, atalhos e seções separadas por
+  // faixas finas (como os apps de banco). Admin e operador seguem o visual
+  // de criador mais abaixo.
+  const faixa = <div className="h-2 bg-gray-100/80" />
+  const editarPerfil = () => { startEdit(); setTimeout(() => document.getElementById('perfil-dados')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }
+  if (!isCreator) return (
+    <>
+    <div className="lg:hidden min-h-[calc(100dvh-68px)] bg-white pb-6">
+      <header className="sticky top-0 z-40 flex items-center justify-center bg-white px-4 h-14 border-b border-gray-100">
+        <button onClick={() => navigate(-1)} className="absolute left-3 w-9 h-9 rounded-full flex items-center justify-center active:bg-gray-100" aria-label="Voltar">
+          <ChevronLeft size={22} className="text-gray-800" />
+        </button>
+        <h1 className="text-[17px] font-bold text-gray-900">{user?.username ? `@${user.username}` : t('profile.title')}</h1>
+      </header>
+
+      {token && user ? (
+        <>
+          {/* Capa de ponta a ponta */}
+          <div className="relative h-32">
+            {coverUrl
+              ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
+              : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
+            <button onClick={() => !uploadingCover && coverRef.current?.click()}
+              className="absolute bottom-2 right-3 inline-flex items-center gap-1 bg-black/45 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm active:scale-95">
+              {uploadingCover ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
+              {uploadingCover ? 'Enviando…' : 'Trocar capa'}
+            </button>
+            <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
+          </div>
+
+          {/* Foto, nome e selos */}
+          <div className="px-4">
+            <div className="relative -mt-11 w-fit">
+              <div className="w-[88px] h-[88px] rounded-full bg-orange-50 flex items-center justify-center overflow-hidden ring-4 ring-white">
+                {avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" className="w-full h-full object-cover" />
+                  : <span className="text-brand font-bold text-[28px] leading-none select-none">{initials}</span>}
+              </div>
+              <button onClick={() => !uploadingPhoto && fileRef.current?.click()} aria-label="Trocar foto"
+                className="absolute bottom-0.5 right-0.5 w-7 h-7 bg-brand rounded-full flex items-center justify-center ring-2 ring-white active:scale-95">
+                {uploadingPhoto ? <Loader2 size={13} className="text-white animate-spin" /> : <Camera size={13} className="text-white" />}
+              </button>
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
+            </div>
+            {(photoError || coverError) && <p className="mt-2 text-[12px] text-red-500">{photoError || coverError}</p>}
+            <div className="mt-2 flex items-center gap-1.5">
+              <p className="text-[19px] font-extrabold leading-tight text-gray-900 break-words">{user.full_name}</p>
+              {user.whatsapp_valid === true && <BadgeCheck size={18} className="shrink-0 text-emerald-500" aria-label="WhatsApp verificado" />}
+            </div>
+            <p className="text-[13px] text-gray-500 break-all">{user.email}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">{user.affiliate_code ? 'Turista · Afiliado' : 'Turista'}</span>
+              {user.whatsapp_valid === true && <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">WhatsApp verificado</span>}
+            </div>
+            <button onClick={editarPerfil} className="mt-4 w-full h-9 rounded-lg bg-gray-100 text-[14px] font-semibold text-gray-900 active:bg-gray-200">Editar perfil</button>
+          </div>
+
+          {/* Atalhos */}
+          <nav className="mt-4 grid grid-cols-3 border-t border-gray-100" aria-label="Atalhos">
+            {MENU.map(({ icon: Icon, label, to }) => (
+              <button key={label} onClick={() => navigate(to)} className="flex flex-col items-center gap-1.5 py-3.5 active:bg-gray-50">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-orange-50 text-brand"><Icon size={19} /></span>
+                <span className="px-1 text-center text-[11.5px] font-semibold leading-tight text-gray-700">{label.includes('Afiliado') ? 'Afiliado' : label}</span>
+              </button>
+            ))}
+          </nav>
+
+          {faixa}
+          <PontosCard token={token} />
+          {faixa}
+          <section id="perfil-dados" className="scroll-mt-16">{dadosConteudo}</section>
+          {faixa}
+          <section>{idiomaConteudo}</section>
+          {faixa}
+          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-5 py-4 text-red-500 font-semibold text-[14px] active:bg-red-50">
+            <LogOut size={18} /> {t('profile.logout')}
+          </button>
+          {faixa}
+        </>
+      ) : (
+        <>
+          <div className="px-6 pt-10 pb-8 flex flex-col items-center text-center">
+            <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mb-4"><User size={32} className="text-gray-300" /></div>
+            <p className="font-bold text-gray-900 text-[17px] mb-1">{t('profile.guestTitle')}</p>
+            <p className="text-[13px] text-gray-500 mb-5">{t('profile.guestSub')}</p>
+            <button onClick={() => navigate('/login')} className="w-full h-11 bg-brand text-white rounded-lg font-bold text-sm active:opacity-90 mb-2">{t('profile.loginBtn')}</button>
+            <button onClick={() => navigate('/cadastro', { state: { tab: 'register' } })} className="w-full h-11 bg-gray-100 text-gray-900 rounded-lg font-bold text-sm active:bg-gray-200">{t('profile.registerBtn')}</button>
+          </div>
+          {faixa}
+          <section>{idiomaConteudo}</section>
+          {faixa}
+        </>
+      )}
+
+      <p className="pt-5 text-center text-[11px] text-gray-500">
+        <Link to="/termos" className="hover:text-brand">Termos de Uso</Link>{' · '}<Link to="/privacidade" className="hover:text-brand">Privacidade</Link>
+      </p>
+      <p className="pt-1 text-center text-[11px] text-gray-400">{versionLabel()}</p>
+    </div>
+    <div className="hidden lg:block">
+      <ProfileDesktop />
+    </div>
+    </>
+  )
+
+  return (
+    <>
+    <div className="lg:hidden min-h-full pb-4 turiva-tours-visual2026 t2026-profile">
+      {/* `turiva-tours-visual2026 t2026-profile`: visual novo da Lojinha (celular). */}
+
+      <header className="t2026-profile-header bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)] lg:max-w-lg lg:mx-auto">
+        <div className="relative flex items-center justify-center min-h-[32px]">
+          <button
+            onClick={() => navigate(-1)}
+            className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
+            aria-label="Voltar"
+          >
+            <ChevronLeft size={20} className="text-gray-700" />
+          </button>
+          <h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('profile.title')}</h1>
+        </div>
+      </header>
+
+      <main className="t2026-profile-main px-4 pt-4 space-y-3 max-w-lg mx-auto">
+
+        {token && user ? (
+          <>
+            {/* Identity card */}
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+              {/* Capa editável — some nos perfis de criador (admin/operador), para
+                  o visual limpo estilo Instagram. */}
+              {!isCreator && (
+              <div className="relative h-24">
+                {coverUrl
+                  ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
+                  : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
+                <button
+                  onClick={() => !uploadingCover && coverRef.current?.click()}
+                  className="absolute top-2 right-2 inline-flex items-center gap-1 bg-black/40 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg backdrop-blur-sm active:scale-95 transition-transform"
+                >
+                  {uploadingCover ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
+                  {uploadingCover ? 'Enviando…' : 'Capa'}
+                </button>
+                <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
+              </div>
+              )}
+
+              {isCreator ? (
+                /* Cabeçalho estilo Instagram: avatar à esquerda + stats, nome com
+                   selo/etiqueta abaixo. Vale para admin E operador. */
+                <div className="px-5 py-5">
+                  <div className="flex items-center gap-5">
+                    {/* Admin e operador: avatar com anel de story (24h) e "+"
+                        para adicionar/gerenciar o PRÓPRIO story (é o dono). */}
+                    <LiveAvatarStories
+                      avatarUrl={avatarUrl}
+                      initials={initials}
+                      isAdmin={isCreator}
+                      uploadingPhoto={uploadingPhoto}
+                      onPickPhoto={() => fileRef.current?.click()}
+                    />
+                    <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
+                    <div className="flex-1 flex justify-around text-center pl-4">
+                      <div>
+                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{postCount}</p>
+                        <p className="text-[12px] text-gray-500 mt-0.5">publicações</p>
+                      </div>
+                      <div>
+                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{highlightCount ?? '—'}</p>
+                        <p className="text-[12px] text-gray-500 mt-0.5">destaques</p>
+                      </div>
+                      <div>
+                        <p className="text-[20px] font-extrabold text-gray-900 leading-none">{fmtCompacto(totalCurtidas)}</p>
+                        <p className="text-[12px] text-gray-500 mt-0.5">curtidas</p>
+                      </div>
+                    </div>
+                  </div>
+                  {photoError && (
+                    <p className="text-[11px] text-red-500 bg-red-50 rounded-lg px-3 py-1.5 mt-2 text-center">{photoError}</p>
+                  )}
+                  <div className="mt-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="font-bold text-gray-900 text-[15px] leading-tight break-words">{user.full_name}</p>
+                      {isAdmin
+                        ? <VerifiedBadge size={16} />
+                        : <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-50 text-brand">Operador</span>}
+                    </div>
+                    <p className="text-[12.5px] text-gray-400 break-all mt-0.5">{user.email}</p>
+                  </div>
+                </div>
+              ) : (
+              <div className="px-6 pb-6 -mt-10 flex flex-col items-center text-center">
+                <div className="relative mb-4">
+                  <div className="w-[88px] h-[88px] rounded-full bg-brand/10 flex items-center justify-center overflow-hidden ring-4 ring-white shadow-md">
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="Foto de perfil" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-brand font-bold text-[28px] leading-none select-none">{initials}</span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => !uploadingPhoto && fileRef.current?.click()}
+                    className="absolute bottom-0 right-0 w-8 h-8 bg-brand rounded-full flex items-center justify-center shadow-md active:scale-95 transition-transform"
+                  >
+                    {uploadingPhoto
+                      ? <Loader2 size={14} className="text-white animate-spin" />
+                      : <Camera size={14} className="text-white" />
+                    }
+                  </button>
+                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
+                </div>
+                {(photoError || coverError) && (
+                  <p className="text-[11px] text-red-500 bg-red-50 rounded-lg px-3 py-1.5 mb-2 w-full text-center">{photoError || coverError}</p>
+                )}
+                <p className="font-extrabold text-gray-900 text-[18px] leading-tight break-words w-full">{user.full_name}</p>
+                <div className="flex items-center gap-1.5 mt-1.5 text-gray-400">
+                  <Mail size={12} />
+                  <span className="text-[13px] break-all">{user.email}</span>
+                </div>
+                <div className="flex items-center gap-2 mt-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-orange-50 text-brand">
+                    {user.user_type === 'operator' ? 'Operador'
+                      : user.affiliate_code ? 'Turista · Afiliado' : 'Turista'}
+                  </span>
+                  {user.whatsapp_valid === true && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-50 text-emerald-600">
+                      ✓ WhatsApp
+                    </span>
+                  )}
+                </div>
+              </div>
+              )}
+            </div>
+
+            {/* Destaques (stories) — admin (Turiva) e operador (os próprios) */}
+            {isCreator && (
+              <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                <Stories owner={isOperator ? user.id : undefined} canManage />
+              </div>
+            )}
+
+            {/* Lojinha do operador — os serviços que ele oferece (o que o
+                cliente vê no perfil público). */}
+            {isOperator && <MinhaLojinha meId={user.id} />}
+
+            {/* Grade de publicações (estilo Instagram) — admin e operador */}
+            {isCreator && <PostsGrid posts={meusPosts} onOpen={setPostoAberto} />}
+
+            {/* Dados pessoais — ocultos no perfil do admin (visual limpo) */}
+            {user.user_type !== 'admin' && (
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+              {dadosConteudo}
             </div>
             )}
           </>
@@ -839,25 +976,7 @@ export default function Profile() {
         {/* Language picker — oculto no perfil do admin */}
         {!isAdmin && (
         <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-gray-50 flex items-center gap-2">
-            <Globe size={15} className="text-brand" />
-            <span className="font-semibold text-gray-800 text-[14px]">{t('profile.language')}</span>
-          </div>
-          <div className="flex">
-            {LANGS.map((lang, i) => {
-              const active = i18n.language === lang.code
-              return (
-                <button
-                  key={lang.code}
-                  onClick={() => setLang(lang.code)}
-                  className={`flex-1 flex flex-col items-center gap-1 py-3 text-[12px] font-semibold transition-colors ${i > 0 ? 'border-l border-gray-50' : ''} ${active ? 'bg-orange-50 text-brand' : 'text-gray-500 active:bg-gray-50'}`}
-                >
-                  <span className="text-[22px]">{lang.flag}</span>
-                  {lang.label}
-                </button>
-              )
-            })}
-          </div>
+          {idiomaConteudo}
         </div>
         )}
 

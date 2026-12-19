@@ -1,5 +1,6 @@
 // Perfil no visual novo da Lojinha, só no celular (aprovado pelo dono em
-// 12/11/2026). O PC não muda: as regras ficam no @media do CSS e a versão de
+// 12/11/2026). Desde 19/12/2026 vale para admin e operador; o turista tem o
+// visual branco próprio. O PC não muda: as regras ficam no @media do CSS e a versão de
 // PC é outro componente.
 
 import test from 'node:test'
@@ -31,18 +32,18 @@ test('cabeçalho laranja que rola com a página e 1º cartão sobre a borda dele
   assert.match(css, /\.t2026-profile-main > button \{[^}]*border-radius: 22px;/, 'cards no padrão da Lojinha')
 })
 
-test('cartão de pontos branco com o número em laranja', () => {
-  for (const c of ['t2026-points ', 't2026-points-label ', 't2026-points-value ', 't2026-points-hint ', 't2026-points-gift ', 't2026-points-history ']) {
-    assert.ok(perfil.includes(`className="${c}`), `${c.trim()} no PontosCard`)
-  }
-  assert.match(css, /\.t2026-points \{[^}]*background: white;/)
-  assert.match(css, /\.t2026-points-value \{\s*color: #ff6200;/)
+test('perfil do turista (19/12/2026): fundo branco, sem cartões, pontos em seção plana', () => {
+  assert.match(perfil, /if \(!isCreator\) return \(/)
+  assert.match(perfil, /lg:hidden min-h-\[calc\(100dvh-68px\)\] bg-white/)
+  assert.match(perfil, /<section id="perfil-dados"/)
+  assert.match(perfil, /function PontosCard\(\{ token \}\)[\s\S]*?<section className="px-4 py-4">/)
+  assert.match(perfil, /aria-label="Atalhos"/)
 })
 
 test('tudo isso vale só no celular (o PC continua igual)', () => {
   const inicioMedia = css.indexOf('@media (max-width: 1023px)')
   assert.notEqual(inicioMedia, -1)
-  for (const c of ['.t2026-profile-header', '.t2026-profile-main', '.t2026-points']) {
+  for (const c of ['.t2026-profile-header', '.t2026-profile-main']) {
     assert.ok(css.indexOf(c) > inicioMedia, `${c} dentro do @media de celular`)
   }
 })
