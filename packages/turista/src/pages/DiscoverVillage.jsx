@@ -9,10 +9,13 @@ export default function DiscoverVillage(){
   // O botão Publicar continua entrando no feed, mesmo com aba anterior de guia.
   const guide=params.get('aba')==='guia'&&params.get('novo')!=='1'
   const initialQuery=typeof location.state?.guideQuery==='string'?location.state.guideQuery.slice(0,200):''
-  const tabClass=active=>'flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-semibold transition-colors lg:flex-1 lg:gap-2 lg:rounded-xl lg:px-3 lg:py-2 lg:text-sm lg:font-bold '+(active?'text-brand lg:bg-brand lg:text-white':'text-gray-600 lg:hover:bg-gray-50')
+  // Abas em pílula (celular e PC): a ativa em laranja, a outra em cinza.
+  const tabClass=active=>'flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-bold transition-colors lg:gap-2 lg:rounded-xl lg:py-2 lg:text-sm '+(active?'bg-brand text-white shadow-sm':'text-gray-600 hover:bg-gray-50')
   return <div className="min-h-full">
-    <nav aria-label="Descubra a Vila: seções" className="max-w-5xl lg:max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 pt-1 lg:pt-3">
-      <div className="flex items-center justify-center gap-3 lg:gap-1 lg:rounded-2xl lg:border lg:border-gray-200 lg:bg-white lg:p-1">
+    <nav aria-label="Descubra a Vila: seções" className="max-w-5xl lg:max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 pt-3 lg:pt-3">
+      {/* Título da aba no celular (no PC o título vem da própria tela). */}
+      <div className="lg:hidden mb-2.5"><h1 className="font-giro text-[24px] font-semibold text-gray-900 leading-tight">Descubra</h1><p className="text-[13px] text-gray-500">O que está acontecendo em Jeri e região</p></div>
+      <div className="flex items-center gap-1 rounded-full lg:rounded-2xl border border-gray-200 bg-white p-1 shadow-sm">
         <Link to="/eventos/" aria-current={!guide?'page':undefined} className={tabClass(!guide)}><Newspaper size={17}/> Novidades</Link>
         <Link to="/eventos/?aba=guia" aria-current={guide?'page':undefined} className={tabClass(guide)}><BookOpen size={17}/> Guia e destinos</Link>
       </div>

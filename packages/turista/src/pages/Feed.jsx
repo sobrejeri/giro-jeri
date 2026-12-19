@@ -17,7 +17,7 @@ import {
   BadgePercent, BedDouble, UtensilsCrossed, ShoppingBag, Sparkles,
   Star, Instagram, Navigation, Globe, MessageCircle, Send, Trash2, X,
   Search, Pencil, Plus,
-  Wine, ShoppingCart, Pill, Scissors, Shirt, Wind, Volume2, VolumeX, Play, ArrowRight, ChevronDown, BookOpen, Compass,
+  Wine, ShoppingCart, Pill, Scissors, Shirt, Wind, Volume2, VolumeX, Play, ArrowRight, ChevronDown, ChevronRight, BookOpen, Compass,
 } from 'lucide-react'
 import './ToursVisual2026.css'
 
@@ -435,6 +435,9 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [expandido, setExpandido] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
+  // Proporção da foto, como no Instagram: entre 4:5 (em pé) e 1,91:1 (deitada).
+  // Assim o cartaz aparece inteiro, sem faixas cinzas nem cortes grandes.
+  const [proporcao, setProporcao] = useState(post.video_url ? 0.8 : 1)
   const detailRef = useRef(null)
   useEffect(() => {
     if (detailOpen && detailRef.current && !detailRef.current.open) detailRef.current.showModal()
@@ -490,61 +493,51 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
         </div>
       </div> : <>
 
-      {/* ── Mídia full-bleed (estilo Instagram): preenche a largura toda; fundo
-          desfocado completa as laterais sem cortar/ampliar a imagem ── */}
-      <div className="relative w-full aspect-[4/5] overflow-hidden bg-gray-900 turiva-feed-media">
+      {/* ── Cabeçalho acima da foto (como no Instagram) ── */}
+      <div className="flex items-center gap-2.5 px-4 py-2.5">
+        <button
+          onClick={() => { if (showRing) setStoryOpen(true); else openAuthor() }}
+          aria-label={authorName}
+          className={`shrink-0 rounded-full ${showRing ? (hasUnseen ? 'p-[2px] bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600' : 'p-[2px] bg-gray-200') : ''} active:scale-95 transition-transform`}
+        >
+          <div className={`w-9 h-9 rounded-full overflow-hidden bg-white ${showRing ? 'ring-2 ring-white' : 'ring-1 ring-gray-200'}`}>
+            <img src={post.author_avatar || (isOperatorPost ? '' : `${import.meta.env.BASE_URL}logo-icon.jpeg`)} alt=""
+              className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+          </div>
+        </button>
+        <button onClick={openAuthor} className="min-w-0 flex-1 text-left active:opacity-80">
+          <p className="text-[14px] font-semibold text-gray-900 leading-tight flex items-center gap-1">
+            {authorName} {!isOperatorPost && <VerifiedBadge size={13} />}
+          </p>
+          <p className="text-[12px] text-gray-500 leading-tight truncate">
+            {isPromo ? t('feedPg.promoLabel') : t('feedPg.eventLabel')} · {post.location || 'Jericoacoara'}
+          </p>
+        </button>
+        {dateLabel && !isPromo && (
+          <span className="shrink-0 inline-flex items-center gap-1 bg-orange-50 text-brand text-[11px] font-bold px-2.5 py-1 rounded-full">
+            <Calendar size={12} /> {dateLabel}
+          </span>
+        )}
+        {isPromo && post.discount_label && (
+          <span className="shrink-0 inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 text-[11px] font-extrabold px-2.5 py-1 rounded-full">
+            <BadgePercent size={12} /> {post.discount_label}
+          </span>
+        )}
+      </div>
+
+      {/* ── Mídia de ponta a ponta, na proporção da própria foto ── */}
+      <div className="relative w-full overflow-hidden bg-gray-100 turiva-feed-media" style={{ aspectRatio: String(proporcao) }}>
         {post.video_url ? (
           <FeedVideo src={post.video_url} poster={post.image_url} />
         ) : post.image_url ? (
-          <>
-            <img src={post.image_url} alt="" aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-60" draggable={false} />
-            <img src={post.image_url} alt={post.title}
-              className="relative z-10 w-full h-full object-contain" draggable={false} />
-          </>
+          <img src={post.image_url} alt={post.title}
+            onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) setProporcao(Math.min(1.91, Math.max(0.8, w / h))) }}
+            className="absolute inset-0 w-full h-full object-cover lg:object-contain" draggable={false} />
         ) : (
-          <div className={`w-full h-full flex items-center justify-center p-6 ${isPromo ? 'bg-gradient-to-br from-emerald-500 to-teal-400' : 'bg-gradient-to-br from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]'}`}>
+          <div className={`absolute inset-0 flex items-center justify-center p-6 ${isPromo ? 'bg-gradient-to-br from-emerald-500 to-teal-400' : 'bg-gradient-to-br from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]'}`}>
             <p className="text-white font-extrabold text-2xl text-center leading-tight">{post.title}</p>
           </div>
         )}
-
-        {/* Gradiente + cabeçalho SOBRE a imagem */}
-        <div className="absolute top-0 inset-x-0 h-24 z-20 bg-gradient-to-b from-black/55 to-transparent pointer-events-none" />
-        <div className="absolute top-3 inset-x-0 z-20 px-4 flex items-center gap-2.5">
-          {/* Foto → Turiva abre o story; operador abre o perfil dele */}
-          <button
-            onClick={() => { if (showRing) setStoryOpen(true); else openAuthor() }}
-            aria-label={authorName}
-            className={`shrink-0 rounded-full ${showRing ? (hasUnseen ? 'p-[2px] bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600' : 'p-[2px] bg-white/70') : ''} active:scale-95 transition-transform`}
-          >
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center overflow-hidden ${showRing ? 'ring-2 ring-white' : 'border-2 border-white/70'} ${isPromo ? 'bg-emerald-500' : 'bg-brand'}`}>
-              {post.author_avatar ? (
-                <img src={post.author_avatar} alt="" className="w-full h-full object-cover" />
-              ) : isPromo ? (
-                <BadgePercent size={16} className="text-white" />
-              ) : (
-                <MapPin size={16} className="text-white" />
-              )}
-            </div>
-          </button>
-          {/* Nome → abre o perfil (Turiva ou operador) */}
-          <button onClick={openAuthor} className="min-w-0 text-left active:opacity-80">
-            <p className="text-[13px] font-bold text-white leading-tight drop-shadow flex items-center gap-1">
-              {authorName} {!isOperatorPost && <VerifiedBadge size={13} />}
-            </p>
-            <p className="text-[11px] text-white/80 leading-tight drop-shadow">{isPromo ? t('feedPg.promoLabel') : t('feedPg.eventLabel')} · Jericoacoara</p>
-          </button>
-          {dateLabel && !isPromo && (
-            <span className="ml-auto inline-flex items-center gap-1 bg-white/90 backdrop-blur text-brand text-[11px] font-bold px-2.5 py-1 rounded-full shadow">
-              <Calendar size={12} /> {dateLabel}
-            </span>
-          )}
-          {isPromo && post.discount_label && (
-            <span className="ml-auto inline-flex items-center gap-1 bg-white/90 backdrop-blur text-emerald-600 text-[11px] font-extrabold px-2.5 py-1 rounded-full shadow">
-              {post.discount_label}
-            </span>
-          )}
-        </div>
       </div>
 
       {/* ── Ações (curtir · comentar · compartilhar) ── */}
@@ -578,7 +571,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
 
       <div className="px-4 py-3 space-y-1.5">
         <p className="text-[14px] text-gray-900">
-          <span className="font-bold">Turiva</span>{' '}
+          <span className="font-bold">{authorName}</span>{' '}
           {publicUrl ? <a href={publicUrl} className="font-semibold hover:underline">{post.title}</a> : <span className="font-semibold">{post.title}</span>}
         </p>
         {post.body && (
@@ -596,12 +589,14 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3 pt-1 text-[12px] text-gray-500">
-          {post.event_time && <span className="flex items-center gap-1"><Clock size={12} className="text-brand" />{post.event_time}</span>}
-          {validLabel && isPromo && <span className="flex items-center gap-1"><Calendar size={12} className="text-emerald-500" />{t('feedPg.validUntil', { date: validLabel })}</span>}
-          {post.location && <span className="flex items-center gap-1"><MapPin size={12} className="text-brand" />{post.location}</span>}
-          {destination&&<a href={destination.url} className="flex items-center gap-1 font-semibold text-brand"><Globe size={13}/>{destination.name} · Guia Turiva</a>}
-        </div>
+        {(post.event_time || (validLabel && isPromo) || post.location || destination) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px] font-medium">
+            {post.event_time && <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-gray-700"><Clock size={12} className="text-brand" />{post.event_time}</span>}
+            {validLabel && isPromo && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><Calendar size={12} />{t('feedPg.validUntil', { date: validLabel })}</span>}
+            {post.location && <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-gray-700"><MapPin size={12} className="text-brand" />{post.location}</span>}
+            {destination && <a href={destination.url} className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 font-semibold text-brand"><Globe size={12}/>{destination.name} · Guia Turiva</a>}
+          </div>
+        )}
         {/* Link "ver comentários" (estilo Instagram) — abre o sheet ao tocar. */}
         {post.comment_count > 0 && (
           <button onClick={() => setCommentsOpen(true)} className="text-[13px] text-gray-400 active:text-gray-600">
@@ -1105,7 +1100,7 @@ export default function Feed() {
         </div>
       </header>}
 
-      <div className="max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="block rounded-2xl border border-orange-100 bg-orange-50 p-3 text-gray-800"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand"/> Explore o Guia Turiva</span><span className="block text-xs text-gray-600 mt-1">Pesquise destinos, histórias, curiosidades e roteiros.</span><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
+      <div className="max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50 px-3 py-2.5 text-gray-800 lg:block lg:p-3"><span className="grid place-items-center h-9 w-9 rounded-xl bg-white text-brand shadow-sm shrink-0 lg:hidden"><BookOpen size={18}/></span><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand hidden lg:inline"/> Guia Turiva</span><span className="block text-xs text-gray-600 truncate lg:whitespace-normal lg:mt-1">Destinos, histórias e roteiros de Jeri</span></span><ChevronRight size={18} className="text-brand shrink-0 lg:hidden"/><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className={`t2026-stories lg:max-w-2xl lg:mx-auto ${desktop ? '': '!mt-2'}`} />
       {desktop && <section className="turiva-premium-hero">
