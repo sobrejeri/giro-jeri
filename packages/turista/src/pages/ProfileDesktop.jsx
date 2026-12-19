@@ -13,7 +13,7 @@ import { WhatsappCheck } from './Profile'
 import {
   Camera, Loader2, CalendarCheck, User, CreditCard, Heart, LifeBuoy,
   CheckCircle2, Star, ChevronRight, LogOut, Pencil, Check, X,
-  AlertCircle, Globe, Megaphone,
+  AlertCircle, Globe, Megaphone, BadgeCheck,
 } from 'lucide-react'
 import { useFavorites } from '../contexts/FavoritesContext'
 
@@ -64,6 +64,8 @@ export default function ProfileDesktop() {
   const bookings  = Array.isArray(bookingsData?.data) ? bookingsData.data
                   : Array.isArray(bookingsData)       ? bookingsData
                   : []
+  // Pontos Turiva (no lugar de "avaliações", que mostrava sempre 0).
+  const { data: loyalty } = useQuery({ queryKey: ['loyalty'], queryFn: () => api.getLoyalty(), enabled: !!token })
   const concluded = bookings.filter((b) => (b.status_operational || b.status) === 'completed').length
 
   const firstName = user?.full_name?.split(' ')[0] || 'viajante'
@@ -72,7 +74,7 @@ export default function ProfileDesktop() {
   const STATS = [
     { icon: CalendarCheck, value: bookings.length, label: t('profile.stats.bookings'),  tint: 'bg-blue-50 text-blue-600' },
     { icon: CheckCircle2,  value: concluded,        label: t('profile.stats.completed'), tint: 'bg-emerald-50 text-emerald-600' },
-    { icon: Star,          value: 0,                label: t('profile.stats.reviews'),   tint: 'bg-amber-50 text-amber-500' },
+    { icon: Star,          value: (loyalty?.saldo || 0).toLocaleString('pt-BR'), label: 'Pontos Turiva', tint: 'bg-amber-50 text-amber-500' },
     { icon: Heart,         value: favsCount,         label: t('profile.stats.favorites'), tint: 'bg-rose-50 text-rose-500' },
   ]
 
@@ -223,72 +225,85 @@ export default function ProfileDesktop() {
     reader.readAsDataURL(file)
   }
 
-  // Visitante não logado
+  // Visitante não logado: o mesmo convite do celular, numa folha central.
   if (!token) {
     return (
-      <div className="max-w-md mx-auto px-6 py-20 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-brand/10 flex items-center justify-center mx-auto mb-4"><User size={28} className="text-brand" /></div>
-        <h1 className="text-2xl font-extrabold text-gray-900">Entre na sua conta</h1>
-        <p className="text-gray-500 mt-2 mb-6">Acesse para ver suas reservas e gerenciar seu perfil.</p>
-        <button onClick={() => navigate('/login')} className="bg-brand hover:bg-brand-600 text-white font-bold px-6 py-3 rounded-xl">Entrar</button>
+      <div className="max-w-xl mx-auto px-6 py-10">
+        <div className="bg-white rounded-2xl border border-gray-100 p-8">
+          <img src={`${import.meta.env.BASE_URL}logo-icon.jpeg`} alt="Turiva" className="h-14 w-14 rounded-2xl object-cover" />
+          <h1 className="mt-5 text-[30px] font-extrabold leading-tight text-gray-900">Sua viagem a Jeri num só lugar</h1>
+          <p className="mt-2 text-[15px] text-gray-500">Entre ou crie sua conta grátis para reservar e acompanhar tudo pelo app.</p>
+          <ul className="mt-6 space-y-4">
+            {[
+              { Icon: CalendarCheck, titulo: 'Suas reservas', texto: 'Passeios e transfers com data, horário e status.' },
+              { Icon: Star, titulo: 'Pontos Turiva', texto: 'Ganhe 1 ponto a cada R$ 1 em reservas pagas.' },
+              { Icon: Heart, titulo: 'Favoritos', texto: 'Guarde os passeios que você quer fazer.' },
+            ].map(({ Icon, titulo, texto }) => (
+              <li key={titulo} className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-50 text-brand"><Icon size={19} /></span>
+                <span className="pt-0.5"><span className="block text-[15px] font-bold text-gray-900">{titulo}</span><span className="block text-[14px] text-gray-500">{texto}</span></span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-8 grid grid-cols-2 gap-3">
+            <button onClick={() => navigate('/login')} className="h-12 bg-brand hover:bg-brand-600 text-white font-bold rounded-xl">Entrar</button>
+            <button onClick={() => navigate('/cadastro', { state: { tab: 'register' } })} className="h-12 border border-gray-300 hover:bg-gray-50 text-gray-900 font-bold rounded-xl">Criar conta grátis</button>
+          </div>
+        </div>
       </div>
     )
   }
 
+  // Perfil no PC (19/12/2026): mesma linha do celular — sem capa, foto e nome
+  // no topo, números reais e seções numa folha branca única.
+  const secao = 'border-t border-gray-100 px-8 py-6'
   return (
-    <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-6">
-      {/* ── Banner / capa editável ───────────────────────── */}
-      <div className="relative rounded-2xl overflow-hidden h-44 xl:h-48">
-        {coverUrl
-          ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
-          : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
-        <div className="absolute inset-0 bg-black/10" />
-        <button
-          onClick={() => !uploadingCover && coverRef.current?.click()}
-          className="absolute top-3 right-3 inline-flex items-center gap-1.5 bg-black/40 hover:bg-black/55 text-white text-[12px] font-semibold px-3 py-1.5 rounded-lg backdrop-blur-sm transition-colors"
-        >
-          {uploadingCover ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
-          {uploadingCover ? 'Enviando…' : 'Alterar capa'}
-        </button>
-        <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
-      </div>
-      {(coverError || photoError) && (
-        <p className="mt-2 text-[12px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{coverError || photoError}</p>
-      )}
-      <div className="px-5 pb-4 -mt-12 relative flex items-end gap-4">
-        <div className="relative">
-          <div className="w-24 h-24 rounded-2xl border-4 border-white bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-2xl font-extrabold shadow-md">
-            {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : initials}
+    <div className="max-w-4xl mx-auto px-6 py-8">
+      <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+        {/* Foto, nome e ações */}
+        <div className="px-8 py-7 flex items-center gap-6">
+          <div className="relative shrink-0">
+            <div className="w-24 h-24 rounded-full bg-orange-50 overflow-hidden flex items-center justify-center text-brand text-[30px] font-extrabold">
+              {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : initials}
+            </div>
+            <button onClick={() => fileRef.current?.click()} aria-label="Trocar foto"
+              className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center ring-2 ring-white hover:bg-brand-600">
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
           </div>
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-brand text-white flex items-center justify-center shadow-md hover:bg-brand-600"
-          >
-            {uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h1 className="text-[24px] font-extrabold text-gray-900 truncate">{user?.full_name}</h1>
+              {user?.whatsapp_valid === true && <BadgeCheck size={20} className="shrink-0 text-emerald-500" aria-label="WhatsApp verificado" />}
+            </div>
+            <p className="text-[14px] text-gray-500 truncate">{user?.username ? `@${user.username} · ` : ''}{user?.email}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">{user?.user_type === 'operator' ? 'Operador' : user?.affiliate_code ? 'Turista · Afiliado' : 'Turista'}</span>
+              {user?.whatsapp_valid === true && <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">WhatsApp verificado</span>}
+            </div>
+          </div>
+          <button onClick={startEdit} className="shrink-0 inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-gray-100 hover:bg-gray-200 text-[14px] font-semibold text-gray-900">
+            <Pencil size={15} /> Editar perfil
           </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
         </div>
-        <div className="pb-2">
-          <h1 className="text-2xl font-extrabold text-gray-900">Olá, {firstName}! 👋</h1>
-          <p className="text-gray-500 text-[14px]">Bem-vindo de volta ao Turiva</p>
-        </div>
-      </div>
+        {photoError && <p className="mx-8 mb-4 text-[13px] text-red-500 bg-red-50 rounded-lg px-3 py-2">{photoError}</p>}
 
-      {/* ── Stats ────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-        {STATS.map((s) => <StatCard key={s.label} {...s} />)}
-      </div>
-
-      {/* ── WhatsApp do telefone cadastrado (avisos automáticos) ── */}
-      {user?.phone && (
-        <div className="mt-4">
-          <WhatsappCheck />
+        {/* Números (todos reais) */}
+        <div className="grid grid-cols-4 border-t border-gray-100 divide-x divide-gray-100">
+          {STATS.map(({ icon: Icon, value, label, tint }) => (
+            <div key={label} className="px-6 py-5 flex items-center gap-3">
+              <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${tint}`}><Icon size={18} /></span>
+              <div className="min-w-0"><p className="text-[22px] font-extrabold text-gray-900 leading-none">{value}</p><p className="text-[12px] leading-tight text-gray-500 mt-1">{label}</p></div>
+            </div>
+          ))}
         </div>
-      )}
+
+        {user?.phone && <div className={secao}><WhatsappCheck /></div>}
 
       {/* ── Edição de dados (inline) ─────────────────────── */}
       {editing && (
-        <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+        <div className={secao}>
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-bold text-gray-900 text-lg">Dados pessoais</h3>
             <button onClick={() => setEditing(false)} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
@@ -409,66 +424,49 @@ export default function ProfileDesktop() {
         </div>
       )}
 
-      {/* ── Menu ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 2xl:grid-cols-3 gap-4 mt-6">
-        {MENU.map(({ icon: Icon, title, desc, onClick }) => (
-          <button
-            key={title}
-            onClick={onClick}
-            className="flex items-center gap-4 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-left hover:shadow-md hover:border-brand/20 transition-all group"
-          >
-            <div className="w-11 h-11 rounded-xl bg-brand/10 flex items-center justify-center shrink-0"><Icon size={19} className="text-brand" /></div>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-gray-900 text-[14px]">{title}</p>
-              <p className="text-[12px] text-gray-400 truncate">{desc}</p>
-            </div>
-            <ChevronRight size={18} className="text-gray-300 group-hover:text-brand transition-colors" />
+
+        {/* Atalhos em lista, duas colunas */}
+        <div className="border-t border-gray-100 grid grid-cols-2">
+          {MENU.map(({ icon: Icon, title, desc, onClick }, i) => (
+            <button key={title} onClick={onClick}
+              className={`group flex items-center gap-4 px-8 py-4 text-left hover:bg-gray-50 border-gray-100 ${i % 2 === 0 ? 'border-r' : ''} ${i >= 2 ? 'border-t' : ''}`}>
+              <span className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center shrink-0"><Icon size={18} className="text-brand" /></span>
+              <span className="flex-1 min-w-0"><span className="block font-semibold text-gray-900 text-[14px]">{title}</span><span className="block text-[12px] text-gray-500 truncate">{desc}</span></span>
+              <ChevronRight size={17} className="text-gray-300 group-hover:text-brand" />
+            </button>
+          ))}
+        </div>
+
+        {/* Idioma */}
+        <div className={secao + ' flex items-center gap-4'}>
+          <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-gray-800 w-32 shrink-0"><Globe size={16} className="text-brand" /> {t('profile.language')}</span>
+          <div className="flex flex-1 gap-2">
+            {LANGS.map((lang) => {
+              const active = i18n.language === lang.code
+              return (
+                <button key={lang.code} onClick={() => setLang(lang.code)}
+                  className={`flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg text-[13px] font-semibold border ${active ? 'border-brand bg-orange-50 text-brand' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                  <span className="text-[17px]">{lang.flag}</span>{lang.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Sair */}
+        <div className={secao}>
+          <button onClick={handleLogout} className="inline-flex items-center gap-2 text-[14px] font-semibold text-red-500 hover:text-red-600">
+            <LogOut size={17} /> {t('profile.logout')}
           </button>
-        ))}
-      </div>
-
-      {/* ── Idioma ───────────────────────────────────────── */}
-      <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gray-50 flex items-center gap-2">
-          <Globe size={15} className="text-brand" />
-          <span className="font-semibold text-gray-800 text-[14px]">{t('profile.language')}</span>
-        </div>
-        <div className="flex">
-          {LANGS.map((lang, i) => {
-            const active = i18n.language === lang.code
-            return (
-              <button
-                key={lang.code}
-                onClick={() => setLang(lang.code)}
-                className={`flex-1 flex items-center justify-center gap-2 py-3 text-[13px] font-semibold transition-colors ${i > 0 ? 'border-l border-gray-50' : ''} ${active ? 'bg-orange-50 text-brand' : 'text-gray-500 hover:bg-gray-50'}`}
-              >
-                <span className="text-[18px]">{lang.flag}</span>
-                {lang.label}
-              </button>
-            )
-          })}
         </div>
       </div>
 
-      {/* ── Editar / Sair ────────────────────────────────── */}
-      <div className="flex items-center justify-between mt-8">
-        <button onClick={startEdit} className="inline-flex items-center gap-2 text-[14px] font-semibold text-gray-600 hover:text-brand">
-          <Pencil size={15} /> {t('profile.editData')}
-        </button>
-        <button
-          onClick={handleLogout}
-          className="inline-flex items-center gap-2 text-[14px] font-bold text-red-500 hover:text-red-600 border border-red-200 hover:bg-red-50 px-5 py-2.5 rounded-xl transition-colors"
-        >
-          <LogOut size={16} /> {t('profile.logout')}
-        </button>
-      </div>
-
-      <p className="text-center text-[12px] text-gray-400 mt-8">
+      <p className="text-center text-[12px] text-gray-500 mt-6">
         <Link to="/termos" className="hover:text-brand">Termos de Uso</Link>
         {' · '}
         <Link to="/privacidade" className="hover:text-brand">Privacidade</Link>
       </p>
-      <p className="text-center text-[12px] text-gray-300 mt-2">{versionLabel()}</p>
+      <p className="text-center text-[12px] text-gray-400 mt-1">{versionLabel()}</p>
     </div>
   )
 }

@@ -87,7 +87,10 @@ export default function Layout() {
         <PartnerBadge />
         <InstallBar />
         {mostraRegiao && (lojinhaNova ? <div className="hidden lg:block"><RegionBar /></div> : <RegionBar />)}
-        <div className="pb-[68px] lg:pb-0">
+        {/* PC: o conteúdo para de crescer em 1440px e fica centralizado. Em
+            telas grandes (1920, 2560) as páginas esticavam até 2000px e os
+            cartões e faixas ficavam compridos e achatados. */}
+        <div className="pb-[68px] lg:pb-0 lg:max-w-[1440px] lg:mx-auto">
           <SwipeTabs>
             <PullToRefresh onRefresh={handleRefresh}>
               <Outlet />

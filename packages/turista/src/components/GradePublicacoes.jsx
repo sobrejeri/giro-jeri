@@ -61,7 +61,7 @@ export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, pla
       </div>
 
       {carregando ? (
-        <div className="grid grid-cols-3 gap-[2px]">
+        <div className="grid grid-cols-3 gap-[2px] lg:gap-1">
           {Array.from({ length: 6 }).map((_, i) => <div key={i} className="aspect-[4/5] bg-gray-100 animate-pulse" />)}
         </div>
       ) : itens.length === 0 ? (
@@ -70,7 +70,7 @@ export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, pla
           {textoVazio.d && <p className="text-[11px] text-gray-400 mt-1">{textoVazio.d}</p>}
         </div>
       ) : aba === 'guia' ? (
-        <div className="grid grid-cols-3 gap-[2px]">
+        <div className="grid grid-cols-3 gap-[2px] lg:gap-1">
           {destinos.map((p) => {
             const Icone = placeIcon(p.type)
             return (
@@ -89,7 +89,7 @@ export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, pla
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-[2px]">
+        <div className="grid grid-cols-3 gap-[2px] lg:gap-1">
           {itens.map((p) => (
             <button key={p.id} type="button" onClick={() => (aba === 'videos' && onOpenVideo ? onOpenVideo(p.id) : onOpen?.(p.id))} aria-label={p.title || 'Abrir publicação'}
               className={`${quadro} ${aba === 'videos' ? 'aspect-[9/16]' : 'aspect-[4/5]'}`}>
