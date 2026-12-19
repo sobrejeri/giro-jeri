@@ -28,3 +28,11 @@ test('destino: blocos vazios não aparecem', () => {
   assert.doesNotMatch(destino, /Pesquisar neste destino/)
   assert.doesNotMatch(destino, /Descubra a região/, 'sem capa de enfeite quando não há foto')
 })
+
+test('PC igual ao celular: abas sublinhadas, fundo branco e assuntos extras em "Mais assuntos"', () => {
+  const descubra = ler('../../turista/src/pages/DiscoverVillage.jsx')
+  assert.doesNotMatch(descubra, /lg:bg-brand|lg:bg-transparent/)
+  assert.match(guia, /const mainCategories = \[/)
+  assert.match(guia, /<option value="">Mais assuntos<\/option>/)
+  assert.match(destino, /bg-white min-h-\[calc\(100dvh-68px\)\]/)
+})

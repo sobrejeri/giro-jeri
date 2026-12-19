@@ -285,8 +285,8 @@
   .turiva-guide-premium .turiva-guide-hero h1 { font-size: 30px; line-height: 1.2; }
   .turiva-guide-premium .turiva-guide-hero > p { font-size: 14px; }
   .turiva-guide-premium .turiva-guide-suggestions > button { padding: 6px 12px; font-size: 12px; background: #fffdfa; }
-  .turiva-guide-premium .turiva-guide-directory, .turiva-guide-premium #meu-roteiro { padding: 16px 20px; border-color: #e9dfd4; border-radius: 14px; }
-  .turiva-guide-premium .turiva-guide-directory summary, .turiva-guide-premium #meu-roteiro h2 { font-size: 18px; }
+  .turiva-guide-premium .turiva-guide-directory { padding: 16px 20px; border-color: #e9dfd4; border-radius: 14px; }
+  .turiva-guide-premium .turiva-guide-directory summary { font-size: 18px; }
   .turiva-guide-premium .turiva-guide-subjects { align-items: center; flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
   .turiva-guide-premium .turiva-guide-subjects > button[data-primary="false"] { display: none; }
   .turiva-guide-premium .turiva-guide-subjects > button, .turiva-guide-subject-select { padding: 7px 13px; min-height: 36px; font-size: 13px; border-radius: 99px; }

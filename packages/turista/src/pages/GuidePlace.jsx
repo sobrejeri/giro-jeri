@@ -48,7 +48,7 @@ function PlaceProfile({ place }) {
     }
   }, [articles.data, hash])
 
-  return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-3 lg:py-6 space-y-5 max-lg:bg-white max-lg:min-h-[calc(100dvh-68px)] turiva-place-premium">
+  return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-3 lg:py-6 space-y-5 bg-white min-h-[calc(100dvh-68px)] lg:min-h-[calc(100vh-56px)] turiva-place-premium">
     <nav aria-label="Localização" className="text-sm text-gray-500">
       <Link reloadDocument className="inline-flex items-center gap-1 font-semibold text-brand lg:font-normal" to="/eventos/?aba=guia"><ArrowLeft size={16} aria-hidden="true" className="lg:hidden"/>Guia Turiva</Link><span className="max-lg:hidden"> / {place.name}</span>
     </nav>

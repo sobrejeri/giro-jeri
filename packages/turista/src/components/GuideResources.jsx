@@ -68,7 +68,7 @@ export function GuideItinerary({ destinations = [] }) {
   useEffect(() => {
     if (window.location.hash === '#meu-roteiro') document.getElementById('meu-roteiro')?.scrollIntoView({ block: 'start' })
   }, [])
-  return <section id="meu-roteiro" className="scroll-mt-24 rounded-2xl border border-gray-200 bg-white">
+  return <section id="meu-roteiro" className="scroll-mt-24 rounded-2xl border border-gray-200 bg-white lg:max-w-xl">
     <h2><button type="button" aria-expanded={aberto} aria-controls="meu-roteiro-conteudo" onClick={() => setAberto(v => !v)} className="flex w-full items-center gap-3 p-3 text-left">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><Route size={20} aria-hidden="true"/></span>
       <span className="min-w-0 flex-1">

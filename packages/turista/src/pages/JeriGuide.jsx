@@ -12,6 +12,8 @@ const categories = {
   cultura: 'Cultura', natureza: 'Natureza e esportes', gastronomia: 'Gastronomia', evento: 'Eventos',
   transporte: 'Transporte', passeio: 'Passeios e roteiros', transfer: 'Transfers', publicacao: 'Publicações',
 }
+// Assuntos que aparecem como botão; os demais ficam em "Mais assuntos".
+const mainCategories = ['todos', 'guia', 'local', 'passeio', 'historia', 'curiosidade']
 const regionLabels = { todos: 'Todos os destinos', jeri: 'Jericoacoara', prea: 'Preá', regiao: 'Outros pontos da região' }
 const batch = 12
 const categoryIcons = {
@@ -156,12 +158,21 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
 
       {!query && <GuideItinerary destinations={destinations.data?.available !== false ? destinations.data?.data || [] : []}/>}
 
-      {/* Assuntos */}
-      <div id="guia-resultados" className="-mx-4 flex scroll-mt-20 gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filtrar resultados por assunto">
-        {Object.entries(categories).map(([id, label]) => { const Icon = categoryIcons[id]; return <button key={id} type="button" aria-pressed={kind === id}
+      {/* Assuntos: os principais em botões; o resto num menu "Mais assuntos". */}
+      <div id="guia-resultados" className="-mx-4 flex scroll-mt-20 items-center gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide lg:mx-0 lg:px-0" role="group" aria-label="Filtrar resultados por assunto">
+        {mainCategories.map(id => { const Icon = categoryIcons[id]; return <button key={id} type="button" aria-pressed={kind === id}
           onClick={() => { setKind(id); setVisibleCount(batch) }}
           className={'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ' + (kind === id ? 'bg-gray-900 text-white shadow-sm' : 'bg-white text-gray-700 ring-1 ring-gray-200 hover:ring-brand/50')}>
-          {Icon && <Icon size={15} aria-hidden="true" className={kind === id ? 'text-white' : 'text-brand'}/>}{label}</button> })}
+          {Icon && <Icon size={15} aria-hidden="true" className={kind === id ? 'text-white' : 'text-brand'}/>}{categories[id]}</button> })}
+        <label className={'relative inline-flex shrink-0 items-center rounded-full ring-1 ' + (mainCategories.includes(kind) ? 'bg-white text-gray-700 ring-gray-200' : 'bg-gray-900 text-white ring-gray-900')}>
+          <span className="sr-only">Mais assuntos</span>
+          <select value={mainCategories.includes(kind) ? '' : kind} onChange={e => { if (e.target.value) { setKind(e.target.value); setVisibleCount(batch) } }}
+            className="appearance-none bg-transparent py-2 pl-3.5 pr-8 text-[13px] font-semibold outline-none [&>option]:text-gray-900">
+            <option value="">Mais assuntos</option>
+            {Object.keys(categories).filter(id => !mainCategories.includes(id)).map(id => <option key={id} value={id}>{categories[id]}</option>)}
+          </select>
+          <ChevronRight size={15} aria-hidden="true" className="pointer-events-none absolute right-3 rotate-90"/>
+        </label>
       </div>
 
       <div aria-live="polite" aria-atomic="true">
