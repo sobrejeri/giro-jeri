@@ -989,3 +989,33 @@
     .turiva-tours-visual2026 .t2026-tabs > button {font-size:11px;}
   }
 }
+
+/* Descubra no celular (19/12/2026): fundo branco, posts de ponta a ponta
+   sem cantos redondos nem sombra (como o feed do Instagram), separados por
+   uma linha fina. Pastilhas cinza-claro; a ativa em laranja cheio. */
+@media (max-width: 1023px) {
+  .turiva-tours-visual2026.t2026-feed { background: #fff; padding-bottom: 90px; }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-chips { margin-top: 6px; }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-chips button {
+    background: #f3f4f6;
+    border-color: transparent;
+    color: #374151;
+    box-shadow: none;
+  }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-chips button.bg-brand {
+    background: #ff6a00;
+    border-color: #ff6a00;
+    color: #fff;
+  }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-main { padding-top: 4px; }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-main article {
+    margin-left: -16px;
+    margin-right: -16px;
+    border: 0;
+    border-bottom: 1px solid #efefef;
+    border-radius: 0;
+    box-shadow: none;
+    padding-bottom: 6px;
+  }
+  .turiva-tours-visual2026.t2026-feed .t2026-feed-main article + article { margin-top: 0; }
+}
