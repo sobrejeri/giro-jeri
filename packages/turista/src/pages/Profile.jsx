@@ -718,42 +718,33 @@ export default function Profile() {
 
       {token && user ? (
         <>
-          {/* Capa de ponta a ponta */}
-          <div className="relative h-32">
-            {coverUrl
-              ? <img src={coverUrl} alt="Capa do perfil" className="absolute inset-0 w-full h-full object-cover" />
-              : <div className="absolute inset-0 bg-gradient-to-r from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]" />}
-            <button onClick={() => !uploadingCover && coverRef.current?.click()}
-              className="absolute bottom-2 right-3 inline-flex items-center gap-1 bg-black/45 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm active:scale-95">
-              {uploadingCover ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
-              {uploadingCover ? 'Enviando…' : 'Trocar capa'}
-            </button>
-            <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCoverChange} />
-          </div>
-
-          {/* Foto, nome e selos */}
-          <div className="px-4">
-            <div className="relative -mt-11 w-fit">
-              <div className="w-[88px] h-[88px] rounded-full bg-orange-50 flex items-center justify-center overflow-hidden ring-4 ring-white">
+          {/* Foto e nome lado a lado (sem capa: o perfil do turista não é público) */}
+          <div className="px-4 pt-5">
+            <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <div className="w-[76px] h-[76px] rounded-full bg-orange-50 flex items-center justify-center overflow-hidden">
                 {avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" className="w-full h-full object-cover" />
-                  : <span className="text-brand font-bold text-[28px] leading-none select-none">{initials}</span>}
+                  : <span className="text-brand font-bold text-[26px] leading-none select-none">{initials}</span>}
               </div>
               <button onClick={() => !uploadingPhoto && fileRef.current?.click()} aria-label="Trocar foto"
-                className="absolute bottom-0.5 right-0.5 w-7 h-7 bg-brand rounded-full flex items-center justify-center ring-2 ring-white active:scale-95">
+                className="absolute -bottom-0.5 -right-0.5 w-7 h-7 bg-brand rounded-full flex items-center justify-center ring-2 ring-white active:scale-95">
                 {uploadingPhoto ? <Loader2 size={13} className="text-white animate-spin" /> : <Camera size={13} className="text-white" />}
               </button>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhotoChange} />
             </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-[18px] font-extrabold leading-tight text-gray-900 break-words">{user.full_name}</p>
+                {user.whatsapp_valid === true && <BadgeCheck size={18} className="shrink-0 text-emerald-500" aria-label="WhatsApp verificado" />}
+              </div>
+              <p className="text-[13px] text-gray-500 break-all">{user.email}</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">{user.affiliate_code ? 'Turista · Afiliado' : 'Turista'}</span>
+                {user.whatsapp_valid === true && <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">WhatsApp verificado</span>}
+              </div>
+            </div>
+            </div>
             {(photoError || coverError) && <p className="mt-2 text-[12px] text-red-500">{photoError || coverError}</p>}
-            <div className="mt-2 flex items-center gap-1.5">
-              <p className="text-[19px] font-extrabold leading-tight text-gray-900 break-words">{user.full_name}</p>
-              {user.whatsapp_valid === true && <BadgeCheck size={18} className="shrink-0 text-emerald-500" aria-label="WhatsApp verificado" />}
-            </div>
-            <p className="text-[13px] text-gray-500 break-all">{user.email}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">{user.affiliate_code ? 'Turista · Afiliado' : 'Turista'}</span>
-              {user.whatsapp_valid === true && <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">WhatsApp verificado</span>}
-            </div>
             <button onClick={editarPerfil} className="mt-4 w-full h-9 rounded-lg bg-gray-100 text-[14px] font-semibold text-gray-900 active:bg-gray-200">Editar perfil</button>
           </div>
 
