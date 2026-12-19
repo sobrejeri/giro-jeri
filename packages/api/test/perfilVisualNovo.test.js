@@ -47,3 +47,7 @@ test('tudo isso vale só no celular (o PC continua igual)', () => {
     assert.ok(css.indexOf(c) > inicioMedia, `${c} dentro do @media de celular`)
   }
 })
+
+test('perfil sem login não quebra (dados pessoais só com usuário logado)', () => {
+  assert.match(perfil, /const dadosConteudo = !user \? null : \(/)
+})

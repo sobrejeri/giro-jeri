@@ -492,7 +492,8 @@ export default function Profile() {
   const genderLabel = GENDERS.find((g) => g.value === user?.gender)?.label
 
   // Blocos usados nos dois visuais (turista e criador).
-  const dadosConteudo = (
+  // Só existe com alguém logado (lê os dados do usuário).
+  const dadosConteudo = !user ? null : (
     <>
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-50">
                 <span className="font-semibold text-gray-800 text-[14px]">{t('profile.personalData')}</span>
