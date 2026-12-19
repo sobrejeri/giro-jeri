@@ -76,9 +76,17 @@ function parseValue(value) {
   return { country: preferred, number: digits.slice(match[1].length) }
 }
 
+// Brasil: mostra o número como (88) 99999-9999 enquanto digita (guarda só os dígitos).
+function formatarBR(d) {
+  if (!d) return ''
+  if (d.length <= 2) return `(${d}`
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7, 11)}`
+}
+
 export default function PhoneInput({ value, onChange, placeholder, inputClassName = '' }) {
   const { t } = useTranslation()
-  const resolvedPlaceholder = placeholder ?? t('phoneInputCmp.placeholder')
   const parsed = useMemo(() => parseValue(value), [value])
   const [country, setCountry] = useState(parsed.country)
   const [open, setOpen]       = useState(false)
@@ -95,6 +103,22 @@ export default function PhoneInput({ value, onChange, placeholder, inputClassNam
   }, [])
 
   const number = parsed.number
+  const brasil = country[1] === '55'
+  // O código do país já fica no botão ao lado: o exemplo não repete o "+55".
+  // Fora do Brasil, o exemplo brasileiro não serve: usa o texto genérico.
+  const resolvedPlaceholder = brasil
+    ? (placeholder && !placeholder.includes('+') ? placeholder : '(88) 99999-9999')
+    : t('phoneInputCmp.placeholder')
+  // Se o celular preencher sozinho ou a pessoa colar o número com o código do
+  // país na frente (+55…), tira o código repetido.
+  const limpar = (texto) => {
+    let d = texto.replace(/[^\d]/g, '')
+    if (texto.trim().startsWith('+') || d.length > (brasil ? 11 : 15)) {
+      if (d.startsWith(country[1])) d = d.slice(country[1].length)
+    }
+    if (brasil && d.length > 11) d = d.slice(0, 11)
+    return d
+  }
   const emit = (iso, ddi, num) => onChange(num ? `+${ddi} ${num}` : `+${ddi} `)
 
   const list = useMemo(() => {
@@ -112,7 +136,7 @@ export default function PhoneInput({ value, onChange, placeholder, inputClassNam
       <button
         type="button"
         onClick={() => { setOpen((o) => !o); setQuery('') }}
-        className="shrink-0 flex items-center gap-1.5 border border-gray-200 rounded-xl px-2.5 py-2 text-[14px] text-gray-800 bg-white active:scale-95 transition-transform"
+        className="shrink-0 flex items-center gap-1.5 h-12 border border-gray-300 rounded-xl px-3 text-[14px] text-gray-800 bg-white active:bg-gray-50"
         aria-label={t('phoneInputCmp.chooseCountry')}
       >
         <span className="text-[17px] leading-none">{flagOf(country[0])}</span>
@@ -122,10 +146,12 @@ export default function PhoneInput({ value, onChange, placeholder, inputClassNam
 
       <input
         type="tel"
-        value={number}
+        inputMode="tel"
+        autoComplete="tel-national"
+        value={brasil ? formatarBR(number) : number}
         placeholder={resolvedPlaceholder}
-        onChange={(e) => emit(country[0], country[1], e.target.value.replace(/[^\d]/g, ''))}
-        className={inputClassName || 'flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2 text-[14px] text-gray-800 focus:outline-none focus:border-brand'}
+        onChange={(e) => emit(country[0], country[1], limpar(e.target.value))}
+        className={inputClassName || 'flex-1 min-w-0 h-12 border border-gray-300 rounded-xl px-3.5 text-[15px] text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/15'}
       />
 
       {open && (
