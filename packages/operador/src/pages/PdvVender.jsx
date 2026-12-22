@@ -26,6 +26,9 @@ export default function PdvVender({ embutido = false, onExtrato }) {
   const total = cesta.reduce((s, i) => s + i.qty * (paraNumero(i.unit_price) || 0), 0)
   const pessoas = cesta.reduce((s, i) => s + i.qty, 0)
   const semValor = cesta.some(i => !(paraNumero(i.unit_price) > 0))
+  const semOS = cesta.some(i => faltaOS(i).length > 0) // veículo, executor e repasse são obrigatórios
+  const travaCesta = semValor || semOS
+  const avisoCesta = semValor ? 'Falta informar valor' : semOS ? 'Preencha os dados da OS' : null
   const resumoCesta = cesta.length ? `${cesta.length} ${cesta.length === 1 ? 'serviço' : 'serviços'} · ${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` : 'Cesta vazia'
 
   const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? dinheiroDe(s.price) : '', cover: s.cover_image_url }])
@@ -74,8 +77,8 @@ export default function PdvVender({ embutido = false, onExtrato }) {
         </div>
       </li> })}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque no + dos serviços para adicionar.</p></div>}
     <div className="border-t border-gray-100 p-4">
-      <button type="button" disabled={!cesta.length || semValor} onClick={() => { setCestaAberta(false); setModal('checkout') }} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white disabled:bg-gray-200 disabled:text-gray-500">
-        <span className="flex-1 text-left">{semValor && cesta.length ? 'Falta informar valor' : 'Continuar'}</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
+      <button type="button" disabled={!cesta.length || travaCesta} onClick={() => { setCestaAberta(false); setModal('checkout') }} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white disabled:bg-gray-200 disabled:text-gray-500">
+        <span className="flex-1 text-left">{avisoCesta && cesta.length ? avisoCesta : 'Continuar'}</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
     </div>
   </div>
 
@@ -111,7 +114,7 @@ export default function PdvVender({ embutido = false, onExtrato }) {
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white p-3 lg:hidden">
       <button type="button" onClick={() => setCestaAberta(true)} className={'flex h-12 w-full items-center gap-2 rounded-xl px-4 font-bold ' + (cesta.length ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500')}>
         <ShoppingBasket size={18} aria-hidden="true"/><span className="flex-1 text-left text-[15px]">{resumoCesta}</span>
-        {cesta.length > 0 && (semValor ? <span className="rounded-full bg-white/25 px-2 py-0.5 text-xs">Falta valor</span> : <span>{brl(total)}</span>)}</button>
+        {cesta.length > 0 && (travaCesta ? <span className="rounded-full bg-white/25 px-2 py-0.5 text-xs">{semValor ? 'Falta valor' : 'Falta dados da OS'}</span> : <span>{brl(total)}</span>)}</button>
     </div>
     {cestaAberta && <div className="fixed inset-0 z-40 flex flex-col bg-black/40 lg:hidden" role="dialog" aria-modal="true" aria-label="Cesta">
       <button type="button" className="flex-1" aria-label="Fechar cesta" onClick={() => setCestaAberta(false)}/>
@@ -162,7 +165,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
   })
   const et = useEtapas(4)
   const cpfRuimC = cpfDig.length > 0 && !cpfOk(cpfDig)
-  const bloqueado = m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || passageirosInvalidos(passageiros) || total - repasses < 0
+  const bloqueado = m.isPending || semPreco || cesta.some(i => faltaOS(i).length > 0) || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || passageirosInvalidos(passageiros) || total - repasses < 0
   return <Modal titulo="Finalizar venda" onClose={onClose}>
     <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-3">
       <Secao {...et.props(1)} titulo="Pedido" resumo={`${cesta.length} serviço(s) · ${brl(total)}`} podeAvancar={!semPreco && total > 0}>
@@ -215,30 +218,54 @@ function cpfOk(d) {
 }
 
 // Detalhes da OS de cada serviço da cesta: veículo/opcional, executor, Pix e repasse.
+// O que falta na OS de um serviço da cesta (todos obrigatórios).
+function faltaOS(i) {
+  const f = []
+  if (!(i.veiculo || i.opcional)) f.push('veículo')
+  if (!String(i.exNome || '').trim()) f.push('executor')
+  if (!String(i.repasse || '').trim()) f.push('repasse')
+  else if (paraNumero(i.repasse) > i.qty * (paraNumero(i.unit_price) || 0)) f.push('repasse menor que o valor')
+  return f
+}
+const listaE = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0]
+
+// Detalhes da OS de cada serviço da cesta: veículo/opcional, executor, Pix e
+// repasse. Abre sozinho enquanto faltar algo obrigatório.
 function DetalhesItem({ item: i, opcoes, onChange }) {
-  const [aberto, setAberto] = useState(false)
+  const falta = faltaOS(i)
+  const [aberto, setAberto] = useState(falta.length > 0)
+  const [digitar, setDigitar] = useState(false)
+  const temLista = (opcoes?.veiculos || []).length + (opcoes?.opcionais || []).length > 0
   const resumo = [i.veiculo || i.opcional, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')
-  const campoP = 'block h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 text-[13px] outline-none focus:ring-2 focus:ring-brand/30'
+  const campoP = 'block h-9 w-full min-w-0 rounded-lg border bg-white px-2 text-[13px] outline-none focus:ring-2 focus:ring-brand/30 '
+  const borda = (ok) => ok ? 'border-gray-200' : 'border-amber-400'
+  const rot = 'block text-[11px] font-semibold text-gray-500'
   return <div className="mt-2">
-    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto} className="flex w-full items-center gap-1.5 text-left text-[12px] font-semibold text-brand">
-      <ChevronRight size={14} className={aberto ? 'rotate-90' : ''} aria-hidden="true"/>{resumo ? <span className="truncate text-gray-600">{resumo}</span> : 'Veículo, executor e repasse (OS)'}
+    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto} className={'flex w-full items-center gap-1.5 text-left text-[12px] font-semibold ' + (falta.length ? 'text-amber-700' : 'text-gray-600')}>
+      <ChevronRight size={14} className={aberto ? 'rotate-90' : ''} aria-hidden="true"/>
+      {falta.length ? <span className="truncate">Falta {listaE(falta)} (obrigatório)</span> : <span className="truncate">{resumo}</span>}
     </button>
     {aberto && <div className="mt-2 space-y-2 rounded-xl bg-gray-50 p-2.5">
-      <select value={i.veiculo ? 'v:' + i.veiculo : i.opcional ? 'o:' + i.opcional : ''} aria-label={'Veículo ou opcional de ' + i.name}
-        onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); onChange({ veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }) }} className={campoP}>
-        <option value="">Veículo ou serviço opcional</option>
-        {(opcoes?.veiculos || []).length > 0 && <optgroup label="Veículos">{opcoes.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares})` : ''}</option>)}</optgroup>}
-        {(opcoes?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{opcoes.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
-      </select>
+      <label className={rot}>Veículo ou serviço opcional *
+        {temLista && !digitar ? <select value={i.veiculo ? 'v:' + i.veiculo : i.opcional ? 'o:' + i.opcional : ''} aria-label={'Veículo ou opcional de ' + i.name}
+          onChange={e => { if (e.target.value === '__digitar') { setDigitar(true); onChange({ veiculo: '', opcional: '' }); return } const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); onChange({ veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }) }} className={campoP + borda(i.veiculo || i.opcional) + ' mt-0.5'}>
+          <option value="">Escolha</option>
+          {(opcoes?.veiculos || []).length > 0 && <optgroup label="Veículos">{opcoes.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares})` : ''}</option>)}</optgroup>}
+          {(opcoes?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{opcoes.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+          <option value="__digitar">Outro (digitar)</option>
+        </select>
+        : <input value={i.veiculo || ''} onChange={e => onChange({ veiculo: e.target.value, opcional: '' })} maxLength={120} placeholder="Ex.: Buggy 01, Hilux prata" aria-label={'Veículo de ' + i.name} className={campoP + borda(i.veiculo) + ' mt-0.5'}/>}
+      </label>
       <div className="grid grid-cols-2 gap-2">
-        <input value={i.exNome || ''} onChange={e => onChange({ exNome: e.target.value })} maxLength={120} placeholder="Motorista/executor" aria-label={'Executor de ' + i.name} className={campoP}/>
-        <input value={i.exTel || ''} onChange={e => onChange({ exTel: e.target.value })} inputMode="tel" placeholder="WhatsApp" aria-label={'WhatsApp do executor de ' + i.name} className={campoP}/>
+        <label className={rot}>Motorista/executor *<input value={i.exNome || ''} onChange={e => onChange({ exNome: e.target.value })} maxLength={120} placeholder="Nome" aria-label={'Executor de ' + i.name} className={campoP + borda(String(i.exNome || '').trim()) + ' mt-0.5'}/></label>
+        <label className={rot}>WhatsApp<input value={i.exTel || ''} onChange={e => onChange({ exTel: e.target.value })} inputMode="tel" placeholder="(88) 9…" aria-label={'WhatsApp do executor de ' + i.name} className={campoP + borda(true) + ' mt-0.5'}/></label>
       </div>
-      <input value={i.exPix || ''} onChange={e => onChange({ exPix: e.target.value })} maxLength={140} placeholder="Chave Pix do executor" aria-label={'Chave Pix do executor de ' + i.name} className={campoP}/>
-      <div className="grid grid-cols-2 items-center gap-2">
-        <input value={i.repasse || ''} onChange={e => onChange({ repasse: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="Repasse R$ 0,00" aria-label={'Repasse de ' + i.name} className={campoP}/>
-        <label className="flex items-center gap-1.5 text-[12px] text-gray-700"><input type="checkbox" checked={!!i.repassePago} onChange={e => onChange({ repassePago: e.target.checked })} className="h-4 w-4"/>Repasse pago</label>
+      <label className={rot}>Chave Pix<input value={i.exPix || ''} onChange={e => onChange({ exPix: e.target.value })} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" aria-label={'Chave Pix do executor de ' + i.name} className={campoP + borda(true) + ' mt-0.5'}/></label>
+      <div className="grid grid-cols-2 items-end gap-2">
+        <label className={rot}>Repasse *<input value={i.repasse || ''} onChange={e => onChange({ repasse: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="R$ 0,00" aria-label={'Repasse de ' + i.name} className={campoP + borda(String(i.repasse || '').trim() && !falta.includes('repasse menor que o valor')) + ' mt-0.5'}/></label>
+        <label className="flex h-9 items-center gap-1.5 text-[12px] text-gray-700"><input type="checkbox" checked={!!i.repassePago} onChange={e => onChange({ repassePago: e.target.checked })} className="h-4 w-4"/>Repasse pago</label>
       </div>
+      {falta.includes('repasse menor que o valor') && <p className="text-[11px] font-semibold text-red-600">O repasse não pode ser maior que o valor do serviço.</p>}
     </div>}
   </div>
 }

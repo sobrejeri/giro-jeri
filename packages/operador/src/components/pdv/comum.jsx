@@ -176,7 +176,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
         </Secao>
         <Secao {...et.props(2)} titulo="Pagamento">{pagamento}</Secao>
       </> : <>
-        <Secao {...et.props(1)} titulo="Serviço" resumo={resumos.s} podeAvancar={!!f.description.trim() && total > 0} falta="Escolha o serviço e informe o valor.">
+        <Secao {...et.props(1)} titulo="Serviço" resumo={resumos.s} podeAvancar={!!f.description.trim() && total > 0 && !!(f.veiculo || f.opcional)} falta="Escolha o serviço, o veículo/opcional e informe o valor.">
           <Rotulo t="O que foi vendido *">
             <select value={f.outro ? '__outro' : f.service_id} onChange={e => escolherServico(e.target.value)} required={!f.outro} className={sel}>
               <option value="">Escolha o serviço</option>
@@ -186,12 +186,13 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
           {f.outro && <input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Descreva o serviço" aria-label="Descreva o serviço" className={campo}/>}
           <div className="grid grid-cols-2 gap-2">
             <Rotulo t="Valor *"><input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></Rotulo>
-            <Rotulo t="Veículo / opcional">
+            <Rotulo t="Veículo / opcional *">
+              {(op?.veiculos || []).length + (op?.opcionais || []).length === 0 ? <input value={f.veiculo} onChange={e => setF(x => ({ ...x, veiculo: e.target.value, opcional: '' }))} maxLength={120} placeholder="Ex.: Buggy 01" className={campo}/> :
               <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); setF(x => ({ ...x, veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' })) }} className={sel + ' h-[46px] truncate'}>
-                <option value="">Nenhum</option>
+                <option value="">Escolha</option>
                 {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}</option>)}</optgroup>}
                 {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
-              </select></Rotulo>
+              </select>}</Rotulo>
           </div>
         </Secao>
         <Secao {...et.props(2)} titulo="Quando e onde" resumo={resumos.q}>
@@ -210,14 +211,14 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
           {cpfRuim && cpfDig.length === 11 && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
           <Passageiros lista={f.passageiros} onChange={v => set('passageiros', v)}/>
         </Secao>
-        <Secao {...et.props(4)} titulo="Motorista e repasse" resumo={resumoEx || 'Sem motorista ou repasse'} podeAvancar={liquido >= 0} falta="O repasse não pode ser maior que o valor.">
+        <Secao {...et.props(4)} titulo="Motorista e repasse" resumo={resumoEx || 'Sem motorista ou repasse'} podeAvancar={liquido >= 0 && !!f.exNome.trim() && !!f.repasse.trim()} falta={liquido < 0 ? 'O repasse não pode ser maior que o valor.' : 'Informe o motorista/executor e o repasse.'}>
           <div className="grid grid-cols-2 gap-2">
-            <Rotulo t="Motorista/executor"><input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" className={campo}/></Rotulo>
+            <Rotulo t="Motorista/executor *"><input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" className={campo}/></Rotulo>
             <Rotulo t="WhatsApp"><input value={f.exTel} onChange={e => set('exTel', e.target.value)} inputMode="tel" placeholder="(88) 9…" className={campo}/></Rotulo>
           </div>
           <Rotulo t="Chave Pix"><input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" className={campo}/></Rotulo>
           <div className="grid grid-cols-2 items-end gap-2">
-            <Rotulo t="Repasse"><input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo>
+            <Rotulo t="Repasse *"><input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo>
             <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Já paguei</label>
           </div>
         </Secao>
@@ -225,7 +226,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       </>}
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
       <RodapeValor total={despesa ? 0 : total} repasse={repasse} pronto={et.concluiu}>
-        <button type="submit" disabled={m.isPending || travado || (!despesa && (liquido < 0 || cpfRuim || passageirosInvalidos(f.passageiros)))} className={'flex h-12 w-full items-center justify-center gap-2 rounded-xl font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? `Registrar despesa${total ? ' · ' + brl(total) : ''}` : 'Registrar e gerar OS'}</button>
+        <button type="submit" disabled={m.isPending || travado || (!despesa && (liquido < 0 || !(f.veiculo || f.opcional) || !f.exNome.trim() || !f.repasse.trim() || cpfRuim || passageirosInvalidos(f.passageiros)))} className={'flex h-12 w-full items-center justify-center gap-2 rounded-xl font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? `Registrar despesa${total ? ' · ' + brl(total) : ''}` : 'Registrar e gerar OS'}</button>
       </RodapeValor>
     </form>}
   </Modal>

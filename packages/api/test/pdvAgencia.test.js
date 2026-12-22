@@ -229,3 +229,11 @@ test('formulários do PDV em etapas: uma aberta por vez, lápis reabre, botão f
   assert.match(c, /Preencha as etapas para concluir/)
   assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /pronto=\{et\.concluiu\}/)
 })
+
+test('cesta e lançamento: veículo, executor e repasse obrigatórios', () => {
+  const v = ler('../../operador/src/pages/PdvVender.jsx')
+  assert.match(v, /function faltaOS\(i\)/)
+  assert.match(v, /disabled=\{!cesta\.length \|\| travaCesta\}/)
+  assert.match(v, /cesta\.some\(i => faltaOS\(i\)\.length > 0\)/)
+  assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /!\(f\.veiculo \|\| f\.opcional\) \|\| !f\.exNome\.trim\(\) \|\| !f\.repasse\.trim\(\)/)
+})
