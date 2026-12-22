@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal } from 'lucide-react'
+import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff } from 'lucide-react'
 import { api } from '../../lib/api'
 
 // Peças comuns do PDV da agência (Vender, Balanço, Clientes).
@@ -112,15 +112,48 @@ function imprimir(texto) {
 }
 
 // Barra do caixa: situação + abrir/fechar.
-export function BotaoCaixa() {
+export function BotaoCaixa({ compacto }) {
   const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
   const [aberto, setAberto] = useState(false)
   if (data?.available === false) return null
   const caixa = data?.caixa
   return <>
     <button type="button" onClick={() => setAberto(true)} className={'inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold ' + (caixa ? 'border border-emerald-300 bg-emerald-50 text-emerald-800' : 'bg-gray-900 text-white')}>
-      <Wallet size={16} aria-hidden="true"/>{caixa ? 'Caixa aberto · Fechar' : 'Abrir caixa'}
+      <Wallet size={16} aria-hidden="true"/>{caixa ? (compacto ? <><span className="lg:hidden">Fechar caixa</span><span className="hidden lg:inline">Caixa aberto · Fechar</span></> : 'Caixa aberto · Fechar') : 'Abrir caixa'}
     </button>
     {aberto && <CaixaModal caixa={caixa} onClose={() => setAberto(false)}/>}
   </>
+}
+
+// Topo do PDV no celular, no estilo dos apps de banco: cartão escuro com o
+// saldo do dia (dá para esconder os valores no olho) e atalhos quadrados.
+export function TopoPdv({ atalhos = [] }) {
+  const { data: mov } = useQuery({ queryKey: ['pdv', 'movimentos', 'diario', hojeISO(), ''], queryFn: () => api.pdvMovimentos({ periodo: 'diario', data: hojeISO() }) })
+  const { data: cx } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
+  const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
+  const [caixaModal, setCaixaModal] = useState(false)
+  const r = mov?.resumo || {}
+  const caixa = cx?.caixa
+  const v = n => oculto ? 'R$ ••••' : brl(n)
+  const alternar = () => { setOculto(o => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem storage */ } return !o }) }
+  return <div className="rounded-3xl bg-[#121214] p-3 text-white">
+    <div className="grid grid-cols-[1.4fr_1fr] gap-2">
+      <div className="rounded-2xl bg-white/[0.07] p-3.5">
+        <p className="flex items-center gap-1.5 text-[12px] text-white/60"><span className={'h-2 w-2 rounded-full ' + (caixa ? 'bg-emerald-400' : 'bg-white/30')} aria-hidden="true"/>{caixa ? 'Caixa aberto' : 'Caixa fechado'}</p>
+        <p className="mt-1 text-[11px] uppercase tracking-wide text-white/50">Saldo de hoje</p>
+        <p className="text-[22px] font-bold leading-tight">{v(r.balanco)}</p>
+        <button type="button" onClick={() => setCaixaModal(true)} className="mt-2 text-[13px] font-semibold text-sky-400">{caixa ? 'Fechar caixa' : 'Abrir caixa'}</button>
+      </div>
+      <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
+        <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Vendas</p>
+          <button type="button" onClick={alternar} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div>
+        <p className="text-[15px] font-bold">{v(r.vendas)}</p>
+        <p className="text-[12px] text-white/60">A receber</p><p className="text-[14px] font-semibold text-amber-300">{v(r.a_receber)}</p>
+      </div>
+    </div>
+    {atalhos.length > 0 && <div className="mt-2 grid grid-cols-4 gap-2">{atalhos.map(([Ic, rot, acao]) =>
+      <button key={rot} type="button" onClick={acao} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15">
+        <Ic size={20} aria-hidden="true"/>{rot}</button>)}</div>}
+    {caixaModal && <CaixaModal caixa={caixa} onClose={() => setCaixaModal(false)}/>}
+  </div>
 }

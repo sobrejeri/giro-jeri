@@ -65,12 +65,21 @@ router.get('/catalogo', async (req, res, next) => {
     if (!pErr) for (const t of proprios || []) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.price_from_hint != null ? Number(t.price_from_hint) : null, origem: 'proprio' });
     const { data: u } = await supabase.from('users').select('store_settings').eq('id', req.user.id).maybeSingle();
     const vitrine = lerLoja(u?.store_settings).tour_ids || [];
-    let q = supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person').eq('is_active', true).order('display_order');
-    const { data: tours, error } = await q.is('owner_operator_id', null);
-    const lista = error ? (await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person').eq('is_active', true).order('display_order')).data : tours;
-    for (const t of lista || []) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, origem: vitrine.includes(t.id) ? 'loja' : 'turiva' });
+    // Catálogo da Turiva com a categoria de cada passeio (carrosséis por categoria no PDV).
+    const COLS = 'id, name, cover_image_url, shared_price_per_person, category_id';
+    const { data: tours, error } = await supabase.from('tours').select(COLS).eq('is_active', true).is('owner_operator_id', null).order('display_order');
+    const lista = error ? (await supabase.from('tours').select(COLS).eq('is_active', true).order('display_order')).data : tours;
+    const catIds = [...new Set((lista || []).map(t => t.category_id).filter(Boolean))];
+    const { data: cats } = catIds.length ? await supabase.from('categories').select('id, name, sort_order').in('id', catIds) : { data: [] };
+    const cat = new Map((cats || []).map(c => [c.id, c]));
+    for (const t of lista || []) {
+      const c = cat.get(t.category_id);
+      itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null,
+        origem: vitrine.includes(t.id) ? 'loja' : 'turiva', categoria: c?.name || 'Outros passeios', categoria_ordem: c?.sort_order ?? 999 });
+    }
+    for (const i of itens) if (i.origem === 'proprio') Object.assign(i, { categoria: 'Meus serviços', categoria_ordem: -1 });
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
-    res.json(itens.sort((a, b) => ordem[a.origem] - ordem[b.origem]));
+    res.json(itens.sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
   } catch (err) { next(err); }
 });
 

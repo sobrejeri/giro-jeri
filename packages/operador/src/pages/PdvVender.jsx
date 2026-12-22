@@ -1,83 +1,114 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight } from 'lucide-react'
+import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa } from '../components/pdv/comum'
+import { useNavigate } from 'react-router-dom'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv } from '../components/pdv/comum'
 
-// PDV › Vender: grade de serviços à esquerda e a cesta à direita (no celular,
-// a cesta vira uma barra que abre por cima). Venda no balcão: escolhe os
-// serviços, o cliente, a data e a forma de pagamento; sai o recibo.
-const FILTROS = [['todos', 'Todos'], ['proprio', 'Meus serviços'], ['loja', 'Da minha loja'], ['turiva', 'Turiva']]
-
+// PDV › Vender: serviços em carrosséis por categoria (um por linha, como
+// vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
+// primeiro toque coloca o serviço na cesta; depois as pessoas mudam no − / +
+// do próprio cartão (antes cada toque somava uma pessoa sem querer).
 export default function PdvVender() {
   const [busca, setBusca] = useState('')
-  const [filtro, setFiltro] = useState('todos')
   const [cesta, setCesta] = useState([]) // { key, service_id, name, qty, unit_price, cover }
   const [modal, setModal] = useState(null) // 'checkout' | 'livre' | 'despesa' | { recibo }
   const [cestaAberta, setCestaAberta] = useState(false)
+  const navigate = useNavigate()
   const { data: catalogo = [], isLoading } = useQuery({ queryKey: ['pdv', 'catalogo'], queryFn: () => api.pdvCatalogo() })
-  const lista = useMemo(() => catalogo.filter(s => (filtro === 'todos' || s.origem === filtro) && s.name.toLowerCase().includes(busca.trim().toLowerCase())), [catalogo, filtro, busca])
+  const termo = busca.trim().toLowerCase()
+  const achados = useMemo(() => termo ? catalogo.filter(s => s.name.toLowerCase().includes(termo)) : [], [catalogo, termo])
+  const grupos = useMemo(() => {
+    const m = new Map()
+    for (const s of catalogo) { const k = s.categoria || 'Outros passeios'; if (!m.has(k)) m.set(k, []); m.get(k).push(s) }
+    return [...m.entries()]
+  }, [catalogo])
   const total = cesta.reduce((s, i) => s + i.qty * (paraNumero(i.unit_price) || 0), 0)
-  const qtd = cesta.reduce((s, i) => s + i.qty, 0)
+  const pessoas = cesta.reduce((s, i) => s + i.qty, 0)
+  const semValor = cesta.some(i => !(paraNumero(i.unit_price) > 0))
+  const resumoCesta = cesta.length ? `${cesta.length} ${cesta.length === 1 ? 'serviço' : 'serviços'} · ${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` : 'Cesta vazia'
 
-  const add = s => setCesta(c => { const e = c.find(i => i.service_id === s.id); return e ? c.map(i => i === e ? { ...i, qty: i.qty + 1 } : i) : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? String(s.price).replace('.', ',') : '', cover: s.cover_image_url }] })
+  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? String(s.price).replace('.', ',') : '', cover: s.cover_image_url }])
   const muda = (key, d) => setCesta(c => c.flatMap(i => i.key !== key ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }]))
   const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v } : i))
 
+  const Cartao = ({ s, larguraFixa }) => {
+    const item = cesta.find(i => i.service_id === s.id)
+    return <div className={'relative shrink-0 snap-start overflow-hidden rounded-2xl border bg-white ' + (larguraFixa ? 'w-[148px] lg:w-[176px] ' : '') + (item ? 'border-brand ring-2 ring-brand/25' : 'border-gray-200')}>
+      <button type="button" onClick={() => add(s)} disabled={!!item} className="block w-full text-left disabled:cursor-default" aria-label={item ? s.name + ' na cesta' : 'Adicionar ' + s.name}>
+        <div className="aspect-[4/3] bg-gray-100">{s.cover_image_url ? <img src={s.cover_image_url} alt="" loading="lazy" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-gray-300"><Store size={24}/></div>}</div>
+        <div className="px-2.5 pt-2 pb-2.5"><p className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-gray-900">{s.name}</p>
+          <p className="mt-1 text-[13px] font-bold text-gray-900">{s.price != null ? brl(s.price) : <span className="font-medium text-gray-500">Sob cotação</span>}</p></div>
+      </button>
+      {!item && <span className="pointer-events-none absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/95 text-brand shadow" aria-hidden="true"><Plus size={18}/></span>}
+      {item && <div className="absolute inset-x-2 top-2 flex items-center justify-between rounded-full bg-white p-0.5 shadow-md">
+        <button type="button" onClick={() => muda(item.key, -1)} aria-label={'Menos uma pessoa em ' + s.name} className="grid h-8 w-8 place-items-center rounded-full text-gray-700">{item.qty === 1 ? <Trash2 size={15}/> : <Minus size={16}/>}</button>
+        <span className="text-[15px] font-bold text-gray-900" aria-live="polite" aria-label={item.qty + (item.qty === 1 ? ' pessoa' : ' pessoas')}>{item.qty}</span>
+        <button type="button" onClick={() => muda(item.key, 1)} aria-label={'Mais uma pessoa em ' + s.name} className="grid h-8 w-8 place-items-center rounded-full bg-brand text-white"><Plus size={16}/></button>
+      </div>}
+    </div>
+  }
+
   const Cesta = <div className="flex h-full flex-col">
-    <div className="flex items-center justify-between px-4 pt-4"><h2 className="font-bold text-gray-900">Cesta</h2>
-      {cesta.length > 0 && <button type="button" onClick={() => setCesta([])} className="text-sm font-semibold text-gray-500 underline">Esvaziar cesta</button>}</div>
-    {cesta.length ? <ul className="mt-2 flex-1 divide-y divide-gray-100 overflow-y-auto px-4">{cesta.map(i => <li key={i.key} className="py-3">
-      <div className="flex items-start gap-2"><p className="min-w-0 flex-1 text-sm font-semibold text-gray-900">{i.name}</p>
-        <button type="button" onClick={() => muda(i.key, -i.qty)} aria-label={'Remover ' + i.name} className="text-gray-400 hover:text-red-600"><Trash2 size={15}/></button></div>
-      <div className="mt-2 flex items-center gap-2">
-        <div className="flex items-center rounded-lg border border-gray-200">
-          <button type="button" onClick={() => muda(i.key, -1)} aria-label="Menos uma pessoa" className="grid h-8 w-8 place-items-center"><Minus size={14}/></button>
-          <span className="w-8 text-center text-sm font-bold" aria-label={i.qty + ' pessoas'}>{i.qty}</span>
-          <button type="button" onClick={() => muda(i.key, 1)} aria-label="Mais uma pessoa" className="grid h-8 w-8 place-items-center"><Plus size={14}/></button>
+    <div className="flex items-center justify-between px-4 pt-4"><div><h2 className="font-bold text-gray-900">Cesta</h2><p className="text-xs text-gray-500">{resumoCesta}</p></div>
+      {cesta.length > 0 && <button type="button" onClick={() => setCesta([])} className="text-sm font-semibold text-gray-500 underline">Esvaziar</button>}</div>
+    {cesta.length ? <ul className="mt-2 flex-1 divide-y divide-gray-100 overflow-y-auto px-4">{cesta.map(i => { const falta = !(paraNumero(i.unit_price) > 0)
+      return <li key={i.key} className="flex gap-3 py-3">
+        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-gray-100">{i.cover && <img src={i.cover} alt="" className="h-full w-full object-cover"/>}</div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2"><p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-gray-900">{i.name}</p>
+            <button type="button" onClick={() => muda(i.key, -i.qty)} aria-label={'Remover ' + i.name} className="text-gray-400 hover:text-red-600"><X size={16}/></button></div>
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex items-center rounded-full border border-gray-200">
+              <button type="button" onClick={() => muda(i.key, -1)} aria-label="Menos uma pessoa" className="grid h-8 w-8 place-items-center"><Minus size={14}/></button>
+              <span className="w-6 text-center text-sm font-bold" aria-label={i.qty + ' pessoas'}>{i.qty}</span>
+              <button type="button" onClick={() => muda(i.key, 1)} aria-label="Mais uma pessoa" className="grid h-8 w-8 place-items-center"><Plus size={14}/></button>
+            </div>
+            <label className={'flex flex-1 items-center rounded-lg border px-2 ' + (falta ? 'border-amber-400 bg-amber-50' : 'border-gray-200')}><span className="text-xs text-gray-500">R$</span>
+              <input value={i.unit_price} onChange={e => preco(i.key, e.target.value)} inputMode="decimal" placeholder="por pessoa" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
+          </div>
+          {falta && <p className="mt-1 text-xs font-semibold text-amber-700">Sob cotação: informe o valor combinado.</p>}
         </div>
-        <span className="text-xs text-gray-500">×</span>
-        <label className="flex flex-1 items-center rounded-lg border border-gray-200 px-2"><span className="text-xs text-gray-500">R$</span>
-          <input value={i.unit_price} onChange={e => preco(i.key, e.target.value)} inputMode="decimal" placeholder="valor" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 px-1 text-sm outline-none"/></label>
-      </div>
-    </li>)}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque nos serviços para adicionar.</p></div>}
+      </li> })}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque no + dos serviços para adicionar.</p></div>}
     <div className="border-t border-gray-100 p-4">
-      <button type="button" disabled={!cesta.length} onClick={() => { setCestaAberta(false); setModal('checkout') }} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white disabled:bg-gray-200 disabled:text-gray-400">
-        <span className="w-8 text-left">{qtd}</span><span className="flex-1">Continuar</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
+      <button type="button" disabled={!cesta.length || semValor} onClick={() => { setCestaAberta(false); setModal('checkout') }} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white disabled:bg-gray-200 disabled:text-gray-500">
+        <span className="flex-1 text-left">{semValor && cesta.length ? 'Falta informar valor' : 'Continuar'}</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
     </div>
   </div>
 
   return <div className="flex flex-col">
-    <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-3 lg:px-6">
-      <h1 className="mr-auto text-xl font-bold text-gray-900">Vender</h1>
-      <BotaoCaixa/>
-      <button type="button" onClick={() => setModal('livre')} className="inline-flex h-10 items-center rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700">Venda livre</button>
-      <button type="button" onClick={() => setModal('despesa')} className="inline-flex h-10 items-center rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600">Nova despesa</button>
+    <div className="px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
+      <div className="flex items-center gap-2">
+        <h1 className="mr-auto text-xl font-bold text-gray-900">Vender</h1>
+        <span className="hidden lg:block"><BotaoCaixa/></span>
+        <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Venda livre</button>
+        <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
+      </div>
+      {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
+      <div className="mt-3 lg:hidden"><TopoPdv atalhos={[[PlusCircle, 'Venda livre', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1">
-      <section className="min-w-0 flex-1 p-4 pb-24 lg:p-6 lg:pb-6">
-        <label className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3"><Search size={18} className="text-gray-400" aria-hidden="true"/>
-          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar serviços" aria-label="Buscar serviços" className="h-11 flex-1 bg-transparent outline-none"/></label>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{FILTROS.map(([k, r]) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
-          className={'shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold ' + (filtro === k ? 'bg-brand/15 text-brand ring-1 ring-brand/40' : 'border border-gray-200 bg-white text-gray-600')}>{r}</button>)}</div>
-        {isLoading ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-gray-400"/></div> :
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{lista.map(s => { const n = cesta.find(i => i.service_id === s.id)?.qty
-            return <button key={s.id} type="button" onClick={() => add(s)} className={'relative overflow-hidden rounded-2xl border bg-white text-left transition hover:shadow-md ' + (n ? 'border-brand ring-2 ring-brand/30' : 'border-gray-200')}>
-              <div className="aspect-[4/3] bg-gray-100">{s.cover_image_url ? <img src={s.cover_image_url} alt="" loading="lazy" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-gray-300"><Store size={26}/></div>}</div>
-              <div className="p-3"><p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">{s.name}</p>
-                <p className="mt-1 text-sm font-bold text-gray-900">{s.price != null ? brl(s.price) : <span className="font-medium text-gray-500">Sob cotação</span>}</p></div>
-              {n ? <span className="absolute right-2 top-2 grid h-7 min-w-7 place-items-center rounded-full bg-brand px-2 text-sm font-bold text-white">{n}</span> : null}
-            </button> })}
-            {!lista.length && <p className="col-span-full py-10 text-center text-gray-500">Nenhum serviço encontrado. Use “Venda livre” para vender outra coisa.</p>}
-          </div>}
+      <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">
+        <div className="px-4 lg:px-6"><label className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3"><Search size={18} className="text-gray-400" aria-hidden="true"/>
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar serviços" aria-label="Buscar serviços" className="h-11 flex-1 bg-transparent outline-none"/>
+          {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="text-gray-400"><X size={16}/></button>}</label></div>
+        {isLoading ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-gray-400"/></div>
+        : termo ? <div className="mt-4 grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-6 xl:grid-cols-4">{achados.map(s => <Cartao key={s.id} s={s}/>)}
+            {!achados.length && <p className="col-span-full py-10 text-center text-gray-500">Nenhum serviço com “{busca}”. Use “Venda livre” para vender outra coisa.</p>}</div>
+        : grupos.map(([nome, itens]) => <section key={nome} className="mt-5" aria-label={nome}>
+            <div className="mb-2 flex items-baseline gap-2 px-4 lg:px-6"><h2 className="text-[15px] font-bold text-gray-900">{nome}</h2><span className="text-xs text-gray-400">{itens.length}</span></div>
+            <div className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 lg:scroll-px-6 lg:px-6 [scrollbar-width:thin]">{itens.map(s => <Cartao key={s.id} s={s} larguraFixa/>)}</div>
+          </section>)}
+        {!isLoading && !catalogo.length && <p className="px-4 py-10 text-center text-gray-500">Nenhum serviço ainda. Use “Venda livre” para registrar uma venda.</p>}
       </section>
       <aside className="hidden w-[360px] shrink-0 self-start border-l border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-[calc(100vh-160px)]">{Cesta}</aside>
     </div>
 
     {/* Celular: barra da cesta */}
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white p-3 lg:hidden">
-      <button type="button" onClick={() => setCestaAberta(true)} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white">
-        <ShoppingBasket size={18} className="mr-2" aria-hidden="true"/><span className="flex-1 text-left">{qtd ? qtd + (qtd === 1 ? ' item' : ' itens') : 'Cesta'}</span><span>{brl(total)}</span></button>
+      <button type="button" onClick={() => setCestaAberta(true)} className={'flex h-12 w-full items-center gap-2 rounded-xl px-4 font-bold ' + (cesta.length ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500')}>
+        <ShoppingBasket size={18} aria-hidden="true"/><span className="flex-1 text-left text-[15px]">{resumoCesta}</span>
+        {cesta.length > 0 && (semValor ? <span className="rounded-full bg-white/25 px-2 py-0.5 text-xs">Falta valor</span> : <span>{brl(total)}</span>)}</button>
     </div>
     {cestaAberta && <div className="fixed inset-0 z-40 flex flex-col bg-black/40 lg:hidden" role="dialog" aria-modal="true" aria-label="Cesta">
       <button type="button" className="flex-1" aria-label="Fechar cesta" onClick={() => setCestaAberta(false)}/>

@@ -49,3 +49,12 @@ test('recibo para WhatsApp e rotas só da própria agência', () => {
   const op = ler('../src/routes/operator.js')
   assert.ok(op.indexOf("router.use('/pdv', pdvRouter)") > op.indexOf('router.use(authenticate, requireOperator)'))
 })
+
+test('PDV no celular: carrosséis por categoria, toque não soma pessoa sem querer, topo estilo banco', () => {
+  const v = ler('../../operador/src/pages/PdvVender.jsx')
+  assert.match(v, /c\.some\(i => i\.service_id === s\.id\) \? c :/, 'segundo toque no cartão não soma pessoa')
+  assert.match(v, /grupos\.map\(\(\[nome, itens\]\)/)
+  assert.match(v, /Falta informar valor/)
+  assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /export function TopoPdv/)
+  assert.match(ler('../src/routes/pdv.js'), /categoria: c\?\.name \|\| 'Outros passeios'/)
+})
