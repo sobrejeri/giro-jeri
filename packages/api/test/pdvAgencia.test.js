@@ -58,3 +58,11 @@ test('PDV no celular: carrosséis por categoria, toque não soma pessoa sem quer
   assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /export function TopoPdv/)
   assert.match(ler('../src/routes/pdv.js'), /categoria: c\?\.name \|\| 'Outros passeios'/)
 })
+
+test('Operações no celular: semana como seletor e resumo no cartão escuro', () => {
+  const a = ler('../../operador/src/components/AgendaOperacao.jsx')
+  assert.match(a, /window\.innerWidth < 1024 \/\/ celular: começa na semana/)
+  assert.match(a, /onTouchMove=\{moverToque\}/, 'a semana acompanha o dedo ao arrastar')
+  assert.match(a, /andarMesNaSemana\(1\)/)
+  assert.match(ler('../../operador/src/components/ResumoHoje.jsx'), /rounded-3xl bg-\[#121214\]/)
+})

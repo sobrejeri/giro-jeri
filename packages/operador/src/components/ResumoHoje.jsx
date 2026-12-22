@@ -1,6 +1,7 @@
 // Resumo do dia e próximas reservas, sem alterar o fluxo de despacho.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { CalendarCheck, Wallet, Truck, MapPin, Users, UserCheck, Play, Clock, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronLeft, ChevronRight, Eye, EyeOff, Tag, Receipt, Store, ImagePlus } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { proximasSaidas, resumoDoDia, quandoSai } from '../lib/agendaOperacao'
 import Modal from './ui/Modal'
 
@@ -14,6 +15,9 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
   const [indice, setIndice] = useState(0)
   const [aberta, setAberta] = useState(null)
   const trilho = useRef(null)
+  const navigate = useNavigate()
+  const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
+  const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
   const trilhoId = useId()
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const hoje = useMemo(() => resumoDoDia(reservas, agora), [reservas, agora])
@@ -48,18 +52,29 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 divide-x divide-gray-100 rounded-2xl bg-white py-3 shadow-sm ring-1 ring-gray-100" aria-label="Resumo de hoje">
-        {[
-          [CalendarCheck, hoje.servicos, hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje', 'text-brand'],
-          [Wallet, moeda(hoje.valor), 'valor do dia', 'text-emerald-600'],
-          [Truck, hoje.semDespacho, 'sem despacho', hoje.semDespacho ? 'text-amber-600' : 'text-gray-400'],
-        ].map(([Icone, valor, rotulo, cor]) => (
-          <div key={rotulo} className="flex min-w-0 flex-col items-center px-2 text-center">
-            <Icone size={16} className={cor} aria-hidden="true" />
-            <span className="mt-1 truncate text-[17px] font-extrabold leading-tight text-gray-900 tabular-nums">{valor}</span>
-            <span className="text-[11px] leading-tight text-gray-500">{rotulo}</span>
+      {/* Resumo do dia no estilo dos apps de banco: cartão escuro, valor
+          principal com olho para esconder e atalhos quadrados. */}
+      <div className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="Resumo de hoje">
+        <div className="grid grid-cols-[1.35fr_1fr] gap-2">
+          <div className="rounded-2xl bg-white/[0.07] p-3.5">
+            <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Valor do dia</p>
+              <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
+            <p className="mt-1 truncate text-[22px] font-bold leading-tight tabular-nums">{oculto ? 'R$ ••••' : moeda(hoje.valor)}</p>
+            <p className="mt-1 text-[12px] text-white/60">{hoje.servicos} {hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje'}</p>
           </div>
-        ))}
+          <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
+            <p className="flex items-center gap-1.5 text-[12px] text-white/60"><Truck size={14} aria-hidden="true" />Sem despacho</p>
+            <p className={`text-[22px] font-bold tabular-nums ${hoje.semDespacho ? 'text-amber-300' : ''}`}>{hoje.semDespacho}</p>
+            <p className="text-[12px] text-white/60">{hoje.semDespacho ? 'para resolver' : 'tudo despachado'}</p>
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          {[[Tag, 'Vender', '/vender'], [Receipt, 'Balanço', '/balanco'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].map(([Ic, rot, to]) => (
+            <button key={to} type="button" onClick={() => navigate(to)} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15">
+              <Ic size={20} aria-hidden="true" />{rot}
+            </button>
+          ))}
+        </div>
       </div>
 
       {fila.length ? (
@@ -112,7 +127,7 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
           </div>
         </section>
       ) : (
-        <div className="rounded-2xl bg-white px-4 py-3 text-sm text-gray-500 shadow-sm ring-1 ring-gray-100">Nenhuma saída marcada daqui para frente.</div>
+        <div className="flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm text-gray-500 shadow-sm ring-1 ring-gray-100"><Clock size={16} className="text-gray-400" aria-hidden="true" />Nenhuma saída marcada daqui para frente.</div>
       )}
 
       <Modal open={!!detalhe} onClose={() => setAberta(null)} title="Detalhes da reserva" size="sm">
