@@ -19,6 +19,12 @@ const TITLES = {
   '/passeios':   'Passeios que Executo',
   '/rotas':      'Rotas de Transfer',
   '/perfil':     'Meu Perfil',
+  '/servicos':   'Serviços',
+  '/vender':     'Vender',
+  '/balanco':    'Balanço',
+  '/clientes':   'Clientes',
+  '/loja':       'Minha loja',
+  '/empresa-painel': 'Empresa',
   '/reservas':   'Solicitações',
 }
 

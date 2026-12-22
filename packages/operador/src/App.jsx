@@ -5,11 +5,9 @@ import Layout from './components/layout/Layout'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import EstacionamentoPainel from './pages/Estacionamento'
-import Veiculos from './pages/Veiculos'
 import Financeiro from './pages/Financeiro'
-import Passeios from './pages/Passeios'
-import Rotas from './pages/Rotas'
 import MinhaLoja from './pages/MinhaLoja'
+import Servicos from './pages/Servicos'
 import PdvVender from './pages/PdvVender'
 import PdvBalanco from './pages/PdvBalanco'
 import PdvClientes from './pages/PdvClientes'
@@ -42,7 +40,7 @@ function HomeRedirect() {
     return <Navigate to={`/dashboard?tab=novas&previaSinal=${encodeURIComponent(previa)}`} replace />
   }
   // Admin que deixou o painel em "Empresa" volta para ele ao abrir o app.
-  if (user?.user_type === 'admin' && adminPanel === 'company') return <Navigate to="/empresa" replace />
+  if (user?.user_type === 'admin' && adminPanel === 'company') return <Navigate to="/empresa-painel" replace />
   const ehParking = user?.user_type === 'admin'
     ? adminPanel === 'parking'
     : user?.operator_segment === 'parking'
@@ -91,10 +89,14 @@ export default function App() {
         <Route path="estacionamento/patio"        element={<EstacionamentoPainel section="patio" />} />
         <Route path="estacionamento/financeiro"   element={<EstacionamentoPainel section="financeiro" />} />
         <Route path="estacionamento/meu-local"    element={<EstacionamentoPainel section="meulocal" />} />
-        <Route path="veiculos"   element={<Veiculos />} />
+        {/* Passeios, rotas e veículos agora ficam numa tela só (Serviços). */}
+        <Route path="servicos"   element={<Servicos />} />
+        <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
         <Route path="financeiro" element={<Financeiro />} />
-        <Route path="passeios"   element={<Passeios />} />
-        <Route path="rotas"      element={<Rotas />} />
+        <Route path="passeios"   element={<Navigate to="/servicos#passeios" replace />} />
+        <Route path="rotas"      element={<Navigate to="/servicos#rotas" replace />} />
+        {/* Admin: painel da empresa dentro do menu de sempre. */}
+        <Route path="empresa-painel" element={<Empresa embutido />} />
         <Route path="reputacao"  element={<Reputacao />} />
         <Route path="publicacoes" element={<Publicacoes />} />
         <Route path="vendas-externas" element={<VendasExternas />} />

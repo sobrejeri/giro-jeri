@@ -71,3 +71,16 @@ test('Operações no celular: semana como seletor e resumo no cartão escuro', (
   assert.match(ler('../../admin/tailwind.config.js'), /SeletorSemana\.jsx/)
   assert.match(ler('../../operador/src/components/ResumoHoje.jsx'), /rounded-3xl bg-\[#121214\]/)
 })
+
+test('Serviços numa tela só e painel Empresa do admin dentro do menu', () => {
+  const sv = ler('../../operador/src/pages/Servicos.jsx')
+  assert.match(sv, /api\.setPreference\(tipo, id, ligar\)/)
+  assert.match(sv, /mut\.mutate\(\{ tipo: 'transfer'/, "rota usa entity_type 'transfer' (o banco recusa outro)")
+  const app = ler('../../operador/src/App.jsx')
+  for (const s of ['veiculos', 'passeios', 'rotas']) assert.match(app, new RegExp(`path="${s}"\\s+element=\\{<Navigate to="/servicos#${s}"`), 'links antigos continuam funcionando')
+  assert.match(app, /path="empresa-painel" element=\{<Empresa embutido \/>\}/)
+  const emp = ler('../../operador/src/pages/Empresa.jsx')
+  assert.match(emp, /\(b\.is_active === true\) - \(a\.is_active === true\)/, 'abre a primeira empresa ativa')
+  assert.match(emp, /optgroup label="Inativas"/)
+  assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /label: 'Painel da empresa'/)
+})

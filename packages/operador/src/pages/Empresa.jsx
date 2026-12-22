@@ -25,7 +25,7 @@ const abaSalva = () => { try { return sessionStorage.getItem(CHAVE) } catch { re
 const CHAVE_EMPRESA = 'giro_coop_admin_empresa'
 const empresaSalva = () => { try { return localStorage.getItem(CHAVE_EMPRESA) || '' } catch { return '' } }
 
-export default function Empresa() {
+export default function Empresa({ embutido = false }) {
   const { user, token, logout, setAdminPanel } = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -38,8 +38,10 @@ export default function Empresa() {
   const { data: lista, isPending: carregandoLista, isError: erroLista } = useQuery({
     queryKey: ['admin-companies'], queryFn: api.getCompanies, enabled: !!token && ehAdmin,
   })
-  const empresas = lista?.companies || []
-  // A escolha guardada pode ser de uma empresa que não existe mais.
+  // Ativas primeiro (em ordem alfabética); as inativas (ex.: de teste) por último.
+  const empresas = [...(lista?.companies || [])].sort((a, b) => (b.is_active === true) - (a.is_active === true) || String(a.full_name).localeCompare(String(b.full_name), 'pt-BR'))
+  // A escolha guardada pode ser de uma empresa que não existe mais; sem escolha,
+  // abre a primeira empresa ATIVA (antes abria a primeira da lista, mesmo inativa).
   const empresaId = ehAdmin ? (empresas.some((e) => e.id === escolhida) ? escolhida : empresas[0]?.id || '') : null
   // Antes de os filhos buscarem dados: o cabeçalho X-Company-Id precisa estar pronto.
   setEmpresaDoAdmin(ehAdmin ? empresaId : null)
@@ -48,6 +50,8 @@ export default function Empresa() {
 
   if (!token) return <Navigate to="/login" replace />
   if (user?.user_type !== 'company' && !ehAdmin) return <Navigate to="/" replace />
+  // Admin usa o painel da empresa dentro do menu de sempre.
+  if (ehAdmin && !embutido) return <Navigate to="/empresa-painel" replace />
 
   const trocar = (id) => { setAba(id); try { sessionStorage.setItem(CHAVE, id) } catch { /* sem armazenamento */ } }
   const trocarEmpresa = (id) => {
@@ -60,10 +64,10 @@ export default function Empresa() {
   const nome = ehAdmin ? (empresas.find((e) => e.id === empresaId)?.full_name || 'Empresa') : user.full_name
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-100">
+    <main className={embutido ? '' : 'min-h-screen bg-gray-50'}>
+      <header className={embutido ? 'rounded-2xl bg-white ring-1 ring-gray-100' : 'bg-white border-b border-gray-100'}>
         <div className="max-w-3xl mx-auto px-4 pt-4">
-          {ehAdmin && (
+          {ehAdmin && !embutido && (
             <div className="mb-3">
               <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-1">Painel (admin)</p>
               <div className="flex gap-1 bg-gray-100 p-1 rounded-lg max-w-sm">
@@ -83,15 +87,16 @@ export default function Empresa() {
               {ehAdmin && empresas.length > 0 ? (
                 <select aria-label="Empresa" value={empresaId} onChange={(e) => trocarEmpresa(e.target.value)}
                   className="mt-0.5 w-full max-w-xs h-9 px-2 rounded-lg border border-gray-200 bg-white text-base font-bold text-gray-900">
-                  {empresas.map((e) => <option key={e.id} value={e.id}>{e.full_name}{e.is_active ? '' : ' (inativa)'}</option>)}
+                  {empresas.filter((e) => e.is_active).map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                  {empresas.some((e) => !e.is_active) && <optgroup label="Inativas">{empresas.filter((e) => !e.is_active).map((e) => <option key={e.id} value={e.id}>{e.full_name} (inativa)</option>)}</optgroup>}
                 </select>
               ) : (
                 <h1 className="text-lg font-bold text-gray-900 truncate">{nome}</h1>
               )}
             </div>
-            <button onClick={logout} className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 shrink-0">
+            {!embutido && <button onClick={logout} className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 shrink-0">
               <LogOut size={16} /> Sair
-            </button>
+            </button>}
           </div>
           <nav className="grid grid-cols-3 sm:flex gap-x-1 mt-3 -mb-px" role="tablist" aria-label="Seções da empresa">
             {ABAS.map(({ id, rotulo, Icone }) => (
@@ -104,7 +109,10 @@ export default function Empresa() {
           </nav>
         </div>
       </header>
-      <section className="max-w-3xl mx-auto p-4" role="tabpanel">
+      {ehAdmin && empresaId && empresas.find((e) => e.id === empresaId)?.is_active === false && (
+        <p className="max-w-3xl mx-auto mt-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900">Esta empresa está inativa. Escolha outra na lista acima.</p>
+      )}
+      <section className={embutido ? 'max-w-3xl mx-auto py-4' : 'max-w-3xl mx-auto p-4'} role="tabpanel">
         {ehAdmin && !empresaId ? (
           <div className="bg-white border border-gray-100 rounded-xl p-5 text-sm text-gray-700">
             {carregandoLista ? 'Carregando empresas…'

@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { usePendencias } from '../../lib/pendencias'
 
@@ -26,9 +26,7 @@ const NAV = [
   { to: '/balanco',    icon: Receipt,     label: 'Balanço',      seg: 'tours'   },
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
-  { to: '/veiculos',   icon: Car,             label: 'Veículos',     seg: 'tours'   },
-  { to: '/passeios',   icon: Compass,         label: 'Passeios',     seg: 'tours'   },
-  { to: '/rotas',      icon: MapPin,          label: 'Rotas',        seg: 'tours'   },
+  { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // passeios, rotas e veículos
   { to: '/financeiro', icon: BarChart3,       label: 'Financeiro',   seg: 'tours'   },
   // Só para operador vinculado a uma empresa (ver `daEmpresa` abaixo).
   { to: '/vendas-externas', icon: ClipboardList, label: 'Vendas externas', seg: 'tours', empresa: true },
@@ -62,7 +60,10 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
     enabled: user?.user_type === 'operator', staleTime: 5 * 60 * 1000,
   })
   const daEmpresa = !!perfil?.company_id
-  const nav = ehParking ? NAV_PARKING
+  // Admin no painel Empresa: o menu mostra só o painel da empresa (antes
+  // continuava mostrando o menu de Passeios, o que confundia).
+  const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
+    : ehParking ? NAV_PARKING
     : NAV.filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
@@ -71,7 +72,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   function trocarPainel(mode) {
     if (mode === adminPanel && mode !== 'company') return
     setAdminPanel(mode)
-    navigate(mode === 'company' ? '/empresa' : mode === 'parking' ? '/estacionamento' : '/dashboard')
+    navigate(mode === 'company' ? '/empresa-painel' : mode === 'parking' ? '/estacionamento' : '/dashboard')
     onClose()
   }
 
