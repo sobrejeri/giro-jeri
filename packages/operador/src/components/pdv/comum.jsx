@@ -93,7 +93,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       if (despesa) return api.pdvDespesa(body)
       const temEx = f.exNome || f.exTel || f.exPix || f.repasse
       return api.pdvVendaLivre({ ...body, customer_name: f.customer_name || undefined, customer_phone: f.customer_phone || undefined,
-        detalhes: { service_id: f.service_id || null, data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
+        detalhes: { service_id: f.service_id || null, cliente_cpf: (f.cpf || '').replace(/\D/g, '') || undefined, data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
           ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
           ...(f.repasse ? { repasse: { valor: repasse, pago: f.repassePago } } : {}) } })
     },
@@ -132,6 +132,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
           <input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Nome (opcional)" aria-label="Nome do cliente" className={campo}/>
           <input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do cliente" className={campo}/>
         </div>
+        <input value={f.cpf || ''} onChange={e => set('cpf', e.target.value.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4'))} inputMode="numeric" placeholder="CPF do cliente (para a OS)" aria-label="CPF do cliente" className={campo}/>
         {titulo('Motorista ou executor')}
         <div className="grid grid-cols-2 gap-2">
           <input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" aria-label="Nome do motorista ou executor" className={campo}/>
@@ -169,14 +170,15 @@ export function ReciboModal({ movimentoId, onClose }) {
         <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-[#1fa855] py-3 font-bold text-white"><MessageCircle size={17} aria-hidden="true"/>Enviar no WhatsApp</a>
         <button type="button" onClick={() => imprimir(data.texto)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 font-bold text-gray-800"><Printer size={17} aria-hidden="true"/>Imprimir</button>
       </div>
-      {data.os_executor && (mov.detalhes?.executor || mov.detalhes?.veiculo || mov.detalhes?.data_hora) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
+      {data.os_executor && ((data.executores || []).length > 0 || mov.detalhes?.veiculo || mov.detalhes?.data_hora || mov.detalhes?.horario || (mov.items || []).some(i => i.veiculo || i.opcional)) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
         <p className="text-sm font-bold text-gray-900">Ordem de serviço (OS)</p>
         <p className="text-xs text-gray-500">Para o executor vai o repasse e a chave Pix; para o cliente, só o serviço e o valor.</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <a href={linkZap(mov.detalhes?.executor?.telefone, data.os_executor)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl bg-gray-900 py-2.5 text-[13px] font-bold text-white"><MessageCircle size={15} aria-hidden="true"/>OS ao executor</a>
-          <a href={linkZap(mov.customer_phone, data.os_cliente)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white py-2.5 text-[13px] font-bold text-gray-800"><MessageCircle size={15} aria-hidden="true"/>OS ao cliente</a>
+        <div className="mt-2 grid gap-2">
+          {(data.executores?.length ? data.executores : [{ nome: null, telefone: null, texto: data.os_executor }]).map((e, k) =>
+            <a key={k} href={linkZap(e.telefone, e.texto)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl bg-gray-900 py-2.5 text-[13px] font-bold text-white"><MessageCircle size={15} aria-hidden="true"/>OS para {e.nome || 'o executor'}</a>)}
+          <a href={linkZap(mov.customer_phone, data.os_cliente)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white py-2.5 text-[13px] font-bold text-gray-800"><MessageCircle size={15} aria-hidden="true"/>OS para o cliente</a>
         </div>
-        <button type="button" onClick={() => imprimir(data.os_executor)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-gray-600 hover:bg-white">Imprimir OS</button>
+        <button type="button" onClick={() => imprimir(data.os_impressa || data.os_executor)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-gray-600 hover:bg-white">Imprimir OS</button>
       </div>}
       <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">Novo lançamento</button>
     </>}

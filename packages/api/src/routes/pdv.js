@@ -21,7 +21,7 @@ import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
-  periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS,
+  periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe,
 } from '../lib/pdv.js';
 
 const router = Router();
@@ -192,7 +192,8 @@ router.get('/movimentos/:id/recibo', async (req, res, next) => {
     if (error) throw error;
     if (!data || data.kind === 'despesa') return res.status(404).json({ error: 'Recibo não encontrado' });
     const ag = req.user.full_name || 'Agência';
-    res.json({ movimento: data, texto: textoRecibo(data, ag), os_executor: textoOS(data, ag, 'executor'), os_cliente: textoOS(data, ag, 'cliente') });
+    const execs = executoresDe(data).map(e => ({ ...e, texto: textoOS(data, ag, 'executor', e.nome) }));
+    res.json({ movimento: data, texto: textoRecibo(data, ag), os_executor: textoOS(data, ag, 'executor'), os_cliente: textoOS(data, ag, 'cliente'), os_impressa: textoOS(data, ag, 'impressa'), executores: execs });
   } catch (err) { next(err); }
 });
 

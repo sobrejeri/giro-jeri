@@ -97,7 +97,7 @@ test('caixa: dinheiro só com caixa aberto; lembrete 1x por dia após o login', 
   assert.match(c, /localStorage\.getItem\('pdv_lembrete_caixa'\) === hoje/)
   assert.match(c, /textoPular="Agora não"/)
   assert.match(ler('../../operador/src/components/layout/Layout.jsx'), /user\?\.user_type === 'operator' && user\?\.operator_segment !== 'parking'/)
-  assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /\|\| travado\}/)
+  assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /\|\| travado \|\|/)
 })
 
 test('veículos: a agência escolhe dentro do que a administração liberou', async () => {
@@ -165,4 +165,21 @@ test('celular: puxar da borda abre o menu e o menu não empilha telas no histór
   assert.match(l, /if \(!navOpen && c\.x <= 32 && dx > 60\) setNavOpen\(true\)/)
   assert.match(l, /else if \(navOpen && dx < -60\) setNavOpen\(false\)/)
   assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /\n\s+replace \/\* telas do menu/)
+})
+
+test('cesta: veículo, executor e repasse por serviço; CPF do cliente na OS', async () => {
+  const { vendaSchema, cpfValido, textoOS, executoresDe, resumo } = await import('../src/lib/pdv.js')
+  assert.equal(cpfValido('529.982.247-25'), true); assert.equal(cpfValido('111.111.111-11'), false); assert.equal(cpfValido('529.982.247-24'), false)
+  const v = vendaSchema.parse({ payment_method: 'pix', service_date: '2026-12-24', detalhes: { horario: '08:00', embarque: 'Pousada Exemplo', cliente_cpf: '529.982.247-25' },
+    items: [{ name: 'Litoral Leste', qty: 2, unit_price: 150, veiculo: 'Buggy 01', executor: { nome: 'Motorista Teste', telefone: '88999990003', pix: 'chave@exemplo.test' }, repasse: { valor: 100, pago: true } },
+            { name: 'Pôr do sol', qty: 2, unit_price: 80, executor: { nome: 'Guia Teste' }, repasse: { valor: 40 } }] })
+  assert.equal(vendaSchema.safeParse({ payment_method: 'pix', items: [{ name: 'X', qty: 1, unit_price: 50, repasse: { valor: 60 } }] }).success, false)
+  assert.equal(vendaSchema.safeParse({ payment_method: 'pix', items: [{ name: 'X', qty: 1, unit_price: 50 }], detalhes: { cliente_cpf: '123' } }).success, false)
+  const mov = { code: 'PDV-AB2345', items: v.items, total: 460, payment_method: 'pix', status: 'paid', service_date: '2026-12-24', customer_name: 'Cliente Teste', detalhes: v.detalhes }
+  const ex = textoOS(mov, 'Agência', 'executor', 'Motorista Teste'), cli = textoOS(mov, 'Agência', 'cliente')
+  assert.match(ex, /Litoral Leste/); assert.doesNotMatch(ex, /Pôr do sol/, 'cada executor vê só o serviço dele'); assert.match(ex, /Repasse: R\$ 100,00 · PAGO/); assert.doesNotMatch(ex, /CPF/)
+  assert.match(cli, /CPF: 529\.982\.247-25/); assert.doesNotMatch(cli, /Repasse|Chave Pix/); assert.match(cli, /24\/12\/2026 às 08:00/)
+  assert.equal(executoresDe(mov).length, 2)
+  const r = resumo([{ kind: 'venda', total: 460, status: 'paid', payment_method: 'pix', items: v.items }])
+  assert.deepEqual([r.repasses, r.repasses_pendentes, r.liquido], [100, 40, 320])
 })

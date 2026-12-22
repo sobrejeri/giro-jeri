@@ -13,18 +13,47 @@ const cliente = {
   customer_phone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
 };
 
+// CPF: 11 dígitos com os dois dígitos verificadores certos.
+export function cpfValido(v) {
+  const d = String(v || '').replace(/\D/g, '')
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false
+  const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r }
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
+}
+const executorSchema = z.object({
+  nome:     z.string().trim().max(120).optional().transform(v => v || null),
+  telefone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
+  pix:      z.string().trim().max(140).optional().transform(v => v || null),
+}).strict()
+const repasseSchema = z.object({
+  valor: z.coerce.number().min(0).max(1_000_000).transform(v => Math.round(v * 100) / 100),
+  pago:  z.boolean().default(false),
+}).strict()
+
 export const itemSchema = z.object({
   service_id: z.string().uuid().nullable().optional(),
   name:       z.string().trim().min(1).max(200),
   qty:        z.coerce.number().int().min(1).max(500),
   unit_price: dinheiro,
-}).strict();
+  // OS: veículo/opcional, executor e repasse de cada serviço da cesta.
+  veiculo:    z.string().trim().max(120).optional().transform(v => v || undefined),
+  opcional:   z.string().trim().max(120).optional().transform(v => v || undefined),
+  executor:   executorSchema.optional(),
+  repasse:    repasseSchema.optional(),
+}).strict().refine(i => !i.repasse || i.repasse.valor <= i.qty * i.unit_price, { message: 'O repasse não pode ser maior que o valor do serviço' });
 
 export const vendaSchema = z.object({
   items:          z.array(itemSchema).min(1, 'Adicione pelo menos um serviço').max(30),
   payment_method: z.enum(FORMAS),
   status:         z.enum(['paid', 'pending']).default('paid'),
   service_date:   dia.nullable().optional(),
+  // Dados da OS no nível da venda: horário, embarque e CPF do cliente.
+  detalhes:       z.object({
+    horario:     z.string().regex(/^\d{2}:\d{2}$/, 'Horário inválido').optional().nullable(),
+    embarque:    z.string().trim().max(200).optional().transform(v => v || undefined),
+    cliente_cpf: z.string().trim().optional().transform(v => (v || '').replace(/\D/g, '') || undefined)
+      .refine(v => !v || cpfValido(v), 'CPF inválido'),
+  }).strict().optional(),
   ...cliente,
 }).strict();
 
@@ -36,6 +65,7 @@ export const detalhesSchema = z.object({
   opcional:   txt(120),
   data_hora:  z.string().trim().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'Data inválida').optional().nullable(),
   embarque:   txt(200),
+  cliente_cpf: z.string().trim().optional().transform(v => (v || '').replace(/\D/g, '') || undefined).refine(v => !v || cpfValido(v), 'CPF inválido'),
   executor: z.object({
     nome:     txt(120),
     telefone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
@@ -94,8 +124,10 @@ export function resumo(movs) {
     if (m.status === 'cancelled') continue;
     const v = Number(m.total) || 0;
     const entrada = m.kind !== 'despesa';
-    const rp = Number(m.detalhes?.repasse?.valor) || 0;
-    if (entrada && rp) { if (m.detalhes.repasse.pago) r.repasses += rp; else r.repasses_pendentes += rp; }
+    if (entrada) for (const rpo of [m.detalhes?.repasse, ...(Array.isArray(m.items) ? m.items.map(i => i?.repasse) : [])]) {
+      const rp = Number(rpo?.valor) || 0
+      if (rp) { if (rpo.pago) r.repasses += rp; else r.repasses_pendentes += rp; }
+    }
     if (m.status === 'pending') { entrada ? (r.a_receber += v) : (r.a_pagar += v); continue; }
     if (entrada) { r.vendas += v; r.por_forma[m.payment_method] = (r.por_forma[m.payment_method] || 0) + v; } else r.gastos += v;
   }
@@ -129,26 +161,42 @@ export function textoRecibo(mov, agencia) {
   return linhas.join('\n');
 }
 
-// OS (ordem de serviço) do lançamento. Para o EXECUTOR vai o repasse e a chave
-// Pix dele; para o CLIENTE, não (ele vê só o serviço e o que pagou).
-export function textoOS(mov, agencia, para = 'executor') {
+// OS (ordem de serviço). Para o EXECUTOR vai o repasse e a chave Pix dele
+// (e só os serviços dele); para o CLIENTE vai o serviço e o valor, sem repasse.
+// O CPF do cliente aparece só na OS do cliente e na impressa (não no executor).
+const cpfFmt = (d) => d && d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d
+export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
   const d = mov.detalhes || {};
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
-  const quando = d.data_hora ? d.data_hora.slice(0, 10).split('-').reverse().join('/') + (d.data_hora.length > 10 ? ' às ' + d.data_hora.slice(11, 16) : '') : null;
+  const dataHora = d.data_hora || (mov.service_date ? mov.service_date + (d.horario ? 'T' + d.horario : '') : null)
+  const quando = dataHora ? dataHora.slice(0, 10).split('-').reverse().join('/') + (dataHora.length > 10 ? ' às ' + dataHora.slice(11, 16) : '') : null;
   const l = [`*ORDEM DE SERVIÇO* ${mov.code}`, `*${agencia}*`, ''];
-  l.push('Serviço: ' + (mov.description || (mov.items || []).map(i => i.name).join(', ')));
   if (quando) l.push('Data: ' + quando);
   if (d.embarque) l.push('Embarque: ' + d.embarque);
-  if (d.veiculo) l.push('Veículo: ' + d.veiculo);
-  if (d.opcional) l.push('Opcional: ' + d.opcional);
   if (mov.customer_name) l.push('Cliente: ' + mov.customer_name + (para === 'executor' && mov.customer_phone ? ' · ' + mov.customer_phone : ''));
-  if (d.executor?.nome) l.push((para === 'executor' ? 'Executor: ' : 'Motorista/guia: ') + d.executor.nome + (para === 'cliente' && d.executor.telefone ? ' · ' + d.executor.telefone : ''));
+  if (para !== 'executor' && d.cliente_cpf) l.push('CPF: ' + cpfFmt(d.cliente_cpf));
   l.push('');
-  if (para === 'executor') {
-    if (d.repasse) l.push(`Repasse: ${brl(d.repasse.valor)} · ${d.repasse.pago ? 'PAGO' : 'a pagar'}`);
-    if (d.executor?.pix) l.push('Chave Pix: ' + d.executor.pix);
-  } else {
-    l.push(`Valor: ${brl(mov.total)} · ${mov.status === 'pending' ? 'a pagar' : 'pago (' + (ROTULO_FORMA[mov.payment_method] || mov.payment_method) + ')'}`);
+  const itens = Array.isArray(mov.items) && mov.items.length
+    ? mov.items.filter(i => !soExecutor || (i.executor?.nome || '') === soExecutor)
+    : [{ name: mov.description, qty: null, veiculo: d.veiculo, opcional: d.opcional, executor: d.executor, repasse: d.repasse }]
+  for (const it of itens) {
+    l.push('• ' + (it.qty ? it.qty + 'x ' : '') + (it.name || 'Serviço'))
+    if (it.veiculo) l.push('  Veículo: ' + it.veiculo)
+    if (it.opcional) l.push('  Opcional: ' + it.opcional)
+    if (it.executor?.nome) l.push('  ' + (para === 'executor' ? 'Executor: ' : 'Motorista/guia: ') + it.executor.nome + (para !== 'executor' && it.executor.telefone ? ' · ' + it.executor.telefone : ''))
+    if (para === 'executor') {
+      if (it.repasse) l.push(`  Repasse: ${brl(it.repasse.valor)} · ${it.repasse.pago ? 'PAGO' : 'a pagar'}`)
+      if (it.executor?.pix) l.push('  Chave Pix: ' + it.executor.pix)
+    }
   }
+  if (para !== 'executor') l.push('', `Valor: ${brl(mov.total)} · ${mov.status === 'pending' ? 'a pagar' : 'pago (' + (ROTULO_FORMA[mov.payment_method] || mov.payment_method) + ')'}`);
   return l.join('\n');
+}
+
+// Executores da venda (um botão de OS para cada um).
+export function executoresDe(mov) {
+  const lista = Array.isArray(mov.items) && mov.items.length ? mov.items.map(i => i.executor) : [mov.detalhes?.executor]
+  const m = new Map()
+  for (const e of lista) if (e?.nome || e?.telefone) m.set(e.nome || e.telefone, { nome: e.nome || null, telefone: e.telefone || null })
+  return [...m.values()]
 }

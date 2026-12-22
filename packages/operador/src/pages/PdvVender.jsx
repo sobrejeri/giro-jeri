@@ -31,6 +31,8 @@ export default function PdvVender() {
   const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? dinheiroDe(s.price) : '', cover: s.cover_image_url }])
   const muda = (key, d) => setCesta(c => c.flatMap(i => i.key !== key ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }]))
   const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v } : i))
+  const detalhe = (key, campos) => setCesta(c => c.map(i => i.key === key ? { ...i, ...campos } : i))
+  const { data: opcoes } = useQuery({ queryKey: ['pdv', 'opcoes'], queryFn: () => api.pdvOpcoes(), staleTime: 60_000 })
 
   const Cartao = ({ s, larguraFixa }) => {
     const item = cesta.find(i => i.service_id === s.id)
@@ -64,10 +66,11 @@ export default function PdvVender() {
               <span className="w-6 text-center text-sm font-bold" aria-label={i.qty + ' pessoas'}>{i.qty}</span>
               <button type="button" onClick={() => muda(i.key, 1)} aria-label="Mais uma pessoa" className="grid h-8 w-8 place-items-center"><Plus size={14}/></button>
             </div>
-            <label className={'flex flex-1 items-center rounded-lg border px-2 ' + (falta ? 'border-amber-400 bg-amber-50' : 'border-gray-200')}><span className="text-xs text-gray-500">R$</span>
+            <label className={'flex flex-1 items-center rounded-lg border px-2 ' + (falta ? 'border-amber-400 bg-amber-50' : 'border-gray-200')}>
               <input value={i.unit_price} onChange={e => preco(i.key, mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00 por pessoa" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
           </div>
           {falta && <p className="mt-1 text-xs font-semibold text-amber-700">Sob cotação: informe o valor combinado.</p>}
+          <DetalhesItem item={i} opcoes={opcoes} onChange={(campos) => detalhe(i.key, campos)}/>
         </div>
       </li> })}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque no + dos serviços para adicionar.</p></div>}
     <div className="border-t border-gray-100 p-4">
@@ -131,7 +134,12 @@ function Checkout({ cesta, total, onClose, onFeito }) {
   const [novo, setNovo] = useState(false)
   const [novoNome, setNovoNome] = useState('')
   const [novoTel, setNovoTel] = useState('')
+  const [cpf, setCpf] = useState('')
+  const [horario, setHorario] = useState('')
+  const [embarque, setEmbarque] = useState('')
   const [erro, setErro] = useState(null)
+  const repasses = cesta.reduce((t, i) => t + (paraNumero(i.repasse) || 0), 0)
+  const cpfDig = cpf.replace(/\D/g, '')
   const { data: res } = useQuery({ queryKey: ['pdv', 'clientes', busca], queryFn: () => api.pdvClientes(busca), enabled: busca.trim().length >= 2 && !cliente })
   const semPreco = cesta.some(i => !(paraNumero(i.unit_price) > 0))
   const { travado } = useCaixaParaDinheiro(forma, pendente)
@@ -140,8 +148,12 @@ function Checkout({ cesta, total, onClose, onFeito }) {
       let c = cliente
       if (!c && novo && novoNome.trim()) c = await api.pdvCriarCliente({ name: novoNome.trim(), phone: novoTel || undefined })
       return api.pdvVenda({
-        items: cesta.map(i => ({ service_id: i.service_id, name: i.name, qty: i.qty, unit_price: paraNumero(i.unit_price) })),
+        items: cesta.map(i => ({ service_id: i.service_id, name: i.name, qty: i.qty, unit_price: paraNumero(i.unit_price),
+          ...(i.veiculo ? { veiculo: i.veiculo } : {}), ...(i.opcional ? { opcional: i.opcional } : {}),
+          ...(i.exNome || i.exTel || i.exPix ? { executor: { nome: i.exNome || undefined, telefone: i.exTel || undefined, pix: i.exPix || undefined } } : {}),
+          ...(i.repasse ? { repasse: { valor: paraNumero(i.repasse), pago: !!i.repassePago } } : {}) })),
         payment_method: forma, status: pendente ? 'pending' : 'paid', service_date: data || null, cliente_id: c?.id || null,
+        detalhes: { horario: horario || null, embarque: embarque || undefined, cliente_cpf: cpfDig || undefined },
       })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito(mov) }, onError: e => setErro(e.message),
@@ -163,12 +175,55 @@ function Checkout({ cesta, total, onClose, onFeito }) {
               <li><button type="button" onClick={() => { setNovo(true); setCliente(null) }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-brand hover:bg-gray-50"><UserPlus size={15} aria-hidden="true"/>Cadastrar novo cliente</button></li>
             </ul>}</div>}
       </div>
-      <label className="block text-sm font-semibold text-gray-700">Data do passeio<input type="date" value={data} onChange={e => setData(e.target.value)} className={campo}/></label>
+      <label className="block text-sm font-semibold text-gray-700">CPF do cliente (para a OS)<input value={cpf} onChange={e => setCpf(mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfDig.length === 11 && !cpfOk(cpfDig) ? ' border-red-400' : '')}/></label>
+      {cpfDig.length === 11 && !cpfOk(cpfDig) && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block text-sm font-semibold text-gray-700">Data do passeio<input type="date" value={data} onChange={e => setData(e.target.value)} className={campo}/></label>
+        <label className="block text-sm font-semibold text-gray-700">Horário<input type="time" value={horario} onChange={e => setHorario(e.target.value)} className={campo}/></label>
+      </div>
+      <label className="block text-sm font-semibold text-gray-700">Embarque<input value={embarque} onChange={e => setEmbarque(e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></label>
+      {repasses > 0 && <div className="flex items-center justify-between rounded-xl bg-[#121214] px-4 py-3 text-white"><span className="text-[13px] text-white/70">Repasses {brl(repasses)} · você recebe</span><span className={'text-lg font-bold tabular-nums ' + (total - repasses < 0 ? 'text-red-400' : 'text-emerald-400')}>{brl(total - repasses)}</span></div>}
       <div><p className="mb-1 text-sm font-semibold text-gray-700">Forma de pagamento</p><EscolhaForma valor={forma} onChange={setForma}/></div>
       <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={pendente} onChange={e => setPendente(e.target.checked)} className="h-4 w-4"/>Cliente vai pagar depois (a receber)</label>
       <AvisoCaixaDinheiro forma={forma} pendente={pendente}/>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
+      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || total - repasses < 0} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
     </form>
   </Modal>
+}
+
+const mascaraCpf = (v) => { const d = String(v || '').replace(/\D/g, '').slice(0, 11); return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4') }
+function cpfOk(d) {
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false
+  const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r }
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
+}
+
+// Detalhes da OS de cada serviço da cesta: veículo/opcional, executor, Pix e repasse.
+function DetalhesItem({ item: i, opcoes, onChange }) {
+  const [aberto, setAberto] = useState(false)
+  const resumo = [i.veiculo || i.opcional, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')
+  const campoP = 'block h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 text-[13px] outline-none focus:ring-2 focus:ring-brand/30'
+  return <div className="mt-2">
+    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto} className="flex w-full items-center gap-1.5 text-left text-[12px] font-semibold text-brand">
+      <ChevronRight size={14} className={aberto ? 'rotate-90' : ''} aria-hidden="true"/>{resumo ? <span className="truncate text-gray-600">{resumo}</span> : 'Veículo, executor e repasse (OS)'}
+    </button>
+    {aberto && <div className="mt-2 space-y-2 rounded-xl bg-gray-50 p-2.5">
+      <select value={i.veiculo ? 'v:' + i.veiculo : i.opcional ? 'o:' + i.opcional : ''} aria-label={'Veículo ou opcional de ' + i.name}
+        onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); onChange({ veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }) }} className={campoP}>
+        <option value="">Veículo ou serviço opcional</option>
+        {(opcoes?.veiculos || []).length > 0 && <optgroup label="Veículos">{opcoes.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares})` : ''}</option>)}</optgroup>}
+        {(opcoes?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{opcoes.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <input value={i.exNome || ''} onChange={e => onChange({ exNome: e.target.value })} maxLength={120} placeholder="Motorista/executor" aria-label={'Executor de ' + i.name} className={campoP}/>
+        <input value={i.exTel || ''} onChange={e => onChange({ exTel: e.target.value })} inputMode="tel" placeholder="WhatsApp" aria-label={'WhatsApp do executor de ' + i.name} className={campoP}/>
+      </div>
+      <input value={i.exPix || ''} onChange={e => onChange({ exPix: e.target.value })} maxLength={140} placeholder="Chave Pix do executor" aria-label={'Chave Pix do executor de ' + i.name} className={campoP}/>
+      <div className="grid grid-cols-2 items-center gap-2">
+        <input value={i.repasse || ''} onChange={e => onChange({ repasse: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="Repasse R$ 0,00" aria-label={'Repasse de ' + i.name} className={campoP}/>
+        <label className="flex items-center gap-1.5 text-[12px] text-gray-700"><input type="checkbox" checked={!!i.repassePago} onChange={e => onChange({ repassePago: e.target.checked })} className="h-4 w-4"/>Repasse pago</label>
+      </div>
+    </div>}
+  </div>
 }
