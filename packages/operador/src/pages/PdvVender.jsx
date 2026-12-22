@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas } from '../components/pdv/comum'
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -160,37 +160,49 @@ function Checkout({ cesta, total, onClose, onFeito }) {
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito(mov) }, onError: e => setErro(e.message),
   })
+  const et = useEtapas(4)
+  const cpfRuimC = cpfDig.length > 0 && !cpfOk(cpfDig)
+  const bloqueado = m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || passageirosInvalidos(passageiros) || total - repasses < 0
   return <Modal titulo="Finalizar venda" onClose={onClose}>
-    <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-4">
-      <div className="rounded-xl bg-gray-50 p-3 text-sm">{cesta.map(i => <p key={i.key} className="flex justify-between gap-3"><span className="truncate">{i.qty}x {i.name}</span><span className="font-semibold">{brl(i.qty * (paraNumero(i.unit_price) || 0))}</span></p>)}
-        <p className="mt-2 flex justify-between border-t border-gray-200 pt-2 text-base font-bold"><span>Total</span><span>{brl(total)}</span></p></div>
-      {semPreco && <p className="text-sm font-semibold text-amber-700">Informe o valor por pessoa de todos os serviços na cesta.</p>}
-      <div>
-        <p className="text-sm font-semibold text-gray-700">Cliente</p>
-        {cliente ? <div className="mt-1 flex items-center gap-2 rounded-lg border border-gray-200 p-2.5"><span className="flex-1 text-sm"><strong>{cliente.name}</strong>{cliente.phone ? ' · ' + cliente.phone : ''}</span>
+    <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-3">
+      <Secao {...et.props(1)} titulo="Pedido" resumo={`${cesta.length} serviço(s) · ${brl(total)}`} podeAvancar={!semPreco && total > 0}>
+        <div className="divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">{cesta.map(i => <div key={i.key} className="py-2.5">
+          <p className="flex justify-between gap-3"><span className="min-w-0 truncate font-semibold text-gray-900">{i.qty}x {i.name}</span><span className="font-semibold tabular-nums">{brl(i.qty * (paraNumero(i.unit_price) || 0))}</span></p>
+          {(i.veiculo || i.opcional || i.exNome || i.repasse) && <p className="mt-0.5 truncate text-[12px] text-gray-500">{[i.veiculo || i.opcional, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')}</p>}
+        </div>)}</div>
+        {semPreco && <p className="text-sm font-semibold text-amber-700">Informe o valor por pessoa de todos os serviços na cesta.</p>}
+      </Secao>
+      <Secao {...et.props(2)} titulo="Cliente" resumo={[cliente?.name || (novo && novoNome) || 'Sem cliente', cpfDig.length === 11 ? 'CPF ok' : null, passageiros.length ? `+${passageiros.length} passageiro(s)` : null].filter(Boolean).join(' · ')} podeAvancar={!cpfRuimC && !passageirosInvalidos(passageiros)} falta="Confira o CPF e os nomes dos passageiros.">
+        {cliente ? <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white p-2.5"><span className="flex-1 text-sm"><strong>{cliente.name}</strong>{cliente.phone ? ' · ' + cliente.phone : ''}</span>
           <button type="button" onClick={() => { setCliente(null); setNovo(false) }} className="text-sm font-semibold text-gray-500 underline">Trocar</button></div>
-        : novo ? <div className="mt-1 grid grid-cols-2 gap-2"><input autoFocus value={novoNome} onChange={e => setNovoNome(e.target.value)} placeholder="Nome" aria-label="Nome do cliente" className={campo + ' mt-0'}/>
-            <input value={novoTel} onChange={e => setNovoTel(e.target.value)} placeholder="WhatsApp (opcional)" aria-label="WhatsApp do cliente" inputMode="tel" className={campo + ' mt-0'}/></div>
-        : <div className="relative mt-1"><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar cliente (opcional)" aria-label="Buscar cliente" className={campo + ' mt-0'}/>
+        : novo ? <div className="grid grid-cols-2 gap-2">
+            <Rotulo t="Nome"><input autoFocus value={novoNome} onChange={e => setNovoNome(e.target.value)} placeholder="Nome do cliente" className={campo}/></Rotulo>
+            <Rotulo t="WhatsApp"><input value={novoTel} onChange={e => setNovoTel(e.target.value)} placeholder="(88) 9…" inputMode="tel" className={campo}/></Rotulo></div>
+        : <div className="relative"><Rotulo t="Buscar ou cadastrar"><input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Nome ou WhatsApp (opcional)" className={campo + ' bg-white'}/></Rotulo>
             {(res?.clientes?.length > 0 || busca.trim().length >= 2) && <ul className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
               {(res?.clientes || []).slice(0, 5).map(c => <li key={c.id}><button type="button" onClick={() => setCliente(c)} className="w-full px-3 py-2 text-left text-sm hover:bg-gray-50"><strong>{c.name}</strong>{c.phone ? ' · ' + c.phone : ''}</button></li>)}
-              <li><button type="button" onClick={() => { setNovo(true); setCliente(null) }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-brand hover:bg-gray-50"><UserPlus size={15} aria-hidden="true"/>Cadastrar novo cliente</button></li>
+              <li><button type="button" onClick={() => { setNovo(true); setCliente(null); setNovoNome(busca) }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-brand hover:bg-gray-50"><UserPlus size={15} aria-hidden="true"/>Cadastrar novo cliente</button></li>
             </ul>}</div>}
-      </div>
-      <label className="block text-sm font-semibold text-gray-700">CPF do cliente (para a OS)<input value={cpf} onChange={e => setCpf(mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfDig.length === 11 && !cpfOk(cpfDig) ? ' border-red-400' : '')}/></label>
-      {cpfDig.length === 11 && !cpfOk(cpfDig) && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
-      <Passageiros lista={passageiros} onChange={setPassageiros} pessoas={pessoas}/>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block text-sm font-semibold text-gray-700">Data do passeio<input type="date" value={data} onChange={e => setData(e.target.value)} className={campo}/></label>
-        <label className="block text-sm font-semibold text-gray-700">Horário<input type="time" value={horario} onChange={e => setHorario(e.target.value)} className={campo}/></label>
-      </div>
-      <label className="block text-sm font-semibold text-gray-700">Embarque<input value={embarque} onChange={e => setEmbarque(e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></label>
-      {repasses > 0 && <div className="flex items-center justify-between rounded-xl bg-[#121214] px-4 py-3 text-white"><span className="text-[13px] text-white/70">Repasses {brl(repasses)} · você recebe</span><span className={'text-lg font-bold tabular-nums ' + (total - repasses < 0 ? 'text-red-400' : 'text-emerald-400')}>{brl(total - repasses)}</span></div>}
-      <div><p className="mb-1 text-sm font-semibold text-gray-700">Forma de pagamento</p><EscolhaForma valor={forma} onChange={setForma}/></div>
-      <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={pendente} onChange={e => setPendente(e.target.checked)} className="h-4 w-4"/>Cliente vai pagar depois (a receber)</label>
-      <AvisoCaixaDinheiro forma={forma} pendente={pendente}/>
+        <Rotulo t="CPF (para a OS)"><input value={cpf} onChange={e => setCpf(mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfDig.length === 11 && !cpfOk(cpfDig) ? ' border-red-400' : '')}/></Rotulo>
+        {cpfDig.length === 11 && !cpfOk(cpfDig) && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
+        <Passageiros lista={passageiros} onChange={setPassageiros} pessoas={pessoas}/>
+      </Secao>
+      <Secao {...et.props(3)} titulo="Quando e onde" resumo={[data ? data.split('-').reverse().slice(0, 2).join('/') : 'Sem data', horario, embarque].filter(Boolean).join(' · ')}>
+        <div className="grid grid-cols-2 gap-2">
+          <Rotulo t="Data do passeio"><input type="date" value={data} onChange={e => setData(e.target.value)} className={campoData}/></Rotulo>
+          <Rotulo t="Horário"><input type="time" value={horario} onChange={e => setHorario(e.target.value)} className={campoData}/></Rotulo>
+        </div>
+        <Rotulo t="Embarque"><input value={embarque} onChange={e => setEmbarque(e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></Rotulo>
+      </Secao>
+      <Secao {...et.props(4)} titulo="Pagamento do cliente">
+        <EscolhaForma valor={forma} onChange={setForma}/>
+        <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={pendente} onChange={e => setPendente(e.target.checked)} className="h-4 w-4"/>Cliente vai pagar depois (a receber)</label>
+        <AvisoCaixaDinheiro forma={forma} pendente={pendente}/>
+      </Secao>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || passageirosInvalidos(passageiros) || total - repasses < 0} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
+      <RodapeValor total={total} repasse={repasses} pronto={et.concluiu}>
+        <button type="submit" disabled={bloqueado} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
+      </RodapeValor>
     </form>
   </Modal>
 }

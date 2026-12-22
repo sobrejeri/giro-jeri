@@ -221,3 +221,11 @@ test('Caixa: Vender e Extrato numa tela só; o extrato não lança', () => {
   assert.doesNotMatch(b, /Criar um movimento/)
   assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /label: 'Caixa'/)
 })
+
+test('formulários do PDV em etapas: uma aberta por vez, lápis reabre, botão final só no fim', () => {
+  const c = ler('../../operador/src/components/pdv/comum.jsx')
+  assert.match(c, /export function useEtapas\(ultima\)/)
+  assert.match(c, /aria-label=\{feita \? 'Editar ' \+ titulo : titulo\}/)
+  assert.match(c, /Preencha as etapas para concluir/)
+  assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /pronto=\{et\.concluiu\}/)
+})

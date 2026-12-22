@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff } from 'lucide-react'
+import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff, Pencil, Check } from 'lucide-react'
 import { api } from '../../lib/api'
 
 // Peças comuns do PDV da agência (Vender, Balanço, Clientes).
@@ -69,19 +69,73 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
 }
 
 // Venda livre (sem item do catálogo) ou despesa.
+// Blocos dos formulários do PDV: cada assunto num cartão numerado, campos com
+// rótulo em cima, e o rodapé fixo com o resumo do valor e o botão.
+export const campoData = campo + ' h-[46px] min-w-0 appearance-none bg-white text-left [&::-webkit-date-and-time-value]:text-left'
+// Etapas: só uma aberta por vez. "Continuar" fecha a etapa (mostra o resumo,
+// o ✓ e o lápis) e abre a próxima; o lápis reabre uma etapa já feita e fecha a
+// que estava aberta. Etapas ainda não alcançadas ficam apagadas.
+export function useEtapas(ultima) {
+  const [atual, setAtual] = useState(1)
+  const [max, setMax] = useState(1)
+  return {
+    concluiu: max >= ultima,
+    props: (n) => ({ n, aberta: atual === n, feita: n < max, liberada: n <= max, ultima: n === ultima,
+      onAbrir: () => { if (n <= max) setAtual(n) },
+      onProximo: () => { const prox = Math.min(n + 1, ultima); setAtual(prox); setMax(m => Math.max(m, prox)) } }),
+  }
+}
+export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = true, ultima, onAbrir, onProximo, podeAvancar = true, falta }) {
+  const ref = useRef(null)
+  useEffect(() => { if (aberta && n > 1) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [aberta, n])
+  const badge = feita && !aberta
+    ? <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-white"><Check size={14} strokeWidth={3} aria-hidden="true"/></span>
+    : <span className={'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-bold ' + (liberada ? 'bg-[#121214] text-white' : 'bg-gray-200 text-gray-500')}>{n}</span>
+  return <section ref={ref} className={'scroll-mt-2 rounded-2xl border p-4 transition-colors ' + (aberta ? 'border-gray-200 bg-white shadow-sm' : 'border-gray-100 bg-gray-50/70')}>
+    {aberta ? <div className="flex items-center gap-2.5">{badge}<span className="text-[15px] font-bold text-gray-900">{titulo}</span></div>
+    : <button type="button" onClick={onAbrir} disabled={!liberada} aria-label={feita ? 'Editar ' + titulo : titulo} className="flex w-full items-center gap-2.5 text-left disabled:cursor-default">
+        {badge}
+        <span className="min-w-0 flex-1"><span className={'block text-[15px] font-bold ' + (liberada ? 'text-gray-900' : 'text-gray-400')}>{titulo}</span>
+          {feita && resumo && <span className="block truncate text-[12px] text-gray-500">{resumo}</span>}</span>
+        {feita && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-gray-600 shadow-sm"><Pencil size={14} aria-hidden="true"/></span>}
+      </button>}
+    {aberta && <div className="mt-3 space-y-3">{children}
+      {!ultima && <>
+        {!podeAvancar && falta && <p className="text-xs font-semibold text-amber-700">{falta}</p>}
+        <button type="button" onClick={onProximo} disabled={!podeAvancar} className="flex h-11 w-full items-center justify-center rounded-xl bg-[#121214] text-sm font-bold text-white disabled:opacity-40">Continuar</button>
+      </>}
+    </div>}
+  </section>
+}
+export const Rotulo = ({ t, children, className = '' }) => <label className={'block min-w-0 text-[13px] font-semibold text-gray-600 ' + className}>{t}{children}</label>
+export function RodapeValor({ total, repasse = 0, children, pronto = true }) {
+  const liquido = Math.round((total - repasse) * 100) / 100
+  return <div className="sticky -bottom-5 -mx-5 mt-4 border-t border-gray-100 bg-white px-5 pb-5 pt-3">
+    {total > 0 && <div className="mb-3 flex items-end justify-between gap-3">
+      <div className="text-[12px] leading-tight text-gray-500"><p>Total {brl(total)}</p>{repasse > 0 && <p>Repasses − {brl(repasse)}</p>}</div>
+      <div className="text-right"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Você recebe</p>
+        <p className={'text-xl font-bold tabular-nums ' + (liquido < 0 ? 'text-red-600' : 'text-emerald-600')}>{brl(liquido)}</p></div>
+    </div>}
+    {pronto ? children : <p className="rounded-xl bg-gray-100 py-3 text-center text-[13px] font-semibold text-gray-500">Preencha as etapas para concluir</p>}
+  </div>
+}
+
+const dataCurta = (d) => d ? d.split('-').reverse().slice(0, 2).join('/') : ''
+
 export function MovimentoModal({ tipo, onClose, onFeito }) {
   const qc = useQueryClient()
   const despesa = tipo === 'despesa'
-  const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '',
-    service_id: '', outro: false, data_hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, passageiros: [] })
+  const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '', cpf: '',
+    service_id: '', outro: false, data: hojeISO(), hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, passageiros: [] })
   const [erro, setErro] = useState(null)
   const set = (k, v) => { setErro(null); setF(x => ({ ...x, [k]: v })) }
   const { travado } = useCaixaParaDinheiro(f.payment_method, f.status === 'pending')
   const { data: op } = useQuery({ queryKey: ['pdv', 'opcoes'], queryFn: () => api.pdvOpcoes(), enabled: !despesa, staleTime: 60_000 })
   const servicos = op?.servicos || []
   const grupos = [...new Set(servicos.map(s => s.grupo))]
-  const total = paraNumero(f.total) || 0, repasse = paraNumero(f.repasse) || 0
+  const total = paraNumero(f.total) || 0, repasse = despesa ? 0 : (paraNumero(f.repasse) || 0)
   const liquido = Math.round((total - repasse) * 100) / 100
+  const cpfDig = f.cpf.replace(/\D/g, ''), cpfRuim = cpfDig.length > 0 && !cpfOk(cpfDig)
   const escolherServico = (v) => {
     if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
     const sv = servicos.find(s => s.id === v)
@@ -93,66 +147,86 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       if (despesa) return api.pdvDespesa(body)
       const temEx = f.exNome || f.exTel || f.exPix || f.repasse
       return api.pdvVendaLivre({ ...body, customer_name: f.customer_name || undefined, customer_phone: f.customer_phone || undefined,
-        detalhes: { service_id: f.service_id || null, cliente_cpf: (f.cpf || '').replace(/\D/g, '') || undefined, ...(f.passageiros.length ? { passageiros: passageirosParaEnvio(f.passageiros) } : {}), data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
+        detalhes: { service_id: f.service_id || null, cliente_cpf: cpfDig || undefined, ...(f.passageiros.length ? { passageiros: passageirosParaEnvio(f.passageiros) } : {}),
+          data_hora: f.data ? f.data + (f.hora ? 'T' + f.hora : '') : null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
           ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
           ...(f.repasse ? { repasse: { valor: repasse, pago: f.repassePago } } : {}) } })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito ? onFeito(mov) : onClose() }, onError: e => setErro(e.message),
   })
+  const et = useEtapas(despesa ? 2 : 5)
+  const resumos = {
+    s: [f.description, total ? brl(total) : null, f.veiculo || f.opcional].filter(Boolean).join(' · '),
+    q: [dataCurta(f.data), f.hora, f.embarque].filter(Boolean).join(' · ') || 'Sem data',
+    c: [f.customer_name || 'Cliente sem nome', cpfDig.length === 11 ? 'CPF ok' : null, f.passageiros.length ? `+${f.passageiros.length} passageiro(s)` : null].filter(Boolean).join(' · '),
+  }
   const sel = campo + ' bg-white'
-  const titulo = (t) => <p className="pt-2 text-[12px] font-bold uppercase tracking-wide text-gray-400">{t}</p>
+  const resumoEx = [f.exNome, f.repasse ? 'repasse ' + f.repasse + (f.repassePago ? ' (pago)' : '') : null].filter(Boolean).join(' · ')
+  const pagamento = <>
+    <EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/>
+    <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Cliente ainda vai pagar (a receber)'}</label>
+  </>
   return <Modal titulo={despesa ? 'Nova despesa' : 'Novo lançamento'} onClose={onClose}>
     {travado ? <AvisoCaixaDinheiro forma={f.payment_method} pendente={false}/> :
     <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-3">
-      {despesa ? <label className="block text-sm font-semibold text-gray-700">O que foi pago *<input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Ex.: Combustível do buggy" className={campo}/></label>
-      : <>
-        {titulo('Serviço')}
-        <label className="block text-sm font-semibold text-gray-700">O que foi vendido *
-          <select value={f.outro ? '__outro' : f.service_id} onChange={e => escolherServico(e.target.value)} required={!f.outro} className={sel}>
-            <option value="">Escolha o serviço</option>
-            {grupos.map(g => <optgroup key={g} label={g}>{servicos.filter(s => s.grupo === g).map(s => <option key={s.id} value={s.id}>{s.nome}{s.preco ? ' — ' + brl(s.preco) : ''}</option>)}</optgroup>)}
-            <option value="__outro">Outro (digitar)</option>
-          </select></label>
-        {f.outro && <input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Descreva o serviço" aria-label="Descreva o serviço" className={campo}/>}
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block text-sm font-semibold text-gray-700">Data e hora<input type="datetime-local" value={f.data_hora} onChange={e => set('data_hora', e.target.value)} className={campo}/></label>
-          <label className="block text-sm font-semibold text-gray-700">Embarque<input value={f.embarque} onChange={e => set('embarque', e.target.value)} maxLength={200} placeholder="Pousada, local…" className={campo}/></label>
-        </div>
-        <label className="block text-sm font-semibold text-gray-700">Veículo ou serviço opcional
-          <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); setF(x => ({ ...x, veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' })) }} className={sel}>
-            <option value="">Nenhum</option>
-            {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}</option>)}</optgroup>}
-            {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
-          </select></label>
+      {despesa ? <>
+        <Secao {...et.props(1)} titulo="Despesa" resumo={[f.description, total ? brl(total) : null].filter(Boolean).join(' · ')} podeAvancar={!!f.description.trim() && total > 0} falta="Informe o que foi pago e o valor.">
+          <Rotulo t="O que foi pago *"><input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Ex.: Combustível do buggy" className={campo}/></Rotulo>
+          <Rotulo t="Valor *"><input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></Rotulo>
+        </Secao>
+        <Secao {...et.props(2)} titulo="Pagamento">{pagamento}</Secao>
+      </> : <>
+        <Secao {...et.props(1)} titulo="Serviço" resumo={resumos.s} podeAvancar={!!f.description.trim() && total > 0} falta="Escolha o serviço e informe o valor.">
+          <Rotulo t="O que foi vendido *">
+            <select value={f.outro ? '__outro' : f.service_id} onChange={e => escolherServico(e.target.value)} required={!f.outro} className={sel}>
+              <option value="">Escolha o serviço</option>
+              {grupos.map(g => <optgroup key={g} label={g}>{servicos.filter(s => s.grupo === g).map(s => <option key={s.id} value={s.id}>{s.nome}{s.preco ? ' — ' + brl(s.preco) : ''}</option>)}</optgroup>)}
+              <option value="__outro">Outro (digitar)</option>
+            </select></Rotulo>
+          {f.outro && <input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Descreva o serviço" aria-label="Descreva o serviço" className={campo}/>}
+          <div className="grid grid-cols-2 gap-2">
+            <Rotulo t="Valor *"><input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></Rotulo>
+            <Rotulo t="Veículo / opcional">
+              <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); setF(x => ({ ...x, veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' })) }} className={sel + ' h-[46px] truncate'}>
+                <option value="">Nenhum</option>
+                {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}</option>)}</optgroup>}
+                {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+              </select></Rotulo>
+          </div>
+        </Secao>
+        <Secao {...et.props(2)} titulo="Quando e onde" resumo={resumos.q}>
+          <div className="grid grid-cols-2 gap-2">
+            <Rotulo t="Data"><input type="date" value={f.data} onChange={e => set('data', e.target.value)} className={campoData}/></Rotulo>
+            <Rotulo t="Horário"><input type="time" value={f.hora} onChange={e => set('hora', e.target.value)} className={campoData}/></Rotulo>
+          </div>
+          <Rotulo t="Embarque"><input value={f.embarque} onChange={e => set('embarque', e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></Rotulo>
+        </Secao>
+        <Secao {...et.props(3)} titulo="Cliente" resumo={resumos.c} podeAvancar={!cpfRuim && !passageirosInvalidos(f.passageiros)} falta="Confira o CPF e os nomes dos passageiros.">
+          <div className="grid grid-cols-2 gap-2">
+            <Rotulo t="Nome"><input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Opcional" className={campo}/></Rotulo>
+            <Rotulo t="WhatsApp"><input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="(88) 9…" className={campo}/></Rotulo>
+          </div>
+          <Rotulo t="CPF (para a OS)"><input value={f.cpf} onChange={e => set('cpf', mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfRuim && cpfDig.length === 11 ? ' border-red-400' : '')}/></Rotulo>
+          {cpfRuim && cpfDig.length === 11 && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
+          <Passageiros lista={f.passageiros} onChange={v => set('passageiros', v)}/>
+        </Secao>
+        <Secao {...et.props(4)} titulo="Motorista e repasse" resumo={resumoEx || 'Sem motorista ou repasse'} podeAvancar={liquido >= 0} falta="O repasse não pode ser maior que o valor.">
+          <div className="grid grid-cols-2 gap-2">
+            <Rotulo t="Motorista/executor"><input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" className={campo}/></Rotulo>
+            <Rotulo t="WhatsApp"><input value={f.exTel} onChange={e => set('exTel', e.target.value)} inputMode="tel" placeholder="(88) 9…" className={campo}/></Rotulo>
+          </div>
+          <Rotulo t="Chave Pix"><input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" className={campo}/></Rotulo>
+          <div className="grid grid-cols-2 items-end gap-2">
+            <Rotulo t="Repasse"><input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo>
+            <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Já paguei</label>
+          </div>
+        </Secao>
+        <Secao {...et.props(5)} titulo="Pagamento do cliente">{pagamento}</Secao>
       </>}
-      <label className="block text-sm font-semibold text-gray-700">Valor (R$) *<input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></label>
-      {!despesa && <>
-        {titulo('Cliente')}
-        <div className="grid grid-cols-2 gap-2">
-          <input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Nome (opcional)" aria-label="Nome do cliente" className={campo}/>
-          <input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do cliente" className={campo}/>
-        </div>
-        <input value={f.cpf || ''} onChange={e => set('cpf', e.target.value.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4'))} inputMode="numeric" placeholder="CPF do cliente (para a OS)" aria-label="CPF do cliente" className={campo}/>
-        <Passageiros lista={f.passageiros} onChange={v => set('passageiros', v)}/>
-        {titulo('Motorista ou executor')}
-        <div className="grid grid-cols-2 gap-2">
-          <input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" aria-label="Nome do motorista ou executor" className={campo}/>
-          <input value={f.exTel} onChange={e => set('exTel', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do executor" className={campo}/>
-        </div>
-        <input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="Chave Pix do executor" aria-label="Chave Pix do executor" className={campo}/>
-        <div className="grid grid-cols-2 items-end gap-2">
-          <label className="block text-sm font-semibold text-gray-700">Repasse (R$)<input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></label>
-          <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Repasse já pago</label>
-        </div>
-        {total > 0 && <div className="flex items-center justify-between rounded-xl bg-[#121214] px-4 py-3 text-white">
-          <span className="text-[13px] text-white/70">Você recebe de verdade</span>
-          <span className={'text-lg font-bold tabular-nums ' + (liquido < 0 ? 'text-red-400' : 'text-emerald-400')}>{brl(liquido)}</span></div>}
-      </>}
-      {titulo('Pagamento')}
-      <EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/>
-      <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Cliente ainda vai pagar (a receber)'}</label>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || travado || (!despesa && (liquido < 0 || passageirosInvalidos(f.passageiros)))} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar e gerar OS'}</button>
+      <RodapeValor total={despesa ? 0 : total} repasse={repasse} pronto={et.concluiu}>
+        <button type="submit" disabled={m.isPending || travado || (!despesa && (liquido < 0 || cpfRuim || passageirosInvalidos(f.passageiros)))} className={'flex h-12 w-full items-center justify-center gap-2 rounded-xl font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? `Registrar despesa${total ? ' · ' + brl(total) : ''}` : 'Registrar e gerar OS'}</button>
+      </RodapeValor>
     </form>}
   </Modal>
 }
