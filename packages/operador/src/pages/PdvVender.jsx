@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe } from '../components/pdv/comum'
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -28,7 +28,7 @@ export default function PdvVender() {
   const semValor = cesta.some(i => !(paraNumero(i.unit_price) > 0))
   const resumoCesta = cesta.length ? `${cesta.length} ${cesta.length === 1 ? 'serviço' : 'serviços'} · ${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` : 'Cesta vazia'
 
-  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? String(s.price).replace('.', ',') : '', cover: s.cover_image_url }])
+  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? dinheiroDe(s.price) : '', cover: s.cover_image_url }])
   const muda = (key, d) => setCesta(c => c.flatMap(i => i.key !== key ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }]))
   const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v } : i))
 
@@ -65,7 +65,7 @@ export default function PdvVender() {
               <button type="button" onClick={() => muda(i.key, 1)} aria-label="Mais uma pessoa" className="grid h-8 w-8 place-items-center"><Plus size={14}/></button>
             </div>
             <label className={'flex flex-1 items-center rounded-lg border px-2 ' + (falta ? 'border-amber-400 bg-amber-50' : 'border-gray-200')}><span className="text-xs text-gray-500">R$</span>
-              <input value={i.unit_price} onChange={e => preco(i.key, e.target.value)} inputMode="decimal" placeholder="por pessoa" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
+              <input value={i.unit_price} onChange={e => preco(i.key, mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00 por pessoa" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
           </div>
           {falta && <p className="mt-1 text-xs font-semibold text-amber-700">Sob cotação: informe o valor combinado.</p>}
         </div>

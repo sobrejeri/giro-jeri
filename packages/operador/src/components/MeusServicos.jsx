@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Camera, Loader2, Pencil, Trash2, X, Clock, CheckCircle2, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
+import { mascaraDinheiro, dinheiroDe, paraNumero } from './pdv/comum'
 
 // Meus serviços: a agência cadastra serviços exclusivos dela. Cada um passa
 // pela aprovação do admin; aprovado, aparece no app da Turiva para todos e na
@@ -60,7 +61,7 @@ export default function MeusServicos() {
 function FormServico({ servico, onClose, onSaved }) {
   const novo = !servico.id
   const [f, setF] = useState({ name: servico.name || '', short_description: servico.short_description || '', full_description: servico.full_description || '',
-    duration_hours: servico.duration_hours ?? '', price_from: servico.price_from ?? '' })
+    duration_hours: servico.duration_hours ?? '', price_from: dinheiroDe(servico.price_from) })
   const [foto, setFoto] = useState(null)
   const [erro, setErro] = useState(null)
   const salvar = useMutation({
@@ -73,7 +74,7 @@ function FormServico({ servico, onClose, onSaved }) {
     e.preventDefault()
     const num = v => v === '' || v == null ? null : Number(String(v).replace(',', '.'))
     salvar.mutate({ name: f.name, short_description: f.short_description, full_description: f.full_description,
-      duration_hours: num(f.duration_hours), price_from: num(f.price_from), ...(foto ? { photo_data: foto } : {}) })
+      duration_hours: num(f.duration_hours), price_from: f.price_from ? paraNumero(f.price_from) : null, ...(foto ? { photo_data: foto } : {}) })
   }
   const imagem = foto || servico.cover_image_url
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="titulo-servico">
@@ -90,7 +91,7 @@ function FormServico({ servico, onClose, onSaved }) {
       <label className="mt-3 block text-sm font-semibold text-gray-700">Detalhes<textarea value={f.full_description} onChange={e => set('full_description', e.target.value)} rows={4} maxLength={3000} placeholder="Roteiro, o que inclui, ponto de encontro…" className={campo}/></label>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label className="block text-sm font-semibold text-gray-700">Duração (horas)<input value={f.duration_hours} onChange={e => set('duration_hours', e.target.value)} inputMode="decimal" placeholder="Ex.: 3" className={campo}/></label>
-        <label className="block text-sm font-semibold text-gray-700">A partir de (R$)<input value={f.price_from} onChange={e => set('price_from', e.target.value)} inputMode="decimal" placeholder="Vazio = sob cotação" className={campo}/></label>
+        <label className="block text-sm font-semibold text-gray-700">A partir de (R$)<input value={f.price_from} onChange={e => set('price_from', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="Vazio = sob cotação" className={campo}/></label>
       </div>
       <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{novo ? 'O serviço vai para a aprovação da Turiva antes de aparecer.' : 'Mudar nome, textos ou foto manda o serviço de novo para a aprovação (ele sai do ar até ser aprovado).'} O valor final é combinado na cotação.</p>
       {erro && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{erro}</p>}

@@ -8,7 +8,16 @@ export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currenc
 export const FORMAS = [['pix', 'Pix', QrCode], ['cartao', 'Cartão', CreditCard], ['dinheiro', 'Dinheiro', Banknote], ['outro', 'Outro', MoreHorizontal]]
 export const ROTULO_FORMA = Object.fromEntries(FORMAS.map(([k, r]) => [k, r]))
 export const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
-export const paraNumero = v => Number(String(v ?? '').replace(/\./g, '').replace(',', '.'))
+// "R$ 1.234,56" | "1.234,56" | "150" → 1234.56 / 150
+export const paraNumero = v => { const t = String(v ?? '').replace(/[^\d,.-]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) }
+// Campo de dinheiro: digitar só números e o valor vai se formando em R$ 0,00 (centavos à direita).
+export const mascaraDinheiro = (v) => {
+  const d = String(v ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 11)
+  if (!d) return ''
+  const n = d.padStart(3, '0')
+  return 'R$ ' + Number(n.slice(0, -2)).toLocaleString('pt-BR') + ',' + n.slice(-2)
+}
+export const dinheiroDe = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '' : mascaraDinheiro(Math.round(Number(n) * 100)))
 export const campo = 'mt-1 block w-full rounded-lg border border-gray-200 px-3 py-2.5 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand/40'
 
 export function Modal({ titulo, onClose, children, largo }) {
@@ -49,7 +58,7 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
         <div className="rounded-xl bg-gray-50 p-3"><p className="text-gray-500">Dinheiro esperado</p><p className="text-lg font-bold text-gray-900">{brl(caixa.expected_amount)}</p></div>
       </div>}
       <label className="block text-sm font-semibold text-gray-700">{fechar ? 'Dinheiro contado na gaveta (R$)' : 'Dinheiro na gaveta para troco (R$)'}
-        <input autoFocus value={valor} onChange={e => { setErro(null); setValor(e.target.value) }} inputMode="decimal" placeholder="0,00" className={campo}/></label>
+        <input autoFocus value={valor} onChange={e => { setErro(null); setValor(mascaraDinheiro(e.target.value)) }} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></label>
       {dif != null && <p className={'mt-2 text-sm font-semibold ' + (dif === 0 ? 'text-emerald-700' : dif > 0 ? 'text-sky-700' : 'text-red-600')}>{dif === 0 ? 'Bateu certinho.' : dif > 0 ? `Sobrando ${brl(dif)}` : `Faltando ${brl(-dif)}`}</p>}
       {fechar && <label className="mt-3 block text-sm font-semibold text-gray-700">Observação<input value={obs} onChange={e => setObs(e.target.value)} maxLength={500} className={campo}/></label>}
       {erro && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{erro}</p>}
@@ -76,7 +85,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const escolherServico = (v) => {
     if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
     const sv = servicos.find(s => s.id === v)
-    setF(x => ({ ...x, service_id: v, outro: false, description: sv?.nome || '', total: sv?.preco ? String(sv.preco).replace('.', ',') : x.total }))
+    setF(x => ({ ...x, service_id: v, outro: false, description: sv?.nome || '', total: sv?.preco ? dinheiroDe(sv.preco) : x.total }))
   }
   const m = useMutation({
     mutationFn: () => {
@@ -116,7 +125,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
             {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
           </select></label>
       </>}
-      <label className="block text-sm font-semibold text-gray-700">Valor (R$) *<input value={f.total} onChange={e => set('total', e.target.value)} inputMode="decimal" required placeholder="0,00" className={campo}/></label>
+      <label className="block text-sm font-semibold text-gray-700">Valor (R$) *<input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></label>
       {!despesa && <>
         {titulo('Cliente')}
         <div className="grid grid-cols-2 gap-2">
@@ -130,7 +139,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
         </div>
         <input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="Chave Pix do executor" aria-label="Chave Pix do executor" className={campo}/>
         <div className="grid grid-cols-2 items-end gap-2">
-          <label className="block text-sm font-semibold text-gray-700">Repasse (R$)<input value={f.repasse} onChange={e => set('repasse', e.target.value)} inputMode="decimal" placeholder="0,00" className={campo}/></label>
+          <label className="block text-sm font-semibold text-gray-700">Repasse (R$)<input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></label>
           <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Repasse já pago</label>
         </div>
         {total > 0 && <div className="flex items-center justify-between rounded-xl bg-[#121214] px-4 py-3 text-white">

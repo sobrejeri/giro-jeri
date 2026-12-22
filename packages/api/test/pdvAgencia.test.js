@@ -151,3 +151,11 @@ test('lançamento completo: serviço, veículo, executor, repasse e OS', async (
   assert.doesNotMatch(cli, /Repasse|Chave Pix/, 'cliente não vê o repasse'); assert.match(cli, /Valor: R\$ 600,00/)
   assert.match(ler('../src/routes/pdv.js'), /router\.get\('\/opcoes'/)
 })
+
+test('campos de valor do PDV no formato R$ 0,00', () => {
+  const c = ler('../../operador/src/components/pdv/comum.jsx')
+  assert.match(c, /export const mascaraDinheiro/)
+  assert.match(c, /setValor\(mascaraDinheiro\(e\.target\.value\)\)/, 'abrir/fechar caixa')
+  assert.match(c, /set\('repasse', mascaraDinheiro/)
+  assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /preco\(i\.key, mascaraDinheiro/)
+})
