@@ -40,20 +40,56 @@ export function renderPublicPost(post, destination = null) {
     thumbnailUrl:[image],uploadDate:uploaded,contentUrl:video,url,publisher:{'@type':'Organization',name:'Turiva Brasil',url:SITE+'/'},
   } : null;
   const json = JSON.stringify(schema || {'@context':'https://schema.org','@type':'Article',headline:title,description,url,publisher:{'@type':'Organization',name:'Turiva Brasil',url:SITE+'/'},...(image?{image:[image]}:{}),...(uploaded?{datePublished:uploaded}:{})}).replace(/</g,'\\u003c');
-  const media = video ? '<video controls playsinline preload="metadata" src="'+esc(video)+'"'+(image?' poster="'+esc(image)+'"':'')+'></video>' : image ? '<img src="'+esc(image)+'" alt="'+esc(title)+'">' : '';
+  // Sem capa, "#t=0.1" faz o iPhone mostrar o primeiro quadro em vez de um quadro preto.
+  const media = video ? '<video controls playsinline preload="metadata" src="'+esc(video)+(image?'':'#t=0.1')+'"'+(image?' poster="'+esc(image)+'"':'')+'></video>' : image ? '<img src="'+esc(image)+'" alt="'+esc(title)+'">' : '';
+  const day = iso => esc(iso.slice(0,10).split('-').reverse().join('/'));
+  const sameDay = updated && uploaded && updated.slice(0,10) === uploaded.slice(0,10);
+  const dates = uploaded ? '<p class="date">Publicado em <time datetime="'+esc(uploaded)+'">'+day(uploaded)+'</time>'+
+    (updated && !sameDay ? ' · atualizado em <time datetime="'+esc(updated)+'">'+day(updated)+'</time>' : '')+'</p>' : '';
+  const icon = path => '<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>';
+  const back = icon('<path d="m15 18-6-6 6-6M9 12h11"/>');
+  const pin = icon('<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>');
+  const arrow = icon('<path d="m9 18 6-6-6-6"/>');
+  // Layout de post do app: no celular tudo em coluna; no PC, mídia à esquerda
+  // e texto à direita (como o Instagram no computador).
+  const css = '*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111827;background:#fff;-webkit-font-smoothing:antialiased}'+
+    'a{color:inherit}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}'+
+    '.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;height:56px;padding:0 8px;background:rgba(255,255,255,.96);border-bottom:1px solid #f0f0f0;backdrop-filter:blur(8px)}'+
+    '.top .back{display:grid;place-items:center;width:40px;height:40px;border-radius:99px;text-decoration:none}.top .back:hover{background:#f3f4f6}'+
+    '.brand{font-weight:800;font-size:17px;text-decoration:none;letter-spacing:-.01em}.brand b{color:#e35400}'+
+    '.post{max-width:520px;margin:0 auto;display:flex;flex-direction:column}.side{display:contents}.author{order:-1}.author{display:flex;align-items:center;gap:10px;padding:12px 16px}'+
+    '.avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:99px;background:linear-gradient(135deg,#ff8a2a,#e24a00);color:#fff;font-weight:800}'+
+    '.author strong{display:block;font-size:14px;line-height:1.2}.author div span{display:block;font-size:12.5px;color:#6b7280}'+
+    '.media{background:#000;display:flex;justify-content:center}.media img,.media video{display:block;width:100%;max-height:82vh;object-fit:contain;background:#000}'+
+    '.text{padding:14px 16px 8px}h1{margin:0 0 6px;font-size:20px;line-height:1.25;letter-spacing:-.01em}'+
+    '.body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#374151}.date{margin:10px 0 0;font-size:12.5px;color:#6b7280}'+
+    '.dest{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:12px;border:1px solid #e5e7eb;border-radius:14px;text-decoration:none}.dest:hover{border-color:#e35400}'+
+    '.dest .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#fff1e6;color:#e35400}'+
+    '.dest small{display:block;font-size:12px;color:#6b7280}.dest strong{display:block;font-size:15px}.dest .grow{flex:1;min-width:0}.dest>svg{color:#9ca3af}'+
+    '.plan{margin:20px 16px 0;padding:16px;border-radius:16px;background:#f9fafb}.plan h2{margin:0;font-size:16px}.plan p{margin:2px 0 12px;font-size:13.5px;color:#6b7280}'+
+    '.btns{display:flex;flex-wrap:wrap;gap:8px}.btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 140px;min-height:44px;padding:0 16px;border-radius:12px;font-weight:700;font-size:14px;text-decoration:none;border:1px solid #e5e7eb;background:#fff}'+
+    '.btn.primary{background:#d94e00;border-color:#d94e00;color:#fff}.more{display:block;margin:14px 16px 0;text-align:center;font-weight:700;font-size:14px;color:#c24400;text-decoration:none}'+
+    'footer{margin:28px auto 0;padding:18px 16px 28px;max-width:520px;border-top:1px solid #f0f0f0;font-size:12.5px;color:#6b7280;text-align:center}footer a{color:#6b7280}'+
+    'a:focus-visible{outline:2px solid #c24400;outline-offset:2px}'+
+    '@media (min-width:900px){body{background:#f4f5f7}.top{padding:0 24px}.post{max-width:1040px;margin:28px auto 0;display:grid;grid-template-columns:minmax(0,1fr) 380px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden}'+
+    '.media{grid-row:1/span 6;grid-column:1;min-height:560px;align-items:center}.media img,.media video{max-height:86vh}.side{grid-column:2;display:flex;flex-direction:column;border-left:1px solid #f0f0f0;padding-bottom:16px}'+
+    '.author{order:0;border-bottom:1px solid #f0f0f0}footer{background:transparent;border:0;max-width:1040px}}';
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
     '<title>'+esc(title)+' | Turiva Brasil</title><meta name="description" content="'+esc(description)+'">'+
     '<link rel="canonical" href="'+esc(url)+'"><meta property="og:type" content="article"><meta property="og:site_name" content="Turiva Brasil">'+
     '<meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:url" content="'+esc(url)+'">'+
     (image?'<meta property="og:image" content="'+esc(image)+'">':'')+
     (json?'<script type="application/ld+json">'+json+'</script>':'')+
-    '<style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#181818;background:white}header,main,footer{max-width:720px;margin:auto;padding:20px}header{border-bottom:1px solid #eee}a{color:#a73d00}h1{line-height:1.2}img,video{width:100%;max-height:80vh;object-fit:contain;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}.cta{display:inline-block;padding:12px 20px;background:#ff6a00;color:#181818;border-radius:10px;font-weight:700;text-decoration:none}</style></head><body>'+
-    '<header><a href="'+SITE+'/">Turiva — Passeios e Transfers</a></header><main><article><h1>'+esc(title)+'</h1>'+media+
-    (location?'<p>'+esc(location)+'</p>':'')+(body?'<p>'+esc(body)+'</p>':'')+
-    (destination?'<p>Conheça o destino <a href="'+esc(destination.url)+'">'+esc(destination.name)+'</a>.</p>':'')+
-    (uploaded?'<p>Publicado em <time datetime="'+esc(uploaded)+'">'+esc(uploaded.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
-    (updated&&updated!==uploaded?'<p>Atualizado em <time datetime="'+esc(updated)+'">'+esc(updated.slice(0,10).split('-').reverse().join('/'))+'</time></p>':'')+
-    '</article></main><footer><a class="cta" href="'+SITE+'/eventos/">Ver Descubra a Vila no Turiva</a> · <a href="'+SITE+'/passeios/">Passeios</a> · <a href="'+SITE+'/transfers/">Transfers</a></footer></body></html>';
+    '<style>'+css+'</style></head><body>'+
+    '<header class="top"><a class="back" href="'+SITE+'/eventos/" aria-label="Voltar à Descubra a Vila">'+back+'</a><a class="brand" href="'+SITE+'/"><b>Turiva</b> Brasil</a></header>'+
+    '<main><article class="post">'+(media?'<div class="media">'+media+'</div>':'')+'<div class="side">'+
+    '<div class="author"><span class="avatar" aria-hidden="true">T</span><div><strong>Turiva Brasil</strong>'+(location?'<span>'+esc(location)+'</span>':'')+'</div></div>'+
+    '<div class="text"><h1>'+esc(title)+'</h1>'+(body?'<p class="body">'+esc(body)+'</p>':'')+dates+'</div>'+
+    (destination?'<a class="dest" href="'+esc(destination.url)+'"><span class="ic">'+pin+'</span><span class="grow"><small>Conheça o destino</small><strong>'+esc(destination.name)+'</strong></span>'+arrow+'</a>':'')+
+    '<section class="plan" aria-labelledby="planeje"><h2 id="planeje">Planeje sua visita</h2><p>Passeios e transfers com reserva e pagamento pela Turiva.</p>'+
+    '<div class="btns"><a class="btn primary" href="'+SITE+'/passeios/">Ver passeios</a><a class="btn" href="'+SITE+'/transfers/">Ver transfers</a></div></section>'+
+    '<a class="more" href="'+SITE+'/eventos/">Ver mais novidades da Descubra a Vila</a>'+
+    '</div></article></main><footer><a href="'+SITE+'/">Turiva Brasil — Passeios e Transfers em Jericoacoara</a></footer></body></html>';
 }
 
 export function createPublicSeoRouter(db) {
