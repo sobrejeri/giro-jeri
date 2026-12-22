@@ -30,7 +30,7 @@ export function EscolhaForma({ valor, onChange }) {
 }
 
 // Caixa: abrir (valor inicial) ou fechar (valor contado × esperado).
-export function CaixaModal({ caixa, onClose }) {
+export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
   const qc = useQueryClient()
   const [valor, setValor] = useState('')
   const [obs, setObs] = useState('')
@@ -41,7 +41,8 @@ export function CaixaModal({ caixa, onClose }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pdv'] }); onClose() }, onError: e => setErro(e.message),
   })
   const contado = paraNumero(valor || 0), dif = fechar && valor !== '' ? Math.round((contado - Number(caixa.expected_amount)) * 100) / 100 : null
-  return <Modal titulo={fechar ? 'Fechar caixa' : 'Abrir caixa'} onClose={onClose}>
+  return <Modal titulo={titulo || (fechar ? 'Fechar caixa' : 'Abrir caixa')} onClose={onClose}>
+    {!fechar && textoPular && <p className="-mt-2 mb-3 text-sm text-gray-500">Abra o caixa para registrar vendas em dinheiro e conferir a gaveta no fim do dia. Pix e cartão funcionam mesmo com o caixa fechado.</p>}
     <form onSubmit={e => { e.preventDefault(); m.mutate() }}>
       {fechar && <div className="mb-4 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-xl bg-gray-50 p-3"><p className="text-gray-500">Vendas do caixa</p><p className="text-lg font-bold text-emerald-700">{brl(caixa.resumo?.vendas)}</p></div>
@@ -53,6 +54,7 @@ export function CaixaModal({ caixa, onClose }) {
       {fechar && <label className="mt-3 block text-sm font-semibold text-gray-700">Observação<input value={obs} onChange={e => setObs(e.target.value)} maxLength={500} className={campo}/></label>}
       {erro && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{erro}</p>}
       <button type="submit" disabled={m.isPending} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 py-3 font-bold text-white disabled:opacity-60">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{fechar ? 'Fechar caixa' : 'Abrir caixa'}</button>
+      {textoPular && <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">{textoPular}</button>}
     </form>
   </Modal>
 }
@@ -64,6 +66,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '' })
   const [erro, setErro] = useState(null)
   const set = (k, v) => { setErro(null); setF(x => ({ ...x, [k]: v })) }
+  const { travado } = useCaixaParaDinheiro(f.payment_method, f.status === 'pending')
   const m = useMutation({
     mutationFn: () => {
       const body = { description: f.description, total: paraNumero(f.total), payment_method: f.payment_method, status: f.status }
@@ -78,8 +81,9 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       {!despesa && <label className="block text-sm font-semibold text-gray-700">Cliente<input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Opcional" className={campo}/></label>}
       <div><p className="mb-1 text-sm font-semibold text-gray-700">Forma de pagamento</p><EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/></div>
       <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Ainda vou receber (a receber)'}</label>
+      <AvisoCaixaDinheiro forma={f.payment_method} pendente={f.status === 'pending'}/>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar venda'}</button>
+      <button type="submit" disabled={m.isPending || travado} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar venda'}</button>
     </form>
   </Modal>
 }
@@ -156,4 +160,37 @@ export function TopoPdv({ atalhos = [] }) {
         <Ic size={20} aria-hidden="true"/>{rot}</button>)}</div>}
     {caixaModal && <CaixaModal caixa={caixa} onClose={() => setCaixaModal(false)}/>}
   </div>
+}
+
+// Dinheiro em espécie só com o caixa aberto (Pix, cartão e "a receber" não
+// passam pela gaveta). Devolve se a venda está travada e o aviso para mostrar.
+export function useCaixaParaDinheiro(forma, pendente) {
+  const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
+  const travado = forma === 'dinheiro' && !pendente && data?.available !== false && !!data && !data.caixa
+  return { travado, caixa: data?.caixa || null }
+}
+export function AvisoCaixaDinheiro({ forma, pendente }) {
+  const { travado } = useCaixaParaDinheiro(forma, pendente)
+  const [abrir, setAbrir] = useState(false)
+  if (!travado) return null
+  return <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3" role="alert">
+    <Wallet size={20} className="shrink-0 text-amber-700" aria-hidden="true"/>
+    <p className="flex-1 text-sm text-amber-900">Para receber em dinheiro, abra o caixa.</p>
+    <button type="button" onClick={() => setAbrir(true)} className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-xs font-bold text-white">Abrir caixa</button>
+    {abrir && <CaixaModal caixa={null} onClose={() => setAbrir(false)}/>}
+  </div>
+}
+
+// Lembrete depois do login: uma vez por dia, se o caixa estiver fechado.
+export function LembreteCaixa() {
+  const hoje = hojeISO()
+  const [visto, setVisto] = useState(() => { try { return localStorage.getItem('pdv_lembrete_caixa') === hoje } catch { return false } })
+  const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa(), enabled: !visto })
+  const [aberto, setAberto] = useState(true)
+  const marcar = () => { try { localStorage.setItem('pdv_lembrete_caixa', hoje) } catch { /* sem storage */ } setVisto(true) }
+  if (visto || !data || data.available === false || data.caixa || !aberto) return null
+  const h = new Date().getHours()
+  const saudacao = h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!'
+  return <CaixaModal caixa={null} titulo={`${saudacao} Abrir o caixa de hoje?`} textoPular="Agora não"
+    onClose={() => { marcar(); setAberto(false) }}/>
 }

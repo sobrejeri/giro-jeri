@@ -28,6 +28,9 @@ const router = Router();
 const semTabela = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /pdv_(movimentos|caixas|clientes)/.test(e.message || ''));
 const AVISO = 'O PDV ainda não foi liberado no banco. Avise o administrador.';
 const erroZod = (res, parsed) => res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });
+const MSG_CAIXA = 'Para movimentar dinheiro em espécie, abra o caixa primeiro.';
+// Pix, cartão e "a receber/a pagar" não passam pela gaveta: não exigem caixa.
+export const precisaDeCaixa = (m) => m.payment_method === 'dinheiro' && m.status === 'paid';
 const MOV = 'id, caixa_id, cliente_id, customer_name, customer_phone, kind, description, items, service_date, total, payment_method, status, code, created_at, paid_at';
 
 async function caixaAberto(opId) {
@@ -39,6 +42,8 @@ async function caixaAberto(opId) {
 async function registrar(req, res, linha) {
   try {
     const caixa = await caixaAberto(req.user.id);
+    // Dinheiro vivo só com o caixa aberto: é ele que confere a gaveta no fechamento.
+    if (precisaDeCaixa(linha) && !caixa) return res.status(409).json({ error: MSG_CAIXA, code: 'caixa_fechado' });
     if (linha.cliente_id) {
       const { data: c } = await supabase.from('pdv_clientes').select('id, name, phone').eq('id', linha.cliente_id).eq('operator_id', req.user.id).maybeSingle();
       if (!c) return res.status(400).json({ error: 'Cliente não encontrado' });
@@ -132,6 +137,7 @@ router.patch('/movimentos/:id', async (req, res, next) => {
       if (p.data.payment_method) mudancas.payment_method = p.data.payment_method;
       // Recebido agora: entra no caixa aberto de agora.
       const caixa = await caixaAberto(req.user.id); mudancas.caixa_id = caixa?.id || null;
+      if (precisaDeCaixa({ payment_method: mudancas.payment_method || atual.payment_method, status: 'paid' }) && !caixa) return res.status(409).json({ error: MSG_CAIXA, code: 'caixa_fechado' });
     }
     const { data, error: upErr } = await supabase.from('pdv_movimentos').update(mudancas).eq('id', atual.id).eq('operator_id', req.user.id).select(MOV).single();
     if (upErr) throw upErr;

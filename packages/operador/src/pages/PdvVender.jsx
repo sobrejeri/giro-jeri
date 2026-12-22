@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro } from '../components/pdv/comum'
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -78,14 +78,14 @@ export default function PdvVender() {
 
   return <div className="flex flex-col">
     <div className="px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
-      <div className="flex items-center gap-2">
-        <h1 className="mr-auto text-xl font-bold text-gray-900">Vender</h1>
+      <div className="flex items-center gap-2 max-lg:hidden">
+        <h1 className="mr-auto text-xl font-bold text-gray-900 max-lg:sr-only">Vender</h1>
         <span className="hidden lg:block"><BotaoCaixa/></span>
         <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Venda livre</button>
         <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="mt-3 lg:hidden"><TopoPdv atalhos={[[PlusCircle, 'Venda livre', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
+      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Venda livre', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1">
       <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">
@@ -134,6 +134,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
   const [erro, setErro] = useState(null)
   const { data: res } = useQuery({ queryKey: ['pdv', 'clientes', busca], queryFn: () => api.pdvClientes(busca), enabled: busca.trim().length >= 2 && !cliente })
   const semPreco = cesta.some(i => !(paraNumero(i.unit_price) > 0))
+  const { travado } = useCaixaParaDinheiro(forma, pendente)
   const m = useMutation({
     mutationFn: async () => {
       let c = cliente
@@ -165,8 +166,9 @@ function Checkout({ cesta, total, onClose, onFeito }) {
       <label className="block text-sm font-semibold text-gray-700">Data do passeio<input type="date" value={data} onChange={e => setData(e.target.value)} className={campo}/></label>
       <div><p className="mb-1 text-sm font-semibold text-gray-700">Forma de pagamento</p><EscolhaForma valor={forma} onChange={setForma}/></div>
       <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={pendente} onChange={e => setPendente(e.target.checked)} className="h-4 w-4"/>Cliente vai pagar depois (a receber)</label>
+      <AvisoCaixaDinheiro forma={forma} pendente={pendente}/>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || semPreco || !(total > 0)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
+      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
     </form>
   </Modal>
 }

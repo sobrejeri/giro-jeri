@@ -84,3 +84,17 @@ test('Serviços numa tela só e painel Empresa do admin dentro do menu', () => {
   assert.match(emp, /optgroup label="Inativas"/)
   assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /label: 'Painel da empresa'/)
 })
+
+test('caixa: dinheiro só com caixa aberto; lembrete 1x por dia após o login', async () => {
+  const { precisaDeCaixa } = await import('../src/routes/pdv.js')
+  assert.equal(precisaDeCaixa({ payment_method: 'dinheiro', status: 'paid' }), true)
+  assert.equal(precisaDeCaixa({ payment_method: 'dinheiro', status: 'pending' }), false, 'a receber não passa pela gaveta')
+  assert.equal(precisaDeCaixa({ payment_method: 'pix', status: 'paid' }), false)
+  const r = ler('../src/routes/pdv.js')
+  assert.match(r, /if \(precisaDeCaixa\(linha\) && !caixa\) return res\.status\(409\)/)
+  const c = ler('../../operador/src/components/pdv/comum.jsx')
+  assert.match(c, /localStorage\.getItem\('pdv_lembrete_caixa'\) === hoje/)
+  assert.match(c, /textoPular="Agora não"/)
+  assert.match(ler('../../operador/src/components/layout/Layout.jsx'), /user\?\.user_type === 'operator' && user\?\.operator_segment !== 'parking'/)
+  assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /\|\| travado\}/)
+})

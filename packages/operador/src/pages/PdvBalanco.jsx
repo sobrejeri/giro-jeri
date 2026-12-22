@@ -21,7 +21,7 @@ export default function PdvBalanco() {
   const qc = useQueryClient()
   const { data: r, isLoading } = useQuery({ queryKey: ['pdv', 'movimentos', periodoSel, data, busca], queryFn: () => api.pdvMovimentos({ periodo: periodoSel, data, q: busca }), enabled: vista === 'transacoes' })
   const { data: caixas = [] } = useQuery({ queryKey: ['pdv', 'caixas'], queryFn: () => api.pdvCaixas(), enabled: vista === 'fechamentos' })
-  const acao = useMutation({ mutationFn: ({ id, status }) => api.pdvAtualizarMovimento(id, { status }), onSuccess: () => qc.invalidateQueries({ queryKey: ['pdv'] }) })
+  const acao = useMutation({ mutationFn: ({ id, status }) => api.pdvAtualizarMovimento(id, { status }), onSuccess: () => qc.invalidateQueries({ queryKey: ['pdv'] }), onError: (e) => window.alert(e.message || 'Não foi possível atualizar.') })
   const res = r?.resumo || {}
   const lista = (r?.movimentos || []).filter(filtroAba[aba])
   const cards = [[TrendingUp, 'Balanço', res.balanco, 'bg-emerald-50 text-emerald-700', 'text-gray-900'], [Banknote, 'Vendas totais', res.vendas, 'bg-emerald-50 text-emerald-700', 'text-emerald-700'], [Receipt, 'Gastos totais', res.gastos, 'bg-red-50 text-red-600', 'text-red-600']]

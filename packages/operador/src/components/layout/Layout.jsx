@@ -5,9 +5,14 @@ import Header from './Header'
 import NovaSolicitacaoPopup from '../NovaSolicitacaoPopup'
 import PushPrompt from '../PushPrompt'
 import SeloDoApp from '../SeloDoApp'
+import { LembreteCaixa } from '../pdv/comum'
+import { useAuth } from '../../contexts/AuthContext'
 
 export default function Layout() {
   const [navOpen, setNavOpen] = useState(false)
+  const { user } = useAuth()
+  // Lembrete de abrir o caixa: só para a agência (operador de passeios), 1x por dia.
+  const lembrarCaixa = user?.user_type === 'operator' && user?.operator_segment !== 'parking'
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
@@ -24,6 +29,7 @@ export default function Layout() {
       <PushPrompt />
       {/* Número de não lidas no ícone do app instalado. */}
       <SeloDoApp />
+      {lembrarCaixa && <LembreteCaixa />}
     </div>
   )
 }
