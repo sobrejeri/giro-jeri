@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}', '../operador/src/lib/agendaOperacao.js'], // cores da agenda (mesma regra do operador)
+  content: ['./index.html', './src/**/*.{js,jsx}', '../operador/src/lib/agendaOperacao.js', '../operador/src/components/SeletorSemana.jsx'], // cores da agenda (mesma regra do operador)
   theme: {
     extend: {
       colors: {

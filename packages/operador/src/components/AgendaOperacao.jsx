@@ -3,6 +3,7 @@
 // `renderReserva(b)` desenha o cartão de cada reserva (com os botões de sempre).
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, Clock, Wallet, CalendarDays, X } from 'lucide-react'
+import SeletorSemana from './SeletorSemana'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia } from '../lib/agendaOperacao'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -54,14 +55,12 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
   const semanasVisiveis = semanaSo ? [semanas.find((sem) => sem.some((d) => d.iso === dia)) || semanas[0]] : semanas
   // Deslizar o dedo para o lado troca de mês (ou de semana).
   const [toque, setToque] = useState(null)
-  const [arraste, setArraste] = useState(0)
   const fimDoToque = (e) => {
     if (toque == null) return
     const dx = e.changedTouches[0].clientX - toque
-    setToque(null); setArraste(0)
+    setToque(null)
     if (Math.abs(dx) > 50) andar(dx < 0 ? 1 : -1)
   }
-  const moverToque = (e) => { if (toque != null && semanaSo) setArraste(Math.max(-120, Math.min(120, e.touches[0].clientX - toque))) }
   // Semana como seletor: muda o mês pelas setas do título (vai para a 1ª semana
   // do mês, ou para hoje se for o mês atual).
   const andarMesNaSemana = (n) => {
@@ -70,11 +69,6 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
     setDia(alvo); setMes({ ano: d.getFullYear(), mes: d.getMonth() }); setFiltro(null)
   }
   const semanaAtual = semanasVisiveis[0] || []
-  const faixaSemana = semanaAtual.length ? (() => {
-    const a = new Date(semanaAtual[0].iso + 'T12:00:00'), b = new Date(semanaAtual[6].iso + 'T12:00:00')
-    const m = (d) => MESES[d.getMonth()].slice(0, 3).toLowerCase()
-    return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`
-  })() : ''
   const irParaHoje = () => { setDia(hoje); setMes({ ano: agora.getFullYear(), mes: agora.getMonth() }); setFiltro(null) }
   const escolherDia = (iso) => {
     setDia(iso); setFiltro(null)
@@ -90,45 +84,9 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
       <div className="space-y-3 lg:sticky lg:top-4">
-        {/* Semana (padrão no celular): uma linha de 7 dias, como um seletor —
-            arrastar para os lados troca a semana; as setas do título trocam o mês. */}
-        {semanaSo && <div className="overflow-hidden rounded-3xl bg-[#121214] text-white">
-          <div className="flex items-center gap-1 px-3 pt-3">
-            <button type="button" onClick={() => andarMesNaSemana(-1)} aria-label="Mês anterior" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20"><ChevronLeft size={18} /></button>
-            <p className="min-w-0 flex-1 text-center" aria-live="polite"><span className="text-[17px] font-extrabold">{MESES[mes.mes]}</span> <span className="text-[13px] font-semibold text-white/75">{mes.ano}</span></p>
-            <button type="button" onClick={() => andarMesNaSemana(1)} aria-label="Próximo mês" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20"><ChevronRight size={18} /></button>
-          </div>
-          <div className="flex items-center justify-center gap-2 pb-1 text-[11.5px] font-semibold text-white/80">
-            <span>{faixaSemana}</span>
-            {dia !== hoje && <button type="button" onClick={irParaHoje} className="rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-extrabold text-white">Hoje</button>}
-          </div>
-          <div onTouchStart={(e) => setToque(e.touches[0].clientX)} onTouchMove={moverToque} onTouchEnd={fimDoToque}
-            className="relative flex items-center px-1 pb-2 pt-1">
-            <button type="button" onClick={() => andarSemana(-1)} aria-label="Semana anterior" className="hidden h-10 w-7 shrink-0 place-items-center text-white/80 sm:grid"><ChevronLeft size={16} /></button>
-            <div className="grid flex-1 grid-cols-7 gap-1 px-1" style={{ transform: `translateX(${arraste}px)`, transition: toque == null ? 'transform .2s ease' : 'none', opacity: 1 - Math.abs(arraste) / 300 }}>
-              {semanaAtual.map((d, k) => {
-                const m = marcas.get(d.iso)
-                const escolhido = !filtro && d.iso === dia
-                const ehHoje = d.iso === hoje
-                return (
-                  <button key={d.iso} type="button" onClick={() => escolherDia(d.iso)} aria-pressed={escolhido}
-                    aria-label={`${DIAS_LONGOS[k]}, ${d.dia}${m ? ` — ${m.total} ${m.total === 1 ? 'reserva' : 'reservas'}, ${NIVEIS[m.pior].rotulo.toLowerCase()}` : ''}${ehHoje ? ' (hoje)' : ''}`}
-                    className={`flex h-[64px] flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors active:scale-95 ${
-                      escolhido ? 'bg-brand text-white shadow-lg shadow-black/30' : ehHoje ? 'bg-white/[0.07] ring-2 ring-inset ring-brand' : 'bg-white/[0.07] hover:bg-white/15'}`}>
-                    <span className={`text-[10px] font-bold uppercase ${escolhido ? 'text-white/85' : 'text-white/55'}`}>{SEMANA[k]}</span>
-                    <span className="text-[17px] font-extrabold leading-none">{d.dia}</span>
-                    {m ? <span className={`mt-0.5 h-[6px] w-[6px] rounded-full ${escolhido ? 'bg-white' : NIVEIS[m.pior].cor}`} aria-hidden="true" /> : <span className="mt-0.5 h-[6px]" aria-hidden="true" />}
-                  </button>
-                )
-              })}
-            </div>
-            <button type="button" onClick={() => andarSemana(1)} aria-label="Próxima semana" className="hidden h-10 w-7 shrink-0 place-items-center text-white/80 sm:grid"><ChevronRight size={16} /></button>
-          </div>
-          <button type="button" onClick={alternarSemana} aria-expanded={false}
-            className="flex w-full items-center justify-center gap-1 border-t border-white/10 py-2 text-[11.5px] font-bold text-sky-400 hover:bg-white/5">
-            Ver o mês inteiro <ChevronDown size={14} />
-          </button>
-        </div>}
+        {/* Semana (padrão no celular): seletor de uma linha, o mesmo do Admin. */}
+        {semanaSo && <SeletorSemana semana={semanaAtual} mes={mes} dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
+          onEscolher={escolherDia} onSemana={andarSemana} onMes={andarMesNaSemana} onHoje={irParaHoje} onVerMes={alternarSemana} />}
         {!semanaSo && <>
         {/* Calendário do mês */}
         <div onTouchStart={(e) => setToque(e.touches[0].clientX)} onTouchEnd={fimDoToque}

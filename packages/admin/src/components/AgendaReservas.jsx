@@ -12,6 +12,8 @@ import {
 import { api } from '../lib/api'
 import Badge from './ui/Badge'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia, resumoAlertas } from '../../../operador/src/lib/agendaOperacao.js'
+// Mesmo seletor de semana do painel do operador.
+import SeletorSemana from '../../../operador/src/components/SeletorSemana.jsx'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -122,6 +124,19 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
     const d = new Date(iso + 'T12:00:00')
     if (d.getMonth() !== mes.mes) setMes({ ano: d.getFullYear(), mes: d.getMonth() })
   }
+  // Semana (seletor de uma linha) ou mês inteiro — começa na semana no celular.
+  const [semanaSo, setSemanaSo] = useState(() => {
+    try { const v = localStorage.getItem('admin_agenda_semana'); if (v === '1' || v === '0') return v === '1' } catch { /* sem armazenamento */ }
+    return typeof window !== 'undefined' && window.innerWidth < 1024
+  })
+  const alternarSemana = () => setSemanaSo((v) => { try { localStorage.setItem('admin_agenda_semana', v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
+  const andarSemana = (n) => { const d = new Date(dia + 'T12:00:00'); d.setDate(d.getDate() + 7 * n); setDia(isoDoDia(d)); setMes({ ano: d.getFullYear(), mes: d.getMonth() }); setFiltro(null) }
+  const andarMesNaSemana = (n) => {
+    const d = new Date(mes.ano, mes.mes + n, 1)
+    const alvo = d.getFullYear() === agora.getFullYear() && d.getMonth() === agora.getMonth() ? hoje : isoDoDia(d)
+    setDia(alvo); setMes({ ano: d.getFullYear(), mes: d.getMonth() }); setFiltro(null)
+  }
+  const semanaAtual = semanas.find((sem) => sem.some((d) => d.iso === dia)) || semanas[0] || []
   const totalLista = lista.reduce((t, b) => t + Number(b.total_amount || 0), 0)
   const alertaAtivo = ALERTAS_ADMIN.find((x) => x.nivel === filtro)
 
@@ -171,15 +186,16 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
       <div className="lg:grid lg:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
         {/* Calendário (igual ao do operador) */}
         <div className="space-y-3 lg:sticky lg:top-4">
-          <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-[#ff7a1a] to-[#ee5200] text-white shadow-[0_18px_36px_-18px_rgba(226,68,0,.75)]">
-            <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-24 h-48 w-48 rounded-full bg-[#ffb35c]/30 blur-2xl" />
+          {semanaSo && <SeletorSemana semana={semanaAtual} mes={mes} dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
+            onEscolher={escolherDia} onSemana={andarSemana} onMes={andarMesNaSemana} onHoje={irParaHoje} onVerMes={alternarSemana} />}
+          {!semanaSo && <div className="relative overflow-hidden rounded-3xl bg-[#121214] text-white ring-1 ring-white/10">
             <div className="relative flex items-center gap-2 px-4 pt-4 pb-3">
               <div className="min-w-0 flex-1" aria-live="polite">
                 <p className="text-[22px] font-extrabold leading-none tracking-tight">{MESES[mes.mes]}</p>
                 <p className="mt-1 text-xs font-semibold text-white/75">{mes.ano}</p>
               </div>
-              <button type="button" onClick={irParaHoje} className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-brand shadow-sm active:scale-95">Hoje</button>
-              <div className="flex rounded-full bg-black/10 p-0.5">
+              <button type="button" onClick={irParaHoje} className="rounded-full bg-brand px-3 py-1.5 text-xs font-extrabold text-white shadow-sm active:scale-95">Hoje</button>
+              <div className="flex rounded-full bg-white/10 p-0.5">
                 <button type="button" onClick={() => andarMes(-1)} aria-label="Mês anterior" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20"><ChevronLeft size={18} /></button>
                 <button type="button" onClick={() => andarMes(1)} aria-label="Próximo mês" className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/20"><ChevronRight size={18} /></button>
               </div>
@@ -198,11 +214,11 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
                       <button key={d.iso} type="button" onClick={() => escolherDia(d.iso)} aria-pressed={escolhido}
                         aria-label={`${d.dia}${m ? ` — ${m.total} ${m.total === 1 ? 'reserva' : 'reservas'}, ${NIVEIS[m.pior].rotulo.toLowerCase()}` : ''}`}
                         className={`relative flex h-[50px] flex-col items-center justify-center gap-[3px] rounded-2xl transition-all active:scale-95 ${
-                          escolhido ? 'bg-white text-brand shadow-lg shadow-black/10' : m && d.doMes ? 'bg-white/[.13] hover:bg-white/20' : 'hover:bg-white/10'
-                        } ${ehHoje && !escolhido ? 'ring-2 ring-inset ring-white/90' : ''}`}>
+                          escolhido ? 'bg-brand text-white shadow-lg shadow-black/30' : m && d.doMes ? 'bg-white/[.09] hover:bg-white/15' : 'hover:bg-white/10'
+                        } ${ehHoje && !escolhido ? 'ring-2 ring-inset ring-brand' : ''}`}>
                         <span className={`text-[15px] leading-none ${escolhido || ehHoje ? 'font-extrabold' : d.doMes ? 'font-semibold' : 'font-medium text-white/35'}`}>{d.dia}</span>
                         {m ? (
-                          <span className={`inline-flex items-center gap-[3px] rounded-full px-1.5 text-[9.5px] font-extrabold leading-[14px] ${escolhido ? 'bg-brand/10 text-brand' : 'bg-white ' + NIVEIS[m.pior].texto} ${d.doMes ? '' : 'opacity-60'}`}>
+                          <span className={`inline-flex items-center gap-[3px] rounded-full px-1.5 text-[9.5px] font-extrabold leading-[14px] ${escolhido ? 'bg-white/25 text-white' : 'bg-white ' + NIVEIS[m.pior].texto} ${d.doMes ? '' : 'opacity-60'}`}>
                             <span className={`h-[5px] w-[5px] rounded-full ${NIVEIS[m.pior].cor}`} />{m.total}
                           </span>
                         ) : <span className="h-[14px]" aria-hidden="true" />}
@@ -212,7 +228,11 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
                 </div>
               ))}
             </div>
-          </div>
+            <button type="button" onClick={alternarSemana} aria-expanded
+              className="relative flex w-full items-center justify-center gap-1 border-t border-white/10 py-2 text-[11.5px] font-bold text-sky-400 hover:bg-white/5">
+              Ver só a semana <ChevronDown size={14} className="rotate-180" />
+            </button>
+          </div>}
           <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 px-2 text-[11px] font-medium text-gray-400">
             {['vencida', 'urgente', 'pagamento', 'ok'].map((n) => (
               <span key={n} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${NIVEIS[n].cor}`} />{NIVEIS[n].rotulo}</span>
