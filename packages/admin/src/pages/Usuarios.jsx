@@ -1232,6 +1232,9 @@ function FleetManagerModal({ open, operatorId, operatorName, onClose }) {
                       <Users size={10} />
                       <span>{v.seat_capacity} pax</span>
                     </div>
+                    {String(v.notes || '').startsWith('__agencia') && (
+                      <p className="text-[11px] text-amber-400 mt-0.5">Desligado pela própria agência</p>
+                    )}
                     {errorRow?.id === v.vehicle_id && (
                       <p className="text-[11px] text-red-400 mt-0.5">{errorRow.message}</p>
                     )}

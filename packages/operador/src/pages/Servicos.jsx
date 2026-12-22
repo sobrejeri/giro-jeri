@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, CheckCircle2, MinusCircle, ArrowRight, Moon } from 'lucide-react'
+import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, MinusCircle, ArrowRight, Moon } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 
@@ -47,8 +47,8 @@ export default function Servicos() {
   const { data: veiculos = [], isLoading: lv } = useQuery({ queryKey: ['vehicles'], queryFn: () => api.getVehicles({ is_active: 'true' }) })
   const { data: prefs = [], isLoading: lp } = useQuery({ queryKey: ['operator-prefs'], queryFn: () => api.getPreferences() })
   const pref = useMemo(() => {
-    const m = { tour: {}, transfer: {}, vehicle: {} }
-    for (const p of prefs) if (m[p.entity_type]) m[p.entity_type][p.entity_id] = p.is_active
+    const m = { tour: {}, transfer: {}, vehicle: {}, notaVeiculo: {} }
+    for (const p of prefs) { if (m[p.entity_type]) m[p.entity_type][p.entity_id] = p.is_active; if (p.entity_type === 'vehicle') m.notaVeiculo[p.entity_id] = p.notes }
     return m
   }, [prefs])
   const mut = useMutation({
@@ -59,10 +59,14 @@ export default function Servicos() {
   if (lt || lr || lv || lp) return <PageSpinner />
 
   const ativo = (tipo, id) => pref[tipo][id] !== false
+  // Veículo desligado pela própria agência (pode religar) × bloqueado pela administração.
+  // Mesma regra do roteamento: veículo restrito (ex.: helicóptero) só com liberação explícita.
+  const opera = (v) => v.requires_opt_in ? pref.vehicle[v.id] === true : pref.vehicle[v.id] !== false
+  const daAgencia = (id) => String(pref.notaVeiculo[id] || '').startsWith('__agencia')
   const contagem = {
     passeios: [tours.filter((t) => ativo('tour', t.id)).length, tours.length],
     rotas: [rotas.filter((r) => ativo('transfer', r.id)).length, rotas.length],
-    veiculos: [veiculos.filter((v) => ativo('vehicle', v.id)).length, veiculos.length],
+    veiculos: [veiculos.filter((v) => opera(v)).length, veiculos.length],
   }
   const ir = (id) => { setSecao(id); try { history.replaceState(null, '', '#' + id) } catch { /* sem histórico */ } }
   const waMsg = encodeURIComponent('Olá! Gostaria de solicitar uma mudança na frota liberada para meu operador.')
@@ -114,17 +118,20 @@ export default function Servicos() {
     {secao === 'veiculos' && <section aria-label="Veículos" className="mt-2">
       <div className="mx-4 mt-3 flex items-start gap-3 rounded-2xl bg-[#121214] p-3.5 text-white sm:mx-0">
         <Car size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <div className="min-w-0 flex-1 text-[13px]"><p>Somente a administração libera ou remove veículos da sua frota.</p>
+        <div className="min-w-0 flex-1 text-[13px]"><p>Escolha com quais veículos você trabalha. Os que aparecem como "Não liberado" dependem da administração.</p>
           {ADMIN_WHATSAPP && <a href={`https://wa.me/${ADMIN_WHATSAPP}?text=${waMsg}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 font-semibold text-sky-400"><MessageCircle size={14} aria-hidden="true" />Solicitar mudança</a>}</div>
       </div>
       {!veiculos.length && <Vazio Ic={Car} texto="Nenhum veículo liberado ainda." />}
-      {agrupar(veiculos, (v) => TIPO_VEICULO[v.vehicle_type] || v.vehicle_type || 'Outro').map(([cat, itens]) => <Carrossel key={cat} titulo={cat} total={itens.length}>
-        {itens.map((v) => { const on = ativo('vehicle', v.id)
-          return <article key={v.id} className={`w-[164px] shrink-0 snap-start overflow-hidden rounded-2xl border border-gray-200 bg-white lg:w-[190px] ${on ? '' : 'opacity-55'}`}>
+      {agrupar(veiculos, (v) => TIPO_VEICULO[v.vehicle_type] || v.vehicle_type || 'Outro').map(([cat, itens]) => <Carrossel key={cat} titulo={cat} total={`${itens.filter((v) => opera(v)).length}/${itens.length}`}>
+        {itens.map((v) => { const on = opera(v)
+          return <article key={v.id} className={`w-[164px] shrink-0 snap-start overflow-hidden rounded-2xl border border-gray-200 bg-white sm:w-[190px] ${on ? '' : 'opacity-60'}`}>
             <div className="aspect-[4/3] bg-gray-100">{v.image_url ? <img src={v.image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-gray-400"><Car size={28} /></div>}</div>
             <div className="p-2.5"><p className="truncate text-[13px] font-semibold text-gray-900">{v.name}</p>
               <p className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-gray-500"><Users size={11} aria-hidden="true" />{v.seat_capacity} lugares</p>
-              <p className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>{on ? <CheckCircle2 size={12} aria-hidden="true" /> : <MinusCircle size={12} aria-hidden="true" />}{on ? 'Você opera' : 'Não liberado'}</p></div>
+              {on || daAgencia(v.id)
+                ? <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2"><span className={`text-[12px] font-semibold ${on ? 'text-brand' : 'text-gray-400'}`}>{on ? 'Trabalho' : 'Não trabalho'}</span>
+                    <Chave ligada={on} disabled={mut.isPending} rotulo={(on ? 'Deixar de trabalhar com ' : 'Trabalhar com ') + v.name} onClick={() => mut.mutate({ tipo: 'vehicle', id: v.id, ligar: !on })} /></div>
+                : <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-500"><MinusCircle size={12} aria-hidden="true" />Não liberado</p>}</div>
           </article> })}
       </Carrossel>)}
     </section>}

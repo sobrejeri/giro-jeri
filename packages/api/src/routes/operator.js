@@ -858,6 +858,38 @@ router.get('/preferences', async (req, res) => {
   }
 });
 
+// Regras da escolha de veículo pela agência (ver PUT /preferences abaixo).
+export const MARCA_AGENCIA = '__agencia';
+export function decidirVeiculoAgencia({ ligar, restrito, pref }) {
+  const operaHoje = restrito ? pref?.is_active === true : (pref ? pref.is_active !== false : true);
+  const desligadoPelaAgencia = typeof pref?.notes === 'string' && pref.notes.startsWith(MARCA_AGENCIA);
+  if (!ligar) {
+    if (!operaHoje) return { acao: 'nada' };
+    // ':lib' lembra que era um veículo restrito liberado pelo admin.
+    return { acao: 'gravar', linha: { is_active: false, notes: MARCA_AGENCIA + (restrito ? ':lib' : '') } };
+  }
+  if (operaHoje) return { acao: 'nada' };
+  if (!desligadoPelaAgencia) return { acao: 'negar', erro: 'Este veículo não está liberado para a sua agência. Fale com a administração.' };
+  return { acao: 'gravar', linha: { is_active: true, notes: null } };
+}
+
+async function escolhaDeVeiculoDaAgencia(operatorId, vehicleId, ligar) {
+  let { data: v, error } = await supabase.from('vehicles').select('id, requires_opt_in').eq('id', vehicleId).maybeSingle();
+  if (error?.code === '42703') ({ data: v, error } = await supabase.from('vehicles').select('id').eq('id', vehicleId).maybeSingle());
+  if (error) throw error;
+  if (!v) return { status: 404, body: { error: 'Veículo não encontrado' } };
+  const { data: pref } = await supabase.from('operator_service_preferences').select('is_active, notes')
+    .eq('operator_id', operatorId).eq('entity_type', 'vehicle').eq('entity_id', vehicleId).maybeSingle();
+  const d = decidirVeiculoAgencia({ ligar, restrito: !!v.requires_opt_in, pref });
+  if (d.acao === 'negar') return { status: 403, body: { error: d.erro } };
+  if (d.acao === 'nada') return { status: 200, body: { entity_type: 'vehicle', entity_id: vehicleId, is_active: ligar, notes: pref?.notes ?? null } };
+  const { data, error: upErr } = await supabase.from('operator_service_preferences').upsert({
+    operator_id: operatorId, entity_type: 'vehicle', entity_id: vehicleId, ...d.linha, updated_at: new Date().toISOString(),
+  }, { onConflict: 'operator_id,entity_type,entity_id' }).select().single();
+  if (upErr) throw upErr;
+  return { status: 200, body: data };
+}
+
 // PUT /api/operator/preferences/:type/:id
 // body: { is_active: boolean, notes?: string }
 router.put('/preferences/:type/:entityId', async (req, res, next) => {
@@ -869,10 +901,13 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
       return res.status(400).json({ error: 'entity_type inválido' });
     }
 
-    // Model B (opt-out): a coop escolhe passeios/transfers, mas o catálogo de
-    // veículos operados é curado pelo admin (ver /api/admin/operators/:id/vehicles).
+    // Veículos: a administração libera/bloqueia (ver /api/admin/operators/:id/vehicles)
+    // e, DENTRO do que está liberado, a agência escolhe com quais trabalha.
+    // A escolha da agência fica marcada em notes ('__agencia'), para ela poder
+    // religar só o que ELA desligou — o bloqueio do admin continua valendo.
     if (type === 'vehicle' && req.user.user_type === 'operator') {
-      return res.status(403).json({ error: 'Preferência de veículo é gerida pelo administrador' });
+      const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false);
+      return res.status(r.status).json(r.body);
     }
 
     const { data, error } = await supabase

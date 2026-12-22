@@ -99,3 +99,19 @@ test('caixa: dinheiro só com caixa aberto; lembrete 1x por dia após o login', 
   assert.match(ler('../../operador/src/components/layout/Layout.jsx'), /user\?\.user_type === 'operator' && user\?\.operator_segment !== 'parking'/)
   assert.match(ler('../../operador/src/pages/PdvVender.jsx'), /\|\| travado\}/)
 })
+
+test('veículos: a agência escolhe dentro do que a administração liberou', async () => {
+  const { decidirVeiculoAgencia } = await import('../src/routes/operator.js')
+  // comum, sem linha = opera → desligar grava marca da agência
+  assert.deepEqual(decidirVeiculoAgencia({ ligar: false, restrito: false, pref: null }), { acao: 'gravar', linha: { is_active: false, notes: '__agencia' } })
+  // desligado pela agência → pode religar
+  assert.deepEqual(decidirVeiculoAgencia({ ligar: true, restrito: false, pref: { is_active: false, notes: '__agencia' } }), { acao: 'gravar', linha: { is_active: true, notes: null } })
+  // bloqueado pelo admin → agência não religa
+  assert.equal(decidirVeiculoAgencia({ ligar: true, restrito: false, pref: { is_active: false, notes: null } }).acao, 'negar')
+  // restrito sem liberação → não liga
+  assert.equal(decidirVeiculoAgencia({ ligar: true, restrito: true, pref: null }).acao, 'negar')
+  // restrito liberado → desligar lembra a liberação e religar restaura
+  assert.deepEqual(decidirVeiculoAgencia({ ligar: false, restrito: true, pref: { is_active: true, notes: null } }).linha, { is_active: false, notes: '__agencia:lib' })
+  assert.equal(decidirVeiculoAgencia({ ligar: true, restrito: true, pref: { is_active: false, notes: '__agencia:lib' } }).linha.is_active, true)
+  assert.match(ler('../../operador/src/pages/Servicos.jsx'), /v\.requires_opt_in \? pref\.vehicle\[v\.id\] === true/)
+})
