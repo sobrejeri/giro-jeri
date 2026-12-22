@@ -192,7 +192,7 @@ router.get('/movimentos/:id/recibo', async (req, res, next) => {
     if (error) throw error;
     if (!data || data.kind === 'despesa') return res.status(404).json({ error: 'Recibo não encontrado' });
     const ag = req.user.full_name || 'Agência';
-    const execs = executoresDe(data).map(e => ({ ...e, texto: textoOS(data, ag, 'executor', e.nome) }));
+    const execs = executoresDe(data).map(({ nome, telefone, indices }) => ({ nome, telefone, texto: textoOS(data, ag, 'executor', indices) }));
     res.json({ movimento: data, texto: textoRecibo(data, ag), os_executor: textoOS(data, ag, 'executor'), os_cliente: textoOS(data, ag, 'cliente'), os_impressa: textoOS(data, ag, 'impressa'), executores: execs });
   } catch (err) { next(err); }
 });
@@ -285,3 +285,4 @@ router.post('/clientes', async (req, res, next) => {
 });
 
 export default router;
+
