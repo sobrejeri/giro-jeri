@@ -22,8 +22,7 @@ const NAV = [
   // "Novas" para aceitar/cotar + o pipeline aguardando/despachar/iniciar/concluir).
   { to: '/dashboard',  icon: LayoutDashboard, label: 'Operações',    seg: 'tours'   },
   // PDV da agência
-  { to: '/vender',     icon: Tag,             label: 'Vender',       seg: 'tours'   },
-  { to: '/balanco',    icon: Receipt,     label: 'Balanço',      seg: 'tours'   },
+  { to: '/caixa',      icon: Tag,             label: 'Caixa',        seg: 'tours'   }, // vender + extrato
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
   { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // passeios, rotas e veículos

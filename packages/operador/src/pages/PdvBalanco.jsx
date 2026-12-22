@@ -11,7 +11,7 @@ const ABAS = [['entradas', 'Entradas'], ['saidas', 'Saídas'], ['receber', 'A re
 const filtroAba = { entradas: m => m.kind !== 'despesa' && m.status === 'paid', saidas: m => m.kind === 'despesa' && m.status === 'paid',
   receber: m => m.kind !== 'despesa' && m.status === 'pending', pagar: m => m.kind === 'despesa' && m.status === 'pending' }
 
-export default function PdvBalanco() {
+export default function PdvBalanco({ embutido = false, onVender }) {
   const [vista, setVista] = useState('transacoes')
   const [periodoSel, setPeriodo] = useState('diario')
   const [data, setData] = useState(hojeISO())
@@ -28,7 +28,7 @@ export default function PdvBalanco() {
 
   return <div className="min-h-[calc(100vh-64px)]">
     <div className="flex flex-wrap items-center gap-2 px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
-      <h1 className="mr-auto text-xl font-bold text-gray-900">Balanço</h1>
+      <h1 className={embutido ? 'sr-only' : 'mr-auto text-xl font-bold text-gray-900'}>Extrato</h1>{embutido && <span className="mr-auto" />}
       <BotaoCaixa compacto/>
     </div>
     <div className="p-4 lg:p-6">
@@ -80,8 +80,8 @@ export default function PdvBalanco() {
             </div></div>
           </li>)}</ul>
         : <div className="py-14 text-center"><Inbox size={44} className="mx-auto text-gray-300"/><p className="mt-3 text-gray-600">Você não tem registros nesta data.</p>
-            <div className="mt-4 flex justify-center gap-2"><button type="button" onClick={() => setModal('venda_livre')} className="rounded-xl bg-gray-900 px-5 py-3 text-sm font-bold text-white">Criar um movimento</button>
-              <button type="button" onClick={() => setModal('despesa')} className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-bold text-gray-700">Nova despesa</button></div></div>}
+            {/* Lançar é na aba Vender: o extrato só consulta. */}
+            {onVender && <button type="button" onClick={onVender} className="mt-4 rounded-xl bg-gray-900 px-5 py-3 text-sm font-bold text-white">Ir para Vender</button>}</div>}
       </> : <div className="mt-4">
         {caixas.length ? <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-white">{caixas.map(c => { const dif = Math.round((Number(c.counted_amount) - Number(c.expected_amount)) * 100) / 100
           return <li key={c.id} className="flex flex-wrap items-center gap-3 p-4">

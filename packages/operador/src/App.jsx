@@ -8,8 +8,7 @@ import EstacionamentoPainel from './pages/Estacionamento'
 import Financeiro from './pages/Financeiro'
 import MinhaLoja from './pages/MinhaLoja'
 import Servicos from './pages/Servicos'
-import PdvVender from './pages/PdvVender'
-import PdvBalanco from './pages/PdvBalanco'
+import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
@@ -102,8 +101,10 @@ export default function App() {
         <Route path="vendas-externas" element={<VendasExternas />} />
         <Route path="perfil"     element={<Perfil />} />
         <Route path="loja"       element={<MinhaLoja />} />
-        <Route path="vender"     element={<PdvVender />} />
-        <Route path="balanco"    element={<PdvBalanco />} />
+        {/* PDV: Vender e Balanço viraram uma tela só (Caixa), com abas. */}
+        <Route path="caixa"      element={<PdvCaixa />} />
+        <Route path="vender"     element={<Navigate to="/caixa" replace />} />
+        <Route path="balanco"    element={<Navigate to="/caixa?aba=extrato" replace />} />
         <Route path="clientes"   element={<PdvClientes />} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />

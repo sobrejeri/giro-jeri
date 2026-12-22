@@ -1,0 +1,26 @@
+import { useSearchParams } from 'react-router-dom'
+import { Tag, Receipt } from 'lucide-react'
+import PdvVender from './PdvVender'
+import PdvBalanco from './PdvBalanco'
+
+// Caixa: a tela única do PDV. Aba "Vender" é onde se LANÇA tudo (cesta,
+// lançamento, despesa, recibo e OS); aba "Extrato" é só para CONSULTAR e
+// conferir (recebi/paguei, cancelar, fechamentos). Antes eram duas telas que
+// deixavam lançar a mesma coisa, o que confundia.
+const ABAS = [['vender', 'Vender', Tag], ['extrato', 'Extrato', Receipt]]
+
+export default function PdvCaixa() {
+  const [params, setParams] = useSearchParams()
+  const aba = params.get('aba') === 'extrato' ? 'extrato' : 'vender'
+  const ir = (id) => setParams(id === 'vender' ? {} : { aba: id }, { replace: true })
+  return <div>
+    <div className="px-4 pt-3 lg:px-6" role="tablist" aria-label="Caixa">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-200/70 p-1 lg:max-w-sm">
+        {ABAS.map(([id, rot, Ic]) => <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => ir(id)}
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition-colors ${aba === id ? 'bg-[#121214] text-white shadow' : 'text-gray-600'}`}>
+          <Ic size={16} aria-hidden="true" />{rot}</button>)}
+      </div>
+    </div>
+    {aba === 'vender' ? <PdvVender embutido onExtrato={() => ir('extrato')} /> : <PdvBalanco embutido onVender={() => ir('vender')} />}
+  </div>
+}

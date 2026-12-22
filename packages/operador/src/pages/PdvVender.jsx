@@ -9,7 +9,7 @@ import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, R
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
 // primeiro toque coloca o serviço na cesta; depois as pessoas mudam no − / +
 // do próprio cartão (antes cada toque somava uma pessoa sem querer).
-export default function PdvVender() {
+export default function PdvVender({ embutido = false, onExtrato }) {
   const [busca, setBusca] = useState('')
   const [cesta, setCesta] = useState([]) // { key, service_id, name, qty, unit_price, cover }
   const [modal, setModal] = useState(null) // 'checkout' | 'livre' | 'despesa' | { recibo }
@@ -82,13 +82,13 @@ export default function PdvVender() {
   return <div className="flex flex-col">
     <div className="px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
       <div className="flex items-center gap-2 max-lg:hidden">
-        <h1 className="mr-auto text-xl font-bold text-gray-900 max-lg:sr-only">Vender</h1>
+        <h1 className={embutido ? "sr-only" : "mr-auto text-xl font-bold text-gray-900 max-lg:sr-only"}>Vender</h1>{embutido && <span className="mr-auto" />}
         <span className="hidden lg:block"><BotaoCaixa/></span>
         <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Lançamento</button>
         <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco', { replace: true })], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
+      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Extrato', () => (onExtrato ? onExtrato() : navigate('/caixa?aba=extrato', { replace: true }))], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1">
       <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">

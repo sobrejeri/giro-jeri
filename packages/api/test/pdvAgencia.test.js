@@ -211,3 +211,13 @@ test('OS separa executores homônimos e sem nome; não mistura chaves Pix ou rep
   assert.match(b,/Volta/); assert.doesNotMatch(b,/Ida|Retorno|Passeio|teste-A|teste-C/)
   assert.match(c,/Passeio/); assert.doesNotMatch(c,/Ida|Retorno|Volta|teste-A|teste-B/)
 })
+
+test('Caixa: Vender e Extrato numa tela só; o extrato não lança', () => {
+  const app = ler('../../operador/src/App.jsx')
+  assert.match(app, /path="caixa"\s+element=\{<PdvCaixa \/>\}/)
+  assert.match(app, /path="vender"\s+element=\{<Navigate to="\/caixa" replace \/>\}/)
+  assert.match(app, /path="balanco"\s+element=\{<Navigate to="\/caixa\?aba=extrato" replace \/>\}/)
+  const b = ler('../../operador/src/pages/PdvBalanco.jsx')
+  assert.doesNotMatch(b, /Criar um movimento/)
+  assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /label: 'Caixa'/)
+})

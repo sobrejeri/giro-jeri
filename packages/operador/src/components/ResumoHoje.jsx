@@ -69,7 +69,7 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
           </div>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-2">
-          {[[Tag, 'Vender', '/vender'], [Receipt, 'Balanço', '/balanco'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].map(([Ic, rot, to]) => (
+          {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].map(([Ic, rot, to]) => (
             <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15">
               <Ic size={20} aria-hidden="true" />{rot}
             </button>
