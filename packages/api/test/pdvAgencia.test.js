@@ -183,3 +183,14 @@ test('cesta: veículo, executor e repasse por serviço; CPF do cliente na OS', a
   const r = resumo([{ kind: 'venda', total: 460, status: 'paid', payment_method: 'pix', items: v.items }])
   assert.deepEqual([r.repasses, r.repasses_pendentes, r.liquido], [100, 40, 320])
 })
+
+test('OS com mais de um passageiro: nome e CPF de cada um', async () => {
+  const { vendaSchema, textoOS } = await import('../src/lib/pdv.js')
+  const v = vendaSchema.parse({ payment_method: 'pix', items: [{ name: 'Litoral Leste', qty: 3, unit_price: 100 }],
+    detalhes: { cliente_cpf: '529.982.247-25', passageiros: [{ nome: 'Passageira Dois', cpf: '111.444.777-35' }, { nome: 'Passageiro Três' }] } })
+  assert.equal(vendaSchema.safeParse({ payment_method: 'pix', items: [{ name: 'X', qty: 1, unit_price: 10 }], detalhes: { passageiros: [{ nome: 'Fulano', cpf: '123.456.789-00' }] } }).success, false)
+  const mov = { code: 'PDV-1', items: v.items, total: 300, payment_method: 'pix', status: 'paid', customer_name: 'Cliente Teste', detalhes: v.detalhes }
+  const cli = textoOS(mov, 'Agência', 'cliente'), ex = textoOS(mov, 'Agência', 'executor')
+  assert.match(cli, /Passageiros \(3\):/); assert.match(cli, /2\. Passageira Dois · CPF 111\.444\.777-35/); assert.match(cli, /3\. Passageiro Três/)
+  assert.match(ex, /2\. Passageira Dois/); assert.doesNotMatch(ex, /CPF/, 'executor vê só os nomes')
+})

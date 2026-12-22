@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio } from '../components/pdv/comum'
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -137,6 +137,8 @@ function Checkout({ cesta, total, onClose, onFeito }) {
   const [cpf, setCpf] = useState('')
   const [horario, setHorario] = useState('')
   const [embarque, setEmbarque] = useState('')
+  const [passageiros, setPassageiros] = useState([])
+  const pessoas = cesta.reduce((t, i) => Math.max(t, i.qty), 0)
   const [erro, setErro] = useState(null)
   const repasses = cesta.reduce((t, i) => t + (paraNumero(i.repasse) || 0), 0)
   const cpfDig = cpf.replace(/\D/g, '')
@@ -153,7 +155,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
           ...(i.exNome || i.exTel || i.exPix ? { executor: { nome: i.exNome || undefined, telefone: i.exTel || undefined, pix: i.exPix || undefined } } : {}),
           ...(i.repasse ? { repasse: { valor: paraNumero(i.repasse), pago: !!i.repassePago } } : {}) })),
         payment_method: forma, status: pendente ? 'pending' : 'paid', service_date: data || null, cliente_id: c?.id || null,
-        detalhes: { horario: horario || null, embarque: embarque || undefined, cliente_cpf: cpfDig || undefined },
+        detalhes: { horario: horario || null, embarque: embarque || undefined, cliente_cpf: cpfDig || undefined, ...(passageiros.length ? { passageiros: passageirosParaEnvio(passageiros) } : {}) },
       })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito(mov) }, onError: e => setErro(e.message),
@@ -177,6 +179,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
       </div>
       <label className="block text-sm font-semibold text-gray-700">CPF do cliente (para a OS)<input value={cpf} onChange={e => setCpf(mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfDig.length === 11 && !cpfOk(cpfDig) ? ' border-red-400' : '')}/></label>
       {cpfDig.length === 11 && !cpfOk(cpfDig) && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
+      <Passageiros lista={passageiros} onChange={setPassageiros} pessoas={pessoas}/>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-sm font-semibold text-gray-700">Data do passeio<input type="date" value={data} onChange={e => setData(e.target.value)} className={campo}/></label>
         <label className="block text-sm font-semibold text-gray-700">Horário<input type="time" value={horario} onChange={e => setHorario(e.target.value)} className={campo}/></label>
@@ -187,7 +190,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
       <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={pendente} onChange={e => setPendente(e.target.checked)} className="h-4 w-4"/>Cliente vai pagar depois (a receber)</label>
       <AvisoCaixaDinheiro forma={forma} pendente={pendente}/>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || total - repasses < 0} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
+      <button type="submit" disabled={m.isPending || semPreco || !(total > 0) || travado || (cpfDig.length > 0 && !cpfOk(cpfDig)) || passageirosInvalidos(passageiros) || total - repasses < 0} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{pendente ? 'Registrar a receber' : 'Confirmar pagamento'} · {brl(total)}</button>
     </form>
   </Modal>
 }

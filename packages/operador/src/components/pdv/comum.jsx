@@ -73,7 +73,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const qc = useQueryClient()
   const despesa = tipo === 'despesa'
   const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '',
-    service_id: '', outro: false, data_hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false })
+    service_id: '', outro: false, data_hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, passageiros: [] })
   const [erro, setErro] = useState(null)
   const set = (k, v) => { setErro(null); setF(x => ({ ...x, [k]: v })) }
   const { travado } = useCaixaParaDinheiro(f.payment_method, f.status === 'pending')
@@ -93,7 +93,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       if (despesa) return api.pdvDespesa(body)
       const temEx = f.exNome || f.exTel || f.exPix || f.repasse
       return api.pdvVendaLivre({ ...body, customer_name: f.customer_name || undefined, customer_phone: f.customer_phone || undefined,
-        detalhes: { service_id: f.service_id || null, cliente_cpf: (f.cpf || '').replace(/\D/g, '') || undefined, data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
+        detalhes: { service_id: f.service_id || null, cliente_cpf: (f.cpf || '').replace(/\D/g, '') || undefined, ...(f.passageiros.length ? { passageiros: passageirosParaEnvio(f.passageiros) } : {}), data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
           ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
           ...(f.repasse ? { repasse: { valor: repasse, pago: f.repassePago } } : {}) } })
     },
@@ -133,6 +133,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
           <input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do cliente" className={campo}/>
         </div>
         <input value={f.cpf || ''} onChange={e => set('cpf', e.target.value.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4'))} inputMode="numeric" placeholder="CPF do cliente (para a OS)" aria-label="CPF do cliente" className={campo}/>
+        <Passageiros lista={f.passageiros} onChange={v => set('passageiros', v)}/>
         {titulo('Motorista ou executor')}
         <div className="grid grid-cols-2 gap-2">
           <input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" aria-label="Nome do motorista ou executor" className={campo}/>
@@ -151,7 +152,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
       <EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/>
       <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Cliente ainda vai pagar (a receber)'}</label>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || travado || (!despesa && liquido < 0)} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar e gerar OS'}</button>
+      <button type="submit" disabled={m.isPending || travado || (!despesa && (liquido < 0 || passageirosInvalidos(f.passageiros)))} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar e gerar OS'}</button>
     </form>}
   </Modal>
 }
@@ -274,4 +275,34 @@ export function LembreteCaixa() {
   const saudacao = h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!'
   return <CaixaModal caixa={null} titulo={`${saudacao} Abrir o caixa de hoje?`} textoPular="Agora não"
     onClose={() => { marcar(); setAberto(false) }}/>
+}
+
+// Passageiros da OS (além do cliente principal): nome e CPF de cada um.
+export const mascaraCpf = (v) => { const d = String(v || '').replace(/\D/g, '').slice(0, 11); return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4') }
+export function cpfOk(d) {
+  d = String(d || '').replace(/\D/g, '')
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false
+  const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r }
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
+}
+export const passageirosInvalidos = (lista) => lista.some(p => !p.nome.trim() || (p.cpf.replace(/\D/g, '').length > 0 && !cpfOk(p.cpf)))
+export const passageirosParaEnvio = (lista) => lista.filter(p => p.nome.trim()).map(p => ({ nome: p.nome.trim(), cpf: p.cpf.replace(/\D/g, '') || undefined }))
+export function Passageiros({ lista, onChange, pessoas = 0 }) {
+  const faltam = Math.max(0, pessoas - 1 - lista.length)
+  const muda = (k, campo, v) => onChange(lista.map((p, i) => i === k ? { ...p, [campo]: v } : p))
+  return <div className="space-y-2">
+    <div className="flex items-baseline justify-between"><p className="text-sm font-semibold text-gray-700">Demais passageiros</p>
+      {pessoas > 1 && <span className="text-xs text-gray-500">{pessoas} pessoas no total{faltam ? ` · faltam ${faltam}` : ''}</span>}</div>
+    {lista.map((p, k) => { const ruim = p.cpf.replace(/\D/g, '').length === 11 && !cpfOk(p.cpf)
+      return <div key={k} className="flex items-start gap-2">
+        <span className="mt-2.5 w-5 shrink-0 text-right text-xs font-bold text-gray-400">{k + 2}.</span>
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          <input value={p.nome} onChange={e => muda(k, 'nome', e.target.value)} maxLength={120} placeholder="Nome" aria-label={`Nome do passageiro ${k + 2}`} className={campo + ' mt-0'}/>
+          <input value={p.cpf} onChange={e => muda(k, 'cpf', mascaraCpf(e.target.value))} inputMode="numeric" placeholder="CPF" aria-label={`CPF do passageiro ${k + 2}`} className={campo + ' mt-0' + (ruim ? ' border-red-400' : '')}/>
+        </div>
+        <button type="button" onClick={() => onChange(lista.filter((_, i) => i !== k))} aria-label={`Remover passageiro ${k + 2}`} className="mt-2 grid h-8 w-8 shrink-0 place-items-center rounded-full text-gray-400 hover:text-red-600"><X size={16}/></button>
+      </div> })}
+    {lista.some(p => p.cpf.replace(/\D/g, '').length === 11 && !cpfOk(p.cpf)) && <p className="text-xs font-semibold text-red-600">Há CPF de passageiro inválido.</p>}
+    <button type="button" onClick={() => onChange([...lista, { nome: '', cpf: '' }])} className="text-sm font-semibold text-brand">+ Adicionar passageiro</button>
+  </div>
 }

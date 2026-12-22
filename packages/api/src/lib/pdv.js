@@ -20,6 +20,12 @@ export function cpfValido(v) {
   const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r }
   return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
 }
+// Passageiros da OS (além do cliente principal): nome e CPF de cada um.
+export const passageirosSchema = z.array(z.object({
+  nome: z.string().trim().min(2, 'Informe o nome do passageiro').max(120),
+  cpf:  z.string().trim().optional().transform(v => (v || '').replace(/\D/g, '') || undefined).refine(v => !v || cpfValido(v), 'CPF de passageiro inválido'),
+}).strict()).max(60).optional()
+
 const executorSchema = z.object({
   nome:     z.string().trim().max(120).optional().transform(v => v || null),
   telefone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
@@ -53,6 +59,7 @@ export const vendaSchema = z.object({
     embarque:    z.string().trim().max(200).optional().transform(v => v || undefined),
     cliente_cpf: z.string().trim().optional().transform(v => (v || '').replace(/\D/g, '') || undefined)
       .refine(v => !v || cpfValido(v), 'CPF inválido'),
+    passageiros: passageirosSchema,
   }).strict().optional(),
   ...cliente,
 }).strict();
@@ -66,6 +73,7 @@ export const detalhesSchema = z.object({
   data_hora:  z.string().trim().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'Data inválida').optional().nullable(),
   embarque:   txt(200),
   cliente_cpf: z.string().trim().optional().transform(v => (v || '').replace(/\D/g, '') || undefined).refine(v => !v || cpfValido(v), 'CPF inválido'),
+  passageiros: passageirosSchema,
   executor: z.object({
     nome:     txt(120),
     telefone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
@@ -175,6 +183,12 @@ export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
   if (d.embarque) l.push('Embarque: ' + d.embarque);
   if (mov.customer_name) l.push('Cliente: ' + mov.customer_name + (para === 'executor' && mov.customer_phone ? ' · ' + mov.customer_phone : ''));
   if (para !== 'executor' && d.cliente_cpf) l.push('CPF: ' + cpfFmt(d.cliente_cpf));
+  // Demais passageiros: o executor recebe só os nomes (CPF é dado pessoal).
+  if (Array.isArray(d.passageiros) && d.passageiros.length) {
+    l.push('', `Passageiros (${d.passageiros.length + (mov.customer_name ? 1 : 0)}):`)
+    if (mov.customer_name) l.push('1. ' + mov.customer_name + (para !== 'executor' && d.cliente_cpf ? ' · CPF ' + cpfFmt(d.cliente_cpf) : ''))
+    d.passageiros.forEach((p, k) => l.push(`${k + (mov.customer_name ? 2 : 1)}. ${p.nome}` + (para !== 'executor' && p.cpf ? ' · CPF ' + cpfFmt(p.cpf) : '')))
+  }
   l.push('');
   const itens = Array.isArray(mov.items) && mov.items.length
     ? mov.items.filter(i => !soExecutor || (i.executor?.nome || '') === soExecutor)
