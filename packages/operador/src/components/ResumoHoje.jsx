@@ -60,7 +60,7 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
             <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Valor do dia</p>
               <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
             <p className="mt-1 truncate text-[22px] font-bold leading-tight tabular-nums">{oculto ? 'R$ ••••' : moeda(hoje.valor)}</p>
-            <p className="mt-1 text-[12px] text-white/60">{hoje.servicos} {hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje'}</p>
+            <p className="mt-1 text-[12px] text-white/60">{hoje.servicos} {hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje'} · reservas da plataforma</p>
           </div>
           <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
             <p className="flex items-center gap-1.5 text-[12px] text-white/60"><Truck size={14} aria-hidden="true" />Sem despacho</p>

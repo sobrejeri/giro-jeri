@@ -8,6 +8,9 @@ export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currenc
 export const FORMAS = [['pix', 'Pix', QrCode], ['cartao', 'Cartão', CreditCard], ['dinheiro', 'Dinheiro', Banknote], ['outro', 'Outro', MoreHorizontal]]
 export const ROTULO_FORMA = Object.fromEntries(FORMAS.map(([k, r]) => [k, r]))
 export const hojeISO = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)
+// Dia do caixa (turno): de 01:00 às 00:59 em Fortaleza. Usado no extrato e no
+// resumo; a data do passeio continua sendo a do calendário (hojeISO).
+export const diaTurnoISO = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10)
 // "R$ 1.234,56" | "1.234,56" | "150" → 1234.56 / 150
 export const paraNumero = v => { const t = String(v ?? '').replace(/[^\d,.-]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) }
 // Campo de dinheiro: digitar só números e o valor vai se formando em R$ 0,00 (centavos à direita).
@@ -51,7 +54,7 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
   })
   const contado = paraNumero(valor || 0), dif = fechar && valor !== '' ? Math.round((contado - Number(caixa.expected_amount)) * 100) / 100 : null
   return <Modal titulo={titulo || (fechar ? 'Fechar caixa' : 'Abrir caixa')} onClose={onClose}>
-    {!fechar && textoPular && <p className="-mt-2 mb-3 text-sm text-gray-500">Abra o caixa para registrar vendas em dinheiro e conferir a gaveta no fim do dia. Pix e cartão funcionam mesmo com o caixa fechado.</p>}
+    {!fechar && textoPular && <p className="-mt-2 mb-3 text-sm text-gray-500">Abra o caixa para fazer lançamentos e conferir a gaveta no fim do turno.</p>}
     <form onSubmit={e => { e.preventDefault(); m.mutate() }}>
       {fechar && <div className="mb-4 grid grid-cols-2 gap-2 text-sm">
         <div className="rounded-xl bg-gray-50 p-3"><p className="text-gray-500">Vendas do caixa</p><p className="text-lg font-bold text-emerald-700">{brl(caixa.resumo?.vendas)}</p></div>
@@ -61,6 +64,7 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
         <input autoFocus value={valor} onChange={e => { setErro(null); setValor(mascaraDinheiro(e.target.value)) }} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></label>
       {dif != null && <p className={'mt-2 text-sm font-semibold ' + (dif === 0 ? 'text-emerald-700' : dif > 0 ? 'text-sky-700' : 'text-red-600')}>{dif === 0 ? 'Bateu certinho.' : dif > 0 ? `Sobrando ${brl(dif)}` : `Faltando ${brl(-dif)}`}</p>}
       {fechar && <label className="mt-3 block text-sm font-semibold text-gray-700">Observação<input value={obs} onChange={e => setObs(e.target.value)} maxLength={500} className={campo}/></label>}
+      <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500">{fechar ? 'Se você não fechar, o caixa fecha sozinho às 00:59, sem a contagem da gaveta.' : 'O caixa fecha sozinho às 00:59 (fim do turno) se você não fechar antes.'}</p>
       {erro && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{erro}</p>}
       <button type="submit" disabled={m.isPending} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 py-3 font-bold text-white disabled:opacity-60">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{fechar ? 'Fechar caixa' : 'Abrir caixa'}</button>
       {textoPular && <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">{textoPular}</button>}
@@ -126,7 +130,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const qc = useQueryClient()
   const despesa = tipo === 'despesa'
   const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '', cpf: '',
-    service_id: '', outro: false, data: hojeISO(), hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, passageiros: [] })
+    service_id: '', outro: false, data: hojeISO(), hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, repasseForma: 'pix', passageiros: [] })
   const [erro, setErro] = useState(null)
   const set = (k, v) => { setErro(null); setF(x => ({ ...x, [k]: v })) }
   const { travado } = useCaixaParaDinheiro(f.payment_method, f.status === 'pending')
@@ -150,7 +154,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
         detalhes: { service_id: f.service_id || null, cliente_cpf: cpfDig || undefined, ...(f.passageiros.length ? { passageiros: passageirosParaEnvio(f.passageiros) } : {}),
           data_hora: f.data ? f.data + (f.hora ? 'T' + f.hora : '') : null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
           ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
-          ...(f.repasse ? { repasse: { valor: repasse, pago: f.repassePago } } : {}) } })
+          ...(f.repasse ? { repasse: repasseParaEnvio(repasse, f.repassePago, f.repasseForma) } : {}) } })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito ? onFeito(mov) : onClose() }, onError: e => setErro(e.message),
   })
@@ -221,6 +225,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
             <Rotulo t="Repasse *"><input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo>
             <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Já paguei</label>
           </div>
+          {f.repassePago && <FormaRepasse valor={f.repasseForma} onChange={v => set('repasseForma', v)}/>}
         </Secao>
         <Secao {...et.props(5)} titulo="Pagamento do cliente">{pagamento}</Secao>
       </>}
@@ -232,21 +237,62 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   </Modal>
 }
 
-// Recibo: mostra, envia no WhatsApp do cliente e imprime.
-export function ReciboModal({ movimentoId, onClose }) {
+// Como o repasse foi pago. Em dinheiro, sai da gaveta e desconta do esperado.
+// Só envia a forma quando muda a conta da gaveta.
+export const repasseParaEnvio = (valor, pago, forma) => ({ valor, pago: !!pago, ...(pago && forma === 'dinheiro' ? { forma } : {}) })
+export function FormaRepasse({ valor, onChange }) {
+  return <div><p className="mb-1 text-[12px] font-semibold text-gray-600">Como você pagou o repasse?</p>
+    <div className="grid grid-cols-2 gap-1.5">{[['pix', 'Pix'], ['dinheiro', 'Dinheiro da gaveta']].map(([k, rot]) =>
+      <button key={k} type="button" aria-pressed={(valor || 'pix') === k} onClick={() => onChange(k)} className={'h-10 rounded-lg border text-[12px] font-semibold ' + ((valor || 'pix') === k ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700')}>{rot}</button>)}</div></div>
+}
+
+// Baixa: recebi do cliente, paguei a despesa ou paguei o repasse. Pergunta a
+// forma, porque só o dinheiro vivo mexe na gaveta.
+export function BaixaModal({ baixa, onClose }) {
+  const qc = useQueryClient()
+  const rep = baixa.tipo === 'repasse'
+  const [forma, setForma] = useState(rep ? 'pix' : (baixa.mov.payment_method || 'pix'))
+  const { travado } = useCaixaParaDinheiro()
+  const m = useMutation({
+    mutationFn: () => rep ? api.pdvPagarRepasse(baixa.movimento_id, { indice: baixa.indice, forma }) : api.pdvAtualizarMovimento(baixa.mov.id, { status: 'paid', payment_method: forma }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pdv'] }); onClose() },
+  })
+  const titulo = rep ? 'Pagar repasse' : baixa.mov.kind === 'despesa' ? 'Pagar despesa' : 'Receber do cliente'
+  return <Modal titulo={titulo} onClose={onClose}>
+    <div className="mb-4 rounded-xl bg-gray-50 p-3"><p className="text-sm text-gray-600">{rep ? [baixa.executor, baixa.servico].filter(Boolean).join(' · ') : baixa.mov.description}</p>
+      <p className="text-xl font-bold tabular-nums text-gray-900">{brl(rep ? baixa.valor : baixa.mov.total)}</p>
+      {rep && baixa.pix && <p className="mt-1 break-all text-[13px] text-gray-600">Chave Pix: <strong>{baixa.pix}</strong></p>}</div>
+    {travado ? <AvisoCaixaDinheiro/> : <>
+      {rep ? <FormaRepasse valor={forma} onChange={setForma}/> : <EscolhaForma valor={forma} onChange={setForma}/>}
+      {m.isError && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{m.error.message}</p>}
+      <button type="button" disabled={m.isPending} onClick={() => m.mutate()} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-60">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{rep || baixa.mov.kind === 'despesa' ? 'Confirmar que paguei' : 'Confirmar que recebi'}</button></>}
+  </Modal>
+}
+
+// Recibo: mostra, envia no WhatsApp do cliente e imprime. `consulta` = aberto
+// pelo Extrato, e não logo depois de registrar.
+export function ReciboModal({ movimentoId, onClose, consulta = false }) {
+  const [baixa, setBaixa] = useState(null)
   const { data, isLoading } = useQuery({ queryKey: ['pdv', 'recibo', movimentoId], queryFn: () => api.pdvRecibo(movimentoId) })
   const mov = data?.movimento
   const tel = (mov?.customer_phone || '').replace(/\D/g, '')
   const zap = data ? `https://wa.me/${tel ? (tel.length <= 11 ? '55' + tel : tel) : ''}?text=${encodeURIComponent(data.texto)}` : null
-  return <Modal titulo="Lançamento registrado" onClose={onClose}>
+  return <Modal titulo={consulta ? 'Recibo e OS' : 'Lançamento registrado'} onClose={onClose}>
     {isLoading || !mov ? <div className="grid place-items-center py-10"><Loader2 className="animate-spin text-gray-400"/></div> : <>
-      <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-800"><CheckCircle2 size={20} aria-hidden="true"/><p className="font-semibold">{mov.status === 'pending' ? 'Venda registrada como a receber.' : 'Pagamento registrado.'}</p></div>
+      {mov.status === 'cancelled' ? <p className="rounded-xl bg-red-50 p-3 font-semibold text-red-700">Lançamento cancelado. Não envie esta OS.</p> : <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-800"><CheckCircle2 size={20} aria-hidden="true"/><p className="font-semibold">{mov.status === 'pending' ? 'Venda registrada como a receber.' : 'Pagamento registrado.'}</p></div>}
       <div id="recibo-pdv" className="mt-4 rounded-xl border border-dashed border-gray-300 p-4 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{data.texto.replace(/\*/g, '')}</div>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      {mov.status !== 'cancelled' && (data.repasses || []).length > 0 && <div className="mt-4 rounded-xl bg-gray-50 p-3">
+        <p className="text-sm font-bold text-gray-900">Repasses</p>
+        {data.repasses.map((r, k) => <div key={k} className="mt-2 flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1 truncate text-gray-600">{r.executor || r.servico}</span><strong className="tabular-nums">{brl(r.valor)}</strong>
+          {r.pago ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">Pago</span>
+            : <button type="button" onClick={() => setBaixa({ tipo: 'repasse', movimento_id: mov.id, ...r })} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white">Pagar</button>}</div>)}
+      </div>}
+      {baixa && <BaixaModal baixa={baixa} onClose={() => setBaixa(null)}/>}
+      {mov.status !== 'cancelled' && <div className="mt-4 grid grid-cols-2 gap-2">
         <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-[#1fa855] py-3 font-bold text-white"><MessageCircle size={17} aria-hidden="true"/>Enviar no WhatsApp</a>
         <button type="button" onClick={() => imprimir(data.texto)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 font-bold text-gray-800"><Printer size={17} aria-hidden="true"/>Imprimir</button>
-      </div>
-      {data.os_executor && ((data.executores || []).length > 0 || mov.detalhes?.veiculo || mov.detalhes?.data_hora || mov.detalhes?.horario || (mov.items || []).some(i => i.veiculo || i.opcional)) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
+      </div>}
+      {mov.status !== 'cancelled' && data.os_executor && ((data.executores || []).length > 0 || mov.detalhes?.veiculo || mov.detalhes?.data_hora || mov.detalhes?.horario || (mov.items || []).some(i => i.veiculo || i.opcional)) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
         <p className="text-sm font-bold text-gray-900">Ordem de serviço (OS)</p>
         <p className="text-xs text-gray-500">Para o executor vai o repasse e a chave Pix; para o cliente, só o serviço e o valor.</p>
         <div className="mt-2 grid gap-2">
@@ -256,7 +302,7 @@ export function ReciboModal({ movimentoId, onClose }) {
         </div>
         <button type="button" onClick={() => imprimir(data.os_impressa || data.os_executor)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-gray-600 hover:bg-white">Imprimir OS</button>
       </div>}
-      <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">Novo lançamento</button>
+      <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">{consulta ? 'Fechar' : 'Novo lançamento'}</button>
     </>}
   </Modal>
 }
@@ -288,20 +334,22 @@ export function BotaoCaixa({ compacto }) {
 // Topo do PDV no celular, no estilo dos apps de banco: cartão escuro com o
 // saldo do dia (dá para esconder os valores no olho) e atalhos quadrados.
 export function TopoPdv({ atalhos = [] }) {
-  const { data: mov } = useQuery({ queryKey: ['pdv', 'movimentos', 'diario', hojeISO(), ''], queryFn: () => api.pdvMovimentos({ periodo: 'diario', data: hojeISO() }) })
+  const { data: mov } = useQuery({ queryKey: ['pdv', 'movimentos', 'diario', diaTurnoISO(), ''], queryFn: () => api.pdvMovimentos({ periodo: 'diario', data: diaTurnoISO() }) })
   const { data: cx } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const [caixaModal, setCaixaModal] = useState(false)
-  const r = mov?.resumo || {}
   const caixa = cx?.caixa
+  // Caixa aberto: números do TURNO (desse caixa). Fechado: do dia (01:00–00:59).
+  const r = (caixa ? caixa.resumo : mov?.resumo) || {}
   const v = n => oculto ? 'R$ ••••' : brl(n)
   const alternar = () => { setOculto(o => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem storage */ } return !o }) }
   return <div className="rounded-3xl bg-[#121214] p-3 text-white">
     <div className="grid grid-cols-[1.4fr_1fr] gap-2">
       <div className="rounded-2xl bg-white/[0.07] p-3.5">
         <p className="flex items-center gap-1.5 text-[12px] text-white/60"><span className={'h-2 w-2 rounded-full ' + (caixa ? 'bg-emerald-400' : 'bg-white/30')} aria-hidden="true"/>{caixa ? 'Caixa aberto' : 'Caixa fechado'}</p>
-        <p className="mt-1 text-[11px] uppercase tracking-wide text-white/50">Saldo de hoje</p>
+        <p className="mt-1 text-[11px] uppercase tracking-wide text-white/50">{caixa ? 'Saldo do turno' : 'Saldo de hoje'}</p>
         <p className="text-[22px] font-bold leading-tight">{v(r.balanco)}</p>
+        {(r.repasses > 0 || r.repasses_pendentes > 0) && <p className="text-[12px] text-white/60">Líquido <strong className="text-emerald-400">{v(r.liquido)}</strong></p>}
         <button type="button" onClick={() => setCaixaModal(true)} className="mt-2 text-[13px] font-semibold text-sky-400">{caixa ? 'Fechar caixa' : 'Abrir caixa'}</button>
       </div>
       <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
@@ -340,7 +388,7 @@ export function AvisoCaixaDinheiro({ forma, pendente }) {
 
 // Lembrete depois do login: uma vez por dia, se o caixa estiver fechado.
 export function LembreteCaixa() {
-  const hoje = hojeISO()
+  const hoje = diaTurnoISO()
   const [visto, setVisto] = useState(() => { try { return localStorage.getItem('pdv_lembrete_caixa') === hoje } catch { return false } })
   const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa(), enabled: !visto })
   const [aberto, setAberto] = useState(true)

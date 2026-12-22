@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, repasseParaEnvio } from '../components/pdv/comum'
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -156,7 +156,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
         items: cesta.map(i => ({ service_id: i.service_id, name: i.name, qty: i.qty, unit_price: paraNumero(i.unit_price),
           ...(i.veiculo ? { veiculo: i.veiculo } : {}), ...(i.opcional ? { opcional: i.opcional } : {}),
           ...(i.exNome || i.exTel || i.exPix ? { executor: { nome: i.exNome || undefined, telefone: i.exTel || undefined, pix: i.exPix || undefined } } : {}),
-          ...(i.repasse ? { repasse: { valor: paraNumero(i.repasse), pago: !!i.repassePago } } : {}) })),
+          ...(i.repasse ? { repasse: repasseParaEnvio(paraNumero(i.repasse), i.repassePago, i.repasseForma) } : {}) })),
         payment_method: forma, status: pendente ? 'pending' : 'paid', service_date: data || null, cliente_id: c?.id || null,
         detalhes: { horario: horario || null, embarque: embarque || undefined, cliente_cpf: cpfDig || undefined, ...(passageiros.length ? { passageiros: passageirosParaEnvio(passageiros) } : {}) },
       })
@@ -265,6 +265,7 @@ function DetalhesItem({ item: i, opcoes, onChange }) {
         <label className={rot}>Repasse *<input value={i.repasse || ''} onChange={e => onChange({ repasse: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="R$ 0,00" aria-label={'Repasse de ' + i.name} className={campoP + borda(String(i.repasse || '').trim() && !falta.includes('repasse menor que o valor')) + ' mt-0.5'}/></label>
         <label className="flex h-9 items-center gap-1.5 text-[12px] text-gray-700"><input type="checkbox" checked={!!i.repassePago} onChange={e => onChange({ repassePago: e.target.checked })} className="h-4 w-4"/>Repasse pago</label>
       </div>
+      {i.repassePago && <FormaRepasse valor={i.repasseForma} onChange={v => onChange({ repasseForma: v })}/>}
       {falta.includes('repasse menor que o valor') && <p className="text-[11px] font-semibold text-red-600">O repasse não pode ser maior que o valor do serviço.</p>}
     </div>}
   </div>

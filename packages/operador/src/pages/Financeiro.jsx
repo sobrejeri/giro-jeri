@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar, Legend,
@@ -131,6 +132,8 @@ export default function Financeiro() {
           </button>
         ))}
       </div>
+      {/* Aqui entram só as reservas da plataforma; o balcão (PDV) tem relatório próprio. */}
+      <p className="rounded-xl bg-gray-50 px-3 py-2.5 text-[13px] text-gray-600">Aqui ficam as reservas feitas pela plataforma. As <strong>vendas do balcão</strong> estão em <Link to="/caixa?aba=extrato" replace className="font-semibold text-brand underline">Caixa › Extrato</Link>.</p>
 
       {tab === 'motoristas' ? (
         <RepassesMotoristas />

@@ -319,6 +319,12 @@ if (executadoDireto) {
       .then(m => m.startPublisherVideoPosters(supabase))
       .catch(() => console.error('[publisher-poster] inicialização falhou'));
   }
+  // PDV: fecha às 00:59 (Fortaleza) os caixas que ficaram abertos. Roda a cada
+  // 5 min; além disso, qualquer acesso ao caixa já fecha o vencido na hora.
+  import('./routes/pdv.js').then((m) => {
+    const tick = () => m.fecharCaixasVencidos().then((n) => { if (n) console.log(`[pdv] ${n} caixa(s) fechado(s) automaticamente`) }).catch((e) => console.error('[pdv] fechamento automático falhou:', e.message));
+    setTimeout(tick, 30_000).unref?.(); setInterval(tick, 5 * 60_000).unref?.();
+  }).catch((e) => console.error('[pdv] fechamento automático não iniciou:', e.message));
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
   import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())

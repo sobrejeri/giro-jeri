@@ -34,6 +34,8 @@ const executorSchema = z.object({
 const repasseSchema = z.object({
   valor: z.coerce.number().min(0).max(1_000_000).transform(v => Math.round(v * 100) / 100),
   pago:  z.boolean().default(false),
+  // Como o repasse foi pago: em dinheiro, ele sai da gaveta do caixa.
+  forma: z.enum(['pix', 'dinheiro']).optional(),
 }).strict()
 
 export const itemSchema = z.object({
@@ -79,10 +81,7 @@ export const detalhesSchema = z.object({
     telefone: z.string().trim().max(30).optional().transform(v => (v || '').replace(/[^\d+]/g, '') || null),
     pix:      txt(140),
   }).strict().optional(),
-  repasse: z.object({
-    valor: z.coerce.number().min(0).max(1_000_000).transform(v => Math.round(v * 100) / 100),
-    pago:  z.boolean().default(false),
-  }).strict().optional(),
+  repasse: repasseSchema.optional(),
 }).strict()
 
 export const vendaLivreSchema = z.object({
@@ -115,14 +114,50 @@ export function codigoRecibo(rand = Math.random) {
   return 'PDV-' + Array.from({ length: 6 }, () => A[Math.floor(rand() * A.length)]).join('');
 }
 
-// Período no fuso de Fortaleza (UTC-3, sem horário de verão).
+// Dia do caixa = turno: vai de 01:00 às 00:59 (Fortaleza, UTC−3), igual ao
+// fechamento automático. 01:00 em Fortaleza = 04:00 UTC.
+export const HORA_VIRADA_UTC = 4;
+export const diaDoTurno = (agora = new Date()) => new Date(agora.getTime() - HORA_VIRADA_UTC * 3600e3).toISOString().slice(0, 10);
 export function periodo(tipo, dataISO) {
   const [y, m, d] = dataISO.split('-').map(Number);
-  let ini = new Date(Date.UTC(y, m - 1, d, 3)), fim;
-  if (tipo === 'mensal') { ini = new Date(Date.UTC(y, m - 1, 1, 3)); fim = new Date(Date.UTC(y, m, 1, 3)); }
+  const H = HORA_VIRADA_UTC;
+  let ini = new Date(Date.UTC(y, m - 1, d, H)), fim;
+  if (tipo === 'mensal') { ini = new Date(Date.UTC(y, m - 1, 1, H)); fim = new Date(Date.UTC(y, m, 1, H)); }
   else if (tipo === 'semanal') { const dow = (ini.getUTCDay() + 6) % 7; ini = new Date(ini.getTime() - dow * 864e5); fim = new Date(ini.getTime() + 7 * 864e5); }
   else fim = new Date(ini.getTime() + 864e5);
   return { inicio: ini.toISOString(), fim: fim.toISOString() };
+}
+
+// Fechamento automático do caixa: todo dia às 00:59 (Fortaleza, UTC−3 =
+// 03:59 UTC), se não foi fechado antes à mão. Fica sem "contado" (ninguém
+// contou a gaveta) e com uma observação.
+export const NOTA_FECHAMENTO_AUTO = 'Fechado automaticamente às 00:59 (fim do turno)';
+export function ultimoCorte(agora = new Date()) {
+  const c = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate(), 3, 59));
+  if (c > agora) c.setUTCDate(c.getUTCDate() - 1);
+  return c;
+}
+// Primeiro corte das 00:59 DEPOIS de um instante. Um caixa esquecido por vários
+// dias fecha no turno em que foi usado, e não no corte mais recente.
+export function proximoCorte(instante) {
+  const c = ultimoCorte(new Date(instante));
+  c.setUTCDate(c.getUTCDate() + 1);
+  return c;
+}
+export function corteDoCaixa(caixa, movs = [], agora = new Date()) {
+  const usos = [caixa.opened_at, ...movs.map(m => m.paid_at || m.created_at)].filter(Boolean).map(v => new Date(v).getTime());
+  const c = proximoCorte(Math.max(...usos)), limite = ultimoCorte(agora);
+  return c < limite ? c : limite;
+}
+export const precisaFecharAuto = (caixa, agora = new Date()) => !!caixa && !caixa.closed_at && new Date(caixa.opened_at) < ultimoCorte(agora);
+
+// Repasses de um movimento: o do lançamento (indice null) ou um por serviço da cesta.
+export function repassesDe(m) {
+  const l = [];
+  const por = (rp, ex, indice, servico) => { const valor = Number(rp?.valor) || 0; if (valor > 0) l.push({ indice, servico, valor, pago: !!rp.pago, forma: rp.forma || null, executor: ex?.nome || null, pix: ex?.pix || null }); };
+  if (m.detalhes?.repasse) por(m.detalhes.repasse, m.detalhes.executor, null, m.description);
+  (Array.isArray(m.items) ? m.items : []).forEach((i, k) => por(i?.repasse, i?.executor, k, i?.name));
+  return l;
 }
 
 // Resumo do período: entradas pagas, saídas pagas, saldo e o que está a receber/pagar.
@@ -132,9 +167,10 @@ export function resumo(movs) {
     if (m.status === 'cancelled') continue;
     const v = Number(m.total) || 0;
     const entrada = m.kind !== 'despesa';
-    if (entrada) for (const rpo of [m.detalhes?.repasse, ...(Array.isArray(m.items) ? m.items.map(i => i?.repasse) : [])]) {
-      const rp = Number(rpo?.valor) || 0
-      if (rp) { if (rpo.pago) r.repasses += rp; else r.repasses_pendentes += rp; }
+    // Repasse não pago só desconta quando a venda foi recebida: antes disso o
+    // valor da venda também não entrou, e o líquido ficaria negativo à toa.
+    if (entrada) for (const rp of repassesDe(m)) {
+      if (rp.pago) r.repasses += rp.valor; else if (m.status === 'paid') r.repasses_pendentes += rp.valor;
     }
     if (m.status === 'pending') { entrada ? (r.a_receber += v) : (r.a_pagar += v); continue; }
     if (entrada) { r.vendas += v; r.por_forma[m.payment_method] = (r.por_forma[m.payment_method] || 0) + v; } else r.gastos += v;
@@ -146,12 +182,18 @@ export function resumo(movs) {
     por_forma: Object.fromEntries(Object.entries(r.por_forma).map(([k, v]) => [k, c(v)])) };
 }
 
-// Dinheiro esperado na gaveta: valor inicial + vendas em dinheiro − despesas em dinheiro (pagas, do caixa).
-export function esperadoNoCaixa(caixa, movs) {
+// Dinheiro esperado na gaveta: valor inicial + vendas em dinheiro − despesas em
+// dinheiro − repasses pagos com o dinheiro desta gaveta (`comRepasse`: os
+// movimentos com repasse pago neste caixa, mesmo que a venda seja de outro turno).
+export function esperadoNoCaixa(caixa, movs, comRepasse = []) {
   let v = Number(caixa?.opening_amount) || 0;
   for (const m of movs) {
     if (m.caixa_id !== caixa?.id || m.status !== 'paid' || m.payment_method !== 'dinheiro') continue;
     v += m.kind === 'despesa' ? -Number(m.total) : Number(m.total);
+  }
+  for (const m of comRepasse) {
+    if (m.status === 'cancelled') continue;
+    for (const p of m.detalhes?.repasses_pagos || []) if (p.caixa_id === caixa?.id && p.forma === 'dinheiro') v -= Number(p.valor) || 0;
   }
   return Math.round(v * 100) / 100;
 }

@@ -15,9 +15,9 @@ test('venda: itens obrigatórios, total calculado no servidor e sem campos extra
 })
 
 test('período no horário de Fortaleza e resumo do balanço', () => {
-  assert.deepEqual(periodo('diario', '2026-12-22'), { inicio: '2026-12-22T03:00:00.000Z', fim: '2026-12-23T03:00:00.000Z' })
-  assert.equal(periodo('semanal', '2026-12-24').inicio, '2026-12-21T03:00:00.000Z', 'semana começa na segunda')
-  assert.equal(periodo('mensal', '2026-12-24').fim, '2027-01-01T03:00:00.000Z')
+  assert.deepEqual(periodo('diario', '2026-12-22'), { inicio: '2026-12-22T04:00:00.000Z', fim: '2026-12-23T04:00:00.000Z' })
+  assert.equal(periodo('semanal', '2026-12-24').inicio, '2026-12-21T04:00:00.000Z', 'semana começa na segunda')
+  assert.equal(periodo('mensal', '2026-12-24').fim, '2027-01-01T04:00:00.000Z')
   const r = resumo([
     { kind: 'venda', total: 300, status: 'paid', payment_method: 'pix' },
     { kind: 'venda_livre', total: 50, status: 'paid', payment_method: 'dinheiro' },
@@ -236,4 +236,33 @@ test('cesta e lançamento: veículo, executor e repasse obrigatórios', () => {
   assert.match(v, /disabled=\{!cesta\.length \|\| travaCesta\}/)
   assert.match(v, /cesta\.some\(i => faltaOS\(i\)\.length > 0\)/)
   assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /!\(f\.veiculo \|\| f\.opcional\) \|\| !f\.exNome\.trim\(\) \|\| !f\.repasse\.trim\(\)/)
+})
+
+test('caixa fecha sozinho às 00:59 (Fortaleza) se ficou aberto', async () => {
+  const { ultimoCorte, precisaFecharAuto } = await import('../src/lib/pdv.js')
+  // 23/12 02:00 em Fortaleza (05:00Z): corte mais recente = 23/12 00:59 (03:59Z)
+  assert.equal(ultimoCorte(new Date('2026-12-23T05:00:00Z')).toISOString(), '2026-12-23T03:59:00.000Z')
+  // 22/12 23:00 em Fortaleza (23/12 02:00Z): corte = 22/12 00:59
+  assert.equal(ultimoCorte(new Date('2026-12-23T02:00:00Z')).toISOString(), '2026-12-22T03:59:00.000Z')
+  const aberto = { opened_at: '2026-12-22T12:00:00Z', closed_at: null }
+  assert.equal(precisaFecharAuto(aberto, new Date('2026-12-23T03:58:00Z')), false, 'ainda antes das 00:59')
+  assert.equal(precisaFecharAuto(aberto, new Date('2026-12-23T04:00:00Z')), true, 'passou das 00:59')
+  assert.equal(precisaFecharAuto({ opened_at: '2026-12-23T04:30:00Z', closed_at: null }, new Date('2026-12-23T12:00:00Z')), false, 'aberto depois do corte')
+  const r = ler('../src/routes/pdv.js')
+  assert.match(r, /if \(precisaFecharAuto\(data\)\) \{ await fecharCaixaAutomatico\(data\); return null; \}/)
+  assert.match(r, /counted_amount: null,/)
+  assert.match(ler('../src/index.js'), /fecharCaixasVencidos\(\)/)
+})
+
+test('turno de 01:00 às 00:59: extrato, resumo e relatório por turno', async () => {
+  const { periodo, diaDoTurno } = await import('../src/lib/pdv.js')
+  assert.deepEqual(periodo('diario', '2026-12-22'), { inicio: '2026-12-22T04:00:00.000Z', fim: '2026-12-23T04:00:00.000Z' })
+  // 00:30 do dia 23 em Fortaleza (03:30Z) ainda é o turno do dia 22
+  assert.equal(diaDoTurno(new Date('2026-12-23T03:30:00Z')), '2026-12-22')
+  assert.equal(diaDoTurno(new Date('2026-12-23T04:01:00Z')), '2026-12-23')
+  const r = ler('../src/routes/pdv.js')
+  assert.match(r, /\.eq\('caixa_id', req\.query\.caixa_id\)/)
+  const b = ler('../../operador/src/pages/PdvBalanco.jsx')
+  assert.match(b, /\['turnos', 'Turnos'\]/); assert.match(b, /function Turno\(/)
+  assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /const r = \(caixa \? caixa\.resumo : mov\?\.resumo\) \|\| \{\}/)
 })
