@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2, ImagePlus, Loader2, Film, Play, Pencil, Eye, EyeOff, ChevronRight, Clock } from 'lucide-react'
 import { api } from '../lib/api'
@@ -59,11 +59,13 @@ async function uploadMedia(file, onPct) {
   return { url, type: 'image' }
 }
 
-export default function StoriesOperador() {
+// `acao`: pedido vindo do topo da tela (botões Story / Destaque do perfil).
+export default function StoriesOperador({ acao = null }) {
   const qc = useQueryClient()
   const [hlModal, setHlModal] = useState(null)   // 'new' | highlight
   const [itemsHl, setItemsHl] = useState(null)   // highlight sendo gerenciado
   const [liveOpen, setLiveOpen] = useState(false) // publicar story 24h
+  useEffect(() => { if (acao?.tipo === 'story') setLiveOpen(true); if (acao?.tipo === 'destaque') setHlModal('new') }, [acao])
 
   const { data: highlights = [], isLoading } = useQuery({
     queryKey: ['my-highlights'],

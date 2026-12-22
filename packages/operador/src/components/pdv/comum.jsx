@@ -63,28 +63,86 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
 export function MovimentoModal({ tipo, onClose, onFeito }) {
   const qc = useQueryClient()
   const despesa = tipo === 'despesa'
-  const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '' })
+  const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '',
+    service_id: '', outro: false, data_hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false })
   const [erro, setErro] = useState(null)
   const set = (k, v) => { setErro(null); setF(x => ({ ...x, [k]: v })) }
   const { travado } = useCaixaParaDinheiro(f.payment_method, f.status === 'pending')
+  const { data: op } = useQuery({ queryKey: ['pdv', 'opcoes'], queryFn: () => api.pdvOpcoes(), enabled: !despesa, staleTime: 60_000 })
+  const servicos = op?.servicos || []
+  const grupos = [...new Set(servicos.map(s => s.grupo))]
+  const total = paraNumero(f.total) || 0, repasse = paraNumero(f.repasse) || 0
+  const liquido = Math.round((total - repasse) * 100) / 100
+  const escolherServico = (v) => {
+    if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
+    const sv = servicos.find(s => s.id === v)
+    setF(x => ({ ...x, service_id: v, outro: false, description: sv?.nome || '', total: sv?.preco ? String(sv.preco).replace('.', ',') : x.total }))
+  }
   const m = useMutation({
     mutationFn: () => {
-      const body = { description: f.description, total: paraNumero(f.total), payment_method: f.payment_method, status: f.status }
-      return despesa ? api.pdvDespesa(body) : api.pdvVendaLivre({ ...body, customer_name: f.customer_name || undefined })
+      const body = { description: f.description, total, payment_method: f.payment_method, status: f.status }
+      if (despesa) return api.pdvDespesa(body)
+      const temEx = f.exNome || f.exTel || f.exPix || f.repasse
+      return api.pdvVendaLivre({ ...body, customer_name: f.customer_name || undefined, customer_phone: f.customer_phone || undefined,
+        detalhes: { service_id: f.service_id || null, data_hora: f.data_hora || null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
+          ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
+          ...(f.repasse ? { repasse: { valor: repasse, pago: f.repassePago } } : {}) } })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito ? onFeito(mov) : onClose() }, onError: e => setErro(e.message),
   })
-  return <Modal titulo={despesa ? 'Nova despesa' : 'Venda livre'} onClose={onClose}>
+  const sel = campo + ' bg-white'
+  const titulo = (t) => <p className="pt-2 text-[12px] font-bold uppercase tracking-wide text-gray-400">{t}</p>
+  return <Modal titulo={despesa ? 'Nova despesa' : 'Novo lançamento'} onClose={onClose}>
+    {travado ? <AvisoCaixaDinheiro forma={f.payment_method} pendente={false}/> :
     <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-3">
-      <label className="block text-sm font-semibold text-gray-700">{despesa ? 'O que foi pago' : 'O que foi vendido'} *<input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder={despesa ? 'Ex.: Combustível do buggy' : 'Ex.: Transfer até o Preá'} className={campo}/></label>
+      {despesa ? <label className="block text-sm font-semibold text-gray-700">O que foi pago *<input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Ex.: Combustível do buggy" className={campo}/></label>
+      : <>
+        {titulo('Serviço')}
+        <label className="block text-sm font-semibold text-gray-700">O que foi vendido *
+          <select value={f.outro ? '__outro' : f.service_id} onChange={e => escolherServico(e.target.value)} required={!f.outro} className={sel}>
+            <option value="">Escolha o serviço</option>
+            {grupos.map(g => <optgroup key={g} label={g}>{servicos.filter(s => s.grupo === g).map(s => <option key={s.id} value={s.id}>{s.nome}{s.preco ? ' — ' + brl(s.preco) : ''}</option>)}</optgroup>)}
+            <option value="__outro">Outro (digitar)</option>
+          </select></label>
+        {f.outro && <input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Descreva o serviço" aria-label="Descreva o serviço" className={campo}/>}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block text-sm font-semibold text-gray-700">Data e hora<input type="datetime-local" value={f.data_hora} onChange={e => set('data_hora', e.target.value)} className={campo}/></label>
+          <label className="block text-sm font-semibold text-gray-700">Embarque<input value={f.embarque} onChange={e => set('embarque', e.target.value)} maxLength={200} placeholder="Pousada, local…" className={campo}/></label>
+        </div>
+        <label className="block text-sm font-semibold text-gray-700">Veículo ou serviço opcional
+          <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); setF(x => ({ ...x, veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' })) }} className={sel}>
+            <option value="">Nenhum</option>
+            {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}</option>)}</optgroup>}
+            {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+          </select></label>
+      </>}
       <label className="block text-sm font-semibold text-gray-700">Valor (R$) *<input value={f.total} onChange={e => set('total', e.target.value)} inputMode="decimal" required placeholder="0,00" className={campo}/></label>
-      {!despesa && <label className="block text-sm font-semibold text-gray-700">Cliente<input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Opcional" className={campo}/></label>}
-      <div><p className="mb-1 text-sm font-semibold text-gray-700">Forma de pagamento</p><EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/></div>
-      <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Ainda vou receber (a receber)'}</label>
-      <AvisoCaixaDinheiro forma={f.payment_method} pendente={f.status === 'pending'}/>
+      {!despesa && <>
+        {titulo('Cliente')}
+        <div className="grid grid-cols-2 gap-2">
+          <input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Nome (opcional)" aria-label="Nome do cliente" className={campo}/>
+          <input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do cliente" className={campo}/>
+        </div>
+        {titulo('Motorista ou executor')}
+        <div className="grid grid-cols-2 gap-2">
+          <input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" aria-label="Nome do motorista ou executor" className={campo}/>
+          <input value={f.exTel} onChange={e => set('exTel', e.target.value)} inputMode="tel" placeholder="WhatsApp" aria-label="WhatsApp do executor" className={campo}/>
+        </div>
+        <input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="Chave Pix do executor" aria-label="Chave Pix do executor" className={campo}/>
+        <div className="grid grid-cols-2 items-end gap-2">
+          <label className="block text-sm font-semibold text-gray-700">Repasse (R$)<input value={f.repasse} onChange={e => set('repasse', e.target.value)} inputMode="decimal" placeholder="0,00" className={campo}/></label>
+          <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Repasse já pago</label>
+        </div>
+        {total > 0 && <div className="flex items-center justify-between rounded-xl bg-[#121214] px-4 py-3 text-white">
+          <span className="text-[13px] text-white/70">Você recebe de verdade</span>
+          <span className={'text-lg font-bold tabular-nums ' + (liquido < 0 ? 'text-red-400' : 'text-emerald-400')}>{brl(liquido)}</span></div>}
+      </>}
+      {titulo('Pagamento')}
+      <EscolhaForma valor={f.payment_method} onChange={v => set('payment_method', v)}/>
+      <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={f.status === 'pending'} onChange={e => set('status', e.target.checked ? 'pending' : 'paid')} className="h-4 w-4"/>{despesa ? 'Ainda vou pagar (a pagar)' : 'Cliente ainda vai pagar (a receber)'}</label>
       {erro && <p role="alert" className="text-sm font-semibold text-red-600">{erro}</p>}
-      <button type="submit" disabled={m.isPending || travado} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar venda'}</button>
-    </form>
+      <button type="submit" disabled={m.isPending || travado || (!despesa && liquido < 0)} className={'flex w-full items-center justify-center gap-2 rounded-xl py-3 font-bold text-white disabled:opacity-60 ' + (despesa ? 'bg-red-600' : 'bg-emerald-600')}>{m.isPending && <Loader2 size={16} className="animate-spin"/>}{despesa ? 'Registrar despesa' : 'Registrar e gerar OS'}</button>
+    </form>}
   </Modal>
 }
 
@@ -94,7 +152,7 @@ export function ReciboModal({ movimentoId, onClose }) {
   const mov = data?.movimento
   const tel = (mov?.customer_phone || '').replace(/\D/g, '')
   const zap = data ? `https://wa.me/${tel ? (tel.length <= 11 ? '55' + tel : tel) : ''}?text=${encodeURIComponent(data.texto)}` : null
-  return <Modal titulo="Venda registrada" onClose={onClose}>
+  return <Modal titulo="Lançamento registrado" onClose={onClose}>
     {isLoading || !mov ? <div className="grid place-items-center py-10"><Loader2 className="animate-spin text-gray-400"/></div> : <>
       <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-emerald-800"><CheckCircle2 size={20} aria-hidden="true"/><p className="font-semibold">{mov.status === 'pending' ? 'Venda registrada como a receber.' : 'Pagamento registrado.'}</p></div>
       <div id="recibo-pdv" className="mt-4 rounded-xl border border-dashed border-gray-300 p-4 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{data.texto.replace(/\*/g, '')}</div>
@@ -102,10 +160,21 @@ export function ReciboModal({ movimentoId, onClose }) {
         <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-[#1fa855] py-3 font-bold text-white"><MessageCircle size={17} aria-hidden="true"/>Enviar no WhatsApp</a>
         <button type="button" onClick={() => imprimir(data.texto)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 font-bold text-gray-800"><Printer size={17} aria-hidden="true"/>Imprimir</button>
       </div>
-      <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">Nova venda</button>
+      {data.os_executor && (mov.detalhes?.executor || mov.detalhes?.veiculo || mov.detalhes?.data_hora) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
+        <p className="text-sm font-bold text-gray-900">Ordem de serviço (OS)</p>
+        <p className="text-xs text-gray-500">Para o executor vai o repasse e a chave Pix; para o cliente, só o serviço e o valor.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <a href={linkZap(mov.detalhes?.executor?.telefone, data.os_executor)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl bg-gray-900 py-2.5 text-[13px] font-bold text-white"><MessageCircle size={15} aria-hidden="true"/>OS ao executor</a>
+          <a href={linkZap(mov.customer_phone, data.os_cliente)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-300 bg-white py-2.5 text-[13px] font-bold text-gray-800"><MessageCircle size={15} aria-hidden="true"/>OS ao cliente</a>
+        </div>
+        <button type="button" onClick={() => imprimir(data.os_executor)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-gray-600 hover:bg-white">Imprimir OS</button>
+      </div>}
+      <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl py-3 font-bold text-gray-600 hover:bg-gray-50">Novo lançamento</button>
     </>}
   </Modal>
 }
+
+const linkZap = (tel, texto) => { const d = String(tel || '').replace(/\D/g, ''); return `https://wa.me/${d ? (d.length <= 11 ? '55' + d : d) : ''}?text=${encodeURIComponent(texto || '')}` }
 
 function imprimir(texto) {
   const w = window.open('', '_blank', 'width=380,height=600')
@@ -166,7 +235,8 @@ export function TopoPdv({ atalhos = [] }) {
 // passam pela gaveta). Devolve se a venda está travada e o aviso para mostrar.
 export function useCaixaParaDinheiro(forma, pendente) {
   const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
-  const travado = forma === 'dinheiro' && !pendente && data?.available !== false && !!data && !data.caixa
+  // Pedido do dono: qualquer lançamento só com o caixa aberto (forma/pendente ficam para compatibilidade).
+  const travado = data?.available !== false && !!data && !data.caixa
   return { travado, caixa: data?.caixa || null }
 }
 export function AvisoCaixaDinheiro({ forma, pendente }) {
@@ -175,7 +245,7 @@ export function AvisoCaixaDinheiro({ forma, pendente }) {
   if (!travado) return null
   return <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3" role="alert">
     <Wallet size={20} className="shrink-0 text-amber-700" aria-hidden="true"/>
-    <p className="flex-1 text-sm text-amber-900">Para receber em dinheiro, abra o caixa.</p>
+    <p className="flex-1 text-sm text-amber-900">Abra o caixa para fazer lançamentos.</p>
     <button type="button" onClick={() => setAbrir(true)} className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-xs font-bold text-white">Abrir caixa</button>
     {abrir && <CaixaModal caixa={null} onClose={() => setAbrir(false)}/>}
   </div>

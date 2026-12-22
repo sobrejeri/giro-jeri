@@ -81,11 +81,11 @@ export default function PdvVender() {
       <div className="flex items-center gap-2 max-lg:hidden">
         <h1 className="mr-auto text-xl font-bold text-gray-900 max-lg:sr-only">Vender</h1>
         <span className="hidden lg:block"><BotaoCaixa/></span>
-        <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Venda livre</button>
+        <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Lançamento</button>
         <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Venda livre', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
+      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1">
       <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">
@@ -94,12 +94,12 @@ export default function PdvVender() {
           {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="text-gray-400"><X size={16}/></button>}</label></div>
         {isLoading ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-gray-400"/></div>
         : termo ? <div className="mt-4 grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-6 xl:grid-cols-4">{achados.map(s => <Cartao key={s.id} s={s}/>)}
-            {!achados.length && <p className="col-span-full py-10 text-center text-gray-500">Nenhum serviço com “{busca}”. Use “Venda livre” para vender outra coisa.</p>}</div>
+            {!achados.length && <p className="col-span-full py-10 text-center text-gray-500">Nenhum serviço com “{busca}”. Use “Lançamento” para vender outra coisa.</p>}</div>
         : grupos.map(([nome, itens]) => <section key={nome} className="mt-5" aria-label={nome}>
             <div className="mb-2 flex items-baseline gap-2 px-4 lg:px-6"><h2 className="text-[15px] font-bold text-gray-900">{nome}</h2><span className="text-xs text-gray-400">{itens.length}</span></div>
             <div className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 lg:scroll-px-6 lg:px-6 [scrollbar-width:thin]">{itens.map(s => <Cartao key={s.id} s={s} larguraFixa/>)}</div>
           </section>)}
-        {!isLoading && !catalogo.length && <p className="px-4 py-10 text-center text-gray-500">Nenhum serviço ainda. Use “Venda livre” para registrar uma venda.</p>}
+        {!isLoading && !catalogo.length && <p className="px-4 py-10 text-center text-gray-500">Nenhum serviço ainda. Use “Lançamento” para registrar uma venda.</p>}
       </section>
       <aside className="hidden w-[360px] shrink-0 self-start border-l border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-[calc(100vh-160px)]">{Cesta}</aside>
     </div>

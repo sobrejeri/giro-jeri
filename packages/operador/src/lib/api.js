@@ -261,6 +261,7 @@ export const api = {
   saveStore:     (body)       => request('/api/operator/store', { method: 'PUT', body }),
   // PDV da agência
   pdvCatalogo:     ()        => request('/api/operator/pdv/catalogo'),
+  pdvOpcoes:       ()        => request('/api/operator/pdv/opcoes'),
   pdvMovimentos:   (p = {})  => request('/api/operator/pdv/movimentos?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v))),
   pdvVenda:        (body)    => request('/api/operator/pdv/vendas', { method: 'POST', body }),
   pdvVendaLivre:   (body)    => request('/api/operator/pdv/vendas-livres', { method: 'POST', body }),

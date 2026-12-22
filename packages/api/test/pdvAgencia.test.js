@@ -92,7 +92,7 @@ test('caixa: dinheiro só com caixa aberto; lembrete 1x por dia após o login', 
   assert.equal(precisaDeCaixa({ payment_method: 'dinheiro', status: 'pending' }), false, 'a receber não passa pela gaveta')
   assert.equal(precisaDeCaixa({ payment_method: 'pix', status: 'paid' }), false)
   const r = ler('../src/routes/pdv.js')
-  assert.match(r, /if \(precisaDeCaixa\(linha\) && !caixa\) return res\.status\(409\)/)
+  assert.match(r, /if \(!caixa\) return res\.status\(409\)\.json\(\{ error: MSG_CAIXA/, 'lançamento só com o caixa aberto')
   const c = ler('../../operador/src/components/pdv/comum.jsx')
   assert.match(c, /localStorage\.getItem\('pdv_lembrete_caixa'\) === hoje/)
   assert.match(c, /textoPular="Agora não"/)
@@ -121,4 +121,33 @@ test('Financeiro e repasses no estilo app de banco', () => {
   assert.match(f, /rounded-3xl bg-\[#121214\]/)
   assert.match(f, /'motoristas', 'Repasses', 'motoristas e executores'/)
   assert.match(ler('../../operador/src/components/RepassesMotoristas.jsx'), /A pagar a motoristas e executores/)
+})
+
+test('Operações: novas solicitações em carrossel no topo, com aceite direto', () => {
+  const n = ler('../../operador/src/components/NovasSolicitacoes.jsx')
+  assert.match(n, /api\.acceptLeg\(b\.leg_id\); else await api\.acceptBooking\(b\.id\)/)
+  assert.match(n, /setSaindo\(\(s\) => new Set\(s\)\.add\(c\.id\)\)/, 'aceita some do carrossel na hora')
+  assert.match(ler('../../operador/src/pages/Dashboard.jsx'), /<NovasSolicitacoes onAbrirNovas=/)
+})
+
+test('Publicações do operador no mesmo modelo do Admin (perfil + grade)', () => {
+  const p = ler('../../operador/src/pages/Publicacoes.jsx')
+  assert.match(p, /numeros = \[\[posts\.length, 'publicações'\], \[hl\.length, 'destaques'\]/)
+  assert.match(p, /<PublicarFeed meId=\{user\?\.id\} soFormulario onPublicado=/)
+  assert.match(p, /<StoriesOperador acao=\{acao\} \/>/)
+})
+
+test('lançamento completo: serviço, veículo, executor, repasse e OS', async () => {
+  const { vendaLivreSchema, resumo, textoOS } = await import('../src/lib/pdv.js')
+  const ok = vendaLivreSchema.safeParse({ description: 'Litoral Leste', total: 600, payment_method: 'pix',
+    detalhes: { veiculo: 'Buggy 01', data_hora: '2026-12-24T08:00', executor: { nome: 'Motorista Teste', telefone: '(88) 99999-0003', pix: 'chave@exemplo.test' }, repasse: { valor: 200, pago: false } } })
+  assert.equal(ok.success, true); assert.equal(ok.data.detalhes.executor.telefone, '88999990003')
+  assert.equal(vendaLivreSchema.safeParse({ description: 'X', total: 100, payment_method: 'pix', detalhes: { repasse: { valor: 150 } } }).success, false, 'repasse maior que a venda')
+  const r = resumo([{ kind: 'venda_livre', total: 600, status: 'paid', payment_method: 'pix', detalhes: { repasse: { valor: 200, pago: true } } }])
+  assert.deepEqual([r.vendas, r.repasses, r.liquido], [600, 200, 400])
+  const mov = { code: 'PDV-AB2345', description: 'Litoral Leste', total: 600, payment_method: 'pix', status: 'paid', customer_name: 'Cliente Teste', customer_phone: '88999990002', detalhes: ok.data.detalhes }
+  const ex = textoOS(mov, 'Agência Exemplo', 'executor'), cli = textoOS(mov, 'Agência Exemplo', 'cliente')
+  assert.match(ex, /Repasse: R\$ 200,00 · a pagar/); assert.match(ex, /Chave Pix: chave@exemplo\.test/); assert.match(ex, /24\/12\/2026 às 08:00/)
+  assert.doesNotMatch(cli, /Repasse|Chave Pix/, 'cliente não vê o repasse'); assert.match(cli, /Valor: R\$ 600,00/)
+  assert.match(ler('../src/routes/pdv.js'), /router\.get\('\/opcoes'/)
 })

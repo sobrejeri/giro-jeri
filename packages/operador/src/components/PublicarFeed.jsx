@@ -30,7 +30,8 @@ function fileToDataUrl(file, max = 1280, quality = 0.82) {
 
 // Publicação do operador na Descubra — fotos/vídeos dos serviços prestados.
 // Aparece no feed e no perfil público do operador, atribuída a ele.
-export default function PublicarFeed({ meId }) {
+// `soFormulario`: só o formulário (a grade fica na tela de Publicações, como no Instagram).
+export default function PublicarFeed({ meId, soFormulario = false, onPublicado }) {
   const qc = useQueryClient()
   const fileRef = useRef(null)
   const [preview, setPreview]   = useState('')
@@ -95,6 +96,7 @@ export default function PublicarFeed({ meId }) {
     onSuccess: () => {
       setPreview(''); setMediaUrl(''); setTitle(''); setCaption('')
       qc.invalidateQueries({ queryKey: ['feed'] })
+      onPublicado?.()
     },
     onError: (err) => setError(err?.message || 'Erro ao publicar.'),
   })
@@ -157,7 +159,7 @@ export default function PublicarFeed({ meId }) {
         </Button>
 
         {/* Minhas publicações */}
-        {meusPosts.length > 0 && (
+        {!soFormulario && meusPosts.length > 0 && (
           <div className="mt-5">
             <p className="text-xs font-semibold text-gray-500 mb-2">Minhas publicações ({meusPosts.length})</p>
             <div className="grid grid-cols-3 gap-1">

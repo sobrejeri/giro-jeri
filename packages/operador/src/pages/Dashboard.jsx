@@ -1,6 +1,7 @@
 import ControleSinaisExternos from '../components/ControleSinaisExternos'
 import AgendaOperacao, { ALERTAS } from '../components/AgendaOperacao'
 import { resumoAlertas } from '../lib/agendaOperacao'
+import NovasSolicitacoes from '../components/NovasSolicitacoes'
 import ResumoHoje from '../components/ResumoHoje'
 import { useState, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -793,6 +794,8 @@ export default function Dashboard() {
       )}
 
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
+      {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
+      <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
       <ResumoHoje reservas={allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
 
       {/* ── Reputação (resumo) ──────────────────────────── */}
@@ -823,7 +826,7 @@ export default function Dashboard() {
       )}
 
       {/* ── Tabela de reservas ──────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+      <div id="painel-reservas" className="scroll-mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
         {/* Header da tabela */}
         <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">

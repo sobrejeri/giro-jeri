@@ -50,6 +50,7 @@ export default function PdvBalanco() {
         <div className="mt-4 rounded-3xl bg-[#121214] p-4 text-white lg:hidden">
           <p className="text-[12px] uppercase tracking-wide text-white/50">Balanço {({ diario: 'do dia', semanal: 'da semana', mensal: 'do mês' })[periodoSel]}</p>
           <p className="text-[26px] font-bold leading-tight">{brl(res.balanco)}</p>
+          {(res.repasses > 0 || res.repasses_pendentes > 0) && <p className="text-[12px] text-white/60">Líquido após repasses aos executores: <strong className="text-emerald-400">{brl(res.liquido)}</strong></p>}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[12px] text-white/60">Vendas</p><p className="font-bold text-emerald-400">{brl(res.vendas)}</p></div>
             <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[12px] text-white/60">Gastos</p><p className="font-bold text-red-400">{brl(res.gastos)}</p></div>
@@ -60,6 +61,7 @@ export default function PdvBalanco() {
         <div className="mt-4 hidden gap-3 sm:grid-cols-3 lg:grid">{cards.map(([Ic, rot, v, bolinha, cor]) => <div key={rot} className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
           <span className={'grid h-12 w-12 place-items-center rounded-full ' + bolinha}><Ic size={22} aria-hidden="true"/></span>
           <div><p className="text-sm font-semibold text-gray-600">{rot}</p><p className={'text-xl font-bold ' + cor}>{brl(v)}</p></div></div>)}</div>
+        {(res.repasses > 0 || res.repasses_pendentes > 0) && <p className="mt-2 hidden text-sm text-gray-500 lg:block">Repasses aos executores: <strong className="text-gray-800">{brl(res.repasses + res.repasses_pendentes)}</strong> · Líquido: <strong className="text-emerald-700">{brl(res.liquido)}</strong></p>}
         {(res.a_receber > 0 || res.a_pagar > 0) && <p className="mt-2 hidden text-sm text-gray-500 lg:block">A receber: <strong className="text-gray-800">{brl(res.a_receber)}</strong> · A pagar: <strong className="text-gray-800">{brl(res.a_pagar)}</strong></p>}
 
         <nav className="mt-5 grid grid-cols-4 border-b border-gray-200" aria-label="Tipo de movimento">{ABAS.map(([k, rot]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)}
