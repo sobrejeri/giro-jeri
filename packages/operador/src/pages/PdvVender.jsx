@@ -85,7 +85,7 @@ export default function PdvVender() {
         <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco')], [Users, 'Clientes', () => navigate('/clientes')]]}/></div>
+      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Balanço', () => navigate('/balanco', { replace: true })], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1">
       <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">

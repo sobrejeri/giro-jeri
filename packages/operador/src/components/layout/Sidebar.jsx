@@ -72,7 +72,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   function trocarPainel(mode) {
     if (mode === adminPanel && mode !== 'company') return
     setAdminPanel(mode)
-    navigate(mode === 'company' ? '/empresa-painel' : mode === 'parking' ? '/estacionamento' : '/dashboard')
+    navigate(mode === 'company' ? '/empresa-painel' : mode === 'parking' ? '/estacionamento' : '/dashboard', { replace: true })
     onClose()
   }
 
@@ -139,6 +139,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
               key={to}
               to={to}
               end={end}
+              replace /* telas do menu não viram "página anterior": o gesto de voltar do iPhone não leva para a tela de antes */
               onClick={onClose}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
@@ -156,7 +157,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
 
         {/* User */}
         <div className="px-3 py-4 border-t border-gray-100">
-          <NavLink to="/perfil" onClick={onClose} aria-label="Abrir meu perfil" className={({ isActive }) => `flex items-center gap-3 px-3 py-2 mb-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${isActive ? 'bg-brand/10' : 'hover:bg-gray-50'}`}>
+          <NavLink to="/perfil" replace onClick={onClose} aria-label="Abrir meu perfil" className={({ isActive }) => `flex items-center gap-3 px-3 py-2 mb-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${isActive ? 'bg-brand/10' : 'hover:bg-gray-50'}`}>
             <div className="relative w-8 h-8 rounded-full bg-brand/10 overflow-hidden flex items-center justify-center text-brand text-sm font-semibold flex-shrink-0">
               {isAdmin ? <span className="absolute inset-0 bg-black text-white flex items-center justify-center font-giro font-bold">T</span> : (name?.trim() || 'U')[0].toUpperCase()}
               {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
