@@ -194,3 +194,20 @@ test('OS com mais de um passageiro: nome e CPF de cada um', async () => {
   assert.match(cli, /Passageiros \(3\):/); assert.match(cli, /2\. Passageira Dois · CPF 111\.444\.777-35/); assert.match(cli, /3\. Passageiro Três/)
   assert.match(ex, /2\. Passageira Dois/); assert.doesNotMatch(ex, /CPF/, 'executor vê só os nomes')
 })
+
+
+test('OS separa executores homônimos e sem nome; não mistura chaves Pix ou repasses', async () => {
+  const { textoOS, executoresDe } = await import('../src/lib/pdv.js')
+  const mov = { code:'PDV-TESTE', items:[
+    { name:'Ida', executor:{ nome:'Motorista Teste', telefone:'88000000001', pix:'teste-A' }, repasse:{ valor:100 } },
+    { name:'Volta', executor:{ nome:'Motorista Teste', telefone:'88000000002', pix:'teste-B' }, repasse:{ valor:200 } },
+    { name:'Passeio', executor:{ telefone:'88000000003', pix:'teste-C' }, repasse:{ valor:300 } },
+    { name:'Retorno', executor:{ nome:'Motorista Teste', telefone:'88000000001', pix:'teste-A' }, repasse:{ valor:400 } },
+  ] }
+  const grupos = executoresDe(mov)
+  assert.equal(grupos.length,3)
+  const [a,b,c] = grupos.map(e => textoOS(mov,'Agência','executor',e.indices))
+  assert.match(a,/Ida/); assert.match(a,/Retorno/); assert.doesNotMatch(a,/Volta|Passeio|teste-B|teste-C/)
+  assert.match(b,/Volta/); assert.doesNotMatch(b,/Ida|Retorno|Passeio|teste-A|teste-C/)
+  assert.match(c,/Passeio/); assert.doesNotMatch(c,/Ida|Retorno|Volta|teste-A|teste-B/)
+})
