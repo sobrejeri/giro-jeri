@@ -255,6 +255,29 @@ export const api = {
   getProfile:    ()           => request('/api/operator/profile'),
   updateProfile: (body)       => request('/api/operator/profile', { method: 'PATCH', body }),
   uploadPhoto:   (photo_data) => request('/api/auth/me/photo', { method: 'POST', body: { photo_data } }),
+  uploadCover:   (photo_data) => request('/api/auth/me/cover', { method: 'POST', body: { photo_data } }),
+  // Lojinha da agência (/loja/<slug> no app do turista)
+  getStore:      ()           => request('/api/operator/store'),
+  saveStore:     (body)       => request('/api/operator/store', { method: 'PUT', body }),
+  // PDV da agência
+  pdvCatalogo:     ()        => request('/api/operator/pdv/catalogo'),
+  pdvMovimentos:   (p = {})  => request('/api/operator/pdv/movimentos?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v))),
+  pdvVenda:        (body)    => request('/api/operator/pdv/vendas', { method: 'POST', body }),
+  pdvVendaLivre:   (body)    => request('/api/operator/pdv/vendas-livres', { method: 'POST', body }),
+  pdvDespesa:      (body)    => request('/api/operator/pdv/despesas', { method: 'POST', body }),
+  pdvAtualizarMovimento: (id, body) => request('/api/operator/pdv/movimentos/' + id, { method: 'PATCH', body }),
+  pdvRecibo:       (id)      => request('/api/operator/pdv/movimentos/' + id + '/recibo'),
+  pdvCaixa:        ()        => request('/api/operator/pdv/caixa'),
+  pdvAbrirCaixa:   (body)    => request('/api/operator/pdv/caixa/abrir', { method: 'POST', body }),
+  pdvFecharCaixa:  (body)    => request('/api/operator/pdv/caixa/fechar', { method: 'POST', body }),
+  pdvCaixas:       ()        => request('/api/operator/pdv/caixas'),
+  pdvClientes:     (q = '')  => request('/api/operator/pdv/clientes' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')),
+  pdvCriarCliente: (body)    => request('/api/operator/pdv/clientes', { method: 'POST', body }),
+  // Serviços próprios da agência (aprovação do admin)
+  getMyServices:   ()         => request('/api/operator/services'),
+  createMyService: (body)     => request('/api/operator/services', { method: 'POST', body }),
+  updateMyService: (id, body) => request('/api/operator/services/' + id, { method: 'PATCH', body }),
+  deleteMyService: (id)       => request('/api/operator/services/' + id, { method: 'DELETE' }),
 
   // Reputação: avaliações verificadas recebidas por este operador
   getReviews:    ()           => request('/api/operator/reviews'),

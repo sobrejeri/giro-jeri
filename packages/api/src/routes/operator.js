@@ -9,7 +9,10 @@ import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTou
  */
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
+import { lojaSchema, lerLoja, lojaPublica } from '../lib/lojaAgencia.js';
 import externalBookings from './externalBookings.js';
+import { operatorServices } from './agencyServices.js';
+import pdvRouter from './pdv.js';
 import { Router } from 'express';
 import { z }      from 'zod';
 import dayjs      from 'dayjs';
@@ -231,6 +234,14 @@ router.get('/:id/public', async (req, res, next) => {
       }
     } catch { /* sem migration de reviews */ }
 
+    // Lojinha (lida à parte para tolerar as colunas ausentes: 015 / lojinha).
+    let lojaRaw = null, capaRaw = null;
+    {
+      const { data: l, error: lErr } = await supabase.from('users').select('store_settings, cover_photo_url').eq('id', data.id).maybeSingle();
+      if (!lErr && l) { lojaRaw = l.store_settings; capaRaw = l.cover_photo_url; }
+    }
+    const vitrine = lerLoja(lojaRaw).tour_ids;
+
     // Lojinha: os passeios que o operador habilitou (opt-in). Se ele não tiver
     // preferências de passeio, mostra todos os passeios ativos (padrão do app).
     let services = [];
@@ -273,6 +284,28 @@ router.get('/:id/public', async (req, res, next) => {
       services.sort((a, b) => (a.featured === b.featured ? 0 : a.featured ? -1 : 1));
     } catch { /* catálogo indisponível — lojinha vazia */ }
 
+    const store = lojaPublica(lojaRaw, capaRaw);
+    // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
+    // "Minha loja" (o perfil /op/:id segue com os serviços acima).
+    let store_services = [];
+    // Serviços próprios aprovados da agência vêm primeiro na loja.
+    {
+      const { data: proprios, error: pErr } = await supabase.from('tours')
+        .select('id, name, slug, cover_image_url, price_from_hint').eq('owner_operator_id', data.id)
+        .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
+      if (!pErr) store_services = (proprios || []).map(t => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
+        price_from: t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: false, own: true }));
+    }
+    if (vitrine?.length) {
+      const { data: vt } = await supabase.from('tours').select('id, name, slug, cover_image_url, shared_price_per_person')
+        .eq('is_active', true).in('id', vitrine);
+      const destaque = new Set(services.filter(s => s.featured).map(s => s.id));
+      store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(Boolean).map(t => ({
+        id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
+        price_from: t.shared_price_per_person || null, featured: destaque.has(t.id),
+      })));
+    }
+
     res.json({
       id:                data.id,
       full_name:         data.full_name,
@@ -281,12 +314,16 @@ router.get('/:id/public', async (req, res, next) => {
       rating_average,
       rating_count,
       services,
+      store,
+      store_services,
     });
   } catch (err) { next(err); }
 });
 
 router.use(authenticate, requireOperator);
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
+router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
+router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)
 
 // ── GET /api/operator/reviews ──────────────────────────
 // Reputação DESTA operador: resumo (média, total, distribuição de estrelas)
@@ -396,6 +433,39 @@ function emptyReviewSummary() {
 }
 
 // GET /api/operator/profile
+// ── Lojinha da agência ─────────────────────────────────
+// GET devolve a configuração + o slug do link; PUT salva (mescla com o que
+// já existe). Ligar a loja exige WhatsApp: é por ele que o cliente pede cotação.
+router.get('/store', async (req, res, next) => {
+  try {
+    const { data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url').eq('id', req.user.id).single();
+    if (error?.code === '42703') return res.json({ available: false, store: lerLoja(null) });
+    if (error) throw error;
+    // Catálogo da Turiva: as sugestões para ativar na vitrine.
+    let { data: tours, error: tErr } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
+      .eq('is_active', true).is('owner_operator_id', null).order('display_order', { ascending: true });
+    if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
+      .eq('is_active', true).order('display_order', { ascending: true }));
+    const catalog = (tours || []).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null, price_from: t.shared_price_per_person || null }));
+    res.json({ available: true, slug: data.partner_slug || null, cover_url: data.cover_photo_url || null, store: lerLoja(data.store_settings), catalog });
+  } catch (err) { next(err); }
+});
+
+router.put('/store', async (req, res, next) => {
+  try {
+    const parsed = lojaSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });
+    const { data: atual, error } = await supabase.from('users').select('store_settings').eq('id', req.user.id).single();
+    if (error?.code === '42703') return res.status(503).json({ error: 'A lojinha ainda não foi liberada no banco. Avise o administrador.' });
+    if (error) throw error;
+    const proxima = { ...lerLoja(atual.store_settings), ...parsed.data };
+    if (proxima.active && !proxima.whatsapp) return res.status(400).json({ error: 'Cadastre o WhatsApp da agência para ligar a loja.' });
+    const { error: upErr } = await supabase.from('users').update({ store_settings: proxima, updated_at: new Date().toISOString() }).eq('id', req.user.id);
+    if (upErr) throw upErr;
+    res.json({ store: lerLoja(proxima) });
+  } catch (err) { next(err); }
+});
+
 router.get('/profile', async (req, res, next) => {
   try {
     let { data, error } = await supabase

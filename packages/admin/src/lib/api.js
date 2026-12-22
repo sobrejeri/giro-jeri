@@ -129,6 +129,10 @@ async function request(path, options = {}, isRetry = false) {
 export { request as adminRequest }
 
 export const api = {
+  // Serviços próprios das agências (fila de aprovação)
+  getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),
+  approveAgencyService: (id)     => request('/api/admin/agency-services/' + id + '/approve', { method: 'POST' }),
+  rejectAgencyService:  (id, note) => request('/api/admin/agency-services/' + id + '/reject', { method: 'POST', body: { note } }),
   // Auth
   login: (body) => request('/api/auth/login', { method: 'POST', body }),
   me:           ()           => request('/api/auth/me'),

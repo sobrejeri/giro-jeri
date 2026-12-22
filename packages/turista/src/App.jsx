@@ -43,6 +43,7 @@ import Legal           from './pages/Legal'
 import CartPage        from './pages/CartPage'
 import Avaliacoes      from './pages/Avaliacoes'
 import PartnerLink     from './pages/PartnerLink'
+import LojaAgencia     from './pages/LojaAgencia'
 import AffiliateLink   from './pages/AffiliateLink'
 import Affiliate       from './pages/Affiliate'
 import Explore         from './pages/Explore'
@@ -139,6 +140,7 @@ export default function App() {
     <Routes>
       {/* Auth — full screen, sem layout */}
       <Route path="/c/:slug"  element={<PartnerLink />} />
+      <Route path="/loja/:slug" element={<LojaAgencia />} />{/* Lojinha da agência (mini-site com reserva direta) */}
       <Route path="/a/:code"  element={<AffiliateLink />} />
       <Route path="/explorar" element={<Explore />} />{/* Explorar Turiva (mapa) — gate de admin dentro do componente */}
       <Route path="/login"    element={<Auth defaultTab="login" />} />

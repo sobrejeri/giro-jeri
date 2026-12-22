@@ -17,6 +17,7 @@ import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQu
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
+import { podeVerCotacao } from '../lib/servicoAgencia.js'
 
 const router = Router()
 
@@ -68,6 +69,15 @@ function roteiroTexto(q, { marcarOutro = false } = {}) {
 // Etiqueta do passeio pré-definido em cada cotação: { tour_id, tour_name }.
 // Consulta à parte e tolerante — a view do operador não tem a coluna, e sem a
 // migração 128 a lista sai como sempre (sem etiqueta).
+// Serviço exclusivo de agência (owner_operator_id): consulta tolerante — sem a
+// migração dos serviços de agência, ninguém é dono e tudo segue como antes.
+async function donosDosPasseios(tourIds) {
+  if (!tourIds?.length) return new Map()
+  const { data, error } = await supabase.from('tours').select('id, owner_operator_id').in('id', tourIds)
+  if (error) return new Map()
+  return new Map((data || []).filter((t) => t.owner_operator_id).map((t) => [t.id, t.owner_operator_id]))
+}
+
 async function comEtiquetaDoPasseio(linhas) {
   const lista = linhas || []
   const ids = lista.map((q) => q.id).filter(Boolean)
@@ -79,10 +89,11 @@ async function comEtiquetaDoPasseio(linhas) {
     if (!tourIds.length) return lista
     const { data: tours } = await supabase.from('tours').select('id, name').in('id', tourIds)
     const nome = new Map((tours || []).map((t) => [t.id, t.name]))
+    const donos = await donosDosPasseios(tourIds)
     const porCotacao = new Map((refs || []).map((r) => [r.id, r.tour_id]))
     return lista.map((q) => {
       const tourId = porCotacao.get(q.id)
-      return tourId ? { ...q, tour_id: tourId, tour_name: nome.get(tourId) || null } : q
+      return tourId ? { ...q, tour_id: tourId, tour_name: nome.get(tourId) || null, owner_operator_id: donos.get(tourId) || null } : q
     })
   } catch (e) {
     console.warn('[tour-quotes] etiqueta do passeio indisponível (128 pendente?):', e.message)
@@ -140,6 +151,16 @@ router.post('/', authenticate, async (req, res, next) => {
     if (error) throw error
     notifyClientQuoteReceived(supabase, data.user_id)
 
+    // Serviço exclusivo de uma agência: o pedido vai só para ela.
+    const dono = passeio ? (await donosDosPasseios([passeio.id])).get(passeio.id) : null
+    if (dono) {
+      notifyUser({
+        userId: dono, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
+        body: `${req.user.full_name} pediu "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
+      })
+      return res.status(201).json(data)
+    }
+
     // Central do app — operadores de rua (buggy/4x4) + admin. Mesmo corte do
     // translado personalizado (fleetModalSlug 'terrestre').
     const oQue = passeio ? `o passeio "${passeio.name}"` : 'um passeio personalizado'
@@ -182,7 +203,8 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .from('v_tour_quotes_dashboard').select('*')
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
-    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await comEtiquetaDoPasseio(data)), { admin: req.user.user_type === 'admin' }))
+    const visiveis = (await comEtiquetaDoPasseio(data)).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(visiveis), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 
@@ -201,6 +223,10 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
       .from('tour_quotes').select('id, status').eq('id', req.params.id).maybeSingle()
     if (!existing) return res.status(404).json({ error: `Cotação ${req.params.id} não encontrada` })
     if (existing.status !== 'pending_quote') return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' })
+    {
+      const [comDono] = await comEtiquetaDoPasseio([existing])
+      if (!podeVerCotacao(comDono?.owner_operator_id, req.user)) return res.status(403).json({ error: 'Este pedido é de um serviço exclusivo de outra agência.' })
+    }
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'passeio', existing.id)) {
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' })

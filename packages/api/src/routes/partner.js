@@ -25,6 +25,8 @@ partnerRouter.get('/:slug', async (req, res, next) => {
   try {
     const p = await resolvePartner(req.params.slug);
     if (!p) return res.status(404).json({ error: 'Link de operador não encontrado' });
-    res.json({ slug: p.partner_slug, name: p.full_name, photo: p.profile_photo_url || null });
+    // id público do operador (o mesmo do perfil /op/:id): a lojinha usa para
+    // buscar os passeios dele.
+    res.json({ id: p.id, slug: p.partner_slug, name: p.full_name, photo: p.profile_photo_url || null });
   } catch (err) { next(err); }
 });

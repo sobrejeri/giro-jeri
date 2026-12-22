@@ -1,0 +1,51 @@
+// PDV da agência: regras de venda, caixa e balanço (controle da agência, sem cobrança).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { vendaSchema, despesaSchema, totalItens, codigoRecibo, periodo, resumo, esperadoNoCaixa, textoRecibo } from '../src/lib/pdv.js'
+const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+test('venda: itens obrigatórios, total calculado no servidor e sem campos extras', () => {
+  assert.equal(vendaSchema.safeParse({ items: [], payment_method: 'pix' }).success, false)
+  const v = vendaSchema.parse({ items: [{ name: 'Litoral Leste', qty: 3, unit_price: '150.5' }], payment_method: 'dinheiro' })
+  assert.equal(totalItens(v.items), 451.5); assert.equal(v.status, 'paid')
+  assert.equal(vendaSchema.safeParse({ items: [{ name: 'X', qty: 1, unit_price: 10 }], payment_method: 'pix', total: 1 }).success, false, 'total nunca vem do cliente')
+  assert.equal(despesaSchema.safeParse({ description: 'Gasolina', total: 0, payment_method: 'pix' }).success, false)
+  assert.match(codigoRecibo(() => 0), /^PDV-AAAAAA$/)
+})
+
+test('período no horário de Fortaleza e resumo do balanço', () => {
+  assert.deepEqual(periodo('diario', '2026-12-22'), { inicio: '2026-12-22T03:00:00.000Z', fim: '2026-12-23T03:00:00.000Z' })
+  assert.equal(periodo('semanal', '2026-12-24').inicio, '2026-12-21T03:00:00.000Z', 'semana começa na segunda')
+  assert.equal(periodo('mensal', '2026-12-24').fim, '2027-01-01T03:00:00.000Z')
+  const r = resumo([
+    { kind: 'venda', total: 300, status: 'paid', payment_method: 'pix' },
+    { kind: 'venda_livre', total: 50, status: 'paid', payment_method: 'dinheiro' },
+    { kind: 'venda', total: 200, status: 'pending', payment_method: 'pix' },
+    { kind: 'despesa', total: 80, status: 'paid', payment_method: 'dinheiro' },
+    { kind: 'venda', total: 999, status: 'cancelled', payment_method: 'pix' },
+  ])
+  assert.deepEqual([r.vendas, r.gastos, r.balanco, r.a_receber, r.por_forma.pix], [350, 80, 270, 200, 300])
+})
+
+test('caixa: esperado = inicial + dinheiro recebido − dinheiro gasto, só do caixa', () => {
+  const caixa = { id: 'c1', opening_amount: 100 }
+  assert.equal(esperadoNoCaixa(caixa, [
+    { caixa_id: 'c1', kind: 'venda', total: 50, status: 'paid', payment_method: 'dinheiro' },
+    { caixa_id: 'c1', kind: 'despesa', total: 30, status: 'paid', payment_method: 'dinheiro' },
+    { caixa_id: 'c1', kind: 'venda', total: 70, status: 'paid', payment_method: 'pix' },
+    { caixa_id: 'c2', kind: 'venda', total: 500, status: 'paid', payment_method: 'dinheiro' },
+    { caixa_id: 'c1', kind: 'venda', total: 40, status: 'pending', payment_method: 'dinheiro' },
+  ]), 120)
+})
+
+test('recibo para WhatsApp e rotas só da própria agência', () => {
+  const t = textoRecibo({ code: 'PDV-AB2345', created_at: '2026-12-22T15:00:00Z', customer_name: 'Cliente Teste', service_date: '2026-12-24',
+    items: [{ name: 'Pôr do sol', qty: 2, unit_price: 80 }], total: 160, payment_method: 'pix', status: 'pending' }, 'Agência Exemplo')
+  assert.match(t, /Recibo PDV-AB2345/); assert.match(t, /2x Pôr do sol — R\$ 160,00/); assert.match(t, /Pix \(a receber\)/); assert.match(t, /24\/12\/2026/)
+  const r = ler('../src/routes/pdv.js')
+  for (const tabela of ['pdv_movimentos', 'pdv_clientes', 'pdv_caixas']) assert.ok(r.includes(`from('${tabela}')`))
+  assert.equal((r.match(/\.eq\('operator_id', req\.user\.id\)/g) || []).length >= 9, true, 'toda consulta filtra pela agência logada')
+  const op = ler('../src/routes/operator.js')
+  assert.ok(op.indexOf("router.use('/pdv', pdvRouter)") > op.indexOf('router.use(authenticate, requireOperator)'))
+})

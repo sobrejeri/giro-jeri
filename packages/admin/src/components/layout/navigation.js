@@ -14,6 +14,7 @@ export const AREAS = [
   ] },
   { label: 'Catálogo e preços', icon: BookOpen, links: [
     { to: '/catalogo', label: 'Serviços' },
+    { to: '/servicos-agencias', label: 'Serviços de agências' },
     { to: '/precos', label: 'Preços' },
     { to: '/temporada', label: 'Temporadas' },
     { to: '/estacionamentos', label: 'Estacionamentos' },

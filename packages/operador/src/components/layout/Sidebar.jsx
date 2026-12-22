@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { usePendencias } from '../../lib/pendencias'
 
@@ -21,6 +21,10 @@ const NAV = [
   // "Solicitações" e "Despacho" foram unificados dentro de Operações (aba
   // "Novas" para aceitar/cotar + o pipeline aguardando/despachar/iniciar/concluir).
   { to: '/dashboard',  icon: LayoutDashboard, label: 'Operações',    seg: 'tours'   },
+  // PDV da agência
+  { to: '/vender',     icon: Tag,             label: 'Vender',       seg: 'tours'   },
+  { to: '/balanco',    icon: Receipt,     label: 'Balanço',      seg: 'tours'   },
+  { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
   { to: '/veiculos',   icon: Car,             label: 'Veículos',     seg: 'tours'   },
   { to: '/passeios',   icon: Compass,         label: 'Passeios',     seg: 'tours'   },
@@ -30,6 +34,7 @@ const NAV = [
   { to: '/vendas-externas', icon: ClipboardList, label: 'Vendas externas', seg: 'tours', empresa: true },
   { to: '/reputacao',  icon: Star,            label: 'Reputação',    seg: 'tours'   },
   { to: '/publicacoes', icon: ImagePlus,         label: 'Publicações',  seg: 'both'    },
+  { to: '/loja',       icon: Store,           label: 'Minha loja',   seg: 'tours'   },
 ]
 
 export default function Sidebar({ open = false, onClose = () => {} }) {

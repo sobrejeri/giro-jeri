@@ -9,6 +9,10 @@ import Veiculos from './pages/Veiculos'
 import Financeiro from './pages/Financeiro'
 import Passeios from './pages/Passeios'
 import Rotas from './pages/Rotas'
+import MinhaLoja from './pages/MinhaLoja'
+import PdvVender from './pages/PdvVender'
+import PdvBalanco from './pages/PdvBalanco'
+import PdvClientes from './pages/PdvClientes'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
 import Publicacoes from './pages/Publicacoes'
@@ -95,6 +99,10 @@ export default function App() {
         <Route path="publicacoes" element={<Publicacoes />} />
         <Route path="vendas-externas" element={<VendasExternas />} />
         <Route path="perfil"     element={<Perfil />} />
+        <Route path="loja"       element={<MinhaLoja />} />
+        <Route path="vender"     element={<PdvVender />} />
+        <Route path="balanco"    element={<PdvBalanco />} />
+        <Route path="clientes"   element={<PdvClientes />} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />
     </Routes>
