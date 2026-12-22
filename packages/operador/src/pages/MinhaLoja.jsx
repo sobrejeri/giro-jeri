@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Store, Camera, Loader2, Copy, Check, ExternalLink, MessageCircle, Plus, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -9,7 +10,13 @@ import MeusServicos from '../components/MeusServicos'
 // turista). O cliente escolhe o passeio e pede a cotação no WhatsApp que a
 // agência cadastra aqui; por isso a loja só liga com o WhatsApp preenchido.
 // O logo é a foto do perfil e a capa usa o mesmo envio de capa do perfil.
-const TURISTA_URL = import.meta.env.VITE_TURISTA_URL || 'https://sobrejeri.github.io/giro-jeri'
+// O painel roda em <domínio>/operador/: o app do turista fica na raiz do mesmo
+// domínio (turivabrasil.com). No endereço github.io, fica em /giro-jeri.
+const TURISTA_URL = import.meta.env.VITE_TURISTA_URL
+  || (typeof window !== 'undefined' && !window.location.hostname.endsWith('github.io') && !/^(localhost|127\.)/.test(window.location.hostname)
+    ? window.location.origin : 'https://turivabrasil.com')
+const ENDERECO = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
+
 const CORES = [['#e35400', 'Laranja'], ['#0e7c86', 'Verde-água'], ['#1d4ed8', 'Azul'], ['#7c3aed', 'Roxo'], ['#be185d', 'Rosa'], ['#15803d', 'Verde'], ['#111827', 'Preto']]
 const mascara = d => { const n = d.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11); return n.length > 10 ? `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}` : n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n }
 
@@ -96,6 +103,10 @@ export default function MinhaLoja() {
 
         <section className="rounded-2xl border border-gray-200 bg-white p-4 space-y-4">
           <h2 className="font-bold text-gray-900">Atendimento</h2>
+          <div className="text-sm font-semibold text-gray-700">Endereço da sua loja
+            <p className="mt-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-[15px] font-normal text-gray-500">{ENDERECO}<strong className="text-gray-900">{data.slug}</strong></p>
+            <span className="mt-1 block text-xs font-normal text-gray-500">{data.username ? <>É o seu @{data.username}. Para mudar, troque o @ em <Link to="/perfil" className="font-semibold text-brand underline">Perfil</Link>.</> : <>Escolha o seu @ em <Link to="/perfil" className="font-semibold text-brand underline">Perfil</Link> para ter um endereço com o nome da agência.</>}</span>
+          </div>
           <label className="block text-sm font-semibold text-gray-700">WhatsApp da agência <span className="text-red-600">*</span>
             <input value={form.whatsapp || ''} onChange={e => set('whatsapp', mascara(e.target.value))} inputMode="tel" autoComplete="tel-national" placeholder="(88) 99999-9999" className={campo}/>
             <span className="mt-1 block text-xs font-normal text-gray-500">Aparece na loja. É por ele que os clientes pedem cotação.</span>

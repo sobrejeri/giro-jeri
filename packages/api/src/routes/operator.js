@@ -438,7 +438,9 @@ function emptyReviewSummary() {
 // já existe). Ligar a loja exige WhatsApp: é por ele que o cliente pede cotação.
 router.get('/store', async (req, res, next) => {
   try {
-    const { data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url').eq('id', req.user.id).single();
+    // O endereço da loja é o @ da agência (turivabrasil.com/loja/<@>); sem @, o slug do link /c/.
+    let { data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url, username').eq('id', req.user.id).single();
+    if (error?.code === '42703' && /username/.test(error.message || '')) ({ data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url').eq('id', req.user.id).single());
     if (error?.code === '42703') return res.json({ available: false, store: lerLoja(null) });
     if (error) throw error;
     // Catálogo da Turiva: as sugestões para ativar na vitrine.
@@ -447,7 +449,7 @@ router.get('/store', async (req, res, next) => {
     if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
       .eq('is_active', true).order('display_order', { ascending: true }));
     const catalog = (tours || []).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null, price_from: t.shared_price_per_person || null }));
-    res.json({ available: true, slug: data.partner_slug || null, cover_url: data.cover_photo_url || null, store: lerLoja(data.store_settings), catalog });
+    res.json({ available: true, slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store: lerLoja(data.store_settings), catalog });
   } catch (err) { next(err); }
 });
 

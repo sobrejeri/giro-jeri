@@ -21,9 +21,20 @@ export async function resolvePartner(slug) {
   return data || null;
 }
 
+// Endereço da lojinha: o @ da agência (turivabrasil.com/loja/<@>).
+async function resolverEnderecoDaLoja(slug) {
+  const s = String(slug || '').toLowerCase().trim().replace(/^@/, '');
+  if (!/^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/.test(s)) return null;
+  const { data, error } = await supabase.from('users').select('id, full_name, profile_photo_url, partner_slug')
+    .eq('username', s).eq('user_type', 'operator').eq('is_active', true).maybeSingle();
+  return error || !data?.partner_slug ? null : data;
+}
+
 partnerRouter.get('/:slug', async (req, res, next) => {
   try {
-    const p = await resolvePartner(req.params.slug);
+    // O @ da agência (/loja/<@>) ou o slug do link /c/.
+    // A resposta sempre devolve o slug do link /c/: é ele que atribui a venda.
+    const p = await resolvePartner(req.params.slug) || await resolverEnderecoDaLoja(req.params.slug);
     if (!p) return res.status(404).json({ error: 'Link de operador não encontrado' });
     // id público do operador (o mesmo do perfil /op/:id): a lojinha usa para
     // buscar os passeios dele.

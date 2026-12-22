@@ -45,3 +45,15 @@ test('vitrine: sugestões da Turiva ativadas na loja não mexem nos pedidos', ()
   assert.doesNotMatch(rotas, /operator_service_preferences'\)\s*\.(upsert|update|insert)[^;]*tour_ids/, 'vitrine não grava nas preferências de pedidos')
   assert.match(ler('../../turista/src/pages/LojaAgencia.jsx'), /dados\?\.store_services/)
 })
+
+test('endereço da loja é o @ da agência: turivabrasil.com/loja/becodepedra', () => {
+  const parceiro = ler('../src/routes/partner.js')
+  assert.match(parceiro, /await resolvePartner\(req\.params\.slug\) \|\| await resolverEnderecoDaLoja\(req\.params\.slug\)/)
+  assert.match(parceiro, /\.eq\('username', s\)\.eq\('user_type', 'operator'\)/, 'só @ de agência abre loja')
+  assert.match(parceiro, /res\.json\(\{ id: p\.id, slug: p\.partner_slug/, 'a venda continua atribuída pelo slug do link /c/')
+  assert.doesNotMatch(ler('../src/routes/payments.js'), /resolverEnderecoDaLoja/, 'pagamento não muda')
+  assert.match(ler('../src/routes/operator.js'), /slug: data\.username \|\| data\.partner_slug \|\| null/)
+  // @ não tem hífen e o slug do /c/ sempre tem: um nunca abre a loja do outro.
+  assert.doesNotMatch('becodepedra', /-/)
+  assert.match(ler('../../operador/src/pages/MinhaLoja.jsx'), /É o seu @\{data\.username\}/)
+})
