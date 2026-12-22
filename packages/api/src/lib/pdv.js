@@ -191,7 +191,7 @@ export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
   }
   l.push('');
   const itens = Array.isArray(mov.items) && mov.items.length
-    ? mov.items.filter(i => !soExecutor || (i.executor?.nome || '') === soExecutor)
+    ? mov.items.filter((i, index) => Array.isArray(soExecutor) ? soExecutor.includes(index) : (!soExecutor || (i.executor?.nome || '') === soExecutor))
     : [{ name: mov.description, qty: null, veiculo: d.veiculo, opcional: d.opcional, executor: d.executor, repasse: d.repasse }]
   for (const it of itens) {
     l.push('• ' + (it.qty ? it.qty + 'x ' : '') + (it.name || 'Serviço'))
@@ -211,6 +211,15 @@ export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
 export function executoresDe(mov) {
   const lista = Array.isArray(mov.items) && mov.items.length ? mov.items.map(i => i.executor) : [mov.detalhes?.executor]
   const m = new Map()
-  for (const e of lista) if (e?.nome || e?.telefone) m.set(e.nome || e.telefone, { nome: e.nome || null, telefone: e.telefone || null })
+  for (const [indice, e] of lista.entries()) {
+    if (!e?.nome && !e?.telefone) continue
+    const telefone = String(e.telefone || '').replace(/\D/g, '')
+    // Sem telefone não sabemos se dois nomes iguais são a mesma pessoa.
+    // Com telefone, nome e telefone identificam o destinatário da OS.
+    const chave = telefone ? JSON.stringify([e.nome || '', telefone]) : 'sem-telefone:' + indice
+    const anterior = m.get(chave)
+    if (anterior) anterior.indices.push(indice)
+    else m.set(chave, { nome: e.nome || null, telefone: e.telefone || null, indices: [indice] })
+  }
   return [...m.values()]
 }
