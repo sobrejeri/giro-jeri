@@ -6,7 +6,7 @@ import {
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { TrendingUp, DollarSign, CreditCard, AlertCircle } from 'lucide-react'
+import { TrendingUp, DollarSign, CreditCard, AlertCircle, Wallet, Eye, EyeOff } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
@@ -87,6 +87,9 @@ const CustomTooltip = ({ active, payload, label }) => {
 export default function Financeiro() {
   const [tab, setTab]       = useState('resumo')
   const [period, setPeriod] = useState('month')
+  const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
+  const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
+  const v = (n) => (oculto ? 'R$ ••••' : fmt(n))
 
   const { data: summary, isLoading: loadSummary } = useQuery({
     queryKey: ['financial-summary', period],
@@ -117,17 +120,14 @@ export default function Financeiro() {
 
   return (
     <div className="space-y-5">
-      {/* Abas: Resumo (o que você recebe) | Motoristas (o que você paga). */}
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-full sm:w-fit overflow-x-auto scrollbar-hide">
-        {[['resumo', 'Resumo'], ['motoristas', 'Repasses a motoristas']].map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`shrink-0 whitespace-nowrap px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              tab === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {label}
+      {/* Abas no estilo de app de banco: dois quadrados (o que entra × o que você paga). */}
+      <div className="grid grid-cols-2 gap-2 sm:max-w-md" role="tablist" aria-label="Financeiro">
+        {[['resumo', 'Recebimentos', 'o que entra', TrendingUp], ['motoristas', 'Repasses', 'motoristas e executores', Wallet]].map(([id, rot, sub, Ic]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`flex flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${tab === id ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}>
+            <Ic size={18} aria-hidden="true" className={tab === id ? 'text-brand' : 'text-gray-500'} />
+            <span className="text-[14px] font-semibold">{rot}</span>
+            <span className={`text-[12px] ${tab === id ? 'text-white/60' : 'text-gray-500'}`}>{sub}</span>
           </button>
         ))}
       </div>
@@ -139,13 +139,14 @@ export default function Financeiro() {
       ) : (
         <>
       {/* Period selector */}
-      <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-full sm:w-fit overflow-x-auto scrollbar-hide">
+      <div className="flex gap-2 overflow-x-auto scrollbar-hide">
         {PERIODS.map((p) => (
           <button
             key={p.value}
             onClick={() => setPeriod(p.value)}
-            className={`shrink-0 whitespace-nowrap px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              period === p.value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+            aria-pressed={period === p.value}
+            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+              period === p.value ? 'bg-[#121214] text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200'
             }`}
           >
             {p.label}
@@ -154,11 +155,23 @@ export default function Financeiro() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard icon={DollarSign}    label="Bruto"          value={fmt(summary?.bruto)}          color="text-gray-700" />
-        <KpiCard icon={TrendingUp}    label="Você recebe"    value={fmt((summary?.bruto || 0) - (summary?.comissoes_plataforma || 0))} color="text-green-600" />
-        <KpiCard icon={CreditCard}    label="Taxas Gateway"  value={fmt(summary?.taxas)}           color="text-orange-600" />
-        <KpiCard icon={AlertCircle}   label="Não creditado"  value={fmt(summary?.nao_creditado)}   color="text-amber-600" />
+      {/* Resumo no cartão escuro: o que você recebe em destaque (olho esconde os valores). */}
+      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:max-w-3xl">
+        <div className="rounded-2xl bg-white/[0.07] p-4">
+          <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Você recebe · {PERIODS.find((p) => p.value === period)?.label.toLowerCase()}</p>
+            <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
+          <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums">{v((summary?.bruto || 0) - (summary?.comissoes_plataforma || 0))}</p>
+          <p className="mt-1 text-[12px] text-white/50">O bruto menos a comissão da plataforma: é o que cai na sua conta.</p>
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {[[DollarSign, 'Bruto', summary?.bruto, ''], [CreditCard, 'Taxas', summary?.taxas, 'text-orange-300'], [AlertCircle, 'Não creditado', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
+            <div key={rot} className="rounded-2xl bg-white/[0.07] p-3">
+              <Ic size={16} className="text-white/60" aria-hidden="true" />
+              <p className="mt-1.5 text-[11.5px] text-white/60">{rot}</p>
+              <p className={`text-[13px] font-bold leading-tight tabular-nums ${cor}`}>{v(val)}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Receita por gateway (MP vs Pagar.me) */}

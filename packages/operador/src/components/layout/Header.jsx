@@ -15,7 +15,7 @@ const TITLES = {
   '/estacionamento/financeiro': 'Financeiro',
   '/estacionamento/meu-local': 'Meu local',
   '/veiculos':   'Gestão de Veículos',
-  '/financeiro': 'Relatório Financeiro',
+  '/financeiro': 'Financeiro',
   '/passeios':   'Passeios que Executo',
   '/rotas':      'Rotas de Transfer',
   '/perfil':     'Meu Perfil',

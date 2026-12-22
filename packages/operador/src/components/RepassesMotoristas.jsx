@@ -80,50 +80,35 @@ export default function RepassesMotoristas() {
 
   return (
     <div className="space-y-5">
-      {/* Cabeçalho */}
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center shrink-0">
-          <Wallet size={20} className="text-brand" />
-        </div>
-        <div>
-          <h2 className="text-base font-bold text-gray-900">Repasses aos motoristas</h2>
-          <p className="text-[13px] text-gray-500">
-            Pagamento feito por você, fora da plataforma — aqui você controla o que já pagou e o que ainda deve aos seus executores.
-          </p>
-        </div>
-      </div>
-
       {data?.migration_pending && (
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
           Recurso ainda não liberado no banco. Peça para aplicar a migração <strong>066</strong>.
         </p>
       )}
 
-      {/* Totais */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Card className="p-4">
-          <p className="text-xs text-gray-400">A pagar</p>
-          <p className="text-2xl font-extrabold text-amber-600 mt-1">{fmt(totals.pending)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-gray-400">Já repassado</p>
-          <p className="text-2xl font-extrabold text-green-600 mt-1">{fmt(totals.paid)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-gray-400">Corridas no filtro</p>
-          <p className="text-2xl font-extrabold text-gray-900 mt-1">{totals.count}</p>
-        </Card>
+      {/* Resumo no cartão escuro (estilo app de banco): o que você ainda deve em destaque. */}
+      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:max-w-3xl">
+        <div className="rounded-2xl bg-white/[0.07] p-4">
+          <p className="flex items-center gap-1.5 text-[12px] text-white/60"><Wallet size={14} aria-hidden="true" />A pagar a motoristas e executores</p>
+          <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums text-amber-300">{fmt(totals.pending)}</p>
+          <p className="mt-1 text-[12px] text-white/50">Pagamento feito por você, fora da plataforma. Marque aqui o que já pagou.</p>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Já repassado</p><p className="text-[15px] font-bold tabular-nums text-emerald-400">{fmt(totals.paid)}</p></div>
+          <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Corridas no filtro</p><p className="text-[15px] font-bold tabular-nums">{totals.count}</p></div>
+        </div>
       </div>
 
       {/* Filtros */}
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex gap-1 bg-gray-100 p-1 rounded-xl overflow-x-auto scrollbar-hide">
+        <div className="flex gap-2 overflow-x-auto scrollbar-hide">
           {FILTROS.map((f) => (
             <button
               key={f.id}
               onClick={() => setStatus(f.id)}
-              className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                status === f.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              aria-pressed={status === f.id}
+              className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+                status === f.id ? 'bg-[#121214] text-white' : 'bg-white text-gray-600 ring-1 ring-gray-200'
               }`}
             >
               {f.label}

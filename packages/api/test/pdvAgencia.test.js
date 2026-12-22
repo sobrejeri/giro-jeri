@@ -115,3 +115,10 @@ test('veículos: a agência escolhe dentro do que a administração liberou', as
   assert.equal(decidirVeiculoAgencia({ ligar: true, restrito: true, pref: { is_active: false, notes: '__agencia:lib' } }).linha.is_active, true)
   assert.match(ler('../../operador/src/pages/Servicos.jsx'), /v\.requires_opt_in \? pref\.vehicle\[v\.id\] === true/)
 })
+
+test('Financeiro e repasses no estilo app de banco', () => {
+  const f = ler('../../operador/src/pages/Financeiro.jsx')
+  assert.match(f, /rounded-3xl bg-\[#121214\]/)
+  assert.match(f, /'motoristas', 'Repasses', 'motoristas e executores'/)
+  assert.match(ler('../../operador/src/components/RepassesMotoristas.jsx'), /A pagar a motoristas e executores/)
+})
