@@ -186,8 +186,8 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
       <div className="lg:grid lg:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
         {/* Calendário (igual ao do operador) */}
         <div className="space-y-3 lg:sticky lg:top-4">
-          {semanaSo && <SeletorSemana semana={semanaAtual} mes={mes} dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
-            onEscolher={escolherDia} onSemana={andarSemana} onMes={andarMesNaSemana} onHoje={irParaHoje} onVerMes={alternarSemana} />}
+          {semanaSo && <SeletorSemana dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
+            onEscolher={escolherDia} onMesVisivel={(ano, m) => setMes((x) => (x.ano === ano && x.mes === m ? x : { ano, mes: m }))} onVerMes={alternarSemana} />}
           {!semanaSo && <div className="relative overflow-hidden rounded-3xl bg-[#121214] text-white ring-1 ring-white/10">
             <div className="relative flex items-center gap-2 px-4 pt-4 pb-3">
               <div className="min-w-0 flex-1" aria-live="polite">

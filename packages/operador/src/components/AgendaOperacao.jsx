@@ -85,8 +85,8 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
     <div className="lg:grid lg:grid-cols-[minmax(330px,410px)_minmax(0,1fr)] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
       <div className="space-y-3 lg:sticky lg:top-4">
         {/* Semana (padrão no celular): seletor de uma linha, o mesmo do Admin. */}
-        {semanaSo && <SeletorSemana semana={semanaAtual} mes={mes} dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
-          onEscolher={escolherDia} onSemana={andarSemana} onMes={andarMesNaSemana} onHoje={irParaHoje} onVerMes={alternarSemana} />}
+        {semanaSo && <SeletorSemana dia={dia} hoje={hoje} marcas={marcas} filtro={filtro}
+          onEscolher={escolherDia} onMesVisivel={(ano, m) => setMes((x) => (x.ano === ano && x.mes === m ? x : { ano, mes: m }))} onVerMes={alternarSemana} />}
         {!semanaSo && <>
         {/* Calendário do mês */}
         <div onTouchStart={(e) => setToque(e.touches[0].clientX)} onTouchEnd={fimDoToque}
