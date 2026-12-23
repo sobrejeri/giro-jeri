@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, CheckCircle2, Clock, Loader2, MapPin, MessageCircle, Pencil, Store, AlertTriangle, XCircle } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, Clock, Loader2, MessageCircle, Pencil, Store, AlertTriangle, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { arrobaDe, formatDoc, mascaraFone } from '../lib/documento'
 import { TURISTA_URL } from '../lib/enderecoSite'
@@ -13,6 +13,10 @@ const GUARDADO = 'turiva_cadastro_agencia'
 const ler = () => { try { return JSON.parse(sessionStorage.getItem(GUARDADO)) || {} } catch { return {} } }
 const guardar = (v) => { try { sessionStorage.setItem(GUARDADO, JSON.stringify({ ...ler(), ...v })) } catch { /* sem armazenamento */ } }
 const LOJA = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
+// Mantém os destinos principais juntos; demais locais em ordem alfabética.
+const ORDEM_LOCAIS = ['Jericoacoara', 'Praia do Preá', 'Jijoca de Jericoacoara']
+const indiceLocal = (nome) => { const i = ORDEM_LOCAIS.indexOf(nome); return i < 0 ? ORDEM_LOCAIS.length : i }
+const compararLocais = (a, b) => indiceLocal(a.name) - indiceLocal(b.name) || a.name.localeCompare(b.name, 'pt-BR')
 const ZERADO = { agencia: '', documento: '', username: '', responsavel: '', email: '', region_ids: [], pacote: null, cadastur: '', instagram: '', mensagem: '', aceite: false }
 const campo = 'mt-1.5 block h-12 w-full rounded-xl border bg-white px-3.5 text-[16px] font-medium text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand/30 '
 const botao = 'flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-bold text-white disabled:opacity-50'
@@ -95,8 +99,11 @@ function Dados({ token, inicial, motivo, info, onEnviado, onVenceu }) {
       {texto('email', 'E-mail', { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none' })}
     </Bloco>
     <Bloco titulo="Onde a agência atende">
-      <div role="group" aria-label="Cidades" className="flex flex-wrap gap-2">{info.regioes.map((r, i) => { const on = f.region_ids.includes(r.id); return <button key={r.id} type="button" name={i ? undefined : 'region_ids'} aria-pressed={on} onClick={() => cidade(r.id)}
-        className={'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[15px] font-semibold ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-300 bg-white text-gray-700')}>{on ? <Check size={16} aria-hidden="true"/> : <MapPin size={15} className="text-gray-400" aria-hidden="true"/>}{r.name}</button> })}</div>
+      <p className="text-[13px] text-gray-500">Selecione todos os locais onde atende.</p>
+      <div role="group" aria-label="Locais de atendimento" className="!mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{[...info.regioes].sort(compararLocais).map((r, i) => { const on = f.region_ids.includes(r.id); return <button key={r.id} type="button" name={i ? undefined : 'region_ids'} aria-pressed={on} onClick={() => cidade(r.id)}
+        className={'flex min-h-[52px] min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[14px] font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-200 bg-white text-gray-800')}>
+        <span aria-hidden="true" className={'grid h-5 w-5 shrink-0 place-items-center rounded-md border ' + (on ? 'border-white bg-white text-[#121214]' : 'border-gray-300')}>{on && <Check size={13} strokeWidth={3}/>}</span>
+        <span className="min-w-0 flex-1 break-words">{r.name}</span></button> })}</div>
       {errado === 'region_ids' && <Erro>{enviar.error.message}</Erro>}
     </Bloco>
     {info.planos.length > 0 && <Bloco titulo="Qual plano interessa?">
