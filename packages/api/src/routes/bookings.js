@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { montarRotasReembolsoManual } from '../services/reembolsoManual.js';
 import { fechamentosWhatsapp, saldoPublicoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { instalarSinalExterno } from '../services/sinalExternoWhatsapp.js';
-import { conciliarSinais, desfazerSinalNaoPago } from '../services/pixSinalPublico.js';
+import { conciliarSinais } from '../services/pixSinalPublico.js';
 import { avisarSinalExternoConfirmado } from '../services/whatsapp.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -721,9 +721,9 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
     }
     const plano=await supabase.from('booking_sinal_plans').select('booking_id').eq('booking_id',booking.id).maybeSingle();
     if(plano.error)throw plano.error;
-    // Gerou o Pix e desistiu sem pagar: encerra a cobrança e cancela na hora. Só
-    // vai para a análise do admin quem já pagou.
-    if(plano.data&&!(booking.status_commercial==='awaiting_payment'&&await desfazerSinalNaoPago(supabase,booking.id))){
+    // Mantém revisão manual para reservas com plano de sinal: renovar e cancelar
+    // em transações separadas permitiria emitir outro Pix entre as duas etapas.
+    if(plano.data){
       const estado=await controleSinal(req,'pedir');
       if(estado==='em_revisao'){avisarPedidoDeCancelamento(booking,cancel_reason);return res.status(202).json({estado});}
       return res.status(409).json({error:'Pedido indisponível ou já decidido. Consulte a reserva.'});
