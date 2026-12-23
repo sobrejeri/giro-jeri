@@ -1,12 +1,17 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, Store } from 'lucide-react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { formatDoc } from '../lib/documento'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
-import Button from '../components/ui/Button'
-import Input from '../components/ui/Input'
+
+// Entrada do painel: mesmo visual do cadastro de agência (topo escuro e cartão).
+const campo = 'sem-amarelo mt-1.5 block h-12 w-full rounded-xl border border-gray-300 bg-white px-3.5 text-[16px] font-medium text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30'
+const botao = 'flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-bold text-white disabled:opacity-60'
+const rotulo = 'block text-[14px] font-bold text-gray-800'
+const Erro = ({ children }) => (children ? <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-[14px] font-semibold text-red-700"><AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />{children}</p> : null)
+const Espera = ({ children }) => <><Loader2 size={19} className="animate-spin" aria-hidden="true" />{children}</>
 
 export default function Login() {
   const navigate = useNavigate()
@@ -29,10 +34,6 @@ export default function Login() {
   const [forgotMsg, setForgotMsg]   = useState('')
   const [forgotErr, setForgotErr]   = useState('')
   const [forgotBusy, setForgotBusy] = useState(false)
-
-  function handleDoc(e) {
-    setForm({ ...form, cnpj: formatDoc(e.target.value) })
-  }
 
   async function handleForgot(e) {
     e.preventDefault()
@@ -67,44 +68,68 @@ export default function Login() {
         throw new Error('Perfil não encontrado. Contate o administrador.')
       }
       if (!(companyLogin ? user.user_type === 'company' : ['operator', 'admin'].includes(user.user_type))) {
-        throw new Error(`Acesso restrito a operadores. (tipo atual: ${user.user_type})`)
+        throw new Error('Esta conta não tem acesso ao painel. Fale com a Turiva.')
       }
 
       login(user, data.token, data.refresh_token)
       navigate(user.user_type === 'company' ? '/empresa' : from, { replace: true })
     } catch (err) {
-      setError(err.message || 'Erro ao entrar')
+      setError(/credenciais/i.test(err.message || '') ? `${companyLogin ? 'E-mail' : 'CNPJ, CPF'} ou senha incorretos. Confira e tente de novo.` : err.message || 'Erro ao entrar')
     } finally {
       setLoading(false)
     }
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8 gap-2">
-          <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-16 h-16 rounded-2xl" />
-          <div className="text-center">
-            <p className="font-giro font-semibold text-[24px] text-gray-900 leading-tight tracking-[0.09em]">TURIVA</p>
-            <p className="text-gray-500 text-sm mt-0.5">Painel Operacional</p>
-          </div>
-        </div>
+  const abrirEsqueci = () => { setForgotDoc(form.cnpj); setForgotErr(''); setForgotMsg(''); setShowPassword(false); setView('forgot') }
+  const voltar = () => { setView('login'); setForgotErr(''); setForgotMsg('') }
 
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+  return (
+    <div className="min-h-screen bg-gray-100 lg:grid lg:grid-cols-[minmax(340px,5fr)_7fr] lg:bg-white">
+      <header className="bg-[#121214] px-5 pb-20 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:px-12 lg:pb-10" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)' }}>
+        <div className="mx-auto w-full max-w-md lg:mx-0">
+          <div className="flex items-center gap-3">
+            <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="h-12 w-12 rounded-xl" />
+            <div>
+              <p className="font-giro text-[20px] font-semibold leading-tight tracking-[0.09em]">TURIVA</p>
+              <p className="text-[13px] text-white/65">Painel Operacional</p>
+            </div>
+          </div>
+          <h1 className="mt-7 text-[28px] font-extrabold leading-tight lg:mt-10 lg:text-[38px]">Bom ter você aqui</h1>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-white/75 lg:hidden">Reservas, caixa e a sua loja em um só lugar.</p>
+          <ul className="mt-5 hidden space-y-3 text-[17px] text-white/75 lg:block">
+            {['Reservas e cotações do dia', 'Caixa, clientes e ordem de serviço', 'A sua loja com link próprio'].map((t) => (
+              <li key={t} className="flex gap-2.5"><Check size={19} className="mt-1 shrink-0 text-brand" aria-hidden="true" />{t}</li>
+            ))}
+          </ul>
+        </div>
+      </header>
+
+      <main className="mx-auto -mt-12 w-full max-w-md px-4 pb-10 lg:mt-0 lg:flex lg:min-h-screen lg:flex-col lg:justify-center">
+        <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-7 lg:shadow-none">
           {view === 'login' ? (
-            <>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {companyLogin ? <Input label="E-mail da empresa" type="email" value={companyEmail} onChange={(e) => setCompanyEmail(e.target.value)} required autoFocus /> : <Input label="CNPJ ou CPF" value={form.cnpj} onChange={handleDoc} placeholder="CNPJ do operador ou seu CPF" inputMode="numeric" required autoFocus />}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <h2 className="text-[21px] font-extrabold text-gray-900">{companyLogin ? 'Entrar como empresa' : 'Entrar no painel'}</h2>
+              {companyLogin ? (
+                <label className={rotulo}>E-mail da empresa
+                  <input type="email" autoComplete="username" value={companyEmail} onChange={(e) => setCompanyEmail(e.target.value)} required autoFocus className={campo} />
+                </label>
+              ) : (
+                <label className={rotulo}>CNPJ ou CPF
+                  <input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: formatDoc(e.target.value) })} placeholder="O mesmo do cadastro" inputMode="numeric" autoComplete="username" required autoFocus className={campo} />
+                </label>
+              )}
+              <div>
+                <label htmlFor="senha" className={rotulo}>Senha</label>
                 <div className="relative">
-                  <Input
-                    label="Senha"
+                  <input
+                    id="senha"
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     autoComplete="current-password"
                     autoCapitalize="none"
                     spellCheck={false}
-                    className="pr-12"
+                    className={campo + ' pr-12'}
                     required
                   />
                   <button
@@ -112,72 +137,52 @@ export default function Login() {
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                     aria-pressed={showPassword}
                     onClick={() => setShowPassword((visible) => !visible)}
-                    className="absolute bottom-0 right-0 h-9 w-11 flex items-center justify-center rounded-r-lg text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="absolute bottom-0 right-0 grid h-12 w-12 place-items-center rounded-r-xl text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
-                    {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                    {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                   </button>
                 </div>
-                {error && (
-                  <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>
-                )}
-                <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? 'Entrando…' : 'Entrar'}
-                </Button>
-              </form>
-              {AREA_EMPRESA && <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>}
-              <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Entre com o CNPJ ou CPF do cadastro.'}</p>
-
-              {!companyLogin && <button
-                type="button"
-                onClick={() => {
-                  setForgotDoc(form.cnpj)
-                  setForgotErr(''); setForgotMsg(''); setShowPassword(false)
-                  setView('forgot')
-                }}
-                className="block mx-auto mt-2 text-xs text-brand hover:underline"
-              >
-                Esqueci minha senha
-              </button>}
-              {companyLogin && <p className="mt-3 text-center text-xs text-gray-500">Para redefinir sua senha, entre em contato com o administrador.</p>}
-            </>
+                {companyLogin
+                  ? <p className="mt-2 text-[13px] text-gray-500">Para trocar a senha, fale com o administrador.</p>
+                  : <button type="button" onClick={abrirEsqueci} className="-mb-2 ml-auto flex h-11 items-center text-[14px] font-bold text-brand-600">Esqueci minha senha</button>}
+              </div>
+              <Erro>{error}</Erro>
+              <button type="submit" className={botao} disabled={loading}>{loading ? <Espera>Entrando…</Espera> : 'Entrar'}</button>
+              {AREA_EMPRESA && <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="mx-auto block h-11 px-3 text-[14px] font-bold text-gray-700">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>}
+            </form>
           ) : (
             <form onSubmit={handleForgot} className="space-y-4">
-              <p className="text-sm text-gray-500 leading-relaxed">
-                Informe seu <strong>CPF ou CNPJ</strong> cadastrado. Se tiver WhatsApp, você recebe
-                o link na hora; se não, o administrador é avisado e te envia o link.
-              </p>
-              <Input
-                label="CNPJ ou CPF"
-                value={forgotDoc}
-                onChange={(e) => { setForgotErr(''); setForgotDoc(formatDoc(e.target.value)) }}
-                placeholder="Seu CPF ou o CNPJ do operador"
-                inputMode="numeric"
-                required
-                autoFocus
-              />
-              {forgotErr && (
-                <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{forgotErr}</p>
-              )}
+              <button type="button" onClick={voltar} className="-ml-1 -mt-1 inline-flex h-10 items-center gap-1.5 text-[14px] font-bold text-gray-700"><ArrowLeft size={18} aria-hidden="true" />Voltar para o login</button>
+              <div>
+                <h2 className="text-[21px] font-extrabold text-gray-900">Esqueci minha senha</h2>
+                {!forgotMsg && <p className="mt-1.5 text-[15px] leading-relaxed text-gray-600">Informe o CNPJ ou CPF do cadastro. O link para criar outra senha chega no seu WhatsApp.</p>}
+              </div>
               {forgotMsg ? (
-                <p className="text-sm text-emerald-600 bg-emerald-50 px-3 py-2 rounded-lg">{forgotMsg}</p>
+                <p role="status" className="flex items-start gap-2.5 rounded-2xl bg-emerald-50 p-4 text-[15px] leading-relaxed text-emerald-900"><CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />{forgotMsg}</p>
               ) : (
-                <Button type="submit" className="w-full" disabled={forgotBusy}>
-                  {forgotBusy ? 'Solicitando…' : 'Solicitar redefinição'}
-                </Button>
+                <>
+                  <label className={rotulo}>CNPJ ou CPF
+                    <input value={forgotDoc} onChange={(e) => { setForgotErr(''); setForgotDoc(formatDoc(e.target.value)) }} placeholder="O mesmo do cadastro" inputMode="numeric" autoComplete="username" required autoFocus className={campo} />
+                  </label>
+                  <Erro>{forgotErr}</Erro>
+                  <button type="submit" className={botao} disabled={forgotBusy}>{forgotBusy ? <Espera>Enviando…</Espera> : 'Receber link no WhatsApp'}</button>
+                </>
               )}
-              <button
-                type="button"
-                onClick={() => { setView('login'); setForgotErr(''); setForgotMsg('') }}
-                className="block mx-auto mt-1 text-xs text-brand hover:underline"
-              >
-                Voltar para o login
-              </button>
             </form>
           )}
         </div>
-        {view === 'login' && !companyLogin && <p className="mt-5 text-center text-sm text-gray-600">Sua agência ainda não está na Turiva?{' '}
-          <Link to="/cadastro" className="whitespace-nowrap font-bold text-brand hover:underline">Cadastre-se</Link></p>}
-      </div>
+
+        {view === 'login' && !companyLogin && (
+          <Link to="/cadastro" className="mt-4 flex min-h-[68px] items-center gap-3 rounded-2xl bg-white p-4 shadow-sm lg:mx-7 lg:border lg:border-gray-200 lg:shadow-none">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#121214] text-white" aria-hidden="true"><Store size={19} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-gray-900">Cadastrar minha agência</span>
+              <span className="block text-[13px] text-gray-600">Ainda não está na Turiva? Comece aqui.</span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-gray-400" aria-hidden="true" />
+          </Link>
+        )}
+      </main>
     </div>
   )
 }

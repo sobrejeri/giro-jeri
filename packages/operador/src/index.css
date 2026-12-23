@@ -21,6 +21,14 @@
   }
 }
 
+/* Senha salva: o iPhone e o Chrome pintavam o campo de amarelo. */
+.sem-amarelo:-webkit-autofill {
+  -webkit-text-fill-color: #111827;
+  box-shadow: 0 0 0 1000px #fff inset;
+  transition: background-color 9999s;
+}
+.sem-amarelo:-webkit-autofill:focus { box-shadow: 0 0 0 1000px #fff inset, 0 0 0 2px rgb(255 106 0 / 0.3); }
+
 /* Entrada do pop-up de nova solicitação (NovaSolicitacaoPopup). */
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(16px); }

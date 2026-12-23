@@ -66,10 +66,19 @@ function SpaRedirectHandler() {
   return null
 }
 
+// Faixa do topo do celular: escura nas telas de entrada, que têm o topo escuro.
+const TELAS_ESCURAS = ['/login', '/cadastro', '/criar-senha']
+function CorDaBarra() {
+  const escura = TELAS_ESCURAS.includes(useLocation().pathname)
+  useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', escura ? '#121214' : '#FF6A00') }, [escura])
+  return null
+}
+
 export default function App() {
   return (
     <>
     <SpaRedirectHandler />
+    <CorDaBarra />
     <UpdatePrompt />
     <Routes>
       <Route path="/login" element={<Login />} />
