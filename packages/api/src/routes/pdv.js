@@ -13,6 +13,8 @@
 //   GET   /caixas                   fechamentos anteriores
 //   GET   /clientes?q               clientes com total comprado e a receber
 //   POST  /clientes                 cria
+//   GET   /clientes/:id             ficha: dados, totais e histórico de compras
+//   PATCH /clientes/:id             corrige nome, WhatsApp e observações
 //
 // Sem a migração 20261222140000 responde 503 com aviso claro.
 import { Router } from 'express';
@@ -23,12 +25,14 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
   periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe, diaDoTurno, ultimoCorte, corteDoCaixa, repassesDe, precisaFecharAuto, NOTA_FECHAMENTO_AUTO,
+  variantesTelefone, mesmaPessoa, resumoCliente, compraDaFicha,
 } from '../lib/pdv.js';
 
 const router = Router();
 const semTabela = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /pdv_(movimentos|caixas|clientes)/.test(e.message || ''));
 const AVISO = 'O PDV ainda não foi liberado no banco. Avise o administrador.';
 const erroZod = (res, parsed) => res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });
+const CAMPOS_CLIENTE = 'id, name, phone, notes, created_at';
 const MSG_CAIXA = 'Abra o caixa para fazer lançamentos.';
 // Pix, cartão e "a receber/a pagar" não passam pela gaveta: não exigem caixa.
 export const precisaDeCaixa = (m) => m.payment_method === 'dinheiro' && m.status === 'paid';
@@ -96,6 +100,35 @@ export async function fecharCaixasVencidos(agora = new Date()) {
   return n;
 }
 
+// Cliente da venda digitada à mão: acha pelo WhatsApp ou cadastra (com nome).
+// É o que faz a compra aparecer na ficha. Nunca impede a venda.
+async function clienteDaVenda(opId, { customer_name: nome, customer_phone: tel }) {
+  const formas = variantesTelefone(tel);
+  if (!formas.length) return null;
+  try {
+    const { data, error } = await supabase.from('pdv_clientes').select('id, name').eq('operator_id', opId).in('phone', formas).order('created_at').limit(50);
+    if (error) throw error;
+    const achado = (data || []).find(c => mesmaPessoa(c.name, nome));
+    if (achado || !nome || nome.length < 2) return achado?.id || null;
+    const { data: novo, error: eNovo } = await supabase.from('pdv_clientes').insert({ operator_id: opId, name: nome, phone: tel }).select('id, name, phone').single();
+    if (eNovo) throw eNovo;
+    await vincularVendas(opId, novo);
+    return novo.id;
+  } catch (e) { console.error('[pdv] venda sem vínculo com o cliente:', e.message); return null; }
+}
+
+// Vendas antigas com o mesmo WhatsApp (e nome) passam a contar na ficha.
+async function vincularVendas(opId, cliente) {
+  const formas = variantesTelefone(cliente.phone);
+  if (!formas.length) return;
+  const soltas = await todos(() => supabase.from('pdv_movimentos').select('id, customer_name').eq('operator_id', opId).is('cliente_id', null).neq('kind', 'despesa').in('customer_phone', formas));
+  const ids = soltas.filter(m => mesmaPessoa(m.customer_name, cliente.name)).map(m => m.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await supabase.from('pdv_movimentos').update({ cliente_id: cliente.id }).eq('operator_id', opId).is('cliente_id', null).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+  }
+}
+
 const registroRepasse = (r, forma, caixaId) => ({ indice: r.indice, valor: r.valor, forma, caixa_id: caixaId, em: new Date().toISOString() });
 
 async function registrar(req, res, linha) {
@@ -109,7 +142,7 @@ async function registrar(req, res, linha) {
       const { data: c } = await supabase.from('pdv_clientes').select('id, name, phone').eq('id', linha.cliente_id).eq('operator_id', req.user.id).maybeSingle();
       if (!c) return res.status(400).json({ error: 'Cliente não encontrado' });
       linha.customer_name = linha.customer_name || c.name; linha.customer_phone = linha.customer_phone || c.phone;
-    }
+    } else if (linha.kind !== 'despesa') linha.cliente_id = await clienteDaVenda(req.user.id, linha);
     // Repasse já pago no ato: guarda de qual caixa saiu (em dinheiro, desconta da gaveta).
     const pagos = repassesDe(linha).filter(r => r.pago);
     if (temDetalhes && pagos.length) linha.detalhes = { ...(linha.detalhes || {}), repasses_pagos: pagos.map(r => registroRepasse(r, r.forma || 'pix', caixa.id)) };
@@ -392,7 +425,7 @@ router.post('/caixas/:id/contagem', async (req, res, next) => {
 
 router.get('/clientes', async (req, res, next) => {
   try {
-    let q = supabase.from('pdv_clientes').select('id, name, phone, notes, created_at').eq('operator_id', req.user.id).order('name').limit(500);
+    let q = supabase.from('pdv_clientes').select(CAMPOS_CLIENTE).eq('operator_id', req.user.id).order('name').limit(500);
     const busca = String(req.query.q || '').trim().slice(0, 80);
     if (busca) {
       const nome = busca.replace(/[%,()*]/g, ''), digitos = busca.replace(/\D/g, '');
@@ -401,16 +434,12 @@ router.get('/clientes', async (req, res, next) => {
     const { data, error } = await q;
     if (semTabela(error)) return res.json({ available: false, clientes: [], total_a_receber: 0 });
     if (error) throw error;
-    const ids = (data || []).map(c => c.id);
-    const { data: movs } = ids.length ? await supabase.from('pdv_movimentos').select('cliente_id, total, status, kind').eq('operator_id', req.user.id).in('cliente_id', ids).neq('kind', 'despesa') : { data: [] };
-    const soma = new Map();
-    for (const m of movs || []) {
-      if (m.status === 'cancelled') continue;
-      const s = soma.get(m.cliente_id) || { comprado: 0, a_receber: 0, compras: 0 };
-      if (m.status === 'pending') s.a_receber += Number(m.total); else s.comprado += Number(m.total);
-      s.compras += 1; soma.set(m.cliente_id, s);
-    }
-    const clientes = (data || []).map(c => ({ ...c, ...(soma.get(c.id) || { comprado: 0, a_receber: 0, compras: 0 }) }));
+    // Em blocos: muitos clientes numa consulta só estouram o tamanho do endereço.
+    const ids = (data || []).map(c => c.id), blocos = [];
+    for (let i = 0; i < ids.length; i += 100) blocos.push(ids.slice(i, i + 100));
+    const movs = (await Promise.all(blocos.map(b => todos(() => supabase.from('pdv_movimentos').select('id, cliente_id, total, status, kind, created_at').eq('operator_id', req.user.id).in('cliente_id', b).neq('kind', 'despesa'))))).flat();
+    const por = new Map(); for (const m of movs) { if (!por.has(m.cliente_id)) por.set(m.cliente_id, []); por.get(m.cliente_id).push(m); }
+    const clientes = (data || []).map(c => ({ ...c, ...resumoCliente(por.get(c.id) || []) }));
     res.json({ available: true, clientes, total_a_receber: Math.round(clientes.reduce((s, c) => s + c.a_receber, 0) * 100) / 100 });
   } catch (err) { next(err); }
 });
@@ -418,10 +447,49 @@ router.get('/clientes', async (req, res, next) => {
 router.post('/clientes', async (req, res, next) => {
   try {
     const p = clienteSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
-    const { data, error } = await supabase.from('pdv_clientes').insert({ ...p.data, operator_id: req.user.id }).select('id, name, phone, notes, created_at').single();
+    const { data, error } = await supabase.from('pdv_clientes').insert({ ...p.data, operator_id: req.user.id }).select(CAMPOS_CLIENTE).single();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
+    // Já cadastrado: se o vínculo falhar, a próxima edição tenta de novo.
+    await vincularVendas(req.user.id, data).catch(e => console.error('[pdv] vendas antigas não vinculadas:', e.message));
     res.status(201).json({ ...data, comprado: 0, a_receber: 0, compras: 0 });
+  } catch (err) { next(err); }
+});
+
+const NAO_ACHOU = 'Cliente não encontrado';
+const ehId = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+
+async function ficha(opId, cliente) {
+  const c = await cols();
+  const movs = (await todos(() => supabase.from('pdv_movimentos').select(c).eq('operator_id', opId).eq('cliente_id', cliente.id).neq('kind', 'despesa')))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return { cliente, resumo: resumoCliente(movs), cpf: movs.find(m => m.status !== 'cancelled' && m.detalhes?.cliente_cpf)?.detalhes.cliente_cpf || null, compras: movs.map(compraDaFicha) };
+}
+
+router.get('/clientes/:id', async (req, res, next) => {
+  try {
+    if (!ehId(req.params.id)) return res.status(404).json({ error: NAO_ACHOU });
+    const { data, error } = await supabase.from('pdv_clientes').select(CAMPOS_CLIENTE).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
+    if (semTabela(error)) return res.status(503).json({ error: AVISO });
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: NAO_ACHOU });
+    res.json(await ficha(req.user.id, data));
+  } catch (err) { next(err); }
+});
+
+router.patch('/clientes/:id', async (req, res, next) => {
+  try {
+    if (!ehId(req.params.id)) return res.status(404).json({ error: NAO_ACHOU });
+    const p = clienteSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
+    const { data, error } = await supabase.from('pdv_clientes').update({ ...p.data, updated_at: new Date().toISOString() }).eq('id', req.params.id).eq('operator_id', req.user.id).select(CAMPOS_CLIENTE).maybeSingle();
+    if (semTabela(error)) return res.status(503).json({ error: AVISO });
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: NAO_ACHOU });
+    await vincularVendas(req.user.id, data);
+    // Recibo, OS e extrato usam o nome e o WhatsApp corrigidos. Valores não mudam.
+    const { error: eMov } = await supabase.from('pdv_movimentos').update({ customer_name: data.name, customer_phone: data.phone }).eq('operator_id', req.user.id).eq('cliente_id', data.id);
+    if (eMov) throw eMov;
+    res.json(await ficha(req.user.id, data));
   } catch (err) { next(err); }
 });
 

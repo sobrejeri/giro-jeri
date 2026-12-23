@@ -106,6 +106,36 @@ export const clienteSchema = z.object({
   notes: z.string().trim().max(1000).optional().transform(v => v || null),
 }).strict();
 
+// ── Ficha do cliente ───────────────────────────────────────────────────────
+// O mesmo número pode ter sido digitado com ou sem +55: compara todas as formas.
+export function variantesTelefone(tel) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (/^55\d{10,11}$/.test(d)) d = d.slice(2);
+  return d.length < 8 ? [] : [d, '55' + d, '+55' + d, '+' + d];
+}
+// Um telefone pode ser de mais de uma pessoa (pousada, família): além do número,
+// o primeiro nome precisa bater. Sem nome, vale só o número.
+const primeiroNome = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().split(/\s+/)[0];
+export const mesmaPessoa = (a, b) => !primeiroNome(a) || !primeiroNome(b) || primeiroNome(a) === primeiroNome(b);
+
+// Totais das compras do cliente (canceladas e despesas ficam de fora).
+export function resumoCliente(movs) {
+  const r = { comprado: 0, a_receber: 0, compras: 0, ultima_compra: null };
+  for (const m of movs) {
+    if (m.status === 'cancelled' || m.kind === 'despesa') continue;
+    const v = Math.round(Number(m.total) * 100) || 0;
+    if (m.status === 'pending') r.a_receber += v; else r.comprado += v;
+    r.compras += 1;
+    if (!r.ultima_compra || String(m.created_at) > r.ultima_compra) r.ultima_compra = m.created_at || null;
+  }
+  return { ...r, comprado: r.comprado / 100, a_receber: r.a_receber / 100 };
+}
+// Linha do histórico: só o que a ficha mostra.
+export const compraDaFicha = (m) => ({
+  id: m.id, kind: m.kind, description: m.description, total: Number(m.total), payment_method: m.payment_method, status: m.status,
+  code: m.code, created_at: m.created_at, paid_at: m.paid_at, data_servico: m.service_date || m.detalhes?.data_hora?.slice(0, 10) || null,
+});
+
 export const totalItens = items => Math.round(items.reduce((s, i) => s + i.qty * i.unit_price, 0) * 100) / 100;
 
 // Código curto do recibo (sem letras que confundem: 0/O, 1/I).

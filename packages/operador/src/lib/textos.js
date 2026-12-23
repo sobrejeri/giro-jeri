@@ -10,3 +10,8 @@ export const dataBR = (iso) => {
 export const quandoBR = (dia, hora) => [dataBR(dia), hora ? String(hora).slice(0, 5) : ''].filter(Boolean).join(' às ')
 /** Nome do passeio ou da rota; sem ele, só o tipo. */
 export const nomeServico = (b) => b?.service_name || (b?.service_type === 'tour' ? 'Passeio' : 'Transfer')
+/** 88999990000 → (88) 99999-0000. Número de fora do Brasil fica como está. */
+export const telefoneBR = (v) => {
+  const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')
+  return /^\d{10,11}$/.test(d) ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : String(v || '')
+}

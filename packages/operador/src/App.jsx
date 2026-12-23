@@ -11,6 +11,7 @@ import Servicos from './pages/Servicos'
 import MeuCatalogo from './pages/MeuCatalogo'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
+import ClienteFicha from './pages/ClienteFicha'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
 import Publicacoes from './pages/Publicacoes'
@@ -108,6 +109,7 @@ export default function App() {
         <Route path="vender"     element={<Navigate to="/caixa" replace />} />
         <Route path="balanco"    element={<Navigate to="/caixa?aba=extrato" replace />} />
         <Route path="clientes"   element={<PdvClientes />} />
+        <Route path="clientes/:id" element={<ClienteFicha />} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />
     </Routes>

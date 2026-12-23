@@ -33,7 +33,7 @@ const TITLES = {
 
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
-  const title = TITLES[pathname] || 'Painel Operacional'
+  const title = TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : 'Painel Operacional')
   // No celular o seletor de painel fica dentro do menu fechado: a bolinha
   // aparece também no botão do menu quando algum painel tem pendência.
   const { user } = useAuth()

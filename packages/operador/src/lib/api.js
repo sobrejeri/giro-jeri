@@ -283,6 +283,8 @@ export const api = {
   pdvCaixas:       ()        => request('/api/operator/pdv/caixas'),
   pdvClientes:     (q = '')  => request('/api/operator/pdv/clientes' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')),
   pdvCriarCliente: (body)    => request('/api/operator/pdv/clientes', { method: 'POST', body }),
+  pdvCliente:      (id)      => request('/api/operator/pdv/clientes/' + id),
+  pdvEditarCliente: (id, body) => request('/api/operator/pdv/clientes/' + id, { method: 'PATCH', body }),
   // Serviços próprios da agência (aprovação do admin)
   getMyServices:   ()         => request('/api/operator/services'),
   createMyService: (body)     => request('/api/operator/services', { method: 'POST', body }),

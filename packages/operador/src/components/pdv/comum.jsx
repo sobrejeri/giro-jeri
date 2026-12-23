@@ -216,6 +216,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
             <Rotulo t="Nome"><input value={f.customer_name} onChange={e => set('customer_name', e.target.value)} maxLength={200} placeholder="Opcional" className={campo}/></Rotulo>
             <Rotulo t="WhatsApp"><input value={f.customer_phone} onChange={e => set('customer_phone', e.target.value)} inputMode="tel" placeholder="(88) 9…" className={campo}/></Rotulo>
           </div>
+          <p className="-mt-1 text-xs text-gray-500">Com nome e WhatsApp, a compra fica na ficha do cliente.</p>
           <Rotulo t="CPF (para a OS)"><input value={f.cpf} onChange={e => set('cpf', mascaraCpf(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" className={campo + (cpfRuim && cpfDig.length === 11 ? ' border-red-400' : '')}/></Rotulo>
           {cpfRuim && cpfDig.length === 11 && <p className="-mt-2 text-xs font-semibold text-red-600">CPF inválido. Confira os números.</p>}
           <Passageiros lista={f.passageiros} onChange={v => set('passageiros', v)}/>
@@ -312,6 +313,8 @@ export function ReciboModal({ movimentoId, onClose, consulta = false }) {
   </Modal>
 }
 
+// Só a conversa, sem texto pronto. Sem número, null.
+export const zapDe = (tel) => { const d = String(tel || '').replace(/\D/g, ''); return d ? 'https://wa.me/' + (d.length <= 11 ? '55' + d : d) : null }
 const linkZap = (tel, texto) => { const d = String(tel || '').replace(/\D/g, ''); return `https://wa.me/${d ? (d.length <= 11 ? '55' + d : d) : ''}?text=${encodeURIComponent(texto || '')}` }
 
 function imprimir(texto) {
