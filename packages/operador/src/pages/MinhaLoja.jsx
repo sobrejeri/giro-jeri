@@ -255,8 +255,8 @@ export default function MinhaLoja() {
 
   const tile = 'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] py-3.5 text-[12px] font-semibold text-white/90 active:bg-white/15'
 
-  return <div className="mx-auto max-w-5xl lg:p-6">
-    <div className="mb-5 hidden lg:block"><h1 className="text-xl font-bold text-gray-900">Minha loja</h1>
+  return <div className="mx-auto max-w-5xl lg:max-w-none">
+    <div className="mb-5 hidden lg:block">
       <p className="text-sm text-gray-500">Uma página da sua agência para divulgar no Instagram e no WhatsApp. {personalizada ? 'O cliente reserva e paga como no site da Turiva, e tudo vai direto para você.' : 'O cliente escolhe o passeio e pede a cotação direto no seu WhatsApp.'}</p></div>
 
     {/* grid-cols-1: sem ele, no celular a coluna crescia até caber o nome mais

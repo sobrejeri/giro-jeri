@@ -778,16 +778,16 @@ export default function Dashboard() {
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
       {!vencida && <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />}
-      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} soConcluir={vencida} />
+      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} soConcluir={vencida} reputacao={repSummary?.rating_count > 0 ? repSummary : null} />
 
-      {/* ── Reputação (resumo) ──────────────────────────── */}
+      {/* ── Reputação (resumo) — no PC ela fica dentro do cartão do dia ── */}
       {repSummary?.rating_count > 0 && (
         <Link
           to="/reputacao"
-          className="flex items-center gap-4 bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-4 hover:border-amber-200 transition-colors"
+          className="flex items-center gap-4 bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-4 hover:border-amber-200 transition-colors lg:hidden"
         >
           <div className="flex items-center gap-2">
-            <span className="text-3xl font-extrabold text-gray-900 leading-none">{repSummary.rating_average}</span>
+            <span className="text-3xl font-extrabold text-gray-900 leading-none">{String(repSummary.rating_average).replace('.', ',')}</span>
             <div className="flex flex-col">
               <div className="flex items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((s) => (

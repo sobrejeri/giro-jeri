@@ -58,10 +58,10 @@ export default function VendasExternas() {
   const campo = (k) => ({ value: form[k], onChange: (e) => setForm({ ...form, [k]: e.target.value }) })
 
   return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-4 lg:max-w-none lg:p-0">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-gray-900">Vendas externas</h1>
+          <h1 className="text-lg font-bold text-gray-900 lg:sr-only">Vendas externas</h1>
           <p className="text-sm text-gray-600">Registre o que você vendeu fora da Turiva. A empresa acompanha junto com as reservas da plataforma.</p>
         </div>
         <Button onClick={() => abrir()} className="shrink-0"><Plus size={16} /> Registrar</Button>

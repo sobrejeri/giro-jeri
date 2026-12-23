@@ -63,7 +63,7 @@ export default function MeuCatalogo() {
   const ir = (k) => { setAba(k); setAviso(null); try { history.replaceState(null, '', '#' + k) } catch { /* sem histórico */ } }
   const salvo = () => { setForm(null); setAviso({ texto: APROVA.includes(aba) ? 'Salvo. Assim que a Turiva aprovar, você recebe um aviso.' : 'Salvo. Já está valendo.' }); atualizar() }
 
-  return <div className="mx-auto max-w-4xl">
+  return <div className="mx-auto max-w-4xl lg:max-w-none">
     <section className="rounded-3xl bg-[#121214] p-5 text-white">
       <p className="text-[13px] text-white/60">O que a sua agência criou</p>
       <div className="mt-1 flex items-end gap-6"><p className="text-[28px] font-bold leading-none">{noAr}<span className="ml-1.5 text-[14px] font-semibold text-white/60">{noAr === 1 ? 'serviço no ar' : 'serviços no ar'}</span></p>
@@ -82,7 +82,7 @@ export default function MeuCatalogo() {
       : !lista.length ? <Vazio Icone={Ic} texto={convite} botao={botao} onClick={() => setForm({})}/>
       : <>
         <button type="button" onClick={() => setForm({})} className="mb-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-bold text-white sm:w-auto"><Plus size={17} aria-hidden="true"/>{botao}</button>
-        <ul className="grid gap-3 lg:grid-cols-2">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
+        <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
           return <Item key={x.id} {...d} Icone={Ic} etiqueta={aprova && !foraPeloPlano(x) && <Situacao item={x}/>} aviso={x.status === 'rejected' && x.approval_note ? 'Motivo: ' + x.approval_note : foraPeloPlano(x) ? 'Fora do ar: cotação é do plano Completo. Edite e coloque um valor fixo, ou mude de plano.' : null}
             ativo={x.is_active} onAtivo={foraPeloPlano(x) ? null : !aprova || x.status === 'approved' ? (ativo) => ligar.mutate({ x, ativo }) : null} ocupado={ligar.isPending || apagar.isPending}
             onEditar={() => { setAviso(null); setForm(x) }} onApagar={() => { if (window.confirm(`Apagar "${d.nome}"?`)) apagar.mutate(x.id) }}/> })}</ul>

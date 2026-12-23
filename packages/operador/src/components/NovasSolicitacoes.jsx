@@ -6,13 +6,14 @@
 // aba "Novas", onde já existe o fluxo completo.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronLeft, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
+import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
 import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { prioridade } from '../lib/servicoProprio'
 import { pessoas as nPessoas } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
+import { Setas } from './Carrossel'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
@@ -56,7 +57,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     return out.filter((c) => !saindo.has(c.id))
   }, [ob, tq, pq, agora, saindo])
 
-  const { rola, marcar, aoMexer } = useCarrossel(trilho, cartoes.map((c) => c.id).join())
+  const { rola, ponta, andar, aoMexer } = useCarrossel(trilho, cartoes.map((c) => c.id).join())
   useEffect(() => { if (indice > Math.max(0, cartoes.length - 1)) setIndice(Math.max(0, cartoes.length - 1)) }, [cartoes.length, indice])
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 4000); return () => clearTimeout(t) }, [aviso])
 
@@ -75,7 +76,6 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
       setAviso({ ok: false, texto: /já foi aceita/i.test(e.message || '') ? 'Outra agência aceitou antes de você.' : (e.message || 'Não foi possível aceitar.') })
     } finally { setAceitando(null) }
   }
-  const rolar = (i) => { marcar(); const el = trilho.current?.children[i]; if (el) trilho.current.scrollTo({ left: el.offsetLeft - trilho.current.firstElementChild.offsetLeft, behavior: 'smooth' }) }
   const aoRolar = () => {
     const el = trilho.current; if (!el?.firstElementChild) return
     const passo = el.firstElementChild.getBoundingClientRect().width + 8
@@ -92,16 +92,13 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
           {cartoes.length === 1 ? 'Nova solicitação' : `${cartoes.length} novas solicitações`}
         </h2>
         {cartoes.length > 1 && rola && <div className="flex items-center gap-1.5">
-          <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600" aria-live="polite">{indice + 1} / {cartoes.length}</span>
-          {[[-1, ChevronLeft, 'Solicitação anterior'], [1, ChevronRight, 'Próxima solicitação']].map(([d, Ic, rot]) => (
-            <button key={rot} type="button" aria-label={rot} disabled={indice + d < 0 || indice + d >= cartoes.length} onClick={() => rolar(indice + d)}
-              className="grid h-9 w-9 place-items-center rounded-full bg-white text-gray-700 shadow-sm ring-1 ring-gray-200 disabled:opacity-35"><Ic size={16} aria-hidden="true" /></button>
-          ))}
+          <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600 lg:hidden" aria-live="polite">{indice + 1} / {cartoes.length}</span>
+          <Setas ponta={ponta} andar={andar} voltar="Solicitação anterior" avancar="Próxima solicitação" />
         </div>}
       </div>
       <div ref={trilho} onScroll={aoRolar} {...aoMexer} className="flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-1 [overflow-anchor:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {cartoes.map((c) => (
-          <article key={c.id} className={`relative flex shrink-0 flex-col snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px]`}>
+          <article key={c.id} className={`relative flex shrink-0 flex-col snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px] lg:w-[calc((100%-0.5rem)/2)] xl:w-[calc((100%-1rem)/3)]`}>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white/85">
               {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · defina o valor</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
             </p>

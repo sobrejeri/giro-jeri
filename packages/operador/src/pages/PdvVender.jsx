@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
+import Carrossel from '../components/Carrossel'
 import { api } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
 import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, repasseParaEnvio } from '../components/pdv/comum'
@@ -9,7 +10,7 @@ import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, R
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
 // primeiro toque coloca o serviço na cesta; depois as pessoas mudam no − / +
 // do próprio cartão (antes cada toque somava uma pessoa sem querer).
-export default function PdvVender({ embutido = false, onExtrato }) {
+export default function PdvVender({ abas, onExtrato }) {
   const [busca, setBusca] = useState('')
   const [cesta, setCesta] = useState([]) // { key, service_id, name, qty, unit_price, cover }
   const [modal, setModal] = useState(null) // 'checkout' | 'livre' | 'despesa' | { recibo }
@@ -54,7 +55,7 @@ export default function PdvVender({ embutido = false, onExtrato }) {
     </div>
   }
 
-  const Cesta = <div className="flex h-full flex-col">
+  const Cesta = <div className="flex min-h-0 flex-1 flex-col">
     <div className="flex items-center justify-between px-4 pt-4"><div><h2 className="font-bold text-gray-900">Cesta</h2><p className="text-xs text-gray-500">{resumoCesta}</p></div>
       {cesta.length > 0 && <button type="button" onClick={() => setCesta([])} className="text-sm font-semibold text-gray-500 underline">Esvaziar</button>}</div>
     {cesta.length ? <ul className="mt-2 flex-1 divide-y divide-gray-100 overflow-y-auto px-4">{cesta.map(i => { const falta = !(paraNumero(i.unit_price) > 0)
@@ -78,36 +79,39 @@ export default function PdvVender({ embutido = false, onExtrato }) {
       </li> })}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque no + dos serviços para adicionar.</p></div>}
     <div className="border-t border-gray-100 p-4">
       <button type="button" disabled={!cesta.length || travaCesta} onClick={() => { setCestaAberta(false); setModal('checkout') }} className="flex h-12 w-full items-center rounded-xl bg-brand px-4 font-bold text-white disabled:bg-gray-200 disabled:text-gray-500">
-        <span className="flex-1 text-left">{avisoCesta && cesta.length ? avisoCesta : 'Continuar'}</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
+        <span className="flex-1 text-left lg:text-sm">{avisoCesta && cesta.length ? avisoCesta : 'Continuar'}</span><span>{brl(total)}</span><ChevronRight size={18} className="ml-1" aria-hidden="true"/></button>
     </div>
   </div>
 
   return <div className="flex flex-col">
-    <div className="px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
-      <div className="flex items-center gap-2 max-lg:hidden">
-        <h1 className={embutido ? "sr-only" : "mr-auto text-xl font-bold text-gray-900 max-lg:sr-only"}>Vender</h1>{embutido && <span className="mr-auto" />}
-        <span className="hidden lg:block"><BotaoCaixa/></span>
-        <button type="button" onClick={() => setModal('livre')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-300 px-4 text-sm font-bold text-emerald-700 lg:inline-flex"><PlusCircle size={16} aria-hidden="true"/>Lançamento</button>
-        <button type="button" onClick={() => setModal('despesa')} className="hidden h-10 items-center gap-1.5 rounded-xl border border-red-300 px-4 text-sm font-bold text-red-600 lg:inline-flex"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
+    <h1 className="sr-only">Vender</h1>
+    <div className="lg:flex lg:flex-wrap lg:items-center lg:gap-2">
+      {abas}
+      <div className="hidden items-center gap-2 lg:flex">
+        <BotaoCaixa/>
+        <button type="button" onClick={() => setModal('livre')} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-4 text-sm font-bold text-emerald-700 hover:bg-emerald-50"><PlusCircle size={16} aria-hidden="true"/>Lançamento</button>
+        <button type="button" onClick={() => setModal('despesa')} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-red-300 bg-white px-4 text-sm font-bold text-red-600 hover:bg-red-50"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="lg:hidden"><h1 className="sr-only">Vender</h1><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Extrato', () => (onExtrato ? onExtrato() : navigate('/caixa?aba=extrato', { replace: true }))], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
+      <div className="px-4 pt-3 lg:hidden"><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Extrato', () => (onExtrato ? onExtrato() : navigate('/caixa?aba=extrato', { replace: true }))], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
     </div>
-    <div className="flex min-h-0 flex-1">
-      <section className="min-w-0 flex-1 py-4 pb-28 lg:py-6 lg:pb-6">
-        <div className="px-4 lg:px-6"><label className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3"><Search size={18} className="text-gray-400" aria-hidden="true"/>
+    <div className="flex min-h-0 flex-1 lg:mt-4 lg:gap-5">
+      <section className="min-w-0 flex-1 py-4 pb-28 lg:py-0">
+        <div className="px-4 lg:px-0"><label className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3"><Search size={18} className="text-gray-400" aria-hidden="true"/>
           <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar serviços" aria-label="Buscar serviços" className="h-11 flex-1 bg-transparent outline-none"/>
           {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="text-gray-400"><X size={16}/></button>}</label></div>
         {isLoading ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-gray-400"/></div>
-        : termo ? <div className="mt-4 grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-6 xl:grid-cols-4">{achados.map(s => <Cartao key={s.id} s={s}/>)}
+        : termo ? <div className="mt-4 grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:px-0 xl:grid-cols-4">{achados.map(s => <Cartao key={s.id} s={s}/>)}
             {!achados.length && <p className="col-span-full py-10 text-center text-gray-500">Nenhum serviço com “{busca}”. Use “Lançamento” para vender outra coisa.</p>}</div>
         : grupos.map(([nome, itens]) => <section key={nome} className="mt-5" aria-label={nome}>
-            <div className="mb-2 flex items-baseline gap-2 px-4 lg:px-6"><h2 className="text-[15px] font-bold text-gray-900">{nome}</h2><span className="text-xs text-gray-400">{itens.length}</span></div>
-            <div className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 lg:scroll-px-6 lg:px-6 [scrollbar-width:thin]">{itens.map(s => <Cartao key={s.id} s={s} larguraFixa/>)}</div>
+            <Carrossel nome={nome} margem="px-4 lg:px-0" trilha="scroll-px-4 px-4"
+              cabeca={<><h2 className="text-[15px] font-bold text-gray-900">{nome}</h2><span className="text-xs text-gray-400">{itens.length}</span></>}>{itens.map(s => <Cartao key={s.id} s={s} larguraFixa/>)}</Carrossel>
           </section>)}
         {!isLoading && !catalogo.length && <p className="px-4 py-10 text-center text-gray-500">Nenhum serviço ainda. Use “Lançamento” para registrar uma venda.</p>}
       </section>
-      <aside className="hidden w-[360px] shrink-0 self-start border-l border-gray-200 bg-white lg:sticky lg:top-0 lg:block lg:h-[calc(100vh-160px)]">{Cesta}</aside>
+      {/* PC: a altura desconta o que fica acima, para o "Continuar" nunca sair da tela;
+          com muitos serviços, só a lista rola. */}
+      <aside className="hidden max-h-[calc(100vh-232px)] w-[340px] shrink-0 self-start overflow-hidden rounded-2xl border border-gray-200 bg-white lg:sticky lg:top-0 lg:flex lg:flex-col xl:w-[360px]" aria-label="Cesta">{Cesta}</aside>
     </div>
 
     {/* Celular: barra da cesta */}
@@ -118,7 +122,7 @@ export default function PdvVender({ embutido = false, onExtrato }) {
     </div>
     {cestaAberta && <div className="fixed inset-0 z-40 flex flex-col bg-black/40 lg:hidden" role="dialog" aria-modal="true" aria-label="Cesta">
       <button type="button" className="flex-1" aria-label="Fechar cesta" onClick={() => setCestaAberta(false)}/>
-      <div className="max-h-[85vh] rounded-t-2xl bg-white">{Cesta}</div>
+      <div className="flex max-h-[85vh] flex-col rounded-t-2xl bg-white">{Cesta}</div>
     </div>}
 
     {modal === 'checkout' && <Checkout cesta={cesta} total={total} onClose={() => setModal(null)} onFeito={mov => { setCesta([]); setModal({ recibo: mov.id }) }}/>}

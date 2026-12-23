@@ -22,13 +22,16 @@ export default function PdvClientes() {
   const lista = data?.clientes || []
 
   return <div className="min-h-[calc(100vh-64px)]">
-    <div className="flex items-center gap-2 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
-      <h1 className="mr-auto text-xl font-bold text-gray-900">Clientes</h1>
-      <button type="button" onClick={() => setCriar(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gray-900 px-4 text-sm font-bold text-white"><UserPlus size={16} aria-hidden="true"/>Criar cliente</button>
+    {/* No PC o título já está no topo do painel: aqui ficam a busca e o botão na mesma linha. */}
+    <div className="lg:flex lg:flex-row-reverse lg:items-center lg:justify-between lg:gap-3">
+    <div className="flex items-center gap-2">
+      <h1 className="mr-auto text-xl font-bold text-gray-900 lg:sr-only">Clientes</h1>
+      <button type="button" onClick={() => setCriar(true)} className="inline-flex h-10 lg:h-[46px] items-center gap-2 rounded-xl bg-gray-900 px-4 text-sm font-bold text-white"><UserPlus size={16} aria-hidden="true"/>Criar cliente</button>
     </div>
-    <div className="pt-4 lg:p-6">
-      <label className="flex max-w-md items-center gap-2 rounded-xl border border-gray-200 bg-white px-3"><Search size={17} className="text-gray-400" aria-hidden="true"/>
+      <label className="mt-4 flex max-w-md items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 lg:mt-0 lg:flex-1"><Search size={17} className="text-gray-400" aria-hidden="true"/>
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Busque um cliente" aria-label="Busque um cliente" className="h-11 flex-1 bg-transparent text-sm outline-none"/></label>
+    </div>
+    <div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4"><Users size={24} className="hidden text-gray-700 sm:block" aria-hidden="true"/><div><p className="text-lg font-bold">{lista.length}</p><p className="text-sm text-gray-500">Total de clientes</p></div></div>
         <div className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4"><Banknote size={24} className="hidden text-gray-700 sm:block" aria-hidden="true"/><div><p className="text-lg font-bold">{brl(data?.total_a_receber)}</p><p className="text-sm text-gray-500">Total a receber</p></div></div>

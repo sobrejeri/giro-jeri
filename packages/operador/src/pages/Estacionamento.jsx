@@ -1029,9 +1029,9 @@ function PatioView({ notify, onDone, modoProp, reservas = [] }) {
 
   const lista = verSaidas ? saidas : noPatio
   return (
-    <div className="space-y-4 max-w-2xl mx-auto">
+    <div className={`space-y-4 max-w-2xl mx-auto ${modo === 'reservas' ? 'lg:max-w-none' : 'lg:max-w-5xl'}`}>
       {/* Três frentes do pátio, uma de cada vez: entrada · retirada · reservas. */}
-      <div className="grid grid-cols-3 gap-1.5 bg-gray-100 p-1 rounded-2xl">
+      <div className="grid grid-cols-3 gap-1.5 bg-gray-100 p-1 rounded-2xl lg:mx-auto lg:max-w-2xl">
         <button onClick={() => setModo('entrada')}
           className={`flex items-center justify-center gap-1 py-2.5 rounded-xl text-[12px] font-bold transition-colors ${modo === 'entrada' ? 'bg-brand text-white shadow-sm' : 'text-gray-500'}`}>
           <LogIn size={14} /> Entrada
@@ -1049,10 +1049,11 @@ function PatioView({ notify, onDone, modoProp, reservas = [] }) {
       {modo === 'reservas' ? (
         <ReservasView reservas={reservas} />
       ) : (
-      <>
+      // PC: duas colunas — quem está para chegar e o balcão; ou o PIN e a lista do pátio.
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-4 lg:space-y-0">
       {/* Reservas pagas aguardando chegar ao pátio — dar entrada em 1 toque. */}
       {modo === 'entrada' && aguardando.length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 lg:row-span-2">
           <p className="text-[13px] font-bold text-gray-900 mb-2 flex items-center gap-1.5"><Clock size={15} className="text-brand" /> Aguardando entrada ({aguardando.length})</p>
           <div className="space-y-2">
             {aguardando.map((r) => (
@@ -1072,7 +1073,7 @@ function PatioView({ notify, onDone, modoProp, reservas = [] }) {
       )}
 
       {/* Formulário do lado ativo: código (entrada) ou PIN (retirada). */}
-      <PatioBalcao only={modo} notify={notify} onDone={refresh} />
+      <div className={modo === 'retirada' ? 'lg:row-span-2' : ''}><PatioBalcao only={modo} notify={notify} onDone={refresh} /></div>
 
       {modo === 'entrada' ? (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
@@ -1122,7 +1123,7 @@ function PatioView({ notify, onDone, modoProp, reservas = [] }) {
       )}
       </>
       )}
-      </>
+      </div>
       )}
 
       {walkin && <WalkinModal notify={notify} onClose={() => setWalkin(false)} onDone={() => { setWalkin(false); refresh() }} />}

@@ -31,8 +31,10 @@ export default function MeuPlano() {
     : preco(id) ? <button type="button" onClick={() => escolher(id)} className={botao + (id === 'completo' ? 'bg-brand text-white' : 'border border-gray-300 text-gray-900')}>Escolher</button>
     : zap(nome) ? <a href={zap(nome)} target="_blank" rel="noreferrer" aria-label={`Falar com a Turiva sobre o plano ${nome}`} className={botao + 'border border-gray-300 text-gray-900'}><MessageCircle size={15} aria-hidden="true"/>Falar</a> : null
 
-  return <div className="mx-auto max-w-3xl space-y-4">
-    <section className="rounded-3xl bg-[#121214] p-5 text-white sm:p-6">
+  // PC: comparação à esquerda e pagamento à direita, sem precisar rolar.
+  const lado = temPlanos(m) && m.plano !== 'cortesia'
+  return <div className={'mx-auto max-w-3xl space-y-4 ' + (lado ? 'lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-4 lg:space-y-0' : '')}>
+    <section className="rounded-3xl bg-[#121214] p-5 text-white sm:p-6 lg:col-span-full">
       <p className="text-[13px] text-white/60">{m.plano === 'teste' ? 'Teste grátis' : 'Seu plano'}</p>
       <h1 className="mt-1 text-[28px] font-bold leading-tight">{m.pacote_nome ? `Plano ${m.pacote_nome}` : m.plano === 'cortesia' ? 'Acesso liberado' : temPlanos(m) ? 'Ainda sem plano' : 'Mensalidade'}</h1>
       <p className="mt-2 text-[14px] text-white/70">{c ? `${c.texto}, em ${dataBR(m.vence_em)}.` : 'Sua agência não tem vencimento.'}</p>
@@ -53,6 +55,6 @@ export default function MeuPlano() {
     </section>}
 
     {m.plano !== 'cortesia' && <section ref={pagar} className="scroll-mt-4 rounded-2xl bg-[#121214] p-5 text-white" aria-labelledby="pagar"><h2 id="pagar" className="mb-3 text-lg font-bold">Pagar</h2>
-      <div className="sm:max-w-md"><ComoPagar m={m} pacote={pacote} onPacote={setPacote}/><SeusPagamentos m={m}/></div></section>}
+      <div className={'sm:max-w-md' + (lado ? ' lg:max-w-none' : '')}><ComoPagar m={m} pacote={pacote} onPacote={setPacote}/><SeusPagamentos m={m}/></div></section>}
   </div>
 }

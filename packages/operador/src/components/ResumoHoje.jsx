@@ -1,17 +1,18 @@
 // Resumo do dia e próximas reservas, sem alterar o fluxo de despacho.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronLeft, ChevronRight, Eye, EyeOff, Tag, Receipt, Store, ImagePlus } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronRight, Eye, EyeOff, Tag, Receipt, Star, Store, ImagePlus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { proximasSaidas, resumoDoDia, quandoSai } from '../lib/agendaOperacao'
 import Modal from './ui/Modal'
-import { nomeServico as servico, pessoas } from '../lib/textos'
+import { nomeServico as servico, pessoas, plural } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
+import { Setas } from './Carrossel'
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const cliente = (b) => b.users?.full_name || 'Cliente'
 const STATUS = { pagamento: 'Aguardando pagamento', despachar: 'Aguardando despacho', iniciar: 'Despachada' }
 
-export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar, soConcluir = false }) {
+export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar, soConcluir = false, reputacao = null }) {
   const [agora, setAgora] = useState(() => new Date())
   const [indice, setIndice] = useState(0)
   const [aberta, setAberta] = useState(null)
@@ -19,12 +20,11 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
   const navigate = useNavigate()
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
-  const trilhoId = useId()
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const hoje = useMemo(() => resumoDoDia(reservas, agora), [reservas, agora])
   const fila = useMemo(() => proximasSaidas(reservasDaFila, agora), [reservasDaFila, agora])
   const atual = Math.min(indice, Math.max(0, fila.length - 1))
-  const { rola, marcar, aoMexer } = useCarrossel(trilho, fila.map(({ b }) => b.id).join())
+  const { rola, ponta, andar, aoMexer } = useCarrossel(trilho, fila.map(({ b }) => b.id).join())
   const detalhe = fila.find(({ b }) => b.id === aberta)
 
   function atualizarIndice() {
@@ -42,23 +42,12 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
     setIndice(melhor)
   }
 
-  function irPara(i) {
-    const lista = trilho.current
-    const card = lista?.children[i]
-    if (!card) return
-    marcar()
-    lista.scrollTo({
-      left: card.offsetLeft - lista.firstElementChild.offsetLeft,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
-  }
-
   return (
     <div className="space-y-3">
       {/* Resumo do dia no estilo dos apps de banco: cartão escuro, valor
           principal com olho para esconder e atalhos quadrados. */}
-      <div className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="Resumo de hoje">
-        <div className="grid grid-cols-[1.35fr_1fr] gap-2">
+      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:flex lg:gap-2" aria-label="Resumo de hoje">
+        <div className={'grid grid-cols-[1.35fr_1fr] gap-2 lg:min-w-0 lg:flex-[3] ' + (reputacao ? 'lg:grid-cols-[1.35fr_1fr_1fr]' : '')}>
           <div className="rounded-2xl bg-white/[0.07] p-3.5">
             <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Pago · serviços de hoje</p>
               <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
@@ -71,10 +60,16 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
             <p className={`text-[22px] font-bold tabular-nums ${hoje.semDespacho ? 'text-amber-300' : ''}`}>{hoje.semDespacho}</p>
             <p className="text-[12px] text-white/60">{hoje.semDespacho ? 'para resolver' : hoje.servicos ? 'tudo despachado' : 'nada para hoje'}</p>
           </div>
+          {/* Só no PC: no celular a reputação tem cartão próprio, logo abaixo. */}
+          {reputacao && <Link to="/reputacao" className="hidden flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5 hover:bg-white/15 lg:flex">
+            <span className="flex items-center gap-1.5 text-[12px] text-white/60"><Star size={14} aria-hidden="true" />Sua reputação</span>
+            <span className="text-[22px] font-bold tabular-nums">{String(reputacao.rating_average).replace('.', ',')}</span>
+            <span className="text-[12px] text-white/60">{plural(reputacao.rating_count, 'avaliação', 'avaliações')}</span>
+          </Link>}
         </div>
-        <div className={'mt-2 grid gap-2 ' + (soConcluir ? 'grid-cols-1' : 'grid-cols-4')}>
+        <div className={'mt-2 grid gap-2 lg:mt-0 lg:flex-[2] ' + (soConcluir ? 'grid-cols-1' : 'grid-cols-4')}>
           {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].filter(([, rot]) => !soConcluir || rot === 'Extrato').map(([Ic, rot, to]) => (
-            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className={'flex items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15 ' + (soConcluir ? 'h-12' : 'aspect-square flex-col sm:aspect-auto sm:h-16')}>
+            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className={'flex items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 hover:bg-white/15 active:bg-white/15 ' + (soConcluir ? 'h-12 lg:h-auto' : 'aspect-square flex-col sm:aspect-auto sm:h-16 lg:h-auto')}>
               <Ic size={20} aria-hidden="true" />{rot}
             </button>
           ))}
@@ -88,24 +83,18 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
             {fila.length > 1 && !rola && <span className="text-xs font-bold text-gray-600">{fila.length}</span>}
             {fila.length > 1 && rola && (
               <div className="flex items-center gap-1.5">
-                <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600" aria-live="polite">{atual + 1} / {fila.length}</span>
-                {[[-1, ChevronLeft, 'Reserva anterior'], [1, ChevronRight, 'Próxima reserva']].map(([delta, Icon, label]) => (
-                  <button key={label} type="button" aria-label={label} aria-controls={trilhoId}
-                    disabled={atual + delta < 0 || atual + delta >= fila.length}
-                    onClick={() => irPara(atual + delta)}
-                    className="grid h-9 w-9 place-items-center rounded-full bg-white text-gray-700 shadow-sm ring-1 ring-gray-200 disabled:opacity-35">
-                    <Icon size={16} aria-hidden="true" />
-                  </button>
-                ))}
+                <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600 lg:hidden" aria-live="polite">{atual + 1} / {fila.length}</span>
+                <span className="mr-1 hidden text-xs font-bold text-gray-600 lg:inline">{fila.length}</span>
+                <Setas ponta={ponta} andar={andar} voltar="Reserva anterior" avancar="Próxima reserva" />
               </div>
             )}
           </div>
-          <div id={trilhoId} ref={trilho} onScroll={atualizarIndice} {...aoMexer}
+          <div ref={trilho} onScroll={atualizarIndice} {...aoMexer}
             className="relative flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain rounded-2xl pb-1 [overflow-anchor:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {fila.map(({ b, acao }) => {
               const q = quandoSai(b, agora)
               return (
-                <article key={b.id} className={`relative flex min-w-0 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 p-3.5 text-white shadow-sm ${fila.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[380px]`}>
+                <article key={b.id} className={`relative flex min-w-0 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-gray-900 to-gray-800 p-3.5 text-white shadow-sm ${fila.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[380px] lg:w-[calc((100%-0.5rem)/2)] xl:w-[calc((100%-1rem)/3)]`}>
                   <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brand/25 blur-2xl" />
                   <button type="button" onClick={() => setAberta(b.id)} aria-label={`Ver reserva ${b.booking_code || cliente(b)}`}
                     className="relative block w-full min-w-0 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">

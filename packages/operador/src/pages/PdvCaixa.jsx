@@ -15,16 +15,15 @@ export default function PdvCaixa() {
   const aba = params.get('aba') === 'extrato' ? 'extrato' : 'vender'
   // Mensalidade vencida: sem venda nova; o extrato serve para receber, pagar e ver a OS.
   const vencida = !!useMensalidade().data?.bloqueada
-  if (vencida) return <PdvBalanco embutido />
+  if (vencida) return <PdvBalanco />
   const ir = (id) => setParams(id === 'vender' ? {} : { aba: id }, { replace: true })
-  return <div>
-    <div className="px-4 pt-3 lg:px-6" role="tablist" aria-label="Caixa">
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-200/70 p-1 lg:max-w-sm">
+  // No PC as abas dividem a linha com os botões de cada tela (abas à esquerda).
+  const abas = <div className="px-4 pt-3 lg:mr-auto lg:w-80 lg:p-0" role="tablist" aria-label="Caixa">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-200/70 p-1">
         {ABAS.map(([id, rot, Ic]) => <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => ir(id)}
           className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition-colors ${aba === id ? 'bg-[#121214] text-white shadow' : 'text-gray-600'}`}>
           <Ic size={16} aria-hidden="true" />{rot}</button>)}
       </div>
     </div>
-    {aba === 'vender' ? <PdvVender embutido onExtrato={() => ir('extrato')} /> : <PdvBalanco embutido onVender={() => ir('vender')} />}
-  </div>
+  return aba === 'vender' ? <PdvVender abas={abas} onExtrato={() => ir('extrato')} /> : <PdvBalanco abas={abas} onVender={() => ir('vender')} />
 }

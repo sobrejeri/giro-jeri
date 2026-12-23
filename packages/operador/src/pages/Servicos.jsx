@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { Link } from 'react-router-dom'
 import { useServicosLigados } from '../lib/servicosLigados'
 import { PageSpinner } from '../components/ui/Spinner'
+import Carrossel from '../components/Carrossel'
 
 // Serviços: passeios, rotas de transfer e veículos numa tela só, cada um em
 // carrosséis por categoria. É AQUI que se decide o que aparece na loja e no
@@ -33,10 +34,10 @@ function Chave({ ligada, onClick, rotulo }) {
   </button>
 }
 
-function Carrossel({ titulo, total, children }) {
-  return <div className="mt-3">
-    <div className="mb-2 flex items-baseline gap-2 px-4 sm:px-0"><h3 className="text-[14px] font-bold text-gray-800">{titulo}</h3><span className="text-xs text-gray-400">{total}</span></div>
-    <div className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 sm:scroll-px-0 sm:px-0 [scrollbar-width:thin]">{children}</div>
+function Fileira({ titulo, total, children }) {
+  return <div className="mt-3 lg:mt-5">
+    <Carrossel nome={titulo} margem="px-4 sm:px-0" trilha="scroll-px-4 px-4 sm:scroll-px-0 sm:px-0"
+      cabeca={<><h3 className="text-[14px] font-bold text-gray-800">{titulo}</h3><span className="text-xs text-gray-400">{total}</span></>}>{children}</Carrossel>
   </div>
 }
 
@@ -67,15 +68,15 @@ export default function Servicos() {
   const waMsg = encodeURIComponent('Olá! Gostaria de solicitar uma mudança na frota liberada para meu operador.')
 
   return <div className="-mx-4 sm:mx-0">
-    <div className="px-4 sm:px-0">
+    <div className="px-4 sm:px-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-3 [&>p]:lg:col-span-2">
       <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado aparece na sua loja. Desligado sai dela.</strong> Passeios e rotas não mudam os pedidos que chegam do site da Turiva; veículos, sim.</span></p>
-      <Link to="/catalogo" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+      <Link to="/catalogo" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white lg:col-start-2 lg:row-start-2">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
         <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Meu catálogo</span><span className="block text-[12px] text-white/60">Crie os seus passeios, translados, veículos e temporadas</span></span>
         <ArrowRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
       </Link>
       {/* Abas no estilo de app de banco: três quadrados com o total ativo */}
-      <div className="mt-3 grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de serviço">
+      <div className="mt-3 grid grid-cols-3 gap-2 lg:col-start-1 lg:row-start-2" role="tablist" aria-label="Tipo de serviço">
         {SECOES.map(([id, rot, Ic]) => <button key={id} type="button" role="tab" aria-selected={secao === id} onClick={() => ir(id)}
           className={`flex flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${secao === id ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}>
           <Ic size={18} aria-hidden="true" className={secao === id ? 'text-brand' : 'text-gray-500'} />
@@ -89,7 +90,7 @@ export default function Servicos() {
 
     {secao === 'passeios' && <section aria-label="Passeios" className="mt-2">
       {!passeios.length && <Vazio Ic={Compass} texto="Nenhum passeio no catálogo." />}
-      {agrupar(passeios, (t) => t.categories?.name || 'Sem categoria').map(([cat, itens]) => <Carrossel key={cat} titulo={cat} total={`${itens.filter((t) => ligado('tour', t)).length}/${itens.length}`}>
+      {agrupar(passeios, (t) => t.categories?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((t) => ligado('tour', t)).length}/${itens.length}`}>
         {itens.map((t) => { const on = ligado('tour', t); const d = duracao(t.duration_hours)
           return <article key={t.id} className={`flex w-[164px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white transition-opacity lg:w-[190px] ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
             <div className="aspect-[4/3] bg-gradient-to-br from-orange-300 to-amber-200">{t.cover_image_url ? <img src={t.cover_image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-white/70"><Compass size={26} /></div>}</div>
@@ -97,12 +98,12 @@ export default function Servicos() {
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-gray-500">{d && <span className="inline-flex items-center gap-0.5"><Clock size={11} aria-hidden="true" />{d}</span>}{t.max_people && <span className="inline-flex items-center gap-0.5"><Users size={11} aria-hidden="true" />{t.max_people}</span>}{t.quote_only && <span className="font-semibold text-gray-700">Sob cotação</span>}</p>
               <div className="mt-auto"><Situacao on={on} bloqueado={bloqueado(t)} nome={t.name} onClick={() => mut.mutate({ tipo: 'tour', id: t.id, ligar: !on })}/></div></div>
           </article> })}
-      </Carrossel>)}
+      </Fileira>)}
     </section>}
 
     {secao === 'rotas' && <section aria-label="Rotas" className="mt-2">
       {!rotas.length && <Vazio Ic={ArrowRight} texto="Nenhuma rota no catálogo." />}
-      {agrupar(rotas, (r) => r.transfers?.name || r.transfer?.name || 'Sem categoria').map(([cat, itens]) => <Carrossel key={cat} titulo={cat} total={`${itens.filter((r) => ligado('transfer', r)).length}/${itens.length}`}>
+      {agrupar(rotas, (r) => r.transfers?.name || r.transfer?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((r) => ligado('transfer', r)).length}/${itens.length}`}>
         {itens.map((r) => { const on = ligado('transfer', r)
           return <article key={r.id} className={`flex w-[200px] shrink-0 snap-start flex-col rounded-2xl border bg-white p-3 transition-opacity lg:w-[230px] ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-teal-50 text-teal-600"><RouteIcon size={18} aria-hidden="true" /></span>
@@ -111,7 +112,7 @@ export default function Servicos() {
             <p className="mt-1 text-[12px] text-gray-500">{(!r.quote_only && brl(r.default_price)) || 'Sob cotação'}{r.night_fee ? <span className="ml-1 inline-flex items-center gap-0.5"><Moon size={11} aria-hidden="true" />+{brl(r.night_fee)}</span> : null}</p>
             <div className="mt-auto"><Situacao on={on} bloqueado={bloqueado(r)} nome={r.origin_name + ' para ' + r.destination_name} onClick={() => mut.mutate({ tipo: 'transfer', id: r.id, ligar: !on })}/></div>
           </article> })}
-      </Carrossel>)}
+      </Fileira>)}
     </section>}
 
     {secao === 'veiculos' && <section aria-label="Veículos" className="mt-2">
@@ -121,7 +122,7 @@ export default function Servicos() {
           {ADMIN_WHATSAPP && <a href={`https://wa.me/${ADMIN_WHATSAPP}?text=${waMsg}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 font-semibold text-sky-400"><MessageCircle size={14} aria-hidden="true" />Solicitar mudança</a>}</div>
       </div>
       {!veiculos.length && <Vazio Ic={Car} texto="Nenhum veículo liberado ainda." />}
-      {agrupar(veiculos, (v) => TIPO_VEICULO[v.vehicle_type] || v.vehicle_type || 'Outro').map(([cat, itens]) => <Carrossel key={cat} titulo={cat} total={`${itens.filter((v) => opera(v)).length}/${itens.length}`}>
+      {agrupar(veiculos, (v) => TIPO_VEICULO[v.vehicle_type] || v.vehicle_type || 'Outro').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((v) => opera(v)).length}/${itens.length}`}>
         {itens.map((v) => { const on = opera(v)
           return <article key={v.id} className={`w-[164px] shrink-0 snap-start overflow-hidden rounded-2xl border border-gray-200 bg-white sm:w-[190px] ${on ? '' : 'opacity-60'}`}>
             <div className="aspect-[4/3] bg-gray-100">{v.image_url ? <img src={v.image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-gray-400"><Car size={28} /></div>}</div>
@@ -132,7 +133,7 @@ export default function Servicos() {
                     <Chave ligada={on} rotulo={(on ? 'Deixar de trabalhar com ' : 'Trabalhar com ') + v.name} onClick={() => mut.mutate({ tipo: 'vehicle', id: v.id, ligar: !on })} /></div>
                 : <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-500"><MinusCircle size={12} aria-hidden="true" />Não liberado</p>}</div>
           </article> })}
-      </Carrossel>)}
+      </Fileira>)}
     </section>}
   </div>
 }

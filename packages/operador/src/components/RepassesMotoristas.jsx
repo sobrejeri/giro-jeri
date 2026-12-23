@@ -88,13 +88,13 @@ export default function RepassesMotoristas() {
       )}
 
       {/* Resumo no cartão escuro (estilo app de banco): o que você ainda deve em destaque. */}
-      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:max-w-3xl">
+      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-2">
         <div className="rounded-2xl bg-white/[0.07] p-4">
           <p className="flex items-center gap-1.5 text-[12px] text-white/60"><Wallet size={14} aria-hidden="true" />A pagar a motoristas e executores</p>
           <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums text-amber-300">{fmt(totals.pending)}</p>
           <p className="mt-1 text-[12px] text-white/50">Pagamento feito por você, fora da plataforma. Marque aqui o que já pagou.</p>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2 lg:mt-0">
           <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Já repassado</p><p className="text-[15px] font-bold tabular-nums text-emerald-400">{fmt(totals.paid)}</p></div>
           <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Serviços na lista</p><p className="text-[15px] font-bold tabular-nums">{rows.length}</p></div>
         </div>

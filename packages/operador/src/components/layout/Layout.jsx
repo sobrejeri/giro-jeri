@@ -109,10 +109,13 @@ export default function Layout() {
         <Header onMenu={() => setNavOpen(true)} />
         {restrito && <FaixaConcluir m={m} onPagar={() => setConcluindo(false)} />}
         <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none lg:overscroll-x-auto p-4 sm:p-6 scrollbar-thin">
-          {m?.controlada && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
-            ? <CartaoMensalidade m={m} />
-            : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}
-          <Outlet />
+          {/* Em monitor grande o conteúdo para em 1400px e fica no centro. */}
+          <div className="mx-auto w-full max-w-[1400px]">
+            {m?.controlada && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
+              ? <CartaoMensalidade m={m} />
+              : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}
+            <Outlet />
+          </div>
         </main>
       </div>
       {/* Aviso flutuante de nova solicitação — em qualquer tela do operador. */}

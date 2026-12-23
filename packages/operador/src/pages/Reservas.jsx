@@ -1288,8 +1288,8 @@ export default function Reservas({ soNovas = false }) {
         ) : (
           // Disponíveis = corridas (passeio/translado fixo) + cotações pendentes.
           // Mantém os dois tipos de card lado a lado pra operador não precisar
-          // pular de aba pra ver tudo que tem em aberto.
-          <div className="space-y-4">
+          // pular de aba pra ver tudo que tem em aberto. No PC, duas colunas.
+          <div className={'space-y-4 ' + (soNovas ? 'lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0 [&>section]:lg:col-span-2' : '')}>
             {pendingGroups.map((g) => g.type === 'combo' ? (
               <ComboCard
                 key={`combo-${g.gid}`}

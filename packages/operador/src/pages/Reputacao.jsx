@@ -61,7 +61,7 @@ export default function Reputacao() {
           <Card>
             <CardBody className="grid md:grid-cols-[220px_1fr] gap-6 items-center">
               <div className="text-center md:border-r md:border-gray-100 md:pr-6">
-                <p className="text-5xl font-extrabold text-gray-900 leading-none">{avg}</p>
+                <p className="text-5xl font-extrabold text-gray-900 leading-none">{avg == null ? avg : String(avg).replace('.', ',')}</p>
                 <div className="flex justify-center mt-2">
                   <Stars n={Math.round(avg)} size={18} />
                 </div>

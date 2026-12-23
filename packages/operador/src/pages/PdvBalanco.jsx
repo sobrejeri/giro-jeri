@@ -11,7 +11,7 @@ const ABAS = [['entradas', 'Entradas'], ['saidas', 'Saídas'], ['receber', 'A re
 const filtroAba = { entradas: m => m.kind !== 'despesa' && m.status === 'paid', saidas: m => m.kind === 'despesa' && m.status === 'paid',
   receber: m => m.kind !== 'despesa' && m.status === 'pending', pagar: m => m.kind === 'despesa' && m.status === 'pending' }
 
-export default function PdvBalanco({ embutido = false, onVender }) {
+export default function PdvBalanco({ abas, onVender }) {
   const [vista, setVista] = useState('transacoes')
   const [periodoSel, setPeriodo] = useState('diario')
   const [data, setData] = useState(diaTurnoISO())
@@ -28,12 +28,13 @@ export default function PdvBalanco({ embutido = false, onVender }) {
   const cards = [[TrendingUp, 'Balanço', res.balanco, 'bg-emerald-50 text-emerald-700', 'text-gray-900'], [Banknote, 'Vendas totais', res.vendas, 'bg-emerald-50 text-emerald-700', 'text-emerald-700'], [Receipt, 'Gastos totais', res.gastos, 'bg-red-50 text-red-600', 'text-red-600']]
 
   return <div className="min-h-[calc(100vh-64px)]">
-    <div className="flex flex-wrap items-center gap-2 px-4 pt-3 lg:border-b lg:border-gray-200 lg:bg-white lg:px-6 lg:py-3">
-      <h1 className={embutido ? 'sr-only' : 'mr-auto text-xl font-bold text-gray-900'}>Extrato</h1>{embutido && <span className="mr-auto" />}
-      <BotaoCaixa compacto/>
+    <h1 className="sr-only">Extrato</h1>
+    <div className="lg:flex lg:flex-wrap lg:items-center lg:gap-2">
+      {abas}
+      <div className="flex justify-end px-4 pt-3 lg:ml-auto lg:p-0"><BotaoCaixa compacto/></div>
     </div>
-    <div className="p-4 lg:p-6">
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-gray-200 bg-white p-1">
+    <div className="p-4 lg:px-0 lg:pb-0">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-gray-200 bg-white p-1 lg:w-80">
         {[['transacoes', 'Transações'], ['turnos', 'Turnos']].map(([k, rot]) => <button key={k} type="button" aria-pressed={vista === k} onClick={() => setVista(k)}
           className={'rounded-lg py-2.5 text-sm font-semibold ' + (vista === k ? 'bg-gray-900 text-white' : 'text-gray-500')}>{rot}</button>)}
       </div>

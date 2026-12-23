@@ -168,7 +168,7 @@ export default function Financeiro() {
 
       {/* KPIs */}
       {/* Resumo no cartão escuro: o que você recebe em destaque (olho esconde os valores). */}
-      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:max-w-3xl">
+      <div className="rounded-3xl bg-[#121214] p-3 text-white lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-2">
         <div className="rounded-2xl bg-white/[0.07] p-4">
           <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Você recebe · {PERIODS.find((p) => p.value === period)?.label.toLowerCase()}</p>
             <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
@@ -178,7 +178,7 @@ export default function Financeiro() {
             ? 'O total das reservas menos a comissão da Turiva. O saldo você recebe direto do cliente no embarque.'
             : 'O que o cliente pagou menos a comissão da Turiva. É o que cai na sua conta.'}</p>
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        <div className="mt-2 grid grid-cols-3 gap-2 lg:mt-0">
           {[[DollarSign, 'Pago pelos clientes', summary?.bruto, ''], [CreditCard, 'Comissão da Turiva', summary?.comissoes_plataforma, 'text-orange-300'], summary?.saldo_embarque > 0 && !(summary?.nao_creditado > 0)
             ? [AlertCircle, 'Saldo no embarque', summary.saldo_embarque, 'text-green-300']
             : [AlertCircle, 'Ainda vai cair', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
@@ -191,12 +191,14 @@ export default function Financeiro() {
         </div>
       </div>
 
+      {/* PC: os dois quadros de gráfico lado a lado */}
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:gap-5 lg:space-y-0 [&>*:only-child]:lg:col-span-2">
       {/* Receita por gateway (MP vs Pagar.me) */}
       {Array.isArray(summary?.by_gateway) && summary.by_gateway.length > 0 && (
         <Card>
           <CardHeader><h2 className="text-sm font-semibold text-gray-700">Recebimentos por meio de pagamento</h2></CardHeader>
           <CardBody>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className={`grid grid-cols-1 gap-3 ${summary.by_gateway.length > 1 ? 'sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2' : ''}`}>
               {summary.by_gateway.map((g) => (
                 <div key={g.gateway} className="rounded-xl border border-gray-100 p-4 bg-gray-50">
                   <div className="flex items-center justify-between mb-3">
@@ -222,8 +224,8 @@ export default function Financeiro() {
                   <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} axisLine={false} tickLine={false} tickFormatter={fmtEixo} width={64} />
                   <Tooltip formatter={(v, n) => [fmt(v), n]} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="bruto"       name="Pago pelos clientes"       fill="#FF6A00" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="voce_recebe" name="Você recebe" fill="#22c55e" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="bruto"       name="Pago pelos clientes"       fill="#FF6A00" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                  <Bar dataKey="voce_recebe" name="Você recebe" fill="#22c55e" radius={[4, 4, 0, 0]} maxBarSize={56} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -278,6 +280,8 @@ export default function Financeiro() {
           )}
         </CardBody>
       </Card>
+
+      </div>
 
       {/* O que o operador ganha — vem antes do razão da plataforma, porque é
           a pergunta dele. O "Detalhamento" abaixo é contexto. */}

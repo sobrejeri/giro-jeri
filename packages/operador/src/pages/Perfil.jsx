@@ -565,7 +565,8 @@ export default function Perfil() {
   const kyc          = form.recipient_kyc || DEFAULT_KYC
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 max-w-2xl">
+    <form onSubmit={handleSubmit} className="max-w-2xl space-y-5 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_auto_auto_auto_1fr] lg:items-start lg:gap-x-5 lg:[&>*]:col-start-1">
+      {/* PC: dados pessoais à direita (é o quadro alto); identidade e recebimento à esquerda. */}
 
       {/* Cabeçalho de identidade — quando é admin, aparece com a logo do Turiva,
           selo azul de verificado e "Administrador", para ser visto como
@@ -589,7 +590,7 @@ export default function Perfil() {
       ) : <MercadoPagoConnect />}
 
       {/* Dados Pessoais */}
-      <Card>
+      <Card className="lg:!col-start-2 lg:row-span-5 lg:row-start-1 lg:!mt-0">
         <CardHeader>
           <div className="flex items-center gap-2">
             <User size={16} className="text-gray-400" />
@@ -863,7 +864,7 @@ export default function Perfil() {
       )}
 
       {/* Ações */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 lg:col-span-full lg:row-start-6 lg:flex-row-reverse lg:border-t lg:border-gray-200 lg:pt-5">
         <Button type="submit" disabled={saveMut.isPending}>
           {saveMut.isPending ? 'Salvando…' : 'Salvar alterações'}
         </Button>
