@@ -961,7 +961,7 @@ export default function TransfersDesktop() {
                 }`}
               >
                 <Send size={16} />
-                {customLoading ? t('transfersPg.requesting') : t('transfersPg.requestQuote')}
+                {customLoading ? t('transfersPg.requesting') : opcoesCotacao.faltaItem ? 'Escolha um veículo ou serviço' : t('transfersPg.requestQuote')}
               </button>
             </div>
           )}

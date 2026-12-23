@@ -73,17 +73,21 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
       notas.trim(),
     ].filter(Boolean).join('\n') || undefined
   }
+  // Todo pedido leva um veículo ou um serviço opcional. Só passa sem quando o
+  // catálogo não tem nada para escolher.
+  const faltaItem = !rota && !(veiculosEscolhidos.length || extrasEscolhidos.length)
+    && (adicionais.isPending || adicionais.isError || veiculos.length + extras.length > 0)
   return {
-    veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
+    faltaItem, veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
     resetar, montarPedido, rota, dataIda, horaIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
-    podeCotar: !rota || (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida),
+    podeCotar: rota ? (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida) : !faltaItem,
     carregando: rota ? frota.isPending : adicionais.isPending,
     falhou: rota ? frota.isError : adicionais.isError,
     refazer: rota ? frota.refetch : adicionais.refetch,
   }
 }
 
-function Opcao({ item, ligado, onClick, extra = false }) {
+export function Opcao({ item, ligado, onClick, extra = false }) {
   return (
     <button type="button" aria-pressed={ligado} onClick={onClick}
       className={`flex min-h-11 w-full items-center gap-3 rounded-xl border p-2.5 text-left ${ligado ? 'border-brand bg-brand/5' : 'border-gray-200 bg-white'}`}>
@@ -103,7 +107,7 @@ export default function OpcoesCotacaoTranslado({ opcoes }) {
   return (
     <>
       <section aria-label="Veículos desejados" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
-        <div className="flex justify-between gap-2"><h2 className="text-xs font-bold uppercase text-gray-500">Veículos desejados</h2><span className="text-xs font-semibold text-brand">{opcoes.rota ? 'obrigatório' : 'opcional'}</span></div>
+        <div className="flex justify-between gap-2"><h2 className="text-xs font-bold uppercase text-gray-500">Veículos desejados</h2><span className="text-xs font-semibold text-brand">{opcoes.rota ? 'obrigatório' : 'veículo ou serviço'}</span></div>
         {opcoes.carregando ? <p className="text-sm text-gray-600">Carregando veículos da rota…</p>
           : opcoes.falhou ? <p className="text-sm text-gray-600">Não foi possível carregar os veículos. <button type="button" className="font-bold text-brand" onClick={() => opcoes.refazer()}>Tentar de novo</button></p>
           : opcoes.veiculos.length ? (

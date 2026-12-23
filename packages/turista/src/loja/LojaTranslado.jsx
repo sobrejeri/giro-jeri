@@ -14,7 +14,8 @@ import DateSheet from '../components/DateSheet'
 import { AvisoWhatsApp, CamposContato, CodigoWhatsApp, contatoCompleto, pedirCodigo } from '../components/EntrarComWhatsApp'
 import { PlaceInput, shortPlace } from '../pages/Transfers'
 import { PedidoEnviado, VeiculoLinha, umPorNome } from '../pages/PasseioPersonalizado'
-import { somenteTransporte } from '../lib/transporte'
+import { Opcao } from '../components/OpcoesCotacaoTranslado'
+import { somenteServicos, somenteTransporte } from '../lib/transporte'
 import { useLoja } from './LojaContext'
 
 const cartao = 'rounded-2xl border border-gray-100 bg-white p-4'
@@ -35,6 +36,7 @@ export default function LojaTranslado() {
   const [pessoas, setPessoas] = useState(2)
   const [notas, setNotas] = useState('')
   const [qtd, setQtd] = useState({}) // id do veículo → quantidade
+  const [extras, setExtras] = useState([]) // ids dos serviços opcionais
   const [verTodos, setVerTodos] = useState(false)
   const [contato, setContato] = useState({ nome: '', tel: '' })
   const [voltar, setVoltar] = useState(false)
@@ -59,18 +61,24 @@ export default function LojaTranslado() {
   }, [data])
 
   const catalogo = useQuery({ queryKey: ['vehicles', 'tour-custom'], queryFn: () => api.getVehicles({ is_active: 'true' }), staleTime: 300_000 })
-  const veiculos = useMemo(() => umPorNome(somenteTransporte(Array.isArray(catalogo.data) ? catalogo.data : catalogo.data?.data || [])
-    .filter(v => v.is_active !== false && v.is_transfer_allowed === true && v.modal === 'terrestre' && trabalhaCom(v))), [catalogo.data, loja.veiculos]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [veiculos, servicos] = useMemo(() => {
+    const itens = (Array.isArray(catalogo.data) ? catalogo.data : catalogo.data?.data || []).filter(v => v.is_active !== false && trabalhaCom(v))
+    return [umPorNome(somenteTransporte(itens).filter(v => v.is_transfer_allowed === true && v.modal === 'terrestre')), umPorNome(somenteServicos(itens).filter(v => v.is_transfer_allowed !== false))]
+  }, [catalogo.data, loja.veiculos]) // eslint-disable-line react-hooks/exhaustive-deps
   const escolhidos = veiculos.filter(v => qtd[v.id] > 0)
   const lugares = escolhidos.reduce((t, v) => t + (Number(v.seat_capacity) || 0) * qtd[v.id], 0)
   const nomesVeiculos = escolhidos.map(v => `${qtd[v.id]}× ${String(v.name).replace(/\s+/g, ' ').trim()}`).join(', ')
+  const servicosEscolhidos = servicos.filter(s => extras.includes(s.id)), nomesServicos = servicosEscolhidos.map(s => String(s.name).replace(/\s+/g, ' ').trim())
+  // Todo pedido leva um veículo ou um serviço opcional. Só passa sem quando a
+  // agência não tem nada para escolher no catálogo.
+  const faltaItem = !escolhidos.length && !servicosEscolhidos.length && veiculos.length + servicos.length > 0
   const mudar = (id, n) => setQtd(q => ({ ...q, [id]: Math.min(20, Math.max(0, (q[id] || 0) + n)) }))
 
   const momento = (d, h) => { const [hh, m] = (h || '00:00').split(':').map(Number); const x = new Date(d); x.setHours(hh, m, 0, 0); return x }
   const cedo = !!hora && momento(dia, hora) < primeiro
   const volta = voltar && diaVolta && diaVolta >= dia ? diaVolta : dia
-  const falta = de.trim().length < 2 ? 'Informe de onde você sai.' : para.trim().length < 2 ? 'Informe para onde você vai.' : !hora ? 'Escolha o horário.'
-    : cedo ? `Peça com ${HORAS_PADRAO_TRANSFER} horas de antecedência.` : voltar && !horaVolta ? 'Escolha o horário da volta.'
+  const falta = catalogo.isPending ? 'Carregando os veículos…' : catalogo.isError ? 'Não foi possível carregar os veículos.' : de.trim().length < 2 ? 'Informe de onde você sai.' : para.trim().length < 2 ? 'Informe para onde você vai.' : !hora ? 'Escolha o horário.'
+    : cedo ? `Peça com ${HORAS_PADRAO_TRANSFER} horas de antecedência.` : faltaItem ? 'Escolha um veículo ou um serviço opcional.' : voltar && !horaVolta ? 'Escolha o horário da volta.'
     : voltar && momento(volta, horaVolta) <= momento(dia, hora) ? 'A volta precisa ser depois da ida.' : !region?.id ? 'Carregando a região…' : !token && !contatoCompleto(contato.nome, contato.tel) ? 'Informe seu nome e WhatsApp.' : ''
   const diaTexto = (d) => isToday(d) ? 'Hoje' : isSameDay(d, addDays(startOfDay(new Date()), 1)) ? 'Amanhã' : format(d, 'EEEEEE, d MMM', { locale: ptBR })
   const porExtenso = (d, h) => `${format(d, 'EEEEEE, dd/MM', { locale: ptBR })} às ${h}`
@@ -80,7 +88,7 @@ export default function LojaTranslado() {
     try {
       const lado = (tipo, texto, lugar) => ({ [tipo + '_place_name']: texto.trim(), [tipo + '_place_id']: lugar?.place_id || undefined, [tipo + '_latitude']: lugar?.lat ?? undefined, [tipo + '_longitude']: lugar?.lon ?? undefined, [tipo + '_address_text']: lugar?.address || undefined })
       const trecho = (o, d, data, h, aviso) => api.requestQuote({ region_id: region.id, ...o, ...d, service_date: format(data, 'yyyy-MM-dd'), service_time: h, people_count: pessoas, luggage_count: 0,
-        special_notes: [nomesVeiculos && 'Veículos desejados: ' + nomesVeiculos, notas.trim(), aviso].filter(Boolean).join('\n') || undefined })
+        special_notes: [nomesVeiculos && 'Veículos desejados: ' + nomesVeiculos, nomesServicos.length > 0 && 'Serviços adicionais: ' + nomesServicos.join(', '), notas.trim(), aviso].filter(Boolean).join('\n') || undefined })
       // Ida e volta são dois pedidos: a agência dá um valor para cada trecho.
       if (!idaFeita) await trecho(lado('origin', de, deLugar), lado('destination', para, paraLugar), dia, hora, voltar && `Também pediu a volta: ${porExtenso(volta, horaVolta)}.`)
       if (voltar) {
@@ -88,7 +96,7 @@ export default function LojaTranslado() {
         try { await trecho(lado('origin', para, paraLugar), lado('destination', de, deLugar), volta, horaVolta, `Volta do translado de ${porExtenso(dia, hora)}.`) }
         catch (e) { throw new Error(`A ida já foi pedida. A volta não foi enviada: ${e.message || 'tente de novo.'}`) }
       }
-      setFeito({ titulo: voltar ? 'Translado, ida e volta' : 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: porExtenso(dia, hora) + (voltar ? ` · volta ${porExtenso(volta, horaVolta)}` : ''), pessoas, veiculos: nomesVeiculos, servicos: [] })
+      setFeito({ titulo: voltar ? 'Translado, ida e volta' : 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: porExtenso(dia, hora) + (voltar ? ` · volta ${porExtenso(volta, horaVolta)}` : ''), pessoas, veiculos: nomesVeiculos, servicos: nomesServicos })
     } catch (e) { setErro(e.message || 'Não foi possível enviar o pedido. Tente de novo.') }
     finally { setEnviando(false) }
   }
@@ -100,7 +108,7 @@ export default function LojaTranslado() {
     catch (e) { setErro(e.message || 'Não foi possível enviar o código no WhatsApp. Confira o número.') }
     finally { setEnviando(false) }
   }
-  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas(''); setVoltar(false); setDiaVolta(null); setHoraVolta(''); setIdaFeita(false); setQtd({}); setVerTodos(false) }
+  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas(''); setVoltar(false); setDiaVolta(null); setHoraVolta(''); setIdaFeita(false); setQtd({}); setExtras([]); setVerTodos(false) }
 
   const dataHora = (qual, d, h, setH) => <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0"><p className={rotulo + ' mb-1.5'}>{qual === 'volta' ? 'Data da volta' : 'Data'}</p><button type="button" onClick={() => setCalendario(qual)} className="flex h-12 w-full items-center gap-2 rounded-xl bg-gray-50 px-3 text-[15px] text-gray-900"><Calendar size={16} className="shrink-0 text-brand" aria-hidden="true"/><span className="truncate">{diaTexto(d)}</span></button></div>
@@ -129,11 +137,16 @@ export default function LojaTranslado() {
           <button type="button" disabled={pessoas >= 50} onClick={() => setPessoas(n => n + 1)} aria-label="Mais uma pessoa" className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 disabled:opacity-40"><Plus size={16}/></button></div></div>
       </section>
       {veiculos.length > 0 && <section className={cartao} aria-label="Veículos">
-        <div className="mb-2.5 flex items-baseline gap-2"><h2 className="flex-1 text-[15px] font-bold text-gray-900">Qual veículo você prefere?</h2><span className="text-[12px] text-gray-500">opcional</span></div>
+        <div className="mb-2.5 flex items-baseline gap-2"><h2 className="flex-1 text-[15px] font-bold text-gray-900">Escolha o veículo</h2><span className="text-[12px] font-semibold text-brand">{servicos.length ? 'veículo ou serviço' : 'obrigatório'}</span></div>
         <div className="space-y-2">{(verTodos ? veiculos : veiculos.filter((v, i) => i < 4 || qtd[v.id] > 0)).map(v => <VeiculoLinha key={v.id} v={v} qty={qtd[v.id] || 0} onMais={() => mudar(v.id, 1)} onMenos={() => mudar(v.id, -1)}/>)}</div>
         {veiculos.length > 4 && <button type="button" onClick={() => setVerTodos(t => !t)} className="mt-2 h-11 w-full rounded-xl bg-gray-50 text-[13px] font-semibold text-gray-700">{verTodos ? 'Ver menos' : `Ver todos (${veiculos.length})`}</button>}
-        <p role="status" className={'mt-2 text-[12.5px] ' + (lugares > 0 && lugares < pessoas ? 'font-semibold text-amber-700' : 'text-gray-500')}>{!escolhidos.length ? `Se não souber, ${nome} indica o melhor.` : lugares >= pessoas ? `Cabem até ${lugares} pessoas.` : `Cabem ${lugares} de ${pessoas} pessoas. Aumente a quantidade ou escolha outro.`}</p>
+        <p role="status" className={'mt-2 text-[12.5px] ' + (lugares > 0 && lugares < pessoas ? 'font-semibold text-amber-700' : 'text-gray-500')}>{!escolhidos.length ? 'Dá para escolher mais de um.' : lugares >= pessoas ? `Cabem até ${lugares} pessoas.` : `Cabem ${lugares} de ${pessoas} pessoas. Aumente a quantidade ou escolha outro.`}</p>
       </section>}
+      {servicos.length > 0 && <section className={cartao} aria-label="Serviços opcionais">
+        <div className="mb-2.5 flex items-baseline gap-2"><h2 className="flex-1 text-[15px] font-bold text-gray-900">Serviços opcionais</h2><span className="text-[12px] text-gray-500">{escolhidos.length ? 'se quiser' : 'ou escolha só o serviço'}</span></div>
+        <div className="space-y-2">{servicos.map(s => <Opcao key={s.id} item={s} extra ligado={extras.includes(s.id)} onClick={() => setExtras(x => x.includes(s.id) ? x.filter(i => i !== s.id) : [...x, s.id])}/>)}</div>
+      </section>}
+      {catalogo.isError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">Não foi possível carregar os veículos. <button type="button" onClick={() => catalogo.refetch()} className="underline">Tentar de novo</button></p>}
       </fieldset>
       <section className={cartao}>
         <button type="button" role="switch" aria-checked={voltar} disabled={idaFeita} onClick={() => setVoltar(v => !v)} className="flex min-h-[44px] w-full items-center gap-3 text-left disabled:opacity-60">
