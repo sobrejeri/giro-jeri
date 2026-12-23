@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Store, Camera, Loader2, Copy, Check, ExternalLink, X, Share2, AtSign, Circle, CheckCircle2, ChevronRight, Eye, Pipette, Trash2 } from 'lucide-react'
+import { Store, Camera, Loader2, Copy, Check, ExternalLink, X, Share2, AtSign, Circle, CheckCircle2, ChevronRight, Eye, Pipette, Trash2, PackagePlus } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import ResultadosLoja from '../components/ResultadosLoja'
@@ -76,6 +76,7 @@ export default function MinhaLoja() {
     onSuccess: r => { guardar(r.store); setForm(paraForm(r.store)); setAviso({ ok: true, texto: 'Loja salva.' }) },
     onError: falhou('Não foi possível salvar.'),
   })
+  const catalogo = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo(), staleTime: 60_000 })
   // Desligar manda só a situação: não depende dos campos em edição nem os perde.
   const situacao = useMutation({
     mutationFn: ({ active, body }) => api.saveStore({ ...body, active }),
@@ -102,6 +103,12 @@ export default function MinhaLoja() {
   if (isLoading || !form) return <PageSpinner />
   if (data?.available === false) return <div className="max-w-2xl mx-auto p-6 text-center text-gray-600"><Store className="mx-auto mb-2 text-gray-300" size={36}/>A lojinha ainda não foi liberada. Avise o administrador da Turiva.</div>
 
+  // A página da loja só abre para conta de agência (a de administração não tem loja).
+  if (data.conta_agencia === false) return <div className="mx-auto max-w-2xl lg:p-6"><section className="rounded-3xl bg-[#121214] p-5 text-white" aria-label="Situação da loja">
+          <p className="text-[16px] font-bold">Esta conta não tem loja</p>
+          <p className="mt-1 text-[14px] leading-relaxed text-white/70">Você está numa conta de administração. A loja só abre em conta de agência: entre com o e-mail da agência para montar, ligar e compartilhar o link.</p>
+        </section></div>
+
   const url = data.slug ? `${TURISTA_URL}/loja/${data.slug}` : null
   const completo = Array.isArray(data.store.ocultar)
   const personalizada = data.store.personalizada
@@ -122,6 +129,7 @@ export default function MinhaLoja() {
   function alternarLoja() {
     if (form.active) return situacao.mutate({ active: false })
     if (!zapOk) return pedirZap()
+    if (faltam.length) return irPara(faltam[0][3])
     situacao.mutate({ active: true, body: corpo() })
   }
   function enviarForm(e) {
@@ -139,6 +147,7 @@ export default function MinhaLoja() {
     if (!f) return
     try { const q = await quadrar(f); if (q.inteiro) setLogo(q); else enviarLogo.mutate(q.cheio) } catch (err) { setAviso({ ok: false, texto: err.message }) }
   }
+  const avisarDesligada = () => setAviso({ ok: false, texto: faltam.length ? 'Conclua os passos e ligue a loja para compartilhar o link.' : 'Ligue a loja para compartilhar o link.' })
   async function copiar() {
     try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }
     catch { setAviso({ ok: false, texto: 'O aparelho bloqueou a cópia. Segure o endereço para copiar.' }) }
@@ -148,9 +157,10 @@ export default function MinhaLoja() {
     try { await navigator.share({ title: form.nome || perfil?.full_name || 'Minha loja', url }) } catch { /* cancelado */ }
   }
   const proprios = (servicos.data?.services || []).filter(s => s.status === 'approved')
-  const passeiosNaLoja = (data.store.tour_ids || []).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
+  // Loja personalizada sem escolha feita mostra todos os passeios.
+  const passeiosNaLoja = (data.store.tour_ids || (personalizada ? data.catalog || [] : []).map(t => t.id)).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
   const passos = [
-    [zapOk, 'WhatsApp da agência', 'obrigatório para ligar', 'contato'],
+    [zapOk, 'WhatsApp da agência', 'por onde o cliente fala com você', 'contato'],
     ...(perfil ? [[!!perfil.profile_photo_url, 'Logo', 'a marca da sua agência', 'visual']] : []),
     [passeiosNaLoja > 0, 'Passeios na loja', 'escolha o que você vende', 'passeios'],
     [!!(form.bio || '').trim(), 'Descrição', personalizada ? 'aparece ao enviar o link' : 'conte o que você faz', 'visual'],
@@ -179,18 +189,19 @@ export default function MinhaLoja() {
             <div className="flex items-center gap-3">
               <span className={'h-2.5 w-2.5 shrink-0 rounded-full ' + (form.active ? 'bg-emerald-400' : 'bg-white/30')} aria-hidden="true"/>
               <p className="min-w-0 flex-1 text-[16px] font-bold leading-tight">{form.active ? 'Sua loja está no ar' : 'Sua loja está desligada'}</p>
-              <button type="button" disabled={situacao.isPending} onClick={alternarLoja}
+              <button type="button" disabled={situacao.isPending || (!form.active && faltam.length > 0)} onClick={alternarLoja}
                 className={'inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold disabled:opacity-60 ' + (form.active ? 'bg-white/10 text-white' : 'bg-brand text-white')}>{situacao.isPending && <Loader2 size={14} className="animate-spin"/>}{form.active ? 'Desligar' : 'Ligar loja'}</button>
             </div>
+            {!form.active && faltam.length > 0 && <p className="mt-2 text-[13px] text-amber-300">{faltam.length === 1 ? `Falta 1 passo: ${faltam[0][1].toLowerCase().replace('whatsapp', 'WhatsApp')}.` : `Faltam ${faltam.length} passos abaixo`} para ligar e compartilhar o link.</p>}
             {personalizada && <p className="mt-1 text-[12px] font-semibold text-emerald-300">Loja personalizada com a sua marca</p>}
             {url ? <p className="mt-3 select-all break-all text-[14px] text-white/60">{ENDERECO}<strong className="text-white">{data.slug}</strong></p>
               : <p className="mt-3 text-[13px] text-amber-300">Escolha o seu @ em Perfil para criar o endereço da loja.</p>}
           </div>
           {url && <div className="mt-2 grid grid-cols-4 gap-2">
-            <button type="button" onClick={copiar} className={tile}>{copiado ? <Check size={20} className="text-emerald-400" aria-hidden="true"/> : <Copy size={20} aria-hidden="true"/>}{copiado ? 'Copiado' : 'Copiar'}</button>
-            <button type="button" onClick={compartilhar} className={tile}><Share2 size={20} aria-hidden="true"/>Enviar</button>
+            <button type="button" onClick={form.active ? copiar : avisarDesligada} className={tile + (form.active ? '' : ' opacity-40')}>{copiado ? <Check size={20} className="text-emerald-400" aria-hidden="true"/> : <Copy size={20} aria-hidden="true"/>}{copiado ? 'Copiado' : 'Copiar'}</button>
+            <button type="button" onClick={form.active ? compartilhar : avisarDesligada} className={tile + (form.active ? '' : ' opacity-40')}><Share2 size={20} aria-hidden="true"/>Enviar</button>
             {form.active ? <a href={url} target="_blank" rel="noopener noreferrer" className={tile}><ExternalLink size={20} aria-hidden="true"/>Ver loja</a>
-              : <button type="button" onClick={() => setAviso({ ok: false, texto: 'Ligue a loja para abrir a página.' })} className={tile + ' opacity-40'}><ExternalLink size={20} aria-hidden="true"/>Ver loja</button>}
+              : <button type="button" onClick={avisarDesligada} className={tile + ' opacity-40'}><ExternalLink size={20} aria-hidden="true"/>Ver loja</button>}
             <Link to="/perfil" className={tile}><AtSign size={20} aria-hidden="true"/>Trocar @</Link>
           </div>}
         </section>
@@ -256,21 +267,25 @@ export default function MinhaLoja() {
 
         {aba === 'passeios' && <>
           <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
-          <MeusServicos/>
+          {catalogo.data?.available ? <Link to="/catalogo" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
+            <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
+            <ChevronRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
+          </Link> : catalogo.isLoading ? null : <MeusServicos/>}
         </>}
         {aba === 'resultados' && <ResultadosLoja personalizada={personalizada}/>}
         </div>
         {!personalizada && <ConvitePersonalizada/>}
 
         {/* Prévia (no celular) e salvar ficam à mão (o canto é do assistente). */}
-        {(pendente || (!pc && url)) && <div className="sticky bottom-4 z-20 mr-16 flex gap-2 lg:mr-0">
-          {!pc && url && <button type="button" onClick={() => setVerPrevia(true)} className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#121214] px-5 text-sm font-bold text-white shadow-lg"><Eye size={17} aria-hidden="true"/>Prévia</button>}
+        {(pendente || (!pc && previa)) && <div className="sticky bottom-4 z-20 mr-16 flex gap-2 lg:mr-0">
+          {!pc && previa && <button type="button" onClick={() => setVerPrevia(true)} className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#121214] px-5 text-sm font-bold text-white shadow-lg"><Eye size={17} aria-hidden="true"/>Prévia</button>}
           {pendente && <button type="button" onClick={enviarForm} disabled={salvar.isPending} className="h-12 flex-1 rounded-xl bg-brand px-4 text-sm font-bold text-white shadow-lg disabled:opacity-60 lg:flex-none lg:px-8">{salvar.isPending ? 'Salvando…' : 'Salvar alterações'}</button>}
         </div>}
       </div>
 
       {/* No computador, a loja de verdade ao lado, mudando enquanto a agência edita. */}
-      {pc && url && <aside className="sticky top-4 self-start" aria-label="Prévia da loja">
+      {pc && previa && <aside className="sticky top-4 self-start" aria-label="Prévia da loja">
         <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-400">Prévia{pendente ? ' · ainda não salvo' : ''}</p>
         <div className="h-[calc(100vh-8rem)] max-h-[720px] overflow-hidden rounded-[30px] border-[7px] border-[#121214] shadow-xl">{previa}</div>
       </aside>}
@@ -278,7 +293,7 @@ export default function MinhaLoja() {
 
     {verPrevia && !pc && <div role="dialog" aria-modal="true" aria-label="Prévia da loja" className="fixed inset-0 z-[70] flex flex-col bg-[#121214]">
       <div className="flex h-14 shrink-0 items-center gap-3 px-4 text-white"><p className="min-w-0 flex-1 truncate text-sm font-bold">Prévia da loja{pendente && <span className="font-normal text-white/60"> · ainda não salvo</span>}</p>
-        <button type="button" autoFocus onClick={() => setVerPrevia(false)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-4 text-sm font-bold"><X size={16} aria-hidden="true"/>Fechar</button></div>
+        <button type="button" autoFocus onClick={() => setVerPrevia(false)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-4 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-white/60"><X size={16} aria-hidden="true"/>Fechar</button></div>
       <div className="min-h-0 flex-1">{previa}</div>
     </div>}
 

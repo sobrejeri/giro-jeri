@@ -19,6 +19,7 @@
 
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 
 const router = Router();
 
@@ -42,10 +43,11 @@ function textoLimpo(s, max = 4000) {
 
 // Passeios ativos com preço E imagem de capa (requisito da Meta/Google).
 async function itensDeTours() {
-  const { data, error } = await supabase
+  const { passeiosDaTuriva } = await filtrosDaTuriva();
+  const { data, error } = await passeiosDaTuriva(supabase
     .from('tours')
     .select('id, name, short_description, full_description, cover_image_url, from_price, shared_price_per_person, base_price, is_active, categories(name)')
-    .eq('is_active', true)
+    .eq('is_active', true))
     .order('name');
   if (error) throw error;
 
@@ -73,10 +75,11 @@ async function itensDeTours() {
 // Rotas de translado ativas (de um translado também ativo) com preço E imagem.
 // Sem página de detalhe por rota, o link aponta para a aba de translados.
 async function itensDeTransfers() {
-  const { data, error } = await supabase
+  const { soDaTuriva } = await filtrosDaTuriva();
+  const { data, error } = await soDaTuriva(supabase
     .from('transfer_routes')
     .select('id, origin_name, destination_name, default_price, cover_image_url, is_active, transfers(name, short_description, full_description, base_price, is_active)')
-    .eq('is_active', true)
+    .eq('is_active', true))
     .order('origin_name');
   if (error) throw error;
 

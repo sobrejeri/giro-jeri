@@ -139,7 +139,7 @@ router.post('/', authenticate, async (req, res, next) => {
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
     const { loja: slugLoja, tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
-    const pedido = slugLoja ? await reservarPedido('passeio', slugLoja) : null
+    const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date) : null
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
     let { data, error } = await supabase

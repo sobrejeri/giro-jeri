@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import { filterByRadius } from '../services/geo.js';
+import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { agenciaDaLoja } from '../services/lojaPedidos.js';
 
 const router = Router();
 
@@ -56,16 +58,25 @@ async function gravarVeiculo(executar, payload) {
 // GET /api/vehicles — lista veículos (público)
 router.get('/', async (req, res, next) => {
   try {
-    const { region_id, vehicle_type, is_active, lat, lon, radius } = req.query;
-    let query = supabase
+    const { region_id, vehicle_type, is_active, lat, lon, radius, loja } = req.query;
+    const montar = () => supabase
       .from('vehicles')
       .select('*, regions ( id, name, center_latitude, center_longitude, service_radius_km )')
       .order('name');
+    // Veículo criado por agência só aparece na loja dela.
+    const { soDaTuriva } = await filtrosDaTuriva();
+    let query = soDaTuriva(montar());
     if (region_id)   query = query.eq('region_id', region_id);
     if (vehicle_type) query = query.eq('vehicle_type', vehicle_type);
     if (is_active !== undefined) query = query.eq('is_active', is_active === 'true');
-    const { data, error } = await query;
+    let { data, error } = await query;
     if (error) throw error;
+    const agencia = loja ? await agenciaDaLoja(loja) : null;
+    if (agencia) {
+      const proprios = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved').eq('is_active', true);
+      if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
+      data = [...(data || []), ...(proprios.data || []).filter((v) => !vehicle_type || v.vehicle_type === vehicle_type)];
+    }
 
     const filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
     res.json(filtered);

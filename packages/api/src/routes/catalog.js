@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
+import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 
 const router = Router();
 router.use(authenticate);
@@ -406,9 +407,11 @@ function normalizarCategorias({ category_ids, category_id }) {
 
 router.get('/tours', async (req, res, next) => {
   try {
-    const { data, error } = await req.supabase
+    // O que cada agência criou fica em "Serviços de agências" e no catálogo dela.
+    const { passeiosDaTuriva } = await filtrosDaTuriva();
+    const { data, error } = await passeiosDaTuriva(req.supabase
       .from('tours')
-      .select('*, categories(id, name, slug)')
+      .select('*, categories(id, name, slug)'))
       .order('display_order', { ascending: true })
       .order('name');
     if (error) throw error;
@@ -630,9 +633,10 @@ router.delete('/tours/:id', requireAdmin, async (req, res, next) => {
 
 router.get('/transfers', async (req, res, next) => {
   try {
-    const { data, error } = await req.supabase
+    const { soDaTuriva } = await filtrosDaTuriva();
+    const { data, error } = await soDaTuriva(req.supabase
       .from('transfers')
-      .select('id, name, is_active, short_description, pricing_mode, display_order, booking_cutoff_time, min_advance_hours, region_id, region_ids')
+      .select('id, name, is_active, short_description, pricing_mode, display_order, booking_cutoff_time, min_advance_hours, region_id, region_ids'))
       .order('name');
     if (error) throw error;
     res.json(data);
@@ -721,7 +725,8 @@ router.get('/transfer-routes', async (req, res, next) => {
     let query = req.supabase
       .from('transfer_routes').select('*, transfers(id, name, booking_cutoff_time)').order('origin_name');
     if (transfer_id) query = query.eq('transfer_id', transfer_id);
-    const { data, error } = await query;
+    const { soDaTuriva } = await filtrosDaTuriva();
+    const { data, error } = await soDaTuriva(query);
     if (error) throw error;
     res.json(data);
   } catch (err) { next(err); }

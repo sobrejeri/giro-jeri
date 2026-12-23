@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2 } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR } from '../../lib/mensalidade'
@@ -28,6 +28,7 @@ const NAV = [
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
   { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // passeios, rotas e veículos
+  { to: '/catalogo',   icon: PackagePlus,     label: 'Meu catálogo', seg: 'tours'   }, // o que a própria agência cria
   { to: '/financeiro', icon: BarChart3,       label: 'Financeiro',   seg: 'tours'   },
   // Só para operador vinculado a uma empresa (ver `daEmpresa` abaixo).
   { to: '/vendas-externas', icon: ClipboardList, label: 'Vendas externas', seg: 'tours', empresa: true },

@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { validAnalyticsId, readAnalyticsChoice, writeAnalyticsChoice, syncAnalytics, ANALYTICS_CHOICE_EVENT, publicAnalyticsPath } from '../lib/analytics.mjs'
+import { emPrevia } from '../loja/previa'
 
 export function AnalyticsConsent({id}) {
   const {pathname,search}=useLocation()
@@ -13,7 +14,7 @@ export function AnalyticsConsent({id}) {
   useLayoutEffect(()=>{
     try{syncAnalytics({id,choice,pathname,search})}catch{/* Analytics never interrupts navigation. */}
   },[id,choice,pathname,search])
-  if(!validAnalyticsId(id)||choice||!publicAnalyticsPath(pathname,search))return null
+  if(!validAnalyticsId(id)||choice||emPrevia()||!publicAnalyticsPath(pathname,search))return null
   const choose=value=>{writeAnalyticsChoice(value);setChoice(value)}
   return <aside aria-label="Preferências de métricas" className="fixed z-[70] bottom-20 lg:bottom-4 left-4 right-4 lg:left-auto lg:right-6 max-w-md mx-auto lg:mx-0 bg-white text-gray-900 rounded-2xl border border-gray-200 shadow-lg p-4 space-y-3">
     <h2 className="font-semibold text-sm">Métricas de navegação</h2>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, MinusCircle, ArrowRight, Moon } from 'lucide-react'
+import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, MinusCircle, ArrowRight, Moon, PackagePlus } from 'lucide-react'
 import { api } from '../lib/api'
+import { Link } from 'react-router-dom'
 import { PageSpinner } from '../components/ui/Spinner'
 
 // Serviços: passeios, rotas de transfer e veículos numa tela só, cada um em
@@ -73,7 +74,12 @@ export default function Servicos() {
 
   return <div className="-mx-4 sm:mx-0">
     <div className="px-4 sm:px-0">
-      <p className="text-sm text-gray-500">O que você executa: passeios, rotas de transfer e veículos. Só a administração cria ou edita os itens.</p>
+      <p className="text-sm text-gray-500">O que você executa do catálogo da Turiva: passeios, rotas de transfer e veículos.</p>
+      <Link to="/catalogo" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
+        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Meu catálogo</span><span className="block text-[12px] text-white/60">Crie os seus passeios, translados, veículos e temporadas</span></span>
+        <ArrowRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
+      </Link>
       {/* Abas no estilo de app de banco: três quadrados com o total ativo */}
       <div className="mt-3 grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de serviço">
         {SECOES.map(([id, rot, Ic]) => <button key={id} type="button" role="tab" aria-selected={secao === id} onClick={() => ir(id)}

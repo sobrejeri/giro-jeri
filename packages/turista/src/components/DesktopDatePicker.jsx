@@ -6,6 +6,7 @@ import {
 import { ptBR } from 'date-fns/locale'
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { isHighSeasonIso } from '../lib/season'
+import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 
 /**
  * DesktopDatePicker — campo de data com calendário popover para telas grandes.
@@ -86,7 +87,7 @@ export default function DesktopDatePicker({ valueIso, onChange, minIso, seasons 
           <div className="grid grid-cols-7 gap-y-0.5">
             {Array.from({ length: offset }).map((_, i) => <div key={`e${i}`} />)}
             {days.map((day) => {
-              const past = isBefore(day, minDate)
+              const past = isBefore(day, minDate) || diaFechado(format(day, 'yyyy-MM-dd'))
               const sel  = !!value && isSameDay(day, value)
               const hs   = isHighSeasonIso(format(day, 'yyyy-MM-dd'), seasons)
               return (
@@ -109,6 +110,7 @@ export default function DesktopDatePicker({ valueIso, onChange, minIso, seasons 
             })}
           </div>
 
+          {temDiaFechado() && <p className="mt-3 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
           {hasSeasons && (
             <div className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-50 text-[11px] text-amber-600">
               <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />

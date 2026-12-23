@@ -8,6 +8,7 @@ import EstacionamentoPainel from './pages/Estacionamento'
 import Financeiro from './pages/Financeiro'
 import MinhaLoja from './pages/MinhaLoja'
 import Servicos from './pages/Servicos'
+import MeuCatalogo from './pages/MeuCatalogo'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
 import Perfil from './pages/Perfil'
@@ -90,6 +91,7 @@ export default function App() {
         <Route path="estacionamento/meu-local"    element={<EstacionamentoPainel section="meulocal" />} />
         {/* Passeios, rotas e veículos agora ficam numa tela só (Serviços). */}
         <Route path="servicos"   element={<Servicos />} />
+        <Route path="catalogo"   element={<MeuCatalogo />} />
         <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
         <Route path="financeiro" element={<Financeiro />} />
         <Route path="passeios"   element={<Navigate to="/servicos#passeios" replace />} />

@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
-import { api } from '../lib/api'
+import { api, consultaTemporadas } from '../lib/api'
 import {
   Route, Zap, Clock, Users, Car, ShieldCheck, Timer, Headphones,
   Calendar, Plus, Minus, Send, CheckCircle2, Info, ChevronRight, Check,
@@ -288,8 +288,7 @@ export default function TransfersDesktop() {
   // Alta temporada: regras (datas exatas) p/ colorir o calendário em laranja
   // e avisar quando a data escolhida cai dentro de uma delas.
   const { data: seasonsData } = useQuery({
-    queryKey: ['seasons', region?.id],
-    queryFn:  () => api.getSeasons(region?.id ? { region_id: region.id } : {}),
+    ...consultaTemporadas(region?.id, 'transfer', rotaEscolhida?.id),
     staleTime: 10 * 60 * 1000,
     retry: 3,
   })
@@ -458,11 +457,12 @@ export default function TransfersDesktop() {
 
   // Acréscimo de alta temporada / feriado já no resumo (antes de confirmar)
   const { data: surchargeData } = useQuery({
-    queryKey: ['transfer-surcharge', region?.id, date, cartTotal],
+    queryKey: ['transfer-surcharge', region?.id, date, cartTotal, matched?.id],
     queryFn:  () => api.transferSurcharge({
       region_id:    region.id,
       service_date: date,
       subtotal:     cartTotal,
+      service_id:   matched.id,
     }),
     enabled:   !!matched && cartItems.length > 0 && cartTotal > 0 && !!region?.id,
     staleTime: 30_000,

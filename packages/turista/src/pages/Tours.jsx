@@ -1,11 +1,11 @@
-import { logoDaMarca, nomeDaMarca, lojaAberta } from '../lib/lojaAberta'
+import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { api } from '../lib/api'
+import { api, consultaTemporadas } from '../lib/api'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
 import { duracao } from '../lib/formato'
 import { dificuldade } from '../lib/dificuldade'
@@ -378,7 +378,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
         <div className="grid grid-cols-7 px-4 gap-y-0.5 mb-4">
           {Array.from({ length: offset }).map((_, i) => <div key={`e${i}`} />)}
           {days.map((day) => {
-            const past     = isBefore(day, today)
+            const past     = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'))
             const selected = isSameDay(day, value)
             const todayDay = isToday(day)
             const highSeason = seasons?.length
@@ -406,6 +406,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
           })}
         </div>
 
+        {temDiaFechado() && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
         {(seasons?.length > 0 || highSeasonMonths?.size > 0) && (
           <div className="flex items-center gap-2 px-5 pb-2 text-[11px] text-amber-600">
             <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
@@ -508,8 +509,7 @@ export default function Tours({ visual2026 = false }) {
   })
   // Alta temporada: meses com acréscimo, p/ sinalizar no calendário.
   const { data: seasonsData } = useQuery({
-    queryKey: ['seasons', region?.id],
-    queryFn:  () => api.getSeasons(region?.id ? { region_id: region.id } : {}),
+    ...consultaTemporadas(region?.id, 'tour', sheetTourId || selectedId),
     staleTime: 10 * 60 * 1000,
     retry: 3,               // API pode estar “acordando” (Render) — não desistir na 1ª
     refetchOnWindowFocus: true,

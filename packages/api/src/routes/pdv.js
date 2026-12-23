@@ -18,6 +18,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
+import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
@@ -164,11 +165,14 @@ router.get('/opcoes', async (req, res, next) => {
     let { data: tours, error: tErr } = await supabase.from('tours').select('id, name, shared_price_per_person').eq('is_active', true).is('owner_operator_id', null).order('display_order');
     if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, shared_price_per_person').eq('is_active', true).order('display_order'));
     for (const t of tours || []) if (!off.has('tour:' + t.id)) servicos.push({ id: t.id, nome: t.name, preco: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, grupo: 'Passeios' });
-    const { data: rotas } = await supabase.from('transfer_routes').select('id, origin_name, destination_name, default_price').eq('is_active', true);
+    // Rotas e veículos: catálogo da Turiva + o que esta agência criou (nunca o de outra).
+    const meu = (q) => (temCatalogo ? q.or(`owner_operator_id.is.null,owner_operator_id.eq.${req.user.id}`) : q);
+    const temCatalogo = await catalogoPronto();
+    const { data: rotas } = await meu(supabase.from('transfer_routes').select('id, origin_name, destination_name, default_price').eq('is_active', true));
     for (const r of rotas || []) if (!off.has('transfer:' + r.id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: r.default_price != null ? Number(r.default_price) : null, grupo: 'Transfers' });
     // is_transport (089): false = serviço opcional (ex.: guia), não veículo.
-    let { data: veiculos, error: vErr } = await supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity, requires_opt_in, is_transport').eq('is_active', true).order('display_order');
-    if (vErr) ({ data: veiculos } = await supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity').eq('is_active', true));
+    let { data: veiculos, error: vErr } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity, requires_opt_in, is_transport').eq('is_active', true)).order('display_order');
+    if (vErr) ({ data: veiculos } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity').eq('is_active', true)));
     const meus = (veiculos || []).filter(v => v.requires_opt_in ? on.has('vehicle:' + v.id) : !off.has('vehicle:' + v.id));
     res.json({
       servicos,

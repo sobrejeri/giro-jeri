@@ -1,6 +1,7 @@
 import { supabase } from '../supabase.js';
 import dayjs from 'dayjs';
 import { calcularSubtotalVeiculosTransfer } from './transferRoutePricing.js';
+import { acrescimoDaAgencia, cupomServe, donoDoServico } from './catalogoAgencia.js';
 
 // =============================================================================
 // MOTOR DE PREÇOS — Turiva
@@ -101,7 +102,10 @@ export async function getHolidayAddition(regionId, serviceDate, subtotal) {
 // propósito para aquele dia; a temporada é a regra geral do período.
 //
 // Nunca soma os dois. Sem data especial cadastrada, vale a alta temporada.
-export async function getDateSurcharge(regionId, serviceDate, subtotal) {
+//
+// Serviço criado por uma agência (`dono`) segue só as temporadas dela.
+export async function getDateSurcharge(regionId, serviceDate, subtotal, dono = null) {
+  if (dono) return acrescimoDaAgencia(dono, serviceDate, subtotal);
   const [season, holiday] = await Promise.all([
     getSeasonAddition(regionId, serviceDate, subtotal),
     getHolidayAddition(regionId, serviceDate, subtotal),
@@ -110,7 +114,7 @@ export async function getDateSurcharge(regionId, serviceDate, subtotal) {
 }
 
 // ── Valida e calcula desconto de cupom ─────────────────
-export async function applyCoupon(code, userId, regionId, serviceType, subtotal) {
+export async function applyCoupon(code, userId, regionId, serviceType, subtotal, dono = null) {
   if (!code) return { discount: 0, couponId: null };
 
   const { data: coupon, error } = await supabase
@@ -122,6 +126,10 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal)
 
   if (error || !coupon) {
     throw { status: 400, message: 'Cupom inválido ou não encontrado' };
+  }
+
+  if (!cupomServe(coupon, dono)) {
+    throw { status: 400, message: 'Este cupom não vale para o serviço escolhido' };
   }
 
   // Verifica vigência
@@ -212,13 +220,15 @@ export async function calculatePrivateTour({
     throw { status: 400, message: 'Selecione pelo menos um veículo' };
   }
 
+  const dono = await donoDoServico('tour', tourId);
+
   // Busca regras de preço para cada veículo neste passeio
   let subtotal = 0;
   const vehicleDetails = [];
 
   for (const v of vehicles) {
     // Tenta regra específica para o passeio primeiro, depois regra geral
-    const { data: rule } = await supabase
+    let busca = supabase
       .from('vehicle_pricing_rules')
       .select(`
         base_price,
@@ -226,8 +236,10 @@ export async function calculatePrivateTour({
       `)
       .eq('vehicle_id', v.vehicleId)
       .eq('service_type', 'tour')
-      .eq('is_active', true)
-      .or(`service_id.eq.${tourId},service_id.is.null`)
+      .eq('is_active', true);
+    // Passeio de agência: só os veículos que ela precificou nele.
+    busca = dono ? busca.eq('service_id', tourId) : busca.or(`service_id.eq.${tourId},service_id.is.null`);
+    const { data: rule } = await busca
       .order('service_id', { ascending: false, nullsFirst: false }) // específico antes do genérico
       .limit(1)
       .single();
@@ -255,13 +267,13 @@ export async function calculatePrivateTour({
   subtotal = Math.round(subtotal * 100) / 100;
 
   // Alta temporada
-  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal);
+  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal, dono);
 
   const subtotalWithSeason = subtotal + seasonAddition;
 
   // Cupom
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'tour', subtotalWithSeason
+    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;
@@ -296,6 +308,7 @@ export async function calculateSharedTour({
   couponCode,
   userId,
 }) {
+  const dono = await donoDoServico('tour', tourId);
   const { data: tour } = await supabase
     .from('tours')
     .select('name, shared_price_per_person, is_shared_enabled')
@@ -316,12 +329,12 @@ export async function calculateSharedTour({
   const subtotal = Math.round(tour.shared_price_per_person * peopleCount * 100) / 100;
   if (!amountFitsBooking(subtotal)) throw invalidTotal;
 
-  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal);
+  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal, dono);
   const subtotalWithSeason = subtotal + seasonAddition;
   if (!amountFitsBooking(subtotalWithSeason)) throw invalidTotal;
 
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'tour', subtotalWithSeason
+    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;
@@ -365,14 +378,15 @@ export async function calculateTabbedTransfer({
   const { subtotal, details } = await calcularSubtotalVeiculosTransfer(supabase, {
     routeId, regionId, vehicles,
   });
+  const dono = await donoDoServico('transfer', routeId);
   const { data: route } = await supabase.from('transfer_routes')
     .select('origin_name, destination_name').eq('id', routeId).maybeSingle();
   if (!route) throw { status: 404, message: 'Rota não encontrada ou indisponível' };
-  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal);
+  const seasonAddition = await getDateSurcharge(regionId, serviceDate, subtotal, dono);
   const subtotalWithSeason = subtotal + seasonAddition;
 
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'transfer', subtotalWithSeason
+    couponCode, userId, regionId, 'transfer', subtotalWithSeason, dono
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;

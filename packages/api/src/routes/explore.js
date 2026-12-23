@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
@@ -68,10 +69,11 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
     // Passeios/transfers das regiões visíveis (posicionados na coord própria ou,
     // faltando, no centro da região).
     if (types.includes('tours') && regIds.length) {
-      const { data, error } = await supabase
+      const { passeiosDaTuriva } = await filtrosDaTuriva();
+      const { data, error } = await passeiosDaTuriva(supabase
         .from('tours')
         .select('id, name, slug, cover_image_url, latitude, longitude, region_id, region_ids')
-        .eq('is_active', true)
+        .eq('is_active', true))
         .or(`region_id.in.(${regIds.join(',')}),region_ids.ov.{${regIds.join(',')}}`)
         .limit(limit);
       if (error) throw error;
@@ -82,10 +84,11 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
     }
 
     if (types.includes('transfers') && regIds.length) {
-      const { data, error } = await supabase
+      const { soDaTuriva } = await filtrosDaTuriva();
+      const { data, error } = await soDaTuriva(supabase
         .from('transfers')
         .select('id, name, latitude, longitude, region_id, region_ids')
-        .eq('is_active', true)
+        .eq('is_active', true))
         .or(`region_id.in.(${regIds.join(',')}),region_ids.ov.{${regIds.join(',')}}`)
         .limit(limit);
       if (error) throw error;

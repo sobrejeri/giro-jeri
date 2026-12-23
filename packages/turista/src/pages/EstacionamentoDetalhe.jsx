@@ -418,6 +418,7 @@ export default function EstacionamentoDetalhe() {
             : (saidaD ? new Date(saidaD + 'T00:00:00') : null)}
           minDate={sheet === 'saida' && entradaD ? new Date(entradaD + 'T00:00:00') : startOfDay(new Date())}
           seasons={lot?.season_rules}
+          todosOsDias
           onChange={(day) => {
             const s = format(day, 'yyyy-MM-dd')
             if (sheet === 'entrada') { setEntradaD(s); setSaidaD((sd) => (sd && sd < s ? '' : sd)) }

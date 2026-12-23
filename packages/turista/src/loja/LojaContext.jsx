@@ -86,9 +86,10 @@ export function LojaProvider({ slug, children }) {
     passeios: daTuriva.length || loja.vitrine_escolhida ? new Set(daTuriva) : null,
     proprios: servicos.filter((s) => s.own).map(paraCartao),
     veiculosFora: new Set(loja.veiculos_fora), rotasFora: new Set(loja.rotas_fora),
+    rotasProprias: new Set(loja.rotas_proprias), diasFechados: new Set(loja.dias_fechados),
   })
   // Mudou a vitrine, o nome ou a capa (prévia do painel): as telas abertas refazem.
-  const recorte = JSON.stringify([servicos.map((s) => s.id), loja.veiculos_fora, loja.rotas_fora, loja.cover_url, loja.instagram])
+  const recorte = JSON.stringify([servicos.map((s) => s.id), loja.veiculos_fora, loja.rotas_fora, loja.rotas_proprias, loja.dias_fechados, loja.cover_url, loja.instagram])
   const anterior = useRef(null)
   useEffect(() => {
     if (!dados) return

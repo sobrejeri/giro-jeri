@@ -1,0 +1,381 @@
+// "Meu catálogo" da agência (montado em /api/operator/catalogo, já autenticado).
+//   GET    /                       tudo o que ela criou + opções dos formulários
+//   POST   /passeios|rotas|veiculos          cria → nasce 'pending' e desligado
+//   PUT    /passeios|rotas|veiculos/:id      edita; texto ou foto novos pedem nova aprovação
+//   POST   /passeios|rotas|veiculos/:id/ativo  { ativo } pausa ou volta (já aprovado)
+//   DELETE /passeios|rotas|veiculos/:id      arquiva
+//   POST|PUT|DELETE /temporadas, /cupons     sem aprovação: só mexem no preço dela
+//   PUT    /dias-fechados          { dias: ['AAAA-MM-DD'] } a partir de hoje
+// Tudo filtrado por owner_operator_id = quem está logado. As regras de quem
+// enxerga e compra ficam em services/catalogoAgencia.js.
+import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { supabase } from '../supabase.js';
+import { colunaFaltante } from '../lib/colunaFaltante.js';
+import { slugServico } from '../lib/servicoAgencia.js';
+import { hojeFortaleza } from '../lib/mensalidade.js';
+import { lerLoja } from '../lib/lojaAgencia.js';
+import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, veiculoSchema } from '../lib/catalogoAgencia.js';
+import { catalogoPronto, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
+import { foraDaLoja } from '../services/lojaPedidos.js';
+import { avisarAdmins, enviarFoto, regiaoDaAgencia } from './agencyServices.js';
+
+export const catalogoDaAgencia = Router();
+const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
+const agora = () => new Date().toISOString();
+const num = (v) => (v == null ? null : Number(v));
+const hhmm = (v) => (v ? String(v).slice(0, 5) : null);
+const rota = (fn) => async (req, res, next) => { try { await fn(req, res); } catch (e) { next(e); } };
+const ler = (schema, body) => {
+  const r = schema.safeParse(body || {});
+  if (!r.success) throw erro(400, r.error.issues[0]?.message || 'Dados inválidos');
+  return r.data;
+};
+
+// Escrita: só conta de agência, e só com o banco pronto.
+catalogoDaAgencia.use(async (req, res, next) => { try {
+  const ok = await catalogoPronto();
+  if (req.method === 'GET') { if (!ok) return res.json({ available: false }); return next(); }
+  if (req.user.user_type !== 'operator') throw erro(409, 'Esta é uma conta de administração. Entre com a conta da agência para criar serviços.');
+  if (!ok) throw erro(503, 'O catálogo da agência ainda não foi liberado no banco. Avise o administrador.');
+  next();
+} catch (e) { next(e); } });
+
+// Colunas que podem faltar num banco atrasado; qualquer outra falta é erro.
+const OPCIONAIS = new Set(['category_ids', 'region_ids', 'min_advance_hours', 'service_window_start', 'service_window_end', 'cover_image_url', 'description']);
+async function gravar(montar, linha) {
+  let l = { ...linha };
+  for (let i = 0; i < 8; i++) {
+    const { data, error } = await montar(l);
+    if (!error) return data;
+    const falta = colunaFaltante(error);
+    if (falta && OPCIONAIS.has(falta) && falta in l) { delete l[falta]; continue; }
+    throw error;
+  }
+  throw erro(500, 'Não foi possível salvar.');
+}
+const criar = (tabela, linha) => gravar((l) => supabase.from(tabela).insert(l).select('*').single(), linha);
+const mudar = (tabela, id, dono, linha) => gravar((l) => supabase.from(tabela).update({ ...l, updated_at: agora() }).eq('id', id).eq('owner_operator_id', dono).select('*').single(), linha);
+
+async function meu(tabela, id, dono) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw erro(404, 'Item não encontrado');
+  const { data, error } = await supabase.from(tabela).select('*').eq('id', id).eq('owner_operator_id', dono).maybeSingle();
+  if (error) throw error;
+  if (!data || data.approval_status === 'archived') throw erro(404, 'Item não encontrado');
+  return data;
+}
+async function comFoto(dono, id, foto) {
+  if (!foto) return undefined;
+  const r = await enviarFoto(dono, id, foto);
+  if (r.error) throw erro(400, r.error);
+  return r.url;
+}
+
+// Veículos que a agência pode precificar: os da Turiva com que ela trabalha e os
+// dela (os que ainda esperam aprovação aparecem, mas só vendem depois).
+async function veiculosUsaveis(dono) {
+  const [{ data, error }, fora] = await Promise.all([
+    supabase.from('vehicles').select('*').or(`owner_operator_id.is.null,owner_operator_id.eq.${dono}`).order('display_order'),
+    foraDaLoja(dono),
+  ]);
+  if (error) throw error;
+  const desligados = new Set(fora?.veiculos || []);
+  return (data || []).filter((v) => (v.owner_operator_id ? v.approval_status !== 'archived' && v.approval_status !== 'rejected' && (v.is_active || v.approval_status === 'pending') : v.is_active && !desligados.has(v.id)));
+}
+
+// Preço de cada veículo no serviço. Quem saiu da lista é desligado, não apagado.
+async function salvarPrecos(tipo, id, lista, permitidos) {
+  const porId = new Map(permitidos.map((v) => [v.id, v]));
+  for (const v of lista) if (!porId.has(v.id)) throw erro(400, 'Um dos veículos não está disponível para a sua agência.');
+  const { data: atuais, error } = await supabase.from('vehicle_pricing_rules').select('id, vehicle_id, base_price, is_active').eq('service_type', tipo).eq('service_id', id);
+  if (error) throw error;
+  const novo = new Map(lista.map((v) => [v.id, v.preco]));
+  for (const r of atuais || []) {
+    const preco = novo.get(r.vehicle_id);
+    novo.delete(r.vehicle_id);
+    const linha = preco == null ? { is_active: false } : { is_active: true, base_price: preco };
+    if (r.is_active === linha.is_active && (preco == null || Number(r.base_price) === preco)) continue;
+    const { error: e } = await supabase.from('vehicle_pricing_rules').update(linha).eq('id', r.id);
+    if (e) throw e;
+  }
+  if (novo.size) {
+    const { error: e } = await supabase.from('vehicle_pricing_rules').insert([...novo].map(([vehicle_id, base_price]) => ({ vehicle_id, base_price, service_type: tipo, service_id: id, region_id: null, pricing_mode: 'per_vehicle', is_active: true })));
+    if (e) throw e;
+  }
+}
+// O veículo precisa servir ao serviço e ser do mesmo meio (terra, água, ar);
+// senão o app o esconderia e o passeio ficaria sem preço.
+function conferirVeiculos(lista, veiculos, campo, modal) {
+  const porId = new Map(veiculos.map((v) => [v.id, v]));
+  const escolhidos = (lista || []).map((v) => porId.get(v.id)).filter(Boolean);
+  if (escolhidos.length !== (lista || []).length) throw erro(400, 'Um dos veículos não está disponível para a sua agência.');
+  for (const v of escolhidos) {
+    if (v[campo] === false) throw erro(400, `"${v.name}" não é usado ${campo === 'is_tour_allowed' ? 'em passeios' : 'em translados'}.`);
+    if (modal && v.modal && v.is_transport !== false && v.modal !== modal) throw erro(400, `"${v.name}" não combina com esta categoria.`);
+  }
+  if (escolhidos.length && !escolhidos.some((v) => v.is_transport !== false)) throw erro(400, 'Escolha pelo menos um veículo, além dos serviços opcionais.');
+  return escolhidos;
+}
+const menorPreco = (lista, veiculos) => {
+  const carro = new Set(veiculos.filter((v) => v.is_transport !== false).map((v) => v.id));
+  const p = (lista || []).filter((v) => carro.has(v.id)).map((v) => v.preco);
+  return p.length ? Math.min(...p) : null;
+};
+
+// Texto ou foto novos voltam para a aprovação; preço e horário, não.
+const revisao = (antes, depois, campos) => (campos.some((k) => k in depois && (depois[k] ?? null) !== (antes[k] ?? null))
+  ? { approval_status: 'pending', approval_note: null, is_active: false } : {});
+const nomeDe = (req) => req.user.full_name || 'Uma agência';
+
+const operacao = (f) => ({ min_advance_hours: f.min_advance_hours ?? null, booking_cutoff_time: f.booking_cutoff_time ?? null, service_window_start: f.service_window_start ?? null, service_window_end: f.service_window_end ?? null });
+const operacaoPainel = (t) => ({ min_advance_hours: t?.min_advance_hours ?? null, booking_cutoff_time: hhmm(t?.booking_cutoff_time), service_window_start: hhmm(t?.service_window_start), service_window_end: hhmm(t?.service_window_end) });
+const situacao = (x) => ({ status: x.approval_status || 'pending', approval_note: x.approval_note || null, is_active: x.is_active === true });
+
+const passeioPainel = (t, precos) => ({ id: t.id, name: t.name, short_description: t.short_description || '', full_description: t.full_description || '', category_id: t.category_id || null,
+  duration_hours: num(t.duration_hours), max_people: t.max_people ?? null, includes_text: t.includes_text || '', excludes_text: t.excludes_text || '', cancellation_policy_text: t.cancellation_policy_text || '',
+  sob_cotacao: t.quote_only === true, privativo: t.quote_only !== true && t.is_private_enabled === true, compartilhado: t.quote_only !== true && t.is_shared_enabled === true,
+  preco_pessoa: num(t.shared_price_per_person), preco_a_partir: num(t.price_from_hint), cover_image_url: t.cover_image_url || null, veiculos: precos, ...operacaoPainel(t), ...situacao(t) });
+const rotaPainel = (r, precos) => ({ id: r.id, origin_name: r.origin_name, destination_name: r.destination_name, description: r.description || '', sob_cotacao: r.quote_only === true,
+  cover_image_url: r.cover_image_url || null, preco_a_partir: Number(r.default_price) || null, veiculos: precos, ...operacaoPainel(r.transfers), ...situacao(r) });
+const veiculoPainel = (v) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, description: v.description || '', seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity ?? null,
+  modal: v.modal || 'terrestre', opcional: v.is_transport === false, passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false, image_url: v.image_url || null, ...situacao(v) });
+const cupomPainel = (c) => ({ id: c.id, code: c.code, discount_type: c.discount_type, discount_value: Number(c.discount_value), valid_until: c.valid_until ? new Date(new Date(c.valid_until).getTime() - 3 * 36e5).toISOString().slice(0, 10) : null,
+  usage_limit_total: c.usage_limit_total ?? null, usage_limit_per_user: c.usage_limit_per_user ?? null, min_order_amount: num(c.min_order_amount), applicable_service_type: c.applicable_service_type || null, is_active: c.is_active, usos: c.coupon_redemptions?.[0]?.count ?? 0 });
+
+async function precosDe(tipo, ids) {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase.from('vehicle_pricing_rules').select('service_id, vehicle_id, base_price').eq('service_type', tipo).eq('is_active', true).in('service_id', ids);
+  if (error) throw error;
+  const m = new Map();
+  for (const r of data || []) { if (!m.has(r.service_id)) m.set(r.service_id, []); m.get(r.service_id).push({ id: r.vehicle_id, preco: Number(r.base_price) }); }
+  return m;
+}
+const lista = async (q) => { const { data, error } = await q; if (error) throw error; return data || []; };
+
+catalogoDaAgencia.get('/', rota(async (req, res) => {
+  const op = req.user.id;
+  const dela = (tabela, campos = '*') => supabase.from(tabela).select(campos).eq('owner_operator_id', op);
+  const [passeios, rotas, veiculos, cupons, temporadas, fechados, usaveis, categorias, modais, u] = await Promise.all([
+    lista(dela('tours').neq('approval_status', 'archived').order('created_at', { ascending: false })),
+    lista(dela('transfer_routes', '*, transfers ( * )').neq('approval_status', 'archived').order('created_at', { ascending: false })),
+    lista(dela('vehicles').neq('approval_status', 'archived').order('created_at', { ascending: false })),
+    lista(dela('coupons', '*, coupon_redemptions ( count )').order('created_at', { ascending: false })),
+    temporadasDaAgencia(op), diasFechados(op, hojeFortaleza()), veiculosUsaveis(op),
+    lista(supabase.from('categories').select('*').eq('is_active', true).order('sort_order')),
+    supabase.from('service_modals').select('slug, name').eq('is_active', true).order('sort_order').then((r) => r.data || []),
+    supabase.from('users').select('store_settings').eq('id', op).maybeSingle().then((r) => r.data),
+  ]);
+  const [pt, pr] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id))]);
+  res.json({
+    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada,
+    passeios: passeios.map((t) => passeioPainel(t, pt.get(t.id) || [])), rotas: rotas.map((r) => rotaPainel(r, pr.get(r.id) || [])), veiculos: veiculos.map(veiculoPainel),
+    temporadas: temporadas.map((t) => ({ ...t, additional_value: Number(t.additional_value) })), cupons: cupons.map(cupomPainel), dias_fechados: fechados,
+    opcoes: {
+      categorias: categorias.filter((c) => !c.category_type || c.category_type === 'tour').map((c) => ({ id: c.id, nome: c.name, modal: c.modal || null })),
+      veiculos: usaveis.map((v) => ({ id: v.id, nome: v.name, lugares: v.seat_capacity, foto: v.image_url || null, modal: v.modal || null, opcional: v.is_transport === false,
+        passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false, meu: !!v.owner_operator_id, pendente: v.approval_status === 'pending' })),
+      modais: modais.length ? modais : [{ slug: 'terrestre', name: 'Terrestre' }],
+    },
+  });
+}));
+
+// ── Passeios ────────────────────────────────────────────────────────────────
+async function linhaDoPasseio(req, f) {
+  const { data: cat, error } = await supabase.from('categories').select('*').eq('id', f.category_id).eq('is_active', true).maybeSingle();
+  if (error) throw error;
+  if (!cat) throw erro(400, 'Escolha a categoria');
+  const usaveis = await veiculosUsaveis(req.user.id);
+  const precos = f.privativo && !f.sob_cotacao ? f.veiculos : [];
+  conferirVeiculos(precos, usaveis, 'is_tour_allowed', cat.modal);
+  const minimos = [menorPreco(precos, usaveis), f.compartilhado ? f.preco_pessoa : null].filter(Boolean);
+  return { precos, usaveis, linha: {
+    name: f.name, short_description: f.short_description, full_description: f.full_description ?? null, category_id: f.category_id, category_ids: [f.category_id],
+    duration_hours: f.duration_hours ?? null, max_people: f.max_people ?? null, includes_text: f.includes_text ?? null, excludes_text: f.excludes_text ?? null, cancellation_policy_text: f.cancellation_policy_text ?? null,
+    quote_only: f.sob_cotacao, is_private_enabled: !f.sob_cotacao && f.privativo, is_shared_enabled: !f.sob_cotacao && f.compartilhado,
+    shared_price_per_person: !f.sob_cotacao && f.compartilhado ? f.preco_pessoa : null,
+    price_from_hint: f.sob_cotacao ? f.preco_a_partir ?? null : minimos.length ? Math.min(...minimos) : null, ...operacao(f),
+  } };
+}
+catalogoDaAgencia.post('/passeios', rota(async (req, res) => {
+  const { foto, ...f } = ler(passeioSchema, req.body);
+  const { linha, precos, usaveis } = await linhaDoPasseio(req, f);
+  const id = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
+  if (!region_id) throw erro(409, 'Nenhum município ativo para o passeio.');
+  const capa = await comFoto(req.user.id, id, foto);
+  const t = await criar('tours', { id, region_id, slug: slugServico(f.name, id), ...linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
+  await salvarPrecos('tour', id, precos, usaveis);
+  avisarAdmins('Novo passeio para aprovar', `${nomeDe(req)} cadastrou "${t.name}".`);
+  res.status(201).json(passeioPainel(t, precos));
+}));
+catalogoDaAgencia.put('/passeios/:id', rota(async (req, res) => {
+  const { foto, ...f } = ler(passeioSchema, req.body);
+  const atual = await meu('tours', req.params.id, req.user.id);
+  const { linha, precos, usaveis } = await linhaDoPasseio(req, f);
+  const capa = await comFoto(req.user.id, atual.id, foto);
+  if (capa) linha.cover_image_url = capa;
+  // De "sob cotação" para preço (ou o contrário) também muda onde ele aparece.
+  const rev = revisao(atual, linha, ['name', 'short_description', 'full_description', 'cover_image_url', 'quote_only']);
+  await salvarPrecos('tour', atual.id, precos, usaveis);
+  const t = await mudar('tours', atual.id, req.user.id, { ...linha, ...rev });
+  if (rev.approval_status) avisarAdmins('Passeio alterado para aprovar', `${nomeDe(req)} alterou "${t.name}".`);
+  res.json(passeioPainel(t, precos));
+}));
+
+// ── Rotas de translado ──────────────────────────────────────────────────────
+// Prazo e horário moram no "translado" pai; cada rota da agência tem o seu.
+async function linhaDaRota(req, f) {
+  const usaveis = await veiculosUsaveis(req.user.id);
+  const precos = f.sob_cotacao ? [] : f.veiculos;
+  const escolhidos = conferirVeiculos(precos, usaveis, 'is_transfer_allowed', null);
+  if (escolhidos.some((v) => v.is_transport === false)) throw erro(400, 'Translado leva só veículos, sem serviço opcional.');
+  const meios = [...new Set(escolhidos.map((v) => v.modal).filter(Boolean))];
+  if (meios.length > 1) throw erro(400, 'Use veículos do mesmo tipo (terra, água ou ar) nesta rota.');
+  return { precos, usaveis, modal: meios[0] || 'terrestre',
+    linha: { origin_name: f.origin_name, destination_name: f.destination_name, description: f.description ?? null, quote_only: f.sob_cotacao, default_price: menorPreco(precos, usaveis) || 0 } };
+}
+async function criarRota(req, f, base, capa) {
+  const id = randomUUID(), idPai = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
+  if (!region_id) throw erro(409, 'Nenhum município ativo para o translado.');
+  const { booking_cutoff_time, min_advance_hours, service_window_start, service_window_end } = operacao(f);
+  await criar('transfers', { id: idPai, region_id, region_ids: [region_id], name: 'Translado', slug: slugServico('translado-agencia', idPai), base_price: base.linha.default_price, pricing_mode: base.linha.quote_only ? 'manual_quote' : 'fixed_route',
+    modal: base.modal, booking_cutoff_time, min_advance_hours, service_window_start, service_window_end, is_active: true, owner_operator_id: req.user.id, display_order: 900 });
+  const r = await criar('transfer_routes', { id, transfer_id: idPai, ...base.linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending' });
+  await salvarPrecos('transfer', id, base.precos, base.usaveis);
+  return rotaPainel({ ...r, transfers: operacao(f) }, base.precos);
+}
+catalogoDaAgencia.post('/rotas', rota(async (req, res) => {
+  const { foto, criar_volta, ...f } = ler(rotaSchema, req.body);
+  const base = await linhaDaRota(req, f);
+  const capa = await comFoto(req.user.id, randomUUID(), foto);
+  const feitas = [await criarRota(req, f, base, capa)];
+  if (criar_volta) feitas.push(await criarRota(req, f, { ...base, linha: { ...base.linha, origin_name: f.destination_name, destination_name: f.origin_name } }, capa));
+  avisarAdmins('Novo translado para aprovar', `${nomeDe(req)} cadastrou ${f.origin_name} → ${f.destination_name}${criar_volta ? ', ida e volta' : ''}.`);
+  res.status(201).json(feitas);
+}));
+catalogoDaAgencia.put('/rotas/:id', rota(async (req, res) => {
+  const { foto, criar_volta: _v, ...f } = ler(rotaSchema, req.body);
+  const atual = await meu('transfer_routes', req.params.id, req.user.id);
+  const { linha, precos, usaveis, modal } = await linhaDaRota(req, f);
+  const capa = await comFoto(req.user.id, randomUUID(), foto);
+  if (capa) linha.cover_image_url = capa;
+  const rev = revisao(atual, linha, ['origin_name', 'destination_name', 'description', 'cover_image_url']);
+  await mudar('transfers', atual.transfer_id, req.user.id, { ...operacao(f), modal, base_price: linha.default_price });
+  await salvarPrecos('transfer', atual.id, precos, usaveis);
+  const r = await mudar('transfer_routes', atual.id, req.user.id, { ...linha, ...rev });
+  if (rev.approval_status) avisarAdmins('Translado alterado para aprovar', `${nomeDe(req)} alterou ${r.origin_name} → ${r.destination_name}.`);
+  res.json(rotaPainel({ ...r, transfers: operacao(f) }, precos));
+}));
+
+// ── Veículos e serviços opcionais ───────────────────────────────────────────
+const linhaDoVeiculo = (f) => ({ name: f.name, vehicle_type: f.vehicle_type, description: f.description ?? null, seat_capacity: f.opcional ? 1 : f.seat_capacity, luggage_capacity: f.luggage_capacity ?? 0,
+  modal: f.modal, is_transport: !f.opcional, is_tour_allowed: f.passeios, is_transfer_allowed: !f.opcional && f.translados });
+async function conferirModal(modal) {
+  const { data, error } = await supabase.from('service_modals').select('slug').eq('slug', modal).maybeSingle();
+  if (!error && !data) throw erro(400, 'Escolha onde o veículo anda');
+}
+catalogoDaAgencia.post('/veiculos', rota(async (req, res) => {
+  const { foto, ...f } = ler(veiculoSchema, req.body);
+  await conferirModal(f.modal);
+  const id = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
+  if (!region_id) throw erro(409, 'Nenhum município ativo para o veículo.');
+  const image_url = await comFoto(req.user.id, id, foto);
+  const v = await criar('vehicles', { id, region_id, region_ids: [region_id], slug: slugServico(f.name, id), ...linhaDoVeiculo(f), image_url: image_url || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
+  avisarAdmins('Novo veículo para aprovar', `${nomeDe(req)} cadastrou "${v.name}".`);
+  res.status(201).json(veiculoPainel(v));
+}));
+catalogoDaAgencia.put('/veiculos/:id', rota(async (req, res) => {
+  const { foto, ...f } = ler(veiculoSchema, req.body);
+  await conferirModal(f.modal);
+  const atual = await meu('vehicles', req.params.id, req.user.id);
+  const linha = linhaDoVeiculo(f), image_url = await comFoto(req.user.id, atual.id, foto);
+  if (image_url) linha.image_url = image_url;
+  const rev = revisao(atual, linha, ['name', 'vehicle_type', 'description', 'seat_capacity', 'modal', 'is_transport', 'image_url']);
+  const v = await mudar('vehicles', atual.id, req.user.id, { ...linha, ...rev });
+  if (rev.approval_status) avisarAdmins('Veículo alterado para aprovar', `${nomeDe(req)} alterou "${v.name}".`);
+  res.json(veiculoPainel(v));
+}));
+
+// Pausar, voltar e arquivar: iguais para os três.
+for (const [caminho, tabela] of [['passeios', 'tours'], ['rotas', 'transfer_routes'], ['veiculos', 'vehicles']]) {
+  catalogoDaAgencia.post(`/${caminho}/:id/ativo`, rota(async (req, res) => {
+    const atual = await meu(tabela, req.params.id, req.user.id);
+    if (atual.approval_status !== 'approved') throw erro(409, 'Aguarde a aprovação da Turiva para colocar no ar.');
+    const ativo = req.body?.ativo === true;
+    await mudar(tabela, atual.id, req.user.id, { is_active: ativo });
+    res.json({ ok: true, is_active: ativo });
+  }));
+  catalogoDaAgencia.delete(`/${caminho}/:id`, rota(async (req, res) => {
+    const atual = await meu(tabela, req.params.id, req.user.id);
+    await mudar(tabela, atual.id, req.user.id, { approval_status: 'archived', is_active: false });
+    res.json({ ok: true });
+  }));
+}
+
+// ── Temporadas e datas especiais ────────────────────────────────────────────
+const daTemporada = async (id, op) => {
+  const { data, error } = await supabase.from('agencia_temporadas').select('id').eq('id', id).eq('operator_id', op).maybeSingle();
+  if (error && error.code !== '22P02') throw error;
+  if (!data) throw erro(404, 'Temporada não encontrada');
+};
+catalogoDaAgencia.post('/temporadas', rota(async (req, res) => {
+  const f = ler(temporadaSchema, req.body);
+  const { data, error } = await supabase.from('agencia_temporadas').insert({ ...f, operator_id: req.user.id }).select('*').single();
+  if (error) throw error;
+  res.status(201).json(data);
+}));
+catalogoDaAgencia.put('/temporadas/:id', rota(async (req, res) => {
+  const f = ler(temporadaSchema, req.body);
+  await daTemporada(req.params.id, req.user.id);
+  const { data, error } = await supabase.from('agencia_temporadas').update({ ...f, updated_at: agora() }).eq('id', req.params.id).eq('operator_id', req.user.id).select('*').single();
+  if (error) throw error;
+  res.json(data);
+}));
+catalogoDaAgencia.delete('/temporadas/:id', rota(async (req, res) => {
+  await daTemporada(req.params.id, req.user.id);
+  const { error } = await supabase.from('agencia_temporadas').delete().eq('id', req.params.id).eq('operator_id', req.user.id);
+  if (error) throw error;
+  res.json({ ok: true });
+}));
+
+// ── Cupons ──────────────────────────────────────────────────────────────────
+const linhaDoCupom = (f) => ({ code: f.code, title: f.code, discount_type: f.discount_type, discount_value: f.discount_value, valid_until: f.valid_until ? `${f.valid_until}T23:59:59-03:00` : null,
+  usage_limit_total: f.usage_limit_total ?? null, usage_limit_per_user: f.usage_limit_per_user ?? null, min_order_amount: f.min_order_amount || 0, applicable_service_type: f.applicable_service_type ?? null, is_active: f.is_active });
+const cupomRepetido = (e) => (e?.code === '23505' ? erro(409, 'Este código já existe. Escolha outro.') : e);
+catalogoDaAgencia.post('/cupons', rota(async (req, res) => {
+  const f = ler(cupomSchema, req.body);
+  const { data, error } = await supabase.from('coupons').insert({ ...linhaDoCupom(f), owner_operator_id: req.user.id }).select('*').single();
+  if (error) throw cupomRepetido(error);
+  res.status(201).json(cupomPainel(data));
+}));
+catalogoDaAgencia.put('/cupons/:id', rota(async (req, res) => {
+  const f = ler(cupomSchema, req.body);
+  await meu('coupons', req.params.id, req.user.id);
+  const { data, error } = await supabase.from('coupons').update({ ...linhaDoCupom(f), updated_at: agora() }).eq('id', req.params.id).eq('owner_operator_id', req.user.id).select('*').single();
+  if (error) throw cupomRepetido(error);
+  res.json(cupomPainel(data));
+}));
+catalogoDaAgencia.delete('/cupons/:id', rota(async (req, res) => {
+  await meu('coupons', req.params.id, req.user.id);
+  const { error } = await supabase.from('coupons').delete().eq('id', req.params.id).eq('owner_operator_id', req.user.id);
+  // Cupom já usado faz parte do histórico da reserva: só dá para desligar.
+  if (error?.code === '23503') throw erro(409, 'Este cupom já foi usado e não pode ser apagado. Desligue-o.');
+  if (error) throw error;
+  res.json({ ok: true });
+}));
+
+// ── Dias em que a loja não atende ───────────────────────────────────────────
+catalogoDaAgencia.put('/dias-fechados', rota(async (req, res) => {
+  const hoje = hojeFortaleza();
+  const dias = [...new Set(ler(diasSchema, req.body).dias)].filter((d) => d >= hoje);
+  const antes = await diasFechados(req.user.id, hoje);
+  const novos = dias.filter((d) => !antes.includes(d)), saem = antes.filter((d) => !dias.includes(d));
+  if (novos.length) {
+    const { error } = await supabase.from('agencia_dias_fechados').insert(novos.map((dia) => ({ operator_id: req.user.id, dia })));
+    if (error && error.code !== '23505') throw error;
+  }
+  if (saem.length) {
+    const { error } = await supabase.from('agencia_dias_fechados').delete().eq('operator_id', req.user.id).in('dia', saem);
+    if (error) throw error;
+  }
+  res.json({ dias_fechados: dias.sort() });
+}));

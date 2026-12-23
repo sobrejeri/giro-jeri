@@ -12,6 +12,7 @@ import {
   TETO_POR_DISPARO,
 } from '../services/couponBroadcast.js';
 import { adminServices } from './agencyServices.js';
+import { catalogoPronto, filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { adminStores } from './agencyStores.js';
 import { adminMensalidades } from './mensalidade.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
@@ -722,6 +723,13 @@ router.delete('/users/:id', requireAdmin, async (req, res, next) => {
       });
     }
 
+    // O que a agência criou sai do ar junto: sem dono, viraria catálogo da Turiva.
+    if (await catalogoPronto()) {
+      for (const tabela of ['tours', 'transfer_routes', 'vehicles']) {
+        const { error } = await supabase.from(tabela).update({ is_active: false, approval_status: 'archived' }).eq('owner_operator_id', alvoId);
+        if (error) throw error;
+      }
+    }
     const { error: delErr } = await supabase.from('users').delete().eq('id', alvoId);
     if (delErr) {
       // 23503 = alguma FK que a checagem acima não cobre. Melhor dizer isso do
@@ -2166,8 +2174,12 @@ router.get('/coupons', requireAdmin, async (req, res, next) => {
     if (search) query = query.ilike('code', `%${search}%`);
     const { data, error, count } = await query;
     if (error) throw error;
+    // Cupom criado por agência aparece com o nome dela.
+    const donas = [...new Set((data || []).map((c) => c.owner_operator_id).filter(Boolean))];
+    const { data: nomes } = donas.length ? await supabase.from('users').select('id, full_name').in('id', donas) : { data: [] };
     const enriched = (data || []).map((c) => ({
       ...c,
+      ...(c.owner_operator_id ? { agencia: (nomes || []).find((u) => u.id === c.owner_operator_id)?.full_name || 'Agência' } : {}),
       times_used: c.coupon_redemptions?.[0]?.count ?? 0,
     }));
     res.json({ data: enriched, total: count, page: Number(page) });
@@ -2508,10 +2520,12 @@ router.get('/operators/:operatorId/vehicles', requireAdmin, async (req, res, nex
     // trazer a coluna, esta tela calculava tudo como opt-out e mostrava o
     // helicóptero como "liberado" para quem o roteamento barra — o admin marca
     // Aéreo, vê tudo verde, e o voo nunca chega. Falha silenciosa dos dois lados.
-    let { data: vehicles, error: vErr } = await supabase
+    // Veículo criado por agência não se libera: já é dela.
+    const { soDaTuriva } = await filtrosDaTuriva();
+    let { data: vehicles, error: vErr } = await soDaTuriva(supabase
       .from('vehicles')
       .select('id, name, vehicle_type, seat_capacity, image_url, requires_opt_in, modal')
-      .eq('is_active', true)
+      .eq('is_active', true))
       .order('display_order', { ascending: true });
     // 42703 = coluna ausente (066 pendente): segue sem ela, tudo como opt-out.
     if (vErr?.code === '42703') {
@@ -3292,8 +3306,9 @@ router.get('/operators/:operatorId/modals', requireAdmin, async (req, res, next)
 
     // Quantos veículos existem em cada modal — ajuda a entender o peso da
     // escolha antes de desmarcar.
-    const { data: veics } = await supabase
-      .from('vehicles').select('modal').eq('is_active', true);
+    const { soDaTuriva } = await filtrosDaTuriva();
+    const { data: veics } = await soDaTuriva(supabase
+      .from('vehicles').select('modal').eq('is_active', true));
     const porModal = new Map();
     for (const v of veics || []) porModal.set(v.modal, (porModal.get(v.modal) || 0) + 1);
 

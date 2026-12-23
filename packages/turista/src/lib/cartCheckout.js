@@ -1,3 +1,5 @@
+import { diaFechado } from './lojaAberta.js'
+
 // Resumo do que foi escolhido: "2x Buggy + Guia turístico". Serviço adicional
 // (o guia, `servico: true`) é um só por passeio — sem o "1x" de veículo — e vem
 // depois do transporte, seja qual for a ordem em que foi escolhido.
@@ -54,7 +56,7 @@ export function itemMissing(item) {
     return miss
   }
   const miss = []
-  if (!item.dateIso) miss.push('data')
+  if (!item.dateIso || diaFechado(item.dateIso)) miss.push('data')
   if (!item.time) miss.push('horário')
   if (!(Number(item.people) >= 1)) miss.push('pessoas')
   // No compartilhado não se escolhe veículo: paga-se por pessoa e a vaga é

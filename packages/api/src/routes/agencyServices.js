@@ -23,7 +23,7 @@ const CAMPOS = 'id, name, short_description, full_description, duration_hours, p
 const semMigracao = (e) => !!e && (e.code === '42703' || /owner_operator_id|approval_status|price_from_hint/.test(e.message || ''));
 const AVISO = 'Os serviços próprios ainda não foram liberados no banco. Avise o administrador.';
 
-async function enviarFoto(operatorId, id, photo_data) {
+export async function enviarFoto(operatorId, id, photo_data) {
   const m = photo_data.match(/^data:(image\/(jpeg|png|webp));base64,(.+)$/);
   if (!m) return { error: 'Foto inválida' };
   const buffer = Buffer.from(m[3], 'base64');
@@ -35,14 +35,14 @@ async function enviarFoto(operatorId, id, photo_data) {
   return { url: `${publicUrl}?v=${Date.now()}` };
 }
 
-async function regiaoDaAgencia(operatorId) {
+export async function regiaoDaAgencia(operatorId) {
   const { data: u } = await supabase.from('users').select('region_ids').eq('id', operatorId).maybeSingle();
   if (Array.isArray(u?.region_ids) && u.region_ids.length) return u.region_ids[0];
   const { data: r } = await supabase.from('regions').select('id').eq('is_active', true).order('created_at').limit(1).maybeSingle();
   return r?.id || null;
 }
 
-async function avisarAdmins(titulo, corpo) {
+export async function avisarAdmins(titulo, corpo) {
   const { data: admins } = await supabase.from('users').select('id').eq('user_type', 'admin').eq('is_active', true);
   for (const a of admins || []) notifyUser({ userId: a.id, templateKey: 'agency_service', title: titulo, body: corpo });
 }
@@ -125,37 +125,61 @@ operatorServices.delete('/services/:id', async (req, res, next) => {
 
 export const adminServices = Router();
 
+// O que a agência cria passa por aqui: passeio, rota e veículo. Cada um guarda a
+// situação na própria tabela; rota e veículo dependem da migração 20261225100000.
+const TIPOS = {
+  passeio: { tabela: 'tours', campos: '*', nome: (t) => t.name, cartao: (t) => ({ ...servicoParaPainel(t), quote_only: t.quote_only === true, includes_text: t.includes_text || null, excludes_text: t.excludes_text || null }) },
+  rota: { tabela: 'transfer_routes', campos: '*', nome: (r) => `${r.origin_name} → ${r.destination_name}`,
+    cartao: (r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, short_description: r.description || 'Translado', cover_image_url: r.cover_image_url || null, quote_only: r.quote_only === true,
+      price_from: Number(r.default_price) || null, status: r.approval_status, approval_note: r.approval_note, is_active: r.is_active, created_at: r.created_at }) },
+  veiculo: { tabela: 'vehicles', campos: '*', nome: (v) => v.name,
+    cartao: (v) => ({ id: v.id, name: v.name, short_description: [v.is_transport === false ? 'Serviço opcional' : `${v.seat_capacity} lugares`, v.description].filter(Boolean).join(' · '),
+      cover_image_url: v.image_url || null, status: v.approval_status, approval_note: v.approval_note, is_active: v.is_active, created_at: v.created_at }) },
+};
+
 adminServices.get('/', async (req, res, next) => {
   try {
     const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
-    const { data, error } = await supabase.from('tours').select(CAMPOS).eq('approval_status', status)
-      .not('owner_operator_id', 'is', null).order('created_at', { ascending: true });
-    if (semMigracao(error)) return res.json({ available: false, services: [] });
-    if (error) throw error;
-    const donos = [...new Set((data || []).map(t => t.owner_operator_id))];
+    const listas = await Promise.all(Object.entries(TIPOS).map(async ([tipo, t]) => {
+      const { data, error } = await supabase.from(t.tabela).select(t.campos).eq('approval_status', status)
+        .not('owner_operator_id', 'is', null).order('created_at', { ascending: true });
+      if (semMigracao(error)) return tipo === 'passeio' ? null : [];
+      if (error) throw error;
+      return (data || []).map((x) => ({ dono: x.owner_operator_id, ...t.cartao(x), tipo }));
+    }));
+    if (!listas[0]) return res.json({ available: false, services: [] });
+    const todos = listas.flat().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    const donos = [...new Set(todos.map((t) => t.dono))];
     const { data: ops } = donos.length ? await supabase.from('users').select('id, full_name, profile_photo_url').in('id', donos) : { data: [] };
     const porId = new Map((ops || []).map(o => [o.id, o]));
-    res.json({ available: true, services: (data || []).map(t => ({ ...servicoParaPainel(t), agency: porId.get(t.owner_operator_id) || null })) });
+    // Preço por veículo, para o admin conferir antes de aprovar.
+    const ids = todos.filter((t) => t.tipo !== 'veiculo').map((t) => t.id);
+    const { data: regras } = ids.length ? await supabase.from('vehicle_pricing_rules').select('service_id, base_price, vehicles ( name )').eq('is_active', true).in('service_id', ids) : { data: [] };
+    res.json({ available: true, services: todos.map(({ dono, ...t }) => ({ ...t, agency: porId.get(dono) || null,
+      precos: (regras || []).filter((r) => r.service_id === t.id).map((r) => ({ nome: r.vehicles?.name || 'Veículo', preco: Number(r.base_price) })) })) });
   } catch (err) { next(err); }
 });
 
 async function decidir(req, res, next, aprovar) {
   try {
+    const t = TIPOS[req.body?.tipo || 'passeio'];
+    if (!t) return res.status(400).json({ error: 'Tipo inválido' });
     const note = aprovar ? null : z.string().trim().min(3, 'Escreva o motivo para a agência').max(300).safeParse(req.body?.note);
     if (note && !note.success) return res.status(400).json({ error: note.error.issues[0].message });
-    const { data, error } = await supabase.from('tours')
+    const { data, error } = await supabase.from(t.tabela)
       .update({ approval_status: aprovar ? 'approved' : 'rejected', approval_note: aprovar ? null : note.data, is_active: aprovar, updated_at: new Date().toISOString() })
       .eq('id', req.params.id).not('owner_operator_id', 'is', null).in('approval_status', ['pending', 'approved', 'rejected'])
-      .select(CAMPOS).maybeSingle();
+      .select(t.campos).maybeSingle();
     if (semMigracao(error)) return res.status(503).json({ error: 'Migração dos serviços de agência pendente.' });
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Serviço não encontrado' });
+    const nome = t.nome(data);
     notifyUser({
       userId: data.owner_operator_id, templateKey: 'agency_service',
-      title: aprovar ? 'Serviço aprovado ✅' : 'Serviço recusado',
-      body: aprovar ? `"${data.name}" já aparece no app e na sua loja.` : `"${data.name}" não foi aprovado: ${note.data}`,
+      title: aprovar ? 'Aprovado ✅' : 'Não aprovado',
+      body: aprovar ? `"${nome}" ${data.quote_only && t.tabela === 'tours' ? 'já aparece no app e na sua loja' : t.tabela === 'vehicles' ? 'já pode ser usado nos seus serviços' : 'já aparece na sua loja'}.` : `"${nome}" não foi aprovado: ${note.data}`,
     });
-    res.json(servicoParaPainel(data));
+    res.json(t.cartao(data));
   } catch (err) { next(err); }
 }
 adminServices.post('/:id/approve', (req, res, next) => decidir(req, res, next, true));

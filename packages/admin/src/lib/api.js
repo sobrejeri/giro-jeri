@@ -141,8 +141,8 @@ export const api = {
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),
-  approveAgencyService: (id)     => request('/api/admin/agency-services/' + id + '/approve', { method: 'POST' }),
-  rejectAgencyService:  (id, note) => request('/api/admin/agency-services/' + id + '/reject', { method: 'POST', body: { note } }),
+  approveAgencyService: (id, tipo) => request('/api/admin/agency-services/' + id + '/approve', { method: 'POST', body: { tipo } }),
+  rejectAgencyService:  (id, note, tipo) => request('/api/admin/agency-services/' + id + '/reject', { method: 'POST', body: { note, tipo } }),
   // Auth
   login: (body) => request('/api/auth/login', { method: 'POST', body }),
   me:           ()           => request('/api/auth/me'),

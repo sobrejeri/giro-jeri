@@ -7,6 +7,7 @@ import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
+import { conferirCompra } from '../services/catalogoAgencia.js';
 import {
   calculatePrivateTour,
   calculateSharedTour,
@@ -181,6 +182,9 @@ router.post('/', authenticate, async (req, res, next) => {
       service_id:   body.service_type === 'transfer' ? body.route_id : body.service_id,
     });
     if (cotacaoErr) return res.status(400).json({ error: cotacaoErr });
+
+    // Item criado por agência só se compra na loja dela.
+    await conferirCompra([{ ...body, service_id: body.service_type === 'transfer' ? body.route_id : body.service_id }]);
 
     // ── Calcula preço no backend (única fonte de verdade) ──
     let pricing;

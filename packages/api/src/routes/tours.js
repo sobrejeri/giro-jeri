@@ -7,13 +7,18 @@ import {
   suggestVehicles,
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
+import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { agenciaDaLoja } from '../services/lojaPedidos.js';
 
 const router = Router();
 
 // ── GET /api/tours ─────────────────────────────────────
 router.get('/', async (req, res, next) => {
   try {
-    const { region_id, category_id, mode, featured, search, lat, lon, radius } = req.query;
+    const { region_id, category_id, mode, featured, search, lat, lon, radius, loja } = req.query;
+    // Dentro da loja de uma agência entram também os passeios que ela criou.
+    const agencia = loja ? await agenciaDaLoja(loja) : null;
+    const { passeiosDaTuriva } = await filtrosDaTuriva();
 
     // A localização agora vive na CATEGORIA (migration 103): o passeio aparece
     // nos municípios das categorias em que está. Resolvemos aqui QUAIS categorias
@@ -44,7 +49,7 @@ router.get('/', async (req, res, next) => {
     // migration aplicada, a lista sai com a categoria básica em vez de 500.
     const COLUNAS_CATEGORIA = 'id, name, slug, is_exclusive, sort_order';
 
-    const montar = (apresentacao, colunasCategoria) => {
+    const montar = (apresentacao, colunasCategoria, dona = null) => {
       let q = supabase
         .from('tours')
         .select(`
@@ -60,7 +65,10 @@ router.get('/', async (req, res, next) => {
         .eq('is_active', true)
         .order('display_order');
 
-      if (region_id) {
+      // A agência atende onde criou: o município só filtra o catálogo da Turiva.
+      if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
+      else q = passeiosDaTuriva(q);
+      if (region_id && !dona) {
         if (categoriaIds === null) {
           // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
           q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
@@ -89,6 +97,12 @@ router.get('/', async (req, res, next) => {
       ({ data, error } = await montar('', 'id, name, slug'));
     }
     if (error) throw error;
+    if (agencia) {
+      const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
+      if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
+      const ids = new Set((proprios.data || []).map((t) => t.id));
+      data = [...(proprios.data || []).map((t) => ({ ...t, own: true })), ...data.filter((t) => !ids.has(t.id))];
+    }
 
     let filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
 
@@ -192,6 +206,11 @@ router.get('/:id', async (req, res, next) => {
       .single();
 
     if (error || !data) return res.status(404).json({ error: 'Passeio não encontrado' });
+    // Passeio com preço criado por uma agência só abre na loja dela.
+    if (data.owner_operator_id && !data.quote_only
+        && (await agenciaDaLoja(req.query.loja || ''))?.id !== data.owner_operator_id) {
+      return res.status(404).json({ error: 'Passeio não encontrado' });
+    }
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -215,7 +234,7 @@ router.get('/:id/vehicles', async (req, res, next) => {
     // inventamos preço.
     let { data: tourRow, error: eTour } = await supabase
       .from('tours')
-      .select('region_id, region_ids, categories ( modal )')
+      .select('*, categories ( modal )')
       .eq('id', req.params.id)
       .maybeSingle();
     if (eTour?.code === '42703') {   // 073 ainda não aplicada
@@ -288,7 +307,7 @@ router.get('/:id/vehicles', async (req, res, next) => {
     // cadastro do serviço. O motor de preço já lê essa regra
     // (calculatePrivateTour: específica antes da geral) — faltava a vitrine
     // oferecer. Veículo de transporte continua só pela matriz, sem exceção.
-    if (comServicos) {
+    if (comServicos && !tourRow?.owner_operator_id) {
       const { data: gerais, error: eGerais } = await supabase
         .from('vehicle_pricing_rules')
         .select(`base_price, region_id, vehicles!inner ( ${COLS}, is_transport )`)

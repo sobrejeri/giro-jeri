@@ -20,6 +20,7 @@ const TITLES = {
   '/rotas':      'Rotas de Transfer',
   '/perfil':     'Meu Perfil',
   '/servicos':   'Serviços',
+  '/catalogo':   'Meu catálogo',
   '/publicacoes': 'Publicações',
   '/caixa':      'Caixa',
   '/clientes':   'Clientes',

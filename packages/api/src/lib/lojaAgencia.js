@@ -66,6 +66,15 @@ export function lerLoja(raw) {
   };
 }
 
+// O que falta para a loja ir ao ar. O link só é compartilhado com ela pronta.
+export function faltaNaLoja(loja, { foto, capa, proprios = 0 } = {}) {
+  // Na loja personalizada, sem escolha feita, aparecem todos os passeios.
+  const temPasseio = proprios > 0 || (loja.tour_ids ? loja.tour_ids.length > 0 : loja.personalizada === true);
+  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [temPasseio, 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
+    .filter(([ok]) => !ok).map(([, nome]) => nome);
+}
+export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma conta de administração: entre com a conta da agência para ligar a loja.';
+
 // Versão pública: sem loja ligada, nada de contato.
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);

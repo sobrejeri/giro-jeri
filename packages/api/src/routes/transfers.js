@@ -12,7 +12,8 @@ import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
-import { idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { donoDoServico, filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
@@ -209,7 +210,8 @@ router.get('/', async (req, res, next) => {
 
     if (region_id) query = query.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
 
-    const { data, error } = await query;
+    const { soDaTuriva } = await filtrosDaTuriva();
+    const { data, error } = await soDaTuriva(query);
     if (error) throw error;
 
     const filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
@@ -220,9 +222,9 @@ router.get('/', async (req, res, next) => {
 // ── GET /api/transfers/routes ──────────────────────────
 router.get('/routes', async (req, res, next) => {
   try {
-    const { transfer_id } = req.query;
+    const { transfer_id, loja } = req.query;
 
-    let query = supabase
+    const montar = () => supabase
       .from('transfer_routes')
       // is_exclusive/name do serviço-pai: o app separa os translados exclusivos
       // (ex.: helicóptero) num carrossel próprio, para não misturar com os
@@ -231,10 +233,18 @@ router.get('/routes', async (req, res, next) => {
       .eq('is_active', true)
       .order('default_price');
 
+    let query = montar();
     if (transfer_id) query = query.eq('transfer_id', transfer_id);
-
-    const { data, error } = await query;
+    const { soDaTuriva } = await filtrosDaTuriva();
+    let { data, error } = await soDaTuriva(query);
     if (error) throw error;
+    // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
+    const agencia = loja ? await agenciaDaLoja(loja) : null;
+    if (agencia) {
+      const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
+      if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
+      data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
+    }
     const ids = (data || []).map((r) => r.id).filter(Boolean)
     if (!ids.length) return res.json(data || [])
     const { data: precos, error: ePrecos } = await supabase.from('vehicle_pricing_rules')
@@ -341,6 +351,7 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
     // que é o cadastro incompleto travando a reserva.
     // comTransporte: is_transport (089) separa veículo de serviço adicional.
     // Sem a coluna, cai para o comportamento antigo (tudo é transporte).
+    const { soDaTuriva } = await filtrosDaTuriva();
     const montarLivres = (comModal, comOptIn, comTransporte = true) => {
       let q = supabase
         .from('vehicles')
@@ -352,7 +363,7 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
       if (comModal && modalDaRota) q = q.eq('modal', modalDaRota);
       if (comOptIn) q = q.eq('requires_opt_in', false);
       if (comTransporte) q = q.eq('is_transport', true);
-      return q.order('display_order');
+      return soDaTuriva(q).order('display_order');
     };
 
     const ehAerea = modalDaRota === 'aereo';
@@ -403,14 +414,14 @@ router.post('/calculate', async (req, res, next) => {
 // real (preço da rota × veículos), igual ao que o pagamento cobra.
 router.post('/surcharge', async (req, res, next) => {
   try {
-    const { region_id, service_date } = req.body;
+    const { region_id, service_date, service_id } = req.body;
     const subtotal = Number(req.body.subtotal) || 0;
 
     if (!region_id || !service_date || subtotal <= 0) {
       return res.json({ seasonAdditional: 0, total: subtotal });
     }
 
-    const seasonAdditional = await getDateSurcharge(region_id, service_date, subtotal);
+    const seasonAdditional = await getDateSurcharge(region_id, service_date, subtotal, await donoDoServico('transfer', service_id));
     res.json({
       seasonAdditional,
       total: Math.round((subtotal + seasonAdditional) * 100) / 100,
@@ -517,7 +528,7 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const feitos = [];
   let agencia;
   try {
-    for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id)); feitos.push(l.id); }
+    for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id, l.service_date)); feitos.push(l.id); }
     // Um insert só: entram os dois trechos ou nenhum.
     let { error } = await supabase.from('transfer_quotes').insert(linhas.map((l) => ({ ...l, route_id: rota.id })));
     if (error && colunaFaltante(error) === 'route_id') ({ error } = await supabase.from('transfer_quotes').insert(linhas));
@@ -601,7 +612,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
-    const pedido = slugLoja ? await reservarPedido('translado', slugLoja) : null;
+    const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date) : null;
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 
     let { data, error } = await supabase

@@ -40,7 +40,8 @@ async function resolverEnderecoDaLoja(slug) {
   if (!/^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/.test(s)) return null;
   const { data, error } = await supabase.from('users').select('id, full_name, profile_photo_url, partner_slug')
     .eq('username', s).eq('user_type', 'operator').eq('is_active', true).maybeSingle();
-  if (error || !data) return null;
+  if (error && error.code !== '42703') throw error; // falha não é "loja não encontrada"
+  if (!data) return null;
   // Agência nova ainda sem o código do link: cria aqui para a loja abrir.
   return { ...data, partner_slug: await garantirSlugParceiro(data) };
 }

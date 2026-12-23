@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
@@ -73,7 +74,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp }) {
         <div className="grid grid-cols-7 px-4 gap-y-0.5 mb-4">
           {Array.from({ length: offset }).map((_,i) => <div key={`e${i}`} />)}
           {days.map(day => {
-            const past = isBefore(day, today)
+            const past = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'))
             const sel  = isSameDay(day, value)
             const tod  = isToday(day)
             return (
@@ -88,6 +89,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp }) {
             )
           })}
         </div>
+        {temDiaFechado() && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
         <div className="px-4 pb-8">
           <button onClick={onClose} className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">{t('checkoutPg.datePicker.confirm')}</button>
         </div>
@@ -255,11 +257,12 @@ function CheckoutSummaryInner() {
     ? Math.round(Number(ls?.transfer_unit_price || 0) * transferQty * 100) / 100
     : 0
   const { data: transferCalc } = useQuery({
-    queryKey: ['checkout-surcharge-transfer', ls?.region_id, dateISO, transferSubtotal],
+    queryKey: ['checkout-surcharge-transfer', ls?.region_id, dateISO, transferSubtotal, ls?.service_id],
     queryFn:  () => api.transferSurcharge({
       region_id:    ls.region_id,
       service_date: dateISO,
       subtotal:     transferSubtotal,
+      service_id:   ls.service_id || undefined,
     }),
     enabled:   isTransfer && !ls?.quote_id && !!ls?.region_id && transferSubtotal > 0,
     staleTime: 30_000,
@@ -345,6 +348,7 @@ function CheckoutSummaryInner() {
         service_type: ls.service_type,
         region_id:    ls.region_id || undefined,
         subtotal:     baseDisplayTotal,
+        ...(lojaAberta() ? { itens: [{ id: ls.service_id, subtotal: baseDisplayTotal }] } : {}),
       })
       setAppliedCoupon({ code: code.toUpperCase(), discount: Number(r?.discount) || 0 })
     } catch (err) {

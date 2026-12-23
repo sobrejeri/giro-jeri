@@ -79,9 +79,10 @@ export const campoData = campo + ' h-[46px] min-w-0 appearance-none bg-white tex
 // Etapas: só uma aberta por vez. "Continuar" fecha a etapa (mostra o resumo,
 // o ✓ e o lápis) e abre a próxima; o lápis reabre uma etapa já feita e fecha a
 // que estava aberta. Etapas ainda não alcançadas ficam apagadas.
-export function useEtapas(ultima) {
+export function useEtapas(ultima, jaFeito = false) {
   const [atual, setAtual] = useState(1)
-  const [max, setMax] = useState(1)
+  // Ao editar, todas as etapas já estão preenchidas.
+  const [max, setMax] = useState(jaFeito ? ultima + 1 : 1)
   return {
     concluiu: max >= ultima,
     props: (n) => ({ n, aberta: atual === n, feita: n < max, liberada: n <= max, ultima: n === ultima,

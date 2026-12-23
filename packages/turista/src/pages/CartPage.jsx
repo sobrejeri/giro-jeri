@@ -1,4 +1,4 @@
-import { logoDaMarca, nomeDaMarca, lojaAberta } from '../lib/lojaAberta'
+import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado } from '../lib/lojaAberta'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
@@ -15,7 +15,7 @@ import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useRegion } from '../contexts/RegionContext'
 import { useCart } from '../contexts/CartContext'
 import { useAuth } from '../contexts/AuthContext'
-import { api } from '../lib/api'
+import { api, consultaTemporadas } from '../lib/api'
 import { duracao } from '../lib/formato'
 import { lerOferta } from '../lib/oferta'
 import { itemMissing, requestPayloadFor, resumoDosVeiculos } from '../lib/cartCheckout'
@@ -426,8 +426,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
 
   // Alta temporada (cor no calendário) — mesmas regras das telas de seleção.
   const { data: seasonsData } = useQuery({
-    queryKey: ['seasons', item.region_id],
-    queryFn:  () => api.getSeasons(item.region_id ? { region_id: item.region_id } : {}),
+    ...consultaTemporadas(item.region_id, isTransfer ? 'transfer' : 'tour', item.id),
     staleTime: 10 * 60 * 1000,
     retry: 3,               // API pode estar “acordando” (Render) — não desistir na 1ª
     refetchOnWindowFocus: true,
@@ -494,7 +493,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     ? [time, ...horariosDisponiveis]
     : horariosDisponiveis
 
-  const dateOk = !!dateIso && dateIso >= minDateIso && !semHorarioHoje
+  const dateOk = !!dateIso && !diaFechado(dateIso) && dateIso >= minDateIso && !semHorarioHoje
   const dentroDaJanela = !time || (
     (winStart == null || toMin(time) >= winStart) &&
     (winEnd   == null || toMin(time) <= winEnd)
@@ -1339,6 +1338,8 @@ export default function CartPage() {
           coupon_code: code, service_type: kind,
           region_id: items.find((i) => (kind === 'transfer') === (i.kind === 'transfer'))?.region_id || undefined,
           subtotal: sub,
+          // Na loja, o cupom só desconta do que ele atende.
+          ...(lojaAberta() ? { itens: items.filter((i) => (kind === 'transfer') === (i.kind === 'transfer')).map((i) => ({ id: i.id, subtotal: Number(i.total) || 0 })) } : {}),
         })
         setAppliedCoupon({
           code: code.toUpperCase(),

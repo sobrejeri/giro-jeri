@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 // Serviços de agências: fila de aprovação. Aprovado, o serviço aparece no app
 // para todos e na lojinha da agência; os pedidos de cotação vão só para ela.
 const ABAS = [['pending', 'Aguardando'], ['approved', 'Aprovados'], ['rejected', 'Recusados']]
+const TIPO = { passeio: 'Passeio', rota: 'Translado', veiculo: 'Veículo ou opcional' }
 const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 
 export default function ServicosAgencias() {
@@ -16,13 +17,13 @@ export default function ServicosAgencias() {
   const [erro, setErro] = useState(null)
   const { data, isLoading } = useQuery({ queryKey: ['agency-services', aba], queryFn: () => api.getAgencyServices(aba) })
   const pronto = () => { setRecusando(null); setMotivo(''); setErro(null); qc.invalidateQueries({ queryKey: ['agency-services'] }) }
-  const aprovar = useMutation({ mutationFn: id => api.approveAgencyService(id), onSuccess: pronto, onError: e => setErro(e.message) })
-  const recusar = useMutation({ mutationFn: ({ id, note }) => api.rejectAgencyService(id, note), onSuccess: pronto, onError: e => setErro(e.message) })
+  const aprovar = useMutation({ mutationFn: id => api.approveAgencyService(id.id, id.tipo), onSuccess: pronto, onError: e => setErro(e.message) })
+  const recusar = useMutation({ mutationFn: ({ id, tipo, note }) => api.rejectAgencyService(id, note, tipo), onSuccess: pronto, onError: e => setErro(e.message) })
   const lista = data?.services || []
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
     <h1 className="text-xl font-bold text-gray-100">Serviços de agências</h1>
-    <p className="text-sm text-gray-500">Serviços exclusivos cadastrados pelas agências. Aprovado, aparece no app para todos e na loja da agência, e os pedidos vão só para ela.</p>
+    <p className="text-sm text-gray-500">Passeios, translados e veículos criados pelas agências. Com preço, aparecem só na loja da agência. Passeio sob cotação aparece também no app, e os pedidos vão só para ela.</p>
     <nav className="mt-4 flex gap-2 border-b border-gray-800" aria-label="Situação">
       {ABAS.map(([k, rot]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={'-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ' + (aba === k ? 'border-brand text-gray-100' : 'border-transparent text-gray-500')}>{rot}</button>)}
     </nav>
@@ -33,22 +34,23 @@ export default function ServicosAgencias() {
         <div className="flex gap-3 p-4">
           <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-gray-800">{s.cover_image_url ? <img src={s.cover_image_url} alt="" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-gray-300"><Store size={22}/></div>}</div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-gray-500">{s.agency?.full_name || 'Agência'}</p>
+            <p className="text-xs font-semibold text-gray-500">{TIPO[s.tipo] || TIPO.passeio} · {s.agency?.full_name || 'Agência'}</p>
             <h2 className="font-bold text-gray-100">{s.name}</h2>
             <p className="mt-0.5 text-sm text-gray-400">{s.short_description}</p>
-            <p className="mt-1 text-xs text-gray-500">{s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sob cotação'}{s.duration_hours ? ' · ' + String(s.duration_hours).replace('.', ',') + ' h' : ''} · <Clock size={11} className="inline" aria-hidden="true"/> {new Date(s.created_at).toLocaleDateString('pt-BR')}</p>
+            <p className="mt-1 text-xs text-gray-500">{s.tipo === 'veiculo' ? 'Só nos serviços da agência' : s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sob cotação'}{s.duration_hours ? ' · ' + String(s.duration_hours).replace('.', ',') + ' h' : ''} · <Clock size={11} className="inline" aria-hidden="true"/> {new Date(s.created_at).toLocaleDateString('pt-BR')}</p>
           </div>
         </div>
+        {s.precos?.length > 0 && <p className="border-t border-gray-800 px-4 py-2 text-sm text-gray-400">{s.precos.map(p => `${p.nome} ${brl(p.preco)}`).join(' · ')}</p>}
         {s.full_description && <details className="border-t border-gray-800 px-4 py-2 text-sm text-gray-300"><summary className="cursor-pointer font-semibold text-gray-400">Detalhes</summary><p className="mt-2 whitespace-pre-line">{s.full_description}</p></details>}
         {s.status === 'rejected' && s.approval_note && <p className="border-t border-gray-800 px-4 py-2 text-sm text-red-400">Motivo: {s.approval_note}</p>}
         {recusando === s.id ? <div className="border-t border-gray-800 p-4">
           <label className="block text-sm font-semibold text-gray-300">Motivo (a agência vai ver)
             <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={2} maxLength={300} className="mt-1 block w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-gray-100"/></label>
           <div className="mt-2 flex gap-2"><button type="button" onClick={() => setRecusando(null)} className="flex-1 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300">Cancelar</button>
-            <button type="button" disabled={recusar.isPending} onClick={() => recusar.mutate({ id: s.id, note: motivo })} className="flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white">Recusar</button></div>
+            <button type="button" disabled={recusar.isPending} onClick={() => recusar.mutate({ id: s.id, tipo: s.tipo, note: motivo })} className="flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white">Recusar</button></div>
         </div> : <div className="flex gap-2 border-t border-gray-800 p-3">
           {s.status !== 'rejected' && <button type="button" onClick={() => { setRecusando(s.id); setMotivo('') }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300"><X size={15} aria-hidden="true"/>{s.status === 'approved' ? 'Tirar do ar' : 'Recusar'}</button>}
-          {s.status !== 'approved' && <button type="button" disabled={aprovar.isPending} onClick={() => aprovar.mutate(s.id)} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white"><Check size={15} aria-hidden="true"/>Aprovar</button>}
+          {s.status !== 'approved' && <button type="button" disabled={aprovar.isPending} onClick={() => aprovar.mutate({ id: s.id, tipo: s.tipo })} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white"><Check size={15} aria-hidden="true"/>Aprovar</button>}
         </div>}
       </li>)}</ul>}
   </div>

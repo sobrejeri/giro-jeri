@@ -13,6 +13,7 @@ import { sendBookingConfirmation } from '../services/email.js'
 import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperatorPaymentReceived, notifyOperatorDirectSale, notifyAgenciaPedidoLoja, notifyAdminPaymentApproved, notifyAdminPaymentRejected } from '../services/whatsapp.js'
 import { notifyUser, notifyOperatorsAndAdmin, notifyAdmins } from '../services/notify.js'
 import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAdvance, applyCoupon } from '../services/priceEngine.js'
+import { conferirCompra, conferirDia, cupomServe, donoDoServico } from '../services/catalogoAgencia.js'
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
 import { sweepExpiredLegBookings } from '../services/legFlow.js'
@@ -328,12 +329,13 @@ async function computeChargedTotal({ data, userId }) {
         routeId: service_id, regionId: region_id,
         vehicles: (vehicles || []).map((v) => ({ vehicleId: v.vehicle_id, quantity: v.qty })),
       })
-      const surcharge = await getDateSurcharge(region_id, service_date_iso, baseSubtotal)
+      const dono = await donoDoServico('transfer', service_id)
+      const surcharge = await getDateSurcharge(region_id, service_date_iso, baseSubtotal, dono)
       subtotal         = baseSubtotal
       seasonAdditional = surcharge
       chargedTotal     = Math.round((baseSubtotal + surcharge) * 100) / 100
       if (coupon_code) {
-        const c = await applyCoupon(coupon_code, userId, region_id, 'transfer', chargedTotal)
+        const c = await applyCoupon(coupon_code, userId, region_id, 'transfer', chargedTotal, dono)
         couponId       = c.couponId || null
         discountAmount = Number(c.discount) || 0
         chargedTotal   = Math.round((chargedTotal - discountAmount) * 100) / 100
@@ -1308,6 +1310,8 @@ router.post('/intent', authenticate, bloquearCobrancaIntegral, async (req, res, 
       if (cutoffErr) return res.status(400).json({ error: cutoffErr })
       const windowErr = await checkServiceWindow({ service_type, service_id, service_time })
       if (windowErr) return res.status(400).json({ error: windowErr })
+      // Cobrança direta (sem reserva) não passa pela loja: item de agência não entra.
+      await conferirCompra([parsed.data])
     }
 
     // ── Total autoritativo: o SERVIDOR é a fonte de verdade do valor cobrado.
@@ -2498,13 +2502,21 @@ router.get('/diagnostico-cartao', authenticate, requireAdmin, async (req, res, n
 
 router.post('/validate-coupon', authenticate, async (req, res, next) => {
   try {
-    const { coupon_code, service_type, region_id, subtotal } = req.body || {}
+    const { coupon_code, service_type, region_id, subtotal, itens } = req.body || {}
     if (!coupon_code || typeof coupon_code !== 'string') {
       return res.status(400).json({ error: 'Informe o código do cupom' })
     }
-    const sub = Number(subtotal) || 0
+    let sub = Number(subtotal) || 0, dono = null
+    // Na loja da agência vêm os itens: o desconto sai só dos que o cupom atende.
+    if (Array.isArray(itens) && itens.length) {
+      const { data: cupom } = await supabase.from('coupons').select('*').ilike('code', coupon_code.trim()).maybeSingle()
+      dono = cupom?.owner_operator_id || null
+      sub = 0
+      for (const i of itens.slice(0, 30)) if ((await donoDoServico(service_type, i?.id)) === dono) sub += Number(i.subtotal) || 0
+      if (cupom && !sub) return res.status(400).json({ error: 'Este cupom não vale para os serviços escolhidos' })
+    }
     const { discount, couponId } = await applyCoupon(
-      coupon_code.trim(), req.user.id, region_id || null, service_type || null, sub,
+      coupon_code.trim(), req.user.id, region_id || null, service_type || null, sub, dono,
     )
     const { data: c } = await supabase
       .from('coupons')
@@ -2577,6 +2589,8 @@ router.post('/request', authenticate, async (req, res, next) => {
     const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
     const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, [parsed.data])
       : partner_slug ? await parceiroDaVenda(partner_slug) : null
+    await conferirCompra([parsed.data], partner?.id)
+    await conferirDia(partner?.id, service_date_iso)
     // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
     // cliente paga). O pedido já nasce no nome dela, então nenhuma outra o vê.
     const aguardaAceite = !!compraNaLoja && !(await isBookingLegsEngineEnabled())
@@ -2738,6 +2752,8 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
     const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, items)
       : partner_slug ? await parceiroDaVenda(partner_slug) : null
+    const donos = await conferirCompra(items, partner?.id)
+    for (const dia of new Set(items.map((it) => it.service_date_iso))) await conferirDia(partner?.id, dia)
     // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
     // cliente paga). O pedido já nasce no nome dela, então nenhuma outra o vê.
     const aguardaAceite = !!compraNaLoja && !(await isBookingLegsEngineEnabled())
@@ -2750,10 +2766,10 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     // Cupom de valor FIXO desconta uma vez só (no 1º item elegível) — o
     // percentual vale para todos os itens elegíveis. Detecta o tipo antes.
     const cartCouponCode = items.find((it) => it.coupon_code)?.coupon_code || null
-    let couponIsFixed = false
+    let couponIsFixed = false, cRow = null
     if (cartCouponCode) {
-      const { data: cRow } = await supabase
-        .from('coupons').select('discount_type').ilike('code', cartCouponCode).maybeSingle()
+      ;({ data: cRow } = await supabase
+        .from('coupons').select('*').ilike('code', cartCouponCode).maybeSingle())
       couponIsFixed = cRow?.discount_type && cRow.discount_type !== 'percentage'
     }
 
@@ -2777,7 +2793,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
           service_type: it.service_type, service_id: it.service_id, service_time: it.service_time,
         })
         if (windowErr) throw { status: 400, message: windowErr }
-        const itemData = (couponIsFixed && couponApplied) ? { ...it, coupon_code: undefined } : it
+        // Carrinho misto: o cupom da agência só desconta do que ela criou.
+        const semCupom = (couponIsFixed && couponApplied) || (cRow && !cupomServe(cRow, donos.get(it.service_id)))
+        const itemData = semCupom ? { ...it, coupon_code: undefined } : it
         const { total: chargedTotal, couponId, discountAmount, subtotal, seasonAdditional, autoritativo } =
           await computeChargedTotal({ data: itemData, userId: req.user.id })
         if (!autoritativo) {

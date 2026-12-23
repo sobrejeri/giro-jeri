@@ -122,7 +122,8 @@ export function acrescimoDoDia(iso, regras = [], subtotal = 0) {
 export function rotuloDoDia(iso, regras = []) {
   const r = regraDoDia(iso, regras)
   if (!r) return null
-  const tipo = r.kind === 'holiday' ? 'Feriado' : 'Alta temporada'
+  // Data criada pela agência traz o nome que ela deu.
+  const tipo = r.rotulo || (r.kind === 'holiday' ? 'Feriado' : 'Alta temporada')
   const sufixo = r.additional_value != null && r.additional_type !== 'fixed'
     ? ` +${Number(r.additional_value)}%`
     : ''

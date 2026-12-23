@@ -6,6 +6,7 @@ import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, semTabela } from './mensalidade.js';
+import { conferirCompra, conferirDia } from './catalogoAgencia.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 export const SLUG_LOJA = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
@@ -26,11 +27,12 @@ export async function agenciaDaLoja(slug, db = supabase) {
 
 // Reserva o pedido para a agência ANTES de a cotação existir e devolve o id que
 // ela vai usar: assim nunca há um instante em que as outras agências a vejam.
-export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID()) {
+export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(), dia = null) {
   const a = await agenciaDaLoja(slug, db);
   if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
+  await conferirDia(a.id, dia, db);
   const cotacao_id = id;
   const { error } = await db.from('loja_pedidos').insert({ tipo, cotacao_id, operator_id: a.id });
   if (semTabela(error)) throw erro(503, 'Os pedidos pela loja ainda não foram liberados. Fale com a agência pelo WhatsApp.');
@@ -61,8 +63,10 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
   }
   const { tour_ids: vitrine } = a.loja;
   const fora = await foraDaLoja(a.id, db);
+  // O que a própria agência criou não precisa estar na vitrine da Turiva.
+  const proprios = await conferirCompra(itens, a.id, db);
   for (const it of itens || []) {
-    if ((it.service_type === 'tour' && vitrine && !vitrine.includes(it.service_id))
+    if ((it.service_type === 'tour' && vitrine && !proprios.has(it.service_id) && !vitrine.includes(it.service_id))
       || (it.service_type === 'transfer' && fora?.rotas.includes(it.service_id))
       || (it.vehicles || []).some((v) => v.qty > 0 && fora?.veiculos.includes(v.vehicle_id))) {
       throw erro(409, 'Um dos itens não está mais disponível nesta loja. Remova e escolha outro.');

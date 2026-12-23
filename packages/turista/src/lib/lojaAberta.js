@@ -30,11 +30,26 @@ const naLista = (resposta, fn) => (Array.isArray(resposta) ? fn(resposta)
   : ['tours', 'vehicles', 'data'].reduce((r, k) => (Array.isArray(r?.[k]) ? { ...r, [k]: fn(r[k]) } : r), resposta))
 
 export const vendePasseio = (id) => !aberta?.passeios || aberta.passeios.has(id) || aberta.proprios.some((p) => p.id === id)
-// Serviço exclusivo da agência: é ela quem dá o preço, então segue por cotação.
+// O que a agência criou vem primeiro. A lista da loja traz o cadastro completo;
+// sem ele, ou sem preço cadastrado, o serviço segue por cotação.
 export const passeiosDaLoja = (resposta, limite) => (!aberta ? resposta : naLista(resposta, (l) => {
   const ids = new Set(aberta.proprios.map((p) => p.id))
-  return [...aberta.proprios.map((p) => ({ ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].slice(0, limite || undefined)
+  const completo = new Map(l.map((t) => [t.id, t]))
+  return [...aberta.proprios.map((p) => passeioDaLoja(completo.get(p.id) || { ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].slice(0, limite || undefined)
 }))
-export const passeioDaLoja = (t) => (aberta?.proprios.some((p) => p.id === t?.id) ? { ...t, quote_only: true } : t)
+export const passeioDaLoja = (t) => (aberta?.proprios.some((p) => p.id === t?.id) ? { ...t, quote_only: t.quote_only !== false } : t)
 export const veiculosDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => l.filter((v) => !aberta.veiculosFora.has(v.id))))
-export const rotasDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => l.filter((r) => !aberta.rotasFora.has(r.id))))
+// Trecho que a agência também criou: fica o dela, sem repetir na lista.
+const trecho = (r) => `${r.origin_name}>${r.destination_name}`.toLowerCase()
+export const rotasDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => {
+  const dela = new Set(l.filter((r) => aberta.rotasProprias?.has(r.id)).map(trecho))
+  return l.filter((r) => aberta.rotasProprias?.has(r.id) || (!aberta.rotasFora.has(r.id) && !dela.has(trecho(r))))
+}))
+
+// ── Regras da agência ───────────────────────────────────
+// Serviço criado por ela segue as temporadas dela; os da Turiva, as da Turiva.
+export const temporadaPropria = (tipo, id) => (id && (tipo === 'transfer' ? aberta?.rotasProprias?.has(id) : aberta?.proprios.some((p) => p.id === id)) ? { service_type: tipo, service_id: id } : null)
+// Dia em que a agência não atende (o estacionamento não segue esta agenda).
+export const diaFechado = (iso) => !!aberta?.diasFechados?.has(iso)
+export const temDiaFechado = () => !!aberta?.diasFechados?.size
+export const AVISO_FECHADO = 'Nos dias apagados a agência não atende.'

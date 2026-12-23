@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { precoDeEntrada } from '../lib/precoCartao'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
-import { api } from '../lib/api'
+import { api, consultaTemporadas } from '../lib/api'
 import { useRegion } from '../contexts/RegionContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useCart } from '../contexts/CartContext'
@@ -261,8 +261,7 @@ export default function ToursDesktop() {
 
   // Alta temporada: datas exatas em laranja no calendário.
   const { data: seasonsData } = useQuery({
-    queryKey: ['seasons', region?.id],
-    queryFn:  () => api.getSeasons(region?.id ? { region_id: region.id } : {}),
+    ...consultaTemporadas(region?.id, 'tour', selectedId),
     staleTime: 10 * 60 * 1000,
     retry: 3,
   })

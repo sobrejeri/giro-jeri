@@ -120,6 +120,7 @@ export default function Cupons() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-bold text-brand truncate">{c.code}</span>
+                    {c.agencia && <span className="truncate text-xs text-gray-400">de {c.agencia}</span>}
                     {c.applicable_service_type && <span className="text-[10px] text-gray-500">({c.applicable_service_type})</span>}
                   </div>
                   <p className="text-[11px] text-gray-500 mt-0.5">
