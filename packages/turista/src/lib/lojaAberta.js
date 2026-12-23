@@ -4,6 +4,9 @@
 let aberta = null
 export const abrirLoja = (dados) => { aberta = dados }
 export const lojaAberta = () => aberta
+// Agência no plano Essencial trabalha só com valores fixos: a loja dela não pede
+// cotação. No site oficial e nas demais lojas, tudo como sempre.
+export const aceitaCotacao = () => aberta?.cotacao !== false
 
 // ── Marca ───────────────────────────────────────────────
 export const nomeDaMarca = (oficial = 'Turiva') => aberta?.nome || oficial
@@ -35,7 +38,7 @@ export const vendePasseio = (id) => !aberta?.passeios || aberta.passeios.has(id)
 export const passeiosDaLoja = (resposta, limite) => (!aberta ? resposta : naLista(resposta, (l) => {
   const ids = new Set(aberta.proprios.map((p) => p.id))
   const completo = new Map(l.map((t) => [t.id, t]))
-  return [...aberta.proprios.map((p) => passeioDaLoja(completo.get(p.id) || { ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].slice(0, limite || undefined)
+  return [...aberta.proprios.map((p) => passeioDaLoja(completo.get(p.id) || { ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].filter((t) => aceitaCotacao() || !t.quote_only).slice(0, limite || undefined)
 }))
 export const passeioDaLoja = (t) => (aberta?.proprios.some((p) => p.id === t?.id) ? { ...t, quote_only: t.quote_only !== false } : t)
 export const veiculosDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => l.filter((v) => !aberta.veiculosFora.has(v.id))))
@@ -43,7 +46,7 @@ export const veiculosDaLoja = (resposta) => (!aberta ? resposta : naLista(respos
 const trecho = (r) => `${r.origin_name}>${r.destination_name}`.toLowerCase()
 export const rotasDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => {
   const dela = new Set(l.filter((r) => aberta.rotasProprias?.has(r.id)).map(trecho))
-  return l.filter((r) => aberta.rotasProprias?.has(r.id) || (!aberta.rotasFora.has(r.id) && !dela.has(trecho(r))))
+  return l.filter((r) => aceitaCotacao() || !r.quote_only).filter((r) => aberta.rotasProprias?.has(r.id) || (!aberta.rotasFora.has(r.id) && !dela.has(trecho(r))))
 }))
 
 // ── Regras da agência ───────────────────────────────────

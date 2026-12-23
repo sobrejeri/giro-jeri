@@ -12,6 +12,7 @@
 // comissão seria lançada duas vezes — dinheiro pago em dobro.
 
 import { supabase } from '../supabase.js';
+import { vendasSemComissao } from './lojaPedidos.js';
 
 // Modal do serviço da reserva. Vem da CATEGORIA (mesma fonte do roteamento),
 // não do veículo: o repasse é do serviço, e um serviço pode ter vários veículos.
@@ -149,6 +150,9 @@ export function repartirReserva(total, operador, modal, pctPlataformaGeral = 0) 
  * exatamente o que o razão já fazia — o número que hoje está no ar não muda.
  */
 export async function pctDaPlataforma(booking, modal, geral) {
+  // Venda na loja da própria agência, plano Completo: a Turiva não cobra comissão.
+  try { if ((await vendasSemComissao([booking])).has(booking?.id)) return 0; }
+  catch (err) { console.error('[payouts] plano da agência indisponível:', err?.message); }
   if (booking?.operator_id) {
     try {
       const { data: op } = await supabase

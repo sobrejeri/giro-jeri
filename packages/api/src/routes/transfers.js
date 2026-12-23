@@ -12,6 +12,7 @@ import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
+import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
@@ -247,6 +248,7 @@ router.get('/routes', async (req, res, next) => {
       const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
       if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
       data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
+      if (await semCotacao(agencia.id)) data = data.filter((r) => !r.quote_only); // plano Essencial
     }
     data = (data || []).map(marcarAgencia);
     const ids = data.map((r) => r.id).filter(Boolean)
@@ -789,6 +791,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     if (!podeVerCotacao(await donoDoPedido('translado', existing.id), req.user)) {
       return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' });
     }
+    if (await semCotacao(req.user) && !(await donoDoPedido('translado', existing.id))) return res.status(403).json({ error: COTACAO_NO_COMPLETO });
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'translado', existing.id)) {
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });

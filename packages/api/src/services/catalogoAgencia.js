@@ -4,7 +4,7 @@
 // agenda dela; nunca na loja de outra agência. O catálogo da Turiva não muda.
 import { supabase } from '../supabase.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
-import { semTabela } from './mensalidade.js';
+import { agenciasSemCotacao, semTabela } from './mensalidade.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 const semColuna = (e) => e?.code === '42703';
@@ -48,8 +48,12 @@ export async function agenciasParadas(db = supabase) {
 // que as agências criaram e a Turiva aprovou.
 export async function filtroDoSite() {
   if (!(await catalogoPronto())) return { doSite: (q) => q, dono: '' };
-  const fora = await agenciasParadas();
-  const daAgencia = fora.length ? `and(approval_status.eq.approved,owner_operator_id.not.in.(${fora.join(',')}))` : 'approval_status.eq.approved';
+  const [fora, soFixos] = await Promise.all([agenciasParadas(), agenciasSemCotacao()]);
+  const regras = ['approval_status.eq.approved'];
+  if (fora.length) regras.push(`owner_operator_id.not.in.(${fora.join(',')})`);
+  // Plano Essencial: o que é "sob cotação" sai do ar; o de valor fixo continua.
+  if (soFixos.length) regras.push(`or(quote_only.not.is.true,owner_operator_id.not.in.(${soFixos.join(',')}))`);
+  const daAgencia = regras.length > 1 ? `and(${regras.join(',')})` : regras[0];
   return { doSite: (q) => q.or(`owner_operator_id.is.null,${daAgencia}`), dono: 'owner_operator_id,' };
 }
 // Para a tela basta saber que é de uma agência, não de qual. O andamento da
@@ -74,9 +78,10 @@ export function rotasDoSite(rotas) {
 // Uso: const { soDaTuriva } = await filtrosDaTuriva(); query = soDaTuriva(query).
 // (Devolver a consulta de uma função async a executaria antes da hora.)
 export async function filtrosDaTuriva() {
-  const sim = await catalogoPronto();
+  const sim = await catalogoPronto(), soFixos = sim ? await agenciasSemCotacao() : [];
+  const cotados = soFixos.length ? `and(quote_only.is.true,owner_operator_id.not.in.(${soFixos.join(',')}))` : 'quote_only.is.true';
   return {
-    passeiosDaTuriva: (q) => (sim ? q.or('owner_operator_id.is.null,quote_only.is.true') : q),
+    passeiosDaTuriva: (q) => (sim ? q.or(`owner_operator_id.is.null,${cotados}`) : q),
     soDaTuriva: (q) => (sim ? q.is('owner_operator_id', null) : q),
   };
 }

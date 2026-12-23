@@ -330,6 +330,7 @@ export default function Financeiro() {
                       <div><dt className="text-[10px] uppercase tracking-wide text-gray-600">Turiva</dt><dd className="text-sm text-green-400 font-semibold tabular-nums">{fmt(b.turiva)}</dd></div>
                     </dl>
                     {b.saldo > 0 && <p className="mt-2 text-[11px] text-gray-500">Sinal {fmt(b.sinal)} · saldo no embarque {fmt(b.saldo)}</p>}
+                    {b.sem_comissao && <p className="mt-1 text-[11px] font-semibold text-emerald-400">Vendida na loja da agência, sem comissão</p>}
                   </div>
                 ))}
                 <div className="rounded-xl border-2 border-gray-700 bg-gray-900/60 p-3">
@@ -367,7 +368,7 @@ export default function Financeiro() {
                         <td className="py-2.5 px-3"><UserIdentity name={b.operador} userType={b.operador_user_type} photo={b.operador_photo} size={26} nameClass="text-gray-200" /></td>
                         <td className="py-2.5 px-3 text-right text-gray-300 tabular-nums">{fmt(b.bruto)}
                           {b.saldo > 0 && <span className="block text-[11px] text-gray-500 whitespace-nowrap">sinal {fmt(b.sinal)} · embarque {fmt(b.saldo)}</span>}</td>
-                        <td className="py-2.5 px-3 text-right text-brand tabular-nums">{fmt(b.comissao)}</td>
+                        <td className="py-2.5 px-3 text-right text-brand tabular-nums">{fmt(b.comissao)}{b.sem_comissao && <span className="block text-[11px] text-emerald-400 whitespace-nowrap">loja própria, plano Completo</span>}</td>
                         <td className="py-2.5 pl-3 text-right text-green-400 font-semibold tabular-nums">{fmt(b.turiva)}</td>
                       </tr>
                     ))}
@@ -414,6 +415,7 @@ export default function Financeiro() {
           </dl>
           <p className="mt-3 text-[11px] text-gray-600">
             O faturamento bruto e o repasse aos operadores ficam fora: não são receita do Turiva. Inclui passeios e a comissão do estacionamento.
+            {summary?.vendas_sem_comissao > 0 && ` No período, ${fmt(summary.vendas_sem_comissao)} foram vendidos nas lojas de agências do plano Completo, sem comissão${summary.taxas_agencias > 0 ? `; a taxa do Mercado Pago dessas vendas (${fmt(summary.taxas_agencias)}) sai da parte delas` : ''}.`}
           </p>
         </CardBody>
       </Card>

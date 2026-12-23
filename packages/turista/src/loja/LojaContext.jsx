@@ -80,7 +80,7 @@ export function LojaProvider({ slug, children }) {
   const daTuriva = servicos.filter((s) => !s.own).map((s) => s.id)
   abrirLoja({
     id, nome, foto, cor: cor || COR_PADRAO, capa: loja.cover_url || null, instagram: loja.instagram || null,
-    whatsapp: loja.whatsapp || loja.atendimento || null, pedidosNoApp: loja.pedidos_no_app === true,
+    whatsapp: loja.whatsapp || loja.atendimento || null, pedidosNoApp: loja.pedidos_no_app === true, cotacao: loja.cotacao !== false,
     parceiro: parceiro.data ? { ...parceiro.data, name: nome } : null,
     // Sem escolha em "Minha loja", valem todos os passeios.
     passeios: daTuriva.length || loja.vitrine_escolhida ? new Set(daTuriva) : null,
@@ -89,7 +89,7 @@ export function LojaProvider({ slug, children }) {
     rotasProprias: new Set(loja.rotas_proprias), diasFechados: new Set(loja.dias_fechados),
   })
   // Mudou a vitrine, o nome ou a capa (prévia do painel): as telas abertas refazem.
-  const recorte = JSON.stringify([servicos.map((s) => s.id), loja.veiculos_fora, loja.rotas_fora, loja.rotas_proprias, loja.dias_fechados, loja.cover_url, loja.instagram])
+  const recorte = JSON.stringify([servicos.map((s) => s.id), loja.veiculos_fora, loja.rotas_fora, loja.rotas_proprias, loja.dias_fechados, loja.cover_url, loja.instagram, loja.cotacao !== false])
   const anterior = useRef(null)
   useEffect(() => {
     if (!dados) return

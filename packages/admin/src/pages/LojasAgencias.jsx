@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Search, Settings2, Store } from 'lucide-react'
 import { api } from '../lib/api'
-import { AjustesMensalidade, GerirMensalidade, brl, textoMensalidade } from '../components/Mensalidade'
+import { AjustesMensalidade, GerirMensalidade, brl, nomeDoPlano, textoMensalidade } from '../components/Mensalidade'
 
 // Mensalidade e lojas das agências: quem está em dia, quem venceu, quem tem loja no ar e quem recebeu a loja personalizada
 // (layout completo do app com a marca da agência).
@@ -14,6 +14,8 @@ const FILTROS = [
   ['vencidas', 'Vencidas', m => !!m?.bloqueada],
   ['semana', 'Vencem em 7 dias', m => m?.controlada && m.dias !== null && m.dias >= 0 && m.dias <= 7],
   ['sem', 'Sem cobrança', m => !m?.controlada],
+  ['essencial', 'Essencial', m => m?.pacote === 'essencial'],
+  ['completo', 'Completo', m => m?.pacote === 'completo'],
 ]
 // Quem avisou que pagou vem primeiro; depois, do vencimento mais antigo ao mais distante.
 const urgencia = m => m?.avisou_pagamento_em ? -1e6 : !m?.controlada ? 1e6 : m.dias === null ? 1e5 : m.dias
@@ -27,6 +29,7 @@ export default function LojasAgencias() {
   const [gerir, setGerir] = useState(null)
   const [ajustes, setAjustes] = useState(false)
   const de = id => mens.data?.agencias?.[id]
+  const planos = !!mens.data?.planos_prontos
   const mudar = useMutation({
     mutationFn: ({ id, valor }) => api.setAgencyStore(id, valor),
     onSuccess: r => qc.setQueryData(['agency-stores'], d => ({ ...d, stores: d.stores.map(s => s.id === r.id ? r : s) })),
@@ -44,7 +47,7 @@ export default function LojasAgencias() {
     {mens.isError && <p role="alert" className="mt-4 text-sm font-semibold text-red-400">Não foi possível carregar as mensalidades. <button type="button" onClick={() => mens.refetch()} className="underline">Tentar de novo</button></p>}
     {mens.data?.available && !mens.data.ajustes.pix_chave && mens.data.ajustes.pix_automatico !== 'true' && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Cadastre a chave Pix em “Pix e valor”: é ela que a agência vê na hora de pagar.</p>}
     {mens.data?.available && <p className="mt-4 text-sm text-gray-400">Recebido neste mês: <strong className="text-gray-100">{brl(mens.data.recebido_mes)}</strong></p>}
-    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar">{FILTROS.map(([k, r, f]) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
+    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar">{FILTROS.filter(([k]) => planos || !['essencial', 'completo'].includes(k)).map(([k, r, f]) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
       className={'h-9 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{r}{k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : ''}</button>)}</div>
     <label className="relative mt-4 block max-w-sm"><span className="sr-only">Buscar agência</span>
       <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"/>
@@ -67,12 +70,12 @@ export default function LojasAgencias() {
           <span className="text-[10px] text-gray-500">Personalizada</span>
         </button></div>
         {mens.data?.available && <div className="mt-3 flex items-center gap-3 border-t border-gray-800 pt-3">
-          <p className={'min-w-0 flex-1 text-sm font-semibold ' + textoMensalidade(de(s.id)).cor}>{textoMensalidade(de(s.id)).texto}
-            {de(s.id)?.avisou_pagamento_em && <span className="mt-0.5 block text-xs text-sky-300">Avisou que pagou. Confira e registre.</span>}</p>
+          <p className={'min-w-0 flex-1 text-sm font-semibold ' + textoMensalidade(de(s.id)).cor}>{nomeDoPlano(de(s.id)) && <span className="mb-0.5 block text-gray-100">Plano {nomeDoPlano(de(s.id))}</span>}{textoMensalidade(de(s.id)).texto}
+            {de(s.id)?.avisou_pagamento_em && <span className="mt-0.5 block text-xs text-sky-300">Avisou que pagou{de(s.id).pacote_pedido ? ` o ${nomeDoPlano({ pacote: de(s.id).pacote_pedido })}` : ''}. Confira e registre.</span>}</p>
           <button type="button" onClick={() => setGerir(s)} className={'h-10 shrink-0 rounded-lg px-3 text-sm font-bold ' + (de(s.id)?.bloqueada || de(s.id)?.avisou_pagamento_em ? 'bg-emerald-600 text-white' : 'border border-gray-700 text-gray-200')}>{de(s.id)?.controlada ? 'Mensalidade' : 'Iniciar'}</button>
         </div>}
       </li>)}</ul>}
-    {gerir && <GerirMensalidade agencia={gerir} m={de(gerir.id)} padrao={mens.data?.ajustes?.valor_padrao} onClose={() => setGerir(null)}/>}
-    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} onClose={() => setAjustes(false)}/>}
+    {gerir && <GerirMensalidade agencia={gerir} m={de(gerir.id)} ajustes={mens.data?.ajustes} planos={planos} onClose={() => setGerir(null)}/>}
+    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} planos={planos} onClose={() => setAjustes(false)}/>}
   </div>
 }

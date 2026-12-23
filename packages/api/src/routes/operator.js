@@ -12,8 +12,8 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, resultadosDaLoja } from '../services/lojaPedidos.js';
-import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
+import { pedidosLiberados, foraDaLoja, resultadosDaLoja, vendasSemComissao } from '../services/lojaPedidos.js';
+import { agenciaBloqueada, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados, filtrosDaTuriva } from '../services/catalogoAgencia.js';
@@ -307,7 +307,10 @@ router.get('/:id/public', async (req, res, next) => {
     store.pedidos_no_app = store.active && store.personalizada === true && await pedidosLiberados();
     // Loja personalizada: o catálogo oficial, menos o que a agência não faz
     // (tela Serviços). Sem a leitura, a loja mostra o catálogo todo.
+    // Plano Essencial: só valores fixos, então nada "sob cotação" aparece.
+    const comCotacao = !(await semCotacao(data.id));
     if (store.personalizada) {
+      store.cotacao = comCotacao;
       store.vitrine_escolhida = Array.isArray(vitrine);
       const fora = await foraDaLoja(data.id);
       if (fora) Object.assign(store, { veiculos_fora: fora.veiculos, rotas_fora: fora.rotas });
@@ -333,11 +336,13 @@ router.get('/:id/public', async (req, res, next) => {
       const { data: vt } = await supabase.from('tours').select('*')
         .eq('is_active', true).in('id', vitrine);
       const destaque = new Set(destaques || services.filter(s => s.featured).map(s => s.id));
-      store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(Boolean).map(t => ({
+      store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(t => t && (comCotacao || !t.quote_only)).map(t => ({
         id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
         price_from: (comPreco && t.shared_price_per_person) || null, featured: destaque.has(t.id), ...detalhesVitrine(t),
       })));
     }
+
+    if (!comCotacao) store_services = store_services.filter((t) => !t.quote_only);
 
     res.json({
       id:                data.id,
@@ -2413,7 +2418,7 @@ router.get('/meus-recebimentos', async (req, res, next) => {
       .from('booking_payouts')
       .select(`
         id, kind, amount, status, paid_at, created_at,
-        bookings ( booking_code, service_type, service_id, service_date, service_time, people_count )
+        bookings ( id, operator_id, status_commercial, booking_code, service_type, service_id, service_date, service_time, people_count )
       `)
       .eq('payee_user_id', req.user.id)
       .neq('status', 'cancelled')
@@ -2446,9 +2451,13 @@ router.get('/meus-recebimentos', async (req, res, next) => {
       return true;
     };
 
-    const itens = (data || []).filter(dentro).map((r) => ({
+    // Reserva cancelada ou devolvida não gera repasse: o que não foi pago sai da conta.
+    const vale = (r) => r.status === 'paid' || !['cancelled', 'refunded'].includes(r.bookings?.status_commercial);
+    // Venda na loja própria, plano Completo: o sinal volta para a agência.
+    const daLoja = await vendasSemComissao((data || []).map((r) => r.bookings)).catch(() => new Set());
+    const itens = (data || []).filter(vale).filter(dentro).map((r) => ({
       id:           r.id,
-      kind:         r.kind,
+      kind:         r.kind === 'commission' && daLoja.has(r.bookings?.id) ? 'sinal_loja' : r.kind,
       amount:       Number(r.amount) || 0,
       status:       r.status,
       paid_at:      r.paid_at,
@@ -2599,6 +2608,8 @@ router.get('/financial', async (req, res, next) => {
       .reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
     let   comissoes = sumByType(data, 'commission_platform',  'outflow');
     let   repasses  = sumByType(data, 'payout_operator',      'outflow');
+    // Plano Completo: sem comissão na loja própria; a taxa do pagamento é da agência.
+    const taxaDela  = sumByType(data, 'taxa_agencia',         'outflow');
 
     // Receita por GATEWAY (as reservas DESTE operador + o estacionamento dos
     // lotes dele). Mesma lógica do painel admin, só que filtrada ao operador.
@@ -2610,15 +2621,16 @@ router.get('/financial', async (req, res, next) => {
       return s;
     };
     const byGwRaw = {};
-    const bump = (g) => (byGwRaw[g] ||= { bruto: 0, taxas: 0, liquido: 0, comissao: 0 });
+    const bump = (g) => (byGwRaw[g] ||= { bruto: 0, taxas: 0, liquido: 0, comissao: 0, dela: 0 });
     for (const row of (data || [])) {
-      if (!['booking_gross', 'gateway_fee', 'booking_net', 'commission_platform'].includes(row.entry_type)) continue;
+      if (!['booking_gross', 'gateway_fee', 'booking_net', 'commission_platform', 'taxa_agencia'].includes(row.entry_type)) continue;
       const slot = bump(canonGw(row.payments?.gateway_name));
       const amt = Number(row.amount) || 0;
       if (row.entry_type === 'booking_gross') slot.bruto   += amt;
       else if (row.entry_type === 'gateway_fee') slot.taxas += amt;
       else if (row.entry_type === 'booking_net') slot.liquido += amt;
       else if (row.entry_type === 'commission_platform') slot.comissao += amt;
+      else if (row.entry_type === 'taxa_agencia') slot.dela += amt;
     }
     try {
       const { data: lots } = await supabase.from('parking_lots').select('id').eq('owner_user_id', req.user.id);
@@ -2647,7 +2659,7 @@ router.get('/financial', async (req, res, next) => {
       .map(([gateway, v]) => ({
         gateway, label: GW_LABELS[gateway] || gateway,
         bruto: round2(v.bruto), taxas: round2(v.taxas), liquido: round2(v.liquido),
-        comissao: round2(v.comissao), voce_recebe: round2(v.bruto - v.comissao),
+        comissao: round2(v.comissao), taxa_pagamento: round2(v.dela), voce_recebe: round2(v.bruto - v.comissao - v.dela),
       }))
       .sort((a, b) => b.bruto - a.bruto);
 
@@ -2656,8 +2668,10 @@ router.get('/financial', async (req, res, next) => {
       nao_creditado:        naoCredit,
       saldo_embarque:       round2(sinais.filter((r) => r.entry_type === 'booking_gross' && r.presencial).reduce((s, r) => s + r.amount, 0)),
       comissoes_plataforma: comissoes,
+      taxa_pagamento:       taxaDela,
+      sem_comissao:         round2(sinais.filter((r) => r.sem_comissao && r.entry_type === 'booking_gross').reduce((s, r) => s + r.amount, 0)),
       repasses,
-      margem_percent: bruto > 0 ? Math.round(((bruto - taxas - comissoes) / bruto) * 100) : 0,
+      margem_percent: bruto > 0 ? Math.round(((bruto - taxas - taxaDela - comissoes) / bruto) * 100) : 0,
       by_gateway,
     });
   } catch (err) { next(err); }

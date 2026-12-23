@@ -116,6 +116,8 @@ export function montarLinhaFila(b) {
     valor_pago:      b.sinal ? b.sinal.total : valorPago,
     plataforma_valor: b.sinal ? b.sinal.comissao : plataformaValor,
     operador_valor:  doOperador ? Number(doOperador.amount) : b.sinal ? cent(b.sinal.total - b.sinal.comissao) : null,   // previsto, do cálculo da venda
+    sem_comissao:    b.sinal?.sem_comissao === true,   // loja própria, plano Completo
+    taxa_agencia:    b.sinal?.sem_comissao ? b.sinal.taxa : 0,
     payout_id:       doOperador?.id || null,
     payout_status:   doOperador?.status || null,
     situacao,

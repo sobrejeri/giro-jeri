@@ -9,6 +9,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { semCotacao } from '../services/mensalidade.js';
 
 const router = Router();
 
@@ -19,6 +20,8 @@ router.get('/', async (req, res, next) => {
     // Dentro da loja de uma agência entram os passeios que ela criou; no site
     // oficial, os de todas, no meio dos outros.
     const agencia = loja ? await agenciaDaLoja(loja) : null;
+    // Agência no plano Essencial: a loja dela só tem passeio de valor fixo.
+    const soFixos = !!agencia && await semCotacao(agencia.id);
     const { passeiosDaTuriva } = await filtrosDaTuriva();
     const { doSite, dono: colunaDono } = loja ? { dono: '' } : await filtroDoSite();
 
@@ -188,6 +191,7 @@ router.get('/', async (req, res, next) => {
     } catch (e) {
       console.warn('[tours] sob cotação indisponível (128 pendente?):', e.message);
     }
+    if (soFixos) filtered = (filtered || []).filter((t) => !t.quote_only);
 
     res.json(filtered);
   } catch (err) { next(err); }
@@ -215,8 +219,9 @@ router.get('/:id', async (req, res, next) => {
       const { loja } = req.query;
       const abre = loja ? data.quote_only || (await agenciaDaLoja(loja))?.id === data.owner_operator_id
         : data.approval_status === 'approved' && !(await agenciasParadas()).includes(data.owner_operator_id);
-      if (!abre) return res.status(404).json({ error: 'Passeio não encontrado' });
+      if (!abre || (data.quote_only && await semCotacao(data.owner_operator_id))) return res.status(404).json({ error: 'Passeio não encontrado' });
     }
+    if (data.quote_only && req.query.loja && await semCotacao((await agenciaDaLoja(req.query.loja))?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
     res.json(marcarAgencia(data));
   } catch (err) { next(err); }
 });

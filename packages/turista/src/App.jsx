@@ -3,6 +3,7 @@ import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { aceitaCotacao } from './lib/lojaAberta'
 import { useAuth } from './contexts/AuthContext'
 import { api } from './lib/api'
 import { initMarketing, trackPageView } from './lib/marketing'
@@ -181,7 +182,7 @@ export default function App() {
         <Route path="turiva"              element={<PerfilPublico />} />
         <Route path="op/:id"              element={<PerfilOperador />} />
         <Route path="passeios"            element={<ToursVisualSwitcher />} />
-        <Route path="passeio-personalizado" element={<PasseioPersonalizado />} />
+        <Route path="passeio-personalizado" element={aceitaCotacao() ? <PasseioPersonalizado /> : <Navigate to="/passeios" replace />} />
         <Route path="passeios/:id"        element={<TourDetail />} />
         <Route path="transfers"           element={<Transfers />} />
         <Route path="estacionamento"      element={<Estacionamento />} />

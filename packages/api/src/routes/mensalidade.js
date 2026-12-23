@@ -7,17 +7,20 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
-import { situacao, hojeFortaleza, somarDias, vendaEmAberto } from '../lib/mensalidade.js';
-import { lerMensalidade, esquecer, semTabela } from '../services/mensalidade.js';
+import { PACOTES, precoDoPacote, situacao, hojeFortaleza, somarDias, vencimentoAoPagar, vendaEmAberto } from '../lib/mensalidade.js';
+import { lerMensalidade, esquecer, planosProntos, semTabela } from '../services/mensalidade.js';
 import { gerarCobranca, statusCobranca, pixDisponivel } from '../services/mensalidadePix.js';
 import { notifyAdmins, notifyUser } from '../services/notify.js';
 
-const AJUSTES = { mensalidade_pix_chave: 'pix_chave', mensalidade_pix_nome: 'pix_nome', mensalidade_valor_padrao: 'valor_padrao', mensalidade_pix_automatico: 'pix_automatico' };
+const AJUSTES = { mensalidade_pix_chave: 'pix_chave', mensalidade_pix_nome: 'pix_nome', mensalidade_valor_padrao: 'valor_padrao', mensalidade_pix_automatico: 'pix_automatico',
+  mensalidade_valor_essencial: 'valor_essencial', mensalidade_valor_completo: 'valor_completo' };
 async function ajustes(extra = []) {
   const { data } = await supabase.from('system_settings').select('setting_key, setting_value').in('setting_key', [...Object.keys(AJUSTES), ...extra]);
   return Object.fromEntries((data || []).map((s) => [AJUSTES[s.setting_key] || s.setting_key, s.setting_value || null]));
 }
 const uuid = z.string().uuid();
+const pacoteSchema = z.enum(Object.keys(PACOTES));
+const PLANOS_INDISPONIVEIS = { error: 'Os planos ainda não foram liberados no banco. Rode o comando no Supabase.' };
 const INDISPONIVEL = { error: 'A mensalidade ainda não foi liberada no banco. Rode o comando no Supabase.' };
 
 // Se a contagem falhar, conta como "tem": é melhor deixar a agência conferir do
@@ -48,7 +51,12 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
       .eq('operator_id', req.user.id).is('cancelado_em', null).order('created_at', { ascending: false }).limit(6);
     // Vencida, o que já foi assumido precisa ser concluído: quantos faltam.
     const abertos = s.bloqueada ? await servicosEmAberto(req.user.id) : null;
-    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, pix_automatico: s.plano !== 'cortesia' && a.pix_automatico === 'true' && pixDisponivel() && !!(s.valor ?? Number(a.valor_padrao)), whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
+    const valor = precoDoPacote(linha, a, s.pacote);
+    // Os planos que a agência pode escolher ao pagar, já com a data de cada um.
+    const pacotes = s.plano === 'cortesia' || !(await planosProntos()) ? [] : Object.keys(PACOTES)
+      .map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(linha, a, id) }))
+      .filter((p) => p.valor).map((p) => ({ ...p, ...vencimentoAoPagar(linha, p.id, p.valor, pagos?.[0]) }));
+    res.json({ ...s, valor, pacote_nome: PACOTES[s.pacote] || null, pacotes, pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, pix_automatico: s.plano !== 'cortesia' && a.pix_automatico === 'true' && pixDisponivel() && !!(valor || pacotes.length), whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
   } catch (err) { next(err); }
 });
 
@@ -57,10 +65,13 @@ operatorMensalidade.post('/mensalidade/pix', async (req, res, next) => {
   try {
     if (req.user.user_type !== 'operator') return res.status(403).json({ error: 'Só a agência paga a mensalidade.' });
     const linha = await lerMensalidade(req.user.id), a = await ajustes();
-    const valor = Number(linha?.valor ?? a.valor_padrao) || 0;
+    const pedido = pacoteSchema.nullish().safeParse(req.body?.pacote);
+    if (!pedido.success) return res.status(400).json({ error: 'Plano inválido' });
+    if (pedido.data && !(await planosProntos())) return res.status(503).json(PLANOS_INDISPONIVEIS);
+    const pacote = pedido.data || linha?.pacote || null, valor = precoDoPacote(linha, a, pacote);
     if (!linha || linha.plano === 'cortesia' || !valor) return res.status(409).json({ error: 'Sua agência não tem mensalidade para pagar.' });
     if (a.pix_automatico !== 'true' || !pixDisponivel()) return res.status(409).json({ error: 'O Pix automático está desligado. Use a chave Pix.' });
-    res.json(await gerarCobranca({ user: req.user, valor }));
+    res.json(await gerarCobranca({ user: req.user, valor, pacote }));
   } catch (err) { next(semTabela(err) ? Object.assign(new Error('O Pix automático ainda não foi liberado. Use a chave Pix.'), { status: 503, cliente: true }) : err); }
 });
 operatorMensalidade.get('/mensalidade/pix/:id', async (req, res, next) => {
@@ -77,21 +88,23 @@ operatorMensalidade.post('/mensalidade/ja-paguei', async (req, res, next) => {
     if (req.user.user_type !== 'operator') return res.status(403).json({ error: 'Só a agência avisa o pagamento.' });
     // Um aviso a cada 6 horas: tocar de novo não enche o celular do admin.
     const agora = new Date().toISOString(), limite = new Date(Date.now() - 6 * 3600e3).toISOString();
-    const { data, error } = await supabase.from('agencia_mensalidades').update({ avisou_pagamento_em: agora })
-      .eq('operator_id', req.user.id).or(`avisou_pagamento_em.is.null,avisou_pagamento_em.lt."${limite}"`).select('operator_id');
+    const pacote = pacoteSchema.safeParse(req.body?.pacote).data, planos = await planosProntos();
+    const { data, error } = await supabase.from('agencia_mensalidades').update({ avisou_pagamento_em: agora, ...(planos ? { pacote_pedido: pacote || null } : {}) })
+      .eq('operator_id', req.user.id).or(`avisou_pagamento_em.is.null,avisou_pagamento_em.lt."${limite}"${planos && pacote ? `,pacote_pedido.is.null,pacote_pedido.neq.${pacote}` : ''}`).select('operator_id');
     if (error) throw error;
-    if (data?.length) notifyAdmins({ title: 'Mensalidade: agência avisou que pagou', body: `${req.user.full_name} informou o pagamento. Confira e registre em Mensalidade e lojas.` });
+    if (data?.length) notifyAdmins({ title: 'Mensalidade: agência avisou que pagou', body: `${req.user.full_name} informou o pagamento${pacote ? ` do plano ${PACOTES[pacote]}` : ''}. Confira e registre em Mensalidade e lojas.` });
     res.json({ ok: true, avisou_pagamento_em: agora });
   } catch (err) { next(err); }
 });
 
 export const adminMensalidades = Router();
 const dinheiro = z.number().positive().max(99999).refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Valor com mais de duas casas');
-const inicioSchema = z.object({ plano: z.enum(['teste', 'mensal', 'cortesia']), dias: z.number().int().min(1).max(366).optional(), valor: dinheiro.nullable().optional() }).strict()
+const inicioSchema = z.object({ plano: z.enum(['teste', 'mensal', 'cortesia']), dias: z.number().int().min(1).max(366).optional(), valor: dinheiro.nullable().optional(), pacote: pacoteSchema.nullable().optional() }).strict()
   .refine((d) => d.plano === 'cortesia' || d.dias, 'Informe os dias');
-const pagamentoSchema = z.object({ valor: dinheiro, dias: z.number().int().min(1).max(366), forma: z.enum(['pix', 'cartao', 'dinheiro', 'outro']), observacao: z.string().trim().max(300).optional(), chave: uuid }).strict();
+const pagamentoSchema = z.object({ valor: dinheiro, dias: z.number().int().min(1).max(366), forma: z.enum(['pix', 'cartao', 'dinheiro', 'outro']), observacao: z.string().trim().max(300).optional(), chave: uuid, pacote: pacoteSchema.optional() }).strict();
+const trocaSchema = z.object({ pacote: pacoteSchema.nullable() }).strict();
 const prazoSchema = z.object({ dias: z.number().int().min(1).max(60) }).strict();
-const ajustesSchema = z.object({ pix_chave: z.string().trim().max(140), pix_nome: z.string().trim().max(80), valor_padrao: dinheiro.nullable(), pix_automatico: z.boolean().optional() }).strict();
+const ajustesSchema = z.object({ pix_chave: z.string().trim().max(140), pix_nome: z.string().trim().max(80), valor_padrao: dinheiro.nullable(), valor_essencial: dinheiro.nullable().optional(), valor_completo: dinheiro.nullable().optional(), pix_automatico: z.boolean().optional() }).strict();
 const ler = (schema, corpo, res) => {
   const r = schema.safeParse(corpo || {});
   if (!r.success) res.status(400).json({ error: 'Confira os dados: ' + (r.error.issues[0]?.message || 'inválidos') });
@@ -109,8 +122,8 @@ adminMensalidades.get('/', async (_req, res, next) => {
     const mes = hojeFortaleza().slice(0, 7) + '-01T03:00:00Z'; // meia-noite em Fortaleza
     const { data: pagos, error: pErr } = await supabase.from('agencia_mensalidade_pagamentos').select('valor').is('cancelado_em', null).gte('created_at', mes);
     if (pErr) throw pErr;
-    res.json({ available: true, agencias: Object.fromEntries((data || []).map((l) => [l.operator_id, situacao(l)])),
-      pix_disponivel: pixDisponivel(), recebido_mes: (pagos || []).reduce((t, p) => t + Math.round(Number(p.valor) * 100), 0) / 100, ajustes: await ajustes() });
+    res.json({ available: true, agencias: Object.fromEntries((data || []).map((l) => [l.operator_id, { ...situacao(l), pacote_pedido: l.pacote_pedido || null }])),
+      planos_prontos: await planosProntos(), pix_disponivel: pixDisponivel(), recebido_mes: (pagos || []).reduce((t, p) => t + Math.round(Number(p.valor) * 100), 0) / 100, ajustes: await ajustes() });
   } catch (err) { next(err); }
 });
 
@@ -126,7 +139,7 @@ adminMensalidades.put('/ajustes', async (req, res, next) => {
 
 adminMensalidades.get('/:id/pagamentos', async (req, res, next) => {
   try {
-    const { data, error } = await supabase.from('agencia_mensalidade_pagamentos').select('id, valor, dias, forma, observacao, vence_em, created_at, cancelado_em')
+    const { data, error } = await supabase.from('agencia_mensalidade_pagamentos').select(`id, valor, dias, forma, observacao, vence_em, created_at, cancelado_em${(await planosProntos()) ? ', pacote' : ''}`)
       .eq('operator_id', req.params.id).order('created_at', { ascending: false }).limit(24);
     if (error) throw error;
     res.json(data || []);
@@ -152,7 +165,8 @@ adminMensalidades.put('/:id', async (req, res, next) => {
     if (!u) return res.status(404).json({ error: 'Agência não encontrada' });
     let antes = null;
     try { antes = await lerMensalidade(u.id); } catch (e) { if (semTabela(e)) return res.status(503).json(INDISPONIVEL); throw e; }
-    const linha = { operator_id: u.id, plano: d.plano, valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
+    if (d.pacote && !(await planosProntos())) return res.status(503).json(PLANOS_INDISPONIVEIS);
+    const linha = { operator_id: u.id, plano: d.plano, ...(d.pacote !== undefined && await planosProntos() ? { pacote: d.pacote, pacote_pedido: null } : {}), valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
       avisou_pagamento_em: null, ultimo_aviso: null, updated_at: new Date().toISOString() };
     const { data, error } = await supabase.from('agencia_mensalidades').upsert(linha, { onConflict: 'operator_id' }).select('*').single();
     if (semTabela(error)) return res.status(503).json(INDISPONIVEL);
@@ -163,15 +177,32 @@ adminMensalidades.put('/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Mudar só o plano: o vencimento continua o mesmo e o valor volta para a tabela.
+adminMensalidades.put('/:id/pacote', async (req, res, next) => {
+  try {
+    const d = ler(trocaSchema, req.body, res); if (!d) return;
+    if (!(await planosProntos())) return res.status(503).json(PLANOS_INDISPONIVEIS);
+    const id = req.params.id, antes = await lerMensalidade(id);
+    if (!antes) return res.status(409).json({ error: 'Inicie a mensalidade desta agência primeiro.' });
+    if ((antes.pacote || null) === d.pacote) return res.json(situacao(antes));
+    const { data, error } = await supabase.from('agencia_mensalidades').update({ pacote: d.pacote, pacote_pedido: null, valor: null, updated_at: new Date().toISOString() }).eq('operator_id', id).select('*').single();
+    if (error) throw error;
+    esquecer(id); await anotar(req, id, 'mensalidade_pacote', { ...d, antes: antes.pacote || null });
+    if (d.pacote) notifyUser({ userId: id, title: `Seu plano agora é o ${PACOTES[d.pacote]}`, body: d.pacote === 'completo' ? 'Você pode trabalhar com cotação, e a Turiva não cobra comissão do que você vende na sua loja.' : 'Sua loja trabalha com valores fixos. Pedidos de cotação que já estavam com você continuam até o fim.', onlyApps: ['operador'], url: '/plano' });
+    res.json(situacao(data));
+  } catch (err) { next(err); }
+});
+
 adminMensalidades.post('/:id/pagamentos', async (req, res, next) => {
   try {
     const d = ler(pagamentoSchema, req.body, res); if (!d) return;
     const id = req.params.id;
-    const { data: vence, error } = await supabase.rpc('registrar_mensalidade', { p_operator: id, p_valor: d.valor, p_dias: d.dias, p_forma: d.forma, p_observacao: d.observacao || null, p_admin: req.user.id, p_chave: d.chave });
+    if (d.pacote && !(await planosProntos())) return res.status(503).json(PLANOS_INDISPONIVEIS);
+    const { data: vence, error } = await supabase.rpc('registrar_mensalidade', { p_operator: id, p_valor: d.valor, p_dias: d.dias, p_forma: d.forma, p_observacao: d.observacao || null, p_admin: req.user.id, p_chave: d.chave, ...(d.pacote ? { p_pacote: d.pacote } : {}) });
     if (/mensalidade_nao_iniciada/.test(error?.message || '')) return res.status(409).json({ error: 'Inicie a mensalidade desta agência primeiro.' });
     if (error) throw error;
     esquecer(id); await anotar(req, id, 'mensalidade_pagamento', d);
-    notifyUser({ userId: id, title: 'Pagamento confirmado ✅', body: `Mensalidade em dia até ${String(vence).split('-').reverse().join('/')}. Bom trabalho!`, onlyApps: ['operador'], url: '/dashboard' });
+    notifyUser({ userId: id, title: 'Pagamento confirmado ✅', body: `${d.pacote ? `Plano ${PACOTES[d.pacote]} ativo` : 'Mensalidade em dia'} até ${String(vence).split('-').reverse().join('/')}. Bom trabalho!`, onlyApps: ['operador'], url: '/dashboard' });
     res.json(situacao(await lerMensalidade(id)));
   } catch (err) { next(err); }
 });

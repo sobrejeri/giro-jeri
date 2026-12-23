@@ -133,6 +133,7 @@ export const api = {
   getMensalidades:      ()       => request('/api/admin/mensalidades'),
   salvarAjustesMensalidade: (body) => request('/api/admin/mensalidades/ajustes', { method: 'PUT', body }),
   definirMensalidade:   (id, body) => request('/api/admin/mensalidades/' + id, { method: 'PUT', body }),
+  trocarPacote:         (id, pacote) => request('/api/admin/mensalidades/' + id + '/pacote', { method: 'PUT', body: { pacote } }),
   pagarMensalidade:     (id, body) => request('/api/admin/mensalidades/' + id + '/pagamentos', { method: 'POST', body }),
   pagamentosMensalidade:(id)     => request('/api/admin/mensalidades/' + id + '/pagamentos'),
   desfazerMensalidade:  (id, pagamento) => request('/api/admin/mensalidades/' + id + '/pagamentos/' + pagamento + '/desfazer', { method: 'POST' }),

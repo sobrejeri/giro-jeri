@@ -19,6 +19,7 @@ import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
 import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
+import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 
 const router = Router()
 
@@ -131,6 +132,7 @@ router.post('/', authenticate, async (req, res, next) => {
         .eq('id', body.tour_id).eq('is_active', true).maybeSingle()
       if (tourErr) throw tourErr
       if (!t) return res.status(404).json({ error: 'Passeio indisponível. Selecione novamente.' })
+      if (await semCotacao((await donosDosPasseios([t.id])).get(t.id))) return res.status(404).json({ error: 'Este passeio não está recebendo pedidos agora. Escolha outro.' })
       passeio = t
     }
     const prazo = avaliarPrazoCotacaoPasseio({
@@ -244,6 +246,7 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
       const [comDono] = await comEtiquetaDoPasseio([existing])
       if (!podeVerCotacao(comDono?.owner_operator_id, req.user)) return res.status(403).json({ error: 'Este pedido é de um serviço exclusivo de outra agência.' })
       if (!podeVerCotacao(await donoDoPedido('passeio', existing.id), req.user)) return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' })
+      if (await semCotacao(req.user) && comDono?.owner_operator_id !== req.user.id && !(await donoDoPedido('passeio', existing.id))) return res.status(403).json({ error: COTACAO_NO_COMPLETO })
     }
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'passeio', existing.id)) {

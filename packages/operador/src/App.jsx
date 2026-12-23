@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import EstacionamentoPainel from './pages/Estacionamento'
 import Financeiro from './pages/Financeiro'
 import MinhaLoja from './pages/MinhaLoja'
+import MeuPlano from './pages/MeuPlano'
 import Servicos from './pages/Servicos'
 import MeuCatalogo from './pages/MeuCatalogo'
 import PdvCaixa from './pages/PdvCaixa'
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="vendas-externas" element={<VendasExternas />} />
         <Route path="perfil"     element={<Perfil />} />
         <Route path="loja"       element={<MinhaLoja />} />
+        <Route path="plano"      element={<MeuPlano />} />
         {/* PDV: Vender e Balanço viraram uma tela só (Caixa), com abas. */}
         <Route path="caixa"      element={<PdvCaixa />} />
         <Route path="vender"     element={<Navigate to="/caixa" replace />} />

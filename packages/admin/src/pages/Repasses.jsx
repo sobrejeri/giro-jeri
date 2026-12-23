@@ -321,7 +321,7 @@ function FilaLiberacao() {
                 {r.elegivel_liberar && <div className="mt-1 text-[11px] text-gray-400">Recebe: <strong className="text-gray-200">{r.beneficiario?.nome}</strong>{r.beneficiario?.user_type === 'company' ? ' (empresa)' : ''}<ChavePix chave={r.beneficiario?.pix_key} tipo={r.beneficiario?.pix_key_type} /></div>}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs">
                   <span className="text-gray-500">Pago <span className="text-gray-300">{fmtR$(r.valor_pago)}</span></span>
-                  <span className="text-gray-500">Plataforma <span className="text-gray-400">{fmtR$(r.plataforma_valor)}</span></span>
+                  <span className="text-gray-500">Plataforma <span className="text-gray-400">{r.sem_comissao ? 'sem comissão' : fmtR$(r.plataforma_valor)}</span></span>
                   <span className="text-gray-500">Operador <span className="text-gray-200 font-medium">{r.operador_valor != null ? fmtR$(r.operador_valor) : '—'}</span></span>
                 </div>
                 {r.elegivel_liberar && (
@@ -384,7 +384,7 @@ function FilaLiberacao() {
                   <td className="px-3 py-2 text-gray-400 whitespace-nowrap">{fmtDataHora(r.completed_at)}</td>
                   <td className="px-3 py-2 text-gray-400">{gwLabel(r.gateway)}</td>
                   <td className="px-3 py-2 text-right text-gray-300 whitespace-nowrap">{fmtR$(r.valor_pago)}</td>
-                  <td className="px-3 py-2 text-right text-gray-400 whitespace-nowrap">{fmtR$(r.plataforma_valor)}</td>
+                  <td className="px-3 py-2 text-right text-gray-400 whitespace-nowrap">{fmtR$(r.plataforma_valor)}{r.sem_comissao && <span className="block text-[11px] text-emerald-400">sem comissão</span>}</td>
                   <td className="px-3 py-2 text-right font-medium text-gray-200 whitespace-nowrap">{r.operador_valor != null ? fmtR$(r.operador_valor) : '—'}</td>
                   <td className="px-3 py-2"><SituacaoTag r={r} /></td>
                   <td className="px-3 py-2 text-right">

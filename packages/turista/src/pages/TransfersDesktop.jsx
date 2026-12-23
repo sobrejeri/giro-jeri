@@ -1,3 +1,4 @@
+import { aceitaCotacao } from '../lib/lojaAberta'
 import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
@@ -551,7 +552,7 @@ export default function TransfersDesktop() {
       <p className="text-gray-500 mt-1">{t('transfersPg.subtitleDesktop')}</p>
 
       {/* Toggle */}
-      <div className="grid grid-cols-2 gap-3 mt-6 max-w-2xl">
+      {aceitaCotacao() && <div className="grid grid-cols-2 gap-3 mt-6 max-w-2xl">
         <button
           onClick={() => setMode('rota')}
           className={`flex items-center justify-center gap-2 py-3 rounded-xl text-[14px] font-bold transition-all ${mode === 'rota' ? 'bg-brand text-white shadow-sm shadow-brand/30' : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-300'}`}
@@ -570,7 +571,7 @@ export default function TransfersDesktop() {
         >
           <Zap size={16} /> {t('transfersPg.modeCustom')}
         </button>
-      </div>
+      </div>}
 
       {/* ── ROTA DEFINIDA ─────────────────────────────────────── */}
       {mode === 'rota' && (

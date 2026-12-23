@@ -1,4 +1,5 @@
-import { Camera, CheckCircle2, Clock, Loader2, PauseCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Camera, CheckCircle2, Clock, Loader2, Lock, PauseCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { reduzir } from '../loja/imagem'
 import { campo, dinheiroDe, mascaraDinheiro } from '../pdv/comum'
 
@@ -46,6 +47,9 @@ export function Foto({ atual, onFoto, onErro, rotulo = 'Foto' }) {
 }
 
 /** Opção que liga e desliga um bloco do formulário. */
+// Só no plano Completo: aparece, mas não liga. Já ligada, dá para desligar.
+export const OpcaoCompleto = ({ titulo }) => <div className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3"><Lock size={18} className="mt-0.5 shrink-0 text-gray-400" aria-hidden="true"/>
+  <div className="min-w-0 flex-1"><p className="text-[14px] font-bold text-gray-500">{titulo}</p><p className="text-[12px] text-gray-500">Disponível no plano Completo. <Link to="/plano" className="font-bold text-gray-900 underline">Ver planos</Link></p></div></div>
 export function Opcao({ titulo, dica, marcada, onChange, children }) {
   return <div className={'rounded-xl border p-3 ' + (marcada ? 'border-gray-900' : 'border-gray-200')}>
     <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" checked={marcada} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-gray-900"/>

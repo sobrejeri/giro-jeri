@@ -226,6 +226,7 @@ async function tick() {
   try { await runCartReminders() } catch (e) { console.error('[scheduler] cart:', e.message) }
   try { await runCartPending() } catch (e) { console.error('[scheduler] cart-pending:', e.message) }
   try { const m = await import('./mensalidadePix.js'); await m.conferirPendentes() } catch (e) { console.error('[scheduler] mensalidade-pix:', e.message) }
+  try { const m = await import('./sinalConfirmado.js'); await m.garantirRepassesDaLoja() } catch (e) { console.error('[scheduler] repasse-loja:', e.message) }
   try { const m = await import('./mensalidade.js'); await m.lembrarVencimentos({ avisar: notifyUser }) } catch (e) { console.error('[scheduler] mensalidade:', e.message) }
   try {
     // Aniversário uma vez ao dia, por volta das 9h (Fortaleza); o dedupe por

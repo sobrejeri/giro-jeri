@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
-import { agenciaBloqueada, semTabela } from './mensalidade.js';
+import { agenciaBloqueada, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -32,6 +32,7 @@ export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(
   if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
+  if (await semCotacao(a.id, db)) throw erro(409, 'Esta agência trabalha com valores fixos. Escolha um dos serviços da loja ou fale com ela pelo WhatsApp.');
   await conferirDia(a.id, dia, db);
   const cotacao_id = id;
   const { error } = await db.from('loja_pedidos').insert({ tipo, cotacao_id, operator_id: a.id });
@@ -75,12 +76,41 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
   return a;
 }
 // Marca as reservas como da loja: contam nos resultados dela, e as mensagens ao
-// cliente abrem a loja. Melhor esforço: a reserva já existe e já é da agência.
-export async function marcarReservasDaLoja(reservas, operatorId, db = supabase) {
-  try {
-    const { error } = await db.from('loja_pedidos').insert((reservas || []).map((b) => ({ tipo: b.service_type === 'transfer' ? 'translado' : 'passeio', cotacao_id: b.id, operator_id: operatorId })));
-    if (error && !semTabela(error)) throw error;
-  } catch (e) { console.error('[loja] marca da reserva falhou:', e.message); }
+// cliente abrem a loja. É também o que zera a comissão no plano Completo (quem
+// decide é o banco, na hora): por isso insiste e, se não der, avisa o admin. A
+// reserva já existe e já é da agência, então a compra nunca cai por isso.
+export async function marcarReservasDaLoja(reservas, operatorId, db = supabase, { avisar, espera = 400 } = {}) {
+  const linhas = (reservas || []).map((b) => ({ tipo: b.service_type === 'transfer' ? 'translado' : 'passeio', cotacao_id: b.id, operator_id: operatorId }));
+  if (!linhas.length) return true;
+  let erroFinal = null;
+  for (let n = 0; n < 3; n++) {
+    if (n) await new Promise((ok) => setTimeout(ok, espera * n));
+    let error;
+    try { ({ error } = await db.from('loja_pedidos').insert(linhas)); } catch (e) { error = e; }
+    // Repetida = a tentativa anterior entrou e só a resposta se perdeu.
+    if (!error || semTabela(error) || error.code === '23505') return true;
+    erroFinal = error;
+  }
+  console.error('[loja] marca da reserva falhou:', erroFinal?.message, linhas.map((l) => l.cotacao_id).join());
+  const enviar = avisar || (await import('./notify.js')).notifyAdmins;
+  enviar({ title: 'Loja da agência: confira a comissão', body: `A reserva ${reservas.map((b) => b.booking_code || b.id).join(', ')} foi feita na loja da agência, mas não ficou marcada. Se ela está no plano Completo, não cobre comissão.` });
+  return false;
+}
+
+// Vendas da loja própria no plano Completo: a Turiva não cobra comissão. Vale a
+// marca gravada no dia do pedido, da cotação (service_id) ou da compra (id), e só
+// enquanto quem atende é a agência dona da loja. Devolve os ids das reservas.
+export async function vendasSemComissao(reservas, db = supabase) {
+  const sem = new Set(), lista = (reservas || []).filter((b) => b?.id && b.operator_id);
+  const chaves = [...new Set(lista.flatMap((b) => [b.id, b.service_id]).filter(Boolean))], donos = new Map();
+  for (let i = 0; i < chaves.length; i += 100) {
+    const { data, error } = await db.from('loja_pedidos').select('cotacao_id, operator_id').eq('sem_comissao', true).in('cotacao_id', chaves.slice(i, i + 100));
+    if (semTabela(error) || error?.code === '42703') return sem;
+    if (error) throw error;
+    for (const d of data || []) donos.set(d.cotacao_id, d.operator_id);
+  }
+  for (const b of lista) if (donos.get(b.id) === b.operator_id || donos.get(b.service_id) === b.operator_id) sem.add(b.id);
+  return sem;
 }
 
 // Ida e volta: a referência do pedido sempre gera os mesmos dois ids, então
@@ -116,11 +146,31 @@ export async function donosDosPedidos(tipo, ids, db = supabase) {
   return donos;
 }
 
-// Lista do painel: tira os pedidos das outras lojas e marca os da própria.
+// Das cotações do site oficial, as que já são assunto da agência: ela respondeu,
+// ou o pedido é de um serviço que ela criou.
+async function cotacoesDela(tipo, ids, operatorId, db) {
+  const sim = new Set(), passeio = tipo === 'passeio';
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from(passeio ? 'tour_quotes' : 'transfer_quotes').select(`id, quoted_by_user_id${passeio ? ', tour_id' : ''}`).in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+    const servicos = [...new Set((data || []).map((q) => q.tour_id).filter(Boolean))];
+    const { data: meus } = servicos.length ? await db.from('tours').select('id').eq('owner_operator_id', operatorId).in('id', servicos) : { data: [] };
+    const criei = new Set((meus || []).map((t) => t.id));
+    for (const q of data || []) if (q.quoted_by_user_id === operatorId || criei.has(q.tour_id)) sim.add(q.id);
+  }
+  return sim;
+}
+
+// Lista do painel: tira os pedidos das outras lojas e marca os da própria. No
+// plano Essencial a fila geral de cotações não aparece: só o que já é dela.
 export async function pedidosVisiveis(tipo, linhas, user, db = supabase) {
   const donos = await donosDosPedidos(tipo, (linhas || []).map((q) => q.id), db);
-  return (linhas || []).filter((q) => !donos.has(q.id) || user.user_type === 'admin' || donos.get(q.id) === user.id)
-    .map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q));
+  let ficam = (linhas || []).filter((q) => !donos.has(q.id) || user.user_type === 'admin' || donos.get(q.id) === user.id);
+  if (await semCotacao(user, db)) {
+    const dela = await cotacoesDela(tipo, ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), user.id, db);
+    ficam = ficam.filter((q) => donos.has(q.id) || dela.has(q.id));
+  }
+  return ficam.map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q));
 }
 export const donoDoPedido = async (tipo, id, db = supabase) => (await donosDosPedidos(tipo, [id], db)).get(id) || null;
 

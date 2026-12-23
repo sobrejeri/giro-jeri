@@ -5,7 +5,7 @@ import { situacao, lembrete, hojeFortaleza } from '../lib/mensalidade.js';
 
 export const semTabela = (e) => ['42P01', 'PGRST205'].includes(e?.code);
 const memoria = new Map(); // operator_id → { ate, linha }
-export const esquecer = (id) => memoria.delete(id);
+export const esquecer = (id) => { memoria.delete(id); essenciais.ate = 0; };
 
 export async function lerMensalidade(id, db = supabase) {
   const { data, error } = await db.from('agencia_mensalidades').select('*').eq('operator_id', id).maybeSingle();
@@ -15,15 +15,46 @@ export async function lerMensalidade(id, db = supabase) {
 
 // Na dúvida (banco fora, tabela ainda não criada) NÃO bloqueia: ninguém que
 // está em dia pode parar de trabalhar por uma falha nossa.
-export async function agenciaBloqueada(id, db = supabase) {
-  if (!id) return false;
+async function linhaDaAgencia(id, db) {
   const m = memoria.get(id);
-  if (m && m.ate > Date.now()) return situacao(m.linha).bloqueada;
+  if (m && m.ate > Date.now()) return m.linha;
   let linha = null;
   try { linha = await lerMensalidade(id, db); } catch (e) { if (!semTabela(e)) console.error('[mensalidade] leitura falhou:', e.message); }
   if (memoria.size > 5000) memoria.clear();
   memoria.set(id, { ate: Date.now() + 30_000, linha });
-  return situacao(linha).bloqueada;
+  return linha;
+}
+export const agenciaBloqueada = async (id, db = supabase) => !!id && situacao(await linhaDaAgencia(id, db)).bloqueada;
+
+// ── Planos (migração 20261227100000) ────────────────────────────────────────
+// Só o Essencial fica sem cotação personalizada. Agência sem plano, ou leitura
+// que falhou: como sempre foi.
+export const semCotacao = async (user, db = supabase) => {
+  const id = user?.id ?? user;
+  return !!id && (!user?.user_type || user.user_type === 'operator') && (await linhaDaAgencia(id, db))?.pacote === 'essencial';
+};
+export const NO_COMPLETO = 'Serviço sob cotação faz parte do plano Completo. No Essencial, cadastre com valor fixo.';
+export const COTACAO_NO_COMPLETO = 'Responder cotações do site oficial faz parte do plano Completo.';
+let essenciais = { ate: 0, ids: [] };
+export async function agenciasSemCotacao(db = supabase) {
+  if (db === supabase && Date.now() < essenciais.ate) return essenciais.ids;
+  const { data, error } = await db.from('agencia_mensalidades').select('operator_id').eq('pacote', 'essencial');
+  if (error && error.code !== '42703' && !semTabela(error)) console.error('[mensalidade] planos:', error.message);
+  const ids = error ? [] : (data || []).map((m) => m.operator_id);
+  if (db === supabase) essenciais = { ate: Date.now() + 30_000, ids };
+  return ids;
+}
+// Pedido de cotação do site oficial não é oferecido a quem está no Essencial.
+export async function comCotacao(pessoas, db = supabase) {
+  try { const fora = new Set(await agenciasSemCotacao(db)); return fora.size ? pessoas.filter((p) => !fora.has(p.id)) : pessoas; } catch { return pessoas; }
+}
+let prontos = false, conferir = 0;
+export async function planosProntos(db = supabase) {
+  if (db === supabase && (prontos || Date.now() < conferir)) return prontos;
+  const { error } = await db.from('agencia_mensalidades').select('pacote').limit(1);
+  if (db !== supabase) return !error;
+  prontos = !error; conferir = Date.now() + 60_000;
+  return prontos;
 }
 
 // Agências bloqueadas não recebem aviso de solicitação nova (não poderiam aceitar).

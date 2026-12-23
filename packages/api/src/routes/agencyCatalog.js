@@ -18,6 +18,7 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, veiculoSchema } from '../lib/catalogoAgencia.js';
 import { catalogoPronto, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
+import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regiaoDaAgencia } from './agencyServices.js';
 
 export const catalogoDaAgencia = Router();
@@ -167,7 +168,7 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
   ]);
   const [pt, pr] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id))]);
   res.json({
-    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada,
+    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user),
     passeios: passeios.map((t) => passeioPainel(t, pt.get(t.id) || [])), rotas: rotas.map((r) => rotaPainel(r, pr.get(r.id) || [])), veiculos: veiculos.map(veiculoPainel),
     temporadas: temporadas.map((t) => ({ ...t, additional_value: Number(t.additional_value) })), cupons: cupons.map(cupomPainel), dias_fechados: fechados,
     opcoes: {
@@ -181,6 +182,7 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
 
 // ── Passeios ────────────────────────────────────────────────────────────────
 async function linhaDoPasseio(req, f) {
+  if (f.sob_cotacao && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
   const { data: cat, error } = await supabase.from('categories').select('*').eq('id', f.category_id).eq('is_active', true).maybeSingle();
   if (error) throw error;
   if (!cat) throw erro(400, 'Escolha a categoria');
@@ -224,6 +226,7 @@ catalogoDaAgencia.put('/passeios/:id', rota(async (req, res) => {
 // ── Rotas de translado ──────────────────────────────────────────────────────
 // Prazo e horário moram no "translado" pai; cada rota da agência tem o seu.
 async function linhaDaRota(req, f) {
+  if (f.sob_cotacao && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
   const usaveis = await veiculosUsaveis(req.user.id);
   const precos = f.sob_cotacao ? [] : f.veiculos;
   const escolhidos = conferirVeiculos(precos, usaveis, 'is_transfer_allowed', null);
@@ -301,6 +304,7 @@ for (const [caminho, tabela] of [['passeios', 'tours'], ['rotas', 'transfer_rout
     const atual = await meu(tabela, req.params.id, req.user.id);
     if (atual.approval_status !== 'approved') throw erro(409, 'Aguarde a aprovação da Turiva para colocar no ar.');
     const ativo = req.body?.ativo === true;
+    if (ativo && atual.quote_only && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
     await mudar(tabela, atual.id, req.user.id, { is_active: ativo });
     res.json({ ok: true, is_active: ativo });
   }));

@@ -1,5 +1,5 @@
 import { raizDoApp, lojaAtual } from './lojaAtual.js'
-import { lembrarAgencia, lojaAberta, temporadaPropria, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
+import { aceitaCotacao, lembrarAgencia, lojaAberta, temporadaPropria, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -98,6 +98,7 @@ const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
 // Cotação na loja só sai com a exclusividade garantida no servidor; sem ela, o
 // pedido iria para a fila de todas as agências.
 const cotarNaLoja = async (caminho, body) => {
+  if (!aceitaCotacao()) throw new Error('Esta loja trabalha com valores fixos. Escolha um serviço da lista ou fale com a agência pelo WhatsApp.')
   if (lojaAberta() && !lojaAberta().pedidosNoApp) throw new Error(`Peça esta cotação pelo WhatsApp: ${lojaAberta().nome} responde por lá.`)
   return request(caminho, { method: 'POST', body: naLoja(body) })
 }

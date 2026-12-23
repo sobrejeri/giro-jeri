@@ -14,6 +14,7 @@
 // (`presencial`, pago direto a quem atende).
 import { supabase } from '../supabase.js'
 import { modalDaReserva } from './payouts.js'
+import { vendasSemComissao } from './lojaPedidos.js'
 import { isPrivateOperatorFixture, RESERVA_TESTE_000025 } from './homologationBookings.js'
 
 export const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', whatsapp: 'WhatsApp', embarque: 'No embarque', outros: 'Outros' }
@@ -119,14 +120,14 @@ export async function reservasDeSinal({ desde = null, operadorId = null, regiaoI
     ])
     const plano = new Map(planos.map((p) => [p.booking_id, p]))
     const validas = bs.filter((b) => b.payment_status === 'approved' && !FORA.includes(b.status_commercial))
-    const pct = await percentuais(db, validas)
-    const pctPix = Number.isFinite(Number(taxa.data?.setting_value)) && taxa.data?.setting_value != null ? Number(taxa.data.setting_value) : 0.0099
+    const [pct, sem] = await Promise.all([percentuais(db, validas), vendasSemComissao(validas, db)])
+    const pctPix = fracaoDoPix(taxa.data?.setting_value)
     return validas.flatMap((b) => {
       const c = conf.get(b.id), p = plano.get(b.id)
       const total = c.total ?? Number(p?.total_centavos), sinal = c.sinal ?? Number(p?.sinal_centavos)
       if (!(total > 0) || !(sinal > 0) || sinal > total) return []
       return [{ booking: b, origem: c.origem, em: c.em, total, sinal, saldo: total - sinal, saldoEm: c.saldoEm || null,
-        comissao: Math.round(total * pct.get(b.id) / 100),
+        semComissao: sem.has(b.id), comissao: sem.has(b.id) ? 0 : Math.round(total * pct.get(b.id) / 100),
         taxa: c.origem === 'pix' ? Math.round(sinal * pctPix) : 0 }]
     })
   } catch (e) {
@@ -135,6 +136,16 @@ export async function reservasDeSinal({ desde = null, operadorId = null, regiaoI
     return []
   }
 }
+
+// Taxa do Pix no Mercado Pago (parte do valor, ex.: 0.0099).
+export const fracaoDoPix = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : 0.0099)
+
+/**
+ * Parte do sinal que a Turiva passa para quem atende, em centavos: o que sobra da
+ * comissão. Na venda da loja própria (plano Completo) não há comissão, e a taxa do
+ * Mercado Pago sai da parte da agência.
+ */
+export const repasseDoSinal = (r) => Math.max(0, r.sinal - Math.min(r.comissao, r.sinal) - (r.semComissao ? r.taxa : 0))
 
 /** As mesmas reservas como linhas do razão, prontas para somar com as antigas. */
 export async function razaoSinal(filtro = {}) {
@@ -146,14 +157,14 @@ export function linhasDaReserva(r) {
   // A comissão sai do sinal; se for maior que ele, o resto fica no saldo.
   const comSinal = Math.min(r.comissao, r.sinal), comSaldo = Math.min(r.comissao - comSinal, r.saldo)
   const base = (gateway_name, payment_method, presencial) => ({
-    booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true,
+    booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true, ...(r.semComissao ? { sem_comissao: true } : {}),
     effective_date: diaJeri(r.em), created_at: new Date(r.em).toISOString(),
     payments: { gateway_name, payment_method, paid_at: r.em },
     bookings: { booking_code: b.booking_code, operator_id: b.operator_id, service_type: b.service_type, created_at: b.created_at },
   })
   const bloco = (b0, bruto, taxa, comissao) => [
-    ['booking_gross', bruto, 'inflow'], ['gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],
-    ['commission_platform', comissao, 'outflow'], ['payout_operator', bruto - comissao, 'outflow'],
+    ['booking_gross', bruto, 'inflow'], [r.semComissao ? 'taxa_agencia' : 'gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],
+    ['commission_platform', comissao, 'outflow'], ['payout_operator', bruto - comissao - (r.semComissao ? taxa : 0), 'outflow'],
   ].filter(([, v]) => v > 0).map(([entry_type, v, direction]) => ({ ...b0, entry_type, amount: reais(v), direction }))
   return [
     ...bloco(base(r.origem === 'pix' ? 'mercado_pago' : 'whatsapp', r.origem === 'pix' ? 'pix' : 'externo', false), r.sinal, r.taxa, comSinal),
@@ -174,7 +185,7 @@ export async function comPagamentoDoSinal(linhas, db = supabase) {
     const r = porId.get(b.id)
     if (!r || (b.payments || []).some((p) => p.status === 'approved')) return b
     return { ...b,
-      sinal: { total: r.total / 100, saldo: r.saldo / 100, comissao: r.comissao / 100 },
+      sinal: { total: r.total / 100, saldo: r.saldo / 100, comissao: r.comissao / 100, ...(r.semComissao ? { sem_comissao: true, taxa: r.taxa / 100 } : {}) },
       payments: [{ status: 'approved', gateway_name: r.origem === 'pix' ? 'mercado_pago' : 'whatsapp',
         amount_gross: r.sinal / 100, paid_at: r.em, split_operator_id: null }] }
   })

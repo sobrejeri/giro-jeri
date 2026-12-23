@@ -1,4 +1,4 @@
-import { trocarMarca } from '../lib/lojaAberta'
+import { aceitaCotacao, trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -440,7 +440,7 @@ export default function ToursDesktop() {
           <p className="text-[13px] text-gray-500 mt-1">{t('toursPg.page.subtitle')}</p>
         </div>
         {/* Montar meu passeio (cotação sob medida) — mesmo CTA da vitrine mobile */}
-        <button
+        {aceitaCotacao() && <button
           onClick={() => navigate('/passeio-personalizado')}
           className="shrink-0 flex items-center gap-3 bg-gradient-to-r from-brand/10 to-brand/5 border border-brand/20 rounded-2xl pl-3 pr-4 py-2.5 text-left hover:border-brand/40 active:scale-[0.99] transition-all"
         >
@@ -452,7 +452,7 @@ export default function ToursDesktop() {
             <p className="text-[11px] text-gray-500 leading-tight mt-0.5">Monte o roteiro e receba um valor sob medida.</p>
           </div>
           <ChevronRight size={18} className="text-brand shrink-0" />
-        </button>
+        </button>}
       </div>
 
       {/* ── Duas colunas: lista à esquerda, detalhes à direita ── */}

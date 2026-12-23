@@ -1,4 +1,4 @@
-import { semBloqueadas } from './mensalidade.js';
+import { comCotacao, semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
 
 // ── fleet.js ────────────────────────────────────────────
@@ -437,6 +437,10 @@ export async function eligibleOperatorsForModal(supabase, modalSlug) {
     return operators;
   }
 }
+
+// Quem recebe pedido de cotação do site oficial: os do modal, menos quem está no
+// plano Essencial (trabalha só com valores fixos).
+export const operadoresDaCotacao = async (supabase, modalSlug) => comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase);
 
 // Operadores ativos ELEGÍVEIS para uma reserva. Retorna [{ id, phone }].
 export async function eligibleOperatorsForBooking(supabase, bookingId) {

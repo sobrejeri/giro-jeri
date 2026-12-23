@@ -62,5 +62,5 @@ test('os contadores do topo do Dashboard somam o estacionamento', () => {
 test('o flag de dados incompletos continua só sobre passeios', () => {
   // Não pode usar os totais com estacionamento, senão vaga de 0% de comissão
   // dispararia o aviso de "dados incompletos" sem necessidade.
-  assert.match(admin, /const dadosIncompletos = bruto > 0 && comissoes === 0/)
+  assert.match(admin, /const dadosIncompletos = bruto - semComissao > 0\.004 && comissoes === 0/)
 })

@@ -97,7 +97,7 @@ export default function Financeiro() {
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
   const v = (n) => (oculto ? 'R$ ••••' : fmt(n))
-  const recebe = (s) => (s?.bruto || 0) - (s?.comissoes_plataforma || 0)
+  const recebe = (s) => (s?.bruto || 0) - (s?.comissoes_plataforma || 0) - (s?.taxa_pagamento || 0)
 
   const { data: summary, isLoading: loadSummary } = useQuery({
     queryKey: ['financial-summary', period],
@@ -173,6 +173,7 @@ export default function Financeiro() {
           <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Você recebe · {PERIODS.find((p) => p.value === period)?.label.toLowerCase()}</p>
             <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
           <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums">{v(recebe(summary))}</p>
+          {summary?.sem_comissao > 0 && <p className="mt-1 text-[12px] font-semibold text-emerald-300">{v(summary.sem_comissao)} vendidos na sua loja, sem comissão</p>}
           <p className="mt-1 text-[12px] text-white/50">{summary?.saldo_embarque > 0
             ? 'O total das reservas menos a comissão da Turiva. O saldo você recebe direto do cliente no embarque.'
             : 'O que o cliente pagou menos a comissão da Turiva. É o que cai na sua conta.'}</p>
@@ -204,12 +205,13 @@ export default function Financeiro() {
                   <dl className="space-y-2 text-sm">
                     <div className="flex justify-between"><span className="text-gray-500">Pago pelos clientes</span><span className="text-gray-800 font-semibold">{fmt(g.bruto)}</span></div>
                     <div className="flex justify-between"><span className="text-gray-500">Comissão da Turiva</span><span className="text-red-500">− {fmt(g.comissao)}</span></div>
+                    {g.taxa_pagamento > 0 && <div className="flex justify-between"><span className="text-gray-500">Taxa do Mercado Pago</span><span className="text-red-500">− {fmt(g.taxa_pagamento)}</span></div>}
                     <div className="flex justify-between border-t border-gray-200 pt-2"><span className="text-gray-600 font-medium">Você recebe</span><span className="text-green-600 font-bold">{fmt(g.voce_recebe)}</span></div>
                   </dl>
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. A taxa do meio de pagamento é paga pela Turiva, não sai do seu valor.</p>
+            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. {summary.taxa_pagamento > 0 ? 'Nas vendas sem comissão da sua loja, a taxa do Mercado Pago sai do seu valor. Nas outras, quem paga é a Turiva.' : 'A taxa do meio de pagamento é paga pela Turiva, não sai do seu valor.'}</p>
             {/* Gráfico por gateway: bruto × o que o operador RECEBE (após taxa de
                 gateway E comissão da plataforma) de cada meio. */}
             <div className="mt-4 h-56">
@@ -299,12 +301,13 @@ export default function Financeiro() {
             {[
               { label: 'Pago pelos clientes',        value: summary?.bruto,            cls: 'text-gray-900' },
               { label: 'Comissão da Turiva',         value: `− ${fmt(summary?.comissoes_plataforma)}`, cls: 'text-red-500' },
+              ...(summary?.taxa_pagamento > 0 ? [{ label: 'Taxa do Mercado Pago (vendas da sua loja)', value: `− ${fmt(summary.taxa_pagamento)}`, cls: 'text-red-500' }] : []),
               { label: 'Você recebe',                value: recebe(summary),           cls: 'text-gray-900 font-bold' },
               { label: 'Taxa do meio de pagamento (paga pela Turiva)', value: summary?.taxas, cls: 'text-gray-500' },
             ].map((r) => (
-              <div key={r.label} className="flex justify-between text-sm">
+              <div key={r.label} className="flex justify-between gap-3 text-sm">
                 <span className="text-gray-500">{r.label}</span>
-                <span className={r.cls}>{typeof r.value === 'number' ? fmt(r.value) : r.value}</span>
+                <span className={'shrink-0 ' + r.cls}>{typeof r.value === 'number' ? fmt(r.value) : r.value}</span>
               </div>
             ))}
           </dl>

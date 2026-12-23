@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { useMensalidade } from './Mensalidade'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const num = (v) => Number(v || 0).toLocaleString('pt-BR')
@@ -7,10 +8,11 @@ const num = (v) => Number(v || 0).toLocaleString('pt-BR')
 // Resultados do mês da loja, comparados com o mesmo trecho do mês passado.
 export default function ResultadosLoja({ personalizada }) {
   const { data } = useQuery({ queryKey: ['loja-resultados'], queryFn: () => api.getResultadosLoja(), staleTime: 60_000, retry: 1 })
+  const essencial = useMensalidade().data?.pacote === 'essencial'
   if (!data?.available) return null
   const { atual, anterior } = data
   const mes = new Date(data.inicio + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long' })
-  const itens = [['Visitas na loja', 'visitas'], ['Toques no WhatsApp', 'contatos'], ...(personalizada ? [['Pedidos de cotação', 'pedidos']] : [])]
+  const itens = [['Visitas na loja', 'visitas'], ['Toques no WhatsApp', 'contatos'], ...(personalizada && (!essencial || data.atual.pedidos > 0) ? [['Pedidos de cotação', 'pedidos']] : [])]
   return <section aria-labelledby="resultados-titulo" className="rounded-2xl bg-[#121214] p-5 text-white">
     <h2 id="resultados-titulo" className="font-bold">Resultados de {mes}</h2>
     <dl className="mt-3 divide-y divide-white/10">{itens.map(([rotulo, k]) => <div key={k} className="flex items-baseline gap-3 py-2.5">

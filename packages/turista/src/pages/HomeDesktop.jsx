@@ -1,5 +1,5 @@
 import { linkInterno } from '../lib/lojaAtual'
-import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
+import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -486,9 +486,9 @@ export default function HomeDesktop() {
               <Icone size={17} className={tab === id ? 'text-brand' : ''} /> {rotulo}
             </button>
           ))}
-          <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+          {aceitaCotacao() && <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <Route size={17} /> {t('homePg.svcCustomTitle')}
-          </Link>
+          </Link>}
           <Link to="/estacionamento" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <ParkingSquare size={17} /> {t('homePg.svcParkingTitle')}
           </Link>

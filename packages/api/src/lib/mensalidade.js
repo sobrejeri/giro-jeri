@@ -10,10 +10,34 @@ export function situacao(linha, hoje = hojeFortaleza()) {
   const vence_em = linha.vence_em ? String(linha.vence_em).slice(0, 10) : null;
   const dias = vence_em ? Math.round((Date.parse(vence_em) - Date.parse(hoje)) / DIA) : null;
   return {
-    controlada: true, plano: linha.plano, valor: linha.valor == null ? null : Number(linha.valor),
+    controlada: true, plano: linha.plano, pacote: linha.pacote || null, valor: linha.valor == null ? null : Number(linha.valor),
     vence_em, dias, bloqueada: dias !== null && dias < 0,
     avisou_pagamento_em: linha.avisou_pagamento_em || null,
   };
+}
+
+// ── Planos ─────────────────────────────────────────────
+// Essencial: só valores fixos, com a comissão de sempre. Completo: tem cotação e
+// zero comissão no que a agência vende na própria loja. Sem plano: como sempre foi.
+export const PACOTES = { essencial: 'Essencial', completo: 'Completo' };
+// O valor combinado com a agência vale para o plano dela; o outro sai pela tabela.
+export function precoDoPacote(linha, ajustes, pacote) {
+  if (linha?.valor != null && (linha.pacote || null) === pacote) return Number(linha.valor);
+  return Number(pacote ? ajustes?.[`valor_${pacote}`] : ajustes?.valor_padrao) || null;
+}
+// Dias que restam ao trocar de plano (mesma conta de turiva_converter_dias).
+export function converterDias(resta, diaAntes, diaNovo) {
+  if (!(resta > 0)) return 0;
+  if (!(diaAntes > 0) || !(diaNovo > 0)) return resta;
+  return Math.ceil(Math.round(resta * diaAntes / diaNovo * 1e4) / 1e4);
+}
+// Como fica o vencimento pagando `valor` pelo período, no plano escolhido.
+export function vencimentoAoPagar(linha, pacote, valor, ultimo, hoje = hojeFortaleza(), periodo = 30) {
+  const s = situacao(linha, hoje), resta = Math.max(s.dias || 0, 0);
+  const troca = !!pacote && pacote !== s.pacote;
+  const dia = ultimo ? Number(ultimo.valor) / ultimo.dias : Number(linha?.valor) / 30;
+  const dias = troca && s.plano === 'mensal' ? converterDias(resta, dia, valor / periodo) : resta;
+  return { vence_em: somarDias(hoje, dias + periodo), dias_antes: resta, dias_depois: dias };
 }
 
 // ── Vencida: o que ainda pode ──────────────────────────

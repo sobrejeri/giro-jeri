@@ -1438,7 +1438,9 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
     // fica artificialmente baixo (até negativo) e NÃO deve ser lido como
     // prejuízo. Este flag avisa a tela para exibir "—" em vez de um número falso.
     // Vale SÓ para passeios: o estacionamento tem comissão própria, não entra aqui.
-    const dadosIncompletos = bruto > 0 && comissoes === 0;
+    // Venda sem comissão (loja própria, plano Completo) não é dado faltando.
+    const semComissao = round2(sinais.filter((r) => r.sem_comissao && r.entry_type === 'booking_gross').reduce((s, r) => s + r.amount, 0));
+    const dadosIncompletos = bruto - semComissao > 0.004 && comissoes === 0;
 
     res.json({
       bruto: brutoTotal, taxas, liquido: liquidoTotal,
@@ -1446,6 +1448,8 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
       // Quanto do bruto entrou pelo app e quanto o cliente paga no embarque.
       sinais_recebidos: round2(sinais.filter((r) => r.entry_type === 'booking_gross' && !r.presencial).reduce((s, r) => s + r.amount, 0)),
       saldo_embarque:   round2(sinais.filter((r) => r.entry_type === 'booking_gross' && r.presencial).reduce((s, r) => s + r.amount, 0)),
+      vendas_sem_comissao: semComissao,
+      taxas_agencias: sum(data, 'taxa_agencia', 'outflow'),
       comissoes_plataforma: comissoesTotal,
       comissoes_afiliados: comissoesAfiliados,
       repasses: repassesTotal,
@@ -3809,6 +3813,7 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
       const amt = Number(r.amount) || 0;
       if (r.entry_type === 'booking_gross'            && r.direction === 'inflow') {
         row.bruto += amt;
+        if (r.sem_comissao) row.sem_comissao = true;
         if (r.do_sinal) row[r.presencial ? 'saldo' : 'sinal'] += amt;
       }
       else if (r.entry_type === 'commission_platform' && r.direction === 'outflow') row.comissao += amt;
@@ -3858,6 +3863,7 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
           sinal:              round2(r.sinal),   // pago pelo app; o resto (saldo) é no embarque
           saldo:              round2(r.saldo),
           comissao:           round2(r.comissao),
+          sem_comissao:       r.sem_comissao === true,   // loja própria, plano Completo
           turiva:             round2(r.comissao - r.gateway - r.afiliado),
         };
       })

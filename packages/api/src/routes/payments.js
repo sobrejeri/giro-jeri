@@ -4272,7 +4272,7 @@ export function notifyBookingPaid(booking, payment = null) {
       templateKey: 'payment_received',
       title:       sinal ? 'Reserva confirmada 💰' : 'Pagamento recebido 💰',
       body:        sinal
-        ? `O cliente pagou o sinal do ${tipo} ${booking.booking_code}. Preencha o despacho e receba ${saldo} no embarque.`
+        ? `O cliente pagou o sinal do ${tipo} ${booking.booking_code}. Preencha o despacho e receba ${saldo} no embarque.${sinal.repasse > 0 ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)} do sinal.` : ''}`
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
     })
     // WhatsApp pra coop: cliente pagou, hora de confirmar/despachar.
@@ -4438,6 +4438,10 @@ export async function recordAffiliateCommission(booking) {
   if (!booking?.affiliate_id) return
   // Trava anti-autoindicação (defesa em profundidade — a criação já ignora)
   if (booking.affiliate_id === booking.user_id) return
+  // A comissão do afiliado sai da comissão da Turiva. Na loja própria do plano
+  // Completo a Turiva não cobra nada, então não há o que dividir.
+  const { vendasSemComissao } = await import('../services/lojaPedidos.js')
+  if ((await vendasSemComissao([booking])).has(booking.id)) return
 
   const { data: st } = await supabase
     .from('system_settings').select('setting_value')

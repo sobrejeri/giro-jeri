@@ -1,4 +1,4 @@
-import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
+import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
@@ -1047,7 +1047,7 @@ export default function Transfers() {
         </div>
 
         {/* Mode toggle */}
-        <div className="t2026-mode flex gap-2">
+        {aceitaCotacao() && <div className="t2026-mode flex gap-2">
           <button
             onClick={() => setMode('rota')}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[12px] font-bold transition-all ${
@@ -1072,7 +1072,7 @@ export default function Transfers() {
             <Zap size={13} />
             {t('transfersPg.modeCustom')}
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* ── CUSTOM RIDE FORM ─────────────────────────────────── */}

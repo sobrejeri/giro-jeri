@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import Modal from './ui/Modal'
+import { PACOTES, vencimentoAoPagar } from '../../../api/src/lib/mensalidade.js'
 
 export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dataBR = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/')
@@ -11,6 +12,12 @@ const PERIODOS = [[30, '30 dias'], [90, '90 dias'], [180, '180 dias'], [365, '36
 const campo = 'mt-1 h-11 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 text-gray-100'
 const paraValor = t => { const s = String(t || '').replace(/[^\d,.]/g, ''); return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) || null }
 const paraTexto = v => v == null || v === '' ? '' : Number(v).toFixed(2).replace('.', ',')
+
+export const nomeDoPlano = m => PACOTES[m?.pacote] || null
+// Preço da tabela ("Pix e valor") para o plano; sem plano, o valor padrão.
+const precoDaTabela = (ajustes, pacote) => Number(ajustes?.[pacote ? 'valor_' + pacote : 'valor_padrao']) || null
+const precoDe = (m, ajustes, pacote) => ((m?.pacote || null) === pacote && m?.valor) || precoDaTabela(ajustes, pacote)
+const ESSENCIAL_COMPLETO = { essencial: 'Só valores fixos. Não recebe pedidos de cotação. Comissão normal em todas as vendas.', completo: 'Recebe cotação e não paga comissão no que vende na própria loja. A taxa do Mercado Pago sai da parte dela.' }
 
 export function textoMensalidade(m) {
   if (!m?.controlada) return { texto: 'Sem cobrança', cor: 'text-gray-500' }
@@ -22,7 +29,7 @@ export function textoMensalidade(m) {
 }
 
 const Escolha = ({ rotulo, itens, valor, onChange }) => <fieldset><legend className="text-sm text-gray-400">{rotulo}</legend>
-  <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">{itens.map(([k, r]) => <button key={k} type="button" aria-pressed={valor === k} onClick={() => onChange(k)}
+  <div className={'mt-1 grid gap-2 ' + (itens.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4')}>{itens.map(([k, r]) => <button key={k} type="button" aria-pressed={valor === k} onClick={() => onChange(k)}
     className={'h-10 rounded-lg text-sm font-semibold ' + (valor === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-900 text-gray-300')}>{r}</button>)}</div></fieldset>
 const Erro = ({ m }) => m.isError ? <p role="alert" className="text-sm font-semibold text-red-400">{m.error.message}</p> : null
 const Principal = p => <button type="submit" {...p} className="h-12 w-full rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50"/>
@@ -32,38 +39,57 @@ function useAcao(fn, aoTerminar) {
   return useMutation({ mutationFn: fn, onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['mensalidades'] }), qc.invalidateQueries({ queryKey: ['agency-stores'] })]); qc.invalidateQueries({ queryKey: ['mensalidade-pagamentos'] }); aoTerminar?.() } })
 }
 
-export function GerirMensalidade({ agencia, m, padrao, onClose }) {
+export function GerirMensalidade({ agencia, m, ajustes, planos, onClose }) {
   const [aba, setAba] = useState(m?.controlada ? 'pagar' : 'plano')
   return <Modal open onClose={onClose} title={agencia.name}>
-    <p className={'-mt-2 text-sm font-semibold ' + textoMensalidade(m).cor}>{textoMensalidade(m).texto}</p>
+    <p className={'-mt-2 text-sm font-semibold ' + textoMensalidade(m).cor}>{nomeDoPlano(m) && <span className="text-gray-100">Plano {nomeDoPlano(m)} · </span>}{textoMensalidade(m).texto}</p>
     {m?.controlada && <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-gray-900 p-1" role="group" aria-label="O que fazer">{[['pagar', 'Pagamento'], ['prazo', 'Mais prazo'], ['plano', 'Plano']].map(([k, r]) =>
       <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={'h-10 rounded-lg text-sm font-semibold ' + (aba === k ? 'bg-gray-700 text-white' : 'text-gray-400')}>{r}</button>)}</div>}
-    <div className="mt-4">{aba === 'pagar' ? <Pagar agencia={agencia} m={m} padrao={padrao} onClose={onClose}/> : aba === 'prazo' ? <Prazo agencia={agencia} m={m} onClose={onClose}/> : <Plano agencia={agencia} m={m} padrao={padrao} onClose={onClose}/>}</div>
+    <div className="mt-4">{aba === 'pagar' ? <Pagar agencia={agencia} m={m} ajustes={ajustes} planos={planos} onClose={onClose}/> : aba === 'prazo' ? <Prazo agencia={agencia} m={m} onClose={onClose}/>
+      : <>{planos && m?.controlada && <TrocarPlano agencia={agencia} m={m} ajustes={ajustes} onClose={onClose}/>}<Cobranca agencia={agencia} m={m} ajustes={ajustes} planos={planos} onClose={onClose}/></>}</div>
   </Modal>
 }
 
-function Pagar({ agencia, m, padrao, onClose }) {
-  const [valor, setValor] = useState(paraTexto(m.valor ?? padrao))
+// Essencial, Completo ou (quem ainda não escolheu) sem plano.
+const EscolhaPlano = ({ valor, onChange, comNenhum, ajustes }) => <div><Escolha rotulo="Plano" itens={[...Object.entries(PACOTES), ...(comNenhum ? [[null, 'Sem plano']] : [])]} valor={valor} onChange={onChange}/>
+  <p className="mt-2 text-sm text-gray-400">{ESSENCIAL_COMPLETO[valor] || 'Tudo como é hoje: recebe cotação e paga comissão normal.'}{valor && !precoDaTabela(ajustes, valor) ? ' Falta colocar o preço deste plano em “Pix e valor”.' : ''}</p></div>
+
+// Muda só o plano: não mexe no vencimento nem registra dinheiro.
+function TrocarPlano({ agencia, m, ajustes, onClose }) {
+  const [pacote, setPacote] = useState(m.pacote)
+  const acao = useAcao(() => api.trocarPacote(agencia.id, pacote), onClose)
+  return <form className="mb-6 space-y-4 border-b border-gray-700 pb-6" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
+    <EscolhaPlano valor={pacote} onChange={setPacote} comNenhum ajustes={ajustes}/>
+    {pacote !== m.pacote && <p className="text-sm text-gray-300">O vencimento continua {m.vence_em ? 'em ' + dataBR(m.vence_em) : 'como está'}{pacote ? ' e a agência recebe um aviso' : ''}. Para cobrar a troca, use Pagamento.</p>}
+    <Erro m={acao}/><Principal disabled={acao.isPending || pacote === m.pacote}>{acao.isPending ? 'Salvando…' : pacote === m.pacote ? (pacote ? `Está no ${PACOTES[pacote]}` : 'Está sem plano') : pacote ? `Mudar para o ${PACOTES[pacote]}` : 'Tirar do plano'}</Principal></form>
+}
+
+function Pagar({ agencia, m, ajustes, planos, onClose }) {
+  const [pacote, setPacote] = useState((planos && m.pacote_pedido) || m.pacote || null)
+  const [valor, setValor] = useState(paraTexto(precoDe(m, ajustes, pacote)))
+  const escolher = p => { setPacote(p); setValor(paraTexto(precoDe(m, ajustes, p))) }
   const [periodo, setPeriodo] = useState(30)
   const [forma, setForma] = useState('pix')
   const [obs, setObs] = useState('')
   const [chave] = useState(() => crypto.randomUUID())
-  const acao = useAcao(() => api.pagarMensalidade(agencia.id, { valor: paraValor(valor), dias: periodo, forma, chave, ...(obs.trim() ? { observacao: obs.trim() } : {}) }), onClose)
+  const acao = useAcao(() => api.pagarMensalidade(agencia.id, { valor: paraValor(valor), dias: periodo, forma, chave, ...(planos && pacote ? { pacote } : {}), ...(obs.trim() ? { observacao: obs.trim() } : {}) }), onClose)
   const historico = useQuery({ queryKey: ['mensalidade-pagamentos', agencia.id], queryFn: () => api.pagamentosMensalidade(agencia.id) })
-  const ultimo = historico.data?.find(p => !p.cancelado_em)?.id
+  const ultimoPago = historico.data?.find(p => !p.cancelado_em), ultimo = ultimoPago?.id
   const [certeza, setCerteza] = useState(false)
   const desfazer = useAcao(pagamento => api.desfazerMensalidade(agencia.id, pagamento), onClose)
-  const base = Math.max(m.dias ?? 0, 0) + periodo
-  const novo = new Date(Date.now() - 3 * 3600e3 + base * 864e5).toISOString()
+  // A mesma conta do banco: na troca de plano, os dias que restam são convertidos pelo preço.
+  const novo = vencimentoAoPagar(m, pacote, paraValor(valor) || 0, ultimoPago, undefined, periodo)
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
+    {planos && <EscolhaPlano valor={pacote} onChange={escolher} comNenhum={!m.pacote} ajustes={ajustes}/>}
+    {m.pacote_pedido && m.avisou_pagamento_em && <p className="text-sm text-sky-300">A agência avisou que pagou o plano {PACOTES[m.pacote_pedido]}.</p>}
     <label className="block text-sm text-gray-400">Valor recebido (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
     <Escolha rotulo="Período pago" itens={PERIODOS} valor={periodo} onChange={setPeriodo}/>
     <Escolha rotulo="Forma" itens={FORMAS} valor={forma} onChange={setForma}/>
     <label className="block text-sm text-gray-400">Observação (opcional)<input value={obs} maxLength={300} onChange={e => setObs(e.target.value)} className={campo}/></label>
-    <p className="text-sm text-gray-300">Novo vencimento: <strong className="text-white">{dataBR(novo)}</strong></p>
+    <p className="text-sm text-gray-300">Novo vencimento: <strong className="text-white">{dataBR(novo.vence_em)}</strong>{novo.dias_antes !== novo.dias_depois && <span className="block text-gray-400">Troca de plano: {novo.dias_antes === 1 ? 'o dia que restava vira' : `os ${dias(novo.dias_antes)} que restavam viram`} {dias(novo.dias_depois)}, pelo preço novo.</span>}</p>
     <Erro m={acao}/><Principal disabled={acao.isPending || !paraValor(valor)}>{acao.isPending ? 'Registrando…' : m.bloqueada ? 'Registrar e liberar acesso' : 'Registrar pagamento'}</Principal>
     {historico.data?.length > 0 && <div><h3 className="text-sm font-bold text-gray-200">Pagamentos anteriores</h3><ul className="mt-1 divide-y divide-gray-700 text-sm text-gray-400">{historico.data.map(p =>
-      <li key={p.id} className="py-2"><div className="flex justify-between gap-3"><span className={p.cancelado_em ? 'line-through' : ''}>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {dias(p.dias)}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className={'shrink-0 text-gray-200 ' + (p.cancelado_em ? 'line-through' : '')}>{brl(p.valor)}</strong></div>
+      <li key={p.id} className="py-2"><div className="flex justify-between gap-3"><span className={p.cancelado_em ? 'line-through' : ''}>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {dias(p.dias)}{p.pacote ? ` · ${PACOTES[p.pacote]}` : ''}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className={'shrink-0 text-gray-200 ' + (p.cancelado_em ? 'line-through' : '')}>{brl(p.valor)}</strong></div>
         {p.cancelado_em ? <span className="text-xs">Desfeito</span> : p.id === ultimo && <button type="button" disabled={desfazer.isPending} onClick={() => certeza ? desfazer.mutate(p.id) : setCerteza(true)} className="mt-1 h-8 text-xs font-bold text-amber-300">{certeza ? 'Confirmar: desfazer e voltar o vencimento' : 'Registrei errado, desfazer'}</button>}</li>)}</ul><Erro m={desfazer}/></div>}
   </form>
 }
@@ -78,36 +104,45 @@ function Prazo({ agencia, m, onClose }) {
     <Erro m={acao}/><Principal disabled={acao.isPending}>{acao.isPending ? 'Salvando…' : `Dar mais ${dias(n)}`}</Principal></form>
 }
 
-function Plano({ agencia, m, padrao, onClose }) {
+function Cobranca({ agencia, m, ajustes, planos, onClose }) {
   const [plano, setPlano] = useState(m?.plano || 'teste')
   const [n, setN] = useState(m?.plano === 'mensal' ? '30' : '15')
-  const [valor, setValor] = useState(paraTexto(m?.valor ?? padrao))
+  const [pacote, setPacote] = useState(m?.pacote || (planos && !m?.controlada ? 'completo' : null))
+  const [valor, setValor] = useState(paraTexto(m?.valor))
+  const tabela = precoDaTabela(ajustes, pacote)
   const [certeza, setCerteza] = useState(false)
   const qtd = Number(n), valido = plano === 'cortesia' || (Number.isInteger(qtd) && qtd >= 1 && qtd <= 366)
-  const acao = useAcao(() => api.definirMensalidade(agencia.id, { plano, valor: paraValor(valor), ...(plano === 'cortesia' ? {} : { dias: qtd }) }), onClose)
+  const acao = useAcao(() => api.definirMensalidade(agencia.id, { plano, valor: paraValor(valor), ...(planos && !m?.controlada ? { pacote } : {}), ...(plano === 'cortesia' ? {} : { dias: qtd }) }), onClose)
   const encerrar = useAcao(() => api.encerrarMensalidade(agencia.id), onClose)
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
-    <Escolha rotulo="Plano" itens={[['teste', 'Teste grátis'], ['mensal', 'Mensal'], ['cortesia', 'Cortesia']]} valor={plano} onChange={p => { setPlano(p); setN(p === 'mensal' ? '30' : '15') }}/>
+    {planos && !m?.controlada && <EscolhaPlano valor={pacote} onChange={setPacote} comNenhum ajustes={ajustes}/>}
+    <Escolha rotulo="Cobrança" itens={[['teste', 'Teste grátis'], ['mensal', 'Mensal'], ['cortesia', 'Cortesia']]} valor={plano} onChange={p => { setPlano(p); setN(p === 'mensal' ? '30' : '15') }}/>
     {plano === 'cortesia' ? <p className="text-sm text-gray-400">Acesso liberado sem vencimento e sem contador.</p>
       : <label className="block text-sm text-gray-400">Vence em quantos dias, a partir de hoje<input inputMode="numeric" value={n} onChange={e => setN(e.target.value.replace(/\D/g, '').slice(0, 3))} className={campo}/></label>}
-    {plano !== 'cortesia' && <label className="block text-sm text-gray-400">Valor da mensalidade (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>}
+    {plano !== 'cortesia' && <label className="block text-sm text-gray-400">Valor combinado com esta agência (opcional)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder={paraTexto(tabela) || '0,00'} className={campo}/>
+      <span className="mt-1 block text-gray-500">{tabela ? `Em branco, vale o preço da tabela: ${brl(tabela)}.` : 'Em branco, vale o preço de “Pix e valor”, que ainda falta preencher.'}</span></label>}
     {m?.controlada && plano !== 'cortesia' && <p className="text-sm text-amber-300">Isto troca o vencimento atual. Para registrar dinheiro recebido, use Pagamento.</p>}
     {!m?.controlada && <p className="text-sm text-gray-400">A loja personalizada é ligada junto.</p>}
-    <Erro m={acao}/><Erro m={encerrar}/><Principal disabled={acao.isPending || !valido}>{acao.isPending ? 'Salvando…' : m?.controlada ? 'Salvar plano' : 'Iniciar mensalidade'}</Principal>
+    <Erro m={acao}/><Erro m={encerrar}/><Principal disabled={acao.isPending || !valido}>{acao.isPending ? 'Salvando…' : m?.controlada ? 'Salvar cobrança' : 'Iniciar mensalidade'}</Principal>
     {m?.controlada && <button type="button" disabled={encerrar.isPending} onClick={() => certeza ? encerrar.mutate() : setCerteza(true)} className="h-10 w-full text-sm font-semibold text-gray-400">{certeza ? 'Confirmar: parar de cobrar e voltar para a loja básica' : 'Parar de cobrar'}</button>}
   </form>
 }
 
-export function AjustesMensalidade({ atual, pixDisponivel, onClose }) {
+export function AjustesMensalidade({ atual, pixDisponivel, planos, onClose }) {
   const [chave, setChave] = useState(atual.pix_chave || '')
   const [nome, setNome] = useState(atual.pix_nome || '')
   const [valor, setValor] = useState(paraTexto(atual.valor_padrao))
+  const [essencial, setEssencial] = useState(paraTexto(atual.valor_essencial)), [completo, setCompleto] = useState(paraTexto(atual.valor_completo))
   const [auto, setAuto] = useState(atual.pix_automatico === 'true')
-  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_automatico: auto, pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor) }), onClose)
+  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_automatico: auto, pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor), ...(planos ? { valor_essencial: paraValor(essencial), valor_completo: paraValor(completo) } : {}) }), onClose)
   return <Modal open onClose={onClose} title="Pix e valor da mensalidade"><form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
     <label className="block text-sm text-gray-400">Chave Pix que recebe<input value={chave} maxLength={140} onChange={e => setChave(e.target.value)} className={campo}/></label>
     <label className="block text-sm text-gray-400">Nome que aparece no Pix<input value={nome} maxLength={80} onChange={e => setNome(e.target.value)} className={campo}/></label>
-    <label className="block text-sm text-gray-400">Valor padrão (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
+    {planos && <div className="grid grid-cols-2 gap-3">
+      <label className="block text-sm text-gray-400">Essencial, por mês (R$)<input inputMode="decimal" value={essencial} onChange={e => setEssencial(e.target.value)} placeholder="99,00" className={campo}/></label>
+      <label className="block text-sm text-gray-400">Completo, por mês (R$)<input inputMode="decimal" value={completo} onChange={e => setCompleto(e.target.value)} placeholder="299,00" className={campo}/></label>
+      <p className="col-span-2 -mt-1 text-sm text-gray-500">Com os preços preenchidos, a agência com mensalidade compara os planos e escolhe no painel dela. Em branco, o plano não aparece para escolher.</p></div>}
+    <label className="block text-sm text-gray-400">{planos ? 'Agência sem plano, por mês (R$)' : 'Valor padrão (R$)'}<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
     <button type="button" role="switch" aria-checked={auto} disabled={!pixDisponivel && !auto} onClick={() => setAuto(a => !a)} className="flex w-full items-center gap-3 rounded-lg border border-gray-700 p-3 text-left disabled:opacity-60">
       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-100">Pix automático</span><span className="block text-sm text-gray-400">{pixDisponivel ? 'A agência gera o código no painel e o acesso libera sozinho. O valor cai na conta Mercado Pago da Turiva.' : 'O Mercado Pago não está configurado no servidor.'}</span></span>
       <span className={'relative h-6 w-11 shrink-0 rounded-full transition-colors ' + (auto ? 'bg-emerald-600' : 'bg-gray-700')}><span className={'absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ' + (auto ? 'translate-x-[22px]' : 'translate-x-0.5')}/></span></button>

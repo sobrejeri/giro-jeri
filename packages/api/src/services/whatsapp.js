@@ -523,8 +523,8 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   // então o filtro por veículo não tem no que se apoiar. O corte é o MODAL:
   // translado personalizado é de rua, e o operador que só voa não deve
   // receber pedido de buggy. Fail-open dentro do helper.
-  const { eligibleOperatorsForModal } = await import('./fleet.js')
-  const operators = await eligibleOperatorsForModal(supabase, MODAL_DA_COTACAO)
+  const { operadoresDaCotacao } = await import('./fleet.js')
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO)
 
   if (!operators?.length) return { skipped: true }
 
@@ -582,8 +582,8 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
   // Passeio personalizado é de rua (buggy/4x4) — mesmo corte do translado livre.
-  const { eligibleOperatorsForModal } = await import('./fleet.js')
-  const operators = await eligibleOperatorsForModal(supabase, MODAL_DA_COTACAO)
+  const { operadoresDaCotacao } = await import('./fleet.js')
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO)
   if (!operators?.length) return { skipped: true }
   const rota = roteiroTexto(quote, { marcarOutro: true })
   const data = quote.service_date
@@ -1095,6 +1095,7 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
     (sinal ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : '') +
+    (sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}* do sinal\n` : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +

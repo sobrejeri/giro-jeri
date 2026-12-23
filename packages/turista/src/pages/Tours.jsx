@@ -1,4 +1,4 @@
-import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
+import { logoDaMarca, nomeDaMarca, aceitaCotacao, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
@@ -954,7 +954,7 @@ export default function Tours({ visual2026 = false }) {
         </div>
 
         {/* ── Montar meu passeio (cotação sob medida) ─────────────────── */}
-        <button
+        {aceitaCotacao() && <button
           onClick={() => navigate('/passeio-personalizado')}
           className="t2026-compose w-full flex items-center gap-3 bg-gradient-to-r from-brand/10 to-brand/5 border border-brand/20 rounded-2xl px-4 py-3 text-left active:scale-[0.99] transition-transform"
         >
@@ -966,7 +966,7 @@ export default function Tours({ visual2026 = false }) {
             <p className="text-[11px] text-gray-500 leading-tight mt-0.5">Monte o roteiro e receba um valor sob medida{lojaAberta() ? '' : ' da cooperativa'}.</p>
           </div>
           <ChevronRight size={18} className="text-brand shrink-0" />
-        </button>
+        </button>}
 
         {/* Saída, data e pessoas saíram DESTA tela.
             A vitrine só apresenta os passeios; quem cobra os dados da reserva é

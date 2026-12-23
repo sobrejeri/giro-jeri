@@ -178,9 +178,9 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
       // Cotação personalizada: nasce sem veículo, então o corte é o MODAL.
       // Sem isto ela caía no `else` abaixo e ia para TODO operador ativo —
       // a que só voa recebia pedido de translado de rua.
-      const { eligibleOperatorsForModal } = await import('./fleet.js')
+      const { operadoresDaCotacao } = await import('./fleet.js')
       const [ops, adminsRes] = await Promise.all([
-        eligibleOperatorsForModal(supabase, fleetModalSlug),
+        operadoresDaCotacao(supabase, fleetModalSlug),
         supabase.from('users').select('id').eq('user_type', 'admin').eq('is_active', true),
       ])
       recipients = [...(ops || []).map((o) => ({ id: o.id })), ...(adminsRes.data || [])]

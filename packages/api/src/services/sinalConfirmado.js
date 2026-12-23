@@ -5,7 +5,8 @@
 import { supabase } from '../supabase.js'
 import { isPrivateOperatorFixture } from './homologationBookings.js'
 import { modalDaReserva, pctDaPlataforma } from './payouts.js'
-import { chaveDoAviso } from './razaoSinal.js'
+import { vendasSemComissao } from './lojaPedidos.js'
+import { chaveDoAviso, fracaoDoPix, repasseDoSinal, reservasDeSinal } from './razaoSinal.js'
 
 const DIA = 24 * 3600e3
 
@@ -37,7 +38,10 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
   if (!booking || !plano || booking.status_commercial !== 'paid' || booking.payment_status !== 'approved') return { feito: false, motivo: 'não paga' }
 
   const sinal = { sinal: Number(plano.sinal_centavos), saldo: Number(plano.saldo_centavos), total: Number(plano.total_centavos) }
-  const pct = await pctDeHoje(db, booking).catch(() => null)
+  // Venda na loja da própria agência, plano Completo: sem comissão da Turiva. Se a
+  // leitura falhar, a conferência de hora em hora lança o repasse.
+  const semComissao = (await vendasSemComissao([booking], db).catch((e) => { console.error('[sinal] plano da agência:', e?.message); return null }))?.has(booking.id) === true
+  const pct = semComissao ? 0 : await pctDeHoje(db, booking).catch(() => null)
   // A UNIQUE de gateway_event_id decide quem avisa: a tela do cliente e o webhook
   // confirmam ao mesmo tempo, e só o primeiro passa.
   const { error: jaFoi } = await db.from('payment_events').insert({
@@ -59,7 +63,9 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
     if (e) throw e
   })
   // Comissão menor que o sinal: a diferença é do operador e entra em Repasses.
-  const devido = pct == null ? 0 : sinal.sinal - Math.round(sinal.total * pct / 100)
+  const taxa = semComissao && origem === 'pix'
+    ? Math.round(sinal.sinal * fracaoDoPix((await db.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value)) : 0
+  const devido = pct == null ? 0 : repasseDoSinal({ sinal: sinal.sinal, comissao: Math.round(sinal.total * pct / 100), taxa, semComissao })
   if (devido > 0 && booking.operator_id) await tentar('repasse da diferença', async () => {
     const { error: e } = await db.from('booking_payouts').upsert([{ booking_id: booking.id, kind: 'commission',
       payee_user_id: booking.operator_id, amount: devido / 100, status: 'pending' }], { onConflict: 'booking_id,kind', ignoreDuplicates: true })
@@ -67,10 +73,34 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
   })
   await tentar('comissão do afiliado', () => recordAffiliateCommission(booking))
   await tentar('avisos', () => notifyBookingPaid(booking, {
-    amount_gross: sinal.sinal / 100, payment_method: origem === 'pix' ? 'pix' : null, sinal, whatsappCliente,
+    amount_gross: sinal.sinal / 100, payment_method: origem === 'pix' ? 'pix' : null, whatsappCliente,
+    sinal: semComissao ? { ...sinal, repasse: devido } : sinal,
   }))
   tentar('e-mail', () => sendConfirmationEmail(booking))
   return { feito: true }
+}
+
+/**
+ * De hora em hora: o sinal de uma venda sem comissão é dinheiro da agência. Se o
+ * repasse não foi lançado na hora (servidor caiu, venda fechada pelo WhatsApp),
+ * entra aqui. Repetir não duplica: há um repasse de cada tipo por reserva.
+ */
+export async function garantirRepassesDaLoja({ db = supabase, dias = 10 } = {}) {
+  const vendas = (await reservasDeSinal({ desde: new Date(Date.now() - dias * DIA).toISOString(), db }))
+    .filter((r) => r.semComissao && r.booking.operator_id && repasseDoSinal(r) > 0)
+  let novos = 0
+  for (let i = 0; i < vendas.length; i += 100) {
+    const lote = vendas.slice(i, i + 100)
+    const { data: tem, error } = await db.from('booking_payouts').select('booking_id').eq('kind', 'commission').in('booking_id', lote.map((r) => r.booking.id))
+    if (error) { if (error.code === '42P01') return novos; throw error }
+    const ja = new Set((tem || []).map((p) => p.booking_id))
+    const linhas = lote.filter((r) => !ja.has(r.booking.id)).map((r) => ({ booking_id: r.booking.id, kind: 'commission', payee_user_id: r.booking.operator_id, amount: repasseDoSinal(r) / 100, status: 'pending' }))
+    if (!linhas.length) continue
+    const { error: e } = await db.from('booking_payouts').upsert(linhas, { onConflict: 'booking_id,kind', ignoreDuplicates: true })
+    if (e) throw e
+    novos += linhas.length
+  }
+  return novos
 }
 
 // Uma conferência por minuto em cada Pix: a lista do cliente se atualiza sozinha
