@@ -78,6 +78,8 @@ partnerRouter.get('/:slug', async (req, res, next) => {
     if (!p) return res.status(404).json({ error: 'Link de operador não encontrado' });
     // id público do operador (o mesmo do perfil /op/:id): a lojinha usa para
     // buscar os passeios dele.
-    res.json({ id: p.id, slug: p.partner_slug, name: p.full_name, photo: p.profile_photo_url || null });
+    // Nome escolhido em "Minha loja": a loja já abre com ele, sem piscar o do cadastro.
+    const { data: l } = await supabase.from('users').select('store_settings').eq('id', p.id).maybeSingle();
+    res.json({ id: p.id, slug: p.partner_slug, name: p.full_name, loja_nome: lerLoja(l?.store_settings).nome, photo: p.profile_photo_url || null });
   } catch (err) { next(err); }
 });

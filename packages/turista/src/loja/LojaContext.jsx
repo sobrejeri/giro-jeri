@@ -35,7 +35,7 @@ export function LojaProvider({ slug, children }) {
   // O nome da loja vale em todas as telas dela; vazio = o nome do cadastro.
   const dados = useMemo(() => op.data && { ...op.data, full_name: loja.nome || op.data.full_name, store: loja, ...(rascunho?.foto ? { profile_photo_url: rascunho.foto } : {}) }, [op.data, loja, rascunho])
   const cor = COR.test(loja.color || '') ? corLegivel(loja.color) : dados ? COR_PADRAO : COR.test(guardada?.cor || '') ? guardada.cor : null
-  const nome = dados?.full_name || guardada?.nome || parceiro.data?.name || null
+  const nome = dados?.full_name || parceiro.data?.loja_nome || guardada?.nome || parceiro.data?.name || null
   const foto = dados ? dados.profile_photo_url || null : parceiro.data?.photo || guardada?.foto || null
 
   useLayoutEffect(() => { if (cor) aplicarTema(cor) }, [cor])

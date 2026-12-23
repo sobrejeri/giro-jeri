@@ -34,7 +34,11 @@ export default function LojaTranslado() {
   const [pessoas, setPessoas] = useState(2)
   const [notas, setNotas] = useState('')
   const [contato, setContato] = useState({ nome: '', tel: '' })
-  const [calendario, setCalendario] = useState(false)
+  const [voltar, setVoltar] = useState(false)
+  const [diaVolta, setDiaVolta] = useState(null)
+  const [horaVolta, setHoraVolta] = useState('')
+  const [idaFeita, setIdaFeita] = useState(false) // a ida entrou e a volta falhou
+  const [calendario, setCalendario] = useState(null) // 'ida' | 'volta'
   const [codigo, setCodigo] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
@@ -51,22 +55,29 @@ export default function LojaTranslado() {
     }).slice(0, 8)
   }, [data])
 
-  const quando = (() => { const [h, m] = (hora || '00:00').split(':').map(Number); const d = new Date(dia); d.setHours(h, m, 0, 0); return d })()
-  const cedo = !!hora && quando < primeiro
+  const momento = (d, h) => { const [hh, m] = (h || '00:00').split(':').map(Number); const x = new Date(d); x.setHours(hh, m, 0, 0); return x }
+  const cedo = !!hora && momento(dia, hora) < primeiro
+  const volta = voltar && diaVolta && diaVolta >= dia ? diaVolta : dia
   const falta = de.trim().length < 2 ? 'Informe de onde você sai.' : para.trim().length < 2 ? 'Informe para onde você vai.' : !hora ? 'Escolha o horário.'
-    : cedo ? `Peça com ${HORAS_PADRAO_TRANSFER} horas de antecedência.` : !region?.id ? 'Carregando a região…' : !token && !contatoCompleto(contato.nome, contato.tel) ? 'Informe seu nome e WhatsApp.' : ''
-  const diaTexto = isToday(dia) ? 'Hoje' : isSameDay(dia, addDays(startOfDay(new Date()), 1)) ? 'Amanhã' : format(dia, 'EEE, d MMM', { locale: ptBR })
+    : cedo ? `Peça com ${HORAS_PADRAO_TRANSFER} horas de antecedência.` : voltar && !horaVolta ? 'Escolha o horário da volta.'
+    : voltar && momento(volta, horaVolta) <= momento(dia, hora) ? 'A volta precisa ser depois da ida.' : !region?.id ? 'Carregando a região…' : !token && !contatoCompleto(contato.nome, contato.tel) ? 'Informe seu nome e WhatsApp.' : ''
+  const diaTexto = (d) => isToday(d) ? 'Hoje' : isSameDay(d, addDays(startOfDay(new Date()), 1)) ? 'Amanhã' : format(d, 'EEEEEE, d MMM', { locale: ptBR })
+  const porExtenso = (d, h) => `${format(d, 'EEEEEE, dd/MM', { locale: ptBR })} às ${h}`
 
   async function enviar() {
     setEnviando(true); setErro('')
     try {
-      await api.requestQuote({
-        region_id: region.id,
-        origin_place_name: de.trim(), origin_place_id: deLugar?.place_id || undefined, origin_latitude: deLugar?.lat ?? undefined, origin_longitude: deLugar?.lon ?? undefined, origin_address_text: deLugar?.address || undefined,
-        destination_place_name: para.trim(), destination_place_id: paraLugar?.place_id || undefined, destination_latitude: paraLugar?.lat ?? undefined, destination_longitude: paraLugar?.lon ?? undefined, destination_address_text: paraLugar?.address || undefined,
-        service_date: format(dia, 'yyyy-MM-dd'), service_time: hora, people_count: pessoas, luggage_count: 0, special_notes: notas.trim() || undefined,
-      })
-      setFeito({ titulo: 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: `${format(dia, 'EEE, dd/MM', { locale: ptBR })} às ${hora}`, pessoas, veiculos: '', servicos: [] })
+      const lado = (tipo, texto, lugar) => ({ [tipo + '_place_name']: texto.trim(), [tipo + '_place_id']: lugar?.place_id || undefined, [tipo + '_latitude']: lugar?.lat ?? undefined, [tipo + '_longitude']: lugar?.lon ?? undefined, [tipo + '_address_text']: lugar?.address || undefined })
+      const trecho = (o, d, data, h, aviso) => api.requestQuote({ region_id: region.id, ...o, ...d, service_date: format(data, 'yyyy-MM-dd'), service_time: h, people_count: pessoas, luggage_count: 0,
+        special_notes: [notas.trim(), aviso].filter(Boolean).join('\n') || undefined })
+      // Ida e volta são dois pedidos: a agência dá um valor para cada trecho.
+      if (!idaFeita) await trecho(lado('origin', de, deLugar), lado('destination', para, paraLugar), dia, hora, voltar && `Também pediu a volta: ${porExtenso(volta, horaVolta)}.`)
+      if (voltar) {
+        setIdaFeita(true)
+        try { await trecho(lado('origin', para, paraLugar), lado('destination', de, deLugar), volta, horaVolta, `Volta do translado de ${porExtenso(dia, hora)}.`) }
+        catch (e) { throw new Error(`A ida já foi pedida. A volta não foi enviada: ${e.message || 'tente de novo.'}`) }
+      }
+      setFeito({ titulo: voltar ? 'Translado, ida e volta' : 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: porExtenso(dia, hora) + (voltar ? ` · volta ${porExtenso(volta, horaVolta)}` : ''), pessoas, veiculos: '', servicos: [] })
     } catch (e) { setErro(e.message || 'Não foi possível enviar o pedido. Tente de novo.') }
     finally { setEnviando(false) }
   }
@@ -78,13 +89,19 @@ export default function LojaTranslado() {
     catch (e) { setErro(e.message || 'Não foi possível enviar o código no WhatsApp. Confira o número.') }
     finally { setEnviando(false) }
   }
-  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas('') }
+  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas(''); setVoltar(false); setDiaVolta(null); setHoraVolta(''); setIdaFeita(false) }
+
+  const dataHora = (qual, d, h, setH) => <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0"><p className={rotulo + ' mb-1.5'}>{qual === 'volta' ? 'Data da volta' : 'Data'}</p><button type="button" onClick={() => setCalendario(qual)} className="flex h-12 w-full items-center gap-2 rounded-xl bg-gray-50 px-3 text-[15px] text-gray-900"><Calendar size={16} className="shrink-0 text-brand" aria-hidden="true"/><span className="truncate">{diaTexto(d)}</span></button></div>
+          <label className="min-w-0"><span className={rotulo + ' mb-1.5 block'}>{qual === 'volta' ? 'Horário da volta' : 'Horário'}</span><span className="flex h-12 items-center gap-2 rounded-xl bg-gray-50 px-3"><Clock size={16} className="shrink-0 text-brand" aria-hidden="true"/><input type="time" value={h} onChange={e => setH(e.target.value)} className="h-full w-full min-w-0 appearance-none bg-transparent text-[15px] text-gray-900 outline-none"/></span></label>
+        </div>
 
   return <main className="mx-auto max-w-2xl px-4 pb-10 pt-4">
     <div className="mb-4 flex items-center gap-2"><button type="button" onClick={() => navigate('/')} aria-label="Voltar para a loja" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-gray-800 shadow-sm"><ChevronLeft size={22}/></button>
       <h1 className="text-[21px] font-extrabold text-gray-900">Pedir translado</h1></div>
     {feito ? <PedidoEnviado resumo={feito} telefone={user?.phone} onVer={() => navigate('/minhas-reservas')} onOutro={outro} outro="Pedir outro translado"/> : <div className="space-y-3">
       <p className="text-[14px] text-gray-600">Diga de onde e para onde. {nome} envia o valor e você decide se aceita.</p>
+      <fieldset disabled={idaFeita} className="min-w-0 space-y-3 disabled:opacity-60">
       {trechos.length > 0 && <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{trechos.map(r => {
         const on = de === r.origin_name && para === r.destination_name
         return <button key={r.id} type="button" aria-pressed={on} onClick={() => { setDe(r.origin_name); setDeLugar(null); setPara(r.destination_name); setParaLugar(null) }}
@@ -94,14 +111,18 @@ export default function LojaTranslado() {
         <div><p className={rotulo + ' mb-1.5'}>Para onde</p><PlaceInput value={para} onChange={setPara} onPick={setParaLugar} placeholder="Vila, pousada, endereço" dotClass="bg-gray-800" sugestoes={{ tipo: 'proximos', ...proximos }}/></div>
       </section>
       <section className={cartao}>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="min-w-0"><p className={rotulo + ' mb-1.5'}>Data</p><button type="button" onClick={() => setCalendario(true)} className="flex h-12 w-full items-center gap-2 rounded-xl bg-gray-50 px-3 text-[15px] text-gray-900"><Calendar size={16} className="shrink-0 text-brand" aria-hidden="true"/><span className="truncate">{diaTexto}</span></button></div>
-          <label className="min-w-0"><span className={rotulo + ' mb-1.5 block'}>Horário</span><span className="flex h-12 items-center gap-2 rounded-xl bg-gray-50 px-3"><Clock size={16} className="shrink-0 text-brand" aria-hidden="true"/><input type="time" value={hora} onChange={e => setHora(e.target.value)} className="h-full w-full min-w-0 appearance-none bg-transparent text-[15px] text-gray-900 outline-none"/></span></label>
-        </div>
+        {dataHora('ida', dia, hora, setHora)}
         <div className="mt-4 flex items-center justify-between"><span className={rotulo}>Pessoas</span><div className="flex items-center gap-3">
           <button type="button" disabled={pessoas <= 1} onClick={() => setPessoas(n => n - 1)} aria-label="Menos uma pessoa" className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 disabled:opacity-40"><Minus size={16}/></button>
           <output aria-live="polite" className="w-6 text-center text-[17px] font-bold tabular-nums">{pessoas}</output>
           <button type="button" disabled={pessoas >= 50} onClick={() => setPessoas(n => n + 1)} aria-label="Mais uma pessoa" className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 disabled:opacity-40"><Plus size={16}/></button></div></div>
+      </section>
+      </fieldset>
+      <section className={cartao}>
+        <button type="button" role="switch" aria-checked={voltar} disabled={idaFeita} onClick={() => setVoltar(v => !v)} className="flex min-h-[44px] w-full items-center gap-3 text-left disabled:opacity-60">
+          <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold text-gray-900">Quero a volta também</span><span className="block text-[12.5px] text-gray-500">{nome} envia um valor para cada trecho.</span></span>
+          <span aria-hidden="true" className={'relative h-7 w-12 shrink-0 rounded-full transition-colors ' + (voltar ? 'bg-brand' : 'bg-gray-300')}><span className={'absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-[left] ' + (voltar ? 'left-6' : 'left-1')}/></span></button>
+        {voltar && <div className="mt-3 border-t border-gray-100 pt-3">{dataHora('volta', volta, horaVolta, setHoraVolta)}</div>}
       </section>
       <label className={cartao + ' block'}><span className={rotulo}>Observações (opcional)</span>
         <textarea rows={2} maxLength={1000} value={notas} onChange={e => setNotas(e.target.value)} placeholder="Número do voo, malas, criança…" className="mt-1.5 w-full resize-none rounded-xl bg-gray-50 px-3 py-2.5 text-[15px] text-gray-900 outline-none focus:ring-2 focus:ring-brand/20"/></label>
@@ -109,10 +130,10 @@ export default function LojaTranslado() {
         <CamposContato compacto nome={contato.nome} telefone={contato.tel} onNome={v => setContato(c => ({ ...c, nome: v }))} onTelefone={v => setContato(c => ({ ...c, tel: v }))}/><AvisoWhatsApp/></section>}
       {erro && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{erro}</p>}
       <button type="button" onClick={pedir} disabled={!!falta || enviando} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[15px] font-bold text-white disabled:bg-gray-200 disabled:text-gray-500">
-        {enviando ? <Loader2 size={18} className="animate-spin" aria-hidden="true"/> : <Send size={16} aria-hidden="true"/>}{enviando ? 'Enviando…' : token ? 'Pedir valor do translado' : 'Receber código e pedir'}</button>
+        {enviando ? <Loader2 size={18} className="animate-spin" aria-hidden="true"/> : <Send size={16} aria-hidden="true"/>}{enviando ? 'Enviando…' : idaFeita ? 'Pedir só a volta' : token ? (voltar ? 'Pedir valor da ida e volta' : 'Pedir valor do translado') : 'Receber código e pedir'}</button>
       <p className="text-center text-[12.5px] text-gray-500">{falta || 'Você só paga se aceitar o valor.'}</p>
     </div>}
-    {calendario && <DateSheet value={dia} onChange={setDia} onClose={() => setCalendario(false)} minDate={startOfDay(primeiro)} seasons={[]} highSeasonMonths={new Set()}/>}
+    {calendario && <DateSheet value={calendario === 'volta' ? volta : dia} onChange={calendario === 'volta' ? setDiaVolta : setDia} onClose={() => setCalendario(null)} minDate={calendario === 'volta' ? dia : startOfDay(primeiro)} seasons={[]} highSeasonMonths={new Set()}/>}
     {codigo && !feito && createPortal(<div className="fixed inset-0 z-[130] flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label="Confirmar WhatsApp">
       <div className="relative w-full rounded-t-3xl bg-white px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-5 sm:max-w-sm sm:rounded-3xl">
         <button type="button" onClick={() => setCodigo(null)} aria-label="Fechar" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-gray-50"><X size={16}/></button>
