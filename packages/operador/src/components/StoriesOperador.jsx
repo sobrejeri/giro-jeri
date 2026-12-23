@@ -6,29 +6,10 @@ import Card, { CardBody } from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Modal from '../components/ui/Modal'
+import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024
 
-function imageToDataUrl(file, max = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = reject
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onerror = reject
-      img.onload = () => {
-        const scale = Math.min(1, max / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
 
 // Envia uma mídia (imagem via site-image; vídeo via signed URL) e devolve
 // { url, type }. Usado no cover do destaque e nos itens.
@@ -39,10 +20,13 @@ async function uploadMedia(file, onPct) {
     const ct = (file.type || 'video/mp4').split(';')[0].trim()
     const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '')
     const { signed_url, public_url } = await api.getStorageSignedUrl({ filename: `story.${ext}`, content_type: ct })
-    if (!signed_url) throw new Error('Falha ao preparar envio.')
+    if (!signed_url || !public_url) throw new Error('Falha ao preparar envio.')
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open('PUT', signed_url)
+      xhr.timeout = 120000
+      xhr.ontimeout = () => reject(new Error('Tempo de envio excedido. Tente novamente.'))
+      xhr.onabort = () => reject(new Error('Envio interrompido.'))
       xhr.setRequestHeader('Content-Type', ct)
       xhr.setRequestHeader('Cache-Control', 'max-age=31536000')
       xhr.upload.onprogress = (ev) => { if (ev.lengthComputable && onPct) onPct(Math.round((ev.loaded / ev.total) * 100)) }
@@ -52,7 +36,7 @@ async function uploadMedia(file, onPct) {
     })
     return { url: public_url, type: 'video' }
   }
-  const dataUrl = await imageToDataUrl(file)
+  const dataUrl = await resizeMediaImage(file)
   const result = await api.uploadSiteImage(dataUrl, 'story')
   const url = result?.url || (typeof result === 'string' ? result : null)
   if (!url) throw new Error('Falha ao enviar imagem.')
@@ -146,8 +130,8 @@ function LiveStoryModal({ onClose }) {
   const [feito, setFeito] = useState(false)
 
   async function onPick(e) {
-    const file = e.target.files?.[0]; if (!file) return
-    setErr(''); setUploading(true); setPct(0)
+    const file = e.target.files?.[0]; if (!file || uploading) return
+    setErr(''); setMedia(null); setUploading(true); setPct(0)
     try { setMedia(await uploadMedia(file, setPct)) }
     catch (ex) { setErr(ex.message || 'Falha ao enviar.') }
     finally { setUploading(false); setPct(0); e.target.value = '' }
@@ -169,8 +153,8 @@ function LiveStoryModal({ onClose }) {
         </div>
       ) : (
         <div className="space-y-3">
-          <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onPick} />
-          <button type="button" onClick={() => fileRef.current?.click()}
+          <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onPick} disabled={uploading} />
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()}
             className="w-full aspect-[9/16] max-h-72 border-2 border-dashed border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-gray-400 relative mx-auto">
             {media ? (
               media.type === 'video'
@@ -180,7 +164,7 @@ function LiveStoryModal({ onClose }) {
             {uploading && <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-white"><Loader2 size={20} className="animate-spin" /> <span className="ml-2 text-xs">{pct > 0 ? `${pct}%` : ''}</span></div>}
           </button>
           <Input label="Legenda (opcional)" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Diga algo sobre o story" maxLength={200} />
-          {err && <p className="text-xs text-red-500">{err}</p>}
+          {err && <p role="alert" className="text-xs text-red-500">{err}</p>}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
             <Button onClick={() => pub.mutate()} disabled={!media || uploading || pub.isPending} className="flex-1">
@@ -202,8 +186,8 @@ function HighlightModal({ hl, onClose, onSaved }) {
   const fileRef = useRef(null)
 
   async function onPick(e) {
-    const file = e.target.files?.[0]; if (!file) return
-    if (!(file.type || '').startsWith('image/')) { setErr('A capa precisa ser uma imagem.'); e.target.value = ''; return }
+    const file = e.target.files?.[0]; if (!file || uploading) return
+    if (file.type && !file.type.startsWith('image/')) { setErr('A capa precisa ser uma imagem.'); e.target.value = ''; return }
     setErr(''); setUploading(true)
     try { const { url } = await uploadMedia(file); setCover(url) }
     catch (ex) { setErr(ex.message || 'Falha ao enviar a capa.') }
@@ -225,8 +209,8 @@ function HighlightModal({ hl, onClose, onSaved }) {
         <Input label="Título" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Passeio Oeste" maxLength={80} />
         <div>
           <label className="block text-[12px] font-semibold text-gray-500 mb-1">Capa</label>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
-          <button type="button" onClick={() => fileRef.current?.click()}
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPick} disabled={uploading} />
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()}
             className="w-full h-32 border-2 border-dashed border-gray-200 rounded-xl overflow-hidden flex items-center justify-center text-gray-400 relative">
             {cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center gap-1"><ImagePlus size={24} /> <span className="text-xs">Selecionar capa</span></span>}
             {uploading && <div className="absolute inset-0 bg-black/50 flex items-center justify-center"><Loader2 size={20} className="animate-spin text-white" /></div>}
@@ -235,7 +219,7 @@ function HighlightModal({ hl, onClose, onSaved }) {
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Ativo (aparece pros turistas)
         </label>
-        {err && <p className="text-xs text-red-500">{err}</p>}
+        {err && <p role="alert" className="text-xs text-red-500">{err}</p>}
         <div className="flex gap-2 pt-1">
           <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
           <Button onClick={() => save.mutate()} disabled={!title.trim() || uploading || save.isPending} className="flex-1">
@@ -259,7 +243,7 @@ function ItemsModal({ hl, onClose, onChanged }) {
   const itens = atual.stories || []
 
   async function onPick(e) {
-    const file = e.target.files?.[0]; if (!file) return
+    const file = e.target.files?.[0]; if (!file || uploading) return
     setErr(''); setUploading(true); setPct(0)
     try {
       const { url, type } = await uploadMedia(file, setPct)
@@ -277,11 +261,11 @@ function ItemsModal({ hl, onClose, onChanged }) {
   return (
     <Modal open onClose={onClose} title={`Itens · ${hl.title}`}>
       <div className="space-y-3">
-        <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onPick} />
+        <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={onPick} disabled={uploading} />
         <Button onClick={() => fileRef.current?.click()} disabled={uploading} className="w-full flex items-center justify-center gap-1.5">
           {uploading ? <><Loader2 size={15} className="animate-spin" /> {pct > 0 ? `Enviando ${pct}%` : 'Enviando…'}</> : <><Plus size={15} /> Adicionar foto/vídeo</>}
         </Button>
-        {err && <p className="text-xs text-red-500">{err}</p>}
+        {err && <p role="alert" className="text-xs text-red-500">{err}</p>}
         {itens.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-6">Nenhum item ainda.</p>
         ) : (

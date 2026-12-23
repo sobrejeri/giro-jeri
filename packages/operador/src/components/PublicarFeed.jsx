@@ -1,32 +1,14 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, Loader2, Trash2, Film, Play } from 'lucide-react'
 import { api } from '../lib/api'
 import Card, { CardHeader, CardBody } from './ui/Card'
 import Button from './ui/Button'
+import Input from './ui/Input'
+import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024
 
-function fileToDataUrl(file, max = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = reject
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onerror = reject
-      img.onload = () => {
-        const scale = Math.min(1, max / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
 
 // Publicação do operador na Descubra — fotos/vídeos dos serviços prestados.
 // Aparece no feed e no perfil público do operador, atribuída a ele.
@@ -42,28 +24,33 @@ export default function PublicarFeed({ meId, soFormulario = false, onPublicado }
   const [uploading, setUploading] = useState(false)
   const [pct, setPct]           = useState(0)
   const [error, setError]       = useState('')
+  useEffect(() => () => { if (preview.startsWith('blob:')) URL.revokeObjectURL(preview) }, [preview])
 
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 30_000 })
   const meusPosts = (Array.isArray(feed) ? feed : (feed?.data || [])).filter((p) => p.created_by_user_id === meId)
 
   async function handleFile(e) {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || uploading || publish.isPending) return
     setError('')
     const isVideo = (file.type || '').startsWith('video/')
     setMediaType(isVideo ? 'video' : 'image')
-    setPreview(URL.createObjectURL(file))
+    setMediaUrl(''); setPreview('')
     setUploading(true); setPct(0)
     try {
       if (isVideo) {
         if (file.size > MAX_VIDEO_BYTES) throw new Error('Vídeo muito grande (máx. 50 MB).')
+        setPreview(URL.createObjectURL(file))
         const ct = (file.type || 'video/mp4').split(';')[0].trim()
         const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '')
         const { signed_url, public_url } = await api.getStorageSignedUrl({ filename: `post.${ext}`, content_type: ct })
-        if (!signed_url) throw new Error('Falha ao preparar envio.')
+        if (!signed_url || !public_url) throw new Error('Falha ao preparar envio.')
         await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest()
           xhr.open('PUT', signed_url)
+          xhr.timeout = 120000
+          xhr.ontimeout = () => reject(new Error('Tempo de envio excedido. Tente novamente.'))
+          xhr.onabort = () => reject(new Error('Envio interrompido.'))
           xhr.setRequestHeader('Content-Type', ct)
           xhr.setRequestHeader('Cache-Control', 'max-age=31536000') // caminho único → cache longo, menos egress
           xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setPct(Math.round((ev.loaded / ev.total) * 100)) }
@@ -73,7 +60,8 @@ export default function PublicarFeed({ meId, soFormulario = false, onPublicado }
         })
         setMediaUrl(public_url)
       } else {
-        const dataUrl = await fileToDataUrl(file)
+        const dataUrl = await resizeMediaImage(file)
+        setPreview(dataUrl)
         const result = await api.uploadSiteImage(dataUrl, 'feed')
         const url = result?.url || (typeof result === 'string' ? result : null)
         if (!url) throw new Error('Falha ao enviar imagem.')
@@ -122,7 +110,7 @@ export default function PublicarFeed({ meId, soFormulario = false, onPublicado }
           perfil público, com o seu nome.
         </p>
 
-        <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} />
+        <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} disabled={uploading || publish.isPending} />
         {preview ? (
           <div className="relative rounded-xl overflow-hidden bg-gray-900 aspect-[4/5] flex items-center justify-center mb-3">
             {mediaType === 'video'
@@ -139,9 +127,9 @@ export default function PublicarFeed({ meId, soFormulario = false, onPublicado }
             )}
           </div>
         ) : (
-          <button onClick={() => fileRef.current?.click()} className="w-full aspect-[4/5] max-h-64 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 active:scale-[0.99] transition-transform mb-3">
-            <ImagePlus size={28} />
-            <span className="text-[13px] font-medium">Selecionar foto ou vídeo</span>
+          <button onClick={() => fileRef.current?.click()} disabled={uploading || publish.isPending} className="w-full aspect-[4/5] max-h-64 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 active:scale-[0.99] transition-transform mb-3">
+            {uploading ? <Loader2 size={28} className="animate-spin" /> : <ImagePlus size={28} />}
+            <span className="text-[13px] font-medium">{uploading ? 'Preparando mídia…' : 'Selecionar foto ou vídeo'}</span>
           </button>
         )}
 
@@ -152,7 +140,7 @@ export default function PublicarFeed({ meId, soFormulario = false, onPublicado }
           </div>
         )}
 
-        {error && <p className="text-xs text-red-500 mb-2">{error}</p>}
+        {error && <p role="alert" className="text-xs text-red-500 mb-2">{error}</p>}
 
         <Button onClick={() => { setError(''); publish.mutate() }} disabled={!canPublish} className="w-full">
           {publish.isPending ? <><Loader2 size={16} className="animate-spin" /> Publicando…</> : <><Film size={16} /> Publicar</>}

@@ -12,6 +12,7 @@ import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 import Input, { Textarea, Select } from '../components/ui/Input'
 import Card, { CardBody } from '../components/ui/Card'
+import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
 
 const EMPTY = {
   kind: 'event',
@@ -22,26 +23,6 @@ const EMPTY = {
 }
 
 // Redimensiona/comprime imagem no cliente → data URL JPEG
-function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = reject
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onerror = reject
-      img.onload = () => {
-        const scale  = Math.min(1, max / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width  = Math.round(img.width  * scale)
-        canvas.height = Math.round(img.height * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
 
 const fmtDate = (d) => {
   try { return d ? format(parseISO(d), 'dd/MM/yyyy') : null } catch { return d }
@@ -96,14 +77,15 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
   async function onPickImage(e) {
     const file = e.target.files?.[0]
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setImgError('Use uma imagem JPEG, PNG ou WebP.'); return
+    if (file.type && !file.type.startsWith('image/')) {
+      setImgError('Selecione uma foto válida.'); e.target.value = ''; return
     }
     setImgError('')
     setUploading(true)
     try {
-      const dataUrl = await fileToResizedDataUrl(file)
+      const dataUrl = await resizeMediaImage(file)
       const { url } = await api.uploadSiteImage(dataUrl, 'feed')
+      if (!url) throw new Error('Falha ao enviar a imagem.')
       setForm((f) => ({ ...f, image_url: url }))
     } catch (err) {
       setImgError(err?.message || 'Falha ao enviar a imagem.')
@@ -200,9 +182,9 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
                   </span>}
               {form.image_url && !uploading && <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center"><span className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white"><Upload size={14} /> Trocar foto</span></span>}
               {uploading && <span className="absolute inset-0 bg-black/50 flex items-center justify-center"><Loader2 size={26} className="text-white animate-spin" /></span>}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onPickImage} disabled={uploading} />
+              <input type="file" accept="image/*" className="hidden" onChange={onPickImage} disabled={uploading} />
             </label>
-            {imgError && <p className="text-xs text-red-400">{imgError}</p>}
+            {imgError && <p role="alert" className="text-xs text-red-400">{imgError}</p>}
             {form.image_url && <button type="button" onClick={() => setForm((f) => ({ ...f, image_url: '' }))} className="text-[13px] text-gray-500 hover:text-red-400">Remover foto</button>}
           </div>
 

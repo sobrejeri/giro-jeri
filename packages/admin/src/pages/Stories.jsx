@@ -10,29 +10,11 @@ import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 import Input, { Select } from '../components/ui/Input'
 import Card, { CardBody } from '../components/ui/Card'
+import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-export function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = reject
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onerror = reject
-      img.onload = () => {
-        const scale  = Math.min(1, max / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width  = Math.round(img.width  * scale)
-        canvas.height = Math.round(img.height * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
+export const fileToResizedDataUrl = resizeMediaImage
 
 const HL_EMPTY   = { title: '', cover_image_url: '', sort_order: 0, is_active: true }
 const ITEM_EMPTY = { media_url: '', media_type: 'image', duration_sec: 15, sort_order: 0, display_name: '' }
@@ -40,25 +22,31 @@ const TYPE_DURATION  = { image: 15, video: 30 }
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024  // 50 MB — teto do bucket avatars (migration 032)
 
 // Upload de imagem (resize no cliente → base64 → API)
-function UploadBtn({ onUrl, label = 'Upload', size = 1280 }) {
+function UploadBtn({ onUrl, onBusy, label = 'Upload', size = 1280 }) {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   async function pick(e) {
     const file = e.target.files?.[0]
     if (!file) return
-    setBusy(true)
+    setError(''); setBusy(true); onBusy?.(true)
     try {
       const dataUrl = await fileToResizedDataUrl(file, size)
       const result  = await api.uploadSiteImage(dataUrl, 'stories')
       const url = result?.url || (typeof result === 'string' ? result : null)
-      if (url) onUrl(url)
-    } finally { setBusy(false); e.target.value = '' }
+      if (!url) throw new Error('Falha ao enviar imagem.')
+      onUrl(url)
+    } catch (err) { setError(err?.message || 'Falha ao enviar imagem.') }
+    finally { setBusy(false); onBusy?.(false); e.target.value = '' }
   }
   return (
+    <div className="flex flex-col gap-1">
     <label className="inline-flex items-center gap-1.5 cursor-pointer text-sm text-brand hover:text-brand/80">
       {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
       {label}
-      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={pick} disabled={busy} />
+      <input type="file" accept="image/*" className="hidden" onChange={pick} disabled={busy} />
     </label>
+    {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+    </div>
   )
 }
 
@@ -115,7 +103,7 @@ export function trimVideoTo30s(file, maxSec = 30) {
 // Upload de vídeo: corta para 30 s se necessário e envia em binário puro
 // (PUT) para a URL assinada do Supabase Storage. O bucket precisa aceitar
 // mime types de vídeo e tamanho > 2 MB (ver migration 032).
-function VideoUploadBtn({ onUrl }) {
+function VideoUploadBtn({ onUrl, onBusy }) {
   const [busy,   setBusy]   = useState(false)
   const [pct,    setPct]    = useState(0)
   const [status, setStatus] = useState('')
@@ -125,7 +113,7 @@ function VideoUploadBtn({ onUrl }) {
     const file = e.target.files?.[0]
     if (!file) return
     setError('')
-    setBusy(true)
+    setBusy(true); onBusy?.(true)
     setPct(0)
     try {
       // 1. Corta vídeo se > 30 s
@@ -144,7 +132,7 @@ function VideoUploadBtn({ onUrl }) {
         filename:     `video.${ext}`,
         content_type: ct,
       })
-      if (!signed_url) throw new Error('Não foi possível gerar URL de upload')
+      if (!signed_url || !public_url) throw new Error('Não foi possível gerar URL de upload')
 
       // 3. Envia o vídeo em binário puro via PUT (a signed_url já contém o token).
       //    O Content-Type define o tipo do objeto armazenado, para tocar no app.
@@ -152,6 +140,9 @@ function VideoUploadBtn({ onUrl }) {
       await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest()
         xhr.open('PUT', signed_url)
+        xhr.timeout = 120000
+        xhr.ontimeout = () => reject(new Error('Tempo de envio excedido. Tente novamente.'))
+        xhr.onabort = () => reject(new Error('Envio interrompido.'))
         xhr.setRequestHeader('Content-Type', ct)
         // Caminho é único (timestamp) → pode cachear por 1 ano e evitar
         // re-download do vídeo/imagem a cada visualização (egress).
@@ -170,7 +161,7 @@ function VideoUploadBtn({ onUrl }) {
     } catch (err) {
       setError(err?.message || 'Erro ao fazer upload do vídeo')
     } finally {
-      setBusy(false)
+      setBusy(false); onBusy?.(false)
       setPct(0)
       setStatus('')
       e.target.value = ''
@@ -210,6 +201,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
   // ── Highlight CRUD ─────────────────────────────────────────────────────────
   const [hlModal, setHlModal] = useState(null) // null | 'new' | highlight-object
   const [hlForm,  setHlForm]  = useState(HL_EMPTY)
+  const [hlUploading, setHlUploading] = useState(false)
 
   const hlSave = useMutation({
     mutationFn: (body) =>
@@ -230,6 +222,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
   function setHl(k, v) { setHlForm((f) => ({ ...f, [k]: v })) }
   function submitHl(e) {
     e.preventDefault()
+    if (hlUploading || hlSave.isPending) return
     hlSave.mutate({ ...hlForm, cover_image_url: hlForm.cover_image_url || null })
   }
 
@@ -237,6 +230,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
   const [itemsHl,   setItemsHl]   = useState(null) // highlight whose items we're managing
   const [itemModal, setItemModal] = useState(null) // null | 'new' | item-object
   const [itemForm,  setItemForm]  = useState(ITEM_EMPTY)
+  const [itemUploading, setItemUploading] = useState(false)
 
   const itemSave = useMutation({
     mutationFn: (body) =>
@@ -253,6 +247,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
 
   // ── Publicar story (fluxo estilo Instagram: mídia → escolher destaque) ───────
   const [pubOpen, setPubOpen] = useState(false)
+  const [pubUploading, setPubUploading] = useState(false)
   const [pub, setPub] = useState({
     media_url: '', media_type: 'image', display_name: '',
     duration_sec: 15, target: 'existing', hl_id: '', new_title: '',
@@ -301,6 +296,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
   function setItem(k, v) { setItemForm((f) => ({ ...f, [k]: v })) }
   function submitItem(e) {
     e.preventDefault()
+    if (itemUploading || itemSave.isPending) return
     itemSave.mutate({
       media_url:    itemForm.media_url,
       media_type:   itemForm.media_type,
@@ -408,7 +404,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
       )}
 
       {/* ── Highlight create/edit modal ───────────────────────────────── */}
-      <Modal open={!!hlModal} onClose={() => setHlModal(null)}
+      <Modal open={!!hlModal} onClose={() => { if (!hlUploading) setHlModal(null) }}
         title={hlModal === 'new' ? 'Novo Destaque' : 'Editar Destaque'}>
         <form onSubmit={submitHl} className="space-y-4">
           <Input label="Nome do tópico *" value={hlForm.title}
@@ -430,7 +426,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
                 <Input value={hlForm.cover_image_url}
                   onChange={(e) => setHl('cover_image_url', e.target.value)}
                   placeholder="URL ou envie abaixo" />
-                <UploadBtn onUrl={(url) => setHl('cover_image_url', url)} label="Enviar capa" size={400} />
+                <UploadBtn onBusy={setHlUploading} onUrl={(url) => setHl('cover_image_url', url)} label="Enviar capa" size={400} />
               </div>
             </div>
           </div>
@@ -452,7 +448,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
           {hlSave.isError && (
             <p className="text-sm text-red-400">{hlSave.error?.message || 'Erro ao salvar'}</p>
           )}
-          <Button type="submit" className="w-full" disabled={hlSave.isPending}>
+          <Button type="submit" className="w-full" disabled={hlSave.isPending || hlUploading}>
             {hlSave.isPending ? 'Salvando…' : 'Salvar Destaque'}
           </Button>
         </form>
@@ -461,7 +457,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
       {/* ── Items management modal ────────────────────────────────────── */}
       <Modal
         open={!!freshItemsHl}
-        onClose={() => { setItemsHl(null); setItemModal(null) }}
+        onClose={() => { if (!itemUploading) { setItemsHl(null); setItemModal(null) } }}
         title={freshItemsHl ? `Itens — ${freshItemsHl.title}` : ''}
         size="lg"
       >
@@ -523,11 +519,11 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
                   <p className="text-sm font-semibold text-gray-200">
                     {itemModal === 'new' ? 'Novo item' : 'Editar item'}
                   </p>
-                  <button type="button" onClick={() => setItemModal(null)}
+                  <button type="button" disabled={itemUploading} onClick={() => setItemModal(null)}
                     className="text-gray-500 hover:text-gray-300"><X size={16} /></button>
                 </div>
 
-                <Select label="Tipo" value={itemForm.media_type}
+                <Select label="Tipo" disabled={itemUploading} value={itemForm.media_type}
                   onChange={(e) => {
                     const t = e.target.value
                     setItemForm((f) => ({ ...f, media_type: t, duration_sec: TYPE_DURATION[t] ?? f.duration_sec }))
@@ -546,7 +542,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
                     required />
                   {itemForm.media_type === 'image' && (
                     <div className="mt-1.5 flex items-center gap-3">
-                      <UploadBtn onUrl={(url) => setItem('media_url', url)} label="Enviar imagem" />
+                      <UploadBtn onBusy={setItemUploading} onUrl={(url) => setItem('media_url', url)} label="Enviar imagem" />
                       {itemForm.media_url && (
                         <img src={itemForm.media_url} alt=""
                           className="h-10 w-16 object-cover rounded-lg"
@@ -556,7 +552,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
                   )}
                   {itemForm.media_type === 'video' && (
                     <div className="mt-1.5">
-                      <VideoUploadBtn onUrl={(url) => setItem('media_url', url)} />
+                      <VideoUploadBtn onBusy={setItemUploading} onUrl={(url) => setItem('media_url', url)} />
                     </div>
                   )}
                 </div>
@@ -576,10 +572,10 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
                   <p className="text-xs text-red-400">{itemSave.error?.message || 'Erro ao salvar'}</p>
                 )}
                 <div className="flex gap-2">
-                  <Button type="submit" disabled={itemSave.isPending} className="flex-1 text-sm">
+                  <Button type="submit" disabled={itemSave.isPending || itemUploading} className="flex-1 text-sm">
                     {itemSave.isPending ? 'Salvando…' : 'Salvar item'}
                   </Button>
-                  <Button type="button" variant="secondary" onClick={() => setItemModal(null)} className="text-sm">
+                  <Button type="button" variant="secondary" disabled={itemUploading} onClick={() => setItemModal(null)} className="text-sm">
                     Cancelar
                   </Button>
                 </div>
@@ -594,13 +590,13 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
       </Modal>
 
       {/* ── Publicar story (mídia → escolher destaque) ─────────────────── */}
-      <Modal open={pubOpen} onClose={() => setPubOpen(false)} title="Publicar story">
+      <Modal open={pubOpen} onClose={() => { if (!pubUploading) setPubOpen(false) }} title="Publicar story">
         <div className="space-y-4">
           <p className="text-xs text-gray-500">
             Envie uma foto ou vídeo e escolha em qual destaque ele será publicado.
           </p>
 
-          <Select label="Tipo de mídia" value={pub.media_type}
+          <Select label="Tipo de mídia" disabled={pubUploading} value={pub.media_type}
             onChange={(e) => {
               const t = e.target.value
               setPub((p) => ({ ...p, media_type: t, media_url: '', duration_sec: TYPE_DURATION[t] ?? p.duration_sec }))
@@ -617,8 +613,8 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
               placeholder={pub.media_type === 'video' ? 'https://…/video.mp4' : 'https://…'} />
             <div className="mt-1.5">
               {pub.media_type === 'image'
-                ? <UploadBtn onUrl={(url) => setP('media_url', url)} label="Enviar imagem" />
-                : <VideoUploadBtn onUrl={(url) => setP('media_url', url)} />}
+                ? <UploadBtn onBusy={setPubUploading} onUrl={(url) => setP('media_url', url)} label="Enviar imagem" />
+                : <VideoUploadBtn onBusy={setPubUploading} onUrl={(url) => setP('media_url', url)} />}
             </div>
             {pub.media_type === 'image' && pub.media_url && (
               <img src={pub.media_url} alt=""
@@ -666,7 +662,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
             <p className="text-sm text-red-400">{publishMut.error?.message || 'Erro ao publicar'}</p>
           )}
           <Button onClick={() => publishMut.mutate()} className="w-full"
-            disabled={publishMut.isPending || !pub.media_url ||
+            disabled={publishMut.isPending || pubUploading || !pub.media_url ||
               (pub.target === 'existing' ? !pub.hl_id : !pub.new_title.trim())}>
             {publishMut.isPending ? 'Publicando…' : 'Publicar'}
           </Button>
