@@ -62,21 +62,8 @@ function PrivateRoute({ children }) {
   return children
 }
 
-// Deep link direto (acesso fresco a /minhas-reservas/:id via WhatsApp): o
-// 404.html do GitHub Pages salva o caminho em sessionStorage e redireciona
-// pra raiz. Aqui lemos esse caminho de volta e navegamos pra ele.
 function SpaRedirectHandler() {
   const navigate = useNavigate()
-  useEffect(() => {
-    const saved = sessionStorage.getItem('spa_redirect')
-    if (!saved) return
-    sessionStorage.removeItem('spa_redirect')
-    const base = import.meta.env.BASE_URL || '/'
-    const bruto = saved.startsWith(base) ? '/' + saved.slice(base.length) : saved
-    const rel   = destinoSeguro(bruto)
-    if (rel !== '/') navigate(rel, { replace: true })
-  }, [navigate])
-
   // Clique em notificação (push): no PWA (sobretudo iOS standalone) o
   // service worker não consegue navegar a janela já aberta — ela só recebe
   // foco e continua na tela atual (Lojinha). Então o SW nos envia o caminho

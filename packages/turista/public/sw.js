@@ -88,8 +88,12 @@ self.addEventListener('fetch', (event) => {
         // bundles antigos — e um recarregar não trazia o deploy novo. Em PWA
         // instalado isso deixa o app preso numa versão quebrada.
         const res = await fetch(req, { cache: 'no-store' })
-        const copy = res.clone()
-        caches.open(SHELL_CACHE).then((c) => c.put('shell', copy)).catch(() => {})
+        // Só guarda página que abriu: o 404 (link direto) apenas redireciona e,
+        // guardado como cópia, deixaria o app em círculo sem internet.
+        if (res.ok) {
+          const copy = res.clone()
+          caches.open(SHELL_CACHE).then((c) => c.put('shell', copy)).catch(() => {})
+        }
         return res
       } catch (_) {
         const cached = await caches.open(SHELL_CACHE).then((c) => c.match('shell'))

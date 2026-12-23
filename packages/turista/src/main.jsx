@@ -11,8 +11,11 @@ import { RegionProvider } from './contexts/RegionContext'
 import { FavoritesProvider } from './contexts/FavoritesContext'
 import { CartProvider } from './contexts/CartContext'
 import { queryClient } from './lib/queryClient'
+import { restaurarLinkDireto } from './lib/linkDireto'
 import './i18n/index.js'
 import './index.css'
+
+restaurarLinkDireto()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
