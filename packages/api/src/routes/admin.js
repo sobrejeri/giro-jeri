@@ -12,6 +12,7 @@ import {
   TETO_POR_DISPARO,
 } from '../services/couponBroadcast.js';
 import { adminServices } from './agencyServices.js';
+import { adminStores } from './agencyStores.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
@@ -33,6 +34,7 @@ const router = Router();
 router.use(authenticate);
 // Serviços próprios das agências: fila de aprovação (só admin).
 router.use('/agency-services', requireAdmin, adminServices);
+router.use('/agency-stores', requireAdmin, adminStores);
 
 // ── GET /api/admin/stats ───────────────────────────────
 router.get('/stats', requireAdmin, async (req, res, next) => {

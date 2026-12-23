@@ -1,20 +1,15 @@
+const tons = (nome, passos) => Object.fromEntries(passos.map(p => [p, `rgb(var(--${nome}-${p}) / <alpha-value>)`]))
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        brand: {
-          DEFAULT: '#FF6A00',
-          50:  '#FFF4EC',
-          100: '#FFE3CC',
-          200: '#FFC799',
-          300: '#FFAA66',
-          400: '#FF8D33',
-          500: '#FF6A00',
-          600: '#CC5500',
-          700: '#994000',
-        },
+        // Cores por variável: na loja de uma agência (loja/tema.js) viram a cor
+        // dela. O padrão, em index.css, é o laranja do Turiva.
+        brand:  { DEFAULT: 'rgb(var(--brand) / <alpha-value>)', ...tons('brand', [50, 100, 200, 300, 400, 500, 600, 700]) },
+        orange: tons('orange', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
         ocean: {
           DEFAULT: '#0EA5E9',
           50:  '#F0F9FF',

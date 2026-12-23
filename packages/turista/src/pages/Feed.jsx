@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
 import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { useAuth } from '../contexts/AuthContext'
+import { lojaAtual, linkInterno } from '../lib/lojaAtual'
 import { useRegion } from '../contexts/RegionContext'
 import VerifiedBadge from '../components/VerifiedBadge'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
@@ -490,10 +491,14 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     else navigate('/turiva')
   }
 
+  const naLoja = !!lojaAtual()
   const fixedDestination = findPlace(post.destination_slug)
   const dynamicUrl=typeof post.destination_url==='string'&&/^https:\/\/conteudo\.turivabrasil\.com\/destinos\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(post.destination_url)?post.destination_url:null
-  const destination = fixedDestination?{name:fixedDestination.name,url:placePath(fixedDestination.slug)}:dynamicUrl&&post.destination_name?{name:post.destination_name,url:dynamicUrl}:null
-  const publicUrl = typeof post.public_url === 'string' && /^https:\/\/conteudo\.turivabrasil\.com\/descubra\/publicacao\/[0-9a-f-]{36}$/i.test(post.public_url) ? post.public_url : null
+  const destination = fixedDestination?{name:fixedDestination.name,url:linkInterno(placePath(fixedDestination.slug))}:dynamicUrl&&!naLoja&&post.destination_name?{name:post.destination_name,url:dynamicUrl}:null
+  // As páginas públicas (conteudo.turivabrasil.com) são do Turiva: na loja de
+  // uma agência não abrem, e o compartilhar leva o endereço da própria loja.
+  const publicUrl = naLoja ? null : typeof post.public_url === 'string' && /^https:\/\/conteudo\.turivabrasil\.com\/descubra\/publicacao\/[0-9a-f-]{36}$/i.test(post.public_url) ? post.public_url : null
+  const shareUrl = naLoja ? `${window.location.origin}${linkInterno('eventos')}#publicacao-${post.id}` : publicUrl
   function share() {
     const parts = [post.title]
     if (isPromo && post.discount_label) parts.push(`🏷️ ${post.discount_label}`)
@@ -501,8 +506,8 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
     if (validLabel)    parts.push(t('feedPg.validUntil', { date: validLabel }))
     if (post.location) parts.push(`📍 ${post.location}`)
     const text = parts.join('\n')
-    if (navigator.share) navigator.share({ title: post.title, text, ...(publicUrl ? { url: publicUrl } : {}) }).catch(() => {})
-    else window.open(`https://wa.me/?text=${encodeURIComponent([text, publicUrl].filter(Boolean).join('\n'))}`, '_blank', 'noopener,noreferrer')
+    if (navigator.share) navigator.share({ title: post.title, text, ...(shareUrl ? { url: shareUrl } : {}) }).catch(() => {})
+    else window.open(`https://wa.me/?text=${encodeURIComponent([text, shareUrl].filter(Boolean).join('\n'))}`, '_blank', 'noopener,noreferrer')
   }
 
   return (

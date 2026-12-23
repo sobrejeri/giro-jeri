@@ -27,6 +27,9 @@ export function lerLoja(raw) {
   const whatsapp = typeof s.whatsapp === 'string' && /^\d{12,13}$/.test(s.whatsapp) ? s.whatsapp : null;
   return {
     active: s.active === true && !!whatsapp,
+    // Loja completa com a marca da agência. Só o admin libera (não está no
+    // lojaSchema: a agência não consegue ligar sozinha).
+    personalizada: s.personalizada === true,
     whatsapp,
     bio: str(s.bio, 280),
     city: str(s.city, 60),
@@ -42,6 +45,15 @@ export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
   const { tour_ids, ...publico } = l; // eslint-disable-line no-unused-vars
-  if (!l.active) return { active: false, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
+  if (!l.active) return { active: false, personalizada: false, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }
+
+// O que o cartão da loja personalizada mostra além do nome e da foto. Só o que
+// já é público no catálogo.
+export const detalhesVitrine = (t) => ({
+  short_description: t.short_description || null,
+  duration_hours:    t.duration_hours ?? null,
+  difficulty_level:  t.difficulty_level || null,
+  max_people:        t.max_people ?? null,
+});

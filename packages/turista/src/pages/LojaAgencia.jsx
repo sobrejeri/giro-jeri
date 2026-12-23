@@ -1,38 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Star, BadgeCheck, MessageCircle, Instagram, Share2, MapPin, Store, Flame, MessagesSquare, CalendarCheck } from 'lucide-react'
 import { api } from '../lib/api'
-import { setPartner } from '../lib/partner'
+import { raizDoApp } from '../lib/lojaAtual'
+import { useLoja } from '../loja/LojaContext'
+import { linkCotacao } from '../loja/cotacao'
 
-// /loja/<slug> — a "lojinha" da agência: um mini-site para quem não tem site
+// /loja/<@> — loja BÁSICA (a completa é loja/LojaInicio.jsx): a "lojinha" da agência: um mini-site para quem não tem site
 // próprio. Funciona como a Turiva hoje: o cliente escolhe o passeio e pede a
 // cotação pelo WhatsApp, falando DIRETO com a agência (o número é o que a
 // própria agência cadastrou no painel ao ligar a loja). Capa, cor, descrição e
 // Instagram são opcionais; sem eles a página usa a cor da Turiva.
 const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 const COR = /^#[0-9a-f]{6}$/i
-export const linkCotacao = (whatsapp, agencia, passeio) => {
-  const texto = passeio
-    ? `Olá, ${agencia}! Vi na sua loja da Turiva e quero uma cotação de: ${passeio}.\nData:\nNúmero de pessoas:`
-    : `Olá, ${agencia}! Vi sua loja na Turiva e quero uma cotação.\nPasseio:\nData:\nNúmero de pessoas:`
-  return `https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`
-}
 
 export default function LojaAgencia() {
-  const { slug } = useParams()
+  const { id, dados } = useLoja()
   const [aba, setAba] = useState('servicos')
   const [copiado, setCopiado] = useState(false)
-  const parceiro = useQuery({ queryKey: ['partner', slug], queryFn: () => api.getPartner(slug), retry: false })
-  const id = parceiro.data?.id
-  const op = useQuery({ queryKey: ['operatorPublic', id], queryFn: () => api.getOperatorPublic(id), enabled: !!id, retry: false })
   const feed = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000, enabled: !!id })
 
-  // Se o cliente seguir para o app, o que ele reservar fica com esta agência.
-  useEffect(() => { if (parceiro.data?.slug) setPartner(parceiro.data) }, [parceiro.data])
   useEffect(() => { window.scrollTo(0, 0) }, [])
 
-  const dados = op.data
   const loja = dados?.store || {}
   const cor = COR.test(loja.color || '') ? loja.color : '#e35400'
   // Só os passeios que a agência ativou na vitrine (Minha loja).
@@ -42,23 +32,12 @@ export default function LojaAgencia() {
     .filter(p => p.created_by_user_id === id && (p.image_url || p.video_url)), [feed.data, id])
 
   async function compartilhar() {
-    const url = window.location.origin + '/loja/' + slug
+    const url = window.location.origin + raizDoApp().replace(/\/$/, '')
     try {
       if (navigator.share) await navigator.share({ title: dados?.full_name, url })
       else { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2000) }
     } catch { /* cancelado */ }
   }
-
-  if (parceiro.isError || op.isError) return <main className="min-h-screen grid place-items-center bg-white px-8 text-center">
-    <div><Store size={40} className="mx-auto text-gray-300"/><h1 className="mt-3 text-lg font-bold text-gray-900">Loja não encontrada</h1>
-      <p className="mt-1 text-sm text-gray-500">Confira o link com a agência.</p><Link to="/passeios" className="mt-4 inline-block font-semibold text-brand">Ver passeios da Turiva</Link></div>
-  </main>
-  if (!dados) return <main className="min-h-screen grid place-items-center bg-white" role="status"><div className="h-9 w-9 animate-spin rounded-full border-2 border-brand border-t-transparent"/><span className="sr-only">Carregando a loja…</span></main>
-  // Loja desligada (ou sem WhatsApp): não há por onde pedir cotação.
-  if (!loja.active || !loja.whatsapp) return <main className="min-h-screen grid place-items-center bg-white px-8 text-center">
-    <div><Store size={40} className="mx-auto text-gray-300"/><h1 className="mt-3 text-lg font-bold text-gray-900">{dados.full_name}</h1>
-      <p className="mt-1 text-sm text-gray-500">Esta loja ainda está sendo preparada.</p><Link to="/passeios" className="mt-4 inline-block font-semibold text-brand">Ver passeios da Turiva</Link></div>
-  </main>
 
   const zap = passeio => linkCotacao(loja.whatsapp, dados.full_name, passeio)
   const BotaoCotacao = ({ passeio, grande }) => <a href={zap(passeio)} target="_blank" rel="noopener noreferrer"
@@ -146,7 +125,7 @@ export default function LojaAgencia() {
             <div key={t} className="flex gap-3"><Ic size={20} className="mt-0.5 shrink-0" style={{ color: cor }} aria-hidden="true"/><div><p className="text-[14px] font-bold text-gray-900">{t}</p><p className="text-[12.5px] text-gray-500">{d}</p></div></div>)}
         </section>
       </div>
-      <p className="py-6 text-center text-[12px] text-gray-400">Loja criada com <Link to="/" className="font-semibold text-gray-500">Turiva</Link></p>
+      <p className="py-6 text-center text-[12px] text-gray-400">Loja criada com Turiva</p>
     </main>
 
     {/* Celular: o pedido de cotação sempre à mão. */}

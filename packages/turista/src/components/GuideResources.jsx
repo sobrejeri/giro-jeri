@@ -1,3 +1,4 @@
+import { lojaAtual } from '../lib/lojaAtual'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronRight, X, Camera, Video, Compass, Route, Plus } from 'lucide-react'
@@ -95,7 +96,7 @@ export function GuideItinerary({ destinations = [] }) {
       const url = destinationLink(slug)
       return <li key={slug} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-gray-50 p-2 pl-3 text-gray-900">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-xs font-extrabold text-white">{index + 1}</span>
-        <span className="min-w-0 flex-1 break-words font-semibold">{bySlug.get(slug).external ? <a className="text-gray-900 underline decoration-brand/40 underline-offset-2" href={url}>{name}</a> : <Link className="text-gray-900 underline decoration-brand/40 underline-offset-2" to={url} reloadDocument>{name}</Link>}</span>
+        <span className="min-w-0 flex-1 break-words font-semibold">{bySlug.get(slug).external ? <a {...(lojaAtual() ? { target: '_blank', rel: 'noreferrer' } : {})} className="text-gray-900 underline decoration-brand/40 underline-offset-2" href={url}>{name}</a> : <Link className="text-gray-900 underline decoration-brand/40 underline-offset-2" to={url} reloadDocument>{name}</Link>}</span>
         <div className="flex gap-1">
           <button type="button" className={action} aria-label={'Subir ' + name} disabled={!index} onClick={() => update(reorderStop(visible, slug, -1))}><ArrowUp size={16}/></button>
           <button type="button" className={action} aria-label={'Descer ' + name} disabled={index === visible.length - 1} onClick={() => update(reorderStop(visible, slug, 1))}><ArrowDown size={16}/></button>

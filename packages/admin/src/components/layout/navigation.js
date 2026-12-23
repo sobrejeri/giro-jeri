@@ -10,6 +10,7 @@ export const AREAS = [
   ] },
   { label: 'Pessoas e empresas', icon: Users, links: [
     { to: '/usuarios', label: 'Usuários e empresas' },
+    { to: '/lojas', label: 'Lojas das agências' },
     { to: '/afiliados', label: 'Afiliados' },
   ] },
   { label: 'Catálogo e preços', icon: BookOpen, links: [

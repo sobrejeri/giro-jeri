@@ -26,11 +26,11 @@ test('loja só aparece ligada com WhatsApp; desligada não expõe contato', () =
 })
 
 test('página e painel: cotação pelo WhatsApp, sem carrinho', () => {
-  assert.match(ler('../../turista/src/App.jsx'), /<Route path="\/loja\/:slug" element=\{<LojaAgencia \/>\} \/>/)
+  assert.match(ler('../../turista/src/App.jsx'), /<Route path="\/loja\/:slug\/\*" element=\{<AbrirLoja \/>\} \/>/)
   const loja = ler('../../turista/src/pages/LojaAgencia.jsx')
-  assert.match(loja, /https:\/\/wa\.me\/\$\{whatsapp\}\?text=/)
+  assert.match(ler('../../turista/src/loja/cotacao.js'), /https:\/\/wa\.me\/\$\{whatsapp\}\?text=/)
   assert.doesNotMatch(loja, /useCart|upsertItem/)
-  assert.match(loja, /if \(!loja\.active \|\| !loja\.whatsapp\)/)
+  assert.match(ler('../../turista/src/loja/LojaContext.jsx'), /!loja\.active \|\| !loja\.whatsapp \? 'desligada'/)
   assert.match(ler('../src/routes/partner.js'), /res\.json\(\{ id: p\.id, slug: p\.partner_slug/)
   const rotas = ler('../src/routes/operator.js')
   assert.ok(rotas.indexOf("router.put('/store'") > rotas.indexOf('router.use(authenticate, requireOperator)'), 'salvar a loja exige login de operador')

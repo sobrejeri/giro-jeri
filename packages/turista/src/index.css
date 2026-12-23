@@ -3,6 +3,28 @@
 @tailwind utilities;
 
 @layer base {
+  /* Marca e laranjas do Turiva. A loja da agência troca por aqui. */
+  :root {
+    --brand: 255 106 0;
+    --brand-50: 255 244 236;
+    --brand-100: 255 227 204;
+    --brand-200: 255 199 153;
+    --brand-300: 255 170 102;
+    --brand-400: 255 141 51;
+    --brand-500: 255 106 0;
+    --brand-600: 204 85 0;
+    --brand-700: 153 64 0;
+    --orange-50: 255 247 237;
+    --orange-100: 255 237 213;
+    --orange-200: 254 215 170;
+    --orange-300: 253 186 116;
+    --orange-400: 251 146 60;
+    --orange-500: 249 115 22;
+    --orange-600: 234 88 12;
+    --orange-700: 194 65 12;
+    --orange-800: 154 52 18;
+    --orange-900: 124 45 18;
+  }
   body {
     @apply bg-fundo text-gray-900 font-sans antialiased;
     -webkit-tap-highlight-color: transparent;

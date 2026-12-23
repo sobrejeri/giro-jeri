@@ -1,0 +1,12 @@
+/* Cabeçalho da loja personalizada, na cor da agência (loja/tema.js). */
+.loja-topo, .loja-barra { background: linear-gradient(122deg, rgb(var(--brand-600)) 0%, rgb(var(--brand)) 70%, rgb(var(--brand)) 100%); }
+.loja-topo { position: relative; }
+/* Seletor de idioma no fluxo do cabeçalho (na Lojinha ele é absoluto). */
+.turiva-tours-visual2026 .loja-idiomas .t2026-langs { position: static; margin: 0; display: flex; align-items: center; gap: 6px; }
+@media (min-width: 1024px) {
+  .loja-idiomas .t2026-langs button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+  .loja-idiomas .t2026-langs svg { width: 20px; height: 20px; border-radius: 50%; }
+  .loja-idiomas .t2026-langs button { padding: 3px 7px; border-radius: 99px; }
+  .loja-idiomas .t2026-langs button[aria-pressed="true"] { background: #fff; color: rgb(var(--brand)); }
+  .loja-cartoes > div { width: 230px; }
+}

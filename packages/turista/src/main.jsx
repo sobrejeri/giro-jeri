@@ -5,6 +5,8 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import ErroNaTela from './components/ErroNaTela'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import App from './App'
+import AppDaLoja from './loja/AppDaLoja'
+import { lojaAtual, raizDoApp } from './lib/lojaAtual'
 import UpdatePrompt from './components/UpdatePrompt'
 import { AuthProvider } from './contexts/AuthContext'
 import { RegionProvider } from './contexts/RegionContext'
@@ -17,18 +19,25 @@ import './index.css'
 
 restaurarLinkDireto()
 
+// O endereço decide: /loja/<@>/… é a loja da agência, o resto é o Turiva.
+const loja = lojaAtual()
+// "Voltar" do navegador que cruza de uma loja para outra (ou para o Turiva)
+// troca só o endereço, sem recarregar: aqui recarregamos no app certo.
+window.addEventListener('popstate', () => { if (lojaAtual() !== loja) window.location.reload() })
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     {/* Barreira por FORA de tudo: erro em qualquer provider ou tela vira uma
         tela com explicação e botão, nunca mais tela branca. */}
     <ErroNaTela>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
+      {/* sem a barra do fim: com ela, /loja/<@> não casa com a própria raiz */}
+      <BrowserRouter basename={raizDoApp().replace(/(.)\/$/, '$1')}>
         <RegionProvider>
           <AuthProvider>
             <FavoritesProvider>
               <CartProvider>
-                <App />
+                {loja ? <AppDaLoja /> : <App />}
                 <UpdatePrompt />
               </CartProvider>
             </FavoritesProvider>

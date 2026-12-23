@@ -1,3 +1,4 @@
+import { raizDoApp } from './lojaAtual.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -58,7 +59,7 @@ async function clearSession() {
   // Preserva o destino atual em ?next= para voltar após o login (sessão que
   // caiu no meio do uso). window.location não carrega state do React Router,
   // então usamos query param — o Login lê como fallback.
-  const base = import.meta.env.BASE_URL || '/'
+  const base = raizDoApp() // na loja da agência, o login vencido continua NA LOJA
   const full = window.location.pathname + window.location.search
   // Remove o basename pra o next ser relativo (o navigate do Router espera
   // caminho sem o base; senão duplicaria /giro-jeri/giro-jeri/...).

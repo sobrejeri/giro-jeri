@@ -96,8 +96,8 @@ export default function TourCard({ tour, mode = 'private', selected, onSelect, i
           </span>
         )}
 
-        <button
-          onClick={(e) => { e.stopPropagation(); onFav?.() }}
+        {onFav && <button
+          onClick={(e) => { e.stopPropagation(); onFav() }}
           aria-label={t('toursPg.card.favorite')}
           className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform"
         >
@@ -105,7 +105,7 @@ export default function TourCard({ tour, mode = 'private', selected, onSelect, i
             size={15}
             className={`transition-colors duration-200 ${isFav ? 'fill-brand text-brand' : 'text-gray-500'}`}
           />
-        </button>
+        </button>}
 
         {selected && (
           <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 bg-brand text-white text-[10px] font-bold px-2 py-1 rounded-full">

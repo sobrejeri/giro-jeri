@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Play, Star, Loader2, Store, Grid3x3, Plus, Check, ChevronDown, Flame } from 'lucide-react'
 import { api } from '../lib/api'
@@ -8,6 +8,8 @@ import { setPreferredOp } from '../lib/preferredOp'
 import { useCart } from '../contexts/CartContext'
 import { useRegion } from '../contexts/RegionContext'
 import { draftFromTour } from '../lib/cartDraft'
+import { useLoja } from '../loja/LojaContext'
+import { linkCotacao } from '../loja/cotacao'
 
 // Perfil público do operador (aberto pelo nome/foto nas publicações do feed).
 // Mostra as fotos/vídeos dos serviços que ele publicou. A lojinha com
@@ -44,6 +46,11 @@ export default function PerfilOperador() {
   // carrinho) e marca este operador como PREFERIDO (prioridade na janela de
   // aceite; o carrinho envia preferred_operator_id ao solicitar). Tocar de
   // novo remove.
+  // Dentro da loja de uma agência não há carrinho do Turiva: o pedido vai para o
+  // WhatsApp de quem publicou (só se a loja dele estiver ligada).
+  const lojaVisitada = useLoja()
+  const zapDoAutor = op?.store?.active ? op.store.whatsapp : null
+
   function toggleCarrinho(service) {
     if (cartIds.has(service.id)) { removeItem(service.id); return }
     setPreferredOp({ id: op.id, name: op.full_name, photo: op.profile_photo_url })
@@ -70,7 +77,8 @@ export default function PerfilOperador() {
             <p className="text-[12px] text-gray-500 mt-0.5">a partir de R$ {Number(s.price_from).toLocaleString('pt-BR')}</p>
           )}
         </div>
-        <button
+        {lojaVisitada ? zapDoAutor && <a href={linkCotacao(zapDoAutor, op.full_name, s.name)} target="_blank" rel="noopener noreferrer"
+          className="shrink-0 rounded-lg bg-[#1fa855] px-3 py-2 text-[12px] font-bold text-white">Pedir cotação</a> : <button
           onClick={() => toggleCarrinho(s)}
           className={`shrink-0 flex items-center gap-1 text-[12px] font-bold rounded-lg px-3 py-2 active:scale-95 transition-transform ${
             cartIds.has(s.id) ? 'bg-emerald-500 text-white' : 'bg-brand text-white'
@@ -79,10 +87,12 @@ export default function PerfilOperador() {
           {cartIds.has(s.id)
             ? <><Check size={13} /> Adicionado</>
             : <><Plus size={13} /> Adicionar</>}
-        </button>
+        </button>}
       </div>
     )
   }
+
+  if (lojaVisitada && lojaVisitada.id === id) return <Navigate to="/" replace />
 
   return (
     <div className="min-h-full pb-6 bg-[#f3efe9]">
@@ -209,7 +219,7 @@ export default function PerfilOperador() {
                   <p className="text-center text-[13px] text-gray-500 py-10">Nenhum serviço na lojinha ainda.</p>
                 ) : (
                   <div className="p-3 space-y-2.5">
-                    <p className="text-[11.5px] text-gray-400 px-1">
+                    <p className={'text-[11.5px] text-gray-400 px-1' + (lojaVisitada ? ' hidden' : '')}>
                       Reservando pela lojinha, o atendimento tem prioridade com {op.full_name?.split(' ')[0]}.
                     </p>
 

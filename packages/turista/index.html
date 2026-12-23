@@ -65,6 +65,7 @@
         display: flex; align-items: center; justify-content: center;
         opacity: 1; transition: opacity .45s ease;
       }
+      .na-loja #splash > * { display: none !important; }
       #splash.is-hiding { opacity: 0; pointer-events: none; }
       /* Marca desenhada em CSS: aparece sozinha quando o logo não carrega
          (sem internet). Sem isto o navegador mostra o ícone de imagem
@@ -109,6 +110,14 @@
     <div id="root"></div>
 
     <!-- Splash: logo centralizada + marca no rodapé (igual ao abrir o WhatsApp) -->
+    <!-- Na loja de uma agência a abertura não mostra a marca do Turiva. Vale
+         também na volta do 404 (link direto), quando o endereço ainda é "/". -->
+    <script>
+      try {
+        var destino = location.pathname + ' ' + (sessionStorage.getItem('spa_redirect') || '')
+        if (/(^| )(\/giro-jeri)?\/loja\/[^/ ]/.test(destino)) document.documentElement.classList.add('na-loja')
+      } catch (e) {}
+    </script>
     <div id="splash" aria-hidden="true">
       <div class="splash-mark">
         <!-- alt vazio + onerror: sem rede a imagem some e fica só a marca em

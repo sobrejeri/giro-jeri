@@ -43,7 +43,6 @@ import Legal           from './pages/Legal'
 import CartPage        from './pages/CartPage'
 import Avaliacoes      from './pages/Avaliacoes'
 import PartnerLink     from './pages/PartnerLink'
-import LojaAgencia     from './pages/LojaAgencia'
 import AffiliateLink   from './pages/AffiliateLink'
 import Affiliate       from './pages/Affiliate'
 import Explore         from './pages/Explore'
@@ -93,7 +92,7 @@ function MarketingUnlessPrivatePilot() {
   return (pathname === '/piloto-transfer-pix' || pathname.startsWith('/piloto-transfer-pix/') || pathname === '/piloto-pix' || pathname.startsWith('/piloto-pix/')) ? null : <MarketingTracker />
 }
 
-function MarketingTracker() {
+export function MarketingTracker() {
   const location = useLocation()
   const primeira = useRef(true)
   const { data: settings } = useQuery({
@@ -118,6 +117,13 @@ function InicioPorPapel() {
   return <Home />
 }
 
+// Chegou a /loja/<@> por dentro do app oficial: recarrega já na loja (o endereço
+// é o mesmo; quem escolhe entre Turiva e loja é o main.jsx).
+function AbrirLoja() {
+  useEffect(() => { window.location.reload() }, [])
+  return null
+}
+
 export default function App() {
   return (
     <>
@@ -127,7 +133,7 @@ export default function App() {
     <Routes>
       {/* Auth — full screen, sem layout */}
       <Route path="/c/:slug"  element={<PartnerLink />} />
-      <Route path="/loja/:slug" element={<LojaAgencia />} />{/* Lojinha da agência (mini-site com reserva direta) */}
+      <Route path="/loja/:slug/*" element={<AbrirLoja />} />{/* a loja da agência é outro app: loja/AppDaLoja.jsx */}
       <Route path="/a/:code"  element={<AffiliateLink />} />
       <Route path="/explorar" element={<Explore />} />{/* Explorar Turiva (mapa) — gate de admin dentro do componente */}
       <Route path="/login"    element={<Auth defaultTab="login" />} />

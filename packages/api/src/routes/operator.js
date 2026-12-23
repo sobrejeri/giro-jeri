@@ -10,7 +10,7 @@ import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTou
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
-import { lojaSchema, lerLoja, lojaPublica } from '../lib/lojaAgencia.js';
+import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine } from '../lib/lojaAgencia.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import pdvRouter from './pdv.js';
@@ -292,18 +292,18 @@ router.get('/:id/public', async (req, res, next) => {
     // Serviços próprios aprovados da agência vêm primeiro na loja.
     {
       const { data: proprios, error: pErr } = await supabase.from('tours')
-        .select('id, name, slug, cover_image_url, price_from_hint').eq('owner_operator_id', data.id)
+        .select('*').eq('owner_operator_id', data.id)
         .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
       if (!pErr) store_services = (proprios || []).map(t => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: false, own: true }));
+        price_from: t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: false, own: true, ...detalhesVitrine(t) }));
     }
     if (vitrine?.length) {
-      const { data: vt } = await supabase.from('tours').select('id, name, slug, cover_image_url, shared_price_per_person')
+      const { data: vt } = await supabase.from('tours').select('*')
         .eq('is_active', true).in('id', vitrine);
       const destaque = new Set(services.filter(s => s.featured).map(s => s.id));
       store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(Boolean).map(t => ({
         id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: t.shared_price_per_person || null, featured: destaque.has(t.id),
+        price_from: t.shared_price_per_person || null, featured: destaque.has(t.id), ...detalhesVitrine(t),
       })));
     }
 

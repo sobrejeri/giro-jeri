@@ -28,6 +28,30 @@ function injectOgOrigin() {
   }
 }
 
+// Visual da Lojinha com a cor da agência: cada laranja do CSS vira uma variável
+// com ele mesmo de padrão. Fora da loja nada muda; dentro, loja/tema.js define
+// as variáveis. Feito aqui para o CSS continuar com as cores do Turiva escritas.
+const TONS = {
+  '#e84303': 'escuro', '#ff6400': 'cor', '#fb5600': 'cor', '#ff6200': 'cor', '#ff6a00': 'cor', '#e65100': 'cor', '#e85400': 'cor',
+  '#ff8d11': 'claro', '#ff8e11': 'claro', '#fff8f1': 'tinta', '#fff1e6': 'tinta', '#fff0dd': 'tinta2', '#ffe9d9': 'tinta2', '#ffe3c6': 'tinta2',
+  '#ffd2aa': 'borda', '#ffc78f': 'borda',
+}
+const LUZES = { '255,177,48': 'brilho', '255,191,65': 'brilho', '248,102,22': 'sombra', '244,104,16': 'sombra', '255,101,0': 'sombra' }
+function coresDaLoja() {
+  return {
+    name: 'cores-da-loja',
+    enforce: 'pre',
+    transform(css, id) {
+      if (!id.split('?')[0].endsWith('ToursVisual2026.css')) return null
+      return {
+        code: css.replace(/#[0-9a-f]{6}\b/gi, (h) => (TONS[h.toLowerCase()] ? `var(--v-${TONS[h.toLowerCase()]},${h})` : h))
+          .replace(/rgba\((\d+,\d+,\d+),/g, (m, c) => (LUZES[c] ? `rgba(var(--v-${LUZES[c]},${c}),` : m)),
+        map: null,
+      }
+    },
+  }
+}
+
 // Emite dist/version.json no build — usado pelo app para detectar nova
 // versão em produção e oferecer ao usuário recarregar.
 function emitVersionJson() {
@@ -53,7 +77,7 @@ function emitVersionJson() {
 }
 
 export default defineConfig({
-  plugins: [react(), emitVersionJson(), injectOgOrigin()],
+  plugins: [coresDaLoja(), react(), emitVersionJson(), injectOgOrigin()],
   define:  { __BUILD_ID__: JSON.stringify(buildId) },
   base: isProd ? `${SITE_ROOT}/` : '/',
   server: {
