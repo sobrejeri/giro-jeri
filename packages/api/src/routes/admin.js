@@ -31,6 +31,8 @@ import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
 import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture } from '../services/homologationBookings.js';
 
+// Reserva de homologação concluída: arquivada apenas visualmente a pedido do admin.
+const RESERVA_TESTE_000025 = '5e02d87d-7939-4e7a-9d4d-be9b8efb8eb3';
 const router = Router();
 router.use(authenticate);
 // Serviços próprios das agências: fila de aprovação (só admin).
@@ -53,7 +55,7 @@ router.get('/stats', requireAdmin, async (req, res, next) => {
       financeiroMes,
     ] = await Promise.all([
       supabase.from('bookings').select('*', { count: 'exact', head: true })
-        .eq('service_date', today).neq('status_commercial', 'cancelled'),
+        .eq('service_date', today).neq('status_commercial', 'cancelled').neq('id', RESERVA_TESTE_000025),
 
       supabase.from('bookings').select('*', { count: 'exact', head: true })
         .eq('status_commercial', 'awaiting_payment'),
@@ -1534,6 +1536,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     const montar = (embedAssign) => {
       let q = supabase.from('bookings').select(colunas(embedAssign))
         .neq('status_commercial', 'draft')
+        .neq('id', RESERVA_TESTE_000025)
         .order('service_date', { ascending: true });
       if (targetDate)    q = q.eq('service_date', targetDate);
       if (desde)         q = q.gte('service_date', desde);
@@ -3867,6 +3870,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       'GJFJXHJ7',
       'GJF8ESKP',
       'GJZY3H95',
+      'GJ-2026-000025',
     ];
     const semStatus = (q) => {
       q = q.not('booking_code', 'in', `(${reservasTesteArquivadas.join(',')})`);
