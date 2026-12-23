@@ -100,11 +100,16 @@ export async function marcarReservasDaLoja(reservas, operatorId, db = supabase, 
 // Vendas da loja própria no plano Completo: a Turiva não cobra comissão. Vale a
 // marca gravada no dia do pedido, da cotação (service_id) ou da compra (id), e só
 // enquanto quem atende é a agência dona da loja. Devolve os ids das reservas.
-export async function vendasSemComissao(reservas, db = supabase) {
+export const vendasSemComissao = (reservas, db = supabase) => marcadas(reservas, db, true);
+// Todas as que vieram da loja da própria agência, com ou sem comissão.
+export const vendasDaLoja = (reservas, db = supabase) => marcadas(reservas, db, false);
+async function marcadas(reservas, db, soSemComissao) {
   const sem = new Set(), lista = (reservas || []).filter((b) => b?.id && b.operator_id);
   const chaves = [...new Set(lista.flatMap((b) => [b.id, b.service_id]).filter(Boolean))], donos = new Map();
   for (let i = 0; i < chaves.length; i += 100) {
-    const { data, error } = await db.from('loja_pedidos').select('cotacao_id, operator_id').eq('sem_comissao', true).in('cotacao_id', chaves.slice(i, i + 100));
+    let q = db.from('loja_pedidos').select('cotacao_id, operator_id');
+    if (soSemComissao) q = q.eq('sem_comissao', true);
+    const { data, error } = await q.in('cotacao_id', chaves.slice(i, i + 100));
     if (semTabela(error) || error?.code === '42703') return sem;
     if (error) throw error;
     for (const d of data || []) donos.set(d.cotacao_id, d.operator_id);

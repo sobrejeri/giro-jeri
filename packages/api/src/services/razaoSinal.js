@@ -17,7 +17,7 @@ import { modalDaReserva } from './payouts.js'
 import { vendasSemComissao } from './lojaPedidos.js'
 import { isPrivateOperatorFixture, RESERVA_TESTE_000025 } from './homologationBookings.js'
 
-export const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', whatsapp: 'WhatsApp', embarque: 'No embarque', outros: 'Outros' }
+export const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', whatsapp: 'WhatsApp', embarque: 'No embarque', mensalidade: 'Mensalidades', outros: 'Outros' }
 export const chaveDoAviso = (bookingId) => `sinal-confirmado:${bookingId}`
 
 const LOTE = 100
@@ -25,7 +25,7 @@ const FORA = ['cancelled', 'refunded', 'expired']
 const ausente = (e) => ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e?.code)
 const diaJeri = (iso) => new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10)
 
-async function paginas(montar) {
+export async function paginas(montar) {
   const linhas = []
   for (let de = 0; ; de += 1000) {
     const { data, error } = await montar().range(de, de + 999)
@@ -34,7 +34,7 @@ async function paginas(montar) {
     if ((data || []).length < 1000) return linhas
   }
 }
-async function porIds(ids, montar) {
+export async function porIds(ids, montar) {
   const lotes = []
   for (let i = 0; i < ids.length; i += LOTE) lotes.push(ids.slice(i, i + LOTE))
   const partes = await Promise.all(lotes.map(async (l) => {
@@ -100,12 +100,16 @@ async function percentuais(db, reservas) {
 
 /**
  * Reservas confirmadas por sinal, com os valores em centavos.
- * @param {{ desde?: string, operadorId?: string, regiaoId?: string, db?: object }} f
+ * `ate` fica de fora do intervalo. `canceladas` troca o conjunto: só as reservas
+ * canceladas depois de pagar o sinal. `aoFalhar` avisa quem precisa da conta inteira.
+ * @param {{ desde?: string, ate?: string, operadorId?: string, regiaoId?: string, canceladas?: boolean, aoFalhar?: Function, db?: object }} f
  */
-export async function reservasDeSinal({ desde = null, operadorId = null, regiaoId = null, db = supabase } = {}) {
+export async function reservasDeSinal({ desde = null, ate = null, operadorId = null, regiaoId = null, canceladas = false, aoFalhar = null, db = supabase } = {}) {
   try {
-    const conf = await confirmacoes(db, desde)
-    const ids = [...conf.keys()].filter((id) => id !== RESERVA_TESTE_000025 && !isPrivateOperatorFixture(id))
+    const conf = await confirmacoes(db, desde), fim = ate ? Date.parse(ate) : Infinity
+    // O fim é conferido depois de juntar as confirmações: uma reserva que passou de
+    // um registro para outro conta uma vez só, na data do que está valendo.
+    const ids = [...conf.keys()].filter((id) => id !== RESERVA_TESTE_000025 && !isPrivateOperatorFixture(id) && Date.parse(conf.get(id).em) < fim)
     if (!ids.length) return []
     const [bs, planos, taxa] = await Promise.all([
       porIds(ids, (l) => {
@@ -119,7 +123,7 @@ export async function reservasDeSinal({ desde = null, operadorId = null, regiaoI
       db.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle(),
     ])
     const plano = new Map(planos.map((p) => [p.booking_id, p]))
-    const validas = bs.filter((b) => b.payment_status === 'approved' && !FORA.includes(b.status_commercial))
+    const validas = bs.filter((b) => canceladas ? FORA.includes(b.status_commercial) : b.payment_status === 'approved' && !FORA.includes(b.status_commercial))
     const [pct, sem] = await Promise.all([percentuais(db, validas), vendasSemComissao(validas, db)])
     const pctPix = fracaoDoPix(taxa.data?.setting_value)
     return validas.flatMap((b) => {
@@ -133,6 +137,7 @@ export async function reservasDeSinal({ desde = null, operadorId = null, regiaoI
   } catch (e) {
     // O Financeiro continua abrindo com o restante; o motivo fica no log.
     console.error('[razao-sinal] leitura falhou:', e?.code || '', e?.message)
+    aoFalhar?.(e)
     return []
   }
 }
@@ -160,7 +165,7 @@ export function linhasDaReserva(r) {
     booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true, ...(r.semComissao ? { sem_comissao: true } : {}),
     effective_date: diaJeri(r.em), created_at: new Date(r.em).toISOString(),
     payments: { gateway_name, payment_method, paid_at: r.em },
-    bookings: { booking_code: b.booking_code, operator_id: b.operator_id, service_type: b.service_type, created_at: b.created_at },
+    bookings: { booking_code: b.booking_code, operator_id: b.operator_id, service_type: b.service_type, service_id: b.service_id, created_at: b.created_at },
   })
   const bloco = (b0, bruto, taxa, comissao) => [
     ['booking_gross', bruto, 'inflow'], [r.semComissao ? 'taxa_agencia' : 'gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],

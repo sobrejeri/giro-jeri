@@ -155,3 +155,18 @@ export function baixarXlsx(nomeArquivo, abas) {
   // porque revogar na mesma volta do event loop cancela o download no Safari.
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/**
+ * No celular abre o compartilhar (WhatsApp, e-mail…), porque o app instalado no
+ * iPhone não tem pasta de downloads à mão. No computador, baixa.
+ */
+export async function entregarXlsx(nomeArquivo, abas) {
+  const nome = nomeArquivo.endsWith('.xlsx') ? nomeArquivo : `${nomeArquivo}.xlsx`
+  if (window.matchMedia?.('(pointer: coarse)').matches && navigator.canShare) {
+    const blob = montarXlsx(abas), file = new File([blob], nome, { type: blob.type })
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: nome }); return } catch (e) { if (e?.name === 'AbortError') return }
+    }
+  }
+  baixarXlsx(nome, abas)
+}

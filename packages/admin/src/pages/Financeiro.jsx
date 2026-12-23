@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { TrendingUp, DollarSign, CreditCard, Users } from 'lucide-react'
+import { TrendingUp, DollarSign, CreditCard, Store, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import UserIdentity from '../components/UserIdentity'
+import { BotaoPlanilha, CardDasAgencias, CardMensalidades, CardPorAgencia, SeletorMes } from '../components/financeiro/Fechamento'
+import { contaDoGanho, mesAtual, nomeDoMes, planilhaDoPeriodo, pontosDoGrafico, porAgencia } from '../lib/financeiro'
+import { entregarXlsx } from '../lib/xlsx'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -29,9 +32,10 @@ const GW_META = {
   pagarme:      { label: 'Pagar.me',     color: '#34d399' }, // verde
   mercado_pago: { label: 'Mercado Pago', color: '#38bdf8' }, // azul
   manual:       { label: 'Manual',       color: '#a78bfa' }, // roxo
+  mensalidade:  { label: 'Mensalidades', color: '#f472b6' }, // rosa
   outros:       { label: 'Outros',       color: '#fbbf24' }, // âmbar
 }
-const GW_FALLBACK = ['#f472b6', '#22d3ee', '#a3e635', '#fb923c'] // extras p/ gateways novos
+const GW_FALLBACK = ['#22d3ee', '#a3e635', '#fb923c'] // extras p/ gateways novos
 const gwColor = (key, i = 0) => GW_META[key]?.color || GW_FALLBACK[i % GW_FALLBACK.length]
 const gwLabel = (key, fallback) => GW_META[key]?.label || fallback || key
 
@@ -52,14 +56,14 @@ const DAYS_BY_PERIOD = { day: 1, week: 7, month: 30, year: 365 }
 
 function KpiCard({ icon: Icon, label, value, subValue, subLabel, color = 'text-gray-300' }) {
   return (
-    <Card className="p-5">
-      <div className="flex items-start gap-3 mb-3">
-        <div className={`w-8 h-8 rounded-lg bg-gray-900 flex items-center justify-center ${color} flex-shrink-0`}>
+    <Card className="min-w-0 p-3 sm:p-5">
+      <div className="mb-3 flex items-start gap-2 sm:gap-3">
+        <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gray-900 flex items-center justify-center ${color} flex-shrink-0`}>
           <Icon size={16} />
         </div>
-        <p className="text-xs text-gray-500 font-medium uppercase tracking-wide pt-1">{label}</p>
+        <p className="min-w-0 text-[11px] tracking-normal sm:text-xs sm:tracking-wide text-gray-500 font-medium uppercase pt-1">{label}</p>
       </div>
-      <p className={`text-2xl font-bold ${color}`}>{value}</p>
+      <p className={`text-lg font-bold tabular-nums sm:text-2xl ${color}`}>{value}</p>
       {subValue && (
         <p className="text-xs text-gray-600 mt-1">{subLabel}: {subValue}</p>
       )}
@@ -92,6 +96,9 @@ const TooltipDark = ({ active, payload, label }) => {
 
 export default function Financeiro() {
   const [period, setPeriod] = useState('month')
+  const [mes, setMes] = useState(mesAtual)
+  const doMes = period === 'month' ? { mes } : {}
+  const passado = period === 'month' && mes < mesAtual()
 
   // Conciliação da taxa REAL da Pagar.me (via payables). Dry-run primeiro.
   const [recon, setRecon]         = useState(null)
@@ -122,28 +129,34 @@ export default function Financeiro() {
     } finally { setAutoBusy(false) }
   }
 
-  const { data: summary, isLoading: l1 } = useQuery({
-    queryKey: ['financial-summary', period],
-    queryFn:  () => api.getFinancial({ period }),
+  const { data: summary, isLoading: l1, isError: e1, isPlaceholderData: p1, refetch: r1 } = useQuery({
+    queryKey: ['financial-summary', period, doMes.mes],
+    queryFn:  () => api.getFinancial({ period, ...doMes }),
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000, // reserva paga com a tela aberta entra sozinha
   })
 
-  const { data: dailyResp, isLoading: l2 } = useQuery({
-    queryKey: ['financial-daily', DAYS_BY_PERIOD[period]],
-    queryFn:  () => api.getFinancialDaily({ days: DAYS_BY_PERIOD[period] }),
+  const { data: dailyResp, isLoading: l2, isError: e2, isPlaceholderData: p2, refetch: r2 } = useQuery({
+    queryKey: ['financial-daily', period, doMes.mes],
+    queryFn:  () => api.getFinancialDaily({ days: DAYS_BY_PERIOD[period], period, ...doMes }),
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
   // A API devolve { series, gateways }. As guardas mantêm a tela de pé na janela
   // entre o deploy do front e o da API (a resposta antiga era um array simples).
-  const series   = Array.isArray(dailyResp?.series)   ? dailyResp.series   : []
+  const lidos    = Array.isArray(dailyResp?.series)   ? dailyResp.series   : []
+  const porMes   = Boolean(summary?.periodo) && period === 'year'
+  const series   = summary?.periodo && lidos.length ? pontosDoGrafico(summary.periodo, period, lidos) : lidos
   const gateways = Array.isArray(dailyResp?.gateways) ? dailyResp.gateways : []
 
   // Planilha por reserva (bruto / comissão / o que fica para o Turiva).
-  const { data: bookings = [], isLoading: l3 } = useQuery({
-    queryKey: ['financial-bookings', period],
-    queryFn:  () => api.getFinancialBookings({ period }),
+  const { data: reservas, isLoading: l3, isError: e3, isPlaceholderData: p3, refetch: r3 } = useQuery({
+    queryKey: ['financial-bookings', period, doMes.mes],
+    queryFn:  () => api.getFinancialBookings({ period, ...doMes }),
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
+  const bookings = reservas || []
   const totBruto    = bookings.reduce((s, b) => s + Number(b.bruto    || 0), 0)
   const totComissao = bookings.reduce((s, b) => s + Number(b.comissao || 0), 0)
   const totTuriva   = bookings.reduce((s, b) => s + Number(b.turiva   || 0), 0)
@@ -154,7 +167,7 @@ export default function Financeiro() {
   const chartData = series.map((d) => {
     const o = {
       date: (() => {
-        try { return format(parseISO(d.date), 'd MMM', { locale: ptBR }) } catch { return d.date }
+        try { return format(parseISO(d.date), porMes ? 'MMM' : 'd MMM', { locale: ptBR }) } catch { return d.date }
       })(),
     }
     for (const g of gateways) o[g.key] = Number(d[g.key]) || 0
@@ -163,8 +176,30 @@ export default function Financeiro() {
 
   if (l1 || l2 || l3) return <PageSpinner />
 
+  // Sem resposta não é R$ 0,00: num fechamento, zero seria lido como resultado.
+  if ((e1 && !summary) || (e2 && !dailyResp) || (e3 && !reservas)) return (
+    <Card className="p-6 text-center">
+      <p role="alert" className="text-sm text-gray-300">Não foi possível carregar o financeiro.</p>
+      <button type="button" onClick={() => { r1(); r2(); r3(); if (passado) setMes(mesAtual()) }} className="mt-3 h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white">Tentar de novo</button>
+    </Card>
+  )
+
+  // O servidor diz qual período respondeu. Enquanto ele não for atualizado, a tela
+  // fica como antes: sem escolher o mês e sem as partes novas.
+  const novo = !!summary?.periodo
+  const trocando = p1 || p2 || p3
+  const mens = novo ? summary.mensalidades : null
+  const ganho = summary?.ganho_total ?? summary?.resultado_plataforma
+  const agencias = novo ? porAgencia(bookings, mens?.pagamentos, summary) : null
+  const titulo = period === 'month' ? nomeDoMes(mes) : PERIODS.find((p) => p.value === period).label
+  const taxas = Number(summary?.taxas || 0) + Number(mens?.taxas || 0)
+  const baixar = () => entregarXlsx(`turiva-financeiro-${period === 'month' ? mes : `${period}-${new Date().toLocaleDateString('en-CA')}`}`,
+    planilhaDoPeriodo({ titulo: passado || period !== 'month' ? titulo : `${titulo} (até ${new Date().toLocaleDateString('pt-BR')})`, resumo: summary, reservas: bookings }))
+
   return (
     <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       {/* Period selector */}
       <div className="flex gap-1 bg-gray-800 p-1 rounded-xl w-fit">
         {PERIODS.map((p) => (
@@ -179,7 +214,13 @@ export default function Financeiro() {
           </button>
         ))}
       </div>
+      {novo && period === 'month' && <SeletorMes mes={mes} onChange={setMes} />}
+      </div>
+      {novo && <BotaoPlanilha onClick={baixar} disabled={trocando || summary.leitura_incompleta} />}
+      </div>
+      {summary?.leitura_incompleta && <p role="alert" className="rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">Uma parte dos valores não carregou, então o total pode estar menor. <button type="button" onClick={() => { r1(); r2(); r3() }} className="font-semibold underline">Atualizar</button></p>}
 
+      <div className={`space-y-5 transition-opacity ${trocando ? 'opacity-40' : ''}`} aria-busy={trocando}>
       {/* HERÓI: o GANHO DO TURIVA — a fatia que fica para a plataforma, já sem a
           taxa de gateway e os afiliados. É a única métrica em destaque; o resto
           da tela só explica como se chega nela. Bruto e repasse ao operador
@@ -191,27 +232,28 @@ export default function Financeiro() {
               <TrendingUp size={20} />
             </div>
             <div>
-              <p className="text-xs text-gray-400 font-medium uppercase tracking-wide">Ganho do Turiva</p>
+              <p className="text-xs text-gray-400 font-medium uppercase tracking-wide">Ganho do Turiva{period === 'month' && novo ? ` · ${nomeDoMes(mes)}` : ''}</p>
               <p className="text-[32px] leading-none font-extrabold text-green-400 mt-1.5">
-                {summary?.dados_incompletos ? '—' : fmt(summary?.resultado_plataforma)}
+                {summary?.dados_incompletos ? '—' : fmt(ganho)}
               </p>
               <p className="text-[12px] text-gray-500 mt-1.5">
                 {summary?.dados_incompletos
                   ? 'Período anterior ao registro de comissões — ganho indisponível.'
+                  : mens ? `Serviços ${fmt(summary.resultado_plataforma)} + mensalidades ${fmt(mens.recebido - mens.taxas)}, já sem as taxas e os afiliados.`
                   : 'Sua fatia: a comissão já descontadas a taxa de gateway e a comissão de afiliados.'}
               </p>
             </div>
           </div>
           {summary?.margem_percent != null && (
             <span className="text-sm font-bold text-green-400 bg-green-500/10 px-3 py-1.5 rounded-full">
-              Margem {summary.margem_percent}%
+              Margem {mens ? 'dos serviços ' : ''}{summary.margem_percent}%
             </span>
           )}
         </div>
       </Card>
 
       {/* Reservas por sinal: o que entrou aqui e o que o cliente paga lá na hora. */}
-      {(summary?.sinais_recebidos > 0 || summary?.saldo_embarque > 0) && (
+      {!novo && (summary?.sinais_recebidos > 0 || summary?.saldo_embarque > 0) && (
         <div className="grid grid-cols-2 gap-4">
           <KpiCard icon={CreditCard} label="Sinais recebidos"  value={fmt(summary.sinais_recebidos)} color="text-green-400" />
           <KpiCard icon={Users}      label="Saldo no embarque" value={fmt(summary.saldo_embarque)}   color="text-gray-300"  />
@@ -220,19 +262,26 @@ export default function Financeiro() {
 
       {/* Como se chega no ganho: a comissão (entra) menos as duas deduções que
           saem. São exatamente as linhas do "Detalhamento" abaixo, em destaque. */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KpiCard icon={DollarSign} label="Comissão (sua fatia)" value={fmt(summary?.comissoes_plataforma)} color="text-brand"      />
-        <KpiCard icon={CreditCard} label="(-) Taxa de gateway"  value={fmt(summary?.taxas)}                color="text-orange-400" />
+      <div className={`grid gap-3 sm:gap-4 ${mens ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
+        <KpiCard icon={DollarSign} label={mens ? 'Comissões' : 'Comissão (sua fatia)'} value={fmt(summary?.comissoes_plataforma)} color="text-brand"      />
+        {mens && <KpiCard icon={Store} label="Mensalidades" value={fmt(mens.recebido)} color="text-pink-400" />}
+        <KpiCard icon={CreditCard} label={mens ? '(-) Taxas' : '(-) Taxa de gateway'}  value={fmt(taxas)}  color="text-orange-400" />
         <KpiCard icon={Users}      label="(-) Afiliados"        value={fmt(summary?.comissoes_afiliados)}  color="text-sky-400"    />
       </div>
+
+      {novo && <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <CardMensalidades dados={mens} hoje={passado ? null : summary.mensalidades_hoje} doMes={period === 'month'} />
+        <CardDasAgencias resumo={summary} />
+      </div>}
+      {agencias && <CardPorAgencia dados={agencias} />}
 
       {/* Gráfico: o ganho do Turiva dia a dia, UMA LINHA POR GATEWAY (Pagar.me
           verde, Mercado Pago azul…), para separar os recebimentos por gateway. */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-300">Ganho do Turiva por dia · por gateway</h2>
-            {summary?.margem_percent != null && (
+            <h2 className="text-sm font-semibold text-gray-300">{novo ? `Ganho do Turiva por ${porMes ? 'mês' : 'dia'}` : 'Ganho do Turiva por dia · por gateway'}</h2>
+            {!mens && summary?.margem_percent != null && (
               <span className="text-xs font-medium text-green-400 bg-green-900/30 px-2 py-1 rounded-full">
                 Margem {summary.margem_percent}%
               </span>
@@ -258,7 +307,7 @@ export default function Financeiro() {
                   return (
                     <Area key={g.key} type="monotone" dataKey={g.key} name={gwLabel(g.key, g.label)}
                       stroke={c} strokeWidth={2} fill={c} fillOpacity={0.12}
-                      dot={{ r: 3, fill: c, strokeWidth: 0 }} activeDot={{ r: 5, fill: c }} />
+                      dot={chartData.length > 15 ? false : { r: 3, fill: c, strokeWidth: 0 }} activeDot={{ r: 5, fill: c }} />
                   )
                 })}
               </AreaChart>
@@ -266,7 +315,7 @@ export default function Financeiro() {
           )}
           {gateways.length > 0 && (
             <p className="mt-3 text-[11px] text-gray-600">
-              Uma linha por gateway de recebimento. Cada linha é o ganho do Turiva (comissão − taxa de gateway − afiliados) das reservas pagas por aquele gateway.
+              Cada linha é o ganho do Turiva por onde o dinheiro entrou, já sem as taxas e os afiliados.{gateways.some((g) => g.key === 'mensalidade') ? ' As mensalidades das agências têm linha própria.' : ''}
             </p>
           )}
         </CardBody>
@@ -400,11 +449,10 @@ export default function Financeiro() {
         <CardBody>
           <dl className="space-y-3">
             {[
-              { label: 'Comissão (sua fatia)',      value: summary?.comissoes_plataforma,            cls: 'text-gray-100 font-bold' },
-              { label: '(-) Taxas de gateway',      value: `- ${fmt(summary?.taxas)}`,               cls: 'text-red-400'  },
-              { label: '(-) Comissão de afiliados', value: `- ${fmt(summary?.comissoes_afiliados)}`, cls: 'text-red-400'  },
+              ...contaDoGanho(summary || {}).map(([label, v]) => label.startsWith('(-)')
+                ? { label, value: `- ${fmt(Math.abs(v))}`, cls: 'text-red-400' } : { label, value: Number(v) || 0, cls: 'text-gray-100 font-bold' }),
               { label: '= Ganho do Turiva',
-                value: summary?.dados_incompletos ? '—' : summary?.resultado_plataforma,
+                value: summary?.dados_incompletos ? '—' : ganho,
                 cls: 'text-green-400 font-bold text-base' },
             ].map((r) => (
               <div key={r.label} className="flex justify-between text-sm border-b border-gray-700/50 pb-3 last:border-0 last:pb-0">
@@ -414,7 +462,7 @@ export default function Financeiro() {
             ))}
           </dl>
           <p className="mt-3 text-[11px] text-gray-600">
-            O faturamento bruto e o repasse aos operadores ficam fora: não são receita do Turiva. Inclui passeios e a comissão do estacionamento.
+            O faturamento bruto e o repasse aos operadores ficam fora: não são receita do Turiva. A reserva entra na data em que o cliente pagou; cancelada depois, sai do mês.
             {summary?.vendas_sem_comissao > 0 && ` No período, ${fmt(summary.vendas_sem_comissao)} foram vendidos nas lojas de agências do plano Completo, sem comissão${summary.taxas_agencias > 0 ? `; a taxa do Mercado Pago dessas vendas (${fmt(summary.taxas_agencias)}) sai da parte delas` : ''}.`}
           </p>
         </CardBody>
@@ -477,6 +525,7 @@ export default function Financeiro() {
           )}
         </CardBody>
       </Card>
+      </div>
     </div>
   )
 }

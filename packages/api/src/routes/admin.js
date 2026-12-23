@@ -18,9 +18,11 @@ import { adminMensalidades } from './mensalidade.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
-import { iniciosDoPeriodo, diaDoLancamento } from '../services/periodos.js';
+import { iniciosDoPeriodo, intervalo, diaDoLancamento } from '../services/periodos.js';
+import { afiliadosDoPeriodo, lerRazao, mensalidadesDoPeriodo, repassesDasReservas, sinaisCancelados, situacaoDasMensalidades } from '../services/financeiroMes.js';
+import { vendasDaLoja } from '../services/lojaPedidos.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
-import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, GW_LABELS } from '../services/razaoSinal.js';
+import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { notifyDispatchOS } from '../services/whatsapp.js';
 import dayjs from 'dayjs';
@@ -1307,24 +1309,19 @@ router.get('/diagnostico/repasses', requireAdmin, async (_req, res, next) => {
 // ── GET /api/admin/financial ───────────────────────────
 router.get('/financial', requireAdmin, async (req, res, next) => {
   try {
-    const { period = 'month', region_id } = req.query;
+    const { region_id } = req.query;
+    // ?mes=2026-11 fecha um mês inteiro; sem ele, vale o período até agora.
+    const { mes, de, ate } = intervalo(req.query);
+    let leituraIncompleta = false;
+    const aoFalhar = () => { leituraIncompleta = true; };
 
-    const starts = iniciosDoPeriodo();
-
-    let query = supabase
-      .from('financial_ledger')
-      .select('entry_type, amount, direction, financial_status, effective_date, payments(gateway_name, payment_method, paid_at)')
-      .gte('created_at', starts[period] || starts.month);
-
-    if (region_id) query = query.eq('region_id', region_id);
-
-    const { data: doRazao, error } = await query;
-    if (error) throw error;
-    const sinais = await razaoSinal({ desde: starts[period] || starts.month, regiaoId: region_id || null });
-    const data = [...(doRazao || []), ...sinais];
+    const doRazao = await lerRazao({ de, ate, regiaoId: region_id || null,
+      campos: 'booking_id, entry_type, amount, direction, financial_status, effective_date, payments(gateway_name, payment_method, paid_at)' });
+    const sinais = await razaoSinal({ desde: de, ate, regiaoId: region_id || null, aoFalhar });
+    const data = [...doRazao, ...sinais];
 
     const bruto       = sum(data, 'booking_gross',   'inflow');
-    const taxas       = sum(data, 'gateway_fee',      'outflow');
+    const taxas       = Math.round(sum(data, 'gateway_fee', 'outflow') * 100) / 100;
     const liquido     = sum(data, 'booking_net',      'inflow');
     // "Não creditado" = o que ainda NÃO caiu na conta, pela DATA DE LIQUIDAÇÃO
     // de cada pagamento (PIX e Mercado Pago no 1º dia útil, cartão no 2º). Usa o
@@ -1345,12 +1342,7 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
     // São uma taxa financeira real (repasse ao divulgador) e precisam aparecer
     // no Dashboard. CANCELADAS ficam de fora: reserva cancelada não gera
     // repasse, e somá-las descontava do resultado dinheiro que ninguém recebe.
-    const { data: afRows } = await supabase
-      .from('commissions')
-      .select('commission_amount, payout_status, created_at')
-      .not('affiliate_id', 'is', null)
-      .neq('payout_status', 'cancelled')
-      .gte('created_at', starts[period] || starts.month);
+    const afRows = await afiliadosDoPeriodo({ de, ate });
     const round2 = (v) => Math.round(v * 100) / 100;
     const comissoesAfiliados = round2((afRows || []).reduce((s, r) => s + Number(r.commission_amount || 0), 0));
 
@@ -1361,9 +1353,9 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
     let parkBruto = 0, parkComissao = 0, parkLiquido = 0;
     try {
       const { parkingFinanceiro } = await import('../services/parking/financial.js');
-      const pk = await parkingFinanceiro({ from: starts[period] || starts.month });
+      const pk = await parkingFinanceiro({ from: de, to: ate });
       parkBruto = pk.brutoC / 100; parkComissao = pk.comissaoC / 100; parkLiquido = pk.liquidoC / 100;
-    } catch (e) { console.error('[financial] estacionamento falhou (ignorado):', e?.message); }
+    } catch (e) { aoFalhar(); console.error('[financial] estacionamento falhou (ignorado):', e?.message); }
 
     // Receita por GATEWAY (MP vs Pagar.me vs manual). Usa o gateway do pagamento
     // ligado a cada lançamento do razão. Só as linhas de dinheiro por pagamento
@@ -1401,7 +1393,7 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
     // ao dono do lote. Best-effort — se falhar, segue só com passeios.
     try {
       const { parkingFinanceiroPorGateway } = await import('../services/parking/financial.js');
-      const pkGw = await parkingFinanceiroPorGateway({ from: starts[period] || starts.month });
+      const pkGw = await parkingFinanceiroPorGateway({ from: de, to: ate });
       for (const [g, v] of Object.entries(pkGw)) {
         const slot = bump(canonGw(g));
         slot.bruto    += v.brutoC / 100;
@@ -1442,7 +1434,28 @@ router.get('/financial', requireAdmin, async (req, res, next) => {
     const semComissao = round2(sinais.filter((r) => r.sem_comissao && r.entry_type === 'booking_gross').reduce((s, r) => s + r.amount, 0));
     const dadosIncompletos = bruto - semComissao > 0.004 && comissoes === 0;
 
+    // Mensalidades das agências: receita da Turiva que não vem de reserva. Não têm
+    // região, então ficam de fora quando a tela filtra por uma.
+    const opcional = (p, vazio) => p.catch((e) => { aoFalhar(); console.error('[financial] parte ignorada:', e?.message); return vazio; });
+    const reservas = [...new Set(data.filter((r) => r.entry_type === 'booking_gross').map((r) => r.booking_id).filter(Boolean))];
+    const semMensalidade = { recebido: 0, taxas: 0, pagamentos: [] };
+    const [mensalidades, situacaoHoje, repasseAgencias, canceladas] = await Promise.all([
+      region_id ? semMensalidade : opcional(mensalidadesDoPeriodo({ de, ate }), semMensalidade),
+      region_id ? null : opcional(situacaoDasMensalidades(), null),
+      opcional(repassesDasReservas(reservas), null),
+      opcional(sinaisCancelados({ de, ate, regiaoId: region_id || null, aoFalhar }), null),
+    ]);
+
     res.json({
+      periodo: { mes, de, ate },
+      leitura_incompleta: leituraIncompleta,
+      // Serviços (resultado_plataforma) + mensalidades, já sem as taxas dos dois.
+      ganho_total: round2(resultado + mensalidades.recebido - mensalidades.taxas),
+      comissoes_reservas: round2(comissoes),
+      comissoes_estacionamento: round2(parkComissao),
+      mensalidades, mensalidades_hoje: situacaoHoje,
+      repasse_agencias: repasseAgencias,
+      canceladas,
       bruto: brutoTotal, taxas, liquido: liquidoTotal,
       nao_creditado: naoCredit,
       // Quanto do bruto entrou pelo app e quanto o cliente paga no embarque.
@@ -3664,7 +3677,10 @@ router.delete('/pricing-rules/:id', requireAdmin, async (req, res, next) => {
 router.get('/financial-daily', requireAdmin, async (req, res, next) => {
   try {
     const { days = 30 } = req.query;
-    const since = dayjs(hojeJeri()).subtract(Number(days) || 30, 'day').format('YYYY-MM-DD');
+    // Mesmo período do /financial, para o gráfico somar o que está no topo da tela.
+    const doMes = req.query.mes || req.query.period ? intervalo(req.query) : null;
+    const since = doMes ? doMes.de.slice(0, 10) : dayjs(hojeJeri()).subtract(Number(days) || 30, 'day').format('YYYY-MM-DD');
+    const fora = doMes?.ate ? doMes.ate.slice(0, 10) : doMes ? '9999' : null; // primeiro dia depois do período
 
     // GANHO DO TURIVA por dia, QUEBRADO POR GATEWAY — uma série por gateway
     // (Pagar.me, Mercado Pago, …) para separar os recebimentos no gráfico.
@@ -3673,16 +3689,15 @@ router.get('/financial-daily', requireAdmin, async (req, res, next) => {
     // gateway_fee carregam payment_id → payments.gateway_name). Estacionamento
     // entra pela sua própria comissão por gateway. É o `resultado_plataforma` do
     // /financial, só que por dia e por gateway. effective_date NULL → created_at.
-    const { data: doRazao, error } = await supabase
+    const doRazao = await paginas(() => supabase
       .from('financial_ledger')
       .select('booking_id, amount, entry_type, effective_date, created_at, payments ( gateway_name )')
       .in('entry_type', ['commission_platform', 'gateway_fee'])
       .eq('direction', 'outflow')
       .or(`effective_date.gte.${since},and(effective_date.is.null,created_at.gte.${since})`)
-      .order('created_at');
+      .order('created_at').order('id'));
 
-    if (error) throw error;
-    const data = [...(doRazao || []), ...(await razaoSinal({ desde: `${since}T03:00:00.000Z` }))
+    const data = [...doRazao, ...(await razaoSinal({ desde: `${since}T03:00:00.000Z`, ate: doMes?.ate }))
       .filter((r) => ['commission_platform', 'gateway_fee'].includes(r.entry_type))];
 
     // Passeios/transfers gravam o MP com nomes diferentes ('mercado_pago' vs
@@ -3698,7 +3713,7 @@ router.get('/financial-daily', requireAdmin, async (req, res, next) => {
     const byDay = {};
     const gwTotal = {};
     const add = (d, gw, v) => {
-      if (!d) return;
+      if (!d || (fora && (d < since || d >= fora))) return;
       (byDay[d] ||= {});
       byDay[d][gw] = (byDay[d][gw] || 0) + v;
       gwTotal[gw] = (gwTotal[gw] || 0) + v;
@@ -3748,6 +3763,14 @@ router.get('/financial-daily', requireAdmin, async (req, res, next) => {
       console.error('[financial-daily] estacionamento falhou (ignorado):', e?.message);
     }
 
+    // Mensalidades das agências, na data em que foram pagas (sem a taxa do Pix).
+    try {
+      const m = await mensalidadesDoPeriodo({ de: `${since}T03:00:00.000Z`, ate: doMes?.ate });
+      for (const p of m.pagamentos) add(diaDoLancamento({ created_at: p.data, effective_date: String(p.data).slice(0, 10) }), 'mensalidade', p.valor - p.taxa);
+    } catch (e) {
+      console.error('[financial-daily] mensalidades falhou (ignorado):', e?.message);
+    }
+
     const round2 = (v) => Math.round(v * 100) / 100;
     const gwKeys = Object.keys(gwTotal);
     // Cada ponto traz TODOS os gateways (0 onde não houve), para o gráfico
@@ -3775,22 +3798,16 @@ router.get('/financial-daily', requireAdmin, async (req, res, next) => {
 // reserva com operador —, só no ganho total do topo.
 router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
   try {
-    const { period = 'month' } = req.query;
-    const starts = iniciosDoPeriodo();
-    const start = starts[period] || starts.month;
+    const { de, ate } = intervalo(req.query);
 
     // Embed simples de bookings (comprovadamente ok). O nome do operador vem
     // num SELECT à parte para evitar embed aninhado users←bookings←ledger.
     // `payments` embed: o lançamento aponta para o pagamento APROVADO (payment_id),
     // então dá a forma de pagamento (PIX/cartão) e a data do pagamento da reserva.
-    const { data: doRazao, error } = await supabase
-      .from('financial_ledger')
-      .select('booking_id, entry_type, amount, direction, created_at, payments ( payment_method, paid_at ), bookings ( booking_code, operator_id, service_type, created_at )')
-      .in('entry_type', ['booking_gross', 'commission_platform', 'gateway_fee'])
-      .gte('created_at', start)
-      .limit(20000);
-    if (error) throw error;
-    const data = [...(doRazao || []), ...await razaoSinal({ desde: start })];
+    const doRazao = await lerRazao({ de, ate, tipos: ['booking_gross', 'commission_platform', 'gateway_fee'],
+      campos: 'booking_id, entry_type, amount, direction, created_at, payments ( payment_method, paid_at ), bookings ( booking_code, operator_id, service_type, service_id, created_at )' });
+    // Lista incompleta não pode virar planilha do contador: falhou, a tela pede de novo.
+    const data = [...doRazao, ...await razaoSinal({ desde: de, ate, aoFalhar: (e) => { throw e; } })];
 
     const rows = new Map(); // booking_id → acumulado da reserva
     for (const r of data || []) {
@@ -3802,6 +3819,7 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
           booking_code: r.bookings?.booking_code || '—',
           operator_id:  r.bookings?.operator_id || null,
           service_type: r.bookings?.service_type || null,
+          service_id:   r.bookings?.service_id || null,
           created_at:   r.bookings?.created_at || r.created_at,
           forma_pagamento: null, paid_at: null,
           bruto: 0, comissao: 0, gateway: 0, afiliado: 0, sinal: 0, saldo: 0,
@@ -3830,20 +3848,13 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
 
     // Afiliados por reserva (tabela `commissions`, canceladas fora). Reduz o
     // que fica para o Turiva naquela reserva.
-    try {
-      const { data: afRows } = await supabase
-        .from('commissions')
-        .select('booking_id, commission_amount')
-        .not('affiliate_id', 'is', null)
-        .neq('payout_status', 'cancelled')
-        .gte('created_at', start);
-      for (const a of afRows || []) {
-        const row = rows.get(a.booking_id);
-        if (row) row.afiliado += Number(a.commission_amount) || 0;
-      }
-    } catch (e) {
-      console.error('[financial-bookings] afiliados falhou (ignorado):', e?.message);
+    for (const a of await afiliadosDoPeriodo({ de, ate })) {
+      const row = rows.get(a.booking_id);
+      if (row) row.afiliado += Number(a.commission_amount) || 0;
     }
+
+    // Quais foram vendidas dentro da loja da própria agência.
+    const daLoja = await vendasDaLoja([...rows.values()].map((r) => ({ id: r.booking_id, service_id: r.service_id, operator_id: r.operator_id })));
 
     const round2 = (v) => Math.round(v * 100) / 100;
     const METODO = { pix: 'PIX', credit_card: 'Crédito', debit_card: 'Débito', externo: 'WhatsApp' };
@@ -3853,6 +3864,8 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
         return {
           booking_id:         r.booking_id,
           booking_code:       r.booking_code,
+          operator_id:        r.operator_id,
+          da_loja:            daLoja.has(r.booking_id),
           operador:           op?.full_name || '—',
           operador_user_type: op?.user_type || null,
           operador_photo:     op?.profile_photo_url || null,
@@ -3863,6 +3876,8 @@ router.get('/financial-bookings', requireAdmin, async (req, res, next) => {
           sinal:              round2(r.sinal),   // pago pelo app; o resto (saldo) é no embarque
           saldo:              round2(r.saldo),
           comissao:           round2(r.comissao),
+          taxa:               round2(r.gateway),
+          afiliado:           round2(r.afiliado),
           sem_comissao:       r.sem_comissao === true,   // loja própria, plano Completo
           turiva:             round2(r.comissao - r.gateway - r.afiliado),
         };

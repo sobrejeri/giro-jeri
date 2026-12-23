@@ -14,6 +14,7 @@
 // endpoints embrulham em try/catch e seguem sem o estacionamento se falhar).
 
 import { supabase } from '../../supabase.js'
+import { paginas } from '../razaoSinal.js'
 import { onlyCommercialParking, isPrivateParkingReservation } from './pilotIsolation.js'
 
 // Dia de Jeri: em UTC, o que entrava depois das 21h caía no dia seguinte.
@@ -23,13 +24,15 @@ const centavos = (v) => Math.round(Number(v || 0) * 100)
 // Totais num intervalo [from, to). `from`/`to` são ISO/date string (ou null).
 // → { brutoC, comissaoC, liquidoC, qtd } em centavos.
 export async function parkingFinanceiro({ from = null, to = null } = {}) {
-  let q = onlyCommercialParking(supabase.from('parking_reservations')
-    .select('total_amount, commission_pct, created_at')
-    .eq('payment_status', 'paid'))
-  if (from) q = q.gte('created_at', from)
-  if (to)   q = q.lt('created_at', to)
-  const { data, error } = await q
-  if (error) throw error
+  // Por partes: o banco devolve no máximo 1000 linhas por vez.
+  const data = await paginas(() => {
+    let q = onlyCommercialParking(supabase.from('parking_reservations')
+      .select('total_amount, commission_pct, created_at')
+      .eq('payment_status', 'paid'))
+    if (from) q = q.gte('created_at', from)
+    if (to)   q = q.lt('created_at', to)
+    return q.order('id')
+  })
 
   let brutoC = 0, comissaoC = 0
   for (const r of data || []) {
@@ -46,13 +49,15 @@ export async function parkingFinanceiro({ from = null, to = null } = {}) {
 // não tem taxa de gateway no nosso razão, então `taxaC` é sempre 0 aqui.
 // → { '<gateway>': { brutoC, comissaoC, liquidoC, taxaC, qtd } } em centavos.
 export async function parkingFinanceiroPorGateway({ from = null, to = null, lotIds = null } = {}) {
-  let q = supabase.from('parking_payments')
-    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
-    .eq('status', 'approved')
-  if (from) q = q.gte('created_at', from)
-  if (to)   q = q.lt('created_at', to)
-  const { data, error } = await q
-  if (error) throw error
+  // Por partes: o banco devolve no máximo 1000 linhas por vez.
+  const data = await paginas(() => {
+    let q = supabase.from('parking_payments')
+      .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
+      .eq('status', 'approved')
+    if (from) q = q.gte('created_at', from)
+    if (to)   q = q.lt('created_at', to)
+    return q.order('id')
+  })
 
   const lotSet = Array.isArray(lotIds) ? new Set(lotIds) : null
   const out = {}
@@ -74,12 +79,14 @@ export async function parkingFinanceiroPorGateway({ from = null, to = null, lotI
 
 // Série diária para o gráfico de faturamento: { 'YYYY-MM-DD': { brutoC, comissaoC } }.
 export async function parkingFaturamentoDiario({ since } = {}) {
-  let q = onlyCommercialParking(supabase.from('parking_reservations')
-    .select('total_amount, commission_pct, created_at')
-    .eq('payment_status', 'paid'))
-  if (since) q = q.gte('created_at', since)
-  const { data, error } = await q
-  if (error) throw error
+  // Por partes: o banco devolve no máximo 1000 linhas por vez.
+  const data = await paginas(() => {
+    let q = onlyCommercialParking(supabase.from('parking_reservations')
+      .select('total_amount, commission_pct, created_at')
+      .eq('payment_status', 'paid'))
+    if (since) q = q.gte('created_at', since)
+    return q.order('id')
+  })
 
   const porDia = {}
   for (const r of data || []) {
@@ -100,12 +107,14 @@ export async function parkingFaturamentoDiario({ since } = {}) {
 // conta de parkingFinanceiroPorGateway). `lotIds` filtra aos lotes de um dono
 // (operador); sem ele, todos. → { 'YYYY-MM-DD': { '<gateway>': { brutoC, comissaoC } } }.
 export async function parkingDiarioPorGateway({ since, lotIds = null } = {}) {
-  let q = supabase.from('parking_payments')
-    .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
-    .eq('status', 'approved')
-  if (since) q = q.gte('created_at', since)
-  const { data, error } = await q
-  if (error) throw error
+  // Por partes: o banco devolve no máximo 1000 linhas por vez.
+  const data = await paginas(() => {
+    let q = supabase.from('parking_payments')
+      .select('gateway, amount, created_at, parking_reservations!inner(total_amount, commission_pct, payment_status, lot_id, policy_snapshot)')
+      .eq('status', 'approved')
+    if (since) q = q.gte('created_at', since)
+    return q.order('id')
+  })
 
   const lotSet = Array.isArray(lotIds) ? new Set(lotIds) : null
   const porDia = {}
