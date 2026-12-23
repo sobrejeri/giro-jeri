@@ -1467,7 +1467,8 @@
       "dateAtTime": "{{date}} a las {{time}}"
     },
     "batch": {
-      "sentCount": "{{count}} solicitudes enviadas desde tu carrito ✓"
+      "sentCount": "{{count}} solicitudes enviadas desde tu carrito ✓",
+      "separate": "Tu carrito se dividió en más de un pedido porque tiene servicios de agencias diferentes. Cada uno se acepta y se paga por separado."
     },
     "value": {
       "estimated": "Monto estimado",

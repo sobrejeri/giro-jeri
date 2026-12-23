@@ -6,7 +6,7 @@ import {
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
-import { isHighSeasonIso } from '../lib/season'
+import { isHighSeasonIso, temAcrescimo } from '../lib/season'
 import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 
 /**
@@ -52,7 +52,7 @@ export default function DateSheet({ value, onChange, onClose, minDate, seasons, 
         <div className="grid grid-cols-7 px-4 gap-y-0.5 mb-4">
           {Array.from({ length: offset }).map((_, i) => <div key={`e${i}`} />)}
           {days.map(day => {
-            const past = isBefore(day, today) || (!todosOsDias && diaFechado(format(day, 'yyyy-MM-dd')))
+            const past = isBefore(day, today) || (!todosOsDias && diaFechado(format(day, 'yyyy-MM-dd'), seasons))
             const sel  = isSameDay(day, value)
             const hs   = seasons?.length
               ? isHighSeasonIso(format(day, 'yyyy-MM-dd'), seasons)
@@ -72,8 +72,8 @@ export default function DateSheet({ value, onChange, onClose, minDate, seasons, 
             )
           })}
         </div>
-        {!todosOsDias && temDiaFechado() && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
-        {(seasons?.length > 0 || highSeasonMonths?.size > 0) && (
+        {!todosOsDias && temDiaFechado(seasons) && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
+        {(temAcrescimo(seasons) || highSeasonMonths?.size > 0) && (
           <div className="flex items-center gap-2 px-5 pb-2 text-[11px] text-amber-600">
             <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
             Datas em laranja: alta temporada ou feriado (pode ter acréscimo no valor)

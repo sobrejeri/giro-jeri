@@ -17,7 +17,7 @@ import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import { draftFromTour } from '../lib/cartDraft'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
-import { highSeasonMonthSet, isHighSeasonIso } from '../lib/season'
+import { highSeasonMonthSet, isHighSeasonIso, temAcrescimo } from '../lib/season'
 import OriginPicker from '../components/OriginPicker'
 import ToursDesktop from './ToursDesktop'
 import {
@@ -378,7 +378,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
         <div className="grid grid-cols-7 px-4 gap-y-0.5 mb-4">
           {Array.from({ length: offset }).map((_, i) => <div key={`e${i}`} />)}
           {days.map((day) => {
-            const past     = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'))
+            const past     = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'), seasons)
             const selected = isSameDay(day, value)
             const todayDay = isToday(day)
             const highSeason = seasons?.length
@@ -406,8 +406,8 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
           })}
         </div>
 
-        {temDiaFechado() && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
-        {(seasons?.length > 0 || highSeasonMonths?.size > 0) && (
+        {temDiaFechado(seasons) && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
+        {(temAcrescimo(seasons) || highSeasonMonths?.size > 0) && (
           <div className="flex items-center gap-2 px-5 pb-2 text-[11px] text-amber-600">
             <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
             {t('toursPg.calendar.highSeasonNote')}

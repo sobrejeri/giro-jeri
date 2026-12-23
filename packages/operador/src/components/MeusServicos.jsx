@@ -38,7 +38,7 @@ export default function MeusServicos() {
   return <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 lg:col-start-1" aria-labelledby="meus-servicos">
     <div className="flex items-start gap-3">
       <div className="flex-1"><h2 id="meus-servicos" className="font-bold text-gray-900">Meus serviços</h2>
-        <p className="text-xs text-gray-500">Serviços exclusivos da sua agência. Depois da aprovação da Turiva, aparecem no app para todos e na sua loja, e os pedidos vão só para você.</p></div>
+        <p className="text-xs text-gray-500">Serviços exclusivos da sua agência. Depois da aprovação da Turiva, aparecem no site oficial e na sua loja. Os pedidos chegam primeiro para você.</p></div>
       <button type="button" onClick={() => setEditando({})} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3 text-[13px] font-bold text-white"><Plus size={15} aria-hidden="true"/>Cadastrar</button>
     </div>
     {isLoading ? <p className="mt-3 text-sm text-gray-500">Carregando…</p>

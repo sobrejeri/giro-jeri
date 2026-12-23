@@ -6,6 +6,7 @@ import { Foto, Opcao, PrecosVeiculos, Rodape, Segmento, precosIniciais, reais } 
 
 // Formulários do "Meu catálogo". As regras valem no servidor; aqui só ajudam a
 // preencher. Todos recebem { item, dados, onClose, onSalvo }.
+const ONDE_VENDE = 'Vendido na sua loja e no site oficial da Turiva. No site oficial, você tem 15 minutos para aceitar antes que o pedido abra para outras agências. Se o cliente escolher veículo ou opcional seu, só você atende.'
 const APROVACAO = 'Novo ou com texto e foto alterados, passa pela aprovação da Turiva antes de aparecer. Preço e horário mudam na hora.'
 const linhas = (t) => String(t || '').split(/,\s*/).filter(Boolean).join('\n')
 const virgulas = (t) => String(t || '').split('\n').map((x) => x.trim().replace(/,/g, ' e')).filter(Boolean).join(', ')
@@ -67,8 +68,8 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
           <Opcao titulo="Privativo" dica="O cliente escolhe o veículo e vai só o grupo dele." marcada={f.privativo} onChange={(v) => set('privativo', v)}><PrecosVeiculos veiculos={veiculos} precos={f.precos} onChange={(v) => set('precos', v)} nome="passeios"/></Opcao>
           <Opcao titulo="Compartilhado" dica="Cada pessoa paga a sua vaga." marcada={f.compartilhado} onChange={(v) => set('compartilhado', v)}><Rotulo t="Preço por pessoa *"><input value={f.preco_pessoa} onChange={(e) => set('preco_pessoa', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo></Opcao>
         </>}
-        <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Aparece na sua loja e também no app da Turiva." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}><Rotulo t="A partir de (opcional)"><input value={f.preco_a_partir} onChange={(e) => set('preco_a_partir', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo></Opcao>
-        {!f.sob_cotacao && <p className="text-[12px] text-gray-500">Com preço, o passeio é vendido só na sua loja.</p>}
+        <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Só você recebe esses pedidos." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}><Rotulo t="A partir de (opcional)"><input value={f.preco_a_partir} onChange={(e) => set('preco_a_partir', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo></Opcao>
+        {!f.sob_cotacao && <p className="text-[12px] text-gray-500">{ONDE_VENDE}</p>}
       </Secao>
       <Secao {...et.props(3)} titulo="Detalhes e horários" resumo="Roteiro, o que inclui e regras">
         <Rotulo t="Roteiro"><textarea value={f.full_description} onChange={(e) => set('full_description', e.target.value)} rows={4} maxLength={3000} className={campo}/></Rotulo>
@@ -108,7 +109,8 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
       </Secao>
       <Secao {...et.props(2)} titulo="Preço por veículo" resumo={f.sob_cotacao ? 'Sob cotação' : precos.length ? `${precos.length} veículo${precos.length > 1 ? 's' : ''}, a partir de ${reais(Math.min(...precos.map((p) => p.preco)))}` : ''} podeAvancar={ok2} falta="Informe o preço de pelo menos um veículo.">
         {!f.sob_cotacao && <PrecosVeiculos veiculos={veiculos} precos={f.precos} onChange={(v) => set('precos', v)} nome="translados"/>}
-        <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}/>
+        <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Aparece só na sua loja." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}/>
+        {!f.sob_cotacao && <p className="text-[12px] text-gray-500">{ONDE_VENDE}</p>}
       </Secao>
       <Secao {...et.props(3)} titulo="Horários" resumo="Antecedência e horário de saída"><Regras f={f} set={set}/></Secao>
     </div>
@@ -194,7 +196,7 @@ export function FormCupom({ item, onClose, onSalvo }) {
       </div>
       <Rotulo t="Compra mínima"><input value={f.min_order_amount} onChange={(e) => set('min_order_amount', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="Sem mínimo" className={campo}/></Rotulo>
       <Opcao titulo="Um uso por cliente" marcada={f.umaVez} onChange={(v) => set('umaVez', v)}/>
-      <p className="rounded-xl bg-gray-50 p-3 text-[12px] text-gray-600">Vale só no que você criou, comprado na sua loja.</p>
+      <p className="rounded-xl bg-gray-50 p-3 text-[12px] text-gray-600">Vale só no que você criou, na sua loja e no site oficial.</p>
     </div>
     <Rodape erro={erro} salvando={m.isPending} onClick={salvar}/>
   </Modal>

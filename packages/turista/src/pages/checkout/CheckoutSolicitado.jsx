@@ -29,6 +29,11 @@ export default function CheckoutSolicitado() {
   const batchResults   = state?.batchResults
   const order_group_id = state?.order_group_id
   const isBatch        = Array.isArray(batchResults) && batchResults.length > 1
+  // O carrinho pode virar mais de um pedido (serviço criado por uma agência vai
+  // para ela): a tela acompanha as reservas, não um grupo só.
+  const idsDoLote = new Set((batchResults || []).map((r) => r.booking_id).filter(Boolean))
+  const doLote    = (b) => idsDoLote.has(b.id) || (!!order_group_id && b.order_group_id === order_group_id)
+  const separados = new Set((batchResults || []).map((r) => r.order_group_id).filter(Boolean)).size > 1
 
   // Acompanha o status real da reserva. Enquanto ninguém aceitou, relê a cada
   // 6s; ao aceitar (waiting_payment) ou em qualquer estado final, para de pollar.
@@ -40,20 +45,20 @@ export default function CheckoutSolicitado() {
     refetchOnWindowFocus: true,
   })
 
-  // Pedido em grupo (carrinho): acompanha TODAS as reservas do order_group_id.
+  // Pedido em grupo (carrinho): acompanha TODAS as reservas que saíram dele.
   // Assim a tela reage quando os operadores aceitam e libera o "Pagar tudo" —
   // antes o combo ficava travado em "aguardando aceite" para sempre.
   const { data: groupList } = useQuery({
     queryKey: ['group-bookings', order_group_id],
     queryFn:  () => api.getMyBookings(),
     enabled:  !!order_group_id && isBatch,
-    select:   (r) => (r?.data || []).filter((b) => b.order_group_id === order_group_id),
+    select:   (r) => (r?.data || []).filter(doLote),
     refetchInterval: (q) => {
       // `q.state.data` é o dado CRU (o select não altera o state.data no v5):
       // pode ser { data: [...] } ou já um array. Normaliza antes de usar.
       const raw = q.state?.data
       const lista = Array.isArray(raw) ? raw : (raw?.data || [])
-      const mine = lista.filter((b) => b.order_group_id === order_group_id)
+      const mine = lista.filter(doLote)
       const anyWaiting = mine.some((b) => resolveStatusReserva(b) === 'waiting_acceptance')
       // Ainda montando (lista vazia) ou algum item sem aceite → continua pollando.
       return (mine.length === 0 || anyWaiting) ? 6000 : false
@@ -66,7 +71,10 @@ export default function CheckoutSolicitado() {
   // Estado agregado do pedido em grupo.
   const groupBookings = Array.isArray(groupList) ? groupList : []
   const groupActive   = groupBookings.filter((b) => !['cancelled', 'expired'].includes(resolveStatusReserva(b)))
-  const groupPayable  = groupActive.filter((b) => resolveStatusReserva(b) === 'waiting_payment')
+  const paraPagar     = groupActive.filter((b) => resolveStatusReserva(b) === 'waiting_payment')
+  // O pagamento é por pedido: aceito um, ele já pode ser pago sem esperar o outro.
+  const groupPayId    = paraPagar[0]?.order_group_id || order_group_id
+  const groupPayable  = paraPagar.filter((b) => !b.order_group_id || b.order_group_id === groupPayId)
   const groupAllDone  = groupActive.length > 0 && groupActive.every((b) => ['confirmed', 'in_progress', 'completed'].includes(resolveStatusReserva(b)))
   const groupPayTotal = groupPayable.reduce((s, b) => s + Number(b.total_amount || 0), 0)
   const groupItems    = groupPayable.map((b) => ({
@@ -75,10 +83,20 @@ export default function CheckoutSolicitado() {
     amount: Number(b.total_amount || 0),
   }))
 
+  // No carrinho separado, o cartão mostra o pedido que já dá para pagar.
+  const emFoco = isBatch && separados ? groupPayable[0] : null
   const {
     service_name, service_date, service_time, people_count,
     total_price, display_total, amount, booking_code, booking_id: _bid, cover_image_url,
-  } = state
+  } = emFoco ? {
+    ...state,
+    service_name: groupItems.map((i) => i.name).join(' · '),
+    service_date: format(new Date(emFoco.service_date + 'T00:00:00'), 'd MMM', { locale: ptBR }),
+    service_time: emFoco.service_time?.slice(0, 5),
+    people_count: emFoco.people_count,
+    booking_code: emFoco.booking_code,
+    cover_image_url: null,
+  } : state
 
   // Status agregado: no pedido em grupo, "aceito" = há pelo menos 1 item pronto
   // para pagar; "concluído" = todos os ativos já confirmados.
@@ -108,12 +126,12 @@ export default function CheckoutSolicitado() {
       if (groupPayable.length === 0) return
       navigate('/checkout/pagamento', {
         state: {
-          service_name:   `${groupPayable.length} serviços`,
+          service_name:   groupPayable.length > 1 ? `${groupPayable.length} serviços` : groupItems[0].name,
           service_type:   'tour',
           booking_mode:   'private',
           people_count:   groupPayable.reduce((s, b) => s + Number(b.people_count || 0), 0),
           total_price:    groupPayTotal,
-          order_group_id,
+          order_group_id: groupPayId,
           group_items:    groupItems,
         },
       })
@@ -257,6 +275,7 @@ export default function CheckoutSolicitado() {
                     <span className="font-mono font-bold">{r.booking_code}</span> · {r.name}
                   </p>
                 ))}
+                {separados && <p className="pt-1 text-[11px] leading-snug text-emerald-800">{t('checkoutPg.batch.separate')}</p>}
               </div>
             )}
 

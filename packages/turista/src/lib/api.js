@@ -1,5 +1,5 @@
 import { raizDoApp, lojaAtual } from './lojaAtual.js'
-import { lojaAberta, temporadaPropria, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
+import { lembrarAgencia, lojaAberta, temporadaPropria, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -283,17 +283,17 @@ export const api = {
   // Passeios
   // Na loja o recorte vem antes do limite: senão a lista encolheria.
   getTours:        ({ limit, ...params } = {}) => request(`/api/tours?${new URLSearchParams(comLoja({ ...params, ...(limit ? { limit: lojaAberta() ? 200 : limit } : {}) }))}`)
-    .then((r) => passeiosDaLoja(r, limit)),
+    .then((r) => passeiosDaLoja(lembrarAgencia(r), limit)),
   getTour:         async (id)    => {
     if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
-    return passeioDaLoja(await request(`/api/tours/${id}${daLoja()}`))
+    return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja()}`)))
   },
   getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles${regionId ? `?region_id=${regionId}` : ''}`).then(veiculosDaLoja),
   calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body }),
 
   // Transfers
   getTransfers:       (params = {}) => request(`/api/transfers?${new URLSearchParams(params)}`),
-  getTransferRoutes:  (params = {}) => request(`/api/transfers/routes?${new URLSearchParams(comLoja(params))}`).then(rotasDaLoja),
+  getTransferRoutes:  (params = {}) => request(`/api/transfers/routes?${new URLSearchParams(comLoja(params))}`).then(lembrarAgencia).then(rotasDaLoja),
 
   // Explorar Turiva (mapa) — só admin. Recebe o bounding-box visível.
   exploreMap:         (bbox = {}, types) => request(`/api/explore/map?${new URLSearchParams({ ...bbox, ...(types ? { types } : {}) })}`),
@@ -409,11 +409,12 @@ export const api = {
 }
 
 // Calendário de um serviço: as datas com acréscimo da região ou, no que a
-// agência criou, as dela.
-export function consultaTemporadas(regiao, tipo, id) {
-  const propria = temporadaPropria(tipo, id)
+// agência criou, as dela e os dias em que ela não atende. No carrinho, que abre
+// sem as listas, o servidor é quem diz de quem é o serviço (`conferir`).
+export function consultaTemporadas(regiao, tipo, id, { conferir = false } = {}) {
+  const propria = temporadaPropria(tipo, id) || (conferir && id ? { service_type: tipo, service_id: id } : null)
   return {
     queryKey: ['seasons', regiao, ...(propria ? [tipo, id] : [])],
-    queryFn:  () => api.getSeasons({ ...(regiao ? { region_id: regiao } : {}), ...propria }),
+    queryFn:  () => api.getSeasons({ ...(regiao ? { region_id: regiao } : {}), ...(propria ? { ...propria, dias: 1 } : {}) }),
   }
 }

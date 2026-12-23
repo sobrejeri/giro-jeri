@@ -17,6 +17,7 @@ import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados, filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
 import pdvRouter from './pdv.js';
@@ -1332,6 +1333,10 @@ router.get('/bookings', async (req, res, next) => {
     // tiveram aviso enviado ao admin. UPDATE first (race-safe) → pega os
     // ids retornados → dispara WhatsApp pra cada (fire-and-forget).
     try {
+      // Pedido que nasceu no nome da agência (veículo próprio, no site oficial) e
+      // ficou 24h sem resposta: volta para o admin resolver. O da loja não tem prazo.
+      await supabase.from('bookings').update({ operator_id: null })
+        .eq('status_commercial', 'awaiting_acceptance').not('operator_id', 'is', null).lt('acceptance_expires_at', nowIso);
       const { data: justExpired } = await supabase
         .from('bookings')
         .update({ admin_notified_expired_at: nowIso })
@@ -1376,11 +1381,11 @@ router.get('/bookings', async (req, res, next) => {
     const expired = all.filter((b) =>  b.acceptance_expires_at && new Date(b.acceptance_expires_at).getTime() <= nowMs);
     let acceptanceRows = isAdmin ? all : within;
 
-    // Janela de prioridade da lojinha (migration 102): dentro da janela, o
-    // pedido só aparece para o operador preferido; passados os ~45s, entra na
-    // fila de todos. Colunas ausentes (sem migration) → campo undefined → sem
+    // Janela de prioridade da lojinha (migration 102): dentro dela, o pedido só aparece
+    // para o operador preferido; depois, entra na fila de todos. São 15 min para
+    // a agência que criou o serviço e ~45s para o operador escolhido pelo cliente. Colunas ausentes (sem migration) → campo undefined → sem
     // efeito. Vale também para o admin, que agora vê os pedidos novos: a
-    // promessa dos 45s exclusivos é do operador da lojinha.
+    // promessa da janela exclusiva é do operador.
     {
       const nowP = Date.now();
       acceptanceRows = acceptanceRows.filter((b) => {
@@ -1389,6 +1394,12 @@ router.get('/bookings', async (req, res, next) => {
         return b.preferred_operator_id === req.user.id;
       });
     }
+
+    // Serviço que este operador criou: ele sempre vê, mesmo sem ter marcado o
+    // município ou o veículo nas preferências.
+    const meus = isAdmin || !acceptanceRows.length ? new Set() : await servicosDoOperador(req.user.id, acceptanceRows);
+    acceptanceRows = acceptanceRows.map((b) => (meus.has(b.service_id)
+      ? { ...b, servico_proprio: true, prioridade_ate: b.priority_until && new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
 
     console.log('[operator/bookings] role=%s aguardando=%d dentro_prazo=%d fora_prazo=%d mostra=%d',
       req.user?.user_type, all.length, within.length, expired.length, acceptanceRows.length);
@@ -1425,7 +1436,7 @@ router.get('/bookings', async (req, res, next) => {
           // Só reservas SEM region_id caem no fallback pelos municípios do serviço.
           const semRegiao = acceptanceRows.filter((b) => !b.region_id);
           const fb = semRegiao.length ? await serviceRegionIdsBatch(supabase, semRegiao) : new Map();
-          acceptanceRows = acceptanceRows.filter((b) => serveMunicipio(b, fb));
+          acceptanceRows = acceptanceRows.filter((b) => meus.has(b.service_id) || serveMunicipio(b, fb));
         }
       } catch (err) {
         console.error('[operator/bookings] filtro por município falhou op=%s err=%s — sem filtrar',
@@ -1474,6 +1485,7 @@ router.get('/bookings', async (req, res, next) => {
           ]);
 
           acceptanceRows = acceptanceRows.filter((b) => {
+            if (meus.has(b.service_id)) return true;
             const veics = byBooking.get(b.id) || [];
             const modais = modalIdsOf(veics, modalPorVeiculo);
             // `ehCombo` também aqui: no combo o opt-in por veículo é dispensado,
@@ -1539,14 +1551,22 @@ router.get('/bookings', async (req, res, next) => {
       if (doneInGroups?.length) mineAll = [...mineAll, ...doneInGroups]
     }
 
-    // Pedidos feitos na loja desta agência: nasceram no nome dela e esperam o
-    // aceite. Não passam pelos filtros da fila geral: o cliente escolheu a loja.
+    // Pedidos que já nasceram no nome desta agência e esperam o aceite: feitos na
+    // loja dela, ou no site oficial com veículo ou opcional dela. Não passam pelos
+    // filtros da fila geral: só ela atende.
     const { data: daLoja, error: eLoja } = req.mensalidadeVencida ? { data: [] } : await supabase
       .from('bookings').select(BOOKING_COLUMNS)
       .eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance')
       .order('created_at', { ascending: true })
     if (eLoja) throw eLoja
-    pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, da_loja: true })))
+    const naLoja = new Set();
+    if (daLoja?.length) {
+      const { donosDosPedidos } = await import('../services/lojaPedidos.js');
+      for (const [tipo, servico] of [['passeio', 'tour'], ['translado', 'transfer']]) {
+        for (const id of (await donosDosPedidos(tipo, daLoja.filter((b) => b.service_type === servico).map((b) => b.id))).keys()) naLoja.add(id);
+      }
+    }
+    pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, ...(naLoja.has(b.id) ? { da_loja: true } : { servico_proprio: true, exclusivo: true }) })))
 
     const [pending, mine] = await Promise.all([
       attachCustomers(pendingRaw).then(attachServiceNames).then(rows => rows.map(b =>
@@ -1761,9 +1781,13 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
     // diretamente no POST, inclusive quando o id do carrinho veio de fora.
     // Pedido feito na loja desta agência já nasce no nome dela: só falta o aceite.
     const daLoja = alive.some((b) => b.operator_id === req.user.id && b.status_commercial === 'awaiting_acceptance')
-    if (!isAdmin && !daLoja && alive.length > 0
-        && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, alive))) {
-      return res.status(403).json({ error: 'O pedido possui serviço fora dos seus municípios de atuação.' });
+    if (!isAdmin && !daLoja && alive.length > 0) {
+      const meus = await servicosDoOperador(req.user.id, alive), deFora = alive.filter((b) => !meus.has(b.service_id));
+      if (deFora.length && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, deFora))) {
+        return res.status(403).json({ error: 'O pedido possui serviço fora dos seus municípios de atuação.' });
+      }
+      const espera = await reservadaParaOutra(alive.map((b) => b.id), req.user.id);
+      if (espera) return res.status(409).json({ error: espera });
     }
 
     // Tudo-ou-nada: se qualquer parte já está com OUTRO operador, ninguém
@@ -1848,7 +1872,7 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
         .eq('id', req.params.id).maybeSingle();
       if (bookingRegiaoErr) throw bookingRegiaoErr;
       if (!bookingRegiao) return res.status(404).json({ error: 'Reserva não encontrada.' });
-      if (!(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
+      if (!(await servicosDoOperador(req.user.id, [bookingRegiao])).size && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
         return res.status(403).json({ error: 'Este serviço está fora dos seus municípios de atuação.' });
       }
 
@@ -1857,18 +1881,9 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
       const pend = await pagamentoPendenteGate(req.user.id)
       if (pend) return res.status(409).json({ error: pend })
 
-      // Janela de prioridade da lojinha (102): dentro dos ~45s, só o operador
-      // preferido aceita. Coluna ausente/erro → guarda ignorada (fail-open).
-      const { data: prio } = await supabase
-        .from('bookings')
-        .select('preferred_operator_id, priority_until')
-        .eq('id', req.params.id)
-        .maybeSingle();
-      if (prio?.preferred_operator_id && prio?.priority_until
-          && new Date(prio.priority_until).getTime() > Date.now()
-          && prio.preferred_operator_id !== req.user.id) {
-        return res.status(409).json({ error: 'Reservada por alguns segundos para outro operador. Tente de novo em instantes.' });
-      }
+      // Janela de prioridade (102): só o operador preferido aceita dentro dela.
+      const espera = await reservadaParaOutra([req.params.id], req.user.id);
+      if (espera) return res.status(409).json({ error: espera });
     }
 
     // Motor de pernas ON: pedidos com booking_legs (privativo/transfer de

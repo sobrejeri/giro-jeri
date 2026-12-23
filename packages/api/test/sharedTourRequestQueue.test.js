@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
+import { destinoDaReserva } from '../src/services/prioridadeAgencia.js';
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../src/services/bookingPassengerCount.js';
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
@@ -58,6 +59,7 @@ const supabase={from(table){
     update(value){assert.equal(table,'bookings');patch=value;return this},
     eq(k,v){filters.push(x=>x[k]===v);return this},
     is(k,v){return this.eq(k,v)},
+    not(k,op,v){filters.push(x=>x[k]!=v);return this},
     lt(k,v){filters.push(x=>x[k]!=null&&x[k]<v);return this},
     gt(k,v){filters.push(x=>x[k]!=null&&x[k]>v);return this},
     maybeSingle(){return this.single()},
@@ -74,7 +76,7 @@ const planScopedSharedTourAgendaInsert=async()=>markNext
 const scopedAgendaRows=async(db,ids)=>new Map(rows.filter(x=>x.shared_tour_agenda_only && ids.includes(x.id)).map(x=>[x.id,x]));
 const getScopedAgendaOperator=async(db,booking,operator)=>booking.shared_tour_agenda_operator_id===operator ? {id:operator} : null;
 const operatorMayAcceptBookingsInRegions=async()=>true;
-const conferirCompra=async()=>new Map(),conferirDia=async()=>{},cupomServe=()=>true,donoDoServico=async()=>null;
+const conferirCompra=async()=>Object.assign(new Map(),{exclusivos:new Set()}),servicosDoOperador=async()=>new Set(),reservadaParaOutra=async()=>null,conferirDia=async()=>{},cupomServe=()=>true,donoDoServico=async()=>null;
 const mpGate=async()=>null,pagamentoPendenteGate=async()=>null,serviceLabel=x=>x;
 const notifyUser=({bookingId})=>notifications.push(['mock-accepted',bookingId]);
 const notifyClientBookingAccepted=async(db,b)=>notifications.push(['mock-accepted-phone',b.id]);
@@ -151,6 +153,6 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit',
+Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
-)(z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit);
+)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit);

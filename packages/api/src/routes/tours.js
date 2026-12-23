@@ -7,7 +7,7 @@ import {
   suggestVehicles,
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
-import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
 
 const router = Router();
@@ -16,9 +16,11 @@ const router = Router();
 router.get('/', async (req, res, next) => {
   try {
     const { region_id, category_id, mode, featured, search, lat, lon, radius, loja } = req.query;
-    // Dentro da loja de uma agência entram também os passeios que ela criou.
+    // Dentro da loja de uma agência entram os passeios que ela criou; no site
+    // oficial, os de todas, no meio dos outros.
     const agencia = loja ? await agenciaDaLoja(loja) : null;
     const { passeiosDaTuriva } = await filtrosDaTuriva();
+    const { doSite, dono: colunaDono } = loja ? { dono: '' } : await filtroDoSite();
 
     // A localização agora vive na CATEGORIA (migration 103): o passeio aparece
     // nos municípios das categorias em que está. Resolvemos aqui QUAIS categorias
@@ -53,7 +55,7 @@ router.get('/', async (req, res, next) => {
       let q = supabase
         .from('tours')
         .select(`
-          id, name, slug, short_description, duration_hours,
+          id, name, slug, short_description, duration_hours, ${colunaDono}
           is_private_enabled, is_shared_enabled, shared_price_per_person,
           cover_image_url, tags, rating_average, rating_count,
           is_featured, display_order, booking_cutoff_time, min_advance_hours, is_exclusive,
@@ -67,7 +69,7 @@ router.get('/', async (req, res, next) => {
 
       // A agência atende onde criou: o município só filtra o catálogo da Turiva.
       if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
-      else q = passeiosDaTuriva(q);
+      else q = loja ? passeiosDaTuriva(q) : doSite(q);
       if (region_id && !dona) {
         if (categoriaIds === null) {
           // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
@@ -97,6 +99,7 @@ router.get('/', async (req, res, next) => {
       ({ data, error } = await montar('', 'id, name, slug'));
     }
     if (error) throw error;
+    data = (data || []).map(marcarAgencia);
     if (agencia) {
       const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
       if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
@@ -206,12 +209,15 @@ router.get('/:id', async (req, res, next) => {
       .single();
 
     if (error || !data) return res.status(404).json({ error: 'Passeio não encontrado' });
-    // Passeio com preço criado por uma agência só abre na loja dela.
-    if (data.owner_operator_id && !data.quote_only
-        && (await agenciaDaLoja(req.query.loja || ''))?.id !== data.owner_operator_id) {
-      return res.status(404).json({ error: 'Passeio não encontrado' });
+    // Passeio criado por uma agência abre na loja dela e no site oficial; com
+    // preço próprio, nunca na loja de outra.
+    if (data.owner_operator_id) {
+      const { loja } = req.query;
+      const abre = loja ? data.quote_only || (await agenciaDaLoja(loja))?.id === data.owner_operator_id
+        : data.approval_status === 'approved' && !(await agenciasParadas()).includes(data.owner_operator_id);
+      if (!abre) return res.status(404).json({ error: 'Passeio não encontrado' });
     }
-    res.json(data);
+    res.json(marcarAgencia(data));
   } catch (err) { next(err); }
 });
 

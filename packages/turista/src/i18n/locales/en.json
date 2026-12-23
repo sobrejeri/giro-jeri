@@ -1467,7 +1467,8 @@
       "dateAtTime": "{{date}} at {{time}}"
     },
     "batch": {
-      "sentCount": "{{count}} requests sent from your cart ✓"
+      "sentCount": "{{count}} requests sent from your cart ✓",
+      "separate": "Your cart became more than one request because it includes services from different agencies. Each one is accepted and paid separately."
     },
     "value": {
       "estimated": "Estimated amount",

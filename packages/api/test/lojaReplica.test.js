@@ -3,6 +3,7 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { destinoDaReserva } from '../src/services/prioridadeAgencia.js'
 import * as L from '../../turista/src/lib/lojaAberta.js'
 import { recolorir } from '../../turista/src/loja/tema.js'
 import { agenciaDaCompra, idDoTrecho, marcarReservasDaLoja } from '../src/services/lojaPedidos.js'
@@ -52,7 +53,7 @@ test('compra na loja: ou é da agência, ou não acontece (nunca cai na fila ger
   await nao(passeio('outro'), banco(AG))
   await nao(passeio(sim, [{ vehicle_id: 'heli', qty: 1 }]), banco(AG))
   const pay = ler('../src/routes/payments.js')
-  assert.equal(pay.match(/const partner = compraNaLoja \? await compraNaLoja\.agenciaDaCompra\(/g).length, 2, 'reserva avulsa e carrinho')
+  assert.equal(pay.match(/(?:const|let) partner = compraNaLoja \? await compraNaLoja\.agenciaDaCompra\(/g).length, 2, 'reserva avulsa e carrinho')
 })
 test('reserva comprada na loja fica marcada como dela', async () => {
   const db = banco(AG); await marcarReservasDaLoja([{ id: 'b1', service_type: 'tour' }, { id: 'b2', service_type: 'transfer' }], 'ag', db)
@@ -65,8 +66,8 @@ test('ida e volta na loja: reenviar o mesmo pedido não cria outro par', () => {
 })
 test('loja segue a regra do site: a agência aceita, depois o cliente paga; ninguém mais vê o pedido', () => {
   const pay = ler('../src/routes/payments.js'), op = ler('../src/routes/operator.js')
-  assert.equal(pay.match(/aguardaAceite \? \{ status_commercial: 'awaiting_acceptance', status_operational: 'new' \}/g).length, 2)
-  assert.equal(pay.match(/operator_id: {8}partner\.id/g).length, 2, 'nasce no nome da agência')
+  assert.equal(pay.match(/\.\.\.destinoDaReserva\(\{/g).length, 2, 'reserva avulsa e carrinho'); assert.equal(pay.match(/aguardaAceite = !!compraNaLoja && !pernas/g).length, 2)
+  assert.deepEqual(destinoDaReserva({ parceiro: { id: 'ag' }, aceite: true }), { operator_id: 'ag', status_commercial: 'awaiting_acceptance', status_operational: 'new' }, 'nasce no nome da agência')
   assert.match(op, /\.eq\('operator_id', req\.user\.id\)\.eq\('status_commercial', 'awaiting_acceptance'\)\s*\.order/)
   assert.match(op, /acceptQuery = daLoja \? acceptQuery\.eq\('operator_id', req\.user\.id\) : acceptQuery\.is\('operator_id', null\)/)
   assert.match(op, /upd = daLoja \? upd\.eq\('operator_id', req\.user\.id\) : upd\.is\('operator_id', null\)/)

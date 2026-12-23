@@ -26,7 +26,7 @@ test('o carrinho resolve os itens "não combináveis" pelo modal do serviço', (
 
 test('item não combinável recebe order_group_id PRÓPRIO (sai do combo)', () => {
   assert.match(payments,
-    /order_group_id:\s*standaloneByIndex\[i\] \? crypto\.randomUUID\(\) : orderGroupId/,
+    /order_group_id:\s*standaloneByIndex\[i\] \? crypto\.randomUUID\(\) : grupoDe\(it\)/,
     'o standalone nunca compartilha o grupo do carrinho — é o que mantém o split vivo')
 })
 

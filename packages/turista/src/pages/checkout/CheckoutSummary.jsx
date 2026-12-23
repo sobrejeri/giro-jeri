@@ -3,8 +3,8 @@ import SharedPassengerInput, { nextSharedPassengerCount } from '../../components
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../../lib/api'
-import { lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
+import { api, consultaTemporadas } from '../../lib/api'
+import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
@@ -37,7 +37,7 @@ function gi(str = '') {
 function fmt(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) }
 
 /* ── Date picker ────────────────────────────────────────────── */
-function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp }) {
+function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp, regras }) {
   const { t } = useTranslation()
   const today = minDateProp || startOfDay(new Date())
   const [view, setView] = useState(startOfMonth(value))
@@ -74,7 +74,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp }) {
         <div className="grid grid-cols-7 px-4 gap-y-0.5 mb-4">
           {Array.from({ length: offset }).map((_,i) => <div key={`e${i}`} />)}
           {days.map(day => {
-            const past = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'))
+            const past = isBefore(day, today) || diaFechado(format(day, 'yyyy-MM-dd'), regras)
             const sel  = isSameDay(day, value)
             const tod  = isToday(day)
             return (
@@ -89,7 +89,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp }) {
             )
           })}
         </div>
-        {temDiaFechado() && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
+        {temDiaFechado(regras) && <p className="px-5 pb-2 text-[11px] text-gray-500">{AVISO_FECHADO}</p>}
         <div className="px-4 pb-8">
           <button onClick={onClose} className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">{t('checkoutPg.datePicker.confirm')}</button>
         </div>
@@ -191,6 +191,11 @@ function CheckoutSummaryInner() {
   /* ── All hooks unconditionally ──────────────────────────── */
   const [editing,       setEditing]  = useState(ls?.open_editing === true)
   const [showDatePicker, setShowDP]  = useState(false)
+  // Dias em que a agência que criou o serviço não atende.
+  const { data: regrasDaData } = useQuery({
+    ...consultaTemporadas(ls?.region_id, ls?.service_type === 'transfer' ? 'transfer' : 'tour', ls?.service_id, { conferir: true }),
+    staleTime: 10 * 60 * 1000,
+  })
   const [requesting,    setRequesting] = useState(false)
   const [reqError,      setReqError]   = useState('')
   const [people,   setPeople]        = useState(ls?.people_count || 2)
@@ -348,7 +353,7 @@ function CheckoutSummaryInner() {
         service_type: ls.service_type,
         region_id:    ls.region_id || undefined,
         subtotal:     baseDisplayTotal,
-        ...(lojaAberta() ? { itens: [{ id: ls.service_id, subtotal: baseDisplayTotal }] } : {}),
+        itens:        [{ id: ls.service_id, subtotal: baseDisplayTotal }],
       })
       setAppliedCoupon({ code: code.toUpperCase(), discount: Number(r?.discount) || 0 })
     } catch (err) {
@@ -982,7 +987,7 @@ function CheckoutSummaryInner() {
       </div>
 
       {showDatePicker && (
-        <DatePickerSheet value={date} onChange={setDate} onClose={() => setShowDP(false)} minDate={minDate} />
+        <DatePickerSheet value={date} onChange={setDate} onClose={() => setShowDP(false)} minDate={minDate} regras={regrasDaData} />
       )}
     </div>
   )

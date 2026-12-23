@@ -170,7 +170,7 @@ export async function notifyAdmins({ bookingId = null, templateKey = null, title
 }
 
 // Notifica TODAS os operadores ativos + admins (ex.: nova solicitação).
-export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = null, title, body, fleetBookingId = null, fleetModalSlug = null }) {
+export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = null, title, body, fleetBookingId = null, fleetModalSlug = null, exceto = null }) {
   if (!body || isPrivateOperatorFixture(bookingId) || isPrivateOperatorFixture(fleetBookingId)) return
   try {
     let recipients
@@ -203,6 +203,7 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
 
     // Agência com a mensalidade vencida não pode aceitar: não é avisada.
     if (recipients?.length) recipients = await (await import('./mensalidade.js')).semBloqueadas(recipients)
+    if (exceto) recipients = (recipients || []).filter((r) => r.id !== exceto)
     if (!recipients?.length) return
 
     // Corte por MUNICÍPIO (migration 106): o operador só é avisado de

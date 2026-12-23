@@ -48,8 +48,19 @@ export const rotasDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta,
 
 // ── Regras da agência ───────────────────────────────────
 // Serviço criado por ela segue as temporadas dela; os da Turiva, as da Turiva.
-export const temporadaPropria = (tipo, id) => (id && (tipo === 'transfer' ? aberta?.rotasProprias?.has(id) : aberta?.proprios.some((p) => p.id === id)) ? { service_type: tipo, service_id: id } : null)
-// Dia em que a agência não atende (o estacionamento não segue esta agenda).
-export const diaFechado = (iso) => !!aberta?.diasFechados?.has(iso)
-export const temDiaFechado = () => !!aberta?.diasFechados?.size
+// No site oficial o servidor marca (`agencia`) o que é de alguma agência.
+const deAgencia = new Set()
+export const lembrarAgencia = (resposta) => {
+  for (const x of Array.isArray(resposta) ? resposta : [resposta]) if (x?.agencia && x.id) deAgencia.add(x.id)
+  return resposta
+}
+export function temporadaPropria(tipo, id) {
+  const propria = !!id && (deAgencia.has(id) || (tipo === 'transfer' ? !!aberta?.rotasProprias?.has(id) : !!aberta?.proprios.some((p) => p.id === id)))
+  return propria ? { service_type: tipo, service_id: id } : null
+}
+// Dia em que a agência não atende (o estacionamento não segue esta agenda). Na
+// loja vale a agenda dela; no site oficial, a de quem criou o serviço, que vem
+// junto com as datas de acréscimo (`regras`).
+export const diaFechado = (iso, regras) => !!aberta?.diasFechados?.has(iso) || !!regras?.some?.((r) => r.kind === 'fechado' && r.holiday_date === iso)
+export const temDiaFechado = (regras) => !!aberta?.diasFechados?.size || !!regras?.some?.((r) => r.kind === 'fechado')
 export const AVISO_FECHADO = 'Nos dias apagados a agência não atende.'

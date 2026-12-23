@@ -1,7 +1,9 @@
 // Catálogo próprio da agência: passeios, rotas, veículos, temporadas, cupons e
 // dias fechados que ela cria. Regra única, aplicada aqui: o que é de uma agência
-// vale só na loja dela, com o preço dela; o catálogo da Turiva não muda.
+// é vendido na loja dela e no site oficial, sempre com o preço, as temporadas e a
+// agenda dela; nunca na loja de outra agência. O catálogo da Turiva não muda.
 import { supabase } from '../supabase.js';
+import { hojeFortaleza } from '../lib/mensalidade.js';
 import { semTabela } from './mensalidade.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -27,8 +29,48 @@ export async function catalogoPronto(db = supabase) {
   return pronto;
 }
 
-// Filtros das listas do site oficial. Passeio de agência "sob cotação" já
-// aparecia para todos e continua; com preço próprio, só na loja dela.
+// Quem criou serviço e não pode vender no site oficial agora: mensalidade
+// vencida ou conta desligada. Na dúvida (falha na leitura) não esconde ninguém.
+let paradas = { ate: 0, ids: [] };
+export async function agenciasParadas(db = supabase) {
+  if (db === supabase && Date.now() < paradas.ate) return paradas.ids;
+  const ler = async (q) => { const { data, error } = await q; if (error && !semTabela(error)) console.error('[catalogo] agências paradas:', error.message); return error ? [] : data || []; };
+  const [vencidas, desligadas] = await Promise.all([
+    ler(db.from('agencia_mensalidades').select('operator_id').lt('vence_em', hojeFortaleza())),
+    ler(db.from('users').select('id').eq('user_type', 'operator').eq('is_active', false)),
+  ]);
+  const ids = [...new Set([...vencidas.map((m) => m.operator_id), ...desligadas.map((u) => u.id)])];
+  if (db === supabase) paradas = { ate: Date.now() + 30_000, ids };
+  return ids;
+}
+
+// O que o cliente vê no site oficial: o catálogo da Turiva e, no meio dele, o
+// que as agências criaram e a Turiva aprovou.
+export async function filtroDoSite() {
+  if (!(await catalogoPronto())) return { doSite: (q) => q, dono: '' };
+  const fora = await agenciasParadas();
+  const daAgencia = fora.length ? `and(approval_status.eq.approved,owner_operator_id.not.in.(${fora.join(',')}))` : 'approval_status.eq.approved';
+  return { doSite: (q) => q.or(`owner_operator_id.is.null,${daAgencia}`), dono: 'owner_operator_id,' };
+}
+// Para a tela basta saber que é de uma agência, não de qual. O andamento da
+// aprovação também não sai daqui.
+export const marcarAgencia = ({ owner_operator_id: dono, approval_status, approval_note, ...x }) => (dono ? { ...x, agencia: true } : x);
+// Mesmo trecho em dois cadastros vira um só no site: vale o da Turiva; entre
+// agências, o de menor preço. Rota "sob cotação" de agência fica na loja dela.
+export function rotasDoSite(rotas) {
+  const chave = (r) => `${r.origin_name}>${r.destination_name}`.toLowerCase().replace(/\s+/g, ' ');
+  const daTuriva = new Set((rotas || []).filter((r) => !r.owner_operator_id).map(chave)), vistas = new Set();
+  const preco = (r) => Number(r.default_price) || Infinity;
+  const ficam = new Set();
+  for (const r of [...(rotas || [])].filter((x) => x.owner_operator_id && !x.quote_only).sort((a, b) => preco(a) - preco(b))) {
+    const k = chave(r);
+    if (!daTuriva.has(k) && !vistas.has(k)) { vistas.add(k); ficam.add(r.id); }
+  }
+  return (rotas || []).filter((r) => !r.owner_operator_id || ficam.has(r.id));
+}
+
+// Listas de trabalho (vitrine da loja, admin, anúncios): só o catálogo da
+// Turiva, mais o passeio de agência "sob cotação", que sempre apareceu.
 // Uso: const { soDaTuriva } = await filtrosDaTuriva(); query = soDaTuriva(query).
 // (Devolver a consulta de uma função async a executaria antes da hora.)
 export async function filtrosDaTuriva() {
@@ -109,12 +151,15 @@ export async function conferirDia(operatorId, dia, db = supabase) {
 }
 
 // ── Compra ──────────────────────────────────────────────────────────────────
-// Última palavra antes de criar a reserva: item de agência só sai pela loja
-// dela, no ar, e o veículo de uma agência só serve aos serviços dela.
-export async function conferirCompra(itens, agenciaId = null, db = supabase) {
+// Última palavra antes de criar a reserva: item de agência só sai aprovado, no ar,
+// pela loja dela ou pelo site oficial (`oficial`), e o veículo de uma agência só
+// serve aos serviços dela. Devolve Map(serviço → dono); em `.exclusivos`, os donos
+// cujo veículo ou opcional próprio foi escolhido: só eles podem atender.
+export async function conferirCompra(itens, agenciaId = null, db = supabase, { oficial = false } = {}) {
   const fora = () => erro(409, 'Um dos itens não está mais disponível. Remova e escolha outro.');
   const lista = (itens || []).filter((i) => i?.service_id);
   const donos = new Map();
+  donos.exclusivos = new Set();
   for (const [tipo, tabela] of Object.entries(TABELA)) {
     const ids = [...new Set(lista.filter((i) => i.service_type === tipo).map((i) => i.service_id))];
     if (!ids.length) continue;
@@ -122,9 +167,13 @@ export async function conferirCompra(itens, agenciaId = null, db = supabase) {
     if (semColuna(error)) continue;
     if (error) throw error;
     for (const s of data || []) {
-      if (s.owner_operator_id !== agenciaId || s.approval_status !== 'approved' || s.is_active === false) throw fora();
+      if ((!oficial && s.owner_operator_id !== agenciaId) || s.approval_status !== 'approved' || s.is_active === false) throw fora();
       donos.set(s.id, s.owner_operator_id);
     }
+  }
+  if (oficial && donos.size) {
+    const paradas = new Set(await agenciasParadas(db));
+    for (const dono of donos.values()) if (dono !== agenciaId && paradas.has(dono)) throw fora();
   }
   const veiculos = [...new Set(lista.flatMap((i) => (i.vehicles || []).map((v) => v.vehicle_id || v.vehicleId)).filter(Boolean))];
   if (veiculos.length) {
@@ -134,6 +183,7 @@ export async function conferirCompra(itens, agenciaId = null, db = supabase) {
     for (const i of lista) for (const v of i.vehicles || []) {
       const x = daAgencia.get(v.vehicle_id || v.vehicleId);
       if (x && (donos.get(i.service_id) !== x.owner_operator_id || x.approval_status !== 'approved' || x.is_active === false)) throw fora();
+      if (x) donos.exclusivos.add(x.owner_operator_id);
     }
   }
   return donos;

@@ -325,6 +325,12 @@ if (executadoDireto) {
     const tick = () => m.fecharCaixasVencidos().then((n) => { if (n) console.log(`[pdv] ${n} caixa(s) fechado(s) automaticamente`) }).catch((e) => console.error('[pdv] fechamento automático falhou:', e.message));
     setTimeout(tick, 30_000).unref?.(); setInterval(tick, 5 * 60_000).unref?.();
   }).catch((e) => console.error('[pdv] fechamento automático não iniciou:', e.message));
+  // Serviço de agência no site oficial: passados os 15 min sem aceite de quem
+  // criou, o pedido abre e as outras agências são avisadas.
+  Promise.all([import('./services/prioridadeAgencia.js'), import('./routes/payments.js')]).then(([m, p]) => {
+    const tick = () => m.liberarPrioridades({ avisar: p.avisarPedidoAberto }).catch((e) => console.error('[prioridade] varredura falhou:', e.message));
+    setTimeout(tick, 20_000).unref?.(); setInterval(tick, 60_000).unref?.();
+  }).catch((e) => console.error('[prioridade] não iniciou:', e.message));
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
   import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())

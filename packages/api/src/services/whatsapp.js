@@ -348,14 +348,14 @@ export async function notifyAffiliateCommissionCancelled(supabase, { affiliateId
  * Admin não recebe aqui; só após a expiração (notifyAdminExpiredBooking).
  * Fire-and-forget: erros logados, nunca derrubam o fluxo.
  */
-export async function notifyOperatorsNewBooking(supabase, booking) {
+export async function notifyOperatorsNewBooking(supabase, booking, { exceto = null } = {}) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
 
   // Item 17: só os operadores com a FROTA compatível (não desabilitaram os
   // veículos da reserva). Ex.: helicóptero/UTV não notificam quem não opera.
   const { eligibleOperatorsForBooking } = await import('./fleet.js')
-  const operators = await eligibleOperatorsForBooking(supabase, booking.id)
+  const operators = (await eligibleOperatorsForBooking(supabase, booking.id))?.filter((o) => o.id !== exceto)
 
   if (!operators?.length) return { skipped: true }
 
@@ -610,6 +610,16 @@ export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota
   await sendToMany([phone],
     `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
     `Só você recebeu este pedido. ${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`)
+}
+
+// Pedido do site oficial para um serviço que a agência criou: ela sabe primeiro.
+export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos }) {
+  if (!isWhatsappEnabled()) return { skipped: true }
+  const phone = await userPhone(supabase, donoId)
+  if (!phone) return { skipped: true }
+  await sendToMany([phone],
+    `*TURIVA* · Pediram o seu serviço 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
+    `${minutos ? `Você tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.` : 'Só você recebeu este pedido. Aceite pelo painel para o cliente poder pagar.'}\n👉 Aceitar: ${linkCoopRides()}`)
 }
 
 // Cotação de passeio precificada → cliente vê o valor e decide (botão clicável).

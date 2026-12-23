@@ -40,7 +40,7 @@ function ehFeriadoNaData(iso, regra) {
 
 // A regra vale para este dia? Feriado por data exata, temporada por mês/dia.
 function valeParaODia(iso, regra) {
-  if (!regra || regra.is_active === false) return false
+  if (!regra || regra.is_active === false || regra.kind === 'fechado') return false
   if (regra.kind === 'holiday') return ehFeriadoNaData(iso, regra)
   return !!(regra.start_date && regra.end_date) && dentroDaRegra(iso, regra)
 }
@@ -63,6 +63,9 @@ export function regraDoDia(iso, regras = []) {
   return aplicaveis.find((r) => r.kind === 'holiday') || aplicaveis[0]
 }
 
+/** Tem alguma data com acréscimo? (dia fechado não conta) */
+export const temAcrescimo = (regras = []) => (regras || []).some((r) => r?.kind !== 'fechado')
+
 /** Percentual de acréscimo do dia (0 quando não há, ou quando é valor fixo). */
 export function acrescimoPctDoDia(iso, regras = []) {
   const r = regraDoDia(iso, regras)
@@ -77,7 +80,7 @@ export function acrescimoPctDoDia(iso, regras = []) {
 export function highSeasonMonthSet(seasons = []) {
   const set = new Set()
   for (const s of seasons) {
-    if (s?.is_active === false) continue
+    if (s?.is_active === false || s?.kind === 'fechado') continue
     // Feriado ocupa um mês só — o da própria data.
     if (s?.kind === 'holiday') {
       const m = Number(String(s.holiday_date || s.start_date || '').slice(5, 7))

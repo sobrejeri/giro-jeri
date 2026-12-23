@@ -41,7 +41,7 @@ test('operatorRegionSets é tolerante à coluna ausente (fail-open só nesse cas
 test('a fila do operador recorta por município (estrito) e não filtra o admin', () => {
   const i = operador.indexOf("router.get('/bookings'")
   assert.notEqual(i, -1)
-  const r = operador.slice(i, i + 6000)
+  const r = operador.slice(i, i + 7500)
   assert.ok(/operatorRegionSets/.test(r) && /serveMunicipio/.test(r),
     'a fila precisa aplicar o filtro de município')
   assert.ok(/BOOKING_COLUMNS[\s\S]*region_id/.test(operador) || /region_id/.test(r),

@@ -426,7 +426,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
 
   // Alta temporada (cor no calendário) — mesmas regras das telas de seleção.
   const { data: seasonsData } = useQuery({
-    ...consultaTemporadas(item.region_id, isTransfer ? 'transfer' : 'tour', item.id),
+    ...consultaTemporadas(item.region_id, isTransfer ? 'transfer' : 'tour', item.id, { conferir: item.kind !== 'parking' }),
     staleTime: 10 * 60 * 1000,
     retry: 3,               // API pode estar “acordando” (Render) — não desistir na 1ª
     refetchOnWindowFocus: true,
@@ -493,7 +493,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     ? [time, ...horariosDisponiveis]
     : horariosDisponiveis
 
-  const dateOk = !!dateIso && !diaFechado(dateIso) && dateIso >= minDateIso && !semHorarioHoje
+  const dateOk = !!dateIso && !diaFechado(dateIso, seasonsData) && dateIso >= minDateIso && !semHorarioHoje
   const dentroDaJanela = !time || (
     (winStart == null || toMin(time) >= winStart) &&
     (winEnd   == null || toMin(time) <= winEnd)
@@ -1338,8 +1338,8 @@ export default function CartPage() {
           coupon_code: code, service_type: kind,
           region_id: items.find((i) => (kind === 'transfer') === (i.kind === 'transfer'))?.region_id || undefined,
           subtotal: sub,
-          // Na loja, o cupom só desconta do que ele atende.
-          ...(lojaAberta() ? { itens: items.filter((i) => (kind === 'transfer') === (i.kind === 'transfer')).map((i) => ({ id: i.id, subtotal: Number(i.total) || 0 })) } : {}),
+          // Carrinho misto: o cupom só desconta do que ele atende.
+          itens: items.filter((i) => i.kind !== 'parking' && (kind === 'transfer') === (i.kind === 'transfer')).map((i) => ({ id: i.id, subtotal: Number(i.total) || 0 })),
         })
         setAppliedCoupon({
           code: code.toUpperCase(),
@@ -1474,6 +1474,7 @@ export default function CartPage() {
           return {
             booking_code: b.booking_code,
             booking_id:   b.booking_id || b.id,
+            order_group_id: b.order_group_id || created?.order_group_id || null,
             name:         it?.name || 'Reserva',
             service_type: it?.kind === 'transfer' ? 'transfer' : 'tour',
             amount:       Number(b.amount) || Number(it?.total) || 0,

@@ -66,7 +66,7 @@ export default function MeuCatalogo() {
       <p className="text-[13px] text-white/60">O que a sua agência criou</p>
       <div className="mt-1 flex items-end gap-6"><p className="text-[28px] font-bold leading-none">{noAr}<span className="ml-1.5 text-[14px] font-semibold text-white/60">{noAr === 1 ? 'serviço no ar' : 'serviços no ar'}</span></p>
         {espera > 0 && <p className="text-[14px] font-semibold text-amber-300">{espera} aguardando aprovação</p>}</div>
-      <p className="mt-3 text-[13px] leading-relaxed text-white/60">Os preços e as regras são seus e valem só na sua loja. O catálogo da Turiva não muda.</p>
+      <p className="mt-3 text-[13px] leading-relaxed text-white/60">Vendido na sua loja e no site oficial da Turiva, sempre com os seus preços, temporadas e agenda.</p>
     </section>
     {!data.personalizada && <p className="mt-3 rounded-2xl bg-amber-50 p-4 text-[13px] text-amber-900">Na loja simples, o cliente vê os seus passeios e pede pelo WhatsApp. Translados, temporadas, cupons e agenda funcionam na loja personalizada. <Link to="/loja" className="font-bold underline">Ver minha loja</Link></p>}
 

@@ -6,10 +6,11 @@
 // aba "Novas", onde já existe o fluxo completo.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronLeft, ChevronRight, Package, Calculator, Clock } from 'lucide-react'
+import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronLeft, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
 import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
+import { prioridade } from '../lib/servicoProprio'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
@@ -99,7 +100,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
         {cartoes.map((c) => (
           <article key={c.id} className={`relative shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px]`}>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white/85">
-              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · defina o valor</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : 'Nova solicitação'}</>}
+              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · defina o valor</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
             </p>
             {c.tipo === 'reserva' && <Reserva b={c.b} agora={agora} />}
             {c.tipo === 'combo' && <div className="mt-1.5 space-y-0.5">{c.itens.slice(0, 3).map((b) => <p key={b.id} className="truncate text-[14px] font-bold">{b.service_name || 'Serviço'}</p>)}
@@ -135,6 +136,7 @@ function Reserva({ b, agora }) {
       {pessoas ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{pessoas} {pessoas === 1 ? 'pessoa' : 'pessoas'}</span> : null}
     </p>
     {b.origin_text && <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-white/85"><MapPin size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.origin_text}{b.destination_text ? ` → ${b.destination_text}` : ''}</span></p>}
+    {b.prioridade_ate && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora)}</p>}
     {p && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}
   </div>
 }

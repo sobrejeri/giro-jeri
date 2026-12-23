@@ -15,7 +15,8 @@
 // resumo. Manter as duas fontes separadas é o que produzia essa divergência.
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
-import { donoDoServico, regrasParaCalendario, temporadasDaAgencia } from '../services/catalogoAgencia.js';
+import { hojeFortaleza } from '../lib/mensalidade.js';
+import { diasFechados, donoDoServico, regrasParaCalendario, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 
 export const seasonsRouter = Router();
 
@@ -25,7 +26,12 @@ seasonsRouter.get('/', async (req, res, next) => {
 
     // Serviço criado por uma agência: valem só as temporadas dela.
     const dono = service_id ? await donoDoServico(service_type, service_id) : null;
-    if (dono) return res.json(regrasParaCalendario(await temporadasDaAgencia(dono)));
+    if (dono) {
+      const regras = regrasParaCalendario(await temporadasDaAgencia(dono));
+      // Dias em que ela não atende: só para o app que sabe ler (`dias=1`).
+      const fechados = req.query.dias ? await diasFechados(dono, hojeFortaleza()) : [];
+      return res.json([...regras, ...fechados.map((dia) => ({ id: `fechado-${dia}`, kind: 'fechado', holiday_date: dia }))]);
+    }
 
     // Regra global (region_id nulo) OU da região pedida. O filtro é feito em
     // memória para as duas fontes, com o mesmo critério.

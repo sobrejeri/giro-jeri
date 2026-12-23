@@ -23,7 +23,7 @@ export default function ServicosAgencias() {
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
     <h1 className="text-xl font-bold text-gray-100">Serviços de agências</h1>
-    <p className="text-sm text-gray-500">Passeios, translados e veículos criados pelas agências. Com preço, aparecem só na loja da agência. Passeio sob cotação aparece também no app, e os pedidos vão só para ela.</p>
+    <p className="text-sm text-gray-500">Passeios, translados e veículos criados pelas agências. Aprovados, aparecem na loja da agência e no site oficial, no meio dos outros. No site oficial, a agência que criou tem 15 minutos para aceitar antes das outras.</p>
     <nav className="mt-4 flex gap-2 border-b border-gray-800" aria-label="Situação">
       {ABAS.map(([k, rot]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={'-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ' + (aba === k ? 'border-brand text-gray-100' : 'border-transparent text-gray-500')}>{rot}</button>)}
     </nav>

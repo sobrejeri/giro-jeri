@@ -12,7 +12,7 @@ import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
-import { donoDoServico, filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
@@ -235,9 +235,12 @@ router.get('/routes', async (req, res, next) => {
 
     let query = montar();
     if (transfer_id) query = query.eq('transfer_id', transfer_id);
+    // Site oficial: as rotas criadas pelas agências entram no meio das outras.
+    const { doSite } = await filtroDoSite();
     const { soDaTuriva } = await filtrosDaTuriva();
-    let { data, error } = await soDaTuriva(query);
+    let { data, error } = await (loja ? soDaTuriva(query) : doSite(query));
     if (error) throw error;
+    if (!loja) data = rotasDoSite(data);
     // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
     const agencia = loja ? await agenciaDaLoja(loja) : null;
     if (agencia) {
@@ -245,8 +248,9 @@ router.get('/routes', async (req, res, next) => {
       if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
       data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
     }
-    const ids = (data || []).map((r) => r.id).filter(Boolean)
-    if (!ids.length) return res.json(data || [])
+    data = (data || []).map(marcarAgencia);
+    const ids = data.map((r) => r.id).filter(Boolean)
+    if (!ids.length) return res.json(data)
     const { data: precos, error: ePrecos } = await supabase.from('vehicle_pricing_rules')
       .select('service_id, base_price').eq('service_type', 'transfer')
       .eq('is_active', true).in('service_id', ids)

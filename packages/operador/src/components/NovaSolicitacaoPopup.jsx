@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
+import { rotuloServicoProprio } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import TempoServico, { PrazoAceite } from './TempoServico'
 
@@ -54,6 +55,12 @@ const gravarDispensadas = (ids) => gravarLista(CHAVE_DISPENSADAS, ids)
 
 const fmtBRL = (v) =>
   `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+
+// Pedido do site oficial para um serviço que esta agência criou.
+function AvisoServicoProprio({ item }) {
+  if (!item?.servico_proprio) return null
+  return <p className="rounded-xl bg-brand/10 px-3 py-2.5 text-center text-[13px] font-bold text-brand">{rotuloServicoProprio(item)}</p>
+}
 
 export default function NovaSolicitacaoPopup() {
   const qc = useQueryClient()
@@ -175,7 +182,8 @@ export default function NovaSolicitacaoPopup() {
   if (!atual && !aviso && !avisoAtual) return null
   // Pedido da própria loja não tem outro operador na fila: aqui só se adia; a
   // recusa de verdade (que avisa o cliente) fica em Novas.
-  const daLoja = !!(atual?.item || atual?.items?.[0])?.da_loja
+  const primeiro = atual?.item || atual?.items?.[0]
+  const daLoja = !!(primeiro?.da_loja || primeiro?.exclusivo)
 
   // ── Card INFORMATIVO (venda direta / pagamento) — sem aceitar/recusar ──────
   // Tem prioridade menor que a solicitação a aceitar, mas quando não há
@@ -289,6 +297,7 @@ export default function NovaSolicitacaoPopup() {
               <PrazoAceite expiresAt={items.map((i) => i.acceptance_expires_at).filter(Boolean).sort()[0]} />
             </div>
 
+            <AvisoServicoProprio item={items[0]} />
             <div className="border-t border-gray-100 pt-4 text-center">
               <p className="text-[13px] text-gray-500 font-medium">Valor do pedido</p>
               <p className="text-[36px] leading-none font-extrabold text-brand mt-1">{fmtBRL(totalCombo)}</p>
@@ -391,6 +400,7 @@ export default function NovaSolicitacaoPopup() {
             )}
           </div>
 
+          <AvisoServicoProprio item={item} />
           <div className="border-t border-gray-100 pt-4 text-center">
             <p className="text-[13px] text-gray-500 font-medium">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
             <p className="text-[38px] leading-none font-extrabold text-brand mt-1">{fmtBRL(valor)}</p>
@@ -424,6 +434,7 @@ export default function NovaSolicitacaoPopup() {
             {item.shared_tour_agenda_only
               ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
               : daLoja ? 'Só você recebeu este pedido. Ele continua em Novas até você responder.'
+              : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores na aba Solicitações.'}
           </p>
         </div>

@@ -12,6 +12,7 @@ import {
   DollarSign, Send, Clock, ShieldAlert, Package, ChevronRight, X, Truck, Lock } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { rotuloServicoProprio } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import ChatReserva from '../components/ChatReserva'
@@ -116,13 +117,18 @@ function Toast({ message, type = 'info', onClose }) {
 // ── Card de corrida disponível ────────────────────────────
 // Aceita tanto o item legado (kind:'booking') quanto a PERNA do motor de pernas
 // (kind:'leg') — a coop enxerga só a própria perna (veículo/pax/valor da perna).
-// Pedido feito na loja da agência: só ela recebeu, então ela pode recusar.
+// Pedido feito na loja da agência, ou de um serviço que ela criou e só ela
+// atende: ninguém mais recebeu, então ela pode recusar. Serviço dela na fila de
+// todos: mostra até quando ela tem prioridade.
 function PedidoDaLoja({ booking, onRecusar, ocupado }) {
   const [certeza, setCerteza] = useState(false)
-  if (!booking?.da_loja) return null
+  if (booking?.servico_proprio && !booking.exclusivo) {
+    return <p className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-600"><Store size={13} className="shrink-0 text-brand" /> {rotuloServicoProprio(booking)}</p>
+  }
+  if (!booking?.da_loja && !booking?.exclusivo) return null
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-1.5 text-[12px] text-gray-600">
-      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> Pedido da sua loja</span>
+      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> {booking.da_loja ? 'Pedido da sua loja' : rotuloServicoProprio(booking)}</span>
       <button type="button" disabled={ocupado} onBlur={() => setCerteza(false)} onClick={() => (certeza ? onRecusar(booking) : setCerteza(true))}
         className={'min-h-9 px-2 font-bold ' + (certeza ? 'text-red-600' : 'text-gray-500')}>{certeza ? 'Confirmar recusa' : 'Não posso atender'}</button>
     </div>

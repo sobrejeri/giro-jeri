@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
-import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { filtroDoSite, filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
@@ -69,8 +69,8 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
     // Passeios/transfers das regiões visíveis (posicionados na coord própria ou,
     // faltando, no centro da região).
     if (types.includes('tours') && regIds.length) {
-      const { passeiosDaTuriva } = await filtrosDaTuriva();
-      const { data, error } = await passeiosDaTuriva(supabase
+      const { doSite } = await filtroDoSite();
+      const { data, error } = await doSite(supabase
         .from('tours')
         .select('id, name, slug, cover_image_url, latitude, longitude, region_id, region_ids')
         .eq('is_active', true))
