@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
+import { AREA_EMPRESA } from '../../../../api/src/lib/areaEmpresa.js'
 
 // Menu do operador de ESTACIONAMENTO (segmento parking) — espelha o mockup.
 const NAV_PARKING = [
@@ -113,7 +114,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
           <div className="px-3 pt-3">
             <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 px-1">Painel (admin)</p>
             <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
-              {[['tours', 'Passeios'], ['parking', 'Estacionamento'], ['company', 'Empresa']].map(([m, label]) => {
+              {[['tours', 'Passeios'], ['parking', 'Estacionamento'], ...(AREA_EMPRESA ? [['company', 'Empresa']] : [])].map(([m, label]) => {
                 const n = pendencias[m]
                 return (
                   <button

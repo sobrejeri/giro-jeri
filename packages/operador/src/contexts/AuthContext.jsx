@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 const AuthContext = createContext(null)
 
@@ -12,6 +13,9 @@ const STORAGE = {
   adminPanel: 'giro_coop_admin_panel',
 }
 
+// Painel guardado que não existe mais (Empresa em pausa) volta para Passeios.
+const painelValido = (mode) => (['parking', ...(AREA_EMPRESA ? ['company'] : [])].includes(mode) ? mode : 'tours')
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem(STORAGE.user)) } catch { return null }
@@ -24,10 +28,10 @@ export function AuthProvider({ children }) {
   // ele escolhe qual operar — sem isso via todos os menus de uma vez, inclusive
   // o estacionamento de outro parceiro. Operador comum ignora (segue o segment).
   const [adminPanel, setAdminPanelState] = useState(() => {
-    try { return localStorage.getItem(STORAGE.adminPanel) || 'tours' } catch { return 'tours' }
+    try { return painelValido(localStorage.getItem(STORAGE.adminPanel)) } catch { return 'tours' }
   })
   const setAdminPanel = useCallback((mode) => {
-    const m = ['parking', 'company'].includes(mode) ? mode : 'tours'
+    const m = painelValido(mode)
     setAdminPanelState(m)
     try { localStorage.setItem(STORAGE.adminPanel, m) } catch { /* ignore */ }
   }, [])

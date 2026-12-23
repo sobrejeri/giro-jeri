@@ -4,6 +4,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { formatDoc } from '../lib/documento'
+import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 
@@ -123,7 +124,7 @@ export default function Login() {
                   {loading ? 'Entrando…' : 'Entrar'}
                 </Button>
               </form>
-              <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>
+              {AREA_EMPRESA && <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>}
               <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Entre com o CNPJ ou CPF do cadastro.'}</p>
 
               {!companyLogin && <button

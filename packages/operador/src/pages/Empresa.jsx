@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, setEmpresaDoAdmin } from '../lib/api'
 import { Users, Wallet, Landmark, LogOut, CalendarCheck, Banknote, BarChart3 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 import Equipe from './empresa/Equipe'
 import Reservas from './empresa/Reservas'
 import Repasses from './empresa/Repasses'
@@ -25,7 +26,27 @@ const abaSalva = () => { try { return sessionStorage.getItem(CHAVE) } catch { re
 const CHAVE_EMPRESA = 'giro_coop_admin_empresa'
 const empresaSalva = () => { try { return localStorage.getItem(CHAVE_EMPRESA) || '' } catch { return '' } }
 
-export default function Empresa({ embutido = false }) {
+// Área desligada: quem é da empresa vê o aviso; os demais voltam para o início.
+function Pausada() {
+  const { user, token, logout } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  if (user?.user_type !== 'company') return <Navigate to="/" replace />
+  return (
+    <main className="grid min-h-screen place-items-center bg-gray-50 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm">
+        <h1 className="text-lg font-bold text-gray-900">Área da empresa em pausa</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-gray-600">Seus dados e o histórico da equipe estão guardados. Para mais informações, fale com a Turiva.</p>
+        <button type="button" onClick={logout} className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl border border-gray-300 px-5 text-[15px] font-semibold text-gray-800"><LogOut size={17} aria-hidden="true" /> Sair</button>
+      </div>
+    </main>
+  )
+}
+
+export default function Empresa(props) {
+  return AREA_EMPRESA ? <PainelEmpresa {...props} /> : <Pausada />
+}
+
+function PainelEmpresa({ embutido = false }) {
   const { user, token, logout, setAdminPanel } = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()

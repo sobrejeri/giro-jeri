@@ -19,8 +19,12 @@ import Card from '../components/ui/Card'
 import MunicipiosSelector from '../components/MunicipiosSelector'
 import { fleetCopy } from '../copy/fleet'
 import { useAuth } from '../contexts/AuthContext'
+import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 const USER_TYPES = ['tourist', 'operator', 'agency', 'admin', 'finance', 'affiliate', 'company']
+// Com a área da empresa em pausa, não se cria empresa nem se vincula operador
+// novo. Quem já é empresa ou já está vinculado continua podendo ser editado.
+const funcoes = (atual) => USER_TYPES.filter((t) => AREA_EMPRESA || t !== 'company' || t === atual)
 
 // Só os três que existem de verdade na operação. Os outros papéis do enum
 // (agency, finance, affiliate) continuam válidos no cadastro, mas dar uma aba a
@@ -101,8 +105,8 @@ export default function Usuarios() {
     keepPreviousData: true,
   })
 
-  const companySelectorOpen = (modal?.mode === 'create' && createForm.user_type === 'operator')
-    || (modal?.mode === 'edit' && form.user_type === 'operator')
+  const companySelectorOpen = (AREA_EMPRESA && modal?.mode === 'create' && createForm.user_type === 'operator')
+    || (modal?.mode === 'edit' && form.user_type === 'operator' && (AREA_EMPRESA || !!modal.user?.company_id))
   const { data: companies = [], isPending: companiesPending, isError: companiesError } = useQuery({
     queryKey: ['users', 'active-companies'],
     enabled: companySelectorOpen,
@@ -555,7 +559,7 @@ export default function Usuarios() {
               value={importForm.user_type}
               onChange={(e) => setImportForm({ ...importForm, user_type: e.target.value, cnpj: '' })}
             >
-              {USER_TYPES.map((t) => (
+              {funcoes().map((t) => (
                 <option key={t} value={t}>{USER_TYPE_LABELS[t]}</option>
               ))}
             </Select>
@@ -592,7 +596,7 @@ export default function Usuarios() {
             value={createForm.user_type}
             onChange={(e) => setCreateForm({ ...createForm, user_type: e.target.value, email: '', phone: '', cnpj: '' })}
           >
-            {USER_TYPES.map((t) => (
+            {funcoes().map((t) => (
               <option key={t} value={t}>{USER_TYPE_LABELS[t]}</option>
             ))}
           </Select>
@@ -649,7 +653,7 @@ export default function Usuarios() {
             minLength={6}
             placeholder="Mínimo 6 caracteres"
           />
-          {createForm.user_type === 'operator' && companySelect(createForm.company_id, e => setCreateForm({ ...createForm, company_id: e.target.value }))}
+          {AREA_EMPRESA && createForm.user_type === 'operator' && companySelect(createForm.company_id, e => setCreateForm({ ...createForm, company_id: e.target.value }))}
           {(createForm.user_type === 'operator' || createForm.user_type === 'agency') && (
             <MunicipiosSelector
               value={createForm.region_ids}
@@ -683,7 +687,7 @@ export default function Usuarios() {
               value={form.user_type}
               onChange={(e) => setForm({ ...form, user_type: e.target.value })}
             >
-              {USER_TYPES.map((t) => (
+              {funcoes(modal?.user?.user_type).map((t) => (
                 <option key={t} value={t}>{USER_TYPE_LABELS[t]}</option>
               ))}
             </Select>
@@ -695,7 +699,7 @@ export default function Usuarios() {
               <option value="true">Ativo</option>
               <option value="false">Inativo</option>
             </Select>
-            {form.user_type === 'operator' && companySelect(form.company_id, e => setForm({ ...form, company_id: e.target.value }))}
+            {form.user_type === 'operator' && (AREA_EMPRESA || modal?.user?.company_id) && companySelect(form.company_id, e => setForm({ ...form, company_id: e.target.value }))}
             {/* Segmento do operador — define o menu do painel (exclusivo) */}
             {form.user_type === 'operator' && (
               <Select

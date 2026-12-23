@@ -97,7 +97,7 @@ test('admin opera o painel de uma empresa: escolhe qual, e a auditoria registra 
   const cliente = ler('../../operador/src/lib/api.js')
   assert.match(cliente, /empresaDoAdmin && path\.startsWith\('\/api\/company\/'\) \? \{ 'X-Company-Id': empresaDoAdmin \}/)
   const menu = ler('../../operador/src/components/layout/Sidebar.jsx')
-  assert.match(menu, /\['tours', 'Passeios'\], \['parking', 'Estacionamento'\], \['company', 'Empresa'\]/)
+  assert.match(menu, /\['tours', 'Passeios'\], \['parking', 'Estacionamento'\], \.\.\.\(AREA_EMPRESA \? \[\['company', 'Empresa'\]\] : \[\]\)/)
 })
 
 test('formularios de criar e trocar senha ocultam o valor por padrao', () => {
