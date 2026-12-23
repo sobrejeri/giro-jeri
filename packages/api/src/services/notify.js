@@ -201,6 +201,8 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
       recipients = data
     }
 
+    // Agência com a mensalidade vencida não pode aceitar: não é avisada.
+    if (recipients?.length) recipients = await (await import('./mensalidade.js')).semBloqueadas(recipients)
     if (!recipients?.length) return
 
     // Corte por MUNICÍPIO (migration 106): o operador só é avisado de

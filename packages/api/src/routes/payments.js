@@ -2551,8 +2551,8 @@ router.post('/request', authenticate, async (req, res, next) => {
     // Link direto de operador: resolve o slug no SERVIDOR. Reserva nasce
     // atribuída (operator_id) e pronta para pagar — mesmo estado que o aceite
     // produz (awaiting_payment + assigned). Slug inválido/inativo → fluxo normal.
-    const { resolvePartner } = await import('./partner.js')
-    const partner = partner_slug ? await resolvePartner(partner_slug) : null
+    const { parceiroDaVenda } = await import('./partner.js')
+    const partner = partner_slug ? await parceiroDaVenda(partner_slug) : null
 
     // Afiliado: resolve o código no servidor; autoindicação é ignorada em
     // silêncio (o cliente comprando por si não gera comissão pra si mesmo).
@@ -2704,8 +2704,8 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
 
     // Link direto de operador: o grupo INTEIRO nasce atribuído e pronto
     // para pagar (sem fila, sem aceite) — mesmo estado do combo aceito.
-    const { resolvePartner } = await import('./partner.js')
-    const partner = partner_slug ? await resolvePartner(partner_slug) : null
+    const { parceiroDaVenda } = await import('./partner.js')
+    const partner = partner_slug ? await parceiroDaVenda(partner_slug) : null
 
     // Afiliado: o grupo inteiro leva a indicação (anti-autoindicação).
     const { resolveAffiliate } = await import('./affiliate.js')

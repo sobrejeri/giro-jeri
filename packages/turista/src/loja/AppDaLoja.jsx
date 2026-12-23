@@ -65,7 +65,7 @@ function Conteudo() {
   if (situacao === 'falha') return <Aviso><WifiOff size={38} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">Não foi possível abrir {nome || 'a loja'}</h1>
     <p className="mt-1 text-sm text-gray-500">Confira a internet e tente de novo.</p><button type="button" onClick={tentarDeNovo} className="mt-4 h-11 rounded-xl bg-gray-900 px-5 font-bold text-white">Tentar de novo</button></Aviso>
   if (situacao === 'inexistente') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">Loja não encontrada</h1><p className="mt-1 text-sm text-gray-500">Confira o link com a agência.</p></Aviso>
-  if (situacao === 'desligada') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">{nome}</h1><p className="mt-1 text-sm text-gray-500">Esta loja ainda está sendo preparada.</p></Aviso>
+  if (situacao === 'desligada') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">{nome}</h1><p className="mt-1 text-sm text-gray-500">Esta loja está indisponível no momento.</p></Aviso>
   return <Routes>
     <Route element={<Moldura/>}>
       <Route index element={<Inicio/>}/>

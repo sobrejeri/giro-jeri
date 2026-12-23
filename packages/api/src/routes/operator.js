@@ -11,6 +11,8 @@ import { requireIndependentReceiving } from '../middleware/independentReceiving.
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine } from '../lib/lojaAgencia.js';
+import { operatorMensalidade } from './mensalidade.js';
+import { agenciaBloqueada } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import pdvRouter from './pdv.js';
@@ -285,7 +287,8 @@ router.get('/:id/public', async (req, res, next) => {
       services.sort((a, b) => (a.featured === b.featured ? 0 : a.featured ? -1 : 1));
     } catch { /* catálogo indisponível — lojinha vazia */ }
 
-    const store = lojaPublica(lojaRaw, capaRaw);
+    // Mensalidade vencida: a loja sai do ar até o admin registrar o pagamento.
+    const store = lojaPublica(await agenciaBloqueada(data.id) ? { ...lojaRaw, active: false } : lojaRaw, capaRaw);
     // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
     // "Minha loja" (o perfil /op/:id segue com os serviços acima).
     let store_services = [];
@@ -322,6 +325,7 @@ router.get('/:id/public', async (req, res, next) => {
 });
 
 router.use(authenticate, requireOperator);
+router.use(operatorMensalidade); // /mensalidade — situação, como pagar, "já paguei"
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)

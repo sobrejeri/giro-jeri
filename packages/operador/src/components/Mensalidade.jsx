@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarClock, Check, ChevronDown, Copy, Lock, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { contador, dataBR, linkZap } from '../lib/mensalidade'
+
+const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const TOM = {
+  ok:      { barra: 'bg-emerald-400', numero: 'text-white' },
+  atencao: { barra: 'bg-amber-400',   numero: 'text-amber-300' },
+  urgente: { barra: 'bg-red-500',     numero: 'text-red-400' },
+}
+
+// Situação da mensalidade. Bloqueada, confere a cada 20 s: assim que o admin
+// registra o pagamento, o painel abre sozinho.
+export function useMensalidade() {
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const q = useQuery({
+    queryKey: ['mensalidade', user?.id], queryFn: () => api.getMensalidade(), enabled: user?.user_type === 'operator',
+    refetchInterval: (x) => (x.state.data?.bloqueada ? 20_000 : 10 * 60_000), refetchOnWindowFocus: 'always', retry: 1,
+  })
+  useEffect(() => {
+    const conferir = () => qc.invalidateQueries({ queryKey: ['mensalidade'] })
+    window.addEventListener('mensalidade-vencida', conferir)
+    return () => window.removeEventListener('mensalidade-vencida', conferir)
+  }, [qc])
+  return q
+}
+
+function ComoPagar({ m }) {
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [copiado, setCopiado] = useState(false)
+  const [erroCopia, setErroCopia] = useState(false)
+  const avisar = useMutation({ mutationFn: () => api.avisarMensalidadePaga(), onSuccess: () => qc.invalidateQueries({ queryKey: ['mensalidade'] }) })
+  const avisou = !!m.avisou_pagamento_em || avisar.isSuccess
+  const zap = linkZap(m.whatsapp, `Olá! Sou da ${user?.full_name || 'agência'} e quero falar sobre a mensalidade do painel.`)
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(m.pix.chave); setErroCopia(false); setCopiado(true); setTimeout(() => setCopiado(false), 2500) } catch { setErroCopia(true) }
+  }
+  return <div className="space-y-3">
+    {m.valor ? <div className="flex items-baseline justify-between"><span className="text-sm text-zinc-400">Valor da mensalidade</span><strong className="text-xl text-white">{brl(m.valor)}</strong></div> : null}
+    {m.pix ? <div className="rounded-xl bg-white/5 p-3">
+      <p className="text-xs text-zinc-400">Chave Pix{m.pix.nome ? ` · ${m.pix.nome}` : ''}</p>
+      <div className="mt-1 flex items-center gap-3"><p className="min-w-0 flex-1 select-all break-all text-[15px] font-semibold text-white">{m.pix.chave}</p>
+        <button type="button" onClick={copiar} className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-bold text-gray-900">{copiado ? <Check size={16}/> : <Copy size={16}/>}{copiado ? 'Copiado' : 'Copiar'}</button></div>
+      {erroCopia && <p className="mt-1 text-xs text-amber-300">Segure o dedo na chave para copiar.</p>}
+    </div> : <p className="rounded-xl bg-white/5 p-3 text-sm text-zinc-300">Fale com a Turiva para receber os dados do pagamento.</p>}
+    {avisou ? <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-500/15 p-3 text-sm font-semibold text-emerald-300"><Check size={18} className="shrink-0"/>Pagamento avisado. A Turiva vai conferir e liberar.</p>
+      : m.pix && <button type="button" disabled={avisar.isPending} onClick={() => avisar.mutate()} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-60">{avisar.isPending ? 'Avisando…' : 'Já paguei'}</button>}
+    {avisar.isError && <p role="alert" className="text-sm text-red-400">{avisar.error.message}</p>}
+    {zap && <a href={zap} target="_blank" rel="noreferrer" className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-bold text-white"><MessageCircle size={17}/>Falar com a Turiva</a>}
+  </div>
+}
+
+// Cartão com o contador, no topo da tela inicial.
+export function CartaoMensalidade({ m }) {
+  const [aberto, setAberto] = useState(false)
+  const c = contador(m)
+  if (!c) return null
+  const t = TOM[c.tom]
+  return <section aria-label="Mensalidade" className="mb-4 rounded-2xl bg-[#121214] p-4 text-white shadow-sm">
+    <button type="button" onClick={() => setAberto((a) => !a)} aria-expanded={aberto} className="flex w-full items-center gap-4 text-left">
+      <span className="grid shrink-0 place-items-center rounded-xl bg-white/5 px-3 py-2 text-center"><strong className={'text-3xl font-extrabold leading-none tabular-nums ' + t.numero}>{c.dias}</strong><span className="mt-1 text-[11px] text-zinc-400">{c.dias === 1 ? 'dia' : 'dias'}</span></span>
+      <span className="min-w-0 flex-1"><span className="block font-bold leading-snug">{c.texto}</span>
+        <span className="mt-0.5 block text-sm text-zinc-400">Vencimento em {dataBR(m.vence_em)}</span>
+        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true"><span className={'block h-full rounded-full ' + t.barra} style={{ width: Math.max(3, Math.min(100, (c.dias / 30) * 100)) + '%' }}/></span></span>
+      <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-zinc-300"><span className="hidden sm:inline">Pagar</span><ChevronDown size={18} className={'transition-transform ' + (aberto ? 'rotate-180' : '')} aria-hidden="true"/></span>
+    </button>
+    {aberto && <div className="mt-4 border-t border-white/10 pt-4 sm:max-w-md"><ComoPagar m={m}/><p className="mt-3 text-xs text-zinc-400">Pagando antes do vencimento, os dias que restam são somados.</p></div>}
+  </section>
+}
+
+// Nas outras telas, só uma faixa quando faltam poucos dias.
+export function FaixaMensalidade({ m, onAbrir }) {
+  const c = contador(m)
+  if (!c || m.dias > 5) return null
+  return <button type="button" onClick={onAbrir} className={'mb-4 flex w-full items-center gap-2 rounded-xl px-4 py-2.5 text-left text-sm font-semibold ' + (c.tom === 'urgente' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900')}>
+    <CalendarClock size={17} className="shrink-0" aria-hidden="true"/><span className="flex-1">{c.texto}</span><span className="underline">Ver</span></button>
+}
+
+const LUGAR = (s) => [s.origem, s.destino].filter(Boolean).join(' → ')
+function ServicosConfirmados({ servicos }) {
+  if (!servicos?.length) return null
+  return <details className="mt-4 rounded-2xl bg-[#121214] p-4 text-white"><summary className="cursor-pointer font-bold">Clientes que já pagaram ({servicos.length})</summary>
+    <p className="mt-1 text-sm text-zinc-400">Estes serviços continuam valendo. Atenda normalmente.</p>
+    <ul className="mt-3 divide-y divide-white/10">{servicos.map((s) => <li key={s.id} className="flex items-center gap-3 py-3">
+      <div className="min-w-0 flex-1 text-sm"><p className="font-bold">{dataBR(s.data)}{s.hora ? ' às ' + String(s.hora).slice(0, 5) : ''}</p>
+        <p className="text-zinc-300">{s.cliente || 'Cliente'} · {s.pessoas} {s.pessoas === 1 ? 'pessoa' : 'pessoas'} · {s.tipo === 'tour' ? 'Passeio' : 'Translado'}</p>
+        <p className="break-words text-zinc-400">{LUGAR(s)}{s.codigo ? ` (${s.codigo})` : ''}</p></div>
+      {linkZap(s.telefone) && <a href={linkZap(s.telefone)} target="_blank" rel="noreferrer" aria-label={'WhatsApp de ' + (s.cliente || 'cliente')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600"><MessageCircle size={18}/></a>}
+    </li>)}</ul></details>
+}
+
+// Mensalidade vencida: cobre a tela toda. O painel nem é montado por baixo.
+export function BloqueioMensalidade({ m, conferindo, onConferir }) {
+  const { logout } = useAuth()
+  return <div role="dialog" aria-modal="true" aria-labelledby="mensalidade-titulo" className="fixed inset-0 z-[100] overflow-y-auto bg-black/85 p-4 backdrop-blur-sm">
+    <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center py-4">
+      <div className="rounded-3xl bg-[#121214] p-6 text-white shadow-2xl">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-red-500/15 text-red-400"><Lock size={26} aria-hidden="true"/></span>
+        <h1 id="mensalidade-titulo" className="mt-4 text-2xl font-extrabold leading-tight">{m.plano === 'teste' ? 'Seu período de teste venceu' : 'Sua mensalidade venceu'}</h1>
+        <p className="mt-2 text-[15px] text-zinc-300">Venceu em {dataBR(m.vence_em)}. O painel e a loja da agência estão desligados até o pagamento ser confirmado. Nada do que você cadastrou foi apagado.</p>
+        <div className="mt-5"><ComoPagar m={m}/></div>
+        <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-sm font-semibold text-zinc-300">
+          <button type="button" onClick={onConferir} disabled={conferindo} className="flex h-10 items-center gap-2"><RefreshCw size={16} className={conferindo ? 'animate-spin' : ''}/>Conferir liberação</button>
+          <button type="button" onClick={logout} className="flex h-10 items-center gap-2"><LogOut size={16}/>Sair</button></div>
+      </div>
+      <ServicosConfirmados servicos={m.servicos}/>
+    </div>
+  </div>
+}

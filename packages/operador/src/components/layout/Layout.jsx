@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import Header from './Header'
@@ -6,6 +6,7 @@ import NovaSolicitacaoPopup from '../NovaSolicitacaoPopup'
 import PushPrompt from '../PushPrompt'
 import SeloDoApp from '../SeloDoApp'
 import { LembreteCaixa } from '../pdv/comum'
+import { BloqueioMensalidade, CartaoMensalidade, FaixaMensalidade, useMensalidade } from '../Mensalidade'
 import { useAuth } from '../../contexts/AuthContext'
 
 export default function Layout() {
@@ -26,12 +27,21 @@ export default function Layout() {
   // Lembrete de abrir o caixa: só para a agência (operador de passeios), 1x por dia.
   const lembrarCaixa = user?.user_type === 'operator' && user?.operator_segment !== 'parking'
 
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const mensalidade = useMensalidade()
+  const m = mensalidade.data
+  if (m?.bloqueada) return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()} />
+
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden" onTouchStart={inicio} onTouchEnd={fim}>
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenu={() => setNavOpen(true)} />
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 scrollbar-thin">
+          {m?.controlada && (['/dashboard', '/estacionamento'].includes(pathname)
+            ? <CartaoMensalidade m={m} />
+            : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}
           <Outlet />
         </main>
       </div>

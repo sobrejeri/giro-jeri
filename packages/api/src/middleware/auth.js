@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../supabase.js';
+import { agenciaBloqueada } from '../services/mensalidade.js';
 
 // ── Autentica o JWT do Supabase ────────────────────────
 export async function authenticate(req, res, next) {
@@ -61,6 +62,19 @@ export function requireRole(...roles) {
 }
 
 export const requireAdmin    = requireRole('admin');
-export const requireOperator = requireRole('operator', 'admin');
+
+// Painel da agência: além do tipo de conta, a mensalidade precisa estar em dia.
+// A tela já fica coberta; aqui o servidor garante, em todas as rotas do painel.
+// Só passa a própria mensalidade (ver a situação e avisar que pagou).
+const soOperador = requireRole('operator', 'admin');
+export function requireOperator(req, res, next) {
+  soOperador(req, res, async () => {
+    if (req.user.user_type !== 'operator' || /^\/api\/operator\/mensalidade(\/|\?|$)/.test(req.originalUrl || '')) return next();
+    if (await agenciaBloqueada(req.user.id)) {
+      return res.status(402).json({ error: 'Mensalidade vencida. Faça o pagamento para liberar o painel.', code: 'mensalidade_vencida' });
+    }
+    next();
+  });
+}
 export const requireAgency   = requireRole('agency', 'operator', 'admin');
 export const requireAny      = requireRole('tourist', 'agency', 'operator', 'admin', 'finance');

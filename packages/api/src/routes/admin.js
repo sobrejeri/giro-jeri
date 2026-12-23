@@ -13,6 +13,7 @@ import {
 } from '../services/couponBroadcast.js';
 import { adminServices } from './agencyServices.js';
 import { adminStores } from './agencyStores.js';
+import { adminMensalidades } from './mensalidade.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
@@ -35,6 +36,7 @@ router.use(authenticate);
 // Serviços próprios das agências: fila de aprovação (só admin).
 router.use('/agency-services', requireAdmin, adminServices);
 router.use('/agency-stores', requireAdmin, adminStores);
+router.use('/mensalidades', requireAdmin, adminMensalidades);
 
 // ── GET /api/admin/stats ───────────────────────────────
 router.get('/stats', requireAdmin, async (req, res, next) => {

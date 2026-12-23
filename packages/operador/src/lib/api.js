@@ -144,6 +144,7 @@ async function request(path, options = {}, isRetry = false) {
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
+    if (res.status === 402 && data?.code === 'mensalidade_vencida') window.dispatchEvent(new Event('mensalidade-vencida'))
     const e = new Error(data?.error || `Erro ${res.status}`)
     e.status = res.status          // quem chama precisa distinguir 413 (corpo grande)
     throw e
@@ -257,6 +258,8 @@ export const api = {
   uploadPhoto:   (photo_data) => request('/api/auth/me/photo', { method: 'POST', body: { photo_data } }),
   uploadCover:   (photo_data) => request('/api/auth/me/cover', { method: 'POST', body: { photo_data } }),
   // Lojinha da agência (/loja/<slug> no app do turista)
+  getMensalidade: ()          => request('/api/operator/mensalidade'),
+  avisarMensalidadePaga: ()   => request('/api/operator/mensalidade/ja-paguei', { method: 'POST' }),
   getStore:      ()           => request('/api/operator/store'),
   saveStore:     (body)       => request('/api/operator/store', { method: 'PUT', body }),
   // PDV da agência

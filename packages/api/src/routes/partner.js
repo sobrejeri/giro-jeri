@@ -5,6 +5,7 @@
 // /payments/request e /payments/cart-request (resolvendo o slug de novo lá).
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { agenciaBloqueada } from '../services/mensalidade.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 
 export const partnerRouter = Router();
@@ -20,6 +21,13 @@ export async function resolvePartner(slug) {
     .eq('is_active', true)
     .maybeSingle();
   return data || null;
+}
+
+// Quem recebe a venda do link. Agência com a mensalidade vencida não atende:
+// a reserva segue para a fila geral, e o cliente não fica sem ninguém.
+export async function parceiroDaVenda(slug) {
+  const p = await resolvePartner(slug);
+  return p && !(await agenciaBloqueada(p.id)) ? p : null;
 }
 
 // Endereço da lojinha: o @ da agência (turivabrasil.com/loja/<@>).

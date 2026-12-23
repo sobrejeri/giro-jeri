@@ -38,8 +38,8 @@ adminStores.patch('/:id', async (req, res, next) => {
     const { error: upErr } = await supabase.from('users').update({ store_settings, updated_at: new Date().toISOString() }).eq('id', id.data);
     if (upErr) throw upErr;
     await supabase.from('audit_logs').insert({
-      user_id: req.user.id, entity_type: 'users', entity_id: id.data, action_type: 'loja_personalizada',
-      old_values_json: { personalizada: lerLoja(atual.store_settings).personalizada }, new_values_json: corpo.data,
+      user_id: req.user.id, entity_type: 'users', entity_id: id.data, action_type: 'update',
+      old_values_json: { personalizada: lerLoja(atual.store_settings).personalizada }, new_values_json: { acao: 'loja_personalizada', ...corpo.data },
     });
     res.json(resumo({ ...atual, store_settings }));
   } catch (err) { next(err); }

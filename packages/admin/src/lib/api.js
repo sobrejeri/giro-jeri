@@ -130,6 +130,13 @@ export { request as adminRequest }
 
 export const api = {
   // Serviços próprios das agências (fila de aprovação)
+  getMensalidades:      ()       => request('/api/admin/mensalidades'),
+  salvarAjustesMensalidade: (body) => request('/api/admin/mensalidades/ajustes', { method: 'PUT', body }),
+  definirMensalidade:   (id, body) => request('/api/admin/mensalidades/' + id, { method: 'PUT', body }),
+  pagarMensalidade:     (id, body) => request('/api/admin/mensalidades/' + id + '/pagamentos', { method: 'POST', body }),
+  pagamentosMensalidade:(id)     => request('/api/admin/mensalidades/' + id + '/pagamentos'),
+  prazoMensalidade:     (id, dias) => request('/api/admin/mensalidades/' + id + '/prazo', { method: 'POST', body: { dias } }),
+  encerrarMensalidade:  (id)     => request('/api/admin/mensalidades/' + id, { method: 'DELETE' }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),
