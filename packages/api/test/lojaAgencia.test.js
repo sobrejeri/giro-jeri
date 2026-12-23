@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'
 import { lojaSchema, lerLoja, lojaPublica } from '../src/lib/lojaAgencia.js'
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -55,5 +56,29 @@ test('endereço da loja é o @ da agência: turivabrasil.com/loja/becodepedra', 
   assert.match(ler('../src/routes/operator.js'), /slug: data\.username \|\| data\.partner_slug \|\| null/)
   // @ não tem hífen e o slug do /c/ sempre tem: um nunca abre a loja do outro.
   assert.doesNotMatch('becodepedra', /-/)
-  assert.match(ler('../../operador/src/pages/MinhaLoja.jsx'), /É o seu @\{data\.username\}/)
+  assert.match(ler('../../operador/src/pages/MinhaLoja.jsx'), /\{ENDERECO\}<strong className="text-white">\{data\.slug\}/)
+})
+
+test('agência nova ganha o código do link: sem ele a loja dizia "não encontrada"', async () => {
+  const { garantirSlugParceiro, slugParceiro } = await import('../src/services/partnerSlug.js')
+  const id = 'abcd1234-1111-4111-8111-111111111111'
+  assert.equal(slugParceiro('Agência Exemplo & Cia', id), 'agencia-exemplo-cia-abcd')
+  assert.equal(slugParceiro('', id), 'agencia-abcd')
+  const banco = (respostas) => { const gravou = []; return { gravou, from: () => { const q = { update(v) { gravou.push(v.partner_slug); return q }, select: () => q, eq: () => q, is: () => q, maybeSingle: async () => respostas.shift() }; return q } } }
+  assert.equal(await garantirSlugParceiro({ id, partner_slug: 'ja-tem' }, null), 'ja-tem')
+  const novo = banco([{ data: { partner_slug: 'x-abcd' } }]); assert.equal(await garantirSlugParceiro({ id, full_name: 'X' }, novo), 'x-abcd')
+  const repetido = banco([{ error: { code: '23505' } }, { data: { partner_slug: 'x-abcd1234' } }])
+  await garantirSlugParceiro({ id, full_name: 'X' }, repetido); assert.deepEqual(repetido.gravou, ['x-abcd', 'x-abcd1234'])
+  const corrida = banco([{ data: null }, { data: { partner_slug: 'outro-abcd' } }]); assert.equal(await garantirSlugParceiro({ id, full_name: 'X' }, corrida), 'outro-abcd')
+  assert.match(ler('../src/routes/partner.js'), /partner_slug: await garantirSlugParceiro\(data\)/)
+  assert.match(ler('../src/routes/operator.js'), /data\.partner_slug = await garantirSlugParceiro\(data\)/)
+})
+
+test('Minha loja no celular: cabe na tela, avisa o erro e desliga sem depender do formulário', () => {
+  const t = ler('../../operador/src/pages/MinhaLoja.jsx')
+  assert.match(t, /grid grid-cols-1 items-start gap-5 lg:grid-cols-/)
+  assert.match(t, /if \(form\.active\) return situacao\.mutate\(\{ active: false \}\)/)
+  assert.match(t, /if \(!zapOk\) return pedirZap\(\)/); assert.match(t, /isError && !data/)
+  // @ que começa com "admin" ou "operador" não pode ser mandado para o painel.
+  assert.match(ler('../../../.github/workflows/deploy-turista.yml'), /\/\^\\\/operador\(\\\/\|\\\$\)\//)
 })

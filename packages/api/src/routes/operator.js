@@ -9,6 +9,7 @@ import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTou
  */
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
+import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica } from '../lib/lojaAgencia.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
@@ -439,10 +440,16 @@ function emptyReviewSummary() {
 router.get('/store', async (req, res, next) => {
   try {
     // O endereço da loja é o @ da agência (turivabrasil.com/loja/<@>); sem @, o slug do link /c/.
-    let { data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url, username').eq('id', req.user.id).single();
-    if (error?.code === '42703' && /username/.test(error.message || '')) ({ data, error } = await supabase.from('users').select('store_settings, partner_slug, cover_photo_url').eq('id', req.user.id).single());
+    let { data, error } = await supabase.from('users').select('id, full_name, store_settings, partner_slug, cover_photo_url, username').eq('id', req.user.id).single();
+    if (error?.code === '42703' && /username/.test(error.message || '')) ({ data, error } = await supabase.from('users').select('id, full_name, store_settings, partner_slug, cover_photo_url').eq('id', req.user.id).single());
     if (error?.code === '42703') return res.json({ available: false, store: lerLoja(null) });
     if (error) throw error;
+    // Agência nova pode chegar aqui sem @ ou sem o código do link: sem eles a loja não abre.
+    data.partner_slug = await garantirSlugParceiro(data);
+    if (!data.username) {
+      const { garantirUsername } = await import('../services/usernameService.js');
+      data.username = await garantirUsername(req.user.id);
+    }
     // Catálogo da Turiva: as sugestões para ativar na vitrine.
     let { data: tours, error: tErr } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
       .eq('is_active', true).is('owner_operator_id', null).order('display_order', { ascending: true });

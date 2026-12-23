@@ -127,7 +127,7 @@ export default function LojaAgencia() {
                   <div className="flex min-w-0 flex-1 flex-col">
                     {s.featured && <span className="mb-0.5 inline-flex w-fit items-center gap-1 text-[11px] font-bold" style={{ color: cor }}><Flame size={12} aria-hidden="true"/>Mais procurado</span>}
                     <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-gray-900">{s.name}</h3>
-                    {s.price_from ? <p className="mt-0.5 text-[13px] text-gray-500">a partir de <strong className="text-gray-900">{brl(s.price_from)}</strong> por pessoa</p> : <p className="mt-0.5 text-[13px] text-gray-500">Valor sob cotação</p>}
+                    {s.price_from ? <p className="mt-0.5 text-[13px] text-gray-500">a partir de <strong className="text-gray-900">{brl(s.price_from)}</strong>{s.own ? '' : ' por pessoa'}</p> : <p className="mt-0.5 text-[13px] text-gray-500">Valor sob cotação</p>}
                     <div className="mt-auto flex justify-end pt-2"><BotaoCotacao passeio={s.name}/></div>
                   </div>
                 </article>)}</div>

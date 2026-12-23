@@ -29,19 +29,21 @@ function reduzir(file, largura = 1400) {
 
 export default function MeusServicos() {
   const qc = useQueryClient()
-  const { data } = useQuery({ queryKey: ['meus-servicos'], queryFn: () => api.getMyServices() })
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['meus-servicos'], queryFn: () => api.getMyServices() })
   const [editando, setEditando] = useState(null) // null | {} (novo) | servico
-  const arquivar = useMutation({ mutationFn: id => api.deleteMyService(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['meus-servicos'] }) })
+  const arquivar = useMutation({ mutationFn: id => api.deleteMyService(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['meus-servicos'] }), onError: e => window.alert(e.message || 'Não foi possível arquivar.') })
   if (data?.available === false) return null
   const lista = data?.services || []
 
-  return <section className="rounded-2xl border border-gray-200 bg-white p-4 lg:col-start-1" aria-labelledby="meus-servicos">
+  return <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 lg:col-start-1" aria-labelledby="meus-servicos">
     <div className="flex items-start gap-3">
       <div className="flex-1"><h2 id="meus-servicos" className="font-bold text-gray-900">Meus serviços</h2>
         <p className="text-xs text-gray-500">Serviços exclusivos da sua agência. Depois da aprovação da Turiva, aparecem no app para todos e na sua loja, e os pedidos vão só para você.</p></div>
       <button type="button" onClick={() => setEditando({})} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-brand px-3 text-[13px] font-bold text-white"><Plus size={15} aria-hidden="true"/>Cadastrar</button>
     </div>
-    {lista.length ? <ul className="mt-3 divide-y divide-gray-100">{lista.map(s => { const st = SITUACAO[s.status] || SITUACAO.pending; return <li key={s.id} className="flex gap-3 py-3">
+    {isLoading ? <p className="mt-3 text-sm text-gray-500">Carregando…</p>
+    : isError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Não foi possível carregar seus serviços. <button type="button" onClick={() => refetch()} className="font-bold underline">Tentar de novo</button></p>
+    : lista.length ? <ul className="mt-3 divide-y divide-gray-100">{lista.map(s => { const st = SITUACAO[s.status] || SITUACAO.pending; return <li key={s.id} className="flex gap-3 py-3">
       <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-100">{s.cover_image_url && <img src={s.cover_image_url} alt="" className="h-full w-full object-cover"/>}</div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-gray-900">{s.name}</p>
@@ -90,7 +92,7 @@ function FormServico({ servico, onClose, onSaved }) {
       <label className="mt-3 block text-sm font-semibold text-gray-700">Resumo *<input value={f.short_description} onChange={e => set('short_description', e.target.value)} maxLength={300} required placeholder="Uma frase sobre o que o cliente vai viver" className={campo}/></label>
       <label className="mt-3 block text-sm font-semibold text-gray-700">Detalhes<textarea value={f.full_description} onChange={e => set('full_description', e.target.value)} rows={4} maxLength={3000} placeholder="Roteiro, o que inclui, ponto de encontro…" className={campo}/></label>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <label className="block text-sm font-semibold text-gray-700">Duração (horas)<input value={f.duration_hours} onChange={e => set('duration_hours', e.target.value)} inputMode="decimal" placeholder="Ex.: 3" className={campo}/></label>
+        <label className="block text-sm font-semibold text-gray-700">Duração (horas)<input value={f.duration_hours} onChange={e => set('duration_hours', e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))} inputMode="decimal" placeholder="Ex.: 3" className={campo}/></label>
         <label className="block text-sm font-semibold text-gray-700">A partir de (R$)<input value={f.price_from} onChange={e => set('price_from', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="Vazio = sob cotação" className={campo}/></label>
       </div>
       <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{novo ? 'O serviço vai para a aprovação da Turiva antes de aparecer.' : 'Mudar nome, textos ou foto manda o serviço de novo para a aprovação (ele sai do ar até ser aprovado).'} O valor final é combinado na cotação.</p>

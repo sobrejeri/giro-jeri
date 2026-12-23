@@ -114,8 +114,8 @@ jobs:
             var l = window.location;
             var p = l.pathname;
             sessionStorage.setItem('spa_redirect', p + l.search + l.hash);
-            if      (p.indexOf('/admin')       !== -1) l.replace(l.protocol+'//'+l.host+'$ROOT/admin/');
-            else if (p.indexOf('/operador') !== -1) l.replace(l.protocol+'//'+l.host+'$ROOT/operador/');
+            if      (/^\/admin(\/|\$)/.test(p.slice('$ROOT'.length))) l.replace(l.protocol+'//'+l.host+'$ROOT/admin/');
+            else if (/^\/operador(\/|\$)/.test(p.slice('$ROOT'.length))) l.replace(l.protocol+'//'+l.host+'$ROOT/operador/');
             else                                       l.replace(l.protocol+'//'+l.host+'$ROOT/');
           })();
           </script>
