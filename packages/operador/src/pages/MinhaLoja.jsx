@@ -8,6 +8,7 @@ import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
 import PasseiosDaLoja from '../components/loja/PasseiosDaLoja'
+import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
 import { Bloco, Chave, Texto, campo } from '../components/loja/pecas'
 import { quadrar, reduzir } from '../components/loja/imagem'
@@ -16,7 +17,7 @@ import { quadrar, reduzir } from '../components/loja/imagem'
 // turista). O cliente escolhe o passeio e pede a cotação no WhatsApp que a
 // agência cadastra aqui; por isso a loja só liga com o WhatsApp preenchido.
 // O logo é a foto do perfil e a capa usa o mesmo envio de capa do perfil. As
-// ferramentas ficam em abas e a prévia é a própria loja (PreviaLoja).
+// ferramentas ficam em abas (na primeira montagem, em etapas: MontarLoja) e a prévia é a própria loja (PreviaLoja).
 // O painel roda em <domínio>/operador/: o app do turista fica na raiz do mesmo
 // domínio (turivabrasil.com). No endereço github.io, fica em /giro-jeri.
 const TURISTA_URL = import.meta.env.VITE_TURISTA_URL
@@ -37,7 +38,7 @@ const larga = () => window.matchMedia('(min-width: 1024px)')
 export default function MinhaLoja() {
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['minha-loja'], queryFn: () => api.getStore() })
-  const { data: perfil } = useQuery({ queryKey: ['operator-profile'], queryFn: () => api.getProfile() })
+  const { data: perfil, isError: semPerfil } = useQuery({ queryKey: ['operator-profile'], queryFn: () => api.getProfile() })
   const servicos = useQuery({ queryKey: ['meus-servicos'], queryFn: () => api.getMyServices() })
   const [form, setForm] = useState(null)
   const [aba, setAba] = useState('visual')
@@ -45,6 +46,9 @@ export default function MinhaLoja() {
   const [logo, setLogo] = useState(null) // { cheio, inteiro } quando precisa escolher
   const [aviso, setAviso] = useState(null)
   const [copiado, setCopiado] = useState(false)
+  // Etapa aberta na montagem: null = ainda não começou; false = loja já montada.
+  const [etapa, setEtapa] = useState(null)
+  const montando = !!etapa && !form?.active
   const [verPrevia, setVerPrevia] = useState(false)
   const [versao, setVersao] = useState(0) // passeios/fotos salvos: a prévia busca de novo
   const [pc, setPc] = useState(() => larga().matches)
@@ -61,6 +65,8 @@ export default function MinhaLoja() {
     const t = setTimeout(() => setAviso(null), aviso.ok ? 3000 : 7000)
     return () => clearTimeout(t)
   }, [aviso])
+  // Na montagem, a própria etapa mostra que salvou: o aviso cobriria o título dela.
+  const deuCerto = texto => setAviso(montando ? null : { ok: true, texto })
   const falhou = padrao => e => setAviso({ ok: false, texto: e.message || padrao })
   const guardar = store => qc.setQueryData(['minha-loja'], old => ({ ...old, store: { ...store, destaque_ids: store.destaque_ids || old.store.destaque_ids } }))
 
@@ -73,7 +79,7 @@ export default function MinhaLoja() {
   })
   const salvar = useMutation({
     mutationFn: body => api.saveStore(body),
-    onSuccess: r => { guardar(r.store); setForm(paraForm(r.store)); setAviso({ ok: true, texto: 'Loja salva.' }) },
+    onSuccess: r => { guardar(r.store); setForm(paraForm(r.store)); deuCerto('Loja salva.') },
     onError: falhou('Não foi possível salvar.'),
   })
   const catalogo = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo(), staleTime: 60_000 })
@@ -83,18 +89,20 @@ export default function MinhaLoja() {
     onSuccess: (r, { active }) => {
       guardar(r.store)
       setForm(f => active ? paraForm(r.store) : { ...f, active: false })
+      if (montando && active) document.querySelector('main')?.scrollTo({ top: 0 })
+      setEtapa(false)
       setAviso({ ok: true, texto: active ? 'Sua loja está no ar.' : 'Loja desligada.' })
     },
     onError: falhou('Não foi possível mudar a situação da loja.'),
   })
   const enviarCapa = useMutation({
     mutationFn: foto => foto ? api.uploadCover(foto) : api.removeCover(),
-    onSuccess: r => { setCapa(null); qc.setQueryData(['minha-loja'], old => ({ ...old, cover_url: r.url || null })); setVersao(v => v + 1); setAviso({ ok: true, texto: r.url ? 'Capa atualizada.' : 'Capa removida.' }) },
+    onSuccess: r => { setCapa(null); qc.setQueryData(['minha-loja'], old => ({ ...old, cover_url: r.url || null })); setVersao(v => v + 1); deuCerto(r.url ? 'Capa atualizada.' : 'Capa removida.') },
     onError: e => { setCapa(null); falhou('Não foi possível enviar a capa.')(e) },
   })
   const enviarLogo = useMutation({
     mutationFn: foto => api.uploadPhoto(foto),
-    onSuccess: r => { setLogo(null); qc.setQueryData(['operator-profile'], old => old && { ...old, profile_photo_url: r.url }); qc.invalidateQueries({ queryKey: ['operator-profile'] }); setVersao(v => v + 1); setAviso({ ok: true, texto: 'Logo atualizado.' }) },
+    onSuccess: r => { setLogo(null); qc.setQueryData(['operator-profile'], old => old && { ...old, profile_photo_url: r.url }); qc.invalidateQueries({ queryKey: ['operator-profile'] }); setVersao(v => v + 1); deuCerto('Logo atualizado.') },
     onError: falhou('Não foi possível enviar o logo.'),
   })
 
@@ -123,13 +131,14 @@ export default function MinhaLoja() {
   const irPara = nova => { setAba(nova); setTimeout(() => document.getElementById('ferramentas-loja')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }
   function pedirZap() {
     setErroZap(true)
+    if (montando) setEtapa(1)
     setAviso({ ok: false, texto: 'Informe o WhatsApp da agência com DDD.' })
     irPara('contato'); setTimeout(() => campoZap.current?.focus({ preventScroll: true }), 0)
   }
   function alternarLoja() {
     if (form.active) return situacao.mutate({ active: false })
     if (!zapOk) return pedirZap()
-    if (faltam.length) return irPara(faltam[0][3])
+    if (faltam.length && !montando) return irPara(faltam[0][3])
     situacao.mutate({ active: true, body: corpo() })
   }
   function enviarForm(e) {
@@ -173,6 +182,77 @@ export default function MinhaLoja() {
   const abas = [['visual', 'Visual'], ['passeios', 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
+  const dicaCapa = personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'
+  const camposMarca = <>
+    <div className="flex items-center gap-4">
+      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-gray-200 text-3xl font-extrabold text-white" style={{ background: perfil?.profile_photo_url ? '#fff' : cor }}>
+        {perfil?.profile_photo_url ? <img src={perfil.profile_photo_url} alt="Logo atual" className="h-full w-full object-cover"/> : (form.nome || perfil?.full_name || '?')[0]}</span>
+      <div className="min-w-0 flex-1"><label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 px-4 text-sm font-bold text-gray-800 focus-within:ring-2 focus-within:ring-brand/40">
+        {enviarLogo.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16} aria-hidden="true"/>}{perfil?.profile_photo_url ? 'Trocar logo' : 'Enviar logo'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={trocarLogo} disabled={enviarLogo.isPending} className="sr-only"/></label>
+        <p className="mt-1.5 text-xs text-gray-500">É também a foto do seu perfil na Turiva.</p></div>
+    </div>
+    {completo && <Texto rotulo="Nome da loja" valor={form.nome} onChange={v => set('nome', v)} max={60} placeholder={perfil?.full_name || ''} dica="Vazio, aparece o nome do seu cadastro."/>}
+  </>
+  const camposCor = <>
+    <div className="flex flex-wrap gap-3">{CORES.map(([c, nome]) => <button key={c} type="button" onClick={() => set('color', c)} aria-label={nome} aria-pressed={cor === c}
+      className={'h-10 w-10 rounded-full ring-offset-2 ' + (cor === c ? 'ring-2 ring-gray-900' : '')} style={{ background: c }}/>)}
+      {completo && <label className={'relative grid h-10 w-10 cursor-pointer place-items-center rounded-full text-white ring-offset-2 focus-within:ring-2 focus-within:ring-gray-900 ' + (corPropria ? 'ring-2 ring-gray-900' : '')}
+        style={{ background: corPropria ? cor : 'conic-gradient(#e11d48,#f59e0b,#16a34a,#0891b2,#4f46e5,#c026d3,#e11d48)' }}><Pipette size={16} aria-hidden="true" className="drop-shadow"/>
+        <input type="color" value={cor} onChange={e => set('color', e.target.value)} aria-label="Escolher outra cor" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/></label>}</div>
+    {completo && <p className="text-xs text-gray-500">Toque no último círculo para usar a cor exata da sua marca. Cor muito clara é escurecida um pouco, para o texto branco aparecer.</p>}
+  </>
+  const camposCapa = <>
+    <label className="relative flex h-36 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 text-sm font-semibold text-gray-600 focus-within:ring-2 focus-within:ring-brand/40" style={capaAtual ? undefined : { background: cor + '1a' }}>
+      {capaAtual && <img src={capaAtual} alt="" className="absolute inset-0 h-full w-full object-cover"/>}
+      <span className="relative inline-flex items-center gap-2 rounded-lg bg-white/90 px-3 py-2 shadow-sm">{enviarCapa.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16}/>}{capaAtual ? 'Trocar capa' : 'Enviar capa'}</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={trocarCapa} disabled={enviarCapa.isPending} className="sr-only"/>
+    </label>
+    {completo && data.cover_url && !capa && <button type="button" disabled={enviarCapa.isPending} onClick={() => { if (window.confirm('Remover a foto de capa? Ela também sai do seu perfil.')) enviarCapa.mutate(null) }} className="inline-flex h-10 items-center gap-2 text-sm font-semibold text-red-600"><Trash2 size={15} aria-hidden="true"/>Remover capa</button>}
+  </>
+  const camposDescricao = <>
+    <Texto rotulo="Sobre a agência" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder="Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região."/>
+  </>
+  const camposContato = <>
+    <label className="block text-sm font-semibold text-gray-700">WhatsApp da agência <span className="text-red-600">*</span>
+      <input ref={campoZap} aria-invalid={erroZap || undefined} value={form.whatsapp || ''} onChange={e => { setErroZap(false); setAviso(null); set('whatsapp', mascara(e.target.value)) }} inputMode="tel" autoComplete="tel-national" placeholder="(88) 99999-9999" className={campo + (erroZap ? ' !border-red-500' : '')}/>
+      <span className="mt-1 block text-xs font-normal text-gray-500">Aparece na loja. É por ele que os clientes falam com você.</span>
+    </label>
+    {!form.whatsapp && telPerfil && <button type="button" onClick={() => { setErroZap(false); setAviso(null); set('whatsapp', telPerfil) }} className="!mt-2 text-[13px] font-semibold text-brand">Usar o telefone do cadastro: {telPerfil}</button>}
+    <Texto rotulo="Instagram" valor={form.instagram} onChange={v => set('instagram', v)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@suaagencia"/>
+    <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
+  </>
+  const listaPasseios = <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
+  const criarServicos = catalogo.data?.available ? <Link to="/catalogo" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
+            <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
+            <ChevronRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
+          </Link> : catalogo.isLoading ? null : <MeusServicos/>
+
+  // Montagem em etapas: só conta o que já está salvo.
+  const plural = passeiosNaLoja === 1 ? '1 passeio' : `${passeiosNaLoja} passeios`
+  const logoOk = !!perfil?.profile_photo_url || semPerfil
+  const etapas = [
+    { titulo: 'Contato', feita: !!data.store.whatsapp, ok: zapOk, falta: 'Informe o WhatsApp da agência com DDD.', resumo: mascara(data.store.whatsapp || ''), conteudo: camposContato },
+    { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
+    { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
+    { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
+    { titulo: 'Passeios', feita: passeiosNaLoja > 0, ok: passeiosNaLoja > 0 && !vitrine.isPending, falta: 'Ative pelo menos um passeio para continuar.', resumo: plural, conteudo: <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div> },
+  ]
+  // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
+  const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }
+  if (etapa === null) {
+    // Espera logo e serviços carregarem para não abrir na etapa errada.
+    if (!form.active && ((!perfil && !semPerfil) || servicos.isLoading)) return <PageSpinner />
+    setEtapa(form.active || !faltam.length ? false : seguinte(0))
+    return <PageSpinner />
+  }
+  function continuar(n) {
+    if (!zapOk) return pedirZap()
+    if (!pendente) return setEtapa(seguinte(n))
+    salvar.mutate(corpo(), { onSuccess: () => setEtapa(seguinte(n)) })
+  }
+
   const tile = 'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] py-3.5 text-[12px] font-semibold text-white/90 active:bg-white/15'
 
   return <div className="mx-auto max-w-5xl lg:p-6">
@@ -183,6 +263,8 @@ export default function MinhaLoja() {
         comprido dos serviços e a tela saía cortada. */}
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-5">
+        {montando ? <MontarLoja etapas={etapas} atual={etapa} onAbrir={setEtapa} onContinuar={continuar} salvando={salvar.isPending} endereco={ENDERECO} slug={data.slug}
+          onPrevia={!pc && previa ? () => setVerPrevia(true) : null} onLigar={alternarLoja} ligando={situacao.isPending}/> : <>
         {/* Situação da loja + link, no estilo dos outros painéis */}
         <section className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="Situação da loja">
           <div className="rounded-2xl bg-white/[0.07] p-4">
@@ -194,15 +276,16 @@ export default function MinhaLoja() {
             </div>
             {!form.active && faltam.length > 0 && <p className="mt-2 text-[13px] text-amber-300">{faltam.length === 1 ? `Falta 1 passo: ${faltam[0][1].toLowerCase().replace('whatsapp', 'WhatsApp')}.` : `Faltam ${faltam.length} passos abaixo`} para ligar e compartilhar o link.</p>}
             {personalizada && <p className="mt-1 text-[12px] font-semibold text-emerald-300">Loja personalizada com a sua marca</p>}
-            {url ? <p className="mt-3 select-all break-all text-[14px] text-white/60">{ENDERECO}<strong className="text-white">{data.slug}</strong></p>
+            {url ? <><p className="mt-3 select-all break-all text-[14px] text-white/60">{ENDERECO}<strong className="text-white">{data.slug}</strong></p>
+                <Link to="/perfil" className="mt-1 inline-flex h-8 items-center gap-1 text-[13px] font-bold text-white"><AtSign size={14} aria-hidden="true"/>Trocar o @</Link></>
               : <p className="mt-3 text-[13px] text-amber-300">Escolha o seu @ em Perfil para criar o endereço da loja.</p>}
           </div>
-          {url && <div className="mt-2 grid grid-cols-4 gap-2">
+          {url && <div className={'mt-2 grid gap-2 ' + (pc ? 'grid-cols-3' : 'grid-cols-4')}>
+            {!pc && <button type="button" onClick={() => setVerPrevia(true)} className={tile}><Eye size={20} aria-hidden="true"/>Prévia</button>}
             <button type="button" onClick={form.active ? copiar : avisarDesligada} className={tile + (form.active ? '' : ' opacity-40')}>{copiado ? <Check size={20} className="text-emerald-400" aria-hidden="true"/> : <Copy size={20} aria-hidden="true"/>}{copiado ? 'Copiado' : 'Copiar'}</button>
             <button type="button" onClick={form.active ? compartilhar : avisarDesligada} className={tile + (form.active ? '' : ' opacity-40')}><Share2 size={20} aria-hidden="true"/>Enviar</button>
             {form.active ? <a href={url} target="_blank" rel="noopener noreferrer" className={tile}><ExternalLink size={20} aria-hidden="true"/>Ver loja</a>
               : <button type="button" onClick={avisarDesligada} className={tile + ' opacity-40'}><ExternalLink size={20} aria-hidden="true"/>Ver loja</button>}
-            <Link to="/perfil" className={tile}><AtSign size={20} aria-hidden="true"/>Trocar @</Link>
           </div>}
         </section>
 
@@ -222,66 +305,32 @@ export default function MinhaLoja() {
         <div id="painel-loja" role="tabpanel" aria-labelledby={'aba-' + aba} className="space-y-5">
         <form className={['passeios', 'resultados'].includes(aba) ? 'hidden' : 'space-y-5'} onSubmit={enviarForm}>
           {aba === 'visual' && <>
-            <Bloco titulo="Sua marca">
-              <div className="flex items-center gap-4">
-                <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-gray-200 text-3xl font-extrabold text-white" style={{ background: perfil?.profile_photo_url ? '#fff' : cor }}>
-                  {perfil?.profile_photo_url ? <img src={perfil.profile_photo_url} alt="Logo atual" className="h-full w-full object-cover"/> : (form.nome || perfil?.full_name || '?')[0]}</span>
-                <div className="min-w-0 flex-1"><label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 px-4 text-sm font-bold text-gray-800 focus-within:ring-2 focus-within:ring-brand/40">
-                  {enviarLogo.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16} aria-hidden="true"/>}{perfil?.profile_photo_url ? 'Trocar logo' : 'Enviar logo'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={trocarLogo} disabled={enviarLogo.isPending} className="sr-only"/></label>
-                  <p className="mt-1.5 text-xs text-gray-500">É também a foto do seu perfil na Turiva.</p></div>
-              </div>
-              {completo && <Texto rotulo="Nome da loja" valor={form.nome} onChange={v => set('nome', v)} max={60} placeholder={perfil?.full_name || ''} dica="Vazio, aparece o nome do seu cadastro."/>}
-            </Bloco>
-            <Bloco titulo="Cor da loja" dica="Topo, botões e detalhes seguem esta cor.">
-              <div className="flex flex-wrap gap-3">{CORES.map(([c, nome]) => <button key={c} type="button" onClick={() => set('color', c)} aria-label={nome} aria-pressed={cor === c}
-                className={'h-10 w-10 rounded-full ring-offset-2 ' + (cor === c ? 'ring-2 ring-gray-900' : '')} style={{ background: c }}/>)}
-                {completo && <label className={'relative grid h-10 w-10 cursor-pointer place-items-center rounded-full text-white ring-offset-2 focus-within:ring-2 focus-within:ring-gray-900 ' + (corPropria ? 'ring-2 ring-gray-900' : '')}
-                  style={{ background: corPropria ? cor : 'conic-gradient(#e11d48,#f59e0b,#16a34a,#0891b2,#4f46e5,#c026d3,#e11d48)' }}><Pipette size={16} aria-hidden="true" className="drop-shadow"/>
-                  <input type="color" value={cor} onChange={e => set('color', e.target.value)} aria-label="Escolher outra cor" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/></label>}</div>
-              {completo && <p className="text-xs text-gray-500">Toque no último círculo para usar a cor exata da sua marca. Cor muito clara é escurecida um pouco, para o texto branco aparecer.</p>}
-            </Bloco>
-            <Bloco titulo="Foto de capa" dica={personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'}>
-              <label className="relative flex h-36 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 text-sm font-semibold text-gray-600 focus-within:ring-2 focus-within:ring-brand/40" style={capaAtual ? undefined : { background: cor + '1a' }}>
-                {capaAtual && <img src={capaAtual} alt="" className="absolute inset-0 h-full w-full object-cover"/>}
-                <span className="relative inline-flex items-center gap-2 rounded-lg bg-white/90 px-3 py-2 shadow-sm">{enviarCapa.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16}/>}{capaAtual ? 'Trocar capa' : 'Enviar capa'}</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={trocarCapa} disabled={enviarCapa.isPending} className="sr-only"/>
-              </label>
-              {completo && data.cover_url && !capa && <button type="button" disabled={enviarCapa.isPending} onClick={() => { if (window.confirm('Remover a foto de capa? Ela também sai do seu perfil.')) enviarCapa.mutate(null) }} className="inline-flex h-10 items-center gap-2 text-sm font-semibold text-red-600"><Trash2 size={15} aria-hidden="true"/>Remover capa</button>}
-            </Bloco>
-            <Bloco titulo="Descrição" dica={personalizada ? 'Aparece na prévia do link no WhatsApp.' : undefined}>
-              <Texto rotulo="Sobre a agência" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder="Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região."/>
-            </Bloco>
+            <Bloco titulo="Sua marca">{camposMarca}</Bloco>
+            <Bloco titulo="Cor da loja" dica="Topo, botões e detalhes seguem esta cor.">{camposCor}</Bloco>
+            <Bloco titulo="Foto de capa" dica={dicaCapa}>{camposCapa}</Bloco>
+            <Bloco titulo="Descrição" dica={personalizada ? 'Aparece na prévia do link no WhatsApp.' : undefined}>{camposDescricao}</Bloco>
           </>}
 
           {aba === 'contato' && <Bloco titulo="Atendimento">
-            <label className="block text-sm font-semibold text-gray-700">WhatsApp da agência <span className="text-red-600">*</span>
-              <input ref={campoZap} aria-invalid={erroZap || undefined} value={form.whatsapp || ''} onChange={e => { setErroZap(false); setAviso(null); set('whatsapp', mascara(e.target.value)) }} inputMode="tel" autoComplete="tel-national" placeholder="(88) 99999-9999" className={campo + (erroZap ? ' !border-red-500' : '')}/>
-              <span className="mt-1 block text-xs font-normal text-gray-500">Aparece na loja. É por ele que os clientes falam com você.</span>
-            </label>
-            {!form.whatsapp && telPerfil && <button type="button" onClick={() => { setErroZap(false); setAviso(null); set('whatsapp', telPerfil) }} className="!mt-2 text-[13px] font-semibold text-brand">Usar o telefone do cadastro: {telPerfil}</button>}
-            <Texto rotulo="Instagram" valor={form.instagram} onChange={v => set('instagram', v)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@suaagencia"/>
-            <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
+            {camposContato}
           </Bloco>}
         </form>
 
         {aba === 'passeios' && <>
-          <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
-          {catalogo.data?.available ? <Link to="/catalogo" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
-            <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
-            <ChevronRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
-          </Link> : catalogo.isLoading ? null : <MeusServicos/>}
+          {listaPasseios}
+          {criarServicos}
         </>}
         {aba === 'resultados' && <ResultadosLoja personalizada={personalizada}/>}
         </div>
-        {!personalizada && <ConvitePersonalizada/>}
+        {/* Oferta do plano: só com a loja no ar, para não parecer mais uma etapa. */}
+        {!personalizada && form.active && aba === 'visual' && <ConvitePersonalizada/>}
 
-        {/* Prévia (no celular) e salvar ficam à mão (o canto é do assistente). */}
-        {(pendente || (!pc && previa)) && <div className="sticky bottom-4 z-20 mr-16 flex gap-2 lg:mr-0">
-          {!pc && previa && <button type="button" onClick={() => setVerPrevia(true)} className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#121214] px-5 text-sm font-bold text-white shadow-lg"><Eye size={17} aria-hidden="true"/>Prévia</button>}
-          {pendente && <button type="button" onClick={enviarForm} disabled={salvar.isPending} className="h-12 flex-1 rounded-xl bg-brand px-4 text-sm font-bold text-white shadow-lg disabled:opacity-60 lg:flex-none lg:px-8">{salvar.isPending ? 'Salvando…' : 'Salvar alterações'}</button>}
+        {/* Barra de salvar no rodapé, como nos outros formulários do painel. */}
+        {pendente && <div className="sticky -bottom-4 z-20 -mx-4 flex gap-2 border-t border-gray-100 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-t-2xl lg:border lg:px-4">
+          {!pc && previa && <button type="button" onClick={() => setVerPrevia(true)} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-800"><Eye size={17} aria-hidden="true"/>Prévia</button>}
+          <button type="button" onClick={enviarForm} disabled={salvar.isPending} className="h-12 flex-[2] rounded-xl bg-brand px-4 text-sm font-bold text-white disabled:opacity-60">{salvar.isPending ? 'Salvando…' : 'Salvar alterações'}</button>
         </div>}
+        </>}
       </div>
 
       {/* No computador, a loja de verdade ao lado, mudando enquanto a agência edita. */}

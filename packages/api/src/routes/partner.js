@@ -37,7 +37,8 @@ export async function parceiroDaVenda(slug) {
 // Endereço da lojinha: o @ da agência (turivabrasil.com/loja/<@>).
 async function resolverEnderecoDaLoja(slug) {
   const s = String(slug || '').toLowerCase().trim().replace(/^@/, '');
-  if (!/^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/.test(s)) return null;
+  // Conta criada fora do cadastro pode ter hífen no @: o painel mostra esse endereço, então ele abre.
+  if (!/^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/.test(s)) return null;
   const { data, error } = await supabase.from('users').select('id, full_name, profile_photo_url, partner_slug')
     .eq('username', s).eq('user_type', 'operator').eq('is_active', true).maybeSingle();
   if (error && error.code !== '42703') throw error; // falha não é "loja não encontrada"

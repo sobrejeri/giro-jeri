@@ -83,3 +83,16 @@ test('Minha loja no celular: cabe na tela, avisa o erro e desliga sem depender d
   // @ que começa com "admin" ou "operador" não pode ser mandado para o painel.
   assert.match(ler('../../../.github/workflows/deploy-turista.yml'), /\/\^\\\/operador\(\\\/\|\\\$\)\//)
 })
+
+test('primeira montagem em etapas: uma por vez, salva antes de seguir e ligar é a última', () => {
+  const t = ler('../../operador/src/pages/MinhaLoja.jsx'), m = ler('../../operador/src/components/loja/MontarLoja.jsx')
+  assert.deepEqual([...t.matchAll(/\{ titulo: '([^']+)', feita:/g)].map((x) => x[1]), ['Contato', 'Logo e cor', 'Foto de capa', 'Descrição', 'Passeios'])
+  assert.match(m, /liberada=\{e\.feita \|\| atual === i \+ 1\}/, 'a próxima só abre com a anterior pronta')
+  assert.match(m, /falta < 0 && atual === final \?/, 'ligar só com tudo pronto')
+  assert.match(t, /salvar\.mutate\(corpo\(\), \{ onSuccess: \(\) => setEtapa\(seguinte\(n\)\) \}\)/, 'erro ao salvar não avança')
+  assert.match(t, /!personalizada && form\.active && aba === 'visual' && <ConvitePersonalizada\/>/, 'a oferta do plano não aparece na montagem')
+})
+
+test('@ com hífen, criado fora do cadastro, também abre a loja', () => {
+  assert.match(ler('../src/routes/partner.js'), /\[a-z0-9\]\(\?:\[a-z0-9\._-\]\{1,28\}\[a-z0-9\]\)/)
+})

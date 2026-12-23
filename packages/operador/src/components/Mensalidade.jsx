@@ -155,7 +155,7 @@ export function ConvitePersonalizada() {
   const { user } = useAuth()
   const zap = linkZap(useMensalidade().data?.whatsapp, `Olá! Sou da ${user?.full_name || 'agência'} e quero a loja personalizada.`)
   if (!zap) return null
-  return <section className="flex flex-col gap-3 rounded-2xl bg-[#121214] p-5 text-white sm:flex-row sm:items-center"><div className="flex-1"><h2 className="font-bold">Loja com a sua marca</h2>
-    <p className="mt-1 text-sm text-zinc-400">Suas cores, seu logo e só os seus passeios, no mesmo link.</p></div>
-    <a href={zap} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white"><MessageCircle size={17}/>Quero esta loja</a></section>
+  return <section className="flex flex-col gap-3 rounded-2xl bg-[#121214] p-5 text-white sm:flex-row sm:items-center"><div className="flex-1"><h2 className="font-bold">Venda direto na sua loja</h2>
+    <p className="mt-1 text-sm text-zinc-400">No plano mensal, o cliente reserva e paga na sua loja, sem precisar pedir cotação no WhatsApp.</p></div>
+    <a href={zap} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white"><MessageCircle size={17}/>Falar com a Turiva</a></section>
 }

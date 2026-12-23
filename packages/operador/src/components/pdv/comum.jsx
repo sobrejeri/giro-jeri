@@ -94,7 +94,7 @@ export function useEtapas(ultima, jaFeito = false) {
       onProximo: () => { const prox = Math.min(n + 1, ultima); setAtual(prox); setMax(m => Math.max(m, prox)) } }),
   }
 }
-export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = true, ultima, onAbrir, onProximo, podeAvancar = true, falta }) {
+export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = true, ultima, onAbrir, onProximo, podeAvancar = true, falta, textoAvancar = 'Continuar' }) {
   const ref = useRef(null)
   useEffect(() => { if (aberta && n > 1) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [aberta, n])
   const badge = feita && !aberta
@@ -111,7 +111,7 @@ export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = t
     {aberta && <div className="mt-3 space-y-3">{children}
       {!ultima && <>
         {!podeAvancar && falta && <p className="text-xs font-semibold text-amber-700">{falta}</p>}
-        <button type="button" onClick={onProximo} disabled={!podeAvancar} className="flex h-11 w-full items-center justify-center rounded-xl bg-[#121214] text-sm font-bold text-white disabled:opacity-40">Continuar</button>
+        <button type="button" onClick={onProximo} disabled={!podeAvancar} className="flex h-11 w-full items-center justify-center rounded-xl bg-[#121214] text-sm font-bold text-white disabled:opacity-40">{textoAvancar}</button>
       </>}
     </div>}
   </section>
