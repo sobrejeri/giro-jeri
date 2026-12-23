@@ -360,7 +360,7 @@ export function TopoPdv({ atalhos = [] }) {
       </div>
     </div>
     {atalhos.length > 0 && <div className="mt-2 grid grid-cols-4 gap-2">{atalhos.map(([Ic, rot, acao]) =>
-      <button key={rot} type="button" onClick={acao} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15">
+      <button key={rot} type="button" onClick={acao} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[11px] font-semibold tracking-tight text-white/90 active:bg-white/15">
         <Ic size={20} aria-hidden="true"/>{rot}</button>)}</div>}
     {caixaModal && <CaixaModal caixa={caixa} onClose={() => setCaixaModal(false)}/>}
   </div>

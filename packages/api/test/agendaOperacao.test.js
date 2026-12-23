@@ -83,7 +83,9 @@ test('topo de Operações: faixa Hoje, próxima saída e o que pede ação', asy
     R({ id: 'e', service_date: '2026-12-16', status_commercial: 'awaiting_acceptance' }),                       // não conta
     R({ id: 'f', service_date: '2026-12-18', service_time: '07:00:00' }),
   ]
-  assert.deepEqual(resumoDoDia(lista, agora), { servicos: 3, valor: 680, semDespacho: 1 })
+  assert.deepEqual(resumoDoDia(lista, agora), { servicos: 3, concluidos: 0, valor: 580, aReceber: 100, semDespacho: 1 }, 'não paga não entra no valor pago')
+  const feita = R({ id: 'g', service_date: '2026-12-16', status_operational: 'completed', operational_assignments: os })
+  assert.deepEqual(resumoDoDia([feita], agora), { servicos: 1, concluidos: 1, valor: 100, aReceber: 0, semDespacho: 0 })
   const p = proximaSaida(lista, agora)
   assert.equal(p.b.id, 'b'); assert.equal(p.acao, 'iniciar')
   assert.deepEqual(quandoSai(p.b, agora), { texto: 'Sai em 1h15', logo: true })
@@ -92,7 +94,8 @@ test('topo de Operações: faixa Hoje, próxima saída e o que pede ação', asy
   assert.equal(quandoSai(lista[5], agora).texto, 'Em 2 dias · 18/12 às 07:00')
   assert.equal(proximaSaida([lista[0], lista[3]], agora), null, 'nada daqui para frente')
   const tela = fs.readFileSync(new URL('../../operador/src/pages/Dashboard.jsx', import.meta.url), 'utf8')
-  assert.match(tela, /<ResumoHoje reservas=\{allBooks\}/)
+  assert.match(tela, /<ResumoHoje reservas=\{listaFiltrada && agendaInteira \? filaSaidas : allBooks\}/, 'filtrar a lista não muda o resumo de hoje')
+  assert.match(tela, /tab === 'active' && visao !== 'agenda'/, 'o calendário mostra as concluídas do dia, para bater com o valor')
   assert.doesNotMatch(tela, /\{stats\.map\(\(s\) => <StatCard/, 'os 4 cartões de contagem saíram')
   assert.match(tela, /semAvisoIndisponivel/, 'prévia indisponível não deixa quadro vazio')
   assert.match(tela, /<ControleSinais key=\{user\.id\}/, 'o quadro do teste do Pix (com o sinal externo) continua')

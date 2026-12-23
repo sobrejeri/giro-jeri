@@ -143,7 +143,7 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
         </div>
         </>}
         <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 px-2 text-[11px] font-medium text-gray-500">
-          {['vencida', 'urgente', 'pagamento', 'ok'].map((n) => (
+          {['vencida', 'urgente', 'pagamento', 'ok', 'concluida'].map((n) => (
             <span key={n} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${NIVEIS[n].cor}`} />{NIVEIS[n].rotulo}</span>
           ))}
         </div>

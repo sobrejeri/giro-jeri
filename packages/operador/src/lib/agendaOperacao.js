@@ -111,16 +111,19 @@ export function ordenarPorAcao(reservas, agora = new Date()) {
 
 const ENCERRADA = ['completed', 'cancelled', 'in_progress', 'en_route']
 
-/** Resumo do dia de hoje: serviços (aceitos, não cancelados), valor e sem despacho. */
+/** Resumo do dia de hoje: serviços (aceitos, não cancelados) e sem despacho.
+ *  `valor` soma só o que o cliente PAGOU; o que falta pagar vai em `aReceber`. */
 export function resumoDoDia(reservas, agora = new Date()) {
   const hoje = isoDoDia(agora)
-  const r = { servicos: 0, valor: 0, semDespacho: 0 }
+  const r = { servicos: 0, concluidos: 0, valor: 0, aReceber: 0, semDespacho: 0 }
   for (const b of reservas || []) {
     if (b?.service_date !== hoje) continue
     const s = situacaoReserva(b, agora)
     if (!s || s.nivel === 'cancelada') continue
     r.servicos += 1
-    r.valor = Math.round((r.valor + Number(b.total_amount || 0)) * 100) / 100
+    if (s.nivel === 'concluida') r.concluidos += 1
+    const campo = b.status_commercial === 'paid' ? 'valor' : 'aReceber'
+    r[campo] = Math.round((r[campo] + Number(b.total_amount || 0)) * 100) / 100
     if (b.status_commercial === 'paid' && !temOS(b) && !['in_progress', 'completed', 'en_route'].includes(b.status_operational)) r.semDespacho += 1
   }
   return r

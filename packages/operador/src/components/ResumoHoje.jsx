@@ -57,15 +57,16 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
       <div className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="Resumo de hoje">
         <div className="grid grid-cols-[1.35fr_1fr] gap-2">
           <div className="rounded-2xl bg-white/[0.07] p-3.5">
-            <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Valor do dia</p>
+            <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Pago · serviços de hoje</p>
               <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
             <p className="mt-1 truncate text-[22px] font-bold leading-tight tabular-nums">{oculto ? 'R$ ••••' : moeda(hoje.valor)}</p>
-            <p className="mt-1 text-[12px] text-white/60">{hoje.servicos} {hoje.servicos === 1 ? 'serviço hoje' : 'serviços hoje'} · reservas da plataforma</p>
+            <p className="mt-1 text-[12px] text-white/60">{hoje.servicos ? `${hoje.servicos} ${hoje.servicos === 1 ? 'reserva' : 'reservas'}${hoje.concluidos ? ` · ${hoje.concluidos} ${hoje.concluidos === 1 ? 'concluída' : 'concluídas'}` : ''}` : 'Nenhuma reserva hoje'}</p>
+            {hoje.aReceber > 0 && <p className="mt-0.5 text-[12px] text-amber-300">{oculto ? 'R$ ••••' : moeda(hoje.aReceber)} a receber</p>}
           </div>
           <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
             <p className="flex items-center gap-1.5 text-[12px] text-white/60"><Truck size={14} aria-hidden="true" />Sem despacho</p>
             <p className={`text-[22px] font-bold tabular-nums ${hoje.semDespacho ? 'text-amber-300' : ''}`}>{hoje.semDespacho}</p>
-            <p className="text-[12px] text-white/60">{hoje.semDespacho ? 'para resolver' : 'tudo despachado'}</p>
+            <p className="text-[12px] text-white/60">{hoje.semDespacho ? 'para resolver' : hoje.servicos ? 'tudo despachado' : 'nada para hoje'}</p>
           </div>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-2">

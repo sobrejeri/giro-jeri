@@ -660,7 +660,9 @@ export default function Dashboard() {
     let list = allBooks
     // "Ativas" (padrão) = tudo em aberto — exclui só concluídas (e canceladas,
     // que já vêm à parte). Concluídas/Canceladas ficam atrás de "Mais filtros".
-    if (tab === 'active')     list = allBooks.filter((b) => b.status_operational !== 'completed')
+    // No calendário as concluídas continuam no dia delas: sem isso o valor de
+    // hoje aparecia no topo e o dia dizia "0 reservas".
+    if (tab === 'active' && visao !== 'agenda') list = allBooks.filter((b) => b.status_operational !== 'completed')
     if (tab === 'pending')    list = paidBooks.filter((b) => !hasOS(b) && b.status_operational !== 'in_progress' && b.status_operational !== 'completed')
     if (tab === 'dispatched') list = paidBooks.filter((b) => hasOS(b) && b.status_operational !== 'in_progress' && b.status_operational !== 'completed')
     if (tab === 'started')    list = paidBooks.filter((b) => b.status_operational === 'in_progress')
@@ -683,7 +685,7 @@ export default function Dashboard() {
       const db = `${b.service_date || '9999'} ${b.service_time || '99'}`
       return da.localeCompare(db)
     })
-  }, [allBooks, cancelledBooks, tab, search])
+  }, [allBooks, cancelledBooks, tab, search, visao])
 
   const alertas = useMemo(() => resumoAlertas(filtered), [filtered])
   const pageCount  = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
@@ -796,7 +798,7 @@ export default function Dashboard() {
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
       <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
-      <ResumoHoje reservas={allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
+      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
 
       {/* ── Reputação (resumo) ──────────────────────────── */}
       {repSummary?.rating_count > 0 && (
@@ -832,7 +834,7 @@ export default function Dashboard() {
           <h2 className="text-lg font-extrabold text-gray-900 flex items-center gap-2">
             Reservas
             <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-              {allBooks.length} reservas
+              {allBooks.length} {allBooks.length === 1 ? 'reserva' : 'reservas'}
             </span>
           </h2>
           <div className="flex items-center gap-2">
