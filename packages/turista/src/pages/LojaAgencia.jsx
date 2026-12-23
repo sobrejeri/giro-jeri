@@ -13,10 +13,9 @@ import { linkCotacao } from '../loja/cotacao'
 // própria agência cadastrou no painel ao ligar a loja). Capa, cor, descrição e
 // Instagram são opcionais; sem eles a página usa a cor da Turiva.
 const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
-const COR = /^#[0-9a-f]{6}$/i
 
 export default function LojaAgencia() {
-  const { id, dados } = useLoja()
+  const { id, dados, cor } = useLoja()
   const [aba, setAba] = useState('servicos')
   const [copiado, setCopiado] = useState(false)
   const feed = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000, enabled: !!id })
@@ -24,7 +23,6 @@ export default function LojaAgencia() {
   useEffect(() => { window.scrollTo(0, 0) }, [])
 
   const loja = dados?.store || {}
-  const cor = COR.test(loja.color || '') ? loja.color : '#e35400'
   // Só os passeios que a agência ativou na vitrine (Minha loja).
   const servicos = dados?.store_services || []
   const destaques = servicos.filter(s => s.featured)

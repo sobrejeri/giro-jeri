@@ -13,7 +13,8 @@ test('WhatsApp: aceita com ou sem 55 e recusa número curto', () => {
   assert.equal(lojaSchema.parse({ whatsapp: '' }).whatsapp, null)
   assert.equal(lojaSchema.safeParse({ whatsapp: '9999' }).success, false)
   assert.equal(lojaSchema.parse({ instagram: 'https://instagram.com/agencia.x/' }).instagram, 'agencia.x')
-  assert.equal(lojaSchema.safeParse({ color: '#123456' }).success, false, 'só as cores da paleta')
+  assert.equal(lojaSchema.parse({ color: '#A1B2C3' }).color, '#a1b2c3', 'a cor exata da marca')
+  assert.equal(lojaSchema.safeParse({ color: 'red;x' }).success, false)
   assert.equal(lojaSchema.safeParse({ extra: 1 }).success, false)
 })
 

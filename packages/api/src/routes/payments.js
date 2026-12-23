@@ -3476,7 +3476,9 @@ router.post('/webhook', async (req, res, next) => {
           if (opId) {
             try {
               const mp = await getOperatorMp(opId)
-              if (mp?.token) parkOficial = await getMpPaymentCompleto(gatewayId, mp.token)
+              // Import próprio: o de cima só vale dentro do try dele.
+              const { getMpPaymentCompleto: consultar } = await import('../services/mercadoPago.js')
+              if (mp?.token) parkOficial = await consultar(gatewayId, mp.token)
             } catch (e) { console.error('[webhook] parking split lookup falhou: %s', e.message) }
           }
         }

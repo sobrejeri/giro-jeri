@@ -4,6 +4,14 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 const mistura = (c, alvo, q) => c.map((v, i) => Math.round(v + (alvo[i] - v) * q)).join(' ')
 const BRANCO = [255, 255, 255], PRETO = [0, 0, 0]
 
+// Texto branco vai por cima da cor: cor clara demais é escurecida até dar para ler.
+const luz = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0)
+export function corLegivel(hex) {
+  let c = rgb(hex)
+  while (1.05 / (luz(c) + 0.05) < 3.6) c = c.map((v) => Math.round(v * 0.94))
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
+}
+
 export function tonsDaCor(hex) {
   const c = rgb(hex)
   const claro = { 50: 0.94, 100: 0.86, 200: 0.7, 300: 0.5, 400: 0.25 }

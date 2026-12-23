@@ -4,7 +4,11 @@
 import { z } from 'zod';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const CORES_LOJA = ['#e35400', '#0e7c86', '#1d4ed8', '#7c3aed', '#be185d', '#15803d', '#111827'];
+
+// Partes da loja personalizada que a agência pode esconder.
+export const BLOCOS_LOJA = ['montar', 'translado', 'faixa', 'fotos', 'como_funciona'];
+const COR = /^#[0-9a-f]{6}$/i;
+const listaDeIds = (v) => (Array.isArray(v) ? v.filter(id => typeof id === 'string' && UUID.test(id)).slice(0, 60) : null);
 
 const texto = (max) => z.string().trim().max(max).transform(v => v || null).nullable().optional();
 export const lojaSchema = z.object({
@@ -14,7 +18,19 @@ export const lojaSchema = z.object({
   city:      texto(60),
   instagram: z.string().trim().max(100).transform(v => v.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, ''))
     .refine(v => v === '' || /^[a-z0-9._]{1,30}$/i.test(v), 'Instagram inválido').transform(v => v || null).nullable().optional(),
-  color:     z.enum(CORES_LOJA).nullable().optional(),
+  color:     z.string().trim().regex(COR, 'Cor inválida').transform(v => v.toLowerCase()).nullable().optional(),
+  // Nome da loja; vazio = o nome do cadastro.
+  nome:      z.string().trim().max(60).refine(v => v === '' || v.length >= 2, 'O nome da loja está muito curto')
+    .refine(v => !/turiva/i.test(v), 'O nome da loja não pode usar a marca Turiva').transform(v => v || null).nullable().optional(),
+  recado:         texto(140),
+  faixa_titulo:   texto(40),
+  faixa_destaque: texto(40),
+  horario:        texto(80),
+  endereco:       texto(140),
+  ocultar:        z.array(z.enum(BLOCOS_LOJA)).max(20).transform(a => [...new Set(a)]).optional(),
+  mostrar_precos: z.boolean().optional(),
+  // "Mais procurados" da loja (passeios do Turiva e serviços próprios).
+  destaque_ids:   z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
   // Passeios da Turiva que a agência ativou na vitrine (só vitrine: não muda
   // quais pedidos ela recebe).
   tour_ids:  z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
@@ -34,9 +50,19 @@ export function lerLoja(raw) {
     bio: str(s.bio, 280),
     city: str(s.city, 60),
     instagram: typeof s.instagram === 'string' && /^[a-z0-9._]{1,30}$/i.test(s.instagram) ? s.instagram : null,
-    color: CORES_LOJA.includes(s.color) ? s.color : null,
+    color: typeof s.color === 'string' && COR.test(s.color) ? s.color.toLowerCase() : null,
+    nome: str(s.nome, 60),
+    recado: str(s.recado, 140),
+    faixa_titulo: str(s.faixa_titulo, 40),
+    faixa_destaque: str(s.faixa_destaque, 40),
+    horario: str(s.horario, 80),
+    endereco: str(s.endereco, 140),
+    ocultar: Array.isArray(s.ocultar) ? BLOCOS_LOJA.filter(b => s.ocultar.includes(b)) : [],
+    mostrar_precos: s.mostrar_precos !== false,
+    // null = ainda não escolheu (seguem os destaques do perfil).
+    destaque_ids: listaDeIds(s.destaque_ids),
     // null = ainda não escolheu (a vitrine segue os passeios do perfil).
-    tour_ids: Array.isArray(s.tour_ids) ? s.tour_ids.filter(id => typeof id === 'string' && UUID.test(id)).slice(0, 60) : null,
+    tour_ids: listaDeIds(s.tour_ids),
   };
 }
 
@@ -44,8 +70,8 @@ export function lerLoja(raw) {
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, ...publico } = l; // eslint-disable-line no-unused-vars
-  if (!l.active) return { active: false, personalizada: false, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
+  const { tour_ids, destaque_ids, ...publico } = l; // eslint-disable-line no-unused-vars
+  if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }
 

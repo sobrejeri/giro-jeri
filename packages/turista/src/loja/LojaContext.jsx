@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { setPartner } from '../lib/partner'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion, findRegionByCity, findRegionForCoords } from '../contexts/RegionContext'
-import { aplicarTema } from './tema'
+import { aplicarTema, corLegivel } from './tema'
+import { emPrevia, ouvirPrevia } from './previa'
 
 const LojaContext = createContext(null)
 export const useLoja = () => useContext(LojaContext)
@@ -23,18 +24,26 @@ export function LojaProvider({ slug, children }) {
   const id = parceiro.data?.id
   const op = useQuery({ queryKey: ['operatorPublic', id], queryFn: () => api.getOperatorPublic(id), enabled: !!id, retry })
   const guardada = useMemo(() => lerMarca(slug), [slug])
-  const dados = op.data
-  const loja = dados?.store || {}
-  const cor = COR.test(loja.color || '') ? loja.color : dados ? COR_PADRAO : COR.test(guardada?.cor || '') ? guardada.cor : null
-  const nome = dados?.full_name || parceiro.data?.name || guardada?.nome || null
+  // Rascunho do painel (só na prévia): o que a agência edita, antes de salvar.
+  const qc = useQueryClient()
+  const [rascunho, setRascunho] = useState(null)
+  useEffect(() => ouvirPrevia((m) => {
+    if (m.recarregar) qc.invalidateQueries({ queryKey: ['operatorPublic'] })
+    if (m.loja) setRascunho({ loja: m.loja, foto: m.foto || null })
+  }), [qc])
+  const loja = useMemo(() => ({ ...op.data?.store, ...rascunho?.loja }), [op.data, rascunho])
+  // O nome da loja vale em todas as telas dela; vazio = o nome do cadastro.
+  const dados = useMemo(() => op.data && { ...op.data, full_name: loja.nome || op.data.full_name, store: loja, ...(rascunho?.foto ? { profile_photo_url: rascunho.foto } : {}) }, [op.data, loja, rascunho])
+  const cor = COR.test(loja.color || '') ? corLegivel(loja.color) : dados ? COR_PADRAO : COR.test(guardada?.cor || '') ? guardada.cor : null
+  const nome = dados?.full_name || guardada?.nome || parceiro.data?.name || null
   const foto = dados ? dados.profile_photo_url || null : parceiro.data?.photo || guardada?.foto || null
 
   useLayoutEffect(() => { if (cor) aplicarTema(cor) }, [cor])
   // Se o cliente seguir para o app oficial, o que ele reservar fica com a agência.
-  useEffect(() => { if (parceiro.data?.slug) setPartner(parceiro.data) }, [parceiro.data])
+  useEffect(() => { if (parceiro.data?.slug && !emPrevia()) setPartner(parceiro.data) }, [parceiro.data])
   useEffect(() => { if (nome) document.title = nome }, [nome])
   useEffect(() => {
-    if (!dados) return
+    if (!dados || emPrevia()) return
     try { localStorage.setItem(chave(slug), JSON.stringify({ nome, foto, cor })) } catch { /* opcional */ }
   }, [dados, nome, foto, cor, slug])
 
@@ -48,7 +57,7 @@ export function LojaProvider({ slug, children }) {
   // Movimento do mês no painel da agência: uma visita e um contato por pessoa,
   // por dia. A própria agência olhando a loja não conta.
   const { user } = useAuth()
-  const conta = loja.active && loja.whatsapp && user?.id !== id
+  const conta = !emPrevia() && loja.active && loja.whatsapp && user?.id !== id
   useEffect(() => {
     if (!conta) return
     const contar = (tipo) => {
@@ -67,11 +76,12 @@ export function LojaProvider({ slug, children }) {
     slug, id, dados, loja, nome, foto, cor: cor || COR_PADRAO,
     servicos: dados?.store_services || [],
     personalizada: loja.personalizada === true,
+    mostra: (bloco) => !loja.ocultar?.includes(bloco),
     pedidosNoApp: loja.pedidos_no_app === true,
     // WhatsApp da agência (com a loja fora do ar, o de quem já é cliente).
     zap: (texto) => { const n = loja.whatsapp || loja.atendimento; return n ? `https://wa.me/${n}` + (texto ? `?text=${encodeURIComponent(texto)}` : '') : null },
     situacao: erro && !dados ? (erro.status === 404 ? 'inexistente' : 'falha')
-      : !dados ? 'carregando' : !loja.active || !loja.whatsapp ? 'desligada' : 'aberta',
+      : !dados ? 'carregando' : emPrevia() ? 'aberta' : !loja.active || !loja.whatsapp ? 'desligada' : 'aberta',
     tentarDeNovo: () => { if (parceiro.isError) parceiro.refetch(); else op.refetch() },
   }
   return <LojaContext.Provider value={valor}>{children}</LojaContext.Provider>

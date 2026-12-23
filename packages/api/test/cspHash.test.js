@@ -50,7 +50,7 @@ test('a CSP cobre as origens que o app realmente usa', () => {
   ]) {
     assert.ok(linha.includes(origem), `CSP não libera origem usada pelo app: ${origem}`)
   }
-  assert.ok(/frame-ancestors 'none'/.test(linha), 'falta frame-ancestors')
+  assert.ok(/frame-ancestors 'self'/.test(linha), 'falta frame-ancestors')
   assert.ok(/object-src 'none'/.test(linha),      'falta object-src')
   assert.ok(/base-uri 'self'/.test(linha),        'falta base-uri')
 })

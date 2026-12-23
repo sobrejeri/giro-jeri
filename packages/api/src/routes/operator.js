@@ -245,7 +245,7 @@ router.get('/:id/public', async (req, res, next) => {
       const { data: l, error: lErr } = await supabase.from('users').select('store_settings, cover_photo_url').eq('id', data.id).maybeSingle();
       if (!lErr && l) { lojaRaw = l.store_settings; capaRaw = l.cover_photo_url; }
     }
-    const vitrine = lerLoja(lojaRaw).tour_ids;
+    const { tour_ids: vitrine, destaque_ids: destaques, mostrar_precos: comPreco } = lerLoja(lojaRaw);
 
     // Lojinha: os passeios que o operador habilitou (opt-in). Se ele não tiver
     // preferências de passeio, mostra todos os passeios ativos (padrão do app).
@@ -306,15 +306,15 @@ router.get('/:id/public', async (req, res, next) => {
         .select('*').eq('owner_operator_id', data.id)
         .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
       if (!pErr) store_services = (proprios || []).map(t => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: false, own: true, ...detalhesVitrine(t) }));
+        price_from: comPreco && t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: !!destaques?.includes(t.id), own: true, ...detalhesVitrine(t) }));
     }
     if (vitrine?.length) {
       const { data: vt } = await supabase.from('tours').select('*')
         .eq('is_active', true).in('id', vitrine);
-      const destaque = new Set(services.filter(s => s.featured).map(s => s.id));
+      const destaque = new Set(destaques || services.filter(s => s.featured).map(s => s.id));
       store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(Boolean).map(t => ({
         id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: t.shared_price_per_person || null, featured: destaque.has(t.id), ...detalhesVitrine(t),
+        price_from: (comPreco && t.shared_price_per_person) || null, featured: destaque.has(t.id), ...detalhesVitrine(t),
       })));
     }
 
@@ -472,7 +472,23 @@ router.get('/store', async (req, res, next) => {
     if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
       .eq('is_active', true).order('display_order', { ascending: true }));
     const catalog = (tours || []).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null, price_from: t.shared_price_per_person || null }));
-    res.json({ available: true, slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store: lerLoja(data.store_settings), catalog });
+    const store = lerLoja(data.store_settings);
+    // Enquanto a agência não escolhe os destaques aqui, valem os do perfil.
+    if (!store.destaque_ids) {
+      const { data: prefs } = await supabase.from('operator_service_preferences').select('entity_id')
+        .eq('operator_id', req.user.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true);
+      store.destaque_ids = (prefs || []).map(p => p.entity_id);
+    }
+    res.json({ available: true, slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog });
+  } catch (err) { next(err); }
+});
+
+// Tira a foto de capa: a loja volta a usar a cor e a foto de um passeio.
+router.delete('/store/capa', async (req, res, next) => {
+  try {
+    const { error } = await supabase.from('users').update({ cover_photo_url: null, updated_at: new Date().toISOString() }).eq('id', req.user.id);
+    if (error) throw error;
+    res.json({ ok: true });
   } catch (err) { next(err); }
 });
 

@@ -88,9 +88,9 @@ export async function lojaDaCotacao(id, db = supabase) {
   try {
     const { data } = await db.from('loja_pedidos').select('operator_id').eq('cotacao_id', id).maybeSingle();
     if (!data) return null;
-    const { data: u } = await db.from('users').select('id, full_name, username, partner_slug').eq('id', data.operator_id).maybeSingle();
+    const { data: u } = await db.from('users').select('id, full_name, username, partner_slug, store_settings').eq('id', data.operator_id).maybeSingle();
     const slug = u?.username || u?.partner_slug;
-    return slug ? { id: u.id, nome: u.full_name, slug, caminho: `/loja/${slug}` } : null;
+    return slug ? { id: u.id, nome: lerLoja(u.store_settings).nome || u.full_name, slug, caminho: `/loja/${slug}` } : null;
   } catch { return null; }
 }
 

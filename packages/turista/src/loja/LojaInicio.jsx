@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BadgeCheck, Car, ChevronRight, Compass, Flame, Instagram, MapPin, MessageCircle, MessagesSquare, CalendarCheck, Search, Share2, Sparkles, Star, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { BadgeCheck, Car, ChevronRight, Clock, Compass, Flame, Image as Foto, Instagram, Megaphone, MapPin, MessageCircle, MessagesSquare, CalendarCheck, Search, Share2, Sparkles, Star, X } from 'lucide-react'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import TourCard from '../components/tours/TourCard'
 import PromoBanner from '../components/tours/PromoBanner'
 import SectionHeader from '../components/tours/SectionHeader'
 import BenefitsStrip from '../components/tours/BenefitsStrip'
 import '../pages/ToursVisual2026.css'
+import { api } from '../lib/api'
 import { raizDoApp } from '../lib/lojaAtual.js'
 import { useLoja } from './LojaContext'
 import { LogoDaLoja } from './pecas'
@@ -27,7 +29,7 @@ function Pedir({ para, zap, noApp, icon: Icone, titulo, texto }) {
 // cores e só os passeios da agência. Todo pedido vai para o WhatsApp dela.
 export default function LojaInicio() {
   const navigate = useNavigate()
-  const { dados, loja, nome, slug, servicos, pedidosNoApp } = useLoja()
+  const { id, dados, loja, nome, slug, servicos, pedidosNoApp, mostra } = useLoja()
   const [buscando, setBuscando] = useState(false)
   const [termo, setTermo] = useState('')
   const [copiado, setCopiado] = useState(false)
@@ -35,9 +37,16 @@ export default function LojaInicio() {
   const lista = servicos.filter(s => !q || semAcento(s.name + ' ' + (s.short_description || '')).includes(q))
   const grupos = [
     { id: 'mais', icon: Flame, titulo: 'Mais procurados', itens: lista.filter(s => s.featured) },
-    { id: 'nossos', icon: Sparkles, titulo: `Só na ${nome}`, itens: lista.filter(s => s.own) },
+    { id: 'nossos', icon: Sparkles, titulo: `Só na ${nome}`, itens: lista.filter(s => s.own && !s.featured) },
     { id: 'todos', icon: Compass, titulo: 'Passeios', itens: lista.filter(s => !s.own && !s.featured) },
   ].filter(g => g.itens.length)
+  // Publicações da própria agência no Descubra.
+  const feed = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000, enabled: !!id && mostra('fotos') })
+  const fotos = (Array.isArray(feed.data) ? feed.data : feed.data?.data || []).filter(p => p.created_by_user_id === id && (p.image_url || p.video_url)).slice(0, 9)
+  const pedidos = [
+    mostra('montar') && { para: '/passeio-personalizado', assunto: 'um passeio sob medida', icon: Sparkles, titulo: 'Montar meu passeio', texto: `Escolha o roteiro e receba o valor de ${nome}.` },
+    mostra('translado') && { para: '/translado', assunto: 'um translado', icon: Car, titulo: 'Pedir translado', texto: 'Aeroporto, vila, pousada: diga de onde e para onde.' },
+  ].filter(Boolean)
   const capa = loja.cover_url || servicos.find(s => s.cover_image_url)?.cover_image_url
 
   async function compartilhar() {
@@ -76,14 +85,15 @@ export default function LojaInicio() {
     </header>
 
     <div className="relative z-10 -mt-7 space-y-5 px-4 lg:px-6">
-      <div className="grid gap-2.5 lg:grid-cols-2">
-        <Pedir para="/passeio-personalizado" zap={linkCotacao(loja.whatsapp, nome, 'um passeio sob medida')} noApp={pedidosNoApp} icon={Sparkles} titulo="Montar meu passeio" texto={`Escolha o roteiro e receba o valor de ${nome}.`}/>
-        <Pedir para="/translado" zap={linkCotacao(loja.whatsapp, nome, 'um translado')} noApp={pedidosNoApp} icon={Car} titulo="Pedir translado" texto="Aeroporto, vila, pousada: diga de onde e para onde."/>
-      </div>
+      {(pedidos.length > 0 || loja.recado) && <div className="space-y-2.5">
+        {loja.recado && <p className="flex items-start gap-3 rounded-2xl border border-brand-100 bg-white px-4 py-3.5 text-[14px] font-semibold leading-snug text-gray-900 shadow-md"><Megaphone size={18} className="mt-px shrink-0 text-brand" aria-hidden="true"/><span className="min-w-0 flex-1 break-words">{loja.recado}</span></p>}
+        {pedidos.length > 0 && <div className={'grid gap-2.5 ' + (pedidos.length > 1 ? 'lg:grid-cols-2' : '')}>{pedidos.map(({ assunto, ...p }) =>
+          <Pedir key={p.para} {...p} zap={linkCotacao(loja.whatsapp, nome, assunto)} noApp={pedidosNoApp}/>)}</div>}
+      </div>}
 
-      {!q && capa && <PromoBanner foto={capa} titulo="As melhores experiências" destaque={loja.city ? 'em ' + loja.city : 'com ' + nome}
+      {!q && capa && mostra('faixa') && <PromoBanner foto={capa} titulo={loja.faixa_titulo || 'As melhores experiências'} destaque={loja.faixa_destaque || (loja.city ? 'em ' + loja.city : 'com ' + nome)}
         onCta={() => document.getElementById('passeios-da-loja')?.scrollIntoView({ behavior: 'smooth' })}/>}
-      {!q && loja.bio && <p className="text-[14.5px] leading-relaxed text-gray-700">{loja.bio}</p>}
+      {!q && loja.bio && <p className="whitespace-pre-line text-[14.5px] leading-relaxed text-gray-700">{loja.bio}</p>}
 
       <div id="passeios-da-loja" className="scroll-mt-4 space-y-6">
         {grupos.map(g => <section key={g.id} aria-label={g.titulo}>
@@ -95,11 +105,21 @@ export default function LojaInicio() {
         {!grupos.length && <p className="rounded-2xl bg-white p-6 text-center text-[14px] text-gray-500">{q ? 'Nenhum passeio encontrado com esse nome.' : 'Peça pelo WhatsApp os passeios disponíveis.'}</p>}
       </div>
 
-      <BenefitsStrip itens={[
+      {!q && fotos.length > 0 && <section aria-label="Fotos e vídeos">
+        <SectionHeader icon={Foto} title="Fotos e vídeos"/>
+        <div className="grid grid-cols-3 gap-1.5 overflow-hidden rounded-2xl lg:grid-cols-6">{fotos.map(p => <Link key={p.id} to={'/eventos/#publicacao-' + p.id} aria-label={p.title || 'Abrir publicação'} className="aspect-square overflow-hidden bg-brand-100">
+          {p.image_url ? <img src={p.image_url} alt="" loading="lazy" className="h-full w-full object-cover"/> : <video src={p.video_url + '#t=0.1'} muted playsInline preload="metadata" className="h-full w-full object-cover"/>}</Link>)}</div>
+      </section>}
+
+      {mostra('como_funciona') && <BenefitsStrip itens={[
         { icon: Compass, titulo: 'Escolha', texto: 'o passeio e os detalhes' },
         { icon: MessagesSquare, titulo: 'Converse', texto: 'direto com a agência' },
         { icon: CalendarCheck, titulo: 'Combine', texto: 'data, pessoas e valor' },
-      ]}/>
+      ]}/>}
+      {(loja.horario || loja.endereco) && <address className="space-y-2 rounded-2xl bg-white p-4 text-[14px] not-italic text-gray-700">
+        {loja.horario && <p className="flex gap-2.5"><Clock size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span className="min-w-0 flex-1 break-words">{loja.horario}</span></p>}
+        {loja.endereco && <p className="flex gap-2.5"><MapPin size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span className="min-w-0 flex-1 break-words">{loja.endereco}</span></p>}
+      </address>}
       <a href={linkCotacao(loja.whatsapp, nome)} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#1fa855] text-[15px] font-bold text-white lg:mx-auto lg:w-80"><MessageCircle size={18} aria-hidden="true"/>Falar com a agência</a>
       <p className="pb-4 text-center text-[12px] text-gray-500">Loja criada com Turiva</p>
     </div>

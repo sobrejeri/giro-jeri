@@ -56,7 +56,7 @@ partnerRouter.get('/lojas/publicas', async (_req, res, next) => {
     const abertas = (await semBloqueadas(data || [])).filter((u) => lerLoja(u.store_settings).active);
     res.set('Cache-Control', 'public, max-age=300').json(abertas.map((u) => {
       const l = lojaPublica(u.store_settings, u.cover_photo_url);
-      return { slugs: [u.username, u.partner_slug].filter(Boolean), nome: u.full_name, texto: l.bio, cidade: l.city, capa: l.cover_url, foto: u.profile_photo_url || null };
+      return { slugs: [u.username, u.partner_slug].filter(Boolean), nome: l.nome || u.full_name, texto: l.bio, cidade: l.city, capa: l.cover_url, foto: u.profile_photo_url || null };
     }));
   } catch (err) { next(err); }
 });
