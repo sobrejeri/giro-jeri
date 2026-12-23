@@ -40,17 +40,18 @@ test('cor: laranjas viram a cor da agência; o resto fica', () => {
 const banco = (ag, { bloqueada = false, prefs = [] } = {}) => { const gravou = []; return { gravou, from: (t) => { const q = { filtro: {} }
   const resp = () => (t === 'users' ? { data: q.filtro.username === 'agencia.exemplo' ? ag : null } : t === 'operator_service_preferences' ? { data: prefs } : t === 'vehicles' ? { data: [{ id: 'heli' }] } : { data: bloqueada ? { status: 'bloqueada', bloqueada: true } : null })
   Object.assign(q, { select: () => q, eq: (k, v) => { q.filtro[k] = v; return q }, in: () => q, not: () => q, maybeSingle: async () => resp(), single: async () => resp(), insert: async (x) => { gravou.push(x); return {} }, then: (ok, no) => Promise.resolve(resp()).then(ok, no) }); return q } } }
-const AG = { id: 'ag', full_name: 'Agência', username: 'agencia.exemplo', store_settings: { active: true, personalizada: true, whatsapp: '5588999990002', tour_ids: ['11111111-1111-4111-8111-111111111111'] } }
+const AG = { id: 'ag', full_name: 'Agência', username: 'agencia.exemplo', store_settings: { active: true, personalizada: true, whatsapp: '5588999990002' } }
 const passeio = (id, vehicles = []) => [{ service_type: 'tour', service_id: id, vehicles }]
 
 test('compra na loja: ou é da agência, ou não acontece (nunca cai na fila geral)', async () => {
-  const sim = AG.store_settings.tour_ids[0]
+  const sim = '11111111-1111-4111-8111-111111111111', prefs = [{ entity_type: 'tour', entity_id: 'desligado', is_active: false }]
   assert.equal((await agenciaDaCompra('agencia.exemplo', passeio(sim), banco(AG))).id, 'ag')
   const nao = (itens, db, slug = 'agencia.exemplo') => assert.rejects(agenciaDaCompra(slug, itens, db), (e) => e.status === 409)
   await nao(passeio(sim), banco(AG), 'nao.existe')
   await nao(passeio(sim), banco({ ...AG, store_settings: { ...AG.store_settings, active: false } }))
   await nao(passeio(sim), banco({ ...AG, store_settings: { ...AG.store_settings, personalizada: false } }))
-  await nao(passeio('outro'), banco(AG))
+  await nao(passeio('desligado'), banco(AG, { prefs }))
+  assert.equal((await agenciaDaCompra('agencia.exemplo', passeio(sim), banco(AG, { prefs }))).id, 'ag', 'sem linha em Serviços = ligado')
   await nao(passeio(sim, [{ vehicle_id: 'heli', qty: 1 }]), banco(AG))
   const pay = ler('../src/routes/payments.js')
   assert.equal(pay.match(/(?:const|let) partner = compraNaLoja \? await compraNaLoja\.agenciaDaCompra\(/g).length, 2, 'reserva avulsa e carrinho')

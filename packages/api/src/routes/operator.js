@@ -12,11 +12,11 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, resultadosDaLoja, vendasSemComissao } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
-import { catalogoPronto, diasFechados, filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
 import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
@@ -252,50 +252,18 @@ router.get('/:id/public', async (req, res, next) => {
       const { data: l, error: lErr } = await supabase.from('users').select('store_settings, cover_photo_url').eq('id', data.id).maybeSingle();
       if (!lErr && l) { lojaRaw = l.store_settings; capaRaw = l.cover_photo_url; }
     }
-    const { tour_ids: vitrine, destaque_ids: destaques, mostrar_precos: comPreco } = lerLoja(lojaRaw);
+    const { tour_ids: ordem, destaque_ids: destaques, mostrar_precos: comPreco } = lerLoja(lojaRaw);
 
-    // Lojinha: os passeios que o operador habilitou (opt-in). Se ele não tiver
-    // preferências de passeio, mostra todos os passeios ativos (padrão do app).
-    let services = [];
-    try {
-      // Preferências do operador. is_featured pode não existir ainda (migration
-      // 123): se a coluna faltar, relê sem ela e trata tudo como não-destacado.
-      let r = await supabase
-        .from('operator_service_preferences')
-        .select('entity_id, is_active, is_featured')
-        .eq('operator_id', data.id)
-        .eq('entity_type', 'tour');
-      if (r.error && r.error.code === '42703') {
-        r = await supabase
-          .from('operator_service_preferences')
-          .select('entity_id, is_active')
-          .eq('operator_id', data.id)
-          .eq('entity_type', 'tour');
-      }
-      const prefs = r.data || [];
-      const ativos     = prefs.filter((p) => p.is_active).map((p) => p.entity_id);
-      const destacados = new Set(prefs.filter((p) => p.is_active && p.is_featured).map((p) => p.entity_id));
-      // O destaque é um REALCE, não um filtro: se o operador só tem destaques
-      // (nenhum opt-in "comum"), a lojinha segue mostrando todos os passeios.
-      const optInReal = prefs.some((p) => p.is_active && !p.is_featured);
-
-      const { passeiosDaTuriva } = await filtrosDaTuriva();
-      let q = passeiosDaTuriva(supabase
-        .from('tours')
-        .select('id, name, slug, cover_image_url, shared_price_per_person, is_active')
-        .eq('is_active', true));
-      if (optInReal && ativos.length) q = q.in('id', ativos);
-      const { data: tours } = await q.order('display_order', { ascending: true });
-      services = (tours || []).map((t) => ({
-        id: t.id, name: t.name, slug: t.slug,
-        cover_image_url: t.cover_image_url || null,
-        price_from: t.shared_price_per_person || null,
-        featured: destacados.has(t.id),
-      }));
-      // Destacados ("mais buscados") primeiro, mantendo a ordem do catálogo dentro
-      // de cada grupo.
-      services.sort((a, b) => (a.featured === b.featured ? 0 : a.featured ? -1 : 1));
-    } catch { /* catálogo indisponível — lojinha vazia */ }
+    // Loja e perfil mostram o mesmo: o que está ligado na tela Serviços. Falhou a
+    // leitura das chaves, vale o catálogo todo; falhou a do catálogo, `null`.
+    const [fora, { data: marcados }] = await Promise.all([
+      foraDaLoja(data.id),
+      // is_featured pode não existir ainda (migration 123): segue sem destaques.
+      supabase.from('operator_service_preferences').select('entity_id')
+        .eq('operator_id', data.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true),
+    ]);
+    const daTuriva = await passeiosDaLoja(data.id, { ordem, fora }).then((l) => l.filter((t) => t.na_loja), () => null);
+    const destacados = new Set((marcados || []).map((p) => p.entity_id));
 
     // Mensalidade vencida: a loja não recebe pedido novo até o admin registrar o pagamento.
     const vencida = await agenciaBloqueada(data.id);
@@ -311,8 +279,7 @@ router.get('/:id/public', async (req, res, next) => {
     const comCotacao = !(await semCotacao(data.id));
     if (store.personalizada) {
       store.cotacao = comCotacao;
-      store.vitrine_escolhida = Array.isArray(vitrine);
-      const fora = await foraDaLoja(data.id);
+      store.vitrine_escolhida = !!daTuriva;
       if (fora) Object.assign(store, { veiculos_fora: fora.veiculos, rotas_fora: fora.rotas });
       // O que a própria agência criou: rotas dela e dias em que não atende.
       if (await catalogoPronto()) {
@@ -321,28 +288,19 @@ router.get('/:id/public', async (req, res, next) => {
         store.dias_fechados = await diasFechados(data.id, hojeFortaleza());
       }
     }
-    // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
-    // "Minha loja" (o perfil /op/:id segue com os serviços acima).
-    let store_services = [];
-    // Serviços próprios aprovados da agência vêm primeiro na loja.
-    {
-      const { data: proprios, error: pErr } = await supabase.from('tours')
-        .select('*').eq('owner_operator_id', data.id)
-        .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
-      if (!pErr) store_services = (proprios || []).map(t => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: comPreco && t.price_from_hint != null ? Number(t.price_from_hint) : null, featured: !!destaques?.includes(t.id), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
-    }
-    if (vitrine?.length) {
-      const { data: vt } = await supabase.from('tours').select('*')
-        .eq('is_active', true).in('id', vitrine);
-      const destaque = new Set(destaques || services.filter(s => s.featured).map(s => s.id));
-      store_services = store_services.concat(vitrine.map(idT => (vt || []).find(t => t.id === idT)).filter(t => t && (comCotacao || !t.quote_only)).map(t => ({
-        id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null,
-        price_from: (comPreco && t.shared_price_per_person) || null, featured: destaque.has(t.id), ...detalhesVitrine(t),
-      })));
-    }
-
-    if (!comCotacao) store_services = store_services.filter((t) => !t.quote_only);
+    // O que a própria agência criou (e a Turiva aprovou) vem primeiro.
+    const { data: proprios } = await supabase.from('tours').select('*').eq('owner_operator_id', data.id)
+      .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
+    const cartao = (t, price_from) => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null, price_from });
+    const dela = (proprios || []).filter((t) => comCotacao || t.quote_only === false)
+      .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
+    const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
+    const destaque = destaques ? new Set(destaques) : destacados;
+    const store_services = [...dela, ...outros].map((t) => ({ ...t, price_from: comPreco ? t.price_from : null, featured: destaque.has(t.id) }));
+    // No perfil, os destacados ("mais buscados") vêm antes. Com a mensalidade
+    // vencida, o que é dela sai do ar.
+    const services = [...(vencida ? [] : dela), ...outros].map((t) => ({ ...cartao(t, t.price_from), featured: destacados.has(t.id) }))
+      .sort((a, b) => b.featured - a.featured);
 
     res.json({
       id:                data.id,
@@ -493,20 +451,17 @@ router.get('/store', async (req, res, next) => {
       const { garantirUsername } = await import('../services/usernameService.js');
       data.username = await garantirUsername(req.user.id);
     }
-    // Catálogo da Turiva: as sugestões para ativar na vitrine.
-    let { data: tours, error: tErr } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
-      .eq('is_active', true).is('owner_operator_id', null).order('display_order', { ascending: true });
-    if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, cover_image_url, shared_price_per_person')
-      .eq('is_active', true).order('display_order', { ascending: true }));
-    const catalog = (tours || []).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null, price_from: t.shared_price_per_person || null }));
     const store = lerLoja(data.store_settings);
+    // Catálogo da Turiva; `na_loja` vem da tela Serviços (`por_servicos` avisa o painel).
+    const catalog = (await passeiosDaLoja(req.user.id, { ordem: store.tour_ids })).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null,
+      price_from: t.quote_only ? null : t.shared_price_per_person || null, na_loja: t.na_loja }));
     // Enquanto a agência não escolhe os destaques aqui, valem os do perfil.
     if (!store.destaque_ids) {
       const { data: prefs } = await supabase.from('operator_service_preferences').select('entity_id')
         .eq('operator_id', req.user.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true);
       store.destaque_ids = (prefs || []).map(p => p.entity_id);
     }
-    res.json({ available: true, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog });
+    res.json({ available: true, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, por_servicos: true });
   } catch (err) { next(err); }
 });
 
@@ -533,7 +488,8 @@ router.put('/store', async (req, res, next) => {
       if (req.user.user_type !== 'operator') return res.status(409).json({ error: CONTA_SEM_LOJA });
       const { count } = await supabase.from('tours').select('id', { count: 'exact', head: true })
         .eq('owner_operator_id', req.user.id).eq('approval_status', 'approved').eq('is_active', true);
-      const falta = faltaNaLoja(proxima, { foto: atual.profile_photo_url, capa: atual.cover_photo_url, proprios: count || 0 });
+      const falta = faltaNaLoja(proxima, { foto: atual.profile_photo_url, capa: atual.cover_photo_url,
+        passeios: (count || 0) + (await passeiosDaLoja(req.user.id)).filter((t) => t.na_loja).length });
       if (falta.length) return res.status(400).json({ error: `Para ligar a loja, falta: ${falta.join(', ')}.` });
     }
     const { error: upErr } = await supabase.from('users').update({ store_settings: proxima, updated_at: new Date().toISOString() }).eq('id', req.user.id);

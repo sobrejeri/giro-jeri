@@ -38,13 +38,13 @@ test('página e painel: cotação pelo WhatsApp, sem carrinho', () => {
   assert.match(ler('../../operador/src/App.jsx'), /<Route path="loja"\s+element=\{<MinhaLoja \/>\} \/>/)
 })
 
-test('vitrine: sugestões da Turiva ativadas na loja não mexem nos pedidos', () => {
+test('a ordem dos passeios na loja não mexe no que está ligado em Serviços', () => {
   assert.deepEqual(lojaSchema.parse({ tour_ids: ['aaaaaaaa-aaaa-4aaa-8aaa-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001'] }).tour_ids, ['aaaaaaaa-aaaa-4aaa-8aaa-000000000001'])
   assert.equal(lerLoja({}).tour_ids, null)
   assert.equal('tour_ids' in lojaPublica({ active: true, whatsapp: '5588999990002', tour_ids: [] }, null), false)
   const rotas = ler('../src/routes/operator.js')
   assert.match(rotas, /store_services,/)
-  assert.doesNotMatch(rotas, /operator_service_preferences'\)\s*\.(upsert|update|insert)[^;]*tour_ids/, 'vitrine não grava nas preferências de pedidos')
+  assert.doesNotMatch(rotas, /operator_service_preferences'\)\s*\.(upsert|update|insert)[^;]*tour_ids/, 'a ordem não grava nas preferências')
   assert.match(ler('../../turista/src/pages/LojaAgencia.jsx'), /dados\?\.store_services/)
 })
 

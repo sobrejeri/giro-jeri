@@ -55,9 +55,9 @@ test('na loja: item próprio com preço é vendido na hora; trecho repetido fica
   L.abrirLoja(null); assert.equal(L.diaFechado('2026-12-25'), false); assert.equal(L.temporadaPropria('tour', 'z'), null)
 })
 test('ligar a loja exige os cinco passos e conta de agência', () => {
-  const tudo = { foto: 'f', capa: 'c' }, loja = lerLoja({ whatsapp: '5588999990002', bio: 'Oi', tour_ids: [V] })
+  const tudo = { foto: 'f', capa: 'c', passeios: 1 }, loja = lerLoja({ whatsapp: '5588999990002', bio: 'Oi' })
   assert.deepEqual(faltaNaLoja(loja, tudo), []); assert.deepEqual(faltaNaLoja(lerLoja({}), {}), ['WhatsApp', 'logo', 'passeios', 'descrição', 'foto de capa'])
-  assert.deepEqual(faltaNaLoja({ ...loja, tour_ids: null }, tudo), ['passeios']); assert.deepEqual(faltaNaLoja({ ...loja, tour_ids: null, personalizada: true }, tudo), [])
+  assert.deepEqual(faltaNaLoja({ ...loja, tour_ids: [V] }, { ...tudo, passeios: 0 }), ['passeios'], 'a escolha antiga não conta: vale o que está ligado em Serviços')
   assert.match(ler('../src/routes/operator.js'), /parsed\.data\.active && !lerLoja\(atual\.store_settings\)\.active/, 'loja já ligada não é derrubada')
   assert.match(ler('../src/routes/partner.js'), /throw error; \/\/ falha não é/)
 })

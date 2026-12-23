@@ -32,5 +32,5 @@ test('nasce desligado e pendente; admin aprova; rotas protegidas', () => {
   assert.match(ler('../src/routes/admin.js'), /router\.use\('\/agency-services', requireAdmin, adminServices\)/)
   const op = ler('../src/routes/operator.js')
   assert.ok(op.indexOf('router.use(operatorServices)') > op.indexOf('router.use(authenticate, requireOperator)'))
-  assert.match(op, /\.is\('owner_operator_id', null\)/, 'sugestões não mostram serviços de outras agências')
+  assert.match(ler('../src/services/lojaPedidos.js'), /montar\(\)\.is\('owner_operator_id', null\)/, 'o catálogo da loja não mostra serviços de outras agências')
 })

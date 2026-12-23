@@ -21,7 +21,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
-import { lerLoja } from '../lib/lojaAgencia.js';
+import { foraDaLoja } from '../services/lojaPedidos.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
   periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe, diaDoTurno, ultimoCorte, corteDoCaixa, repassesDe, precisaFecharAuto, NOTA_FECHAMENTO_AUTO,
@@ -165,8 +165,7 @@ router.get('/catalogo', async (req, res, next) => {
     const { data: proprios, error: pErr } = await supabase.from('tours').select('id, name, cover_image_url, price_from_hint')
       .eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
     if (!pErr) for (const t of proprios || []) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.price_from_hint != null ? Number(t.price_from_hint) : null, origem: 'proprio' });
-    const { data: u } = await supabase.from('users').select('store_settings').eq('id', req.user.id).maybeSingle();
-    const vitrine = lerLoja(u?.store_settings).tour_ids || [];
+    const fora = new Set((await foraDaLoja(req.user.id))?.passeios);
     // Catálogo da Turiva com a categoria de cada passeio (carrosséis por categoria no PDV).
     const COLS = 'id, name, cover_image_url, shared_price_per_person, category_id';
     const { data: tours, error } = await supabase.from('tours').select(COLS).eq('is_active', true).is('owner_operator_id', null).order('display_order');
@@ -177,7 +176,7 @@ router.get('/catalogo', async (req, res, next) => {
     for (const t of lista || []) {
       const c = cat.get(t.category_id);
       itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null,
-        origem: vitrine.includes(t.id) ? 'loja' : 'turiva', categoria: c?.name || 'Outros passeios', categoria_ordem: c?.sort_order ?? 999 });
+        origem: fora.has(t.id) ? 'turiva' : 'loja', categoria: c?.name || 'Outros passeios', categoria_ordem: c?.sort_order ?? 999 });
     }
     for (const i of itens) if (i.origem === 'proprio') Object.assign(i, { categoria: 'Meus serviços', categoria_ordem: -1 });
     const ordem = { proprio: 0, loja: 1, turiva: 2 };

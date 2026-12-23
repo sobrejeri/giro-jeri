@@ -113,7 +113,7 @@ test('veículos: a agência escolhe dentro do que a administração liberou', as
   // restrito liberado → desligar lembra a liberação e religar restaura
   assert.deepEqual(decidirVeiculoAgencia({ ligar: false, restrito: true, pref: { is_active: true, notes: null } }).linha, { is_active: false, notes: '__agencia:lib' })
   assert.equal(decidirVeiculoAgencia({ ligar: true, restrito: true, pref: { is_active: false, notes: '__agencia:lib' } }).linha.is_active, true)
-  assert.match(ler('../../operador/src/pages/Servicos.jsx'), /v\.requires_opt_in \? pref\.vehicle\[v\.id\] === true/)
+  assert.match(ler('../../operador/src/lib/regraServicos.js'), /v\.requires_opt_in \? pref\.get\('vehicle:' \+ v\.id\)\?\.is_active === true/)
 })
 
 test('Financeiro e repasses no estilo app de banco', () => {

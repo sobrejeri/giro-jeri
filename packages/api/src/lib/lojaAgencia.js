@@ -31,8 +31,8 @@ export const lojaSchema = z.object({
   mostrar_precos: z.boolean().optional(),
   // "Mais procurados" da loja (passeios do Turiva e serviços próprios).
   destaque_ids:   z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
-  // Passeios da Turiva que a agência ativou na vitrine (só vitrine: não muda
-  // quais pedidos ela recebe).
+  // Ordem dos passeios na loja. O que aparece nela é decidido na tela Serviços
+  // (services/lojaPedidos.js, foraDaLoja).
   tour_ids:  z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
 }).strict();
 
@@ -61,16 +61,15 @@ export function lerLoja(raw) {
     mostrar_precos: s.mostrar_precos !== false,
     // null = ainda não escolheu (seguem os destaques do perfil).
     destaque_ids: listaDeIds(s.destaque_ids),
-    // null = ainda não escolheu (a vitrine segue os passeios do perfil).
+    // null = ainda não arrumou (vale a ordem do catálogo).
     tour_ids: listaDeIds(s.tour_ids),
   };
 }
 
 // O que falta para a loja ir ao ar. O link só é compartilhado com ela pronta.
-export function faltaNaLoja(loja, { foto, capa, proprios = 0 } = {}) {
-  // Na loja personalizada, sem escolha feita, aparecem todos os passeios.
-  const temPasseio = proprios > 0 || (loja.tour_ids ? loja.tour_ids.length > 0 : loja.personalizada === true);
-  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [temPasseio, 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
+// `passeios`: quantos ela mostra, entre os próprios e os ligados em Serviços.
+export function faltaNaLoja(loja, { foto, capa, passeios = 0 } = {}) {
+  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [passeios > 0, 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
     .filter(([ok]) => !ok).map(([, nome]) => nome);
 }
 export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma conta de administração: entre com a conta da agência para ligar a loja.';

@@ -8,7 +8,7 @@ import { PageSpinner } from '../components/ui/Spinner'
 import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
-import PasseiosDaLoja from '../components/loja/PasseiosDaLoja'
+import PasseiosDaLoja, { ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
 import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
 import { Bloco, Chave, Texto, campo } from '../components/loja/pecas'
@@ -66,10 +66,13 @@ export default function MinhaLoja() {
   const falhou = padrao => e => setAviso({ ok: false, texto: e.message || padrao })
   const guardar = store => qc.setQueryData(['minha-loja'], old => ({ ...old, store: { ...store, destaque_ids: store.destaque_ids || old.store.destaque_ids } }))
 
-  // Vitrine (passeios, ordem, destaques e preços): salva na hora.
+  // Ordem, destaques e preços: salva na hora.
   const vitrine = useMutation({
     mutationFn: corpo => api.saveStore(corpo),
-    onMutate: corpo => { const antes = qc.getQueryData(['minha-loja']); guardar({ ...antes.store, ...corpo }); return antes },
+    onMutate: corpo => { const antes = qc.getQueryData(['minha-loja']); guardar({ ...antes.store, ...corpo })
+      const lugar = id => (i => i < 0 ? Infinity : i)((corpo.tour_ids || []).indexOf(id))
+      if (corpo.tour_ids && antes.por_servicos) qc.setQueryData(['minha-loja'], old => ({ ...old, catalog: [...old.catalog].sort((a, b) => lugar(a.id) === lugar(b.id) ? 0 : lugar(a.id) - lugar(b.id)) }))
+      return antes },
     onSuccess: r => { guardar(r.store); setVersao(v => v + 1) },
     onError: (e, _c, antes) => { if (antes) qc.setQueryData(['minha-loja'], antes); falhou('Não foi possível atualizar os passeios.')(e) },
   })
@@ -162,12 +165,13 @@ export default function MinhaLoja() {
     try { await navigator.share({ title: form.nome || perfil?.full_name || 'Minha loja', url }) } catch { /* cancelado */ }
   }
   const proprios = (servicos.data?.services || []).filter(s => s.status === 'approved')
-  // Loja personalizada sem escolha feita mostra todos os passeios.
-  const passeiosNaLoja = (data.store.tour_ids || (personalizada ? data.catalog || [] : []).map(t => t.id)).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
+  // Quem decide o que aparece é a tela Serviços (`na_loja` vem do servidor).
+  const porServicos = data.por_servicos === true
+  const passeiosNaLoja = porServicos ? (data.catalog || []).filter(t => t.na_loja).length + proprios.length : (data.store.tour_ids || (personalizada ? data.catalog || [] : []).map(t => t.id)).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
   const passos = [
     [zapOk, 'WhatsApp da agência', 'por onde o cliente fala com você', 'contato'],
     ...(perfil ? [[!!perfil.profile_photo_url, 'Logo', 'a marca da sua agência', 'visual']] : []),
-    [passeiosNaLoja > 0, 'Passeios na loja', 'escolha o que você vende', 'passeios'],
+    [passeiosNaLoja > 0, 'Passeios na loja', porServicos ? 'ligue em Serviços o que você vende' : 'escolha o que você vende', 'passeios'],
     [!!(form.bio || '').trim(), 'Descrição', personalizada ? 'aparece ao enviar o link' : 'conte o que você faz', 'visual'],
     [!!capaAtual, 'Foto de capa', 'deixa a loja com a sua cara', 'visual'],
   ]
@@ -175,7 +179,7 @@ export default function MinhaLoja() {
   // O que a prévia mostra agora: o salvo mais o que está sendo editado.
   const { tour_ids, destaque_ids, ...salvo } = data.store // eslint-disable-line no-unused-vars
   const rascunho = { ...salvo, ...corpo(), instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
-  const abas = [['visual', 'Visual'], ['passeios', 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
+  const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
   const dicaCapa = personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'
@@ -218,7 +222,7 @@ export default function MinhaLoja() {
     <Texto rotulo="Instagram" valor={form.instagram} onChange={v => set('instagram', v)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@suaagencia"/>
     <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
   </>
-  const listaPasseios = <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
+  const listaPasseios = (!porServicos || !personalizada) && <PasseiosDaLoja escolher={!porServicos} catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
   const criarServicos = catalogo.data?.available ? <Link to="/catalogo" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
             <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
@@ -233,7 +237,7 @@ export default function MinhaLoja() {
     { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
-    { titulo: 'Passeios', feita: passeiosNaLoja > 0, ok: passeiosNaLoja > 0 && !vitrine.isPending, falta: 'Ative pelo menos um passeio para continuar.', resumo: plural, conteudo: <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div> },
+    { titulo: 'Passeios', feita: passeiosNaLoja > 0, ok: passeiosNaLoja > 0 && !vitrine.isPending, falta: porServicos ? 'Ligue pelo menos um passeio em Serviços para continuar.' : 'Ative pelo menos um passeio para continuar.', resumo: plural, conteudo: <>{porServicos && <ServicosNaLoja personalizada={personalizada} proprios={proprios.length}/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
   const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }
@@ -313,6 +317,7 @@ export default function MinhaLoja() {
         </form>
 
         {aba === 'passeios' && <>
+          {porServicos && <ServicosNaLoja personalizada={personalizada} proprios={proprios.length}/>}
           {listaPasseios}
           {criarServicos}
         </>}

@@ -41,18 +41,35 @@ export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(
   return { id: cotacao_id, agencia: a };
 }
 
-// O que a agência não faz, segundo a tela Serviços: rotas e veículos desligados,
-// e os veículos restritos que o admin não liberou para ela.
+// O que aparece na loja sai de um lugar só: a tela Serviços. Sem linha lá, está
+// ligado. Aqui, o que ficou de fora: passeios, rotas e veículos desligados, e os
+// veículos restritos que o admin não liberou para ela.
 export async function foraDaLoja(operatorId, db = supabase) {
   const [prefs, restritos] = await Promise.all([
-    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['vehicle', 'transfer']),
+    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['tour', 'vehicle', 'transfer']),
     db.from('vehicles').select('id').eq('requires_opt_in', true),
   ]);
   if (prefs.error) return null;
   const de = (tipo, ligado) => (prefs.data || []).filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
   const liberados = new Set(de('vehicle', true));
   const semLiberacao = (restritos.data || []).map((v) => v.id).filter((id) => !liberados.has(id));
-  return { rotas: de('transfer', false), veiculos: [...new Set([...de('vehicle', false), ...semLiberacao])] };
+  return { passeios: de('tour', false), rotas: de('transfer', false), veiculos: [...new Set([...de('vehicle', false), ...semLiberacao])] };
+}
+
+// Catálogo de passeios da Turiva visto pela agência: `na_loja` = ligado em
+// Serviços (no plano Essencial, só os de valor fixo). `ordem` é a arrumação feita
+// em "Minha loja"; o que não está nela segue a ordem do catálogo.
+export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } = {}) {
+  const montar = () => db.from('tours').select('*').eq('is_active', true);
+  const ler = (q) => q.order('display_order', { ascending: true });
+  const [desligado, soFixos, lido] = await Promise.all([fora === undefined ? foraDaLoja(operatorId, db) : fora, semCotacao(operatorId, db), ler(montar().is('owner_operator_id', null))]);
+  let { data, error } = lido;
+  if (error?.code === '42703') ({ data, error } = await ler(montar()));
+  if (error) throw error;
+  const off = new Set(desligado?.passeios), lugar = new Map((ordem || []).map((id, i) => [id, i]));
+  const pos = (t) => lugar.get(t.id) ?? Infinity;
+  return (data || []).map((t) => ({ ...t, na_loja: !off.has(t.id) && !(soFixos && t.quote_only) }))
+    .sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b)));
 }
 
 // Compra direta feita DENTRO da loja: a reserva nasce com a agência ou não nasce.
@@ -62,12 +79,11 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
   if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
-  const { tour_ids: vitrine } = a.loja;
   const fora = await foraDaLoja(a.id, db);
-  // O que a própria agência criou não precisa estar na vitrine da Turiva.
+  // O que a própria agência criou não passa pela tela Serviços.
   const proprios = await conferirCompra(itens, a.id, db);
   for (const it of itens || []) {
-    if ((it.service_type === 'tour' && vitrine && !proprios.has(it.service_id) && !vitrine.includes(it.service_id))
+    if ((it.service_type === 'tour' && !proprios.has(it.service_id) && fora?.passeios.includes(it.service_id))
       || (it.service_type === 'transfer' && fora?.rotas.includes(it.service_id))
       || (it.vehicles || []).some((v) => v.qty > 0 && fora?.veiculos.includes(v.vehicle_id))) {
       throw erro(409, 'Um dos itens não está mais disponível nesta loja. Remova e escolha outro.');

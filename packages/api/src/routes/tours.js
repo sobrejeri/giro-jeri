@@ -184,7 +184,8 @@ router.get('/', async (req, res, next) => {
         const porId = new Map((cot || []).map((c) => [c.id, c]));
         filtered = filtered.map((t) => {
           const c = porId.get(t.id);
-          if (!c?.quote_only) return t;
+          // O valor vai sempre: a loja trata como cotação o passeio próprio sem ele.
+          if (!c?.quote_only) return { ...t, quote_only: c?.quote_only ?? null };
           return { ...t, quote_only: true, quote_stops: Array.isArray(c.quote_stops) ? c.quote_stops : [] };
         });
       }

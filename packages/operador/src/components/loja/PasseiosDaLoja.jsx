@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Flame, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Car, Compass, Flame, Plus, Route as RouteIcon, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useServicosLigados } from '../../lib/servicosLigados'
 import { Chave } from './pecas'
 
 const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -15,13 +17,30 @@ function Linha({ t, detalhe, children }) {
   </li>
 }
 
-// Vitrine da loja: o que aparece, em que ordem e o que ganha destaque. Tudo salva na hora.
-export default function PasseiosDaLoja({ catalogo, proprios, loja, completo, personalizada, salvando, onChange }) {
+// O que aparece na loja se decide na tela Serviços: aqui fica só o resumo.
+const TIPOS = [['passeios', 'Passeios', Compass], ['rotas', 'Rotas', RouteIcon], ['veiculos', 'Veículos', Car]]
+export function ServicosNaLoja({ personalizada, proprios }) {
+  const { contagem, soFixos, carregando } = useServicosLigados()
+  return <section className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="O que aparece na loja">
+    <div className="px-2 pb-3 pt-2"><h2 className="text-[16px] font-bold leading-tight">O que aparece na loja</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-white/65">Você escolhe em <strong className="text-white">Serviços</strong>: ligou lá, aparece na loja; desligou, sai.{soFixos && ' No plano Essencial, só os de valor fixo.'}{personalizada && ' O cliente vê os que atendem a cidade escolhida em “Saindo de”.'}</p></div>
+    <div className={'grid gap-2 ' + (personalizada ? 'grid-cols-3' : 'grid-cols-1')}>{TIPOS.filter(([k]) => personalizada || k === 'passeios').map(([k, nome, Ic]) =>
+      <Link key={k} to={'/servicos#' + k} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-white/[0.07] p-3 active:bg-white/15">
+        <Ic size={18} className="text-brand" aria-hidden="true"/><span className="text-[13px] font-semibold">{nome}</span>
+        <span className="text-[12px] text-white/60">{carregando ? '…' : `${contagem[k][0]} de ${contagem[k][1]}`}</span></Link>)}</div>
+    <Link to="/servicos" className="mt-2 flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand text-[14px] font-bold text-white">Escolher em Serviços<ArrowRight size={16} aria-hidden="true"/></Link>
+    {proprios > 0 && <p className="px-2 pb-1 pt-3 text-[12px] text-white/60">{proprios === 1 ? 'Mais 1 passeio criado por você, que também aparece na loja.' : `Mais ${proprios} passeios criados por você, que também aparecem na loja.`}</p>}
+  </section>
+}
+
+// Lista da loja simples: ordem, destaque e preços. Tudo salva na hora.
+// `escolher` = servidor ainda sem a regra de Serviços: a escolha segue sendo aqui.
+export default function PasseiosDaLoja({ catalogo, proprios, loja, completo, personalizada, escolher, salvando, onChange }) {
   // Loja personalizada sem escolha feita vende todos os passeios.
-  const ativos = loja.tour_ids || (personalizada ? catalogo.map(t => t.id) : []), destaques = loja.destaque_ids || []
+  const ativos = !escolher ? catalogo.filter(t => t.na_loja).map(t => t.id) : loja.tour_ids || (personalizada ? catalogo.map(t => t.id) : []), destaques = loja.destaque_ids || []
   const porId = new Map(catalogo.map(t => [t.id, t]))
   const naLoja = ativos.map(id => porId.get(id)).filter(Boolean)
-  const sugestoes = catalogo.filter(t => !ativos.includes(t.id))
+  const sugestoes = escolher ? catalogo.filter(t => !ativos.includes(t.id)) : []
   const [todas, setTodas] = useState(false)
   const visiveis = todas ? sugestoes : sugestoes.slice(0, 5)
   const botao = 'grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-gray-200 text-gray-600 disabled:opacity-30'
@@ -35,17 +54,17 @@ export default function PasseiosDaLoja({ catalogo, proprios, loja, completo, per
   const total = naLoja.length + (completo ? proprios.length : 0)
 
   return <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4" aria-labelledby="passeios-loja">
-    <h2 id="passeios-loja" className="font-bold text-gray-900">Passeios da loja</h2>
-    <p className="text-xs text-gray-500">Escolha o que aparece na sua loja. Isso não muda os pedidos que você recebe da Turiva.{personalizada && ' Rotas e veículos seguem o que está ligado em Serviços.'}</p>
+    <h2 id="passeios-loja" className="font-bold text-gray-900">{escolher ? 'Passeios da loja' : 'Ordem e destaques'}</h2>
+    <p className="text-xs text-gray-500">{!escolher ? 'Os primeiros da lista aparecem primeiro na loja.' : <>Escolha o que aparece na sua loja. Isso não muda os pedidos que você recebe da Turiva.{personalizada && ' Rotas e veículos seguem o que está ligado em Serviços.'}</>}</p>
     {completo && !personalizada && <div className="mt-3 rounded-xl bg-gray-50 px-3"><Chave rotulo="Mostrar preços" dica="Desligado, os passeios aparecem como “Sob cotação”." ligada={loja.mostrar_precos !== false} disabled={salvando} onChange={v => onChange({ mostrar_precos: v })}/></div>}
     <h3 className="mt-4 text-xs font-bold uppercase tracking-wide text-gray-400">Na sua loja ({total})</h3>
     {total ? <ul className="divide-y divide-gray-100">
       {completo && proprios.map(t => <Linha key={t.id} t={t} detalhe="Serviço exclusivo seu">{personalizada ? null : [<Destaque key="d" t={t}/>]}</Linha>)}
-      {naLoja.map((t, i) => { const tirar = <button key="x" type="button" disabled={salvando} onClick={() => onChange({ tour_ids: ativos.filter(id => id !== t.id) })} aria-label={'Remover ' + t.name + ' da loja'} className={botao + ' hover:text-red-600'}><X size={16}/></button>
+      {naLoja.map((t, i) => { const tirar = escolher && <button key="x" type="button" disabled={salvando} onClick={() => onChange({ tour_ids: ativos.filter(id => id !== t.id) })} aria-label={'Remover ' + t.name + ' da loja'} className={botao + ' hover:text-red-600'}><X size={16}/></button>
         return <Linha key={t.id} t={t}>{completo && !personalizada ? [<Destaque key="d" t={t}/>,
           <button key="s" type="button" disabled={salvando || i === 0} onClick={() => mover(i, -1)} aria-label={'Subir ' + t.name} className={botao}><ArrowUp size={16}/></button>,
           <button key="b" type="button" disabled={salvando || i === naLoja.length - 1} onClick={() => mover(i, 1)} aria-label={'Descer ' + t.name} className={botao}><ArrowDown size={16}/></button>, tirar] : tirar}</Linha> })}</ul>
-      : <p className="mt-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-500">Nenhum passeio ainda. Ative abaixo os que você faz.</p>}
+      : <p className="mt-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-500">Nenhum passeio ainda. {escolher ? 'Ative abaixo os que você faz.' : 'Ligue em Serviços os que você faz.'}</p>}
     {sugestoes.length > 0 && <>
       <h3 className="mt-5 text-xs font-bold uppercase tracking-wide text-gray-400">Sugestões da Turiva</h3>
       <ul className="divide-y divide-gray-100">{visiveis.map(t => <Linha key={t.id} t={t}>

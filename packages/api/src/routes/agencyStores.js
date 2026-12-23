@@ -11,7 +11,7 @@ export const adminStores = Router();
 const resumo = (u) => {
   const l = lerLoja(u.store_settings);
   return { id: u.id, name: u.full_name, photo: u.profile_photo_url || null, slug: u.username || u.partner_slug || null,
-    active: l.active, personalizada: l.personalizada, services: l.tour_ids?.length || 0 };
+    active: l.active, personalizada: l.personalizada };
 };
 const CAMPOS = 'id, operator_segment, full_name, username, partner_slug, profile_photo_url, store_settings';
 
