@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff, Pencil, Check } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -24,13 +26,15 @@ export const dinheiroDe = (n) => (n == null || n === '' || !Number.isFinite(Numb
 export const campo = 'mt-1 block w-full rounded-lg border border-gray-200 px-3 py-2.5 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand/40'
 
 export function Modal({ titulo, onClose, children, largo }) {
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label={titulo}>
-    <div className={'max-h-[94vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl ' + (largo ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
-      <div className="mb-4 flex items-center"><h2 className="flex-1 text-lg font-bold text-gray-900">{titulo}</h2>
-        <button type="button" onClick={onClose} aria-label="Fechar" className="grid h-9 w-9 place-items-center rounded-full hover:bg-gray-100"><X size={18}/></button></div>
-      {children}
-    </div>
-  </div>
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={'max-h-[94vh] max-h-[calc(100dvh-1.5rem)] w-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 sm:p-5 ' + (largo ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
+        <div className="mb-4 flex items-start gap-2"><h2 className="min-w-0 flex-1 break-words text-lg font-bold leading-snug text-gray-900">{titulo}</h2>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-gray-100"><X size={18}/></button></div>
+        {children}
+      </div>
+    </div>, document.body
+  )
 }
 
 export function EscolhaForma({ valor, onChange }) {
@@ -61,9 +65,9 @@ export function CaixaModal({ caixa, onClose, titulo, textoPular }) {
         <div className="rounded-xl bg-gray-50 p-3"><p className="text-gray-500">Dinheiro esperado</p><p className="text-lg font-bold text-gray-900">{brl(caixa.expected_amount)}</p></div>
       </div>}
       <label className="block text-sm font-semibold text-gray-700">{fechar ? 'Dinheiro contado na gaveta (R$)' : 'Dinheiro na gaveta para troco (R$)'}
-        <input autoFocus value={valor} onChange={e => { setErro(null); setValor(mascaraDinheiro(e.target.value)) }} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></label>
+        <input value={valor} onChange={e => { setErro(null); setValor(mascaraDinheiro(e.target.value)) }} inputMode="numeric" placeholder="R$ 0,00" className={campo + ' !text-base'}/></label>
       {dif != null && <p className={'mt-2 text-sm font-semibold ' + (dif === 0 ? 'text-emerald-700' : dif > 0 ? 'text-sky-700' : 'text-red-600')}>{dif === 0 ? 'Bateu certinho.' : dif > 0 ? `Sobrando ${brl(dif)}` : `Faltando ${brl(-dif)}`}</p>}
-      {fechar && <label className="mt-3 block text-sm font-semibold text-gray-700">Observação<input value={obs} onChange={e => setObs(e.target.value)} maxLength={500} className={campo}/></label>}
+      {fechar && <label className="mt-3 block text-sm font-semibold text-gray-700">Observação<input value={obs} onChange={e => setObs(e.target.value)} maxLength={500} className={campo + ' !text-base'}/></label>}
       <p className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500">{fechar ? 'Se você não fechar, o caixa fecha sozinho às 00:59, sem a contagem da gaveta.' : 'O caixa fecha sozinho às 00:59 (fim do turno) se você não fechar antes.'}</p>
       {erro && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{erro}</p>}
       <button type="submit" disabled={m.isPending} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 py-3 font-bold text-white disabled:opacity-60">{m.isPending && <Loader2 size={16} className="animate-spin"/>}{fechar ? 'Fechar caixa' : 'Abrir caixa'}</button>
@@ -389,12 +393,15 @@ export function AvisoCaixaDinheiro({ forma, pendente }) {
 
 // Lembrete depois do login: uma vez por dia, se o caixa estiver fechado.
 export function LembreteCaixa() {
+  const { pathname } = useLocation()
+  // A configuração da loja e as demais telas não são operações de caixa.
+  const telaCaixa = pathname === '/dashboard' || pathname === '/caixa'
   const hoje = diaTurnoISO()
   const [visto, setVisto] = useState(() => { try { return localStorage.getItem('pdv_lembrete_caixa') === hoje } catch { return false } })
-  const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa(), enabled: !visto })
+  const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa(), enabled: telaCaixa && !visto })
   const [aberto, setAberto] = useState(true)
   const marcar = () => { try { localStorage.setItem('pdv_lembrete_caixa', hoje) } catch { /* sem storage */ } setVisto(true) }
-  if (visto || !data || data.available === false || data.caixa || !aberto) return null
+  if (!telaCaixa || visto || !data || data.available === false || data.caixa || !aberto) return null
   const h = new Date().getHours()
   const saudacao = h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!'
   return <CaixaModal caixa={null} titulo={`${saudacao} Abrir o caixa de hoje?`} textoPular="Agora não"
