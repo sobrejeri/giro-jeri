@@ -25,6 +25,6 @@ test('bloqueio ligado à rota real; Pix do sinal tem rota própria',()=>{
  assert.match(src,/router\.post\('\/intent', authenticate, bloquearCobrancaIntegral,/)
  assert.match(src,/instalarSinal\(router,authenticate,supabase/)
  const tela=readFileSync(new URL('../../turista/src/pages/checkout/CheckoutPayment.jsx',import.meta.url),'utf8')
- assert.match(tela,/<PixSinal key=\{existing_booking_id\} reserva=\{existing_booking_id\} \/>/)
+ assert.match(tela,/<PixSinal key=\{reservaDoSinal\} reserva=\{reservaDoSinal\} \/>/)
  assert.doesNotMatch(tela,/<\/PixSinal>/)
 })

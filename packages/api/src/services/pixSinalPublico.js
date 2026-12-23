@@ -1,5 +1,6 @@
-import {createPixPayment,getMpPaymentCompleto} from './mercadoPago.js'
+import {createPixPayment,getMpPaymentCompleto,cancelarPagamentoMp} from './mercadoPago.js'
 import {isPrivateOperatorFixture} from './homologationBookings.js'
+import {aposSinalConfirmado,conciliarSinaisDoCliente} from './sinalConfirmado.js'
 export const testeSinal='11b69274-ccc8-484a-ab0a-ae2cb636585e'
 const valido=id=>/^[1-9][0-9]{0,19}$/.test(String(id))
 async function rpc(db,nome,args){
@@ -10,22 +11,48 @@ async function rpc(db,nome,args){
 export async function reservarIntegral(db,b,uid){
  return (await rpc(db,'turiva_pix_preparar',{bid:b.id,comprador:uid,modo:'integral'}))?.integral===true
 }
+// Cobrança encerrada no Mercado Pago sem ter recebido nada: não é caso de revisão,
+// a pessoa só não pagou a tempo.
+const semPagamento=p=>['cancelled','rejected'].includes(p.status)&&!p.date_approved&&
+ Number(p.transaction_amount_refunded??0)===0&&!p.refunds?.length
 async function verificar(db,linha,mp){
- const p=await getMpPaymentCompleto(mp)
+ let p=await getMpPaymentCompleto(mp)
  if(!p)throw new Error('Consulta Pix indisponível')
  if(String(p.id)!==String(mp)||p.external_reference!=='turiva-sinal:'+linha.tentativa||
    p.live_mode!==true||p.payment_method_id!=='pix'||p.currency_id!=='BRL'||!valido(p.collector_id)||String(p.collector_id)!==process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP)return 'revisao'
+ // Venceu e ainda está aberta lá: encerra antes de oferecer outro Pix.
+ if(p.status==='pending'&&linha.vence&&new Date(linha.vence)<=new Date())p=await cancelarPagamentoMp(mp)||p
  if(p.status==='pending'||p.status==='in_process')return 'pendente'
+ if(semPagamento(p))return 'expirado'
  if(p.status!=='approved'||!p.date_approved||Number(p.transaction_amount_refunded??0)!==0||p.refunds?.length){
   const {error}=await db.rpc('turiva_pix_alerta',{tid:linha.tentativa,pagamento:String(mp)})
   if(error)throw error
   return 'revisao'
  }
- return rpc(db,'turiva_pix_gravar',{tid:linha.tentativa,pagamento:String(mp),aprovado_em:p.date_approved,valor:Math.round(Number(p.transaction_amount)*100)})
+ const estado=await rpc(db,'turiva_pix_gravar',{tid:linha.tentativa,pagamento:String(mp),aprovado_em:p.date_approved,valor:Math.round(Number(p.transaction_amount)*100)})
+ if(estado==='aprovado'&&linha.booking_id)await aposSinalConfirmado(linha.booking_id,{aprovadoEm:p.date_approved})
+  .catch(e=>console.error('[pix-sinal] avisos',e.code||e.message))
+ return estado
 }
+// Só renova depois que o Mercado Pago confirmou que nada foi pago. Sem a função no
+// banco (SQL pendente), segue como antes: o Pix aparece como vencido.
+async function renovar(db,linha,mp){
+ const {data,error}=await db.rpc('turiva_pix_renovar',{tid:linha.tentativa,pagamento:String(mp)})
+ if(error){if(!['PGRST202','42883'].includes(error.code))console.error('[pix-sinal] renovar',error.code);return false}
+ return data===true
+}
+export async function desfazerSinalNaoPago(db,bookingId){
+ try{
+  const {data:l}=await db.from('turiva_pix_sinal').select('tentativa,mp,aprovado,teste').eq('booking_id',bookingId).maybeSingle()
+  if(!l||l.aprovado||l.teste||!l.mp)return false
+  const p=await cancelarPagamentoMp(l.mp)
+  return !!p&&semPagamento(p)&&await renovar(db,l,l.mp)
+ }catch(e){console.error('[pix-sinal] desfazer',e.code||e.message);return false}
+}
+export const conciliarSinais=(uid,db)=>conciliarSinaisDoCliente(uid,l=>verificar(db,l,l.mp),db)
 export async function avisoSinal(db,id){
  if(!valido(id))return false
- const {data,error}=await db.from('turiva_pix_sinal').select('tentativa').eq('mp',String(id)).maybeSingle()
+ const {data,error}=await db.from('turiva_pix_sinal').select('tentativa,booking_id,vence').eq('mp',String(id)).maybeSingle()
  if(error)throw error
  if(!data)return false
  await verificar(db,data,String(id))
@@ -64,10 +91,20 @@ export function instalarSinal(router,auth,db,habilitado){
      v=await ler()
     }
    }
-   if(acao==='conferir'&&v?.mp&&['pendente','expirado'].includes(v.estado)){
-    const estado=await verificar(db,v,v.mp)
-    v=await ler()
-    if(estado==='revisao')v.estado='revisao'
+   // Vencido (ou parado em revisão por ter vencido): confere no Mercado Pago ao
+   // abrir a tela e, se nada foi pago, já oferece um Pix novo.
+   if(v?.mp&&(['expirado','revisao'].includes(v.estado)||(acao==='conferir'&&v.estado==='pendente'))){
+    const antes=v.estado
+    const estado=await verificar(db,{...v,booking_id:bid},v.mp).catch(e=>{if(acao==='conferir')throw e;return antes})
+    if(estado==='expirado'&&v.estado!=='aprovado'){
+     const novo=await renovar(db,v,v.mp)
+     v=await ler()
+     if(novo&&v?.estado==='oferta')return res.json({estado:'oferta',total:v.total,sinal:v.sinal,saldo:v.saldo,teste:v.teste,selecionado:false,vencido:true})
+     if(v&&!novo&&v.estado!=='revisao')v.estado='expirado'
+    }else{
+     v=await ler()
+     if(estado==='revisao'&&v)v.estado='revisao'
+    }
    }
    if(!v)return negar()
    const {mp,tentativa,codigo,...publico}=v

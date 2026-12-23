@@ -30,6 +30,7 @@ import { supabase } from '../supabase.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
+import { razaoSinal, reservasDeSinal, GW_LABELS } from '../services/razaoSinal.js';
 import {
   notifyAdminExpiredBooking, notifyClientBookingAccepted,
   notifyClientRideStarted, notifyClientRideCompleted, notifyClientReviewRequest,
@@ -2043,12 +2044,19 @@ router.post('/bookings/:id/start', async (req, res, next) => {
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
       .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name, pickup_latitude, pickup_longitude')
-    const { data, error } = await (diretoWhatsapp ? iniciar.in('status_operational', ['assigned', 'en_route']) : iniciar)
+    // Em andamento ou concluída não começa de novo: o cliente e o motorista
+    // receberiam os mesmos avisos outra vez.
+    const { data, error } = await (diretoWhatsapp ? iniciar.in('status_operational', ['assigned', 'en_route'])
+      : iniciar.not('status_operational', 'in', '(in_progress,completed)'))
 
     if(error?.message==='sinal_sem_despacho')return res.status(409).json({error:'Despache a corrida com nome, telefone e veículo antes de iniciar.'})
     if(['sinal_em_revisao','wa_cancelamento_em_revisao'].includes(error?.message))return res.status(409).json({error:'Confira o sinal e a revisão do cancelamento com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
+      const { data: atual } = await supabase.from('bookings').select('status_operational')
+        .eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle()
+      if (atual?.status_operational === 'in_progress') return res.json({ ok: true, ja_iniciada: true })
+      if (atual?.status_operational === 'completed') return res.status(409).json({ error: 'Este serviço já foi concluído.' })
       return res.status(409).json({ error: 'Aguardando o pagamento do cliente para iniciar a corrida.' })
     }
     const b = data?.[0]
@@ -2340,6 +2348,12 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
       title:       'Serviço finalizado ✅',
       body:        `Seu ${serviceLabel(b.service_type)} (${b.booking_code}) foi concluído. Conte como foi: avalie sua experiência!`,
     })
+    // Pago por sinal: agora o cliente pagou tudo, e os pontos de fidelidade
+    // entram. Idempotente.
+    if (b) supabase.from('bookings').select('id, user_id, booking_code, total_amount').eq('id', b.id)
+      .eq('payment_model', 'deposit').maybeSingle()
+      .then(async ({ data: r }) => { if (r) await (await import('../services/loyalty.js')).creditarPontosReserva(r) })
+      .catch(() => {})
     // Itens 4 e 5: WhatsApp de conclusão + convite para avaliar (best-effort).
     if (b) {
       notifyClientRideCompleted(supabase, b).catch((err) =>
@@ -2360,7 +2374,7 @@ router.post('/bookings/:id/complete', async (req, res, next) => {
 function sumByType(rows, entryType, direction) {
   return rows
     .filter((r) => r.entry_type === entryType && r.direction === direction)
-    .reduce((s, r) => s + Number(r.amount), 0);
+    .reduce((s, r) => Math.round((s + Number(r.amount)) * 100) / 100, 0);
 }
 // IDs das reservas dessa operador. Retorna [] se ela ainda não tem nenhuma.
 async function operatorBookingIds(operatorId) {
@@ -2493,6 +2507,29 @@ router.get('/meus-recebimentos', async (req, res, next) => {
       if (e?.code !== '42703') console.error('[recebimentos] split do gateway:', e?.message);
     }
 
+    // ── Saldo que o cliente paga no embarque (reservas por sinal) ────────────
+    // Vai direto para a mão do operador, sem passar pela Turiva: entra como
+    // recebido quando ele confirma em "Saldos presenciais".
+    try {
+      const reservas = await reservasDeSinal({ operadorId: req.user.id });
+      const recebidos = new Map();
+      if (reservas.some((r) => r.origem !== 'whatsapp')) {
+        const { data: lista } = await supabase.rpc('turiva_controle_sinal', { ator: req.user.id, acao: 'listar', reserva: null, centavos: null });
+        for (const x of Array.isArray(lista) ? lista : []) if (x.recebido) recebidos.set(x.id, x.recebido);
+      }
+      for (const { booking: b, saldo, saldoEm } of reservas) {
+        if (!(saldo > 0) || !dentro({ bookings: b })) continue;
+        const em = saldoEm || recebidos.get(b.id) || null;
+        itens.push({
+          id: `embarque-${b.id}`, kind: 'embarque', amount: saldo / 100, status: em ? 'paid' : 'pending', paid_at: em,
+          booking_code: b.booking_code, service_type: b.service_type, service_id: b.service_id, service_name: null,
+          service_date: b.service_date, service_time: b.service_time, people_count: b.people_count,
+        });
+      }
+    } catch (e) {
+      console.error('[recebimentos] saldo do embarque:', e?.message);
+    }
+
     // Nome do serviço, para a lista não ficar só com códigos. Duas consultas no
     // total (uma por tipo), não uma por linha. Falhar aqui não tira a lista do
     // ar — o valor a receber é o que importa; o nome é orientação.
@@ -2536,41 +2573,36 @@ router.get('/financial', async (req, res, next) => {
     const starts = iniciosDoPeriodo();
 
     const bookingIds = await operatorBookingIds(req.user.id);
-    if (bookingIds.length === 0) {
-      return res.json({
-        bruto: 0, taxas: 0, liquido: 0,
-        nao_creditado: 0, comissoes_plataforma: 0, repasses: 0,
-        margem_percent: 0,
-      });
-    }
-
-    const { data, error } = await supabase
+    // Sem reserva ainda pode haver estacionamento: segue com o razão vazio.
+    const { data: doRazao, error } = !bookingIds.length ? { data: [] } : await supabase
       .from('financial_ledger')
       .select('entry_type, amount, direction, financial_status, payments(gateway_name, payment_method, paid_at)')
       .in('booking_id', bookingIds)
       .gte('created_at', starts[period] || starts.month);
     if (error) throw error;
+    const sinais = await razaoSinal({ desde: starts[period] || starts.month, operadorId: req.user.id });
+    const data = [...(doRazao || []), ...sinais];
 
-    const bruto     = sumByType(data, 'booking_gross',        'inflow');
+    let   bruto     = sumByType(data, 'booking_gross',        'inflow');
     const taxas     = sumByType(data, 'gateway_fee',          'outflow');
-    const liquido   = sumByType(data, 'booking_net',          'inflow');
+    let   liquido   = sumByType(data, 'booking_net',          'inflow');
     // "Não creditado" = o que ainda NÃO caiu na conta, pela DATA DE LIQUIDAÇÃO
     // de cada pagamento (PIX e Mercado Pago no 1º dia útil, cartão no 2º). Usa o
     // LÍQUIDO (booking_net, já sem a taxa do gateway) — o que de fato será
     // depositado. Antes somava o que estava 'pending' no razão.
     const naoCredit = Math.round((data || [])
       .filter((r) => r.entry_type === 'booking_net' && r.direction === 'inflow'
+        && !r.do_sinal // sinal fica com a Turiva; o saldo o operador recebe em mãos
         && !jaCreditado({ gatewayName:   r.payments?.gateway_name,
                           paymentMethod: r.payments?.payment_method,
                           paidAt:        r.payments?.paid_at }))
       .reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
-    const comissoes = sumByType(data, 'commission_platform',  'outflow');
-    const repasses  = sumByType(data, 'payout_operator',      'outflow');
+    let   comissoes = sumByType(data, 'commission_platform',  'outflow');
+    let   repasses  = sumByType(data, 'payout_operator',      'outflow');
 
     // Receita por GATEWAY (as reservas DESTE operador + o estacionamento dos
     // lotes dele). Mesma lógica do painel admin, só que filtrada ao operador.
     const round2 = (v) => Math.round(v * 100) / 100;
-    const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', outros: 'Outros' };
     const canonGw = (g) => {
       const s = String(g || 'outros').toLowerCase();
       if (s === 'mercadopago' || s === 'mercado_pago' || s === 'mp') return 'mercado_pago';
@@ -2599,6 +2631,11 @@ router.get('/financial', async (req, res, next) => {
           slot.bruto    += v.brutoC / 100;
           slot.liquido  += v.brutoC / 100;   // estacionamento não tem taxa de gateway
           slot.comissao += v.comissaoC / 100; // comissão da plataforma sobre o estacionamento
+          // O total do topo soma o mesmo que os cartões por meio de pagamento.
+          bruto     = round2(bruto     + v.brutoC / 100);
+          liquido   = round2(liquido   + v.brutoC / 100);
+          comissoes = round2(comissoes + v.comissaoC / 100);
+          repasses  = round2(repasses  + (v.brutoC - v.comissaoC) / 100);
         }
       }
     } catch (e) { console.error('[operator/financial] estacionamento por gateway falhou (ignorado):', e?.message); }
@@ -2617,6 +2654,7 @@ router.get('/financial', async (req, res, next) => {
     res.json({
       bruto, taxas, liquido,
       nao_creditado:        naoCredit,
+      saldo_embarque:       round2(sinais.filter((r) => r.entry_type === 'booking_gross' && r.presencial).reduce((s, r) => s + r.amount, 0)),
       comissoes_plataforma: comissoes,
       repasses,
       margem_percent: bruto > 0 ? Math.round(((bruto - taxas - comissoes) / bruto) * 100) : 0,
@@ -2637,9 +2675,8 @@ router.get('/financial-daily', async (req, res, next) => {
     const since = dayjs(hojeJeri()).subtract(days, 'day').format('YYYY-MM-DD');
 
     const bookingIds = await operatorBookingIds(req.user.id);
-    if (bookingIds.length === 0) return res.json({ series: [], gateways: [] });
 
-    const { data, error } = await supabase
+    const { data: doRazao, error } = !bookingIds.length ? { data: [] } : await supabase
       .from('financial_ledger')
       .select('amount, effective_date, created_at, payments ( gateway_name )')
       .in('booking_id', bookingIds)
@@ -2648,8 +2685,9 @@ router.get('/financial-daily', async (req, res, next) => {
       .gte('effective_date', since)
       .order('effective_date');
     if (error) throw error;
+    const data = [...(doRazao || []), ...(await razaoSinal({ desde: `${since}T03:00:00.000Z`, operadorId: req.user.id }))
+      .filter((r) => r.entry_type === 'payout_operator')];
 
-    const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', outros: 'Outros' };
     const canonGw = (g) => {
       const s = String(g || 'outros').toLowerCase();
       if (s === 'mercadopago' || s === 'mercado_pago' || s === 'mp') return 'mercado_pago';

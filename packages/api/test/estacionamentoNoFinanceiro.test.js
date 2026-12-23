@@ -25,7 +25,7 @@ test('o helper soma só reserva PAGA e calcula comissão/líquido certos', () =>
 })
 
 test('Dashboard (/stats) soma o estacionamento à receita bruta e líquida', () => {
-  assert.match(admin, /parkingFinanceiro\(\{ from: today \}\)/)
+  assert.match(admin, /parkingFinanceiro\(\{ from: inicios\.day \}\)/, 'o dia começa à meia-noite de Jeri')
   assert.match(admin, /valorBrutoHoje \+= pkHoje\.brutoC \/ 100/)
   assert.match(admin, /valorLiquidoHoje = \(valorLiquidoHoje \|\| 0\) \+ pkHoje\.comissaoC \/ 100/)
 })

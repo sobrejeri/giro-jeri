@@ -4,9 +4,10 @@ import { checkPilotPixReceiver } from './parking/pilotPixReceiver.js'
 const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN || ''
 const testMode    = !accessToken || accessToken.startsWith('TEST-')
 
-const mp = accessToken
-  ? new MercadoPagoConfig({ accessToken, options: { timeout: 10000 } })
-  : null
+// Um config NOVO por chamada. O SDK guarda as opções da chamada dentro do config:
+// com um só para todos, a chave de idempotência do último sinal ficava valendo
+// para o Pix seguinte, e o Mercado Pago devolvia a cobrança de outro cliente.
+const configMp = (token = accessToken) => new MercadoPagoConfig({ accessToken: token, options: { timeout: 10000 } })
 
 // ── Marketplace OAuth (split de pagamentos) ───────────
 // Credenciais do aplicativo marketplace (criado pelo lojista no painel MP).
@@ -25,10 +26,9 @@ export function isMarketplaceConfigured() {
 // operador (split); sem ele, usa o token da plataforma.
 function paymentClientFor(sellerAccessToken) {
   if (sellerAccessToken) {
-    const cfg = new MercadoPagoConfig({ accessToken: sellerAccessToken, options: { timeout: 10000 } })
-    return new Payment(cfg)
+    return new Payment(configMp(sellerAccessToken))
   }
-  return mp ? new Payment(mp) : null
+  return accessToken ? new Payment(configMp()) : null
 }
 
 // Valor em reais no formato que o Mercado Pago aceita.
@@ -255,11 +255,11 @@ export function buildDisbursements(recipients) {
 // exercitado — está atrás de uma flag desligada. Fica documentado aqui para
 // que ninguém ligue a flag esperando que funcione: o campo não é aceito.
 export async function createPixPaymentSplit({ amount, description, payerEmail, payerName, payerDoc, externalRef, disbursements }) {
-  if (!mp) throw new Error('Mercado Pago não configurado: falta o Access Token da plataforma (MP_ACCESS_TOKEN) para o split multi-recebedor.')
+  if (!accessToken) throw new Error('Mercado Pago não configurado: falta o Access Token da plataforma (MP_ACCESS_TOKEN) para o split multi-recebedor.')
   if (!disbursements?.length) throw new Error('Split multi-recebedor exige ao menos 1 disbursement.')
   if (!payerEmail) throw semEmailDoComprador()
 
-  const client = new Payment(mp)
+  const client = new Payment(configMp())
   const apiBase = process.env.RENDER_EXTERNAL_URL || process.env.API_BASE_URL || ''
   const notificationUrl = apiBase ? `${apiBase}/api/payments/webhook` : undefined
 
@@ -536,6 +536,15 @@ export async function getMpPaymentCompleto(mpId, sellerAccessToken) {
     console.error('[mp] consulta completa do pagamento %s falhou: %s', mpId, err?.message)
     return null
   }
+}
+
+// Encerra um Pix que passou do prazo sem pagamento. Devolve o estado final: se o
+// cliente pagou no último segundo, o Mercado Pago recusa e vem 'approved'.
+export async function cancelarPagamentoMp(mpId) {
+  const client = paymentClientFor()
+  if (!client) return null
+  try { await client.cancel({ id: mpId }) } catch (err) { console.error('[mp] cancelamento do Pix vencido falhou:', err?.message) }
+  return getMpPaymentCompleto(mpId)
 }
 
 export async function getMpPaymentStatus(mpId, sellerAccessToken) {

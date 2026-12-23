@@ -1,0 +1,99 @@
+// O que acontece quando o SINAL de uma reserva é confirmado, uma única vez:
+// avisa cliente, operador e admin, marca a cotação como paga e registra a
+// comissão do afiliado. Antes a confirmação só mudava o status da reserva, e
+// ninguém ficava sabendo que o cliente tinha pago.
+import { supabase } from '../supabase.js'
+import { isPrivateOperatorFixture } from './homologationBookings.js'
+import { modalDaReserva, pctDaPlataforma } from './payouts.js'
+import { chaveDoAviso } from './razaoSinal.js'
+
+const DIA = 24 * 3600e3
+
+// Percentual da Turiva no dia da venda: fica guardado com o aviso, para uma
+// mudança futura no cadastro não reescrever o que já foi vendido.
+async function pctDeHoje(db, booking) {
+  const slug = await modalDaReserva(booking).catch(() => null)
+  const [modal, geral] = await Promise.all([
+    slug ? db.from('service_modals').select('platform_commission_pct').eq('slug', slug).maybeSingle() : { data: null },
+    db.from('system_settings').select('setting_value').eq('setting_key', 'payment_split_admin_pct').maybeSingle(),
+  ])
+  return pctDaPlataforma(booking, modal.data, geral.data?.setting_value)
+}
+
+/**
+ * @param {string} bookingId
+ * @param {{ origem?: 'pix'|'externo', aprovadoEm?: string, whatsappCliente?: boolean, db?: object, efeitos?: object }} o
+ */
+export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoEm = null, whatsappCliente = true, db = supabase, efeitos = null } = {}) {
+  if (!bookingId || isPrivateOperatorFixture(bookingId)) return { feito: false, motivo: 'homologação' }
+  // Aviso de pagamento antigo reenviado pelo Mercado Pago não vira notícia nova.
+  if (aprovadoEm && Date.now() - new Date(aprovadoEm).getTime() > DIA) return { feito: false, motivo: 'antigo' }
+
+  const [{ data: booking, error }, { data: plano }] = await Promise.all([
+    db.from('bookings').select('*').eq('id', bookingId).maybeSingle(),
+    db.from('booking_sinal_plans').select('total_centavos, sinal_centavos, saldo_centavos').eq('booking_id', bookingId).maybeSingle(),
+  ])
+  if (error) throw error
+  if (!booking || !plano || booking.status_commercial !== 'paid' || booking.payment_status !== 'approved') return { feito: false, motivo: 'não paga' }
+
+  const sinal = { sinal: Number(plano.sinal_centavos), saldo: Number(plano.saldo_centavos), total: Number(plano.total_centavos) }
+  const pct = await pctDeHoje(db, booking).catch(() => null)
+  // A UNIQUE de gateway_event_id decide quem avisa: a tela do cliente e o webhook
+  // confirmam ao mesmo tempo, e só o primeiro passa.
+  const { error: jaFoi } = await db.from('payment_events').insert({
+    gateway_event_id: chaveDoAviso(booking.id), event_name: 'sinal.confirmado',
+    event_payload_json: { booking_id: booking.id, origem, pct, ...sinal },
+    processing_status: 'processed', processed_at: new Date().toISOString(),
+  })
+  if (jaFoi) {
+    if (jaFoi.code !== '23505') console.error('[sinal] aviso não registrado:', jaFoi.code, jaFoi.message)
+    return { feito: false, motivo: jaFoi.code === '23505' ? 'repetido' : 'erro' }
+  }
+
+  const { notifyBookingPaid, sendConfirmationEmail, recordAffiliateCommission } = efeitos || await import('../routes/payments.js')
+  const tentar = async (nome, fn) => { try { await fn() } catch (e) { console.error('[sinal] %s falhou booking=%s err=%s', nome, booking.id, e?.message) } }
+
+  await tentar('cotação paga', async () => {
+    const tabela = booking.service_type === 'transfer' ? 'transfer_quotes' : 'tour_quotes'
+    const { error: e } = await db.from(tabela).update({ status: 'paid' }).eq('booking_id', booking.id).eq('status', 'accepted')
+    if (e) throw e
+  })
+  // Comissão menor que o sinal: a diferença é do operador e entra em Repasses.
+  const devido = pct == null ? 0 : sinal.sinal - Math.round(sinal.total * pct / 100)
+  if (devido > 0 && booking.operator_id) await tentar('repasse da diferença', async () => {
+    const { error: e } = await db.from('booking_payouts').upsert([{ booking_id: booking.id, kind: 'commission',
+      payee_user_id: booking.operator_id, amount: devido / 100, status: 'pending' }], { onConflict: 'booking_id,kind', ignoreDuplicates: true })
+    if (e && e.code !== '42P01') throw e
+  })
+  await tentar('comissão do afiliado', () => recordAffiliateCommission(booking))
+  await tentar('avisos', () => notifyBookingPaid(booking, {
+    amount_gross: sinal.sinal / 100, payment_method: origem === 'pix' ? 'pix' : null, sinal, whatsappCliente,
+  }))
+  tentar('e-mail', () => sendConfirmationEmail(booking))
+  return { feito: true }
+}
+
+// Uma conferência por minuto em cada Pix: a lista do cliente se atualiza sozinha
+// e não pode virar uma chamada ao Mercado Pago a cada volta.
+const conferidos = new Map()
+const naVez = (l) => {
+  const agora = Date.now()
+  if (agora - (conferidos.get(l.tentativa) || 0) < 60_000) return false
+  if (conferidos.size > 5000) conferidos.clear()
+  conferidos.set(l.tentativa, agora)
+  return true
+}
+
+/** Consulta do cliente: confere no Mercado Pago os sinais dele ainda pendentes. */
+export async function conciliarSinaisDoCliente(userId, conferir, db = supabase) {
+  const { data: bs } = await db.from('bookings').select('id').eq('user_id', userId)
+    .eq('payment_model', 'deposit').eq('status_commercial', 'awaiting_payment').limit(20)
+  if (!bs?.length) return 0
+  const { data: linhas } = await db.from('turiva_pix_sinal').select('tentativa, mp, booking_id, vence')
+    .in('booking_id', bs.map((b) => b.id)).is('aprovado', null).eq('revisao', false).not('mp', 'is', null)
+    .gte('criado', new Date(Date.now() - 2 * DIA).toISOString())
+  const tarefas = (linhas || []).filter(naVez).slice(0, 5).map((l) => conferir(l).catch(() => {}))
+  // A lista não espera um Mercado Pago lento: a conferência termina por trás.
+  if (tarefas.length) await Promise.race([Promise.all(tarefas), new Promise((ok) => setTimeout(ok, 3000).unref?.())])
+  return linhas?.length || 0
+}

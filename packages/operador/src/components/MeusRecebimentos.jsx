@@ -40,6 +40,8 @@ const KIND_LABEL = {
   // Split: o Mercado Pago depositou na conta do operador no ato da cobrança.
   // Nunca fica "a receber" — já caiu.
   gateway:    'Direto na sua conta',
+  // Reserva por sinal: o cliente paga o saldo ao operador na hora do serviço.
+  embarque:   'Saldo no embarque',
 }
 
 function Resumo({ icon: Icon, label, value, cor, fundo }) {
@@ -76,6 +78,7 @@ export default function MeusRecebimentos() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['meus-recebimentos', params],
     queryFn:  () => api.getMeusRecebimentos(params),
+    refetchInterval: 60_000,
   })
 
   // Mais recente primeiro (as duas fontes chegam uma depois da outra).
@@ -140,9 +143,9 @@ export default function MeusRecebimentos() {
           </p>
         ) : itens.length === 0 ? (
           <p className="text-[13px] text-gray-400 bg-gray-50 rounded-xl px-4 py-4">
-            Nenhum recebimento neste período. Aparecem aqui tanto o que cai
-            direto na sua conta pelo Mercado Pago quanto o que a plataforma
-            ainda vai repassar.
+            Nenhum recebimento neste período. Aparecem aqui o saldo que o
+            cliente paga no embarque, o que cai direto na sua conta e o que a
+            plataforma ainda vai repassar.
           </p>
         ) : (
           <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">

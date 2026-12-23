@@ -72,19 +72,21 @@ export default function CheckoutSolicitado() {
   const groupBookings = Array.isArray(groupList) ? groupList : []
   const groupActive   = groupBookings.filter((b) => !['cancelled', 'expired'].includes(resolveStatusReserva(b)))
   const paraPagar     = groupActive.filter((b) => resolveStatusReserva(b) === 'waiting_payment')
-  // O pagamento é por pedido: aceito um, ele já pode ser pago sem esperar o outro.
+  // Cada serviço paga o próprio sinal: aceito um, ele já pode ser pago sem
+  // esperar os outros.
   const groupPayId    = paraPagar[0]?.order_group_id || order_group_id
-  const groupPayable  = paraPagar.filter((b) => !b.order_group_id || b.order_group_id === groupPayId)
+  const groupPayable  = paraPagar
   const groupAllDone  = groupActive.length > 0 && groupActive.every((b) => ['confirmed', 'in_progress', 'completed'].includes(resolveStatusReserva(b)))
   const groupPayTotal = groupPayable.reduce((s, b) => s + Number(b.total_amount || 0), 0)
   const groupItems    = groupPayable.map((b) => ({
+    id:   b.id,
     name: b.service_name || (b.service_type === 'tour' ? t('checkoutPg.solicitado.serviceTour') : t('checkoutPg.solicitado.serviceTransfer')),
     type: b.service_type,
     amount: Number(b.total_amount || 0),
   }))
 
   // No carrinho separado, o cartão mostra o pedido que já dá para pagar.
-  const emFoco = isBatch && separados ? groupPayable[0] : null
+  const emFoco = isBatch && separados && new Set(groupPayable.map((b) => b.order_group_id)).size === 1 ? groupPayable[0] : null
   const {
     service_name, service_date, service_time, people_count,
     total_price, display_total, amount, booking_code, booking_id: _bid, cover_image_url,
@@ -317,7 +319,7 @@ export default function CheckoutSolicitado() {
                 className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-4 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-60"
               >
                 <CreditCard size={17} />
-                {t('checkoutPg.button.payNow', { amount: fmt(payAmount) })}
+                {t('checkoutPg.button.payNow')}
               </button>
               <button
                 onClick={() => navigate(booking_id ? `/minhas-reservas/${booking_id}` : '/minhas-reservas')}

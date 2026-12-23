@@ -40,3 +40,6 @@ export function onlyPrivateTransferFixture(req, res, next) {
   }
   return next();
 }
+
+// Reserva de homologação concluída: fora dos números a pedido do admin.
+export const RESERVA_TESTE_000025 = '5e02d87d-7939-4e7a-9d4d-be9b8efb8eb3'

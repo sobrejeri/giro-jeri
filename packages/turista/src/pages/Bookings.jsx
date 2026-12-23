@@ -259,7 +259,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
                 onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
               >
-                {pilotoPix ? 'Abrir Pix de R$ 1,00' : 'Pagar agora'}
+                {pilotoPix ? 'Abrir Pix de R$ 1,00' : 'Pagar o sinal'}
               </button>
             )}
             {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
@@ -321,22 +321,18 @@ function groupSummary(bookings) {
   const anyWaitAcc   = statuses.some((s) => s === 'waiting_acceptance')
   const payableCount = statuses.filter((s) => s === 'waiting_payment').length
   // Total que será realmente cobrado: só os itens aguardando pagamento
-  // (o servidor cobra exatamente esses). Se nada estiver pagável, cai no total.
-  const payableTotal = base
-    .filter((b) => resolveStatus(b) === 'waiting_payment')
-    .reduce((s, b) => s + Number(b.total_amount || 0), 0)
   let label = 'Em andamento', bg = 'bg-blue-500'
   if (allCancelled)    { label = 'Cancelado';           bg = 'bg-red-500'    }
   else if (allPay)     { label = 'Pronto para pagar';   bg = 'bg-amber-500'  }
   else if (allDone)    { label = 'Confirmado';          bg = 'bg-green-500'  }
   else if (anyWaitAcc) { label = 'Aguard. confirmação'; bg = 'bg-orange-400' }
   else if (payableCount > 0) { label = 'Aguard. pagamento'; bg = 'bg-amber-500' }
-  return { total, label, bg, count: bookings.length, allPay, payableCount, payableTotal }
+  return { total, label, bg, count: bookings.length, payableCount }
 }
 
 /* ── Card-resumo do pedido (grupo) — abre o detalhe ao tocar ───── */
 function GroupCard({ bookings, onOpen, onPayGroup }) {
-  const { total, label, bg, count, payableCount, payableTotal, allPay } = groupSummary(bookings)
+  const { total, label, bg, count, payableCount } = groupSummary(bookings)
   return (
     <div onClick={onOpen} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-brand/20 active:scale-[0.99] transition-transform cursor-pointer">
       <div className="bg-brand/5 px-4 py-2.5 flex items-center justify-between border-b border-brand/10">
@@ -377,7 +373,7 @@ function GroupCard({ bookings, onOpen, onPayGroup }) {
             onClick={(e) => { e.stopPropagation(); onPayGroup() }}
             className="mt-1 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
           >
-            {allPay && payableCount >= 2 ? 'Pagar tudo' : payableCount >= 2 ? 'Pagar os pendentes' : 'Pagar agora'} · {fmt(payableTotal)}
+            {payableCount >= 2 ? `Pagar o sinal dos ${payableCount} serviços` : 'Pagar o sinal'}
           </button>
         )}
       </div>
@@ -387,7 +383,7 @@ function GroupCard({ bookings, onOpen, onPayGroup }) {
 
 /* ── Painel com as reservas que compõem o pedido ───────────────── */
 function GroupDetailSheet({ bookings, onClose, onPay, onPayGroup, onCancel, onDetail, onReview, reviewedIds }) {
-  const { total, allPay, count, payableCount, payableTotal } = groupSummary(bookings)
+  const { count, payableCount } = groupSummary(bookings)
   return (
     <Overlay>
     {/* Painel de tela cheia no celular: abre já no topo da viewport, com o
@@ -427,7 +423,7 @@ function GroupDetailSheet({ bookings, onClose, onPay, onPayGroup, onCancel, onDe
               onClick={onPayGroup}
               className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform"
             >
-              {payableCount >= 2 ? `Pagar ${allPay ? 'tudo' : 'os pendentes'}` : 'Pagar agora'} · {fmt(payableTotal)}
+              {payableCount >= 2 ? `Pagar o sinal dos ${payableCount} serviços` : 'Pagar o sinal'}
             </button>
           </div>
         )}
@@ -632,7 +628,7 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
                 onClick={(e) => { e.stopPropagation(); onPay?.(quote) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
               >
-                Pagar agora
+                Pagar o sinal
               </button>
             )}
             {['pending_quote', 'quoted', 'accepted'].includes(quote.status) && (
@@ -755,7 +751,7 @@ function ParkingReservas({ tab = 'todos' }) {
                   onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}
                   className="mt-1.5 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
                 >
-                  Pagar agora · {money(r.total_amount)}
+                  Pagar o sinal
                 </button>
               </>
             )}
@@ -1008,6 +1004,12 @@ export default function Bookings() {
   const { data, isLoading } = useQuery({
     queryKey: ['my-bookings'],
     queryFn:  () => api.getMyBookings(),
+    // Com reserva em aberto a lista se atualiza sozinha: o operador aceita, o
+    // sinal cai e o serviço começa sem o cliente precisar recarregar.
+    refetchInterval: (q) => {
+      const cru = q.state?.data, lista = Array.isArray(cru) ? cru : (cru?.data || [])
+      return lista.some((b) => ['waiting_acceptance', 'waiting_payment', 'confirmed', 'in_progress'].includes(resolveStatus(b))) ? 15_000 : false
+    },
   })
 
   // Atualiza enquanto houver cotação aguardando preço/proposta, para o cliente
@@ -1192,6 +1194,7 @@ export default function Bookings() {
         // Nomes/tags de cada serviço do pedido — o checkout lista item a item
         // em vez de mostrar só "N serviços".
         group_items:    list.map((b) => ({
+          id:   b.id,
           name: b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Transfer'),
           type: b.service_type,
           amount: Number(b.total_amount || 0),

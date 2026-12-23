@@ -1444,7 +1444,7 @@
       "title": "Request sent!",
       "subtitle": "We've sent your request to the operators. As soon as one accepts, you'll get a notice to pay and confirm the booking.",
       "acceptedTitle": "An operator accepted! 🎉",
-      "acceptedSubtitle": "Pay now to confirm and unlock the service.",
+      "acceptedSubtitle": "Pay the deposit to confirm. The rest is paid at pickup.",
       "confirmedTitle": "Booking confirmed!",
       "confirmedSubtitle": "All set! Track the details in My Bookings.",
       "serviceTour": "Tour",
@@ -1477,7 +1477,7 @@
     "button": {
       "track": "Track booking",
       "backHome": "Back to home",
-      "payNow": "Pay now · R$ {{amount}}"
+      "payNow": "Pay the 15% deposit"
     },
     "peopleCount": "{{count}} people",
     "capacityInsufficient": "Insufficient capacity for {{count}} people",

@@ -1,0 +1,181 @@
+// Receita das reservas pagas por SINAL, no formato das linhas do financial_ledger.
+//
+// Hoje o cliente paga só 15% pelo app e o resto no embarque. Essa confirmação não
+// passa por `payments`/`financial_ledger`, e por isso o painel do admin e o
+// Financeiro do operador ficavam em R$ 0,00 mesmo com reservas pagas. Aqui a conta
+// é LIDA dos registros do próprio sinal: vale para trás, e uma reserva cancelada
+// sai sozinha, sem precisar de estorno no razão.
+//
+//   turiva_pix_sinal            Pix do sinal confirmado pelo Mercado Pago
+//   turiva_sinais_externos      sinal conferido pelo admin (WhatsApp)
+//   turiva_fechamentos_whatsapp cotação fechada pelo WhatsApp
+//
+// Cada reserva vira dois blocos: o sinal (dinheiro que entrou na Turiva) e o saldo
+// (`presencial`, pago direto a quem atende).
+import { supabase } from '../supabase.js'
+import { modalDaReserva } from './payouts.js'
+import { isPrivateOperatorFixture, RESERVA_TESTE_000025 } from './homologationBookings.js'
+
+export const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', whatsapp: 'WhatsApp', embarque: 'No embarque', outros: 'Outros' }
+export const chaveDoAviso = (bookingId) => `sinal-confirmado:${bookingId}`
+
+const LOTE = 100
+const FORA = ['cancelled', 'refunded', 'expired']
+const ausente = (e) => ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e?.code)
+const diaJeri = (iso) => new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10)
+
+async function paginas(montar) {
+  const linhas = []
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await montar().range(de, de + 999)
+    if (error) throw error
+    linhas.push(...(data || []))
+    if ((data || []).length < 1000) return linhas
+  }
+}
+async function porIds(ids, montar) {
+  const lotes = []
+  for (let i = 0; i < ids.length; i += LOTE) lotes.push(ids.slice(i, i + LOTE))
+  const partes = await Promise.all(lotes.map(async (l) => {
+    const { data, error } = await montar(l)
+    if (error) throw error
+    return data || []
+  }))
+  return partes.flat()
+}
+const opcional = (p) => p.catch((e) => { if (ausente(e)) return []; throw e })
+
+async function confirmacoes(db, desde) {
+  const corte = (q, col) => (desde ? q.gte(col, desde) : q).order('booking_id')
+  const [pix, externos, fechados] = await Promise.all([
+    opcional(paginas(() => corte(db.from('turiva_pix_sinal').select('booking_id, aprovado')
+      .not('aprovado', 'is', null).eq('teste', false).eq('revisao', false), 'aprovado'))),
+    opcional(paginas(() => corte(db.from('turiva_sinais_externos').select('booking_id, confirmado_em')
+      .not('confirmado_em', 'is', null), 'confirmado_em'))),
+    opcional(paginas(() => corte(db.from('turiva_fechamentos_whatsapp')
+      .select('booking_id, total_centavos, pago_centavos, registrado_em, saldo_recebido_em'), 'registrado_em'))),
+  ])
+  const porReserva = new Map()
+  for (const x of pix) porReserva.set(x.booking_id, { origem: 'pix', em: x.aprovado })
+  for (const x of externos) porReserva.set(x.booking_id, { origem: 'externo', em: x.confirmado_em })
+  for (const x of fechados) porReserva.set(x.booking_id, { origem: 'whatsapp', em: x.registrado_em,
+    total: Number(x.total_centavos), sinal: Number(x.pago_centavos), saldoEm: x.saldo_recebido_em || null })
+  return porReserva
+}
+
+// Meio (terra, água, ar) do serviço: só muda se o cadastro mudar.
+const modais = new Map()
+async function modalDoServico(b) {
+  const k = `${b.service_type}:${b.service_id}`, g = modais.get(k)
+  if (g && Date.now() - g.em < 600_000) return g.slug
+  const slug = await modalDaReserva(b).catch(() => null)
+  modais.set(k, { slug, em: Date.now() })
+  return slug
+}
+
+// Mesma ordem de `pctDaPlataforma`, mas para muitas reservas de uma vez. A taxa do
+// dia da venda (guardada no aviso do pagamento) vale mais que o cadastro de hoje.
+async function percentuais(db, reservas) {
+  const operadores = [...new Set(reservas.map((b) => b.operator_id).filter(Boolean))]
+  const [avisos, ops, meios, geral] = await Promise.all([
+    opcional(porIds(reservas.map((b) => chaveDoAviso(b.id)), (l) =>
+      db.from('payment_events').select('gateway_event_id, event_payload_json').in('gateway_event_id', l))),
+    opcional(porIds(operadores, (l) => db.from('users').select('id, platform_split_pct').in('id', l))),
+    opcional(paginas(() => db.from('service_modals').select('slug, platform_commission_pct').order('slug'))),
+    db.from('system_settings').select('setting_value').eq('setting_key', 'payment_split_admin_pct').maybeSingle(),
+  ])
+  const numero = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+  const daVenda = new Map(avisos.map((a) => [a.gateway_event_id, numero(a.event_payload_json?.pct)]))
+  const doOperador = new Map(ops.map((u) => [u.id, numero(u.platform_split_pct)]))
+  const doMeio = new Map(meios.map((m) => [m.slug, numero(m.platform_commission_pct)]))
+  const padrao = numero(geral.data?.setting_value) ?? 0
+  const out = new Map()
+  await Promise.all(reservas.map(async (b) => {
+    out.set(b.id, daVenda.get(chaveDoAviso(b.id)) ?? doOperador.get(b.operator_id)
+      ?? doMeio.get(await modalDoServico(b)) ?? padrao)
+  }))
+  return out
+}
+
+/**
+ * Reservas confirmadas por sinal, com os valores em centavos.
+ * @param {{ desde?: string, operadorId?: string, regiaoId?: string, db?: object }} f
+ */
+export async function reservasDeSinal({ desde = null, operadorId = null, regiaoId = null, db = supabase } = {}) {
+  try {
+    const conf = await confirmacoes(db, desde)
+    const ids = [...conf.keys()].filter((id) => id !== RESERVA_TESTE_000025 && !isPrivateOperatorFixture(id))
+    if (!ids.length) return []
+    const [bs, planos, taxa] = await Promise.all([
+      porIds(ids, (l) => {
+        let q = db.from('bookings').select('id, booking_code, operator_id, user_id, region_id, service_type, service_id, service_date, service_time, people_count, status_commercial, status_operational, payment_status, total_amount, created_at').in('id', l)
+        if (operadorId) q = q.eq('operator_id', operadorId)
+        if (regiaoId) q = q.eq('region_id', regiaoId)
+        return q
+      }),
+      porIds(ids.filter((id) => conf.get(id).total == null), (l) =>
+        db.from('booking_sinal_plans').select('booking_id, total_centavos, sinal_centavos').in('booking_id', l)),
+      db.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle(),
+    ])
+    const plano = new Map(planos.map((p) => [p.booking_id, p]))
+    const validas = bs.filter((b) => b.payment_status === 'approved' && !FORA.includes(b.status_commercial))
+    const pct = await percentuais(db, validas)
+    const pctPix = Number.isFinite(Number(taxa.data?.setting_value)) && taxa.data?.setting_value != null ? Number(taxa.data.setting_value) : 0.0099
+    return validas.flatMap((b) => {
+      const c = conf.get(b.id), p = plano.get(b.id)
+      const total = c.total ?? Number(p?.total_centavos), sinal = c.sinal ?? Number(p?.sinal_centavos)
+      if (!(total > 0) || !(sinal > 0) || sinal > total) return []
+      return [{ booking: b, origem: c.origem, em: c.em, total, sinal, saldo: total - sinal, saldoEm: c.saldoEm || null,
+        comissao: Math.round(total * pct.get(b.id) / 100),
+        taxa: c.origem === 'pix' ? Math.round(sinal * pctPix) : 0 }]
+    })
+  } catch (e) {
+    // O Financeiro continua abrindo com o restante; o motivo fica no log.
+    console.error('[razao-sinal] leitura falhou:', e?.code || '', e?.message)
+    return []
+  }
+}
+
+/** As mesmas reservas como linhas do razão, prontas para somar com as antigas. */
+export async function razaoSinal(filtro = {}) {
+  return (await reservasDeSinal(filtro)).flatMap(linhasDaReserva)
+}
+
+export function linhasDaReserva(r) {
+  const b = r.booking, reais = (c) => Math.round(c) / 100
+  // A comissão sai do sinal; se for maior que ele, o resto fica no saldo.
+  const comSinal = Math.min(r.comissao, r.sinal), comSaldo = Math.min(r.comissao - comSinal, r.saldo)
+  const base = (gateway_name, payment_method, presencial) => ({
+    booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true,
+    effective_date: diaJeri(r.em), created_at: new Date(r.em).toISOString(),
+    payments: { gateway_name, payment_method, paid_at: r.em },
+    bookings: { booking_code: b.booking_code, operator_id: b.operator_id, service_type: b.service_type, created_at: b.created_at },
+  })
+  const bloco = (b0, bruto, taxa, comissao) => [
+    ['booking_gross', bruto, 'inflow'], ['gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],
+    ['commission_platform', comissao, 'outflow'], ['payout_operator', bruto - comissao, 'outflow'],
+  ].filter(([, v]) => v > 0).map(([entry_type, v, direction]) => ({ ...b0, entry_type, amount: reais(v), direction }))
+  return [
+    ...bloco(base(r.origem === 'pix' ? 'mercado_pago' : 'whatsapp', r.origem === 'pix' ? 'pix' : 'externo', false), r.sinal, r.taxa, comSinal),
+    ...bloco(base('embarque', 'embarque', true), r.saldo, 0, comSaldo),
+  ]
+}
+
+/**
+ * Reservas da fila de repasses sem pagamento integral: anexa o sinal como o
+ * pagamento recebido. Sem isto, uma reserva paga por sinal e já concluída
+ * aparecia como "aguardando pagamento".
+ */
+export async function comPagamentoDoSinal(linhas, db = supabase) {
+  const lista = linhas || []
+  if (!lista.some((b) => !(b.payments || []).some((p) => p.status === 'approved'))) return lista
+  const porId = new Map((await reservasDeSinal({ db })).map((r) => [r.booking.id, r]))
+  return lista.map((b) => {
+    const r = porId.get(b.id)
+    if (!r || (b.payments || []).some((p) => p.status === 'approved')) return b
+    return { ...b,
+      sinal: { total: r.total / 100, saldo: r.saldo / 100, comissao: r.comissao / 100 },
+      payments: [{ status: 'approved', gateway_name: r.origem === 'pix' ? 'mercado_pago' : 'whatsapp',
+        amount_gross: r.sinal / 100, paid_at: r.em, split_operator_id: null }] }
+  })
+}

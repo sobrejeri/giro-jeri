@@ -4212,11 +4212,16 @@ function avisarAdminRecusa({ bookingId = null, code = null, valor = null, motivo
     console.error('[whatsapp] aviso admin recusa falhou:', err.message))
 }
 
-function notifyBookingPaid(booking, payment = null) {
+// Com `payment.sinal` ({ sinal, saldo, total } em centavos) o cliente pagou só a
+// entrada: os textos dizem quanto falta e onde pagar.
+export function notifyBookingPaid(booking, payment = null) {
   if (!booking || isPrivateOperatorFixture(booking.id)) return
+  const sinal = payment?.sinal || null
+  const saldo = sinal ? brl(sinal.saldo / 100) : null
 
   // Pontos de fidelidade (item 9): 1 ponto por R$ 1 pago. Idempotente.
-  import('../services/loyalty.js')
+  // No sinal, o resto só é pago no embarque: os pontos entram na conclusão.
+  if (!sinal) import('../services/loyalty.js')
     .then((m) => m.creditarPontosReserva(booking))
     .catch(() => {})
   const isTransfer = booking.service_type === 'transfer'
@@ -4227,14 +4232,14 @@ function notifyBookingPaid(booking, payment = null) {
   {
     const valor  = brl(payment?.amount_gross ?? booking.total_amount)
     const metodo = labelMetodo(payment)
-    const partes = ['Recebimento aprovado']
+    const partes = [sinal ? 'Sinal recebido' : 'Recebimento aprovado']
     if (valor)  partes.push(valor)
     const linha1 = partes.join(' — ')
-    const detalhe = [metodo, booking.booking_code].filter(Boolean).join(' · ')
+    const detalhe = [metodo, booking.booking_code, sinal && `saldo de ${saldo} no embarque`].filter(Boolean).join(' · ')
     notifyAdmins({
       bookingId:   booking.id,
       templateKey: 'admin_payment_approved',
-      title:       'Recebimento aprovado 💰',
+      title:       sinal ? 'Sinal recebido 💰' : 'Recebimento aprovado 💰',
       body:        detalhe ? `${linha1} · ${detalhe}` : linha1,
     }).catch(() => {})
     // WhatsApp pro admin: valor, cliente, operador que aceitou e serviço
@@ -4247,14 +4252,16 @@ function notifyBookingPaid(booking, payment = null) {
     userId:      booking.user_id,
     bookingId:   booking.id,
     templateKey: 'payment_confirmed',
-    title:       'Pagamento confirmado ✅',
-    body:        booking.operator_id
+    title:       sinal ? 'Reserva confirmada ✅' : 'Pagamento confirmado ✅',
+    body:        sinal
+      ? `Recebemos o sinal do seu ${tipo} (${booking.booking_code}). O saldo de ${saldo} você paga no embarque.`
+      : booking.operator_id
       ? `Recebemos o pagamento do seu ${tipo} (${booking.booking_code}). O operador já vai cuidar de tudo! 🎉`
       : `Recebemos o pagamento do seu ${tipo} (${booking.booking_code}). Agora é só aguardar um operador aceitar.`,
   })
 
   // WhatsApp pro cliente: pagamento confirmado (segurança de que deu certo).
-  notifyClientPaymentConfirmed(supabase, booking).catch((err) =>
+  if (payment?.whatsappCliente !== false) notifyClientPaymentConfirmed(supabase, booking, sinal).catch((err) =>
     console.error('[whatsapp] aviso cliente pagamento falhou:', err.message))
 
   if (booking.operator_id) {
@@ -4263,11 +4270,13 @@ function notifyBookingPaid(booking, payment = null) {
       userId:      booking.operator_id,
       bookingId:   booking.id,
       templateKey: 'payment_received',
-      title:       'Pagamento recebido 💰',
-      body:        `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
+      title:       sinal ? 'Reserva confirmada 💰' : 'Pagamento recebido 💰',
+      body:        sinal
+        ? `O cliente pagou o sinal do ${tipo} ${booking.booking_code}. Preencha o despacho e receba ${saldo} no embarque.`
+        : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
     })
     // WhatsApp pra coop: cliente pagou, hora de confirmar/despachar.
-    notifyOperatorPaymentReceived(supabase, booking).catch((err) =>
+    notifyOperatorPaymentReceived(supabase, booking, sinal).catch((err) =>
       console.error('[whatsapp] aviso coop pagamento falhou:', err.message))
   } else {
     // Fluxo antigo: a reserva paga fica disponível para os operadores.
@@ -4425,7 +4434,7 @@ async function onGroupPaymentApproved(payment) {
 // 7 dias corridos (payout_due_date) — o admin marca como pago na tela
 // Afiliados. Idempotente: índice único (booking_id, affiliate_id) faz o
 // INSERT duplicado (webhook + polling) falhar com 23505, engolido em silêncio.
-async function recordAffiliateCommission(booking) {
+export async function recordAffiliateCommission(booking) {
   if (!booking?.affiliate_id) return
   // Trava anti-autoindicação (defesa em profundidade — a criação já ignora)
   if (booking.affiliate_id === booking.user_id) return
@@ -4477,7 +4486,7 @@ function fmtDateBR(iso) {
   return `${d}/${m}/${y}`
 }
 
-async function sendConfirmationEmail(booking) {
+export async function sendConfirmationEmail(booking) {
   if (!booking?.user_id || isPrivateOperatorFixture(booking.id)) return
 
   const { data: user } = await supabase

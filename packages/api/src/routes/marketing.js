@@ -46,14 +46,25 @@ async function itensDeTours() {
   const { passeiosDaTuriva } = await filtrosDaTuriva();
   const { data, error } = await passeiosDaTuriva(supabase
     .from('tours')
-    .select('id, name, short_description, full_description, cover_image_url, from_price, shared_price_per_person, base_price, is_active, categories(name)')
+    .select('id, name, short_description, full_description, cover_image_url, price_from_hint, shared_price_per_person, is_active, categories(name)')
     .eq('is_active', true))
     .order('name');
   if (error) throw error;
 
+  // Privativo: menor preço de veículo do passeio, o mesmo "a partir de" do site.
+  const { data: regras, error: rErr } = await supabase.from('vehicle_pricing_rules')
+    .select('service_id, base_price').eq('service_type', 'tour').eq('is_active', true)
+    .in('service_id', (data || []).map((t) => t.id));
+  if (rErr) throw rErr;
+  const minimo = new Map();
+  for (const r of regras || []) {
+    const v = Number(r.base_price);
+    if (v > 0 && !(minimo.get(r.service_id) <= v)) minimo.set(r.service_id, v);
+  }
+
   const itens = [];
   for (const t of data || []) {
-    const preco = precoPositivo(t.from_price, t.shared_price_per_person, t.base_price);
+    const preco = precoPositivo(t.shared_price_per_person, minimo.get(t.id), t.price_from_hint);
     const img   = t.cover_image_url;
     if (!preco || !img) continue;   // sem preço ou sem imagem → fora do feed
     itens.push({

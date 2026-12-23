@@ -48,7 +48,10 @@ export function isWhatsappEnabled() {
  * '+5588999999999' → '5588999999999'
  */
 export function toZapiPhone(e164) {
-  return String(e164 || '').replace(/\D/g, '');
+  const texto = String(e164 || '').trim(), d = texto.replace(/\D/g, '');
+  // Número digitado só com DDD (telefone do motorista no despacho): falta o 55,
+  // e sem ele a mensagem não chega.
+  return !texto.startsWith('+') && (d.length === 10 || d.length === 11) ? '55' + d : d;
 }
 
 const MESSAGES = {
@@ -694,13 +697,15 @@ export async function notifyAdminPaymentApproved(supabase, { booking, payment = 
     nomeServico(supabase, booking),
   ])
   const { data } = bookingSummary(booking)
-  const valor  = fmtBRL(booking.total_amount ?? payment?.amount_gross)
+  const sinal  = payment?.sinal || null
+  const valor  = fmtBRL(sinal ? sinal.sinal / 100 : booking.total_amount ?? payment?.amount_gross)
   const metodo = metodoPagamento(payment)
 
   const message =
-    `*TURIVA* · Pagamento aprovado 💰\n` +
+    `*TURIVA* · ${sinal ? 'Sinal recebido' : 'Pagamento aprovado'} 💰\n` +
     `\n` +
     `💰 *${valor}*${metodo ? ` · ${metodo}` : ''}\n` +
+    (sinal ? `🧾 Total ${fmtBRL(sinal.total / 100)} · saldo de ${fmtBRL(sinal.saldo / 100)} no embarque\n` : '') +
     `🙋 Cliente: ${cliente || '—'}\n` +
     `🧭 Operador: ${operador || 'a definir'}\n` +
     `🎟 Serviço: ${servico}\n` +
@@ -1024,7 +1029,7 @@ async function enviarEmbarquePinCliente(supabase, booking, phone) {
 }
 
 // Pagamento confirmado → segurança pro cliente de que deu tudo certo.
-export async function notifyClientPaymentConfirmed(supabase, booking) {
+export async function notifyClientPaymentConfirmed(supabase, booking, sinal = null) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
@@ -1032,12 +1037,13 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
   const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = bookingSummary(booking)
   const message =
-    `*${marca(loja)}* · Pagamento confirmado ✅\n` +
+    `*${marca(loja)}* · ${sinal ? 'Reserva confirmada' : 'Pagamento confirmado'} ✅\n` +
     `\n` +
-    `Pagamento confirmado para a reserva de ${tipo.toLowerCase()} abaixo.\n` +
+    `${sinal ? `Recebemos o sinal de ${fmtBRL(sinal.sinal / 100)} do` : 'Pagamento confirmado para a reserva de'} ${tipo.toLowerCase()} abaixo.\n` +
     `${rota ? `${rota}\n` : ''}` +
     `🗓 ${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
+    (sinal ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : '') +
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`
   // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
@@ -1076,21 +1082,22 @@ export async function avisarSinalExternoConfirmado(db, bid, saldo, { enviar = en
 // ── OPERADOR ────────────────────────────────────────
 // Cliente pagou → a coop que aceitou precisa confirmar/despachar. Momento
 // em que a coop tem que AGIR, por isso vale o WhatsApp (além da central).
-export async function notifyOperatorPaymentReceived(supabase, booking) {
+export async function notifyOperatorPaymentReceived(supabase, booking, sinal = null) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking?.operator_id) return { skipped: true }
   const phone = await userPhone(supabase, booking.operator_id)
   if (!phone) return { skipped: true }
   const { tipo, rota, data } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Cliente pagou 💰\n` +
+    `*TURIVA* · ${sinal ? 'Cliente pagou o sinal' : 'Cliente pagou'} 💰\n` +
     `\n` +
     `${tipo}${rota ? `\n${rota}` : ''}\n` +
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
+    (sinal ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
-    `Confirme com o cliente e siga com o atendimento.\n` +
+    `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +
     `👉 Abrir corrida: ${linkCoopRides()}`
   await sendToMany([phone], message)
 }

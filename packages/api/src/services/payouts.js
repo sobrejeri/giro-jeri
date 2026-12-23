@@ -206,9 +206,12 @@ export async function gerarRepasseExecucao(bookingId, executor) {
 
     const { data: booking } = await supabase
       .from('bookings')
-      .select('id, operator_id, service_type, service_id, total_amount')
+      .select('id, operator_id, service_type, service_id, total_amount, payment_model')
       .eq('id', bookingId).maybeSingle();
     if (!booking) return { skipped: 'reserva não encontrada' };
+    // Pago por sinal: a Turiva só recebeu a entrada. Quem atendeu recebeu o saldo
+    // no embarque e acerta com o motorista; não há dívida da plataforma.
+    if (booking.payment_model === 'deposit') return { skipped: 'reserva paga por sinal' };
 
     const { modal, geral } = await contextoDoRateio(booking);
     const partes = repartirReserva(booking.total_amount, booking.operator_id, modal, geral);

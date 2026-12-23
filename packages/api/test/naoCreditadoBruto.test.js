@@ -20,7 +20,7 @@ const operator = read('../src/routes/operator.js')
 test('admin e operador contam só o líquido ainda não liquidado (booking_net)', () => {
   for (const [nome, src] of [['admin', admin], ['operador', operator]]) {
     assert.match(src, /import \{ jaCreditado \} from '\.\.\/services\/settlement\.js'/, `${nome}: usa a data de liquidação`)
-    assert.match(src, /r\.entry_type === 'booking_net' && r\.direction === 'inflow'\s+&& !jaCreditado\(/,
+    assert.match(src, /r\.entry_type === 'booking_net' && r\.direction === 'inflow'\s+(?:&& !r\.(?:presencial|do_sinal)[^\n]*\n\s+)?&& !jaCreditado\(/,
       `${nome}: não creditado = booking_net ainda não liquidado (um tipo só, não dobra)`)
   }
 })

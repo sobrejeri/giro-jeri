@@ -1,5 +1,6 @@
 import { SinalExterno, useSinalExterno } from '../../components/SinalExterno'
 import PixSinal from './PixSinal'
+import SinalDoPedido from './SinalDoPedido'
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -967,12 +968,15 @@ function CheckoutPaymentInterno() {
     existing_booking_id, order_group_id, group_items,
   } = state
   const groupItems = Array.isArray(group_items) ? group_items : []
+  // Pedido do carrinho: cada serviço paga o próprio sinal.
+  const itensDoSinal   = groupItems.filter((i) => i.id)
+  const reservaDoSinal = existing_booking_id || itensDoSinal[0]?.id
 
   const total_price = isNaN(Number(rawPrice)) ? 0 : Number(rawPrice)
   const isPrivate   = booking_mode === 'private'
   const subtitleParts = [
     service_date,
-    service_time,
+    service_time?.slice(0, 5),
     `${people_count} ${people_count === 1 ? 'pessoa' : 'pessoas'}`,
   ].filter(Boolean)
 
@@ -1205,16 +1209,16 @@ function CheckoutPaymentInterno() {
           </div>
         </div>
 
-        {order_group_id || !existing_booking_id ? (
+        {itensDoSinal.length > 1 ? (
+          <SinalDoPedido itens={itensDoSinal} />
+        ) : !reservaDoSinal ? (
           <section className="bg-white rounded-2xl p-4 text-sm space-y-2" aria-label="Pagamento por sinal">
             <h2 className="font-bold">Pagamento integral não disponível</h2>
-            <p>{order_group_id
-              ? 'O pagamento online deste pacote ainda não está disponível no modelo de sinal.'
-              : 'Abra a reserva aceita em Minhas Reservas para pagar o sinal de 15%.'}</p>
+            <p>Abra a reserva aceita em Minhas Reservas para pagar o sinal de 15%.</p>
             <p>Não pague um Pix antigo emitido pelo valor integral.</p>
             <button type="button" className="font-bold text-brand" onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
           </section>
-        ) : <PixSinal key={existing_booking_id} reserva={existing_booking_id} />}
+        ) : <PixSinal key={reservaDoSinal} reserva={reservaDoSinal} />}
 
         <div className="bg-green-50 rounded-2xl p-3.5 border border-green-100">
           <div className="flex items-start gap-2.5">

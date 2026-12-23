@@ -102,11 +102,13 @@ export default function Financeiro() {
   const { data: summary, isLoading: loadSummary } = useQuery({
     queryKey: ['financial-summary', period],
     queryFn:  () => api.getFinancial({ period }),
+    refetchInterval: 60_000, // reserva paga com a tela aberta entra sozinha
   })
 
   const { data: dailyResp, isLoading: loadDaily } = useQuery({
     queryKey: ['financial-daily', period],
     queryFn:  () => api.getFinancialDaily({ days: diasDoPeriodo(period) }),
+    refetchInterval: 60_000,
   })
   // A API devolve { series, gateways }. As guardas mantêm a tela de pé na janela
   // entre o deploy do front e o da API (a resposta antiga era um array simples).
@@ -171,10 +173,14 @@ export default function Financeiro() {
           <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Você recebe · {PERIODS.find((p) => p.value === period)?.label.toLowerCase()}</p>
             <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
           <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums">{v(recebe(summary))}</p>
-          <p className="mt-1 text-[12px] text-white/50">O que o cliente pagou menos a comissão da Turiva. É o que cai na sua conta.</p>
+          <p className="mt-1 text-[12px] text-white/50">{summary?.saldo_embarque > 0
+            ? 'O total das reservas menos a comissão da Turiva. O saldo você recebe direto do cliente no embarque.'
+            : 'O que o cliente pagou menos a comissão da Turiva. É o que cai na sua conta.'}</p>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          {[[DollarSign, 'Pago pelos clientes', summary?.bruto, ''], [CreditCard, 'Comissão da Turiva', summary?.comissoes_plataforma, 'text-orange-300'], [AlertCircle, 'Ainda vai cair', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
+          {[[DollarSign, 'Pago pelos clientes', summary?.bruto, ''], [CreditCard, 'Comissão da Turiva', summary?.comissoes_plataforma, 'text-orange-300'], summary?.saldo_embarque > 0 && !(summary?.nao_creditado > 0)
+            ? [AlertCircle, 'Saldo no embarque', summary.saldo_embarque, 'text-green-300']
+            : [AlertCircle, 'Ainda vai cair', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
             <div key={rot} className="rounded-2xl bg-white/[0.07] p-3">
               <Ic size={16} className="text-white/60" aria-hidden="true" />
               <p className="mt-1.5 text-[11.5px] text-white/60">{rot}</p>

@@ -111,6 +111,7 @@ const SIT_TAG = {
   pronto_para_liberar:  ['Pronto para liberar',   'bg-green-500/15 text-green-400'],
   pago:                 ['Repassado',             'bg-gray-600/30 text-gray-300'],
   repassado_gateway:    ['Repassado (gateway)',   'bg-gray-600/30 text-gray-300'],
+  recebido_no_embarque: ['Recebido no embarque',  'bg-green-500/15 text-green-400'],
   aguardando_pagamento: ['Aguardando pagamento',  'bg-yellow-500/15 text-yellow-400'],
   conciliacao:          ['Conciliação',           'bg-yellow-500/15 text-yellow-400'],
   bloqueado:            ['Bloqueado',             'bg-red-500/15 text-red-400'],

@@ -73,6 +73,10 @@ export function montarLinhaFila(b) {
     situacao = 'repassado_gateway';   // split direto na conta do operador
   } else if (!pagoCliente) {
     situacao = 'aguardando_pagamento';
+  } else if (!doOperador && b.sinal) {
+    // Pago por sinal: a Turiva ficou com a comissão e o saldo foi pago direto ao
+    // operador no embarque. Não há nada para transferir.
+    situacao = 'recebido_no_embarque';
   } else if (!doOperador) {
     situacao = 'conciliacao'; motivoBloqueio = 'reserva sem repasse calculado — conferir';
   } else if (doOperador.status === 'cancelled') {
@@ -109,9 +113,9 @@ export function montarLinhaFila(b) {
       pix_key: b.operator.pix_key || null, pix_key_type: b.operator.pix_key_type || null,
     } : null,
     gateway,
-    valor_pago:      valorPago,
-    plataforma_valor: plataformaValor,
-    operador_valor:  doOperador ? Number(doOperador.amount) : null,   // previsto, do cálculo da venda
+    valor_pago:      b.sinal ? b.sinal.total : valorPago,
+    plataforma_valor: b.sinal ? b.sinal.comissao : plataformaValor,
+    operador_valor:  doOperador ? Number(doOperador.amount) : b.sinal ? cent(b.sinal.total - b.sinal.comissao) : null,   // previsto, do cálculo da venda
     payout_id:       doOperador?.id || null,
     payout_status:   doOperador?.status || null,
     situacao,
@@ -174,7 +178,8 @@ export function conciliarReserva(b) {
       detalhe: 'concluída sem completed_at — fora da fila ordenada; rode o backfill (migration 091)' });
   }
   // 6. Concluída e paga, sem repasse calculado (e não é caso de split).
-  if (pagoCliente && b.status_operational === 'completed' && !revertida && !splitParaOperador && !comissao) {
+  // No sinal o operador recebe no embarque, e não há repasse a calcular.
+  if (pagoCliente && b.status_operational === 'completed' && !revertida && !splitParaOperador && !comissao && !b.sinal) {
     div.push({ ...base, tipo: 'aprovado_sem_repasse', gravidade: 'media', valor: null,
       detalhe: 'concluída e paga, sem repasse calculado — rode "Gerar repasses faltantes"' });
   }

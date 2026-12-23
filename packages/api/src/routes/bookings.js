@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { montarRotasReembolsoManual } from '../services/reembolsoManual.js';
 import { fechamentosWhatsapp, saldoPublicoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { instalarSinalExterno } from '../services/sinalExternoWhatsapp.js';
+import { conciliarSinais, desfazerSinalNaoPago } from '../services/pixSinalPublico.js';
 import { avisarSinalExternoConfirmado } from '../services/whatsapp.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -14,7 +15,7 @@ import {
   calculateTabbedTransfer,
   validateTransferAdvance,
 } from '../services/priceEngine.js';
-import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
+import { notifyUser, notifyAdmins } from '../services/notify.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
 import { sweepExpiredLegBookings } from '../services/legFlow.js';
 import { cancelExpiredUnpaidBookings } from '../services/bookingExpiry.js';
@@ -33,8 +34,13 @@ import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/
 const router = Router();
 montarRotasReembolsoManual(router,authenticate,requireOperator,supabase);
 instalarSinalExterno(router, authenticate, supabase, {
-  aoConfirmar: (bid, plano) => process.env.TURIVA_SINAL_EXTERNO_AVISAR_WHATSAPP === '1'
-    ? avisarSinalExternoConfirmado(supabase,bid,plano.saldo) : undefined,
+  // O cliente recebe o texto próprio do sinal externo (chave no servidor); operador,
+  // admin, afiliado e cotação seguem o mesmo caminho do Pix.
+  aoConfirmar: async (bid, plano) => {
+    const { aposSinalConfirmado } = await import('../services/sinalConfirmado.js');
+    await aposSinalConfirmado(bid, { origem: 'externo', whatsappCliente: false }).catch((e) => console.error('[sinal-externo] avisos:', e?.message));
+    if (process.env.TURIVA_SINAL_EXTERNO_AVISAR_WHATSAPP === '1') await avisarSinalExternoConfirmado(supabase,bid,plano.saldo);
+  },
 });
 
 // ── POST /api/bookings/cart-snapshot ───────────────────
@@ -417,6 +423,8 @@ router.get('/', authenticate, async (req, res, next) => {
       aoAprovar:     onPaymentApproved,
       resolverToken: async (operatorId) => (await getOperatorMp(operatorId))?.token || null,
     }).catch(() => {});
+    // O mesmo para o sinal: pagou o Pix, fechou o app e o aviso não chegou.
+    await conciliarSinais(req.user.id, supabase).catch(() => {});
 
     let query = supabase
       .from('bookings')
@@ -509,6 +517,7 @@ router.post('/:id/controle-sinal',authenticate,requireOperator,async(req,res,nex
       (acao==='receber'&&(!Number.isSafeInteger(centavos)||centavos<=0)))return res.sendStatus(400);
     const estado=await controleSinal(req,acao,acao==='receber'?centavos:null);
     if(!['registrado','em_revisao'].includes(estado))return res.status(409).json({error:'Ação bloqueada. Confira a reserva e os registros de pagamento e embarque.'});
+    if(['aprovar','recusar'].includes(acao))avisarDecisaoDoCancelamento(req.params.id,acao==='aprovar').catch(e=>console.error('[cancelamento] avisos:',e?.message));
     res.json({estado});
   }catch(e){next(e)}
 });
@@ -706,15 +715,17 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
 
     if (booking.source_channel === 'whatsapp') {
       const estado = await controleWhatsapp(req,'pedir');
-      if (estado === 'em_revisao') return res.status(202).json({estado});
+      if (estado === 'em_revisao') { avisarPedidoDeCancelamento(booking, cancel_reason); return res.status(202).json({estado}); }
       if (estado === 'negado') return res.sendStatus(404);
       if (estado !== 'comum') return res.status(409).json({error:'Este pedido não pode ser aberto. Consulte a reserva ou fale com a Turiva.'});
     }
     const plano=await supabase.from('booking_sinal_plans').select('booking_id').eq('booking_id',booking.id).maybeSingle();
     if(plano.error)throw plano.error;
-    if(plano.data){
+    // Gerou o Pix e desistiu sem pagar: encerra a cobrança e cancela na hora. Só
+    // vai para a análise do admin quem já pagou.
+    if(plano.data&&!(booking.status_commercial==='awaiting_payment'&&await desfazerSinalNaoPago(supabase,booking.id))){
       const estado=await controleSinal(req,'pedir');
-      if(estado==='em_revisao')return res.status(202).json({estado});
+      if(estado==='em_revisao'){avisarPedidoDeCancelamento(booking,cancel_reason);return res.status(202).json({estado});}
       return res.status(409).json({error:'Pedido indisponível ou já decidido. Consulte a reserva.'});
     }
     // Verifica política de cancelamento
@@ -747,14 +758,13 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
     const canceledByTourist = req.user.user_type === 'tourist';
     const tipo = serviceLabelBk(booking.service_type);
     if (canceledByTourist) {
-      // Cliente cancelou → avisa operadores + admin (relevante se já estava paga)
+      // Cliente cancelou → avisa quem ia atender e o admin. Os outros operadores
+      // não têm nada com esta reserva e não recebem.
       if (booking.status_commercial === 'paid' || booking.operator_id) {
-        notifyOperatorsAndAdmin({
-          bookingId:   booking.id,
-          templateKey: 'booking_cancelled',
-          title:       'Reserva cancelada',
-          body:        `O cliente cancelou o ${tipo} ${booking.booking_code}.`,
-        });
+        const aviso = { bookingId: booking.id, templateKey: 'booking_cancelled', title: 'Reserva cancelada',
+          body: `O cliente cancelou o ${tipo} ${booking.booking_code}.` };
+        if (booking.operator_id) notifyUser({ userId: booking.operator_id, ...aviso });
+        notifyAdmins(aviso);
       }
     } else {
       // Operação cancelou → avisa o turista
@@ -848,6 +858,31 @@ router.patch('/:id/status', authenticate, requireOperator, async (req, res, next
 });
 
 // ── Helpers ────────────────────────────────────────────
+
+// Cancelamento de reserva com sinal pago passa pela análise do admin: ele e o
+// operador precisam saber que o pedido chegou.
+function avisarPedidoDeCancelamento(booking, motivo) {
+  const tipo = serviceLabelBk(booking.service_type), porque = String(motivo || '').trim().slice(0, 160);
+  const base = { bookingId: booking.id, templateKey: 'booking_cancel_request', title: 'Pedido de cancelamento' };
+  notifyAdmins({ ...base, body: `O cliente pediu para cancelar o ${tipo} ${booking.booking_code}${porque ? ` ("${porque}")` : ''}. Abra Operações para decidir.` });
+  if (booking.operator_id) notifyUser({ userId: booking.operator_id, ...base,
+    body: `O cliente pediu para cancelar o ${tipo} ${booking.booking_code}. Aguarde a análise da Turiva antes de sair para o atendimento.` });
+}
+
+// Decisão do admin: cliente e operador ficam sabendo, e a comissão do afiliado cai junto.
+async function avisarDecisaoDoCancelamento(id, aprovado) {
+  const { data: b, error } = await supabase.from('bookings').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!b) return;
+  const tipo = serviceLabelBk(b.service_type), base = { bookingId: b.id, templateKey: aprovado ? 'booking_cancelled' : 'booking_cancel_refused',
+    title: aprovado ? 'Reserva cancelada' : 'Reserva mantida' };
+  if (b.user_id) notifyUser({ userId: b.user_id, ...base, body: aprovado
+    ? `O cancelamento do seu ${tipo} (${b.booking_code}) foi aprovado. Em caso de dúvida, fale com o suporte.`
+    : `O cancelamento do seu ${tipo} (${b.booking_code}) não foi aprovado e a reserva continua valendo. Em caso de dúvida, fale com o suporte.` });
+  if (b.operator_id) notifyUser({ userId: b.operator_id, ...base, body: aprovado
+    ? `O ${tipo} ${b.booking_code} foi cancelado e saiu da sua agenda.` : `O ${tipo} ${b.booking_code} continua valendo. Siga com o atendimento.` });
+  if (aprovado && b.affiliate_id) await (await import('../services/affiliateCommission.js')).cancelAffiliateCommission(b);
+}
 
 function checkCancellationPolicy(booking) {
   const serviceAt  = dayjs(`${booking.service_date}T${booking.service_time}`);

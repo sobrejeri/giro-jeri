@@ -125,11 +125,13 @@ export default function Financeiro() {
   const { data: summary, isLoading: l1 } = useQuery({
     queryKey: ['financial-summary', period],
     queryFn:  () => api.getFinancial({ period }),
+    refetchInterval: 60_000, // reserva paga com a tela aberta entra sozinha
   })
 
   const { data: dailyResp, isLoading: l2 } = useQuery({
     queryKey: ['financial-daily', DAYS_BY_PERIOD[period]],
     queryFn:  () => api.getFinancialDaily({ days: DAYS_BY_PERIOD[period] }),
+    refetchInterval: 60_000,
   })
   // A API devolve { series, gateways }. As guardas mantêm a tela de pé na janela
   // entre o deploy do front e o da API (a resposta antiga era um array simples).
@@ -140,6 +142,7 @@ export default function Financeiro() {
   const { data: bookings = [], isLoading: l3 } = useQuery({
     queryKey: ['financial-bookings', period],
     queryFn:  () => api.getFinancialBookings({ period }),
+    refetchInterval: 60_000,
   })
   const totBruto    = bookings.reduce((s, b) => s + Number(b.bruto    || 0), 0)
   const totComissao = bookings.reduce((s, b) => s + Number(b.comissao || 0), 0)
@@ -206,6 +209,14 @@ export default function Financeiro() {
           )}
         </div>
       </Card>
+
+      {/* Reservas por sinal: o que entrou aqui e o que o cliente paga lá na hora. */}
+      {(summary?.sinais_recebidos > 0 || summary?.saldo_embarque > 0) && (
+        <div className="grid grid-cols-2 gap-4">
+          <KpiCard icon={CreditCard} label="Sinais recebidos"  value={fmt(summary.sinais_recebidos)} color="text-green-400" />
+          <KpiCard icon={Users}      label="Saldo no embarque" value={fmt(summary.saldo_embarque)}   color="text-gray-300"  />
+        </div>
+      )}
 
       {/* Como se chega no ganho: a comissão (entra) menos as duas deduções que
           saem. São exatamente as linhas do "Detalhamento" abaixo, em destaque. */}
@@ -318,6 +329,7 @@ export default function Financeiro() {
                       <div><dt className="text-[10px] uppercase tracking-wide text-gray-600">Comissão</dt><dd className="text-sm text-brand tabular-nums">{fmt(b.comissao)}</dd></div>
                       <div><dt className="text-[10px] uppercase tracking-wide text-gray-600">Turiva</dt><dd className="text-sm text-green-400 font-semibold tabular-nums">{fmt(b.turiva)}</dd></div>
                     </dl>
+                    {b.saldo > 0 && <p className="mt-2 text-[11px] text-gray-500">Sinal {fmt(b.sinal)} · saldo no embarque {fmt(b.saldo)}</p>}
                   </div>
                 ))}
                 <div className="rounded-xl border-2 border-gray-700 bg-gray-900/60 p-3">
@@ -353,7 +365,8 @@ export default function Financeiro() {
                           <span className="inline-block px-2 py-0.5 rounded-md bg-gray-800 text-gray-300 text-xs">{b.forma_pagamento}</span>
                         </td>
                         <td className="py-2.5 px-3"><UserIdentity name={b.operador} userType={b.operador_user_type} photo={b.operador_photo} size={26} nameClass="text-gray-200" /></td>
-                        <td className="py-2.5 px-3 text-right text-gray-300 tabular-nums">{fmt(b.bruto)}</td>
+                        <td className="py-2.5 px-3 text-right text-gray-300 tabular-nums">{fmt(b.bruto)}
+                          {b.saldo > 0 && <span className="block text-[11px] text-gray-500 whitespace-nowrap">sinal {fmt(b.sinal)} · embarque {fmt(b.saldo)}</span>}</td>
                         <td className="py-2.5 px-3 text-right text-brand tabular-nums">{fmt(b.comissao)}</td>
                         <td className="py-2.5 pl-3 text-right text-green-400 font-semibold tabular-nums">{fmt(b.turiva)}</td>
                       </tr>

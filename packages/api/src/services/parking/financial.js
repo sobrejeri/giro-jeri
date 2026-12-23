@@ -16,6 +16,8 @@
 import { supabase } from '../../supabase.js'
 import { onlyCommercialParking, isPrivateParkingReservation } from './pilotIsolation.js'
 
+// Dia de Jeri: em UTC, o que entrava depois das 21h caía no dia seguinte.
+const diaJeri = (v) => (v ? new Date(v).toLocaleDateString('en-CA', { timeZone: 'America/Fortaleza' }) : '')
 const centavos = (v) => Math.round(Number(v || 0) * 100)
 
 // Totais num intervalo [from, to). `from`/`to` são ISO/date string (ou null).
@@ -81,7 +83,7 @@ export async function parkingFaturamentoDiario({ since } = {}) {
 
   const porDia = {}
   for (const r of data || []) {
-    const dia = String(r.created_at || '').slice(0, 10)
+    const dia = diaJeri(r.created_at)
     if (!dia) continue
     const b = centavos(r.total_amount)
     const c = Math.round(b * Number(r.commission_pct || 0) / 100)
@@ -111,7 +113,7 @@ export async function parkingDiarioPorGateway({ since, lotIds = null } = {}) {
     const r = p.parking_reservations
     if (!r || r.payment_status !== 'paid' || isPrivateParkingReservation(r)) continue
     if (lotSet && !lotSet.has(r.lot_id)) continue // só os lotes pedidos (operador)
-    const dia = String(p.created_at || '').slice(0, 10)
+    const dia = diaJeri(p.created_at)
     if (!dia) continue
     const g = String(p.gateway || 'outros')
     const b = centavos(p.amount ?? r.total_amount)

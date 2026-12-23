@@ -1444,7 +1444,7 @@
       "title": "Solicitação enviada!",
       "subtitle": "Enviamos seu pedido para os operadores. Assim que uma aceitar, você recebe um aviso para pagar e confirmar a reserva.",
       "acceptedTitle": "Operador aceitou! 🎉",
-      "acceptedSubtitle": "Pague agora para confirmar e liberar o atendimento.",
+      "acceptedSubtitle": "Pague o sinal para confirmar. O restante é no embarque.",
       "confirmedTitle": "Reserva confirmada!",
       "confirmedSubtitle": "Tudo certo! Acompanhe os detalhes em Minhas Reservas.",
       "serviceTour": "Passeio",
@@ -1477,7 +1477,7 @@
     "button": {
       "track": "Acompanhar reserva",
       "backHome": "Voltar ao início",
-      "payNow": "Pagar agora · R$ {{amount}}"
+      "payNow": "Pagar o sinal de 15%"
     },
     "peopleCount": "{{count}} pessoas",
     "capacityInsufficient": "Capacidade insuficiente para {{count}} pessoas",
