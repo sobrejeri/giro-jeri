@@ -13,7 +13,7 @@ import {
   Filter, Car, MapPin, Briefcase, Trophy, ArrowDown, Hourglass,
   Wallet, ChevronRight, KeyRound, CalendarDays, Search, SlidersHorizontal, CheckCircle2,
   BookOpen, UsersRound, LineChart, Inbox, CalendarClock, UserRoundSearch, QrCode, BadgeDollarSign,
-  Truck, UserPlus, Sunrise, Sun, Moon, Percent, Ticket, CarFront, Route, Siren, ClipboardList, Eye, EyeOff,
+  Truck, UserPlus, Sunrise, Sun, Moon, Percent, Ticket, CarFront, Route, Siren, ClipboardList, Eye, EyeOff, Building2,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
@@ -918,6 +918,10 @@ export default function Dashboard() {
   const [valoresOcultos, setValoresOcultos] = useState(() => { try { return localStorage.getItem('admin_valores_ocultos') === '1' } catch { return false } })
   const alternarValores = () => setValoresOcultos((v) => { try { localStorage.setItem('admin_valores_ocultos', v ? '0' : '1') } catch { /* sem armazenamento */ } return !v })
 
+  // Agências que enviaram o cadastro pelo link e esperam a análise.
+  const cadastros = useQuery({ queryKey: ['cadastros', 'pendente'], queryFn: () => api.getCadastros('pendente'), refetchInterval: 60_000 }).data
+  const agenciasNovas = cadastros?.total?.pendente || 0
+
   const { data: stats, isLoading: l1, isError: statsError } = useQuery({
     queryKey: ['admin-stats'],
     queryFn:  () => api.getStats(),
@@ -954,6 +958,8 @@ export default function Dashboard() {
       titulo: `Escolher operador para ${stats.aguardando_aceite} ${stats.aguardando_aceite === 1 ? 'pedido' : 'pedidos'}`, detalhe: 'Ninguém aceitou ainda' },
     (stats?.pendencias ?? 0) > 0 && { to: '/reservas?status=awaiting_payment', Icone: QrCode, cor: 'border-sky-500/30 bg-sky-900/15 text-sky-200', icone: 'text-sky-300',
       titulo: `Cobrar ${stats.pendencias} ${stats.pendencias === 1 ? 'cliente' : 'clientes'}`, detalhe: aReceber > 0 ? `${fmt(aReceber)} a receber nesta semana` : 'Pagamento ainda não feito' },
+    agenciasNovas > 0 && { to: '/cadastros', Icone: Building2, cor: 'border-orange-500/30 bg-orange-900/15 text-orange-200', icone: 'text-orange-300',
+      titulo: `Analisar ${agenciasNovas} ${agenciasNovas === 1 ? 'agência nova' : 'agências novas'}`, detalhe: cadastros.itens.slice(0, 3).map((c) => c.agencia).join(' · ') },
   ].filter(Boolean)
 
   // /financial-daily passou a devolver { series, gateways } (ganho do Turiva por
@@ -1138,8 +1144,15 @@ export default function Dashboard() {
                 </Link>
               ))}
             </div>
-            {acoes.length > 0 && acoes[0].detalhe && (
+            {acoes.length > 0 && acoes[0].detalhe && acoes[0].to !== '/cadastros' && (
               <p className="px-1 text-[12px] text-gray-500 truncate"><span className="text-gray-300 font-medium">{acoes[0].titulo}:</span> {esconder ? acoes[0].detalhe.replace(/R\$\s?[\d.,]+/g, 'R$ ••••') : acoes[0].detalhe}</p>
+            )}
+            {agenciasNovas > 0 && (
+              <Link to="/cadastros" className="flex min-h-12 items-center gap-2.5 rounded-xl border border-orange-500/30 bg-orange-900/15 px-3 py-2 text-orange-200">
+                <Building2 size={18} className="shrink-0 text-orange-300" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{agenciasNovas === 1 ? `${cadastros.itens[0]?.agencia || 'Uma agência'} quer entrar` : `${agenciasNovas} agências querem entrar`}</span>
+                <ChevronRight size={16} className="shrink-0 opacity-60" aria-hidden="true" />
+              </Link>
             )}
             <SolicitacoesResetSenha />
           </div>

@@ -15,6 +15,7 @@ import { adminServices } from './agencyServices.js';
 import { catalogoPronto, filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { adminStores } from './agencyStores.js';
 import { adminMensalidades } from './mensalidade.js';
+import { cadastroAdmin } from './cadastroAgencia.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
@@ -43,6 +44,7 @@ router.use(authenticate);
 router.use('/agency-services', requireAdmin, adminServices);
 router.use('/agency-stores', requireAdmin, adminStores);
 router.use('/mensalidades', requireAdmin, adminMensalidades);
+router.use('/cadastros', requireAdmin, cadastroAdmin);
 
 // ── GET /api/admin/stats ───────────────────────────────
 router.get('/stats', requireAdmin, async (req, res, next) => {
@@ -603,7 +605,8 @@ router.post('/users/:id/reset-password', requireAdmin, async (req, res, next) =>
       user_id:     req.user.id,
       entity_type: 'users',
       entity_id:   req.params.id,
-      action_type: 'reset_password',
+      action_type: 'update',
+      new_values_json: { acao: 'senha_redefinida' },
     });
 
     res.json({ ok: true });
@@ -631,10 +634,10 @@ router.post('/users/:id/reset-link', requireAdmin, async (req, res, next) => {
     let version = 0;
     {
       const full = await supabase
-        .from('users').select('id, phone, full_name, password_reset_version')
+        .from('users').select('id, phone, full_name, user_type, document_number, password_reset_version')
         .eq('id', req.params.id).maybeSingle();
       if (full.error?.code === '42703') {
-        const base = await supabase.from('users').select('id, phone, full_name')
+        const base = await supabase.from('users').select('id, phone, full_name, user_type, document_number')
           .eq('id', req.params.id).maybeSingle();
         target = base.data;
       } else {
@@ -645,13 +648,15 @@ router.post('/users/:id/reset-link', requireAdmin, async (req, res, next) => {
     if (!target?.id) return res.status(404).json({ error: 'Usuário não encontrado' });
 
     const { signResetToken } = await import('../lib/resetToken.js');
-    const { notifyPasswordReset, linkPasswordReset } = await import('../services/whatsapp.js');
+    const { notifyPasswordReset, linkPasswordReset, linkSenhaPainel } = await import('../services/whatsapp.js');
+    const { entraPeloDocumento } = await import('../services/acessoOperador.js');
+    const painel = entraPeloDocumento(target);
     const token = signResetToken(target.id, version);
 
     let whatsappSent = false;
     if (target.phone) {
       try {
-        const r = await notifyPasswordReset(target.phone, token);
+        const r = await notifyPasswordReset(target.phone, token, { painel });
         whatsappSent = !r?.skipped;
       } catch (e) {
         console.error('[reset-link] whatsapp falhou (ignorado):', e?.message);
@@ -662,10 +667,11 @@ router.post('/users/:id/reset-link', requireAdmin, async (req, res, next) => {
       user_id:     req.user.id,
       entity_type: 'users',
       entity_id:   req.params.id,
-      action_type: 'reset_link_sent',
+      action_type: 'update',
+      new_values_json: { acao: 'link_de_senha' },
     });
 
-    res.json({ ok: true, whatsapp_sent: whatsappSent, has_phone: !!target.phone, link: linkPasswordReset(token) });
+    res.json({ ok: true, whatsapp_sent: whatsappSent, has_phone: !!target.phone, link: painel ? linkSenhaPainel(token) : linkPasswordReset(token) });
   } catch (err) { next(err); }
 });
 

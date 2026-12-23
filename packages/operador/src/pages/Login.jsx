@@ -1,28 +1,11 @@
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
+import { formatDoc } from '../lib/documento'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
-
-// Máscara de documento: aceita CNPJ (operador) e CPF (operador pessoa
-// física). Até 11 dígitos formata como CPF; a partir do 12º vira CNPJ — assim
-// quem digita um CNPJ vê a máscara certa conforme avança, sem escolher o tipo.
-function formatDoc(v) {
-  const d = String(v).replace(/\D/g, '').slice(0, 14)
-  if (d.length <= 11) {
-    return d
-      .replace(/^(\d{3})(\d)/, '$1.$2')
-      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
-      .replace(/\.(\d{3})(\d)/, '.$1-$2')
-  }
-  return d
-    .replace(/^(\d{2})(\d)/, '$1.$2')
-    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
-    .replace(/\.(\d{3})(\d)/, '.$1/$2')
-    .replace(/(\d{4})(\d)/, '$1-$2')
-}
 
 export default function Login() {
   const navigate = useNavigate()
@@ -141,7 +124,7 @@ export default function Login() {
                 </Button>
               </form>
               <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>
-              <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Acesso com o CNPJ ou CPF cadastrado pelo administrador da plataforma.'}</p>
+              <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Entre com o CNPJ ou CPF do cadastro.'}</p>
 
               {!companyLogin && <button
                 type="button"
@@ -191,6 +174,8 @@ export default function Login() {
             </form>
           )}
         </div>
+        {view === 'login' && !companyLogin && <p className="mt-5 text-center text-sm text-gray-600">Sua agência ainda não está na Turiva?{' '}
+          <Link to="/cadastro" className="whitespace-nowrap font-bold text-brand hover:underline">Cadastre-se</Link></p>}
       </div>
     </div>
   )

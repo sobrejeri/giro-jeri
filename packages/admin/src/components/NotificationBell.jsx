@@ -84,7 +84,7 @@ export default function NotificationBell({ bookingsPath = '/reservas', dark = fa
     }))
     api.deleteNotification(n.id).catch(() => {})
     // Vai para a lista de reservas (sem rota de detalhe por id aqui)
-    navigate(bookingsPath)
+    navigate(n.template_key === 'admin_nova_agencia' ? '/cadastros' : bookingsPath)
   }
 
   return (

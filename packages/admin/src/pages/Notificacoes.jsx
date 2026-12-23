@@ -13,6 +13,7 @@ const TEMPLATE_LABELS = {
   cart_reminder: { label: 'Reserva aguardando pagamento', hint: 'Lembrete ~3h após a reserva ficar sem pagamento.' },
   cart_pending:  { label: 'Carrinho não finalizado', hint: 'Lembrete ~3h após o cliente deixar itens no carrinho sem solicitar a reserva.' },
   admin_new_user:         { label: 'Admin · Novo cadastro', hint: 'Avisa os admins quando um novo usuário cria conta.' },
+  admin_nova_agencia:     { label: 'Admin · Cadastro de agência', hint: 'Avisa os admins quando uma agência envia o cadastro para análise.' },
   admin_payment_approved: { label: 'Admin · Recebimento aprovado', hint: 'Avisa os admins quando um pagamento é aprovado (valor + método).' },
   admin_payment_rejected: { label: 'Admin · Pagamento recusado', hint: 'Avisa os admins quando uma tentativa de pagamento é recusada.' },
 }

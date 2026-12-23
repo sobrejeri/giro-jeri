@@ -129,6 +129,12 @@ async function request(path, options = {}, isRetry = false) {
 export { request as adminRequest }
 
 export const api = {
+  // Cadastro de agências por link (fila de aprovação)
+  getCadastros:      (status)   => request('/api/admin/cadastros?status=' + encodeURIComponent(status)),
+  abrirCadastros:    (aberto)   => request('/api/admin/cadastros/aberto', { method: 'PUT', body: { aberto } }),
+  aprovarCadastro:   (id, body) => request(`/api/admin/cadastros/${id}/aprovar`, { method: 'POST', body }),
+  devolverCadastro:  (id, acao, motivo) => request(`/api/admin/cadastros/${id}/${acao}`, { method: 'POST', body: { motivo } }),
+  linkCadastro:      (id)       => request(`/api/admin/cadastros/${id}/link`, { method: 'POST' }),
   // Serviços próprios das agências (fila de aprovação)
   getMensalidades:      ()       => request('/api/admin/mensalidades'),
   salvarAjustesMensalidade: (body) => request('/api/admin/mensalidades/ajustes', { method: 'PUT', body }),

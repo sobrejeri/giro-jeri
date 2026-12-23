@@ -7,12 +7,13 @@ import { normalizeToE164 }                   from '../lib/phone.js';
 import { signSignupToken }                   from '../lib/signupToken.js';
 import { signResetToken, verifyResetToken }  from '../lib/resetToken.js';
 import { validateUsername, normalizeUsername } from '../lib/username.js';
-import { notifyPasswordReset, linkPasswordReset } from '../services/whatsapp.js';
+import { notifyPasswordReset, linkPasswordReset, linkSenhaPainel } from '../services/whatsapp.js';
 import { sendPasswordReset }                 from '../services/email.js';
 import { requestOtp, maskDestination }       from '../services/otp.js';
 import { notifyUser, getTemplate, notifyAdmins } from '../services/notify.js';
 import { buildChannels }                     from './otp.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
+import { contaDoOperador, entraPeloDocumento } from '../services/acessoOperador.js';
 
 const router = Router();
 
@@ -604,7 +605,7 @@ router.post('/forgot-password', async (req, res, next) => {
     // Sem password_reset_version aqui: a versão (uso único) é lida à parte, de
     // forma tolerante à migration 122 ausente — senão TODA busca abaixo falharia
     // (42703) e ninguém receberia link antes de a migration ser aplicada.
-    const SEL = 'id, full_name, username, email, phone, document_number';
+    const SEL = 'id, full_name, username, email, phone, document_number, user_type';
     const digits = raw.replace(/\D/g, '');
     let user = null;
 
@@ -624,7 +625,10 @@ router.post('/forgot-password', async (req, res, next) => {
       // comparamos só os dígitos em memória (mesmo caminho do login do operador).
       if (digits.length === 11 || digits.length === 14) {
         const { data } = await supabase.from('users').select(SEL).not('document_number', 'is', null);
-        user = (data || []).find((u) => String(u.document_number || '').replace(/\D/g, '') === digits) || null;
+        // O mesmo CPF pode estar na conta de turista da pessoa: por documento,
+        // quem entra é o painel.
+        const mesmos = (data || []).filter((u) => String(u.document_number || '').replace(/\D/g, '') === digits);
+        user = mesmos.find(entraPeloDocumento) || mesmos[0] || null;
       }
       // Telefone — também cobre o número de 11 dígitos que, na verdade, era um
       // celular BR (DDD + 9) e não um CPF: só tenta aqui se o documento não bateu.
@@ -651,14 +655,15 @@ router.post('/forgot-password', async (req, res, next) => {
       const { data: vRow } = await supabase.from('users')
         .select('password_reset_version').eq('id', user.id).maybeSingle();
       const token = signResetToken(user.id, vRow?.password_reset_version ?? 0);
-      const link  = linkPasswordReset(token);
+      const painel = entraPeloDocumento(user);
+      const link  = painel ? linkSenhaPainel(token) : linkPasswordReset(token);
 
       // 1) WhatsApp é o canal principal. Aguardamos para saber se SAIU — é isso
       //    que decide se o admin precisa enviar manualmente.
       let delivered = false;
       if (user.phone) {
         try {
-          const r = await notifyPasswordReset(user.phone, token);
+          const r = await notifyPasswordReset(user.phone, token, { painel });
           delivered = !r?.skipped;
         } catch (err) {
           console.error('[reset] whatsapp falhou:', err?.message);
@@ -716,10 +721,10 @@ router.post('/reset-password', async (req, res, next) => {
     let hasVersionCol = true;
     {
       const full = await supabase.from('users')
-        .select('id, auth_id, email, password_reset_version').eq('id', claims.user_id).maybeSingle();
+        .select('id, auth_id, email, user_type, document_number, is_active, last_login_at, password_reset_version').eq('id', claims.user_id).maybeSingle();
       if (full.error?.code === '42703') {
         hasVersionCol = false;
-        const base = await supabase.from('users').select('id, auth_id, email').eq('id', claims.user_id).maybeSingle();
+        const base = await supabase.from('users').select('id, auth_id, email, user_type, document_number, is_active').eq('id', claims.user_id).maybeSingle();
         profile = base.data;
       } else {
         profile = full.data;
@@ -738,7 +743,12 @@ router.post('/reset-password', async (req, res, next) => {
     // reset do admin). O token já provou que o pedido é para este usuário.
     let authId = profile.auth_id;
     const profileEmail = String(profile.email || '').trim().toLowerCase();
-    if (profileEmail) {
+    const painel = entraPeloDocumento(profile);
+    if (painel) {
+      // Operador entra pelo CPF/CNPJ: a senha é a da conta do documento, nunca a
+      // do e-mail de contato (senão a tela dizia "senha trocada" e ele não entrava).
+      authId = await contaDoOperador(profile, new_password);
+    } else if (profileEmail) {
       let authUser = null;
       try {
         const { data: list } = await supabase.auth.admin.listUsers({ perPage: 1000 });
@@ -768,7 +778,7 @@ router.post('/reset-password', async (req, res, next) => {
         .update({ password_reset_version: (profile.password_reset_version ?? 0) + 1 })
         .eq('id', profile.id);
     }
-    res.json({ ok: true });
+    res.json({ ok: true, ...(painel ? { entrar_com: String(profile.document_number).replace(/\D/g, ''), primeiro_acesso: 'last_login_at' in profile && !profile.last_login_at } : {}) });
   } catch (err) { next(err); }
 });
 
@@ -787,7 +797,7 @@ router.post('/reset-info', async (req, res, next) => {
 
     let profile = null;
     const full = await supabase.from('users')
-      .select('full_name, email, username, profile_photo_url').eq('id', claims.user_id).maybeSingle();
+      .select('full_name, email, username, profile_photo_url, password_reset_version').eq('id', claims.user_id).maybeSingle();
     if (full.error?.code === '42703') {
       const base = await supabase.from('users').select('full_name, email, profile_photo_url').eq('id', claims.user_id).maybeSingle();
       profile = base.data;
@@ -806,6 +816,7 @@ router.post('/reset-info', async (req, res, next) => {
       email:      profile.email ? maskDestination('email', profile.email) : null,
       photo:      profile.profile_photo_url || null,
       expires_in: expiresIn,
+      usado:      claims.v != null && profile.password_reset_version != null && claims.v !== profile.password_reset_version,
     });
   } catch (err) { next(err); }
 });

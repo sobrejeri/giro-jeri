@@ -906,10 +906,13 @@ export async function notifyDriverRideStarted(supabase, booking, { embarqueConfi
 // Exportado: o e-mail de redefinição usa EXATAMENTE este link. Uma segunda
 // cópia divergiria no dia em que a rota da página mudasse.
 export const linkPasswordReset = (token) => `${TURISTA_APP}/redefinir-senha?token=${encodeURIComponent(token)}`;
+// Operador cria a senha no próprio painel (entra pelo CPF/CNPJ, não no site do turista).
+export const linkSenhaPainel = (token) => `${COOP_APP}/criar-senha?token=${encodeURIComponent(token)}`;
+export const linkCadastroAgencia = () => `${COOP_APP}/cadastro`;
 
-export async function notifyPasswordReset(phone, token) {
+export async function notifyPasswordReset(phone, token, { painel = false } = {}) {
   if (!isWhatsappEnabled() || !phone) return { skipped: true }
-  const url = linkPasswordReset(token)
+  const url = painel ? linkSenhaPainel(token) : linkPasswordReset(token)
   const message =
     `*TURIVA* · Redefinição de senha 🔐\n\n` +
     `Recebemos um pedido para redefinir a sua senha. Toque no botão para criar ` +
@@ -917,6 +920,28 @@ export async function notifyPasswordReset(phone, token) {
     `Se não foi você, é só ignorar esta mensagem.`
   await sendButtonLink(phone, message, 'Redefinir senha', url)
   return { sent: true }
+}
+
+// ── CADASTRO DE AGÊNCIA ────────────────────────────────
+// Retorno para quem se cadastrou pelo link, no WhatsApp que a pessoa confirmou.
+export async function avisarCadastroAgencia(tipo, cadastro, { token, dias } = {}) {
+  const fone = cadastro?.phone_e164
+  if (!isWhatsappEnabled() || !fone) return { sent: false }
+  const nome = cadastro.agencia, topo = '*TURIVA* · Cadastro de agência\n\n'
+  if (tipo === 'recebido') {
+    const ok = await sendToMany([fone], `${topo}Recebemos o cadastro da *${nome}*. ✅\n\nVamos analisar os dados e a resposta chega por aqui.`)
+    return { sent: ok }
+  }
+  if (tipo === 'aprovado') {
+    await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
+    return { sent: true }
+  }
+  if (tipo === 'correcao') {
+    await sendButtonLink(fone, `${topo}Falta um ajuste no cadastro da *${nome}*:\n\n${cadastro.motivo}\n\nToque no botão, confirme este WhatsApp e envie de novo. O que você já preencheu está guardado.`, 'Corrigir cadastro', linkCadastroAgencia())
+    return { sent: true }
+  }
+  const ok = await sendToMany([fone], `${topo}O cadastro da *${nome}* não foi aprovado neste momento.${cadastro.motivo ? `\n\n${cadastro.motivo}` : ''}`)
+  return { sent: ok }
 }
 
 // ── CLIENTE ────────────────────────────────────────────

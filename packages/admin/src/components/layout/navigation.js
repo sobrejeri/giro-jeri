@@ -10,6 +10,7 @@ export const AREAS = [
   ] },
   { label: 'Pessoas e empresas', icon: Users, links: [
     { to: '/usuarios', label: 'Usuários e empresas' },
+    { to: '/cadastros', label: 'Cadastros de agências' },
     { to: '/lojas', label: 'Mensalidade e lojas' },
     { to: '/afiliados', label: 'Afiliados' },
   ] },

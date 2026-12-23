@@ -19,9 +19,11 @@ const HEADER_B64 = b64url(Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' 
 
 // `version` é a versão de reset do usuário no momento da geração (uso único):
 // ao redefinir a senha, a versão é incrementada e este token deixa de valer.
-export function signResetToken(userId, version = 0) {
+// `minutos`: 30 para "esqueci a senha"; o primeiro acesso da agência vale dias.
+export const DIAS_PRIMEIRO_ACESSO = 7;
+export function signResetToken(userId, version = 0, minutos = 30) {
   const now = Math.floor(Date.now() / 1000);
-  const claims = { purpose: 'pwd_reset', user_id: userId, v: version, iat: now, exp: now + 30 * 60 };
+  const claims = { purpose: 'pwd_reset', user_id: userId, v: version, iat: now, exp: now + minutos * 60 };
   const body = b64url(Buffer.from(JSON.stringify(claims)));
   const data = `${HEADER_B64}.${body}`;
   const sig  = b64url(crypto.createHmac('sha256', SECRET()).update(data).digest());

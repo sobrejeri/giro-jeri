@@ -147,6 +147,7 @@ async function request(path, options = {}, isRetry = false) {
     if (res.status === 402 && data?.code === 'mensalidade_vencida') window.dispatchEvent(new Event('mensalidade-vencida'))
     const e = new Error(data?.error || `Erro ${res.status}`)
     e.status = res.status          // quem chama precisa distinguir 413 (corpo grande)
+    e.dados = data                 // campo com problema, tempo de espera etc.
     throw e
   }
   return data
@@ -194,6 +195,16 @@ export const api = {
   // Recuperação de senha: o operador informa CPF/CNPJ; a API acha a conta e,
   // se tiver WhatsApp, manda o link automático — senão avisa o admin.
   forgotPassword: (body) => request('/api/auth/forgot-password', { method: 'POST', body }),
+  // Criar ou trocar a senha pelo link recebido no WhatsApp.
+  resetInfo:     (token) => request('/api/auth/reset-info', { method: 'POST', body: { token } }),
+  resetPassword: (body)  => request('/api/auth/reset-password', { method: 'POST', body }),
+
+  // Cadastro de agência por link (público)
+  cadastroInfo:     ()      => request('/api/agencias/cadastro'),
+  cadastroCodigo:   (phone) => request('/api/agencias/cadastro/codigo', { method: 'POST', body: { phone } }),
+  cadastroConferir: (body)  => request('/api/agencias/cadastro/codigo/conferir', { method: 'POST', body }),
+  cadastroSituacao: (token) => request('/api/agencias/cadastro/situacao', { method: 'POST', body: { token } }),
+  cadastroEnviar:   (body)  => request('/api/agencias/cadastro/enviar', { method: 'POST', body }),
 
   // Painel operacional (Kanban)
   getOperational:       (params = {}) => request(`/api/admin/operational?${new URLSearchParams(params)}`),

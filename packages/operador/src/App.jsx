@@ -19,6 +19,8 @@ import Publicacoes from './pages/Publicacoes'
 import OsPublica from './pages/OsPublica'
 import UpdatePrompt from './components/UpdatePrompt'
 import Empresa from './pages/Empresa'
+import CadastroAgencia from './pages/CadastroAgencia'
+import CriarSenha from './pages/CriarSenha'
 import VendasExternas from './pages/VendasExternas'
 
 function PrivateRoute({ children }) {
@@ -72,6 +74,9 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/empresa" element={<Empresa />} />
+      {/* PÚBLICAS: cadastro de agência por link e criação da senha. */}
+      <Route path="/cadastro" element={<CadastroAgencia />} />
+      <Route path="/criar-senha" element={<CriarSenha />} />
       {/* PÚBLICA: link da OS enviado no WhatsApp do cliente e do motorista —
           eles não têm conta, então fica FORA do PrivateRoute. */}
       <Route path="/os/:token" element={<OsPublica />} />

@@ -45,6 +45,7 @@ import marketingRoutes from './routes/marketing.js';
 import { regionsRouter } from './routes/regions.js';
 import { seasonsRouter } from './routes/seasons.js';
 import { partnerRouter } from './routes/partner.js';
+import { cadastroPublico } from './routes/cadastroAgencia.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { affiliateRouter } from './routes/affiliate.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
@@ -166,6 +167,19 @@ app.use('/api/auth/whatsapp', rateLimit({
   message:  { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
 }));
 
+// Cadastro de agência por link: público e manda WhatsApp, então o pedido de código
+// tem limite próprio por IP, além do teto por número e do teto geral do serviço.
+app.use('/api/agencias/cadastro/codigo', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max:      20,
+  message:  { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
+}));
+app.use('/api/agencias/cadastro', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max:      120,
+  message:  { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
+}));
+
 // ── Health check ───────────────────────────────────────
 // Além do status, verifica a CHAVE do Supabase de duas formas (sem expor nada
 // sensível): o papel declarado na chave e um teste REAL de bypass de RLS
@@ -224,6 +238,7 @@ app.use('/api/seasons',   seasonsRouter);
 app.use('/api/os',        osRoutes);            // link público da Ordem de Serviço
 app.use('/api/broadcast', broadcastRoutes);     // oferta por WhatsApp: ver, aceitar, sair
 app.use('/api/partner',   partnerRouter);
+app.use('/api/agencias/cadastro', cadastroPublico); // cadastro de agência por link
 app.use('/api/reviews',   reviewsRouter);
 app.use('/api/affiliate', affiliateRouter);
 app.use('/api/admin',     adminRoutes);

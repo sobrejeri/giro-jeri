@@ -156,24 +156,31 @@ async function ligarPersonalizada(id, personalizada) {
 }
 
 // Iniciar ou trocar o plano (teste, mensal ou cortesia sem vencimento).
+// Usado também ao aprovar o cadastro de uma agência. Erro de regra volta em `erro`.
+export async function iniciarMensalidade(req, id, d) {
+  const falha = (status, erro) => ({ status, erro });
+  const { data: u, error: uErr } = await supabase.from('users').select('id, operator_segment').eq('id', id).eq('user_type', 'operator').maybeSingle();
+  if (uErr) throw uErr;
+  if (u?.operator_segment === 'parking') return falha(409, 'A mensalidade é só para agências de passeio.');
+  if (!u) return falha(404, 'Agência não encontrada');
+  let antes = null;
+  try { antes = await lerMensalidade(u.id); } catch (e) { if (semTabela(e)) return falha(503, INDISPONIVEL.error); throw e; }
+  if (d.pacote && !(await planosProntos())) return falha(503, PLANOS_INDISPONIVEIS.error);
+  const linha = { operator_id: u.id, plano: d.plano, ...(d.pacote !== undefined && await planosProntos() ? { pacote: d.pacote, pacote_pedido: null } : {}), valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
+    avisou_pagamento_em: null, ultimo_aviso: null, updated_at: new Date().toISOString() };
+  const { data, error } = await supabase.from('agencia_mensalidades').upsert(linha, { onConflict: 'operator_id' }).select('*').single();
+  if (semTabela(error)) return falha(503, INDISPONIVEL.error);
+  if (error) throw error;
+  if (!antes) await ligarPersonalizada(u.id, true);
+  esquecer(u.id); await anotar(req, u.id, 'mensalidade_plano', d);
+  return { situacao: situacao(data) };
+}
 adminMensalidades.put('/:id', async (req, res, next) => {
   try {
     const d = ler(inicioSchema, req.body, res); if (!d) return;
-    const { data: u, error: uErr } = await supabase.from('users').select('id, operator_segment').eq('id', req.params.id).eq('user_type', 'operator').maybeSingle();
-    if (uErr) throw uErr;
-    if (u?.operator_segment === 'parking') return res.status(409).json({ error: 'A mensalidade é só para agências de passeio.' });
-    if (!u) return res.status(404).json({ error: 'Agência não encontrada' });
-    let antes = null;
-    try { antes = await lerMensalidade(u.id); } catch (e) { if (semTabela(e)) return res.status(503).json(INDISPONIVEL); throw e; }
-    if (d.pacote && !(await planosProntos())) return res.status(503).json(PLANOS_INDISPONIVEIS);
-    const linha = { operator_id: u.id, plano: d.plano, ...(d.pacote !== undefined && await planosProntos() ? { pacote: d.pacote, pacote_pedido: null } : {}), valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
-      avisou_pagamento_em: null, ultimo_aviso: null, updated_at: new Date().toISOString() };
-    const { data, error } = await supabase.from('agencia_mensalidades').upsert(linha, { onConflict: 'operator_id' }).select('*').single();
-    if (semTabela(error)) return res.status(503).json(INDISPONIVEL);
-    if (error) throw error;
-    if (!antes) await ligarPersonalizada(u.id, true);
-    esquecer(u.id); await anotar(req, u.id, 'mensalidade_plano', d);
-    res.json(situacao(data));
+    const r = await iniciarMensalidade(req, req.params.id, d);
+    if (r.erro) return res.status(r.status).json({ error: r.erro });
+    res.json(r.situacao);
   } catch (err) { next(err); }
 });
 

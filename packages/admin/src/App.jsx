@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import Usuarios from './pages/Usuarios'
 import ServicosAgencias from './pages/ServicosAgencias'
 import LojasAgencias from './pages/LojasAgencias'
+import Cadastros from './pages/Cadastros'
 import Catalogo from './pages/Catalogo'
 import Precos from './pages/Precos'
 import Regioes from './pages/Regioes'
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="reservas"     element={<Reservas />} />
         <Route path="revisao-privada/transfer/:bookingId" element={<RevisaoTransferPrivado />} />
         <Route path="catalogo"     element={<Catalogo />} />
+        <Route path="cadastros" element={<Cadastros />} />
         <Route path="lojas" element={<LojasAgencias />} />
         <Route path="servicos-agencias" element={<ServicosAgencias />} />
         <Route path="precos"       element={<Precos />} />

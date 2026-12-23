@@ -28,6 +28,7 @@ export const DEFAULT_TEMPLATES = {
   // Avisos internos do admin (estilo Hotmart) — os textos abaixo são só o
   // fallback; a mensagem real é montada com os dados do evento no código.
   admin_new_user:          { enabled: true, title: 'Novo cadastro 👤',        body: 'Um novo usuário acabou de criar conta na Turiva.' },
+  admin_nova_agencia:      { enabled: true, title: 'Nova agência quer entrar 🏢', body: 'Uma agência enviou o cadastro e espera a sua análise.' },
   admin_payment_approved:  { enabled: true, title: 'Recebimento aprovado 💰', body: 'Um pagamento foi aprovado.' },
   admin_payment_rejected:  { enabled: true, title: 'Pagamento recusado ⚠️',   body: 'Uma tentativa de pagamento foi recusada.' },
   // Pedido de redefinição de senha que NÃO pôde ir por WhatsApp (sem telefone

@@ -28,7 +28,7 @@ export function textoMensalidade(m) {
   return { texto: `${teste}${teste ? 'faltam' : 'Faltam'} ${dias(m.dias)} (${dataBR(m.vence_em)})`.replace(/(f|F)altam 1 /, '$1alta 1 '), cor: m.dias <= 7 ? 'text-amber-300' : 'text-emerald-400' }
 }
 
-const Escolha = ({ rotulo, itens, valor, onChange }) => <fieldset><legend className="text-sm text-gray-400">{rotulo}</legend>
+export const Escolha = ({ rotulo, itens, valor, onChange }) => <fieldset><legend className="text-sm text-gray-400">{rotulo}</legend>
   <div className={'mt-1 grid gap-2 ' + (itens.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4')}>{itens.map(([k, r]) => <button key={k} type="button" aria-pressed={valor === k} onClick={() => onChange(k)}
     className={'h-10 rounded-lg text-sm font-semibold ' + (valor === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-900 text-gray-300')}>{r}</button>)}</div></fieldset>
 const Erro = ({ m }) => m.isError ? <p role="alert" className="text-sm font-semibold text-red-400">{m.error.message}</p> : null
@@ -51,7 +51,7 @@ export function GerirMensalidade({ agencia, m, ajustes, planos, onClose }) {
 }
 
 // Essencial, Completo ou (quem ainda não escolheu) sem plano.
-const EscolhaPlano = ({ valor, onChange, comNenhum, ajustes }) => <div><Escolha rotulo="Plano" itens={[...Object.entries(PACOTES), ...(comNenhum ? [[null, 'Sem plano']] : [])]} valor={valor} onChange={onChange}/>
+export const EscolhaPlano = ({ valor, onChange, comNenhum, ajustes }) => <div><Escolha rotulo="Plano" itens={[...Object.entries(PACOTES), ...(comNenhum ? [[null, 'Sem plano']] : [])]} valor={valor} onChange={onChange}/>
   <p className="mt-2 text-sm text-gray-400">{ESSENCIAL_COMPLETO[valor] || 'Tudo como é hoje: recebe cotação e paga comissão normal.'}{valor && !precoDaTabela(ajustes, valor) ? ' Falta colocar o preço deste plano em “Pix e valor”.' : ''}</p></div>
 
 // Muda só o plano: não mexe no vencimento nem registra dinheiro.

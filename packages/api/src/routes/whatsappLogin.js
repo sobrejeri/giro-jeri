@@ -90,8 +90,10 @@ async function contaPeloTelefone(e164) {
   if (e2) throw e2;
   for (const u of porPhone || []) if (!achados.some((a) => a.id === u.id)) achados.push(u);
   if (!achados.length) return null;
-  // Preferência: conta com acesso (auth_id) e telefone confirmado.
-  achados.sort((a, b) => (Number(!!b.auth_id) - Number(!!a.auth_id)) || (Number(!!b.phone_verified) - Number(!!a.phone_verified)))
+  // Quem tem agência pode usar o mesmo número como cliente: aqui entra o cliente.
+  // Depois, preferência para conta com acesso (auth_id) e telefone confirmado.
+  achados.sort((a, b) => (Number(b.user_type === 'tourist') - Number(a.user_type === 'tourist'))
+    || (Number(!!b.auth_id) - Number(!!a.auth_id)) || (Number(!!b.phone_verified) - Number(!!a.phone_verified)))
   return achados[0];
 }
 

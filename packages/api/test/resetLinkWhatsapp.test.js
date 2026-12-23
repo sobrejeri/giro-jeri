@@ -27,14 +27,14 @@ test('API: endpoint reset-link gera token com versão e devolve o link', () => {
     'o token é carimbado com a versão de reset (tolerante à coluna ausente → 0)')
   assert.match(admin, /full\.error\?\.code === '42703'/,
     'tolerante à migration 122 (password_reset_version) ausente')
-  assert.match(admin, /notifyPasswordReset\(target\.phone, token\)/,
+  assert.match(admin, /notifyPasswordReset\(target\.phone, token, \{ painel \}\)/,
     'tenta enviar por WhatsApp quando há telefone')
-  assert.match(admin, /whatsapp_sent: whatsappSent, has_phone: !!target\.phone, link: linkPasswordReset\(token\)/,
-    'devolve whatsapp_sent + has_phone + o link copiável')
+  assert.match(admin, /whatsapp_sent: whatsappSent, has_phone: !!target\.phone, link: painel \? linkSenhaPainel\(token\) : linkPasswordReset\(token\)/,
+    'devolve whatsapp_sent + has_phone + o link copiável (o do operador abre no painel dele)')
 })
 
 test('token de reset carrega a claim de versão (uso único)', () => {
-  assert.match(resetToken, /signResetToken\(userId, version = 0\)/, 'assina com versão')
+  assert.match(resetToken, /signResetToken\(userId, version = 0, minutos = 30\)/, 'assina com versão; sem dizer nada, vale 30 minutos')
   assert.match(resetToken, /v: version/, 'a claim v guarda a versão do usuário')
   assert.match(resetToken, /v: typeof claims\.v === 'number' \? claims\.v : null/,
     'token legado sem v volta null e pula a checagem')

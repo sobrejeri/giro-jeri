@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowRight, Check, CheckCircle2, Clock, Loader2, MapPin, MessageCircle, Pencil, Store, AlertTriangle, XCircle } from 'lucide-react'
+import { api } from '../lib/api'
+import { arrobaDe, formatDoc, mascaraFone } from '../lib/documento'
+import { TURISTA_URL } from '../lib/enderecoSite'
+import { RESUMO_PLANO, linkZap } from '../lib/mensalidade'
+
+// Cadastro de agência por link: confirma o WhatsApp, preenche os dados e espera a
+// análise do admin. A conta do painel só nasce quando o cadastro é aprovado.
+const GUARDADO = 'turiva_cadastro_agencia'
+const ler = () => { try { return JSON.parse(sessionStorage.getItem(GUARDADO)) || {} } catch { return {} } }
+const guardar = (v) => { try { sessionStorage.setItem(GUARDADO, JSON.stringify({ ...ler(), ...v })) } catch { /* sem armazenamento */ } }
+const LOJA = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
+const ZERADO = { agencia: '', documento: '', username: '', responsavel: '', email: '', region_ids: [], pacote: null, cadastur: '', instagram: '', mensagem: '', aceite: false }
+const campo = 'mt-1.5 block h-12 w-full rounded-xl border bg-white px-3.5 text-[16px] font-medium text-gray-900 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand/30 '
+const botao = 'flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[16px] font-bold text-white disabled:opacity-50'
+const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: Number(v) % 1 ? 2 : 0 })
+const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
+
+const Erro = ({ children }) => (children ? <p role="alert" className="mt-2 flex items-start gap-1.5 text-[14px] font-semibold text-red-600"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true"/>{children}</p> : null)
+const Titulo = ({ titulo, children }) => <><h2 className="text-[21px] font-extrabold leading-tight text-gray-900">{titulo}</h2>{children && <p className="mt-1.5 text-[15px] leading-relaxed text-gray-600">{children}</p>}</>
+
+// ── Etapa 1: WhatsApp ───────────────────────────────────────────────────────
+function Confirmar({ onPronto }) {
+  const [phone, setPhone] = useState(() => ler().phone || '')
+  const [enviado, setEnviado] = useState(false)
+  const [code, setCode] = useState('')
+  const [espera, setEspera] = useState(0)
+  useEffect(() => {
+    if (espera <= 0) return undefined
+    const t = setTimeout(() => setEspera((s) => s - 1), 1000)
+    return () => clearTimeout(t)
+  }, [espera])
+  const pedir = useMutation({ mutationFn: () => api.cadastroCodigo(phone), onSuccess: (r) => { guardar({ phone }); setEnviado(true); setCode(''); conferir.reset(); setEspera(r?.retry_after || 60) },
+    onError: (e) => { if (e.status === 429 && e.dados?.retry_after <= 60) { setEspera(e.dados.retry_after); setEnviado(true) } } })
+  const conferir = useMutation({ mutationFn: (c) => api.cadastroConferir({ phone, code: c }), onSuccess: (r) => onPronto(r.token, r.cadastro), onError: () => setCode('') })
+  const digitar = (v) => { const c = v.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !conferir.isPending) conferir.mutate(c) }
+
+  if (!enviado) return <form onSubmit={(e) => { e.preventDefault(); pedir.mutate() }}>
+    <Titulo titulo="Comece pelo WhatsApp da agência">Enviamos um código de 6 números para confirmar. É por ele que você recebe a resposta do cadastro.</Titulo>
+    <label className="mt-5 block text-[14px] font-bold text-gray-800">WhatsApp com DDD
+      <input type="tel" inputMode="tel" autoComplete="tel-national" required autoFocus value={phone} onChange={(e) => { setPhone(mascaraFone(e.target.value)); pedir.reset() }} placeholder="(88) 99999-9999" className={campo + (pedir.isError ? 'border-red-400' : 'border-gray-300')}/></label>
+    <Erro>{pedir.error?.message}</Erro>
+    <button type="submit" disabled={pedir.isPending || phone.replace(/\D/g, '').length < 10} className={botao + ' mt-5'}>{pedir.isPending ? <><Loader2 size={19} className="animate-spin" aria-hidden="true"/>Enviando…</> : <><MessageCircle size={19} aria-hidden="true"/>Receber código</>}</button>
+    <p className="mt-3 text-center text-[13px] text-gray-500">Já enviou o cadastro? Confirme o mesmo número para ver a resposta.</p>
+  </form>
+  return <form onSubmit={(e) => { e.preventDefault(); conferir.mutate(code) }}>
+    <Titulo titulo="Digite o código">Enviamos para <strong className="whitespace-nowrap text-gray-900">{phone}</strong>. Ele vale por 10 minutos.</Titulo>
+    <button type="button" onClick={() => { setEnviado(false); pedir.reset(); conferir.reset() }} className="mt-1 inline-flex h-9 items-center gap-1.5 text-[14px] font-bold text-brand-600"><Pencil size={14} aria-hidden="true"/>Trocar número</button>
+    <label className="mt-3 block text-[14px] font-bold text-gray-800">Código de 6 números
+      <input inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => digitar(e.target.value)} placeholder="000000" aria-invalid={conferir.isError}
+        className={campo + '!h-16 text-center !text-[28px] font-bold tracking-[0.35em] ' + (conferir.isError ? 'border-red-400' : 'border-gray-300')}/></label>
+    <Erro>{conferir.error?.message || pedir.error?.message}</Erro>
+    <button type="submit" disabled={code.length !== 6 || conferir.isPending} className={botao + ' mt-5'}>{conferir.isPending ? <><Loader2 size={19} className="animate-spin" aria-hidden="true"/>Conferindo…</> : 'Confirmar'}</button>
+    <button type="button" disabled={espera > 0 || pedir.isPending} onClick={() => pedir.mutate()} className="mx-auto mt-2 block h-11 px-3 text-[14px] font-bold text-gray-700 disabled:font-medium disabled:text-gray-500">{pedir.isPending ? 'Enviando…' : espera > 0 ? `Não chegou? Peça outro em ${espera}s` : 'Enviar outro código'}</button>
+  </form>
+}
+
+// ── Etapa 2: dados ──────────────────────────────────────────────────────────
+const Bloco = ({ titulo, children }) => <fieldset className="border-t border-gray-200 pt-5"><legend className="float-left mb-3 w-full text-[17px] font-extrabold text-gray-900">{titulo}</legend><div className="clear-both space-y-4">{children}</div></fieldset>
+function Dados({ token, inicial, motivo, info, onEnviado, onVenceu }) {
+  const [f, setF] = useState(() => ({ ...ZERADO, ...(inicial ? { ...inicial, documento: formatDoc(inicial.documento) } : ler().rascunho || {}), aceite: false }))
+  const [arrobaMexida, setMexida] = useState(!!f.username)
+  const [extras, setExtras] = useState(!!(f.cadastur || f.instagram || f.mensagem))
+  const form = useRef(null)
+  const set = (k, v) => setF((a) => {
+    const n = { ...a, [k]: v }
+    if (k === 'agencia' && !arrobaMexida) n.username = arrobaDe(v)
+    guardar({ rascunho: n })
+    return n
+  })
+  const enviar = useMutation({ mutationFn: () => api.cadastroEnviar({ token, ...f, instagram: (f.instagram || '').replace(/\s/g, '') }), onSuccess: (r) => { guardar({ rascunho: null }); onEnviado(r.cadastro) },
+    onError: (e) => { if (e.dados?.code === 'confirmar_de_novo') return onVenceu(e.message); const el = form.current?.querySelector(`[name="${e.dados?.campo}"]`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }) } })
+  const errado = enviar.error?.dados?.campo
+  // Campo escondido em "Mais informações", ou erro geral: aparece junto do botão.
+  const noCampo = ['agencia', 'documento', 'username', 'responsavel', 'email', 'region_ids'].includes(errado) || (extras && ['cadastur', 'instagram'].includes(errado))
+  const texto = (k, rotulo, resto = {}) => { const { dica, mudar, ...p } = resto; return <label className="block text-[14px] font-bold text-gray-800">{rotulo}
+    <input name={k} value={f[k] || ''} onChange={(e) => { if (errado === k) enviar.reset(); set(k, mudar ? mudar(e.target.value) : e.target.value) }} required aria-invalid={errado === k} className={campo + (errado === k ? 'border-red-400' : 'border-gray-300')} {...p}/>
+    {errado === k ? <Erro>{enviar.error.message}</Erro> : dica && <span className="mt-1 block text-[13px] font-normal text-gray-500">{dica}</span>}</label> }
+  const cidade = (id) => { if (errado === 'region_ids') enviar.reset(); set('region_ids', f.region_ids.includes(id) ? f.region_ids.filter((x) => x !== id) : [...f.region_ids, id]) }
+
+  return <form ref={form} onSubmit={(e) => { e.preventDefault(); enviar.mutate() }} className="space-y-6">
+    <div>{motivo ? <><Titulo titulo="Falta um ajuste no cadastro"/><p className="mt-3 whitespace-pre-line rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[15px] text-amber-950"><strong className="block">O que corrigir</strong>{motivo}</p></>
+      : <Titulo titulo="Agora, os dados da agência">WhatsApp confirmado. Preencha e envie para análise.</Titulo>}</div>
+    <Bloco titulo="A agência">
+      {texto('agencia', 'Nome da agência', { maxLength: 120, autoComplete: 'organization', placeholder: 'Como o cliente conhece', autoFocus: !motivo })}
+      {texto('documento', 'CNPJ ou CPF', { inputMode: 'numeric', mudar: formatDoc, placeholder: '00.000.000/0000-00', dica: 'É com ele que você entra no painel.' })}
+      {texto('username', 'Seu @ na Turiva', { maxLength: 31, autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, mudar: (v) => { setMexida(true); return v.toLowerCase().replace(/^@|\s/g, '') }, placeholder: 'suaagencia',
+        dica: <>Vira o link da sua loja: <strong className="break-all font-semibold text-gray-800">{LOJA}{f.username || 'suaagencia'}</strong></> })}
+    </Bloco>
+    <Bloco titulo="Quem responde por ela">
+      {texto('responsavel', 'Nome completo', { maxLength: 120, autoComplete: 'name' })}
+      {texto('email', 'E-mail', { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none' })}
+    </Bloco>
+    <Bloco titulo="Onde a agência atende">
+      <div role="group" aria-label="Cidades" className="flex flex-wrap gap-2">{info.regioes.map((r, i) => { const on = f.region_ids.includes(r.id); return <button key={r.id} type="button" name={i ? undefined : 'region_ids'} aria-pressed={on} onClick={() => cidade(r.id)}
+        className={'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[15px] font-semibold ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-300 bg-white text-gray-700')}>{on ? <Check size={16} aria-hidden="true"/> : <MapPin size={15} className="text-gray-400" aria-hidden="true"/>}{r.name}</button> })}</div>
+      {errado === 'region_ids' && <Erro>{enviar.error.message}</Erro>}
+    </Bloco>
+    {info.planos.length > 0 && <Bloco titulo="Qual plano interessa?">
+      <div className="space-y-2.5">{info.planos.map((p) => { const on = f.pacote === p.id; return <button key={p.id} type="button" aria-pressed={on} onClick={() => set('pacote', on ? null : p.id)} className={'flex w-full items-start gap-3 rounded-2xl border-2 p-4 text-left ' + (on ? 'border-[#121214]' : 'border-gray-200')}>
+        <span aria-hidden="true" className={'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-300')}>{on && <Check size={12} strokeWidth={3.5}/>}</span>
+        <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline justify-between gap-x-3"><strong className="text-[16px] text-gray-900">{p.nome}</strong><span className="text-[15px] font-bold text-gray-900">{brl(p.valor)}<span className="text-[13px] font-medium text-gray-500">/mês</span></span></span>
+          <span className="mt-0.5 block text-[14px] leading-snug text-gray-600">{RESUMO_PLANO[p.id]}</span></span></button> })}</div>
+      <p className="text-[13px] text-gray-500">Opcional. Nada é cobrado agora: o plano é combinado na aprovação.</p>
+    </Bloco>}
+    <div className="border-t border-gray-200 pt-3">
+      <button type="button" aria-expanded={extras} onClick={() => setExtras(!extras)} className="flex h-12 w-full items-center justify-between text-[15px] font-bold text-gray-800">Mais informações (opcional)<span aria-hidden="true" className="text-[22px] font-normal text-gray-500">{extras ? '−' : '+'}</span></button>
+      {extras && <div className="mt-2 space-y-4">
+        {texto('cadastur', 'Cadastur', { required: false, maxLength: 30, dica: 'Número do registro no Ministério do Turismo, se tiver.' })}
+        {texto('instagram', 'Instagram', { required: false, maxLength: 31, autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: '@suaagencia' })}
+        <label className="block text-[14px] font-bold text-gray-800">Conte sobre a agência<textarea name="mensagem" rows={3} maxLength={500} value={f.mensagem || ''} onChange={(e) => set('mensagem', e.target.value)} placeholder="Ex.: fazemos buggy e 4x4, com 3 veículos próprios" className={campo + '!h-auto resize-none border-gray-300 py-3'}/></label>
+      </div>}
+    </div>
+    <div><label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-gray-50 p-4 text-[14px] leading-relaxed text-gray-700"><input type="checkbox" name="aceite" required checked={f.aceite} onChange={(e) => set('aceite', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-gray-900"/>
+      <span>Li e aceito os <a href={TURISTA_URL + '/termos'} target="_blank" rel="noreferrer" className="font-bold text-gray-900 underline">termos de uso</a> e a <a href={TURISTA_URL + '/privacidade'} target="_blank" rel="noreferrer" className="font-bold text-gray-900 underline">política de privacidade</a>.</span></label>
+      {enviar.isError && !noCampo && <Erro>{enviar.error.message}</Erro>}
+      <button type="submit" disabled={enviar.isPending} className={botao + ' mt-4'}>{enviar.isPending ? <><Loader2 size={19} className="animate-spin" aria-hidden="true"/>Enviando…</> : motivo ? 'Enviar de novo' : 'Enviar para análise'}</button></div>
+  </form>
+}
+
+// ── Etapa 3: resposta ───────────────────────────────────────────────────────
+const Passo = ({ feito, agora, titulo, children }) => <li className="flex gap-3"><span aria-hidden="true" className={'grid h-8 w-8 shrink-0 place-items-center rounded-full ' + (feito ? 'bg-emerald-600 text-white' : agora ? 'bg-brand text-white' : 'bg-gray-100 text-gray-400')}>{feito ? <Check size={17} strokeWidth={3}/> : agora ? <Clock size={17}/> : <Store size={16}/>}</span>
+  <div className="pb-4"><p className={'text-[15px] font-bold ' + (feito || agora ? 'text-gray-900' : 'text-gray-500')}>{titulo}</p>{children && <p className="text-[14px] text-gray-600">{children}</p>}</div></li>
+function Resposta({ c, whatsapp, atualizando }) {
+  const navigate = useNavigate()
+  if (c.status === 'aprovado') return <div className="text-center"><CheckCircle2 size={56} className="mx-auto text-emerald-600" aria-hidden="true"/><div className="mt-3"><Titulo titulo="Cadastro aprovado!">{c.senha ? `Crie a senha da ${c.agencia} e entre no painel.` : `A conta da ${c.agencia} está pronta. Entre com o CNPJ ou CPF do cadastro.`}</Titulo></div>
+    <button type="button" onClick={() => navigate(c.senha ? '/criar-senha?token=' + encodeURIComponent(c.senha) : '/login')} className={botao + ' mt-6'}>{c.senha ? 'Criar minha senha' : 'Entrar no painel'}<ArrowRight size={19} aria-hidden="true"/></button></div>
+  if (c.status === 'recusado') return <div className="text-center"><XCircle size={56} className="mx-auto text-gray-400" aria-hidden="true"/><div className="mt-3"><Titulo titulo="Cadastro não aprovado">Neste momento, não foi possível aprovar a {c.agencia}.</Titulo></div>
+    {c.motivo && <p className="mt-4 whitespace-pre-line rounded-2xl bg-gray-100 p-4 text-left text-[15px] text-gray-800">{c.motivo}</p>}
+    {whatsapp && <a href={linkZap(whatsapp, `Olá! Quero falar sobre o cadastro da agência ${c.agencia}.`)} target="_blank" rel="noreferrer" className={botao + ' mt-6 !bg-[#121214]'}><MessageCircle size={19} aria-hidden="true"/>Falar com a Turiva</a>}</div>
+  return <div><Titulo titulo="Cadastro enviado">Agora é com a gente. A resposta chega no seu WhatsApp, e você também pode acompanhar por aqui.</Titulo>
+    <ol className="mt-6"><Passo feito titulo="WhatsApp confirmado"/><Passo feito titulo="Dados enviados">{c.agencia}, em {quando(c.enviado_em)}</Passo><Passo agora titulo="Em análise pela Turiva">{atualizando ? 'Conferindo…' : 'Esta tela atualiza sozinha.'}</Passo><Passo titulo="Criar a senha e montar a loja">Depois da aprovação</Passo></ol></div>
+}
+
+export default function CadastroAgencia() {
+  const [token, setToken] = useState(() => ler().token || null)
+  const qc = useQueryClient()
+  const [aviso, setAviso] = useState('')
+  const info = useQuery({ queryKey: ['cadastro-agencia'], queryFn: api.cadastroInfo, staleTime: 60_000 })
+  const recomecar = (msg = '') => { guardar({ token: null }); setToken(null); setAviso(msg) }
+  const situacao = useQuery({ queryKey: ['cadastro-situacao', token], queryFn: () => api.cadastroSituacao(token), enabled: !!token, retry: (n, e) => e.status !== 410 && n < 2,
+    refetchInterval: (q) => (q.state.data?.cadastro?.status === 'pendente' ? 20_000 : false) })
+  const cadastro = situacao.data?.cadastro || null
+  const mostrar = (t, c) => qc.setQueryData(['cadastro-situacao', t], { cadastro: c })
+  useEffect(() => { if (situacao.error?.status === 410) recomecar('Sua confirmação venceu. Confirme o WhatsApp de novo.') }, [situacao.error])
+  useEffect(() => { window.scrollTo?.(0, 0) }, [token, cadastro?.status])
+
+  const etapa = !token ? 0 : !cadastro || cadastro.status === 'correcao' ? 1 : 2
+  const carregando = info.isLoading || (!!token && situacao.isLoading)
+  const fechado = info.data && !info.data.aberto && !token
+  return <div className="min-h-screen bg-gray-100 lg:grid lg:grid-cols-[minmax(340px,5fr)_7fr] lg:bg-white">
+    <header className="bg-[#121214] px-5 pb-16 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:px-12 lg:pb-10" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1.25rem)' }}>
+      <div className="mx-auto w-full max-w-lg lg:mx-0">
+        <div className="flex items-center gap-3"><img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="h-11 w-11 rounded-xl"/><p className="font-giro text-[19px] font-semibold tracking-[0.09em]">TURIVA</p>
+          <Link to="/login" className="ml-auto inline-flex h-10 items-center rounded-full bg-white/10 px-4 text-[14px] font-bold lg:hidden">Entrar</Link></div>
+        <h1 className="mt-6 text-[27px] font-extrabold leading-tight lg:mt-10 lg:text-[38px]">Cadastre a sua agência</h1>
+        <ul className="mt-3 space-y-1.5 text-[15px] text-white/75 lg:mt-5 lg:space-y-3 lg:text-[17px]">{['Loja com a sua marca e link próprio', 'Caixa, reservas e ordem de serviço no celular', 'Seus passeios junto com os da Turiva'].map((t) => <li key={t} className="flex gap-2.5"><Check size={19} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/>{t}</li>)}</ul>
+        <p className="mt-10 hidden text-[15px] text-white/70 lg:block">Já tem conta? <Link to="/login" className="font-bold text-white underline">Entrar no painel</Link></p>
+      </div>
+    </header>
+    <main className="mx-auto -mt-10 w-full max-w-lg px-4 pb-12 lg:mt-0 lg:flex lg:min-h-screen lg:max-w-xl lg:flex-col lg:justify-center lg:py-12">
+      <div className="rounded-3xl bg-white p-5 shadow-sm lg:p-8 lg:shadow-none">
+        <ol className="mb-6 grid grid-cols-3 gap-2" aria-label="Etapas">{['WhatsApp', 'Dados', 'Análise'].map((n, i) => <li key={n} aria-current={i === etapa ? 'step' : undefined}><span aria-hidden="true" className={'block h-1.5 rounded-full ' + (i < etapa ? 'bg-emerald-600' : i === etapa ? 'bg-brand' : 'bg-gray-200')}/><span className={'mt-1.5 block text-[13px] font-bold ' + (i <= etapa ? 'text-gray-900' : 'text-gray-500')}>{i + 1}. {n}</span></li>)}</ol>
+        {aviso && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-[14px] font-semibold text-amber-900">{aviso}</p>}
+        {carregando ? <div className="grid h-48 place-items-center text-gray-400"><Loader2 size={30} className="animate-spin" aria-label="Carregando"/></div>
+          : info.isError || (situacao.isError && situacao.error.status !== 410 && !situacao.data) ? <div className="py-8 text-center"><p className="text-[15px] font-semibold text-gray-900">Não foi possível carregar o cadastro.</p><button type="button" onClick={() => { info.refetch(); if (token) situacao.refetch() }} className="mt-3 h-11 rounded-xl border border-gray-300 px-5 text-[15px] font-bold text-gray-800">Tentar de novo</button></div>
+          : !token ? <>{fechado && <p className="mb-5 rounded-2xl bg-gray-100 p-4 text-[15px] text-gray-800"><strong className="block text-gray-900">Cadastros fechados no momento</strong>Se você já enviou o seu, confirme o WhatsApp para acompanhar.</p>}
+            <Confirmar onPronto={(t, c) => { guardar({ token: t }); setAviso(''); mostrar(t, c); setToken(t) }}/></>
+          : etapa === 1 ? <Dados key={cadastro?.motivo || 'novo'} token={token} inicial={cadastro?.dados} motivo={cadastro?.motivo} info={info.data} onEnviado={(c) => mostrar(token, c)} onVenceu={recomecar}/>
+          : <Resposta c={cadastro} whatsapp={info.data.whatsapp} atualizando={situacao.isFetching}/>}
+      </div>
+      {token && etapa === 2 && <button type="button" onClick={() => { try { sessionStorage.removeItem(GUARDADO) } catch { /* nada guardado */ } recomecar() }} className="mx-auto mt-3 block h-11 px-4 text-[14px] font-semibold text-gray-600">Usar outro WhatsApp</button>}
+    </main>
+  </div>
+}
