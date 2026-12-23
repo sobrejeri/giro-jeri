@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { setPartner } from '../lib/partner'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion, findRegionByCity, findRegionForCoords } from '../contexts/RegionContext'
 import { aplicarTema, corLegivel } from './tema'
@@ -42,8 +41,6 @@ export function LojaProvider({ slug, children }) {
   const foto = dados ? dados.profile_photo_url || null : parceiro.data?.photo || guardada?.foto || null
 
   useLayoutEffect(() => { if (cor) aplicarTema(cor) }, [cor])
-  // Se o cliente seguir para o app oficial, o que ele reservar fica com a agência.
-  useEffect(() => { if (parceiro.data?.slug && !emPrevia()) setPartner(parceiro.data) }, [parceiro.data])
   useEffect(() => { if (nome) document.title = nome }, [nome])
   useEffect(() => {
     if (!dados || emPrevia()) return

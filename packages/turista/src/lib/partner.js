@@ -2,7 +2,12 @@
 // Guardada em localStorage para sobreviver à navegação; expira em 7 dias.
 import { lojaAberta } from './lojaAberta.js'
 
-const KEY = 'turiva_partner_v1'
+// Só o link /c/ grava aqui. Visitar a loja da agência (/loja/<@>) NÃO: a loja já
+// sabe de quem é, e a marca dela seguia no site oficial por 7 dias, com a faixa
+// "Reservando com…" e as reservas indo para a agência. A chave antiga (v1)
+// misturava os dois casos, por isso é apagada.
+const KEY = 'turiva_partner_v2'
+try { localStorage.removeItem('turiva_partner_v1') } catch { /* sem armazenamento */ }
 const TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export function setPartner({ slug, name, photo }) {

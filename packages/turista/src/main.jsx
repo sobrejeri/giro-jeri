@@ -13,11 +13,12 @@ import { RegionProvider } from './contexts/RegionContext'
 import { FavoritesProvider } from './contexts/FavoritesContext'
 import { CartProvider } from './contexts/CartContext'
 import { queryClient } from './lib/queryClient'
-import { restaurarLinkDireto } from './lib/linkDireto'
+import { restaurarLinkDireto, tirarBarraDoFim } from './lib/linkDireto'
 import './i18n/index.js'
 import './index.css'
 
 restaurarLinkDireto()
+tirarBarraDoFim()
 
 // O endereço decide: /loja/<@>/… é a loja da agência, o resto é o Turiva.
 const loja = lojaAtual()
