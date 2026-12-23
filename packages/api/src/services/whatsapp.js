@@ -597,12 +597,14 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   await sendToMany(operators.map((op) => op.phone), message)
 }
 
+// Texto escrito pelo cliente: uma linha, sem link nem formatação.
+const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`\s]+/g, ' ').trim().slice(0, 300)
 // Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
-export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas }) {
+export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas, veiculos }) {
   const phone = agencia?.loja?.whatsapp
   if (!isWhatsappEnabled() || !phone) return { skipped: true }
   await sendToMany([phone],
-    `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
+    `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
     `Só você recebeu este pedido. Envie o valor pelo painel.\n👉 Responder: ${linkCoopRides()}`)
 }
 

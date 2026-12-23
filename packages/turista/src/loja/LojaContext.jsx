@@ -76,6 +76,8 @@ export function LojaProvider({ slug, children }) {
     slug, id, dados, loja, nome, foto, cor: cor || COR_PADRAO,
     servicos: dados?.store_services || [],
     personalizada: loja.personalizada === true,
+    // Só os veículos que a agência marcou em Serviços (restrito, só se liberado).
+    trabalhaCom: (v) => !loja.veiculos || (v.requires_opt_in ? loja.veiculos[v.id] === true : loja.veiculos[v.id] !== false),
     mostra: (bloco) => !loja.ocultar?.includes(bloco),
     pedidosNoApp: loja.pedidos_no_app === true,
     // WhatsApp da agência (com a loja fora do ar, o de quem já é cliente).

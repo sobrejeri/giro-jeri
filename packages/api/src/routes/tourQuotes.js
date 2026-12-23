@@ -161,7 +161,7 @@ router.post('/', authenticate, async (req, res, next) => {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
       notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `${req.user.full_name} quer ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count })
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
       return res.status(201).json({ ...data, da_loja: true })
     }

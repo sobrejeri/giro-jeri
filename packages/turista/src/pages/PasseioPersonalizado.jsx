@@ -38,14 +38,14 @@ function proximoHorario() {
 }
 
 // Foto do veículo do catálogo (ou o ícone, se não tiver foto).
-function FotoVeiculo({ v, className = 'w-10 h-10 rounded-lg', icone = 16, Icone = Car }) {
+export function FotoVeiculo({ v, className = 'w-10 h-10 rounded-lg', icone = 16, Icone = Car }) {
   return v.image_url
     ? <img src={v.image_url} alt="" className={`${className} object-cover shrink-0 bg-gray-100`} />
     : <span className={`${className} bg-gray-100 flex items-center justify-center shrink-0`}><Icone size={icone} className="text-gray-400" /></span>
 }
 
 // Um card por nome — o catálogo pode repetir o mesmo cadastro.
-function umPorNome(lista) {
+export function umPorNome(lista) {
   const vistos = new Set()
   return lista.filter((v) => {
     const k = String(v.name || '').trim().toLowerCase()
@@ -57,7 +57,7 @@ function umPorNome(lista) {
 
 // Linha de um veículo com quantidade — mesmo padrão dos translados: "+" quando
 // está fora; "− N +" quando escolhido (dá para pedir 2 buggies, por exemplo).
-function VeiculoLinha({ v, qty, onMais, onMenos }) {
+export function VeiculoLinha({ v, qty, onMais, onMenos }) {
   const cap = Number(v.seat_capacity) || 0
   return (
     <div className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all ${qty > 0 ? 'border-brand bg-brand/5' : 'border-gray-200 bg-white'}`}>
@@ -194,8 +194,8 @@ export default function PasseioPersonalizado() {
   })
   const catalogo = useMemo(
     () => (Array.isArray(veiculosData) ? veiculosData : (veiculosData?.data || []))
-      .filter((v) => v.is_tour_allowed !== false && v.is_active !== false),
-    [veiculosData],
+      .filter((v) => v.is_tour_allowed !== false && v.is_active !== false && (!loja || loja.trabalhaCom(v))),
+    [veiculosData, loja?.loja.veiculos], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const veiculos = useMemo(() => umPorNome(somenteTransporte(catalogo)), [catalogo])
   // Serviço adicional (o guia): não leva gente, então fica fora da conta de

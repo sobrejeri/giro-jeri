@@ -582,7 +582,8 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       const trecho = `${body.origin_place_name} → ${body.destination_place_name}`;
       notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `${req.user.full_name} quer um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count })
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count,
+        veiculos: body.special_notes?.match(/^Veículos desejados: (.+)$/m)?.[1] })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
       return res.status(201).json({ ...data, da_loja: true });
     }

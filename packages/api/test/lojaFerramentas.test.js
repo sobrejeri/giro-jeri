@@ -45,3 +45,8 @@ test('Pix dividido do estacionamento: a consulta com o token do operador está a
   const rotas = ler('../src/routes/payments.js'), i = rotas.indexOf('const mp = await getOperatorMp(opId)', rotas.indexOf("from('parking_payments')"))
   assert.match(rotas.slice(i, i + 420), /getMpPaymentCompleto: consultar \} = await import[\s\S]*await consultar\(gatewayId, mp\.token\)/)
 })
+
+test('a loja só oferece os veículos com que a agência trabalha', () => {
+  assert.match(ler('../src/routes/operator.js'), /store\.veiculos = Object\.fromEntries/)
+  for (const f of ['../../turista/src/loja/LojaTranslado.jsx', '../../turista/src/pages/PasseioPersonalizado.jsx']) assert.match(ler(f), /trabalhaCom\(v\)/)
+})

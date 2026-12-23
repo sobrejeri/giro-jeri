@@ -13,7 +13,8 @@ import { useLocaisProximos } from '../lib/locaisProximos'
 import DateSheet from '../components/DateSheet'
 import { AvisoWhatsApp, CamposContato, CodigoWhatsApp, contatoCompleto, pedirCodigo } from '../components/EntrarComWhatsApp'
 import { PlaceInput, shortPlace } from '../pages/Transfers'
-import { PedidoEnviado } from '../pages/PasseioPersonalizado'
+import { PedidoEnviado, VeiculoLinha, umPorNome } from '../pages/PasseioPersonalizado'
+import { somenteTransporte } from '../lib/transporte'
 import { useLoja } from './LojaContext'
 
 const cartao = 'rounded-2xl border border-gray-100 bg-white p-4'
@@ -22,7 +23,7 @@ const rotulo = 'text-[13px] font-semibold text-gray-700'
 // Translado pedido na loja: vai só para a agência, que responde com o valor.
 export default function LojaTranslado() {
   const navigate = useNavigate()
-  const { nome } = useLoja()
+  const { nome, trabalhaCom, loja } = useLoja()
   const { token, user } = useAuth()
   const { region } = useRegion()
   const proximos = useLocaisProximos()
@@ -33,6 +34,8 @@ export default function LojaTranslado() {
   const [hora, setHora] = useState('')
   const [pessoas, setPessoas] = useState(2)
   const [notas, setNotas] = useState('')
+  const [qtd, setQtd] = useState({}) // id do veículo → quantidade
+  const [verTodos, setVerTodos] = useState(false)
   const [contato, setContato] = useState({ nome: '', tel: '' })
   const [voltar, setVoltar] = useState(false)
   const [diaVolta, setDiaVolta] = useState(null)
@@ -55,6 +58,14 @@ export default function LojaTranslado() {
     }).slice(0, 8)
   }, [data])
 
+  const catalogo = useQuery({ queryKey: ['vehicles', 'tour-custom'], queryFn: () => api.getVehicles({ is_active: 'true' }), staleTime: 300_000 })
+  const veiculos = useMemo(() => umPorNome(somenteTransporte(Array.isArray(catalogo.data) ? catalogo.data : catalogo.data?.data || [])
+    .filter(v => v.is_active !== false && v.is_transfer_allowed === true && v.modal === 'terrestre' && trabalhaCom(v))), [catalogo.data, loja.veiculos]) // eslint-disable-line react-hooks/exhaustive-deps
+  const escolhidos = veiculos.filter(v => qtd[v.id] > 0)
+  const lugares = escolhidos.reduce((t, v) => t + (Number(v.seat_capacity) || 0) * qtd[v.id], 0)
+  const nomesVeiculos = escolhidos.map(v => `${qtd[v.id]}× ${String(v.name).replace(/\s+/g, ' ').trim()}`).join(', ')
+  const mudar = (id, n) => setQtd(q => ({ ...q, [id]: Math.min(20, Math.max(0, (q[id] || 0) + n)) }))
+
   const momento = (d, h) => { const [hh, m] = (h || '00:00').split(':').map(Number); const x = new Date(d); x.setHours(hh, m, 0, 0); return x }
   const cedo = !!hora && momento(dia, hora) < primeiro
   const volta = voltar && diaVolta && diaVolta >= dia ? diaVolta : dia
@@ -69,7 +80,7 @@ export default function LojaTranslado() {
     try {
       const lado = (tipo, texto, lugar) => ({ [tipo + '_place_name']: texto.trim(), [tipo + '_place_id']: lugar?.place_id || undefined, [tipo + '_latitude']: lugar?.lat ?? undefined, [tipo + '_longitude']: lugar?.lon ?? undefined, [tipo + '_address_text']: lugar?.address || undefined })
       const trecho = (o, d, data, h, aviso) => api.requestQuote({ region_id: region.id, ...o, ...d, service_date: format(data, 'yyyy-MM-dd'), service_time: h, people_count: pessoas, luggage_count: 0,
-        special_notes: [notas.trim(), aviso].filter(Boolean).join('\n') || undefined })
+        special_notes: [nomesVeiculos && 'Veículos desejados: ' + nomesVeiculos, notas.trim(), aviso].filter(Boolean).join('\n') || undefined })
       // Ida e volta são dois pedidos: a agência dá um valor para cada trecho.
       if (!idaFeita) await trecho(lado('origin', de, deLugar), lado('destination', para, paraLugar), dia, hora, voltar && `Também pediu a volta: ${porExtenso(volta, horaVolta)}.`)
       if (voltar) {
@@ -77,7 +88,7 @@ export default function LojaTranslado() {
         try { await trecho(lado('origin', para, paraLugar), lado('destination', de, deLugar), volta, horaVolta, `Volta do translado de ${porExtenso(dia, hora)}.`) }
         catch (e) { throw new Error(`A ida já foi pedida. A volta não foi enviada: ${e.message || 'tente de novo.'}`) }
       }
-      setFeito({ titulo: voltar ? 'Translado, ida e volta' : 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: porExtenso(dia, hora) + (voltar ? ` · volta ${porExtenso(volta, horaVolta)}` : ''), pessoas, veiculos: '', servicos: [] })
+      setFeito({ titulo: voltar ? 'Translado, ida e volta' : 'Translado', roteiro: `${de.trim()} → ${para.trim()}`, quando: porExtenso(dia, hora) + (voltar ? ` · volta ${porExtenso(volta, horaVolta)}` : ''), pessoas, veiculos: nomesVeiculos, servicos: [] })
     } catch (e) { setErro(e.message || 'Não foi possível enviar o pedido. Tente de novo.') }
     finally { setEnviando(false) }
   }
@@ -89,7 +100,7 @@ export default function LojaTranslado() {
     catch (e) { setErro(e.message || 'Não foi possível enviar o código no WhatsApp. Confira o número.') }
     finally { setEnviando(false) }
   }
-  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas(''); setVoltar(false); setDiaVolta(null); setHoraVolta(''); setIdaFeita(false) }
+  const outro = () => { setFeito(null); setDe(''); setDeLugar(null); setPara(''); setParaLugar(null); setHora(''); setNotas(''); setVoltar(false); setDiaVolta(null); setHoraVolta(''); setIdaFeita(false); setQtd({}); setVerTodos(false) }
 
   const dataHora = (qual, d, h, setH) => <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0"><p className={rotulo + ' mb-1.5'}>{qual === 'volta' ? 'Data da volta' : 'Data'}</p><button type="button" onClick={() => setCalendario(qual)} className="flex h-12 w-full items-center gap-2 rounded-xl bg-gray-50 px-3 text-[15px] text-gray-900"><Calendar size={16} className="shrink-0 text-brand" aria-hidden="true"/><span className="truncate">{diaTexto(d)}</span></button></div>
@@ -117,6 +128,12 @@ export default function LojaTranslado() {
           <output aria-live="polite" className="w-6 text-center text-[17px] font-bold tabular-nums">{pessoas}</output>
           <button type="button" disabled={pessoas >= 50} onClick={() => setPessoas(n => n + 1)} aria-label="Mais uma pessoa" className="grid h-10 w-10 place-items-center rounded-full border border-gray-200 disabled:opacity-40"><Plus size={16}/></button></div></div>
       </section>
+      {veiculos.length > 0 && <section className={cartao} aria-label="Veículos">
+        <div className="mb-2.5 flex items-baseline gap-2"><h2 className="flex-1 text-[15px] font-bold text-gray-900">Qual veículo você prefere?</h2><span className="text-[12px] text-gray-500">opcional</span></div>
+        <div className="space-y-2">{(verTodos ? veiculos : veiculos.filter((v, i) => i < 4 || qtd[v.id] > 0)).map(v => <VeiculoLinha key={v.id} v={v} qty={qtd[v.id] || 0} onMais={() => mudar(v.id, 1)} onMenos={() => mudar(v.id, -1)}/>)}</div>
+        {veiculos.length > 4 && <button type="button" onClick={() => setVerTodos(t => !t)} className="mt-2 h-11 w-full rounded-xl bg-gray-50 text-[13px] font-semibold text-gray-700">{verTodos ? 'Ver menos' : `Ver todos (${veiculos.length})`}</button>}
+        <p role="status" className={'mt-2 text-[12.5px] ' + (lugares > 0 && lugares < pessoas ? 'font-semibold text-amber-700' : 'text-gray-500')}>{!escolhidos.length ? `Se não souber, ${nome} indica o melhor.` : lugares >= pessoas ? `Cabem até ${lugares} pessoas.` : `Cabem ${lugares} de ${pessoas} pessoas. Aumente a quantidade ou escolha outro.`}</p>
+      </section>}
       </fieldset>
       <section className={cartao}>
         <button type="button" role="switch" aria-checked={voltar} disabled={idaFeita} onClick={() => setVoltar(v => !v)} className="flex min-h-[44px] w-full items-center gap-3 text-left disabled:opacity-60">

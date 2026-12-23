@@ -297,6 +297,13 @@ router.get('/:id/public', async (req, res, next) => {
     if (vencida && lojaRaw?.active) store.atendimento = lerLoja(lojaRaw).whatsapp || null;
     // Pedidos dentro da loja (passeio sob medida e translado), sem sair para o WhatsApp.
     store.pedidos_no_app = store.active && store.personalizada === true && await pedidosLiberados();
+    // Veículos com que a agência trabalha (tela Serviços): a loja só oferece esses.
+    // Sem a leitura, o campo não vai e a loja mostra o catálogo todo.
+    if (store.pedidos_no_app) {
+      const { data: vp, error: eV } = await supabase.from('operator_service_preferences')
+        .select('entity_id, is_active').eq('operator_id', data.id).eq('entity_type', 'vehicle');
+      if (!eV) store.veiculos = Object.fromEntries((vp || []).map(p => [p.entity_id, p.is_active !== false]));
+    }
     // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
     // "Minha loja" (o perfil /op/:id segue com os serviços acima).
     let store_services = [];
