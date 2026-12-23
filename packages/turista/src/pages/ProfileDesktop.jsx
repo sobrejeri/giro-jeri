@@ -1,3 +1,4 @@
+import { logoDaMarca, nomeDaMarca, trocarMarca } from '../lib/lojaAberta'
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -74,7 +75,7 @@ export default function ProfileDesktop() {
   const STATS = [
     { icon: CalendarCheck, value: bookings.length, label: t('profile.stats.bookings'),  tint: 'bg-blue-50 text-blue-600' },
     { icon: CheckCircle2,  value: concluded,        label: t('profile.stats.completed'), tint: 'bg-emerald-50 text-emerald-600' },
-    { icon: Star,          value: (loyalty?.saldo || 0).toLocaleString('pt-BR'), label: 'Pontos Turiva', tint: 'bg-amber-50 text-amber-500' },
+    { icon: Star,          value: (loyalty?.saldo || 0).toLocaleString('pt-BR'), label: trocarMarca('Pontos Turiva'), tint: 'bg-amber-50 text-amber-500' },
     { icon: Heart,         value: favsCount,         label: t('profile.stats.favorites'), tint: 'bg-rose-50 text-rose-500' },
   ]
 
@@ -85,7 +86,7 @@ export default function ProfileDesktop() {
     { icon: CreditCard,    title: t('profile.menuItems.payments'),     desc: t('profile.menuItems.paymentsDesc'),     onClick: () => helpWA('Quero gerenciar minhas formas de pagamento.') },
     { icon: Heart,         title: t('profile.menuItems.favorites'),    desc: t('profile.menuItems.favoritesDesc'),    onClick: () => navigate('/passeios') },
     { icon: Megaphone,     title: t('profile.menuItems.affiliate'),    desc: t('profile.menuItems.affiliateDesc'),    onClick: () => navigate('/afiliado') },
-    { icon: LifeBuoy,      title: t('profile.menuItems.help'),         desc: t('profile.menuItems.helpDesc'),         onClick: () => helpWA('Olá! Preciso de ajuda no Turiva.') },
+    { icon: LifeBuoy,      title: t('profile.menuItems.help'),         desc: t('profile.menuItems.helpDesc'),         onClick: () => helpWA(trocarMarca('Olá! Preciso de ajuda no Turiva.')) },
   ]
 
   function helpWA(text) {
@@ -230,13 +231,13 @@ export default function ProfileDesktop() {
     return (
       <div className="max-w-xl mx-auto px-6 py-10">
         <div className="bg-white rounded-2xl border border-gray-100 p-8">
-          <img src={`${import.meta.env.BASE_URL}logo-icon.jpeg`} alt="Turiva" className="h-14 w-14 rounded-2xl object-cover" />
+          <img src={logoDaMarca()} alt={nomeDaMarca()} className="h-14 w-14 rounded-2xl object-cover" />
           <h1 className="mt-5 text-[30px] font-extrabold leading-tight text-gray-900">Sua viagem a Jeri num só lugar</h1>
           <p className="mt-2 text-[15px] text-gray-500">Entre ou crie sua conta grátis para reservar e acompanhar tudo pelo app.</p>
           <ul className="mt-6 space-y-4">
             {[
               { Icon: CalendarCheck, titulo: 'Suas reservas', texto: 'Passeios e transfers com data, horário e status.' },
-              { Icon: Star, titulo: 'Pontos Turiva', texto: 'Ganhe 1 ponto a cada R$ 1 em reservas pagas.' },
+              { Icon: Star, titulo: trocarMarca('Pontos Turiva'), texto: 'Ganhe 1 ponto a cada R$ 1 em reservas pagas.' },
               { Icon: Heart, titulo: 'Favoritos', texto: 'Guarde os passeios que você quer fazer.' },
             ].map(({ Icon, titulo, texto }) => (
               <li key={titulo} className="flex items-start gap-3">

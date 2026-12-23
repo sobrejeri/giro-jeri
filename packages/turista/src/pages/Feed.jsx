@@ -1,3 +1,4 @@
+import { trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -632,7 +633,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
             {post.event_time && <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-gray-700"><Clock size={12} className="text-brand" />{post.event_time}</span>}
             {validLabel && isPromo && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700"><Calendar size={12} />{t('feedPg.validUntil', { date: validLabel })}</span>}
             {post.location && <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-gray-700"><MapPin size={12} className="text-brand" />{post.location}</span>}
-            {destination && <a href={destination.url} className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 font-semibold text-brand"><Globe size={12}/>{destination.name} · Guia Turiva</a>}
+            {destination && <a href={destination.url} className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 font-semibold text-brand"><Globe size={12}/>{destination.name} · {trocarMarca('Guia Turiva')}</a>}
           </div>
         )}
         {/* Link "ver comentários" (estilo Instagram) — abre o sheet ao tocar. */}
@@ -655,7 +656,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
             <h2 className="text-xl font-bold mt-4">{post.title}</h2>
             {post.body && <p className="text-sm text-gray-700 whitespace-pre-line break-words mt-2">{post.body}</p>}
             <div className="flex flex-wrap gap-3 text-xs text-gray-600 mt-3">{dateLabel && <span>{dateLabel}</span>}{post.event_time && <span>{post.event_time}</span>}{validLabel && isPromo && <span>{t('feedPg.validUntil', { date: validLabel })}</span>}{post.discount_label && <span>{post.discount_label}</span>}{post.location && <span>{post.location}</span>}</div>
-            {destination && <a href={destination.url} className="block text-brand font-semibold text-sm mt-3">{destination.name} · Guia Turiva</a>}
+            {destination && <a href={destination.url} className="block text-brand font-semibold text-sm mt-3">{destination.name} · {trocarMarca('Guia Turiva')}</a>}
             {publicUrl && <a href={publicUrl} className="block text-brand text-sm mt-2">Abrir publicação</a>}
             <div className="flex flex-wrap items-center gap-4 mt-4 border-t pt-3">
               <button onClick={onLike} aria-label={t('feedPg.like')} className="flex items-center gap-1"><Heart size={20} className={liked ? 'fill-red-500 text-red-500' : 'text-gray-700'}/>{post.like_count || 0}</button>
@@ -1148,7 +1149,7 @@ export default function Feed() {
       </header>}
 
       {/* No celular o atalho repetia a aba "Guia e destinos" logo acima: fica só no PC. */}
-      <div className="hidden lg:block max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50 px-3 py-2.5 text-gray-800 lg:block lg:p-3"><span className="grid place-items-center h-9 w-9 rounded-xl bg-white text-brand shadow-sm shrink-0 lg:hidden"><BookOpen size={18}/></span><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand hidden lg:inline"/> Guia Turiva</span><span className="block text-xs text-gray-600 truncate lg:whitespace-normal lg:mt-1">Destinos, histórias e roteiros de Jeri</span></span><ChevronRight size={18} className="text-brand shrink-0 lg:hidden"/><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
+      <div className="hidden lg:block max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50 px-3 py-2.5 text-gray-800 lg:block lg:p-3"><span className="grid place-items-center h-9 w-9 rounded-xl bg-white text-brand shadow-sm shrink-0 lg:hidden"><BookOpen size={18}/></span><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand hidden lg:inline"/> {trocarMarca('Guia Turiva')}</span><span className="block text-xs text-gray-600 truncate lg:whitespace-normal lg:mt-1">Destinos, histórias e roteiros de Jeri</span></span><ChevronRight size={18} className="text-brand shrink-0 lg:hidden"/><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className={`t2026-stories lg:max-w-2xl lg:mx-auto ${desktop ? '': '!mt-2'}`} />
       {desktop && <section className="turiva-premium-hero">
@@ -1202,7 +1203,7 @@ export default function Feed() {
           {!desktop && <button type="button" onClick={() => { setSearchQuery(''); setSearchFocus(false); setBuscaAberta(false) }} className="shrink-0 text-[14px] font-semibold text-gray-900">Cancelar</button>}
           </div>
           <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle')}</p>
-          {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no Guia Turiva →</Link>}
+          {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no {trocarMarca('Guia Turiva')} →</Link>}
         </div>
       )}
 

@@ -8,7 +8,7 @@
 // para o Google (que renderiza JS) e para o título da aba. Prévia social 100%
 // exige SSR/prerender (ex.: páginas estáticas em turivabrasil.com).
 
-const TITLE_BASE = 'Turiva'
+import { nomeDaMarca } from './lojaAberta.js'
 
 function setMeta(attr, key, content) {
   if (content == null) return null
@@ -23,10 +23,10 @@ function setMeta(attr, key, content) {
 export function setSEO({ title, description, image, url, jsonLd } = {}) {
   const restauros = []
   const tituloAnterior = document.title
-  if (title) document.title = `${title} · ${TITLE_BASE}`
+  if (title) document.title = `${title} · ${nomeDaMarca()}`
 
   restauros.push(setMeta('name', 'description', description))
-  restauros.push(setMeta('property', 'og:title', title ? `${title} · ${TITLE_BASE}` : null))
+  restauros.push(setMeta('property', 'og:title', title ? `${title} · ${nomeDaMarca()}` : null))
   restauros.push(setMeta('property', 'og:description', description))
   restauros.push(setMeta('property', 'og:image', image))
   restauros.push(setMeta('property', 'og:url', url))

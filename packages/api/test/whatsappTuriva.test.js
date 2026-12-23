@@ -20,7 +20,7 @@ const footer         = read('../../turista/src/components/layout/Footer.jsx')
 
 test('o número oficial do Turiva é a fonte única', () => {
   assert.match(support, /export const TURIVA_WHATSAPP = '5588981581999'/, 'número oficial (55 88 98158-1999)')
-  assert.match(support, /return `https:\/\/wa\.me\/\$\{TURIVA_WHATSAPP\}/, 'o link sempre usa o número oficial')
+  assert.match(support, /return `https:\/\/wa\.me\/\$\{lojaAberta\(\)\?\.whatsapp \|\| TURIVA_WHATSAPP\}/, 'o link usa o número oficial; na loja, o da agência')
 })
 
 test('todas as telas de suporte usam a fonte única (sem placeholder, sem setting instável)', () => {

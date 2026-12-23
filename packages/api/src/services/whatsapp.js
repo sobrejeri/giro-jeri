@@ -21,9 +21,13 @@ const linkBookingPay  = (id, loja) => `${TURISTA_APP}${loja?.caminho || ''}/minh
 const linkMyBookings  = (loja) => `${TURISTA_APP}${loja?.caminho || ''}/minhas-reservas`;
 // Reserva que nasceu na loja de uma agência: nome dela na mensagem e link de
 // volta para a loja, nunca para o site oficial.
-const daLoja = async (db, booking) => (booking?.service_id === undefined
-  ? (await import('./lojaPedidos.js')).lojaDaCotacao((await db.from('bookings').select('service_id').eq('id', booking.id).maybeSingle()).data?.service_id, db)
-  : (await import('./lojaPedidos.js')).lojaDaCotacao(booking.service_id, db));
+// Vale para a que veio de cotação (service_id) e para a comprada direto (id).
+const daLoja = async (db, booking) => {
+  const { lojaDaCotacao } = await import('./lojaPedidos.js');
+  const servico = booking?.service_id === undefined
+    ? (await db.from('bookings').select('service_id').eq('id', booking.id).maybeSingle()).data?.service_id : booking.service_id;
+  return (await lojaDaCotacao(servico, db)) || lojaDaCotacao(booking?.id, db);
+};
 const marca = (loja) => (loja ? loja.nome : 'TURIVA');
 const linkCoopRides   = ()   => `${COOP_APP}/reservas`;
 // Link público da Ordem de Serviço (token assinado) — abre sem login e tem
@@ -600,12 +604,12 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
 // Texto escrito pelo cliente: uma linha, sem link nem formatação.
 const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`\s]+/g, ' ').trim().slice(0, 300)
 // Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
-export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas, veiculos }) {
+export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar }) {
   const phone = agencia?.loja?.whatsapp
   if (!isWhatsappEnabled() || !phone) return { skipped: true }
   await sendToMany([phone],
     `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
-    `Só você recebeu este pedido. Envie o valor pelo painel.\n👉 Responder: ${linkCoopRides()}`)
+    `Só você recebeu este pedido. ${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`)
 }
 
 // Cotação de passeio precificada → cliente vê o valor e decide (botão clicável).

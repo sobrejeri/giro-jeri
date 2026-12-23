@@ -1337,7 +1337,7 @@ export default function Bookings() {
 
       {/* List */}
       <main className="px-4 pt-4 space-y-3 lg:max-w-[2000px] lg:mx-auto">
-        {!loja && <ParkingReservas tab={tab} />}
+        {(!loja || loja.personalizada) && <ParkingReservas tab={tab} />}
         {(isLoading || quotesLoading) ? (
           <div className="py-16"><PageSpinner /></div>
         ) : listItems.length === 0 ? (

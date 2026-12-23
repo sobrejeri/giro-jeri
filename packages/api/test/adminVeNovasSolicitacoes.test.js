@@ -31,8 +31,8 @@ test('a janela da lojinha (45s do operador preferido) vale também para o admin'
 
 test('o aceite do admin continua sem a trava do prazo', () => {
   const k = operador.indexOf("router.post('/bookings/:id/accept'")
-  const aceite = operador.slice(k, k + 4000)
-  assert.match(aceite, /if \(!isAdmin\) acceptQuery = acceptQuery\.gt\('acceptance_expires_at', nowIso\)/)
+  const aceite = operador.slice(k, k + 5000)
+  assert.match(aceite, /if \(!isAdmin && !daLoja\) acceptQuery = acceptQuery\.gt\('acceptance_expires_at', nowIso\)/)
 })
 
 test('no painel, reserva sem aceite é "Aguardando aceite" (não "Aguardando pagamento")', () => {

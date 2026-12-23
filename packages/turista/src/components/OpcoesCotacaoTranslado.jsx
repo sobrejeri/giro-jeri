@@ -87,7 +87,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   }
 }
 
-export function Opcao({ item, ligado, onClick, extra = false }) {
+function Opcao({ item, ligado, onClick, extra = false }) {
   return (
     <button type="button" aria-pressed={ligado} onClick={onClick}
       className={`flex min-h-11 w-full items-center gap-3 rounded-xl border p-2.5 text-left ${ligado ? 'border-brand bg-brand/5' : 'border-gray-200 bg-white'}`}>

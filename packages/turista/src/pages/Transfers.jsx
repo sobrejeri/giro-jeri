@@ -1,3 +1,4 @@
+import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
@@ -957,9 +958,9 @@ export default function Transfers() {
         <div className="relative flex items-center min-h-[44px] justify-start">
           {/* Cabeçalho de marca — igual para turista e operador (mesmo da Lojinha). */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src={(import.meta.env.BASE_URL || '/') + 'logo-icon.jpeg'} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
+            <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">TURIVA</p>
+              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}</p>
               <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
             </div>
           </div>

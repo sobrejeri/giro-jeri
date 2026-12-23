@@ -1,3 +1,5 @@
+import { linkInterno } from '../../lib/lojaAtual'
+import { logoDaMarca, nomeDaMarca } from '../../lib/lojaAberta'
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
@@ -47,10 +49,10 @@ export default function TopNav({ collapsed, onToggle }) {
   return (
     <header className="hidden lg:block sticky top-0 z-50 bg-white border-b border-gray-100 turiva-desktop-topbar">
       <aside className="turiva-sidebar" aria-label="Menu principal">
-        <Link to="/" className="turiva-sidebar-brand" aria-label="Turiva — início">
-          <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-9 h-9 rounded-xl shrink-0" />
+        <Link to="/" className="turiva-sidebar-brand" aria-label={nomeDaMarca() + ' — início'}>
+          <img src={logoDaMarca()} alt="" className="w-9 h-9 rounded-xl shrink-0" />
           <span className="turiva-sidebar-label min-w-0">
-            <span className="block font-giro font-bold text-lg tracking-wide leading-tight">TURIVA</span>
+            <span className="block font-giro font-bold text-lg tracking-wide leading-tight">{nomeDaMarca('TURIVA')}</span>
             <span className="block text-[10px] text-gray-500 whitespace-nowrap">Passeios &amp; Transfers</span>
           </span>
         </Link>
@@ -61,7 +63,7 @@ export default function TopNav({ collapsed, onToggle }) {
               <span className="turiva-sidebar-label">{label}</span>
             </NavLink>
           ))}
-          <a href="/#sobre" onClick={irParaSobre} className="turiva-side-link" title={t('nav.about')} aria-label={t('nav.about')}>
+          <a href={linkInterno('#sobre')} onClick={irParaSobre} className="turiva-side-link" title={t('nav.about')} aria-label={t('nav.about')}>
             <Info size={20} strokeWidth={1.8} className="shrink-0" /><span className="turiva-sidebar-label">{t('nav.about')}</span>
           </a>
         </nav>
@@ -71,7 +73,7 @@ export default function TopNav({ collapsed, onToggle }) {
         <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'} className="w-9 h-9 rounded-lg hover:bg-orange-50 flex items-center justify-center text-gray-600 shrink-0">
           <Menu size={20} />
         </button>
-        <div className="min-w-0 flex-1 text-sm font-semibold text-gray-800 truncate">{current?.label || 'Turiva'}</div>
+        <div className="min-w-0 flex-1 text-sm font-semibold text-gray-800 truncate">{current?.label || nomeDaMarca()}</div>
         <button onClick={openPicker} title={region?.name || undefined} className="flex items-center gap-1.5 bg-white hover:bg-orange-50 border border-gray-200 rounded-full px-3 h-9 transition-colors shrink-0">
           <MapPin size={16} className="text-brand shrink-0" />
           <span className="text-[13px] font-semibold text-gray-700 max-w-[100px] xl:max-w-[200px] truncate">{region?.name ?? t('nav.selectRegion')}</span>

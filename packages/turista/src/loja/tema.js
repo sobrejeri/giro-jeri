@@ -20,6 +20,41 @@ export function tonsDaCor(hex) {
   return tons
 }
 
+// O visual oficial tem laranjas escritos direto no CSS (cabeçalho, abas, faixas).
+// Na loja, cada um vira o tom equivalente da cor da agência: mais escuro que o
+// laranja da marca → mistura com preto; mais claro → com branco.
+const LITERAL = /#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+%?|var\([^)]*\)))?\s*\)/gi
+export function recolorir(css, hex) {
+  const cor = rgb(hex)
+  return css.replace(LITERAL, (original, h, r, g, b, alfa) => {
+    let c = [r, g, b].map(Number)
+    if (h) {
+      const x = h.length < 6 ? [...h].map((d) => d + d).join('') : h
+      c = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16))
+      if (x.length === 8) alfa = String(Math.round(parseInt(x.slice(6), 16) / 2.55) / 100)
+    }
+    const max = Math.max(...c), min = Math.min(...c), l = (max + min) / 510, croma = max - min
+    const matiz = croma && max === c[0] ? (60 * (c[1] - c[2])) / croma : -1
+    const satura = croma ? croma / 255 / (1 - Math.abs(2 * l - 1)) : 0
+    if (matiz < 8 || matiz > 50 || satura < 0.45) return original
+    const tom = l < 0.5 ? mistura(cor, PRETO, 1 - l / 0.5) : mistura(cor, BRANCO, (l - 0.5) / 0.5)
+    return `rgb(${tom}${alfa ? ' / ' + alfa : ''})`
+  })
+}
+// Âmbar e amarelo são avisos e estrelas, e a areia do fundo é textura: ficam.
+const FICA = /amber|yellow|body::?before/
+const originais = new WeakMap()
+function recolorirFolhas(hex) {
+  const percorrer = (regras) => { for (const r of regras) {
+    if (r.cssRules?.length) percorrer(r.cssRules)
+    if (!r.style || !r.selectorText || FICA.test(r.selectorText)) continue
+    if (!originais.has(r)) originais.set(r, r.style.cssText)
+    const novo = recolorir(originais.get(r), hex)
+    if (novo !== r.style.cssText) r.style.cssText = novo
+  } }
+  for (const f of document.styleSheets) { try { percorrer(f.cssRules) } catch { /* folha de outro site (fontes) */ } }
+}
+
 export function aplicarTema(hex, raiz = document.documentElement) {
   const t = tonsDaCor(hex)
   for (const [k, v] of Object.entries(t)) {
@@ -28,11 +63,6 @@ export function aplicarTema(hex, raiz = document.documentElement) {
     raiz.style.setProperty(`--orange-${k}`, v)
   }
   raiz.style.setProperty('--orange-800', t[700]); raiz.style.setProperty('--orange-900', t[700])
-  // Tons usados direto no visual da Lojinha (ToursVisual2026.css).
-  const css = (v) => `rgb(${v})`
-  raiz.style.setProperty('--v-escuro', css(t[600])); raiz.style.setProperty('--v-cor', css(t[500]))
-  raiz.style.setProperty('--v-claro', css(t[400])); raiz.style.setProperty('--v-tinta', css(t[50]))
-  raiz.style.setProperty('--v-tinta2', css(t[100])); raiz.style.setProperty('--v-borda', css(t[200]))
-  raiz.style.setProperty('--v-brilho', t[300].replaceAll(' ', ',')); raiz.style.setProperty('--v-sombra', t[600].replaceAll(' ', ','))
+  recolorirFolhas(hex)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hex)
 }

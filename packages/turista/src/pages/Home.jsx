@@ -1,3 +1,5 @@
+import { linkInterno } from '../lib/lojaAtual'
+import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useEffect, useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -341,11 +343,11 @@ export default function Home() {
         <div className="px-4 pt-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
-              <img src={base + 'logo-icon.jpeg'} alt="" className="w-11 h-11 rounded-2xl shrink-0" />
+              <img src={logoDaMarca()} alt="" className="w-11 h-11 rounded-2xl shrink-0" />
               <div className="min-w-0">
                 {/* Espaçamento menor entre letras: com tracking largo o "I" some
                     no meio e a marca parecia ler "TURVA". */}
-                <p className="font-giro font-bold text-[20px] text-gray-900 leading-none tracking-[0.02em]">TURIVA</p>
+                <p className="font-giro font-bold text-[20px] text-gray-900 leading-none tracking-[0.02em]">{nomeDaMarca('TURIVA')}</p>
                 <p className="text-[12px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
               </div>
             </div>
@@ -539,7 +541,7 @@ export default function Home() {
             </span>
           </button>
 
-          <a href="/jericoacoara/" className="block rounded-2xl bg-white shadow-sm p-4 text-left"><h2 className="text-[16px] font-extrabold text-gray-900">Guia de Jericoacoara</h2><p className="text-[13px] text-gray-500 mt-1">O que fazer, passeios, transfers e dicas para planejar sua viagem.</p><span className="inline-block text-brand font-bold text-[13px] mt-2">Conhecer o guia →</span></a>
+          <a href={linkInterno('jericoacoara/')} className="block rounded-2xl bg-white shadow-sm p-4 text-left"><h2 className="text-[16px] font-extrabold text-gray-900">Guia de Jericoacoara</h2><p className="text-[13px] text-gray-500 mt-1">O que fazer, passeios, transfers e dicas para planejar sua viagem.</p><span className="inline-block text-brand font-bold text-[13px] mt-2">Conhecer o guia →</span></a>
 
           {/* ── Contextual: próxima reserva ─────────────────── */}
           <button

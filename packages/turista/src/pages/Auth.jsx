@@ -1,3 +1,4 @@
+import { linkInterno } from '../lib/lojaAtual'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -227,7 +228,7 @@ export default function Auth({ defaultTab = 'login' }) {
           className="w-12 h-12 rounded-xl mb-4 object-cover"
         />}
         <h1 className="font-extrabold text-[26px] text-gray-900 leading-tight">
-          {tab === 'register' ? 'Crie sua conta' : tab === 'forgot' ? 'Recuperar senha' : loja ? 'Entre para ver suas reservas' : 'Entre na Turiva'}
+          {tab === 'register' ? 'Crie sua conta' : tab === 'forgot' ? 'Recuperar senha' : loja && !loja.personalizada ? 'Entre para ver suas reservas' : 'Entre na ' + (loja?.nome || 'Turiva')}
         </h1>
         <p className="text-[14px] text-gray-500 mt-1">
           {tab === 'register' ? 'É grátis e leva menos de 1 minuto.' : tab === 'forgot' ? 'Enviamos um link para você criar uma nova senha.' : t('auth.subtitle')}
@@ -434,11 +435,11 @@ export default function Auth({ defaultTab = 'login' }) {
               />
               <span className="text-[12.5px] text-gray-600 leading-relaxed">
                 Li e aceito os{' '}
-                <a href={`${import.meta.env.BASE_URL || '/'}termos`} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Termos de Uso</a>,
+                <a href={linkInterno('termos')} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Termos de Uso</a>,
                 a{' '}
-                <a href={`${import.meta.env.BASE_URL || '/'}privacidade`} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Privacidade</a>
+                <a href={linkInterno('privacidade')} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Privacidade</a>
                 {' '}e a{' '}
-                <a href={`${import.meta.env.BASE_URL || '/'}cancelamento`} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Cancelamento</a>
+                <a href={linkInterno('cancelamento')} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Cancelamento</a>
                 {' '}(inclui as taxas de cancelamento).
               </span>
             </label>

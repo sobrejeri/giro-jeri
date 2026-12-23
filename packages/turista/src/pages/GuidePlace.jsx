@@ -1,3 +1,4 @@
+import { trocarMarca } from '../lib/lojaAberta'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -17,7 +18,7 @@ function UnknownPlace() {
   }, [])
   return <main className="max-w-3xl mx-auto p-6">
     <h1 className="text-2xl font-bold">Local não encontrado</h1>
-    <Link reloadDocument to="/eventos/?aba=guia" className="text-brand">Voltar ao Guia Turiva</Link>
+    <Link reloadDocument to="/eventos/?aba=guia" className="text-brand">Voltar ao {trocarMarca('Guia Turiva')}</Link>
   </main>
 }
 
@@ -50,7 +51,7 @@ function PlaceProfile({ place }) {
 
   return <main className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-3 lg:py-6 space-y-5 bg-white min-h-[calc(100dvh-68px)] lg:min-h-[calc(100vh-56px)] turiva-place-premium">
     <nav aria-label="Localização" className="text-sm text-gray-500">
-      <Link reloadDocument className="inline-flex items-center gap-1 font-semibold text-brand lg:font-normal" to="/eventos/?aba=guia"><ArrowLeft size={16} aria-hidden="true" className="lg:hidden"/>Guia Turiva</Link><span className="max-lg:hidden"> / {place.name}</span>
+      <Link reloadDocument className="inline-flex items-center gap-1 font-semibold text-brand lg:font-normal" to="/eventos/?aba=guia"><ArrowLeft size={16} aria-hidden="true" className="lg:hidden"/>{trocarMarca('Guia Turiva')}</Link><span className="max-lg:hidden"> / {place.name}</span>
     </nav>
     <header className="lg:overflow-hidden lg:bg-white lg:rounded-3xl lg:border lg:border-gray-100 lg:shadow-sm lg:grid lg:grid-cols-2 turiva-place-hero" data-has-cover={Boolean(cover)}>
       {/* Sem foto não há capa de enfeite: o nome do lugar já abre a página. */}
@@ -80,7 +81,7 @@ function PlaceProfile({ place }) {
     {visibleArticles.length > 0 && <section className={bloco + ' space-y-5'}>
       <h2 className="text-lg font-bold">Histórias e informações deste destino</h2>
       {visibleArticles.map(a => <article key={a.id} id={'conteudo-' + a.id} className="scroll-mt-24 rounded-xl border border-gray-200 p-4 lg:p-5 space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand">Guia Turiva · Artigo</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand">{trocarMarca('Guia Turiva')} · Artigo</p>
         <h3 className="font-bold text-lg">{a.title}</h3>
         {httpsUrl(a.image_url) && <img loading="lazy" referrerPolicy="no-referrer" src={httpsUrl(a.image_url)} alt="" className="w-full max-h-80 object-contain rounded-xl"/>}
         <p className="text-gray-600 whitespace-pre-line break-words leading-relaxed">{a.body}</p>
@@ -138,7 +139,7 @@ export default function GuidePlace() {
   if (fixed) return <PlaceProfile key={fixed.slug} place={fixed}/>
   if (!valid) return <UnknownPlace/>
   if (destinations.isPending || destinations.isFetching) return <main className="max-w-3xl mx-auto p-6" role="status">Carregando destino…</main>
-  if (destinations.isError || destinations.data?.available === false) return <main className="max-w-3xl mx-auto p-6 space-y-3"><h1 className="text-xl font-bold">Não foi possível consultar o destino</h1><p>O Guia Turiva está temporariamente indisponível.</p><button type="button" className="text-brand font-semibold" onClick={() => destinations.refetch()}>Tentar novamente</button><Link to="/eventos/?aba=guia" className="block text-brand">Voltar ao Guia Turiva</Link></main>
+  if (destinations.isError || destinations.data?.available === false) return <main className="max-w-3xl mx-auto p-6 space-y-3"><h1 className="text-xl font-bold">Não foi possível consultar o destino</h1><p>O Guia Turiva está temporariamente indisponível.</p><button type="button" className="text-brand font-semibold" onClick={() => destinations.refetch()}>Tentar novamente</button><Link to="/eventos/?aba=guia" className="block text-brand">Voltar ao {trocarMarca('Guia Turiva')}</Link></main>
   const place = directoryPlaces(destinations.data).find(p => p.slug === slug)
   return place ? <PlaceProfile key={place.slug} place={place}/> : <UnknownPlace/>
 }

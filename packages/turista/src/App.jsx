@@ -1,7 +1,7 @@
 import PixSinal from './pages/checkout/PixSinal'
 import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from './contexts/AuthContext'
 import { api } from './lib/api'
@@ -48,6 +48,7 @@ import Affiliate       from './pages/Affiliate'
 import Explore         from './pages/Explore'
 import { destinoSeguro } from './lib/destinoSeguro'
 import SeloDoApp from './components/SeloDoApp'
+import { useLoja } from './loja/LojaContext'
 
 export function PrivateRoute({ children }) {
   const { token } = useAuth()
@@ -124,7 +125,14 @@ function AbrirLoja() {
   return null
 }
 
+// Endereços da primeira versão da loja, que já podem ter sido enviados a clientes.
+function PasseioDaLojaAntiga() {
+  return <Navigate to={'/passeios/' + encodeURIComponent(useParams().id)} replace />
+}
+
+// O mesmo app serve o site oficial e a loja da agência (loja/AppDaLoja.jsx).
 export default function App() {
+  const loja = useLoja()
   return (
     <>
     <SpaRedirectHandler />
@@ -132,8 +140,13 @@ export default function App() {
     <SeloDoApp />
     <Routes>
       {/* Auth — full screen, sem layout */}
-      <Route path="/c/:slug"  element={<PartnerLink />} />
-      <Route path="/loja/:slug/*" element={<AbrirLoja />} />{/* a loja da agência é outro app: loja/AppDaLoja.jsx */}
+      {loja ? <>
+        <Route path="/passeio/:id" element={<PasseioDaLojaAntiga />} />
+        <Route path="/translado" element={<Navigate to="/transfers" replace />} />
+      </> : <>
+        <Route path="/c/:slug"  element={<PartnerLink />} />
+        <Route path="/loja/:slug/*" element={<AbrirLoja />} />{/* recarrega já na loja: main.jsx */}
+      </>}
       <Route path="/a/:code"  element={<AffiliateLink />} />
       <Route path="/explorar" element={<Explore />} />{/* Explorar Turiva (mapa) — gate de admin dentro do componente */}
       <Route path="/login"    element={<Auth defaultTab="login" />} />

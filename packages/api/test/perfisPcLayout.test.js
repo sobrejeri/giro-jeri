@@ -10,7 +10,7 @@ const pub = ler('../../turista/src/pages/PerfilPublico.jsx')
 test('perfil do turista no PC: sem capa e sem número inventado', () => {
   assert.doesNotMatch(desk, /Alterar capa/)
   assert.doesNotMatch(desk, /value: 0,\s+label: t\('profile\.stats\.reviews'\)/)
-  assert.match(desk, /label: 'Pontos Turiva'/)
+  assert.match(desk, /label: trocarMarca\('Pontos Turiva'\)/)
 })
 
 test('perfil sem login no PC tem o convite e o botão de criar conta', () => {

@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  Store,
   CalendarCheck, Users, MapPin, Car, CheckCircle2, Compass,
   RefreshCw, AlertCircle, Zap, PhoneCall, MessageCircle,
   DollarSign, Send, Clock, ShieldAlert, Package, ChevronRight, X, Truck, Lock } from 'lucide-react'
@@ -115,7 +116,20 @@ function Toast({ message, type = 'info', onClose }) {
 // ── Card de corrida disponível ────────────────────────────
 // Aceita tanto o item legado (kind:'booking') quanto a PERNA do motor de pernas
 // (kind:'leg') — a coop enxerga só a própria perna (veículo/pax/valor da perna).
-function PendingCard({ booking, onAccept, accepting }) {
+// Pedido feito na loja da agência: só ela recebeu, então ela pode recusar.
+function PedidoDaLoja({ booking, onRecusar, ocupado }) {
+  const [certeza, setCerteza] = useState(false)
+  if (!booking?.da_loja) return null
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-1.5 text-[12px] text-gray-600">
+      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> Pedido da sua loja</span>
+      <button type="button" disabled={ocupado} onBlur={() => setCerteza(false)} onClick={() => (certeza ? onRecusar(booking) : setCerteza(true))}
+        className={'min-h-9 px-2 font-bold ' + (certeza ? 'text-red-600' : 'text-gray-500')}>{certeza ? 'Confirmar recusa' : 'Não posso atender'}</button>
+    </div>
+  )
+}
+
+function PendingCard({ booking, onAccept, onRecusar, accepting }) {
   const isLeg  = booking.kind === 'leg'
   const type   = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode   = isLeg
@@ -204,6 +218,7 @@ function PendingCard({ booking, onAccept, accepting }) {
               : <><Zap size={15} /> Aceitar</>}
           </button>
         </div>
+        <PedidoDaLoja booking={booking} onRecusar={onRecusar} ocupado={accepting} />
         {alreadyPaid ? (
           <p className="text-[11px] text-emerald-600 flex items-center gap-1.5">
             <CheckCircle2 size={11} className="shrink-0" /> Pagamento já realizado pelo cliente.
@@ -226,7 +241,7 @@ function PendingCard({ booking, onAccept, accepting }) {
 function comboItemId(it) { return it.kind === 'leg' ? it.leg_id : it.id }
 function comboItemPrice(it) { return Number(it.kind === 'leg' ? it.leg_price : it.total_amount) || 0 }
 
-function ComboCard({ items, onAccept, onAcceptAll, accepting, acceptingCombo }) {
+function ComboCard({ items, onAccept, onAcceptAll, onRecusar, accepting, acceptingCombo }) {
   const withName = items.find((i) => i.customer?.full_name || i.users?.full_name)
   const name  = withName?.customer?.full_name || withName?.users?.full_name || 'Cliente'
   const total = items.reduce((s, i) => s + comboItemPrice(i), 0)
@@ -284,6 +299,7 @@ function ComboCard({ items, onAccept, onAcceptAll, accepting, acceptingCombo }) 
               : <><Zap size={15} /> Aceitar pedido</>}
           </button>
         </div>
+        <PedidoDaLoja booking={items[0]} onRecusar={onRecusar} ocupado={busy || !!accepting} />
         <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
           <AlertCircle size={11} className="shrink-0" /> O cliente paga tudo junto depois que você aceitar.
         </p>
@@ -968,6 +984,20 @@ export default function Reservas({ soNovas = false }) {
     }
   }
 
+  async function handleRecusar(item) {
+    if (accepting || acceptingCombo) return
+    setAccepting(item.id)
+    try {
+      await api.recusarPedidoLoja(item.id)
+      setToast({ message: 'Pedido recusado. O cliente foi avisado e nada foi cobrado.', type: 'success' })
+    } catch (err) {
+      setToast({ message: err.message || 'Não foi possível recusar o pedido', type: 'error' })
+    } finally {
+      queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
+      setAccepting(null)
+    }
+  }
+
   // Aceita o PEDIDO inteiro do carrinho de uma vez (atômico, tudo-ou-nada): uma
   // única chamada atribui todos os serviços do grupo a esta coop. Sem aceite
   // parcial — o pedido é uma solicitação só, e a coop executa tudo.
@@ -1259,6 +1289,7 @@ export default function Reservas({ soNovas = false }) {
                 items={g.items}
                 onAccept={handleAccept}
                 onAcceptAll={handleAcceptCombo}
+                onRecusar={handleRecusar}
                 accepting={accepting}
                 acceptingCombo={acceptingCombo}
               />
@@ -1267,6 +1298,7 @@ export default function Reservas({ soNovas = false }) {
                 key={g.item.kind === 'leg' ? g.item.leg_id : g.item.id}
                 booking={g.item}
                 onAccept={handleAccept}
+                onRecusar={handleRecusar}
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}

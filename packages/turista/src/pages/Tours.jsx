@@ -1,3 +1,4 @@
+import { logoDaMarca, nomeDaMarca, lojaAberta } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
@@ -869,9 +870,9 @@ export default function Tours({ visual2026 = false }) {
           {/* Cabeçalho de marca — igual para turista e operador. A Lojinha é
               uma aba do menu, então não leva seta de voltar. */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src={(import.meta.env.BASE_URL || '/') + 'logo-icon.jpeg'} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
+            <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">TURIVA</p>
+              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}</p>
               <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
             </div>
           </div>
@@ -962,7 +963,7 @@ export default function Tours({ visual2026 = false }) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[13px] font-bold text-gray-900 leading-tight">Montar meu passeio</p>
-            <p className="text-[11px] text-gray-500 leading-tight mt-0.5">Monte o roteiro e receba um valor sob medida da cooperativa.</p>
+            <p className="text-[11px] text-gray-500 leading-tight mt-0.5">Monte o roteiro e receba um valor sob medida{lojaAberta() ? '' : ' da cooperativa'}.</p>
           </div>
           <ChevronRight size={18} className="text-brand shrink-0" />
         </button>

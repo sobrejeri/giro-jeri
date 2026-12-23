@@ -1,3 +1,4 @@
+import { trocarMarca } from '../lib/lojaAberta'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -107,12 +108,12 @@ export default function JeriGuide({ initialDestination = 'jeri', initialQuery = 
   return (
     <main className="max-w-5xl lg:max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-4 lg:py-4 space-y-6 turiva-guide-premium">
       {!embedded && <nav aria-label="Localização" className="text-sm text-gray-500">
-        <Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / Guia Turiva
+        <Link to="/" className="text-brand">Início</Link> / <Link to="/eventos/?aba=guia" className="text-brand">Descubra a Vila</Link> / {trocarMarca('Guia Turiva')}
       </nav>}
 
       {/* Topo enxuto: só a busca e o destino (pedido: "muita informação") */}
       <header>
-        <h1 className={embedded ? 'sr-only' : 'mb-3 text-2xl font-extrabold text-gray-900'}>Guia Turiva</h1>
+        <h1 className={embedded ? 'sr-only' : 'mb-3 text-2xl font-extrabold text-gray-900'}>{trocarMarca('Guia Turiva')}</h1>
         <form onSubmit={e => { e.preventDefault(); search(draft) }} className="space-y-2 lg:flex lg:items-center lg:gap-3 lg:space-y-0">
           <div className="flex items-center gap-1 rounded-xl bg-gray-100 pl-3 focus-within:ring-2 focus-within:ring-brand/40 lg:flex-1">
             <Search size={18} aria-hidden="true" className="shrink-0 text-gray-500"/>

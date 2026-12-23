@@ -10,7 +10,7 @@ import { z }         from 'zod'
 import { supabase }  from '../supabase.js'
 import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { sendBookingConfirmation } from '../services/email.js'
-import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperatorPaymentReceived, notifyOperatorDirectSale, notifyAdminPaymentApproved, notifyAdminPaymentRejected } from '../services/whatsapp.js'
+import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperatorPaymentReceived, notifyOperatorDirectSale, notifyAgenciaPedidoLoja, notifyAdminPaymentApproved, notifyAdminPaymentRejected } from '../services/whatsapp.js'
 import { notifyUser, notifyOperatorsAndAdmin, notifyAdmins } from '../services/notify.js'
 import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAdvance, applyCoupon } from '../services/priceEngine.js'
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
@@ -163,6 +163,8 @@ const requestSchema = z.object({
   // reserva nasce atribuída (sem fila, sem aceite). NUNCA aceitar operator_id
   // cru do cliente — só o slug, validado aqui.
   partner_slug:     z.string().max(80).optional(),
+  // Compra feita dentro da loja de uma agência (/loja/<@>): só ela atende.
+  loja:             z.string().max(81).optional(),
   // Lojinha do operador: prioridade temporária (janela de 45s) — a reserva
   // segue o fluxo normal de aceite, mas fica exclusiva desse operador por
   // alguns segundos. Só o id do operador (validado como uuid); não é venda direta.
@@ -177,6 +179,7 @@ const requestSchema = z.object({
 const cartRequestSchema = z.object({
   items: z.array(requestSchema).min(1, 'Carrinho vazio').max(20, 'Muitos itens no carrinho'),
   partner_slug: z.string().max(80).optional(),
+  loja:         z.string().max(81).optional(),
   affiliate_code: z.string().max(24).optional(),
 })
 
@@ -198,6 +201,20 @@ function nullToUndefined(obj) {
 
 // Insere as linhas de booking_vehicles com snapshot de nome/capacidade do
 // veículo (colunas NOT NULL na tabela) e propaga erro em vez de engolir.
+// Pedido feito na loja da agência: só ela é avisada, no app e no WhatsApp da loja.
+function avisarPedidoDaLoja(agencia, reservas) {
+  const b = reservas[0]
+  if (!b) return
+  const varios = reservas.length > 1
+  const tipo = varios ? `Pedido com ${reservas.length} serviços` : b.service_type === 'transfer' ? 'Translado' : 'Passeio'
+  const rota = varios ? null : [b.origin_text, b.destination_text].filter(Boolean).join(' → ')
+  const quando = `${fmtDateBR(b.service_date)}${b.service_time ? ` às ${String(b.service_time).slice(0, 5)}` : ''}`
+  notifyUser({ userId: agencia.id, bookingId: b.id, templateKey: 'new_booking', title: 'Pedido na sua loja 🛍',
+    body: `${tipo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). Aceite para o cliente poder pagar.` })
+  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: tipo, rota, quando, pessoas: b.people_count, aceitar: true })
+    .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
+}
+
 async function insertBookingVehicles(bookingId, vehicles) {
   const ids = vehicles.map((v) => v.vehicle_id)
   const { data: vehicleRows = [], error: vErr } = await supabase
@@ -2531,7 +2548,7 @@ router.post('/request', authenticate, async (req, res, next) => {
       preferred_operator_id,
     } = parsed.data
     // Prioridade da lojinha só vale se NÃO for venda direta por link (partner).
-    const prioridade = (!partner_slug && preferred_operator_id)
+    const prioridade = (!partner_slug && !parsed.data.loja && preferred_operator_id)
       ? { preferred_operator_id, priority_until: new Date(Date.now() + 45_000).toISOString() }
       : null
 
@@ -2557,7 +2574,12 @@ router.post('/request', authenticate, async (req, res, next) => {
     // atribuída (operator_id) e pronta para pagar — mesmo estado que o aceite
     // produz (awaiting_payment + assigned). Slug inválido/inativo → fluxo normal.
     const { parceiroDaVenda } = await import('./partner.js')
-    const partner = partner_slug ? await parceiroDaVenda(partner_slug) : null
+    const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
+    const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, [parsed.data])
+      : partner_slug ? await parceiroDaVenda(partner_slug) : null
+    // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
+    // cliente paga). O pedido já nasce no nome dela, então nenhuma outra o vê.
+    const aguardaAceite = !!compraNaLoja && !(await isBookingLegsEngineEnabled())
 
     // Afiliado: resolve o código no servidor; autoindicação é ignorada em
     // silêncio (o cliente comprando por si não gera comissão pra si mesmo).
@@ -2603,15 +2625,15 @@ router.post('/request', authenticate, async (req, res, next) => {
       ...(affiliateId ? { affiliate_id: affiliateId, source_channel: 'affiliate_link' } : {}),
       ...(partner ? {
         operator_id:        partner.id,
-        status_commercial:  'awaiting_payment',
-        status_operational: 'assigned',
+        ...(aguardaAceite ? { status_commercial: 'awaiting_acceptance', status_operational: 'new' }
+          : { status_commercial: 'awaiting_payment', status_operational: 'assigned' }),
       } : {
         status_commercial:  'awaiting_acceptance',
         status_operational: 'new',
       }),
       payment_status:     'pending',
     }
-    if (!preferred_operator_id) {
+    if (!preferred_operator_id && !compraNaLoja) {
       Object.assign(baseBooking, await planScopedSharedTourAgendaInsert(supabase, baseBooking, vehicles))
     }
     // 24h para algum operador aceitar; depois passa só pro admin. Se a
@@ -2624,7 +2646,7 @@ router.post('/request', authenticate, async (req, res, next) => {
       .insert({
         ...baseBooking,
         ...(prioridade || {}),
-        acceptance_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        acceptance_expires_at: aguardaAceite ? null : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       })
       .select()
       .single()
@@ -2635,6 +2657,7 @@ router.post('/request', authenticate, async (req, res, next) => {
     }
     if (bErr) throw bErr
 
+    if (compraNaLoja) await compraNaLoja.marcarReservasDaLoja([booking], partner.id)
     if (vehicles.length > 0) {
       await insertBookingVehicles(booking.id, vehicles)
     }
@@ -2654,6 +2677,8 @@ router.post('/request', authenticate, async (req, res, next) => {
 
     if (baseBooking.shared_tour_agenda_only === true) {
       // Private rehearsal: the dashboard can poll its scoped test queue; do not send messages.
+    } else if (aguardaAceite) {
+      avisarPedidoDaLoja(partner, [booking])
     } else if (partner) {
       // Venda direta: só o operador dona do link é avisada — nada de fila.
       notifyUser({
@@ -2710,7 +2735,12 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     // Link direto de operador: o grupo INTEIRO nasce atribuído e pronto
     // para pagar (sem fila, sem aceite) — mesmo estado do combo aceito.
     const { parceiroDaVenda } = await import('./partner.js')
-    const partner = partner_slug ? await parceiroDaVenda(partner_slug) : null
+    const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
+    const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, items)
+      : partner_slug ? await parceiroDaVenda(partner_slug) : null
+    // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
+    // cliente paga). O pedido já nasce no nome dela, então nenhuma outra o vê.
+    const aguardaAceite = !!compraNaLoja && !(await isBookingLegsEngineEnabled())
 
     // Afiliado: o grupo inteiro leva a indicação (anti-autoindicação).
     const { resolveAffiliate } = await import('./affiliate.js')
@@ -2827,8 +2857,8 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       ...(affiliateId ? { affiliate_id: affiliateId, source_channel: 'affiliate_link' } : {}),
       ...(partner ? {
         operator_id:        partner.id,
-        status_commercial:  'awaiting_payment',
-        status_operational: 'assigned',
+        ...(aguardaAceite ? { status_commercial: 'awaiting_acceptance', status_operational: 'new' }
+          : { status_commercial: 'awaiting_payment', status_operational: 'assigned' }),
       } : {
         status_commercial:  'awaiting_acceptance',
         status_operational: 'new',
@@ -2851,7 +2881,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     }
     let { data: bookings, error: bErr } = await supabase
       .from('bookings')
-      .insert(rows.map((r) => ({ ...r, ...priorityFor(r.booking_code), acceptance_expires_at: acceptanceExpiresAt })))
+      .insert(rows.map((r) => ({ ...r, ...priorityFor(r.booking_code), acceptance_expires_at: aguardaAceite ? null : acceptanceExpiresAt })))
       .select()
     if (bErr?.code === '42703') {
       // Coluna nova ausente. Tenta sem acceptance_expires_at (037); se ainda
@@ -2866,6 +2896,8 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       }
     }
     if (bErr) throw bErr
+
+    if (compraNaLoja) await compraNaLoja.marcarReservasDaLoja(bookings, partner.id)
 
     // 3) Veículos + notificações por reserva (best-effort; não bloqueiam a
     //    resposta nem derrubam o grupo já criado).
@@ -2902,7 +2934,8 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       })
     }
 
-    if (partner) {
+    if (aguardaAceite) avisarPedidoDaLoja(partner, bookings)
+    else if (partner) {
       notifyUser({
         userId:      partner.id,
         bookingId:   bookings[0]?.id,

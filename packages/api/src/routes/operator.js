@@ -12,7 +12,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, resultadosDaLoja } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, resultadosDaLoja } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
@@ -297,12 +297,12 @@ router.get('/:id/public', async (req, res, next) => {
     if (vencida && lojaRaw?.active) store.atendimento = lerLoja(lojaRaw).whatsapp || null;
     // Pedidos dentro da loja (passeio sob medida e translado), sem sair para o WhatsApp.
     store.pedidos_no_app = store.active && store.personalizada === true && await pedidosLiberados();
-    // Veículos com que a agência trabalha (tela Serviços): a loja só oferece esses.
-    // Sem a leitura, o campo não vai e a loja mostra o catálogo todo.
-    if (store.pedidos_no_app) {
-      const { data: vp, error: eV } = await supabase.from('operator_service_preferences')
-        .select('entity_id, is_active').eq('operator_id', data.id).eq('entity_type', 'vehicle');
-      if (!eV) store.veiculos = Object.fromEntries((vp || []).map(p => [p.entity_id, p.is_active !== false]));
+    // Loja personalizada: o catálogo oficial, menos o que a agência não faz
+    // (tela Serviços). Sem a leitura, a loja mostra o catálogo todo.
+    if (store.personalizada) {
+      store.vitrine_escolhida = Array.isArray(vitrine);
+      const fora = await foraDaLoja(data.id);
+      if (fora) Object.assign(store, { veiculos_fora: fora.veiculos, rotas_fora: fora.rotas });
     }
     // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
     // "Minha loja" (o perfil /op/:id segue com os serviços acima).
@@ -1520,6 +1520,15 @@ router.get('/bookings', async (req, res, next) => {
       if (doneInGroups?.length) mineAll = [...mineAll, ...doneInGroups]
     }
 
+    // Pedidos feitos na loja desta agência: nasceram no nome dela e esperam o
+    // aceite. Não passam pelos filtros da fila geral: o cliente escolheu a loja.
+    const { data: daLoja, error: eLoja } = req.mensalidadeVencida ? { data: [] } : await supabase
+      .from('bookings').select(BOOKING_COLUMNS)
+      .eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance')
+      .order('created_at', { ascending: true })
+    if (eLoja) throw eLoja
+    pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, da_loja: true })))
+
     const [pending, mine] = await Promise.all([
       attachCustomers(pendingRaw).then(attachServiceNames).then(rows => rows.map(b =>
         canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
@@ -1731,7 +1740,9 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 
     // Não basta a listagem ter filtrado o pedido. Revalidar TODOS os serviços
     // diretamente no POST, inclusive quando o id do carrinho veio de fora.
-    if (!isAdmin && alive.length > 0
+    // Pedido feito na loja desta agência já nasce no nome dela: só falta o aceite.
+    const daLoja = alive.some((b) => b.operator_id === req.user.id && b.status_commercial === 'awaiting_acceptance')
+    if (!isAdmin && !daLoja && alive.length > 0
         && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, alive))) {
       return res.status(403).json({ error: 'O pedido possui serviço fora dos seus municípios de atuação.' });
     }
@@ -1748,9 +1759,9 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
       .from('bookings')
       .update({ operator_id: req.user.id, status_commercial: 'awaiting_payment', status_operational: 'assigned' })
       .eq('order_group_id', gid)
-      .is('operator_id', null)
       .eq('status_commercial', 'awaiting_acceptance')
-    if (!isAdmin) upd = upd.gt('acceptance_expires_at', nowIso)
+    upd = daLoja ? upd.eq('operator_id', req.user.id) : upd.is('operator_id', null)
+    if (!isAdmin && !daLoja) upd = upd.gt('acceptance_expires_at', nowIso)
 
     let resAccept = await upd.select('id, booking_code, user_id, service_type')
     if (resAccept.error?.code === '42703') {
@@ -1805,9 +1816,14 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
       return res.status(403).json({ error: 'Solicitação compartilhada reservada ao operador autorizado.' });
     }
 
+    // Pedido feito na loja desta agência: já é dela, só falta o "sim".
+    const { data: daLoja, error: eLoja } = await supabase.from('bookings').select('id')
+      .eq('id', req.params.id).eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance').maybeSingle();
+    if (eLoja) throw eLoja;
+
     // Revalida o município ANTES da atribuição atômica. Um POST direto com
     // ID de reserva de outra cidade não pode contornar o filtro da fila.
-    if (!isAdmin) {
+    if (!isAdmin && !daLoja) {
       const { data: bookingRegiao, error: bookingRegiaoErr } = await supabase
         .from('bookings').select('id, region_id, service_id, service_type')
         .eq('id', req.params.id).maybeSingle();
@@ -1863,11 +1879,11 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
         status_operational: 'assigned',
       })
       .eq('id', req.params.id)
-      .is('operator_id', null)
       .eq('status_commercial', 'awaiting_acceptance')
+    acceptQuery = daLoja ? acceptQuery.eq('operator_id', req.user.id) : acceptQuery.is('operator_id', null)
     // Coop só aceita dentro do prazo de 24h. Admin assume sem restrição
     // (justamente as expiradas que coop não pegou).
-    if (!isAdmin) acceptQuery = acceptQuery.gt('acceptance_expires_at', nowIso)
+    if (!isAdmin && !daLoja) acceptQuery = acceptQuery.gt('acceptance_expires_at', nowIso)
 
     let resAccept = await acceptQuery.select(SELECT)
     if (resAccept.error?.code === '42703') {
@@ -1929,6 +1945,31 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
     }
 
     res.json({ ok: true, booking: b })
+  } catch (err) { next(err) }
+})
+
+// ── POST /api/operator/bookings/:id/recusar ────────────
+// Só pedido da própria loja, ainda sem aceite nem pagamento. Na fila geral não
+// existe recusa (outro operador pega); aqui o cliente ficaria esperando à toa.
+// Pedido com vários serviços é um só: recusa todos.
+router.post('/bookings/:id/recusar', async (req, res, next) => {
+  try {
+    const { data: alvo, error: eAlvo } = await supabase.from('bookings').select('id, order_group_id')
+      .eq('id', req.params.id).eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance').maybeSingle();
+    if (eAlvo) throw eAlvo;
+    if (!alvo) return res.status(409).json({ error: 'Este pedido não está mais aguardando a sua resposta.' });
+    let q = supabase.from('bookings').update({ status_commercial: 'cancelled', status_operational: 'cancelled' })
+      .eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance');
+    q = alvo.order_group_id ? q.eq('order_group_id', alvo.order_group_id) : q.eq('id', alvo.id);
+    const { data, error } = await q.select('id, booking_code, user_id, service_type');
+    if (error) throw error;
+    const b = data?.[0];
+    if (!b) return res.status(409).json({ error: 'Este pedido não está mais aguardando a sua resposta.' });
+    // Cupom usado no pedido volta a valer.
+    await supabase.from('coupon_redemptions').delete().in('booking_id', data.map((x) => x.id)).then(() => {}, () => {});
+    notifyUser({ userId: b.user_id, bookingId: b.id, templateKey: 'booking_cancelled', title: 'A agência não pode atender',
+      body: `Seu ${data.length > 1 ? 'pedido' : serviceLabel(b.service_type)} (${b.booking_code}) não pôde ser aceito. Nada foi cobrado: escolha outra data ou fale com a agência.` });
+    res.json({ ok: true, recusados: data.length });
   } catch (err) { next(err) }
 })
 

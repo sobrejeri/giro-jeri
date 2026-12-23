@@ -8,8 +8,8 @@ import { setPreferredOp } from '../lib/preferredOp'
 import { useCart } from '../contexts/CartContext'
 import { useRegion } from '../contexts/RegionContext'
 import { draftFromTour } from '../lib/cartDraft'
+import { vendePasseio } from '../lib/lojaAberta'
 import { useLoja } from '../loja/LojaContext'
-import { linkCotacao } from '../loja/cotacao'
 
 // Perfil público do operador (aberto pelo nome/foto nas publicações do feed).
 // Mostra as fotos/vídeos dos serviços que ele publicou. A lojinha com
@@ -33,7 +33,8 @@ export default function PerfilOperador() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [])
 
-  const services  = op?.services || []
+  const lojaVisitada = useLoja()
+  const services  = (op?.services || []).filter((s) => !lojaVisitada || vendePasseio(s.id))
   const destaques = services.filter((s) => s.featured)  // "mais buscados" (≤5)
   const demais    = services.filter((s) => !s.featured)
 
@@ -46,14 +47,12 @@ export default function PerfilOperador() {
   // carrinho) e marca este operador como PREFERIDO (prioridade na janela de
   // aceite; o carrinho envia preferred_operator_id ao solicitar). Tocar de
   // novo remove.
-  // Dentro da loja de uma agência não há carrinho do Turiva: o pedido vai para o
-  // WhatsApp de quem publicou (só se a loja dele estiver ligada).
-  const lojaVisitada = useLoja()
-  const zapDoAutor = op?.store?.active ? op.store.whatsapp : null
+  // Visto de dentro da loja de uma agência (Descubra), o perfil de outra só
+  // oferece o que a loja aberta também vende, e a compra é da loja aberta.
 
   function toggleCarrinho(service) {
     if (cartIds.has(service.id)) { removeItem(service.id); return }
-    setPreferredOp({ id: op.id, name: op.full_name, photo: op.profile_photo_url })
+    if (!lojaVisitada) setPreferredOp({ id: op.id, name: op.full_name, photo: op.profile_photo_url })
     upsertItem(draftFromTour(service, { region_id: region?.id || service.region_id || null }))
   }
 
@@ -77,8 +76,7 @@ export default function PerfilOperador() {
             <p className="text-[12px] text-gray-500 mt-0.5">a partir de R$ {Number(s.price_from).toLocaleString('pt-BR')}</p>
           )}
         </div>
-        {lojaVisitada ? zapDoAutor && <a href={linkCotacao(zapDoAutor, op.full_name, s.name)} target="_blank" rel="noopener noreferrer"
-          className="shrink-0 rounded-lg bg-[#1fa855] px-3 py-2 text-[12px] font-bold text-white">Pedir cotação</a> : <button
+        <button
           onClick={() => toggleCarrinho(s)}
           className={`shrink-0 flex items-center gap-1 text-[12px] font-bold rounded-lg px-3 py-2 active:scale-95 transition-transform ${
             cartIds.has(s.id) ? 'bg-emerald-500 text-white' : 'bg-brand text-white'
@@ -87,7 +85,7 @@ export default function PerfilOperador() {
           {cartIds.has(s.id)
             ? <><Check size={13} /> Adicionado</>
             : <><Plus size={13} /> Adicionar</>}
-        </button>}
+        </button>
       </div>
     )
   }

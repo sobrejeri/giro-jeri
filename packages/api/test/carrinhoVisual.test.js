@@ -12,7 +12,7 @@ const src = fs.readFileSync(
 test('tem cabeçalho da marca com logo e assinatura', () => {
   assert.match(src, /function CartHeader/)
   assert.match(src, /Viagens que ficam/)
-  assert.match(src, /logo-icon\.jpeg/)
+  assert.match(src, /logoDaMarca\(\)/)
   assert.ok(!/import PageHeader/.test(src), 'o header genérico foi substituído pelo da marca')
 })
 

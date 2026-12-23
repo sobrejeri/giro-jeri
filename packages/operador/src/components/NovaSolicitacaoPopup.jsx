@@ -173,6 +173,9 @@ export default function NovaSolicitacaoPopup() {
   }
 
   if (!atual && !aviso && !avisoAtual) return null
+  // Pedido da própria loja não tem outro operador na fila: aqui só se adia; a
+  // recusa de verdade (que avisa o cliente) fica em Novas.
+  const daLoja = !!(atual?.item || atual?.items?.[0])?.da_loja
 
   // ── Card INFORMATIVO (venda direta / pagamento) — sem aceitar/recusar ──────
   // Tem prioridade menor que a solicitação a aceitar, mas quando não há
@@ -301,11 +304,10 @@ export default function NovaSolicitacaoPopup() {
             </button>
             <button type="button" onClick={() => dispensarUnidade(atual)} disabled={processando}
               className="w-full text-center text-[15px] font-semibold text-gray-500 py-1.5 active:scale-95 transition-transform disabled:opacity-60">
-              Recusar
+              {daLoja ? 'Ver depois' : 'Recusar'}
             </button>
             <p className="text-[11px] text-gray-400 text-center leading-snug">
-              O pedido é aceito por inteiro (tudo-ou-nada). Recusar só esconde este
-              aviso para você — continua disponível na aba Solicitações.
+              O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só você recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Solicitações.'}
             </p>
           </div>
         </div>
@@ -414,13 +416,14 @@ export default function NovaSolicitacaoPopup() {
             disabled={processando}
             className="w-full text-center text-[15px] font-semibold text-gray-500 py-1.5 active:scale-95 transition-transform disabled:opacity-60"
           >
-            Recusar
+            {daLoja ? 'Ver depois' : 'Recusar'}
           </button>
 
           {/* Recusar não cancela a corrida — deixa claro para não assustar. */}
           <p className="text-[11px] text-gray-400 text-center leading-snug">
             {item.shared_tour_agenda_only
               ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
+              : daLoja ? 'Só você recebeu este pedido. Ele continua em Novas até você responder.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores na aba Solicitações.'}
           </p>
         </div>

@@ -1,3 +1,4 @@
+import { linkInterno } from '../lib/lojaAtual'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -156,7 +157,7 @@ function DailyChart({ days }) {
         const path = bar(x, d.value)
         return (
           <g key={d.iso}>
-            {path && <path d={path} fill="#FF6A00" opacity={sel == null || sel === i ? 1 : 0.45} />}
+            {path && <path d={path} fill="rgb(var(--brand))" opacity={sel == null || sel === i ? 1 : 0.45} />}
             {/* alvo de toque maior que a barra */}
             <rect
               x={PL + i * bw} y={PT} width={bw} height={plotH + PB}
@@ -250,7 +251,7 @@ export default function Affiliate() {
   const ticketMedio = earning.length ? allTotal / earning.length : 0
   // BASE_URL cobre o deploy em subcaminho (GitHub Pages: /giro-jeri/) — sem
   // ele o link cairia em sobrejeri.github.io/a/... (404 fora do app).
-  const link = code ? `${window.location.origin}${import.meta.env.BASE_URL}a/${code}` : null
+  const link = code ? `${window.location.origin}${linkInterno('a/' + code)}` : null
   const shareText = code
     ? t('affiliatePg.shareText', { link })
     : ''

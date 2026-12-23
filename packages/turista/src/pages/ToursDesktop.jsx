@@ -1,3 +1,4 @@
+import { trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -463,7 +464,7 @@ export default function ToursDesktop() {
             <article className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white">
               {landingTour.cover_image_url && <img src={landingTour.cover_image_url} alt={landingTour.name} className="w-full aspect-[16/7] object-cover"/>}
               <div className="p-5 lg:p-6 space-y-4">
-                <div><p className="text-xs font-bold text-brand uppercase tracking-wide">Experiência Turiva</p><h2 className="text-2xl lg:text-3xl font-extrabold text-gray-900 mt-1">{landingTour.name}</h2></div>
+                <div><p className="text-xs font-bold text-brand uppercase tracking-wide">{trocarMarca('Experiência Turiva')}</p><h2 className="text-2xl lg:text-3xl font-extrabold text-gray-900 mt-1">{landingTour.name}</h2></div>
                 <div className="flex flex-wrap gap-4 text-sm text-gray-600">
                   {!!landingTour.duration_hours && <span className="flex items-center gap-1"><Clock size={16} className="text-brand"/>{duracao(landingTour.duration_hours)}</span>}
                   {!landingTour.is_shared_enabled && !!landingTour.max_people && <span className="flex items-center gap-1"><Users size={16} className="text-brand"/>{landingTour.max_people} pessoas</span>}

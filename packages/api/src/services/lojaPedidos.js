@@ -1,7 +1,7 @@
 // Pedidos feitos DENTRO da loja de uma agência (/loja/<@>). São exclusivos dela:
 // nenhuma outra agência vê, cota ou é avisada. Sem linha em loja_pedidos, a
 // cotação é comum e segue a regra de sempre.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
@@ -26,16 +26,64 @@ export async function agenciaDaLoja(slug, db = supabase) {
 
 // Reserva o pedido para a agência ANTES de a cotação existir e devolve o id que
 // ela vai usar: assim nunca há um instante em que as outras agências a vejam.
-export async function reservarPedido(tipo, slug, db = supabase) {
+export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID()) {
   const a = await agenciaDaLoja(slug, db);
   if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
-  const cotacao_id = randomUUID();
+  const cotacao_id = id;
   const { error } = await db.from('loja_pedidos').insert({ tipo, cotacao_id, operator_id: a.id });
   if (semTabela(error)) throw erro(503, 'Os pedidos pela loja ainda não foram liberados. Fale com a agência pelo WhatsApp.');
   if (error) throw error;
   return { id: cotacao_id, agencia: a };
+}
+
+// O que a agência não faz, segundo a tela Serviços: rotas e veículos desligados,
+// e os veículos restritos que o admin não liberou para ela.
+export async function foraDaLoja(operatorId, db = supabase) {
+  const [prefs, restritos] = await Promise.all([
+    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['vehicle', 'transfer']),
+    db.from('vehicles').select('id').eq('requires_opt_in', true),
+  ]);
+  if (prefs.error) return null;
+  const de = (tipo, ligado) => (prefs.data || []).filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
+  const liberados = new Set(de('vehicle', true));
+  const semLiberacao = (restritos.data || []).map((v) => v.id).filter((id) => !liberados.has(id));
+  return { rotas: de('transfer', false), veiculos: [...new Set([...de('vehicle', false), ...semLiberacao])] };
+}
+
+// Compra direta feita DENTRO da loja: a reserva nasce com a agência ou não nasce.
+// Nunca cai na fila das outras, mesmo com a mensalidade vencida no meio da compra.
+export async function agenciaDaCompra(slug, itens, db = supabase) {
+  const a = await agenciaDaLoja(slug, db);
+  if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
+    throw erro(409, 'Esta loja não está recebendo pedidos agora.');
+  }
+  const { tour_ids: vitrine } = a.loja;
+  const fora = await foraDaLoja(a.id, db);
+  for (const it of itens || []) {
+    if ((it.service_type === 'tour' && vitrine && !vitrine.includes(it.service_id))
+      || (it.service_type === 'transfer' && fora?.rotas.includes(it.service_id))
+      || (it.vehicles || []).some((v) => v.qty > 0 && fora?.veiculos.includes(v.vehicle_id))) {
+      throw erro(409, 'Um dos itens não está mais disponível nesta loja. Remova e escolha outro.');
+    }
+  }
+  return a;
+}
+// Marca as reservas como da loja: contam nos resultados dela, e as mensagens ao
+// cliente abrem a loja. Melhor esforço: a reserva já existe e já é da agência.
+export async function marcarReservasDaLoja(reservas, operatorId, db = supabase) {
+  try {
+    const { error } = await db.from('loja_pedidos').insert((reservas || []).map((b) => ({ tipo: b.service_type === 'transfer' ? 'translado' : 'passeio', cotacao_id: b.id, operator_id: operatorId })));
+    if (error && !semTabela(error)) throw error;
+  } catch (e) { console.error('[loja] marca da reserva falhou:', e.message); }
+}
+
+// Ida e volta: a referência do pedido sempre gera os mesmos dois ids, então
+// reenviar (internet caiu na resposta) não cria outro par.
+export function idDoTrecho(chave, direcao, userId) {
+  const h = createHash('sha256').update(`${userId}:${chave}:${direcao}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 // Os pedidos pela loja já funcionam neste banco? Enquanto a tabela não existe, a
@@ -116,9 +164,12 @@ export async function resultadosDaLoja(operatorId, { db = supabase, agora = Date
   const atual = soma(inicio, hoje), antes = soma(inicioAnterior, corte);
   let reservas = 0, valor = 0;
   for (let i = 0; i < atual.ids.length; i += 100) {
-    const { data, error } = await db.from('bookings').select('total_amount').in('service_id', atual.ids.slice(i, i + 100)).eq('status_commercial', 'paid');
-    if (error) throw error;
-    for (const b of data || []) { reservas += 1; valor += Math.round(Number(b.total_amount || 0) * 100); }
+    // Reserva que nasceu de cotação (service_id) ou comprada direto na loja (id).
+    for (const campo of ['service_id', 'id']) {
+      const { data, error } = await db.from('bookings').select('total_amount').in(campo, atual.ids.slice(i, i + 100)).eq('status_commercial', 'paid');
+      if (error) throw error;
+      for (const b of data || []) { reservas += 1; valor += Math.round(Number(b.total_amount || 0) * 100); }
+    }
   }
   delete atual.ids; delete antes.ids;
   return { available: true, inicio, ate: hoje, atual: { ...atual, reservas, valor: valor / 100 }, anterior: antes };

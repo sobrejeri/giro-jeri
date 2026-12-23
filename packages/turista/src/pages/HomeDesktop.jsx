@@ -1,3 +1,5 @@
+import { linkInterno } from '../lib/lojaAtual'
+import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -903,8 +905,8 @@ export default function HomeDesktop() {
         <div className="grid grid-cols-4 gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-8 h-8 rounded-lg" />
-              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-wide">TURIVA</p>
+              <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg" />
+              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-wide">{nomeDaMarca('TURIVA')}</p>
             </div>
             <p className="text-[12px] text-gray-500 leading-relaxed">
               {t('homePg.footerDesc')}
@@ -930,7 +932,7 @@ export default function HomeDesktop() {
           <div>
             <p className="text-[13px] font-bold text-gray-900 mb-3">{t('homePg.footerExploreTitle')}</p>
             <ul className="space-y-2 text-[13px] text-gray-500">
-              <li><a href="/jericoacoara/" className="hover:text-brand transition-colors">Guia de Jericoacoara</a></li>
+              <li><a href={linkInterno('jericoacoara/')} className="hover:text-brand transition-colors">Guia de Jericoacoara</a></li>
               <li><Link to="/passeios"  className="hover:text-brand transition-colors">{t('homePg.toursCardTitle')}</Link></li>
               <li><Link to="/transfers" className="hover:text-brand transition-colors">{t('homePg.transfersCardTitle')}</Link></li>
               <li><Link to="/eventos"   className="hover:text-brand transition-colors">{t('homePg.discoverVillage')}</Link></li>

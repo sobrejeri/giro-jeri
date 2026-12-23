@@ -1,4 +1,5 @@
 import { raizDoApp, lojaAtual } from './lojaAtual.js'
+import { lojaAberta, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -92,6 +93,14 @@ function refreshOnce() {
 // só o que é com ela. Quem diz a loja é sempre o endereço.
 const daLoja = () => (lojaAtual() ? '?loja=' + encodeURIComponent(lojaAtual()) : '')
 const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
+// Cotação na loja só sai com a exclusividade garantida no servidor; sem ela, o
+// pedido iria para a fila de todas as agências.
+const cotarNaLoja = async (caminho, body) => {
+  if (lojaAberta() && !lojaAberta().pedidosNoApp) throw new Error(`Peça esta cotação pelo WhatsApp: ${lojaAberta().nome} responde por lá.`)
+  return request(caminho, { method: 'POST', body: naLoja(body) })
+}
+// Avaliações, na loja, são só as da própria agência.
+const daAgencia = (params) => (lojaAberta() ? { ...params, operator_id: lojaAberta().id } : params)
 
 async function request(path, options = {}, isRetry = false) {
   if (!isRetry && tokenExpiringSoon()) await refreshOnce()
@@ -217,14 +226,19 @@ export const api = {
   logout:        ()     => request('/api/auth/logout', { method: 'POST' }),
 
   // Configurações públicas (banner da home etc.)
-  getPublicSettings: () => request('/api/settings/public'),
+  // Banner e Instagram da loja são os da agência; o resto da configuração vale igual.
+  getPublicSettings: () => request('/api/settings/public').then((s) => (!lojaAberta() || !s ? s : { ...s,
+    ...(lojaAberta().capa ? { home_banner_image_url: lojaAberta().capa } : {}),
+    home_banner_title: trocarMarca(s.home_banner_title), home_banner_subtitle: trocarMarca(s.home_banner_subtitle),
+    instagram_url: lojaAberta().instagram ? 'https://instagram.com/' + lojaAberta().instagram : null })),
 
   // Operadores parceiras (vitrine na home) — público
-  getPartners: () => request('/api/operator/partners'),
+  // As outras agências não aparecem na loja de uma delas.
+  getPartners: () => (lojaAberta() ? Promise.resolve([]) : request('/api/operator/partners')),
 
   // Avaliações REAIS por operador (reputação) — públicas + criação autenticada
-  getCoopReviews:        (params = {}) => request(`/api/reviews?${new URLSearchParams(params)}`),
-  getCoopReviewsSummary: ()            => request('/api/reviews/summary'),
+  getCoopReviews:        (params = {}) => request(`/api/reviews?${new URLSearchParams(daAgencia(params))}`),
+  getCoopReviewsSummary: ()            => request('/api/reviews/summary').then((r) => (lojaAberta() && Array.isArray(r) ? r.filter((c) => c.operator_id === lojaAberta().id) : r)),
   getMyCoopReviews:      ()            => request('/api/reviews/mine'),
   createCoopReview:      (body)        => request('/api/reviews', { method: 'POST', body }),
 
@@ -262,35 +276,40 @@ export const api = {
   getRegions: () => request('/api/regions'),
 
   // Veículos
-  getVehicles: (params = {}) => request(`/api/vehicles?${new URLSearchParams(params)}`),
+  getVehicles: (params = {}) => request(`/api/vehicles?${new URLSearchParams(params)}`).then(veiculosDaLoja),
 
   // Passeios
-  getTours:        (params = {}) => request(`/api/tours?${new URLSearchParams(params)}`),
-  getTour:         (id)          => request(`/api/tours/${id}`),
-  getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles${regionId ? `?region_id=${regionId}` : ''}`),
+  // Na loja o recorte vem antes do limite: senão a lista encolheria.
+  getTours:        ({ limit, ...params } = {}) => request(`/api/tours?${new URLSearchParams({ ...params, ...(limit ? { limit: lojaAberta() ? 200 : limit } : {}) })}`)
+    .then((r) => passeiosDaLoja(r, limit)),
+  getTour:         async (id)    => {
+    if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
+    return passeioDaLoja(await request(`/api/tours/${id}`))
+  },
+  getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles${regionId ? `?region_id=${regionId}` : ''}`).then(veiculosDaLoja),
   calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body }),
 
   // Transfers
   getTransfers:       (params = {}) => request(`/api/transfers?${new URLSearchParams(params)}`),
-  getTransferRoutes:  (params = {}) => request(`/api/transfers/routes?${new URLSearchParams(params)}`),
+  getTransferRoutes:  (params = {}) => request(`/api/transfers/routes?${new URLSearchParams(params)}`).then(rotasDaLoja),
 
   // Explorar Turiva (mapa) — só admin. Recebe o bounding-box visível.
   exploreMap:         (bbox = {}, types) => request(`/api/explore/map?${new URLSearchParams({ ...bbox, ...(types ? { types } : {}) })}`),
   // Veículos que atendem UMA rota (matriz veículo × rota). Sem isso o app
   // listava todos os de transfer — dava para pedir buggy num trecho aéreo.
   getRouteVehicles:   (routeId, params = {}) =>
-    request(`/api/transfers/routes/${routeId}/vehicles?${new URLSearchParams(params)}`),
+    request(`/api/transfers/routes/${routeId}/vehicles?${new URLSearchParams(params)}`).then(veiculosDaLoja),
   calculateTransfer:  (body)        => request('/api/transfers/calculate', { method: 'POST', body }),
   transferSurcharge:  (body)        => request('/api/transfers/surcharge', { method: 'POST', body }),
   // Alta temporada (público): regras ativas p/ sinalizar datas no calendário
   getSeasons:         (params = {}) => request(`/api/seasons?${new URLSearchParams(params)}`),
-  requestQuote:       (body)        => request(body?.chave_grupo ? '/api/transfers/quotes/round-trip' : '/api/transfers/quotes', { method: 'POST', body: naLoja(body) }),
+  requestQuote:       (body)        => cotarNaLoja(body?.chave_grupo ? '/api/transfers/quotes/round-trip' : '/api/transfers/quotes', body),
   getMyQuotes:        ()            => request('/api/transfers/quotes' + daLoja()),
   acceptQuote:        (id)          => request(`/api/transfers/quotes/${id}/accept`, { method: 'POST' }),
   rejectQuote:        (id, body)    => request(`/api/transfers/quotes/${id}/reject`, { method: 'POST', body }),
   cancelQuote:        (id)          => request(`/api/transfers/quotes/${id}/cancel`, { method: 'POST' }),
   // Passeio personalizado (cotação) — mesmo fluxo do translado personalizado.
-  requestTourQuote:   (body)        => request('/api/tour-quotes',           { method: 'POST', body: naLoja(body) }),
+  requestTourQuote:   (body)        => cotarNaLoja('/api/tour-quotes', body),
   // Paradas do "Montar meu passeio" (lista do admin, migração 127).
   getTourStops:       (params = {}) => request(`/api/tour-stops?${new URLSearchParams(params)}`),
   getMyTourQuotes:    ()            => request('/api/tour-quotes' + daLoja()),
@@ -301,8 +320,8 @@ export const api = {
   placeDetails:       (placeId)     => request(`/api/transfers/places/details?place_id=${encodeURIComponent(placeId)}`),
 
   // Pagamentos
-  requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body }),
-  cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: { items, ...extra } }),
+  requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body: naLoja(body) }),
+  cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: naLoja({ items, ...extra }) }),
   // Contagem de visitas e contatos da loja; nunca atrapalha a navegação.
   contarMovimento:        (slug, tipo) => request(`/api/partner/${encodeURIComponent(slug)}/movimento`, { method: 'POST', body: { tipo }, keepalive: true }).catch(() => {}),
   getPartner:             (slug) => request(`/api/partner/${encodeURIComponent(slug)}`),

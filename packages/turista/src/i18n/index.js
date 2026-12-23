@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import pt from './locales/pt.json'
 import en from './locales/en.json'
 import es from './locales/es.json'
+import { trocarMarca } from '../lib/lojaAberta.js'
 
 const STORAGE_KEY = 'giro_lang'
 
@@ -39,8 +40,14 @@ function textoPadrao(chave) {
     .join(' ')
 }
 
+// Loja da agência: os textos citam a agência. Os termos continuam citando a
+// Turiva, que é quem responde por eles.
+const JURIDICO = /^(legalPg|payment\.terms)/
+const marcaNosTextos = { type: 'postProcessor', name: 'marca', process: (valor, chave) => (JURIDICO.test([].concat(chave)[0]) ? valor : trocarMarca(valor)) }
+
 i18n
   .use(initReactI18next)
+  .use(marcaNosTextos)
   .init({
     resources: {
       pt: { translation: pt },
@@ -49,6 +56,7 @@ i18n
     },
     lng:            detectLang(),
     fallbackLng:    'pt',
+    postProcess:    ['marca'],
     interpolation:  { escapeValue: false },
     parseMissingKeyHandler: (chave) => {
       if (import.meta.env.DEV) console.warn('[i18n] chave sem tradução:', chave)

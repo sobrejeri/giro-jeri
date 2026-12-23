@@ -1,3 +1,4 @@
+import { lojaAberta } from '../../lib/lojaAberta'
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,7 +23,7 @@ import { readToursVisualPreview } from '../../lib/toursVisualPreview'
 // operador do link (sem fila). O X remove a atribuição.
 function PartnerBadge() {
   const [partner, setPartnerState] = useState(getPartner)
-  if (!partner) return null
+  if (!partner || lojaAberta()) return null // na loja, a marca já é a da agência
   return (
     <div className="sticky top-0 z-40 bg-emerald-600 text-white px-4 py-2 flex items-center gap-2">
       {partner.photo
@@ -85,7 +86,8 @@ export default function Layout() {
       <div className="relative w-full max-w-[430px] lg:max-w-none mx-auto min-h-screen lg:min-h-0 lg:bg-transparent overflow-x-hidden lg:overflow-x-visible shadow-2xl lg:shadow-none">
         <OfflineBanner />
         <PartnerBadge />
-        <InstallBar />
+        {/* O app instalável é o da Turiva: na loja ele não é oferecido. */}
+        {!lojaAberta() && <InstallBar />}
         {mostraRegiao && (lojinhaNova ? <div className="hidden lg:block"><RegionBar /></div> : <RegionBar />)}
         {/* PC: o conteúdo para de crescer em 1440px e fica centralizado. Em
             telas grandes (1920, 2560) as páginas esticavam até 2000px e os

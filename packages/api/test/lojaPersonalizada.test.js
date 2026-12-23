@@ -20,10 +20,11 @@ test('quem decide a loja é o endereço, em qualquer tela dela', () => {
   assert.equal(raizDoApp('/giro-jeri/loja/x1/login', '/giro-jeri/'), '/giro-jeri/loja/x1/')
 })
 
-test('o app da loja não conhece as telas do Turiva oficial', () => {
-  const app = ler('../../turista/src/loja/AppDaLoja.jsx')
-  for (const t of ['Tours', 'CartPage', 'Affiliate', 'Home', 'Transfers', 'PartnerLink']) assert.doesNotMatch(app, new RegExp(`import ${t}\\b`))
-  assert.match(app, /<Route path="\*" element=\{<Navigate to="\/" replace\/>\}\/>/)
+test('a loja personalizada é o próprio site oficial, com a vitrine da agência', () => {
+  const app = ler('../../turista/src/loja/AppDaLoja.jsx'), oficial = ler('../../turista/src/App.jsx')
+  assert.match(app, /if \(personalizada\) return <AppOficial\/>/)
+  // Links da primeira versão da loja continuam abrindo.
+  assert.match(oficial, /path="\/passeio\/:id"/); assert.match(oficial, /path="\/translado" element=\{<Navigate to="\/transfers" replace \/>\}/)
   const main = ler('../../turista/src/main.jsx')
   assert.match(main, /loja \? <AppDaLoja \/> : <App \/>/); assert.match(main, /popstate', \(\) => \{ if \(lojaAtual\(\) !== loja\)/)
   assert.match(ler('../../turista/src/lib/api.js'), /const base = raizDoApp\(\)/, 'login vencido continua na loja')

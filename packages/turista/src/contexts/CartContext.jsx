@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { api } from '../lib/api'
+import { lojaAtual } from '../lib/lojaAtual'
 
 // ── Carrinho persistido ────────────────────────────────────────
 // Guarda no aparelho (localStorage) os rascunhos de combinação que o turista
@@ -7,13 +8,14 @@ import { api } from '../lib/api'
 // e fechar o app: nada se perde. Cada item é um rascunho por serviço (a chave
 // é o id do passeio); o envio da solicitação continua um por serviço, como o
 // backend espera hoje (e como o motor de pernas aceita separadamente).
-const STORAGE_KEY = 'turiva_cart_v1'
+// Cada loja de agência tem o próprio carrinho: item de uma não aparece na outra.
+const STORAGE_KEY = () => 'turiva_cart_v1' + (lojaAtual() ? ':' + lojaAtual().toLowerCase().replace(/^@/, '') : '')
 
 const CartContext = createContext(null)
 
 function load() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY())
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed : []
   } catch { return [] }
@@ -23,7 +25,7 @@ export function CartProvider({ children }) {
   const [items, setItems] = useState(load)
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)) } catch {}
+    try { localStorage.setItem(STORAGE_KEY(), JSON.stringify(items)) } catch {}
   }, [items])
 
   // Sincroniza um resumo leve do carrinho com o servidor (só logado), para o
@@ -33,7 +35,7 @@ export function CartProvider({ children }) {
   // pendente de quem já solicitou/esvaziou.
   const primeiraSync = useRef(true)
   useEffect(() => {
-    if (!localStorage.getItem('giro_token')) return // só clientes logados
+    if (!localStorage.getItem('giro_token') || lojaAtual()) return // só clientes logados; o lembrete abre o site oficial
     const t = setTimeout(() => {
       const summary = items.slice(0, 5).map((i) => i.name).filter(Boolean).join(', ')
       api.cartSnapshot({ item_count: items.length, summary }).catch(() => {})

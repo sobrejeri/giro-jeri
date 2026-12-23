@@ -1,3 +1,4 @@
+import { logoDaMarca, nomeDaMarca, lojaAberta } from '../lib/lojaAberta'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
@@ -53,10 +54,10 @@ function CartHeader({ count, partnerName }) {
             >
               <ChevronLeft size={18} className="text-gray-700" />
             </button>
-            <img src={base + 'logo-icon.jpeg'} alt="" className="w-8 h-8 rounded-lg shrink-0" />
+            <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">TURIVA</p>
-              <p className="text-[10px] text-brand font-semibold mt-0.5">Viagens que ficam</p>
+              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">{nomeDaMarca('TURIVA')}</p>
+              <p className="text-[10px] text-brand font-semibold mt-0.5">{lojaAberta() ? 'Passeios & Transfers' : 'Viagens que ficam'}</p>
             </div>
           </div>
           {count > 0 && (
@@ -1359,7 +1360,7 @@ export default function CartPage() {
   const errCount = Object.values(results).filter((r) => r.status === 'error').length
 
   // Operador da venda direta (link /c/<slug>), para o "Reservando com <nome>".
-  const partnerName = getPartnerAttribution()?.name || null
+  const partnerName = lojaAberta() ? null : getPartnerAttribution()?.name || null
   // Definido × pendente — alimenta o resumo ("X com valor definido / Y a calcular").
   const definedCount = items.filter((i) => itemMissing(i).length === 0).length
   const pendingCount = items.length - definedCount

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { setPartner } from '../lib/partner'
@@ -6,6 +6,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { useRegion, findRegionByCity, findRegionForCoords } from '../contexts/RegionContext'
 import { aplicarTema, corLegivel } from './tema'
 import { emPrevia, ouvirPrevia } from './previa'
+import { paraCartao } from './cotacao'
+import { abrirLoja } from '../lib/lojaAberta'
+import i18n from '../i18n/index.js'
 
 const LojaContext = createContext(null)
 export const useLoja = () => useContext(LojaContext)
@@ -71,14 +74,34 @@ export function LojaProvider({ slug, children }) {
     return () => document.removeEventListener('click', aoTocar, true)
   }, [conta, loja.whatsapp, slug])
 
+  // As telas são as do site oficial; daqui sai o que muda nelas (lib/lojaAberta.js).
+  // Definido antes de os filhos aparecerem: nenhuma tela busca dado sem o recorte.
+  const servicos = dados?.store_services || []
+  const daTuriva = servicos.filter((s) => !s.own).map((s) => s.id)
+  abrirLoja({
+    id, nome, foto, cor: cor || COR_PADRAO, capa: loja.cover_url || null, instagram: loja.instagram || null,
+    whatsapp: loja.whatsapp || loja.atendimento || null, pedidosNoApp: loja.pedidos_no_app === true,
+    parceiro: parceiro.data ? { ...parceiro.data, name: nome } : null,
+    // Sem escolha em "Minha loja", valem todos os passeios.
+    passeios: daTuriva.length || loja.vitrine_escolhida ? new Set(daTuriva) : null,
+    proprios: servicos.filter((s) => s.own).map(paraCartao),
+    veiculosFora: new Set(loja.veiculos_fora), rotasFora: new Set(loja.rotas_fora),
+  })
+  // Mudou a vitrine, o nome ou a capa (prévia do painel): as telas abertas refazem.
+  const recorte = JSON.stringify([servicos.map((s) => s.id), loja.veiculos_fora, loja.rotas_fora, loja.cover_url, loja.instagram])
+  const anterior = useRef(null)
+  useEffect(() => {
+    if (!dados) return
+    if (anterior.current && anterior.current !== recorte) qc.invalidateQueries({ predicate: (q) => !['partner', 'operatorPublic'].includes(q.queryKey[0]) })
+    anterior.current = recorte
+  }, [dados, recorte, qc])
+  useEffect(() => { if (nome) i18n.emit('languageChanged', i18n.language) }, [nome, foto])
+
   const erro = parceiro.error || op.error
   const valor = {
     slug, id, dados, loja, nome, foto, cor: cor || COR_PADRAO,
-    servicos: dados?.store_services || [],
+    servicos,
     personalizada: loja.personalizada === true,
-    // Só os veículos que a agência marcou em Serviços (restrito, só se liberado).
-    trabalhaCom: (v) => !loja.veiculos || (v.requires_opt_in ? loja.veiculos[v.id] === true : loja.veiculos[v.id] !== false),
-    mostra: (bloco) => !loja.ocultar?.includes(bloco),
     pedidosNoApp: loja.pedidos_no_app === true,
     // WhatsApp da agência (com a loja fora do ar, o de quem já é cliente).
     zap: (texto) => { const n = loja.whatsapp || loja.atendimento; return n ? `https://wa.me/${n}` + (texto ? `?text=${encodeURIComponent(texto)}` : '') : null },

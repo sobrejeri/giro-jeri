@@ -1,3 +1,4 @@
+import { nomeDaMarca } from './lojaAberta.js'
 // Versão do app para o usuário conferir se está com a última.
 // __BUILD_ID__ é injetado pelo Vite no build (timestamp em ms) — o mesmo que o
 // UpdatePrompt usa para detectar nova versão. Aqui mostramos a data/hora do
@@ -16,5 +17,5 @@ export function versionLabel() {
       }).format(new Date(Number(BUILD)))
     } catch { /* ignora */ }
   }
-  return quando ? `Turiva v${APP_VERSION} · ${quando}` : `Turiva v${APP_VERSION}`
+  return quando ? `${nomeDaMarca()} v${APP_VERSION} · ${quando}` : `${nomeDaMarca()} v${APP_VERSION}`
 }

@@ -12,7 +12,7 @@ import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
-import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
@@ -492,6 +492,50 @@ async function comGrupoDaCotacao(linhas) {
   });
 }
 
+// Ida e volta pedida na loja de uma agência: as duas cotações nascem reservadas
+// para ela (o caminho comum cria o par já visível para todas).
+async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
+  const { loja, route_id: _r, ...base } = body; // eslint-disable-line no-unused-vars
+  const dia = (d) => dayjs(d).format('DD/MM');
+  const notas = String(base.special_notes || '').split(/\r?\n/).filter((l) => l && !l.startsWith('Ida e volta (mesmos passageiros, veículos e adicionais). Volta: '));
+  const comum = { ...base, region_id: rota.transfers.region_id, user_id: user.id, source_channel: 'app', status: 'pending_quote' };
+  const [idIda, idVolta] = ['ida', 'volta'].map((d) => idDoTrecho(roundTrip.chave_grupo, d, user.id));
+  const linhas = [
+    { ...comum, id: idIda, origin_place_name: rota.origin_name, destination_place_name: rota.destination_name,
+      special_notes: [...notas, `Também pediu a volta: ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}.`].join('\n') },
+    { ...comum, id: idVolta, origin_place_name: rota.destination_name, destination_place_name: rota.origin_name,
+      service_date: roundTrip.volta_data, service_time: roundTrip.volta_hora,
+      special_notes: [...notas, `Volta do translado de ${dia(body.service_date)} às ${body.service_time}.`].join('\n') },
+  ];
+  // Na volta, o embarque é o destino da ida.
+  const v = linhas[1];
+  for (const c of ['place_id', 'latitude', 'longitude', 'address_text']) [v['origin_' + c], v['destination_' + c]] = [base['destination_' + c], base['origin_' + c]];
+  const resposta = (novo) => ({ group_id: roundTrip.chave_grupo, ida: { id: idIda, status: 'pending_quote' }, volta: { id: idVolta, status: 'pending_quote' }, ida_id: idIda, volta_id: idVolta, novo, da_loja: true });
+  const { data: jaExiste, error: eBusca } = await supabase.from('transfer_quotes').select('id').in('id', [idIda, idVolta]).eq('user_id', user.id);
+  if (eBusca) throw eBusca;
+  if (jaExiste?.length === 2) return resposta(false);
+  const feitos = [];
+  let agencia;
+  try {
+    for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id)); feitos.push(l.id); }
+    // Um insert só: entram os dois trechos ou nenhum.
+    let { error } = await supabase.from('transfer_quotes').insert(linhas.map((l) => ({ ...l, route_id: rota.id })));
+    if (error && colunaFaltante(error) === 'route_id') ({ error } = await supabase.from('transfer_quotes').insert(linhas));
+    if (error) throw error;
+  } catch (e) {
+    for (const id of feitos) await soltarPedido('translado', id);
+    throw e;
+  }
+  const trecho = `${rota.origin_name} → ${rota.destination_name}`;
+  const quando = `${dia(body.service_date)} às ${body.service_time}, volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
+  notifyUser({ userId: agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+    body: `${user.full_name} quer ida e volta: ${trecho} em ${quando}. Abra para enviar o valor de cada trecho.` });
+  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count,
+    veiculos: notas.join('\n').match(/^Veículos desejados: (.+)$/m)?.[1] })
+    .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
+  return resposta(true);
+}
+
 // ── POST /api/transfers/quotes ─────────────────────────
 router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, next) => {
   try {
@@ -501,7 +545,6 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
     const pedidoAgrupado = req.path === '/quotes/round-trip';
     if (pedidoAgrupado !== Boolean(roundTrip)) return res.status(400).json({ error: 'Use o formulário correto para cotar um ou dois trechos.' });
-    if (roundTrip && body.loja) return res.status(400).json({ error: 'Na loja, peça a ida e a volta separadas.' });
     if (roundTrip) {
       const { data: selected, error: routeError } = await supabase
         .from('transfer_routes')
@@ -512,6 +555,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       if (!selected?.transfers?.region_id) return res.status(400).json({ error: 'Selecione uma rota ativa da vitrine sob cotação.' });
       await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
+      if (body.loja) return res.status(201).json(await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user }));
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
         p_ator: req.user.id,
         p_chave: roundTrip.chave_grupo,

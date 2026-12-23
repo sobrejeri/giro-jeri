@@ -1,3 +1,4 @@
+import { nomeDaMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { useParams, useNavigate, useLocation, Link, Navigate } from 'react-router-dom'
@@ -165,7 +166,7 @@ export default function TourDetail() {
     const preco = Number(precoDeEntrada(tour)?.valor) || null
     return setSEO({
       title:       tour.name,
-      description: desc || `Reserve ${tour.name} em Jericoacoara com a Turiva.`,
+      description: desc || `Reserve ${tour.name} em Jericoacoara com a ${nomeDaMarca()}.`,
       image:       tour.cover_image_url || undefined,
       url:         typeof window !== 'undefined' ? window.location.href : undefined,
       jsonLd: {
@@ -174,7 +175,7 @@ export default function TourDetail() {
         name: tour.name,
         description: desc || undefined,
         image: tour.cover_image_url ? [tour.cover_image_url] : undefined,
-        brand: { '@type': 'Brand', name: 'Turiva' },
+        brand: { '@type': 'Brand', name: nomeDaMarca() },
         ...(preco ? { offers: { '@type': 'Offer', price: preco, priceCurrency: 'BRL', availability: 'https://schema.org/InStock' } } : {}),
         ...(tour.rating_average && tour.rating_count
           ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number(tour.rating_average).toFixed(1), reviewCount: tour.rating_count } }

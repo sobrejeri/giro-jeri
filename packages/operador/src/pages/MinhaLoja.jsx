@@ -31,9 +31,7 @@ const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || '') })
 // `completo` = API com as ferramentas novas (antes do deploy dela, os campos
 // novos ficam escondidos e não são enviados).
 const corpoDe = (f, completo) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
-  ...(completo ? { nome: f.nome || '', recado: f.recado || '', faixa_titulo: f.faixa_titulo || '', faixa_destaque: f.faixa_destaque || '', horario: f.horario || '', endereco: f.endereco || '', ocultar: f.ocultar || [] } : {}) })
-const BLOCOS = [['montar', 'Montar meu passeio', 'Atalho para pedir um roteiro sob medida.'], ['translado', 'Pedir translado', 'Atalho para aeroporto, vila e pousada.'],
-  ['faixa', 'Faixa com foto', 'A frase de boas-vindas em cima da sua capa.'], ['fotos', 'Fotos e vídeos', 'Suas últimas publicações no Descubra.'], ['como_funciona', 'Como funciona', 'Escolha, converse e combine.']]
+  ...(completo ? { nome: f.nome || '' } : {}) })
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
 export default function MinhaLoja() {
@@ -155,21 +153,21 @@ export default function MinhaLoja() {
     [zapOk, 'WhatsApp da agência', 'obrigatório para ligar', 'contato'],
     ...(perfil ? [[!!perfil.profile_photo_url, 'Logo', 'a marca da sua agência', 'visual']] : []),
     [passeiosNaLoja > 0, 'Passeios na loja', 'escolha o que você vende', 'passeios'],
-    [!!(form.bio || '').trim(), 'Descrição', 'conte o que você faz', 'textos'],
+    [!!(form.bio || '').trim(), 'Descrição', personalizada ? 'aparece ao enviar o link' : 'conte o que você faz', 'visual'],
     [!!capaAtual, 'Foto de capa', 'deixa a loja com a sua cara', 'visual'],
   ]
   const faltam = passos.filter(([ok]) => !ok)
   // O que a prévia mostra agora: o salvo mais o que está sendo editado.
   const { tour_ids, destaque_ids, ...salvo } = data.store // eslint-disable-line no-unused-vars
   const rascunho = { ...salvo, ...corpo(), instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
-  const abas = [['visual', 'Visual'], ['textos', 'Textos'], ['passeios', 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
+  const abas = [['visual', 'Visual'], ['passeios', 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
   const tile = 'flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] py-3.5 text-[12px] font-semibold text-white/90 active:bg-white/15'
 
   return <div className="mx-auto max-w-5xl lg:p-6">
     <div className="mb-5 hidden lg:block"><h1 className="text-xl font-bold text-gray-900">Minha loja</h1>
-      <p className="text-sm text-gray-500">Uma página da sua agência para divulgar no Instagram e no WhatsApp. O cliente escolhe o passeio e pede a cotação direto no seu WhatsApp.</p></div>
+      <p className="text-sm text-gray-500">Uma página da sua agência para divulgar no Instagram e no WhatsApp. {personalizada ? 'O cliente reserva e paga como no site da Turiva, e tudo vai direto para você.' : 'O cliente escolhe o passeio e pede a cotação direto no seu WhatsApp.'}</p></div>
 
     {/* grid-cols-1: sem ele, no celular a coluna crescia até caber o nome mais
         comprido dos serviços e a tela saía cortada. */}
@@ -232,7 +230,7 @@ export default function MinhaLoja() {
                   <input type="color" value={cor} onChange={e => set('color', e.target.value)} aria-label="Escolher outra cor" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/></label>}</div>
               {completo && <p className="text-xs text-gray-500">Toque no último círculo para usar a cor exata da sua marca. Cor muito clara é escurecida um pouco, para o texto branco aparecer.</p>}
             </Bloco>
-            <Bloco titulo="Foto de capa" dica={personalizada ? 'Aparece na faixa da loja e na prévia do link no WhatsApp.' : 'Aparece no topo da loja.'}>
+            <Bloco titulo="Foto de capa" dica={personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'}>
               <label className="relative flex h-36 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 text-sm font-semibold text-gray-600 focus-within:ring-2 focus-within:ring-brand/40" style={capaAtual ? undefined : { background: cor + '1a' }}>
                 {capaAtual && <img src={capaAtual} alt="" className="absolute inset-0 h-full w-full object-cover"/>}
                 <span className="relative inline-flex items-center gap-2 rounded-lg bg-white/90 px-3 py-2 shadow-sm">{enviarCapa.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16}/>}{capaAtual ? 'Trocar capa' : 'Enviar capa'}</span>
@@ -240,20 +238,9 @@ export default function MinhaLoja() {
               </label>
               {completo && data.cover_url && !capa && <button type="button" disabled={enviarCapa.isPending} onClick={() => { if (window.confirm('Remover a foto de capa? Ela também sai do seu perfil.')) enviarCapa.mutate(null) }} className="inline-flex h-10 items-center gap-2 text-sm font-semibold text-red-600"><Trash2 size={15} aria-hidden="true"/>Remover capa</button>}
             </Bloco>
-          </>}
-
-          {aba === 'textos' && <>
-            <Bloco titulo="Textos da loja">
-              <Texto rotulo="Descrição" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder="Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região."/>
-              {completo && personalizada && <>
-                <Texto rotulo="Recado em destaque" valor={form.recado} onChange={v => set('recado', v)} max={140} linhas={2} placeholder="Ex.: Atendimento normal no feriado." dica="Aparece no topo da loja. Vazio, não aparece."/>
-                <Texto rotulo="Frase da faixa" valor={form.faixa_titulo} onChange={v => set('faixa_titulo', v)} max={40} placeholder="As melhores experiências"/>
-                <Texto rotulo="Complemento da frase" valor={form.faixa_destaque} onChange={v => set('faixa_destaque', v)} max={40} placeholder={form.city ? 'em ' + form.city : 'com ' + (form.nome || perfil?.full_name || 'sua agência')} dica="Fica em cima da foto de capa, na cor da loja."/></>}
+            <Bloco titulo="Descrição" dica={personalizada ? 'Aparece na prévia do link no WhatsApp.' : undefined}>
+              <Texto rotulo="Sobre a agência" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder="Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região."/>
             </Bloco>
-            {completo && personalizada && <Bloco titulo="O que aparece na loja" dica="Desligue o que você não usa.">
-              <div className="!mt-1 divide-y divide-gray-100">{BLOCOS.map(([k, nome, dica]) => { const on = !(form.ocultar || []).includes(k)
-                return <Chave key={k} rotulo={nome} dica={dica} ligada={on} onChange={v => set('ocultar', BLOCOS.map(b => b[0]).filter(b => b === k ? !v : (form.ocultar || []).includes(b)))}/> })}</div>
-            </Bloco>}
           </>}
 
           {aba === 'contato' && <Bloco titulo="Atendimento">
@@ -264,14 +251,11 @@ export default function MinhaLoja() {
             {!form.whatsapp && telPerfil && <button type="button" onClick={() => { setErroZap(false); setAviso(null); set('whatsapp', telPerfil) }} className="!mt-2 text-[13px] font-semibold text-brand">Usar o telefone do cadastro: {telPerfil}</button>}
             <Texto rotulo="Instagram" valor={form.instagram} onChange={v => set('instagram', v)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@suaagencia"/>
             <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
-            {completo && personalizada && <>
-              <Texto rotulo="Horário de atendimento" valor={form.horario} onChange={v => set('horario', v)} max={80} placeholder="Ex.: Todos os dias, das 8h às 20h"/>
-              <Texto rotulo="Endereço" valor={form.endereco} onChange={v => set('endereco', v)} max={140} placeholder="Ex.: Rua Principal, perto da praça" dica="Vazio, não aparece."/></>}
           </Bloco>}
         </form>
 
         {aba === 'passeios' && <>
-          <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
+          <PasseiosDaLoja catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
           <MeusServicos/>
         </>}
         {aba === 'resultados' && <ResultadosLoja personalizada={personalizada}/>}

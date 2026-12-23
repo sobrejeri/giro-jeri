@@ -34,7 +34,7 @@ test('menu PC: lateral recolhível, itens acessíveis e layout isolado do celula
 })
 
 test('"Sobre nós" mantém a mesma caixa dos itens e navega à âncora da home', () => {
-  assert.match(menu, /<a href="\/#sobre" onClick=\{irParaSobre\} className="turiva-side-link"/)
+  assert.match(menu, /<a href=\{linkInterno\('#sobre'\)\} onClick=\{irParaSobre\} className="turiva-side-link"/)
   assert.match(menu, /navigate\('\/#sobre'\)/)
   assert.match(menu, /rolarAteAncora\('sobre'\)/)
 })

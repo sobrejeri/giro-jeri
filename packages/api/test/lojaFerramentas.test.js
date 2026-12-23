@@ -46,14 +46,8 @@ test('Pix dividido do estacionamento: a consulta com o token do operador está a
   assert.match(rotas.slice(i, i + 420), /getMpPaymentCompleto: consultar \} = await import[\s\S]*await consultar\(gatewayId, mp\.token\)/)
 })
 
-test('a loja só oferece os veículos com que a agência trabalha', () => {
-  assert.match(ler('../src/routes/operator.js'), /store\.veiculos = Object\.fromEntries/)
-  for (const f of ['../../turista/src/loja/LojaTranslado.jsx', '../../turista/src/pages/PasseioPersonalizado.jsx']) assert.match(ler(f), /trabalhaCom\(v\)/)
-})
-
 test('todo pedido de translado leva veículo ou serviço opcional, na loja e no site oficial', () => {
-  const loja = ler('../../turista/src/loja/LojaTranslado.jsx'), op = ler('../../turista/src/components/OpcoesCotacaoTranslado.jsx')
-  assert.match(loja, /faltaItem \? 'Escolha um veículo ou um serviço opcional\.'/)
+  const op = ler('../../turista/src/components/OpcoesCotacaoTranslado.jsx')
   assert.match(op, /const faltaItem = !rota && !\(veiculosEscolhidos\.length \|\| extrasEscolhidos\.length\)/)
   assert.match(op, /voltaValida\) : !faltaItem,/)
   assert.match(ler('../../turista/src/pages/PasseioPersonalizado.jsx'), /const temItem\s+= veiculoEscolhido \|\| servicosEscolhidos\.length > 0/)
