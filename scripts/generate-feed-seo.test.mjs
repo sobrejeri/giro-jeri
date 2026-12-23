@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateSeo, publicPosts } from './generate-feed-seo.mjs';
+import { gerarLojas, generateSeo, publicPosts } from './generate-feed-seo.mjs';
 const id='12345678-1234-4234-8234-123456789abc';
 const draft='12345678-1234-4234-8234-123456789abd';
 test('only published posts with valid IDs, sanitized media and nonempty title',()=>{
@@ -108,4 +108,19 @@ test('each tourist point has an independent canonical URL and visible HTML conte
   }
   await assert.rejects(access(join(dir,'destinos','desconhecido','index.html')));
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('cada loja recebe a própria prévia, com foto que o WhatsApp aceita',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'turiva-lojas-'));
+  const appHtml='<html><head><title>Turiva</title><meta property="og:image" content="https://x/turiva.png"></head><body><div id="root"></div></body></html>';
+  const lojas=[{slugs:['agencia.exemplo'],nome:'Agência <Exemplo>',texto:null,cidade:'Preá',foto:'https://cdn.test/pesada.jpg',capa:'https://cdn.test/capa.jpg'},{slugs:['../fora'],nome:'Inválida'}];
+  const buscar=async(u)=>u.includes('/api/')?{ok:true,json:async()=>lojas}:{ok:true,headers:new Headers({'content-type':'image/jpeg','content-length':u.includes('pesada')?'900000':'90000'})};
+  try{
+    assert.equal(await gerarLojas({api:'https://api.test',origin:'https://turivabrasil.com',dist:dir,appHtml,buscar}),1);
+    const html=await readFile(join(dir,'loja/agencia.exemplo/index.html'),'utf8');
+    assert.match(html,/<title>Agência &lt;Exemplo&gt;<\/title>/);
+    assert.match(html,/og:image" content="https:\/\/cdn\.test\/capa\.jpg"/);
+    assert.ok(!html.includes('turiva.png'));
+    assert.match(html,/og:url" content="https:\/\/turivabrasil\.com\/loja\/agencia\.exemplo\/"/);
+  }finally{await rm(dir,{recursive:true,force:true});}
 });

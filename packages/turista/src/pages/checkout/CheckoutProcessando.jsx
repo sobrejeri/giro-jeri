@@ -355,7 +355,7 @@ function VoltandoDoCheckout({ paymentId, statusDaUrl }) {
             O pagamento ainda não foi confirmado. Se o valor foi debitado, a reserva
             aparece em Minhas Reservas em alguns minutos — não pague de novo sem conferir lá.
           </p>
-          <Link to="/reservas" className="text-[14px] font-semibold text-brand">Ver minhas reservas</Link>
+          <Link to="/minhas-reservas" className="text-[14px] font-semibold text-brand">Ver minhas reservas</Link>
         </div>
       </div>
     )
@@ -373,7 +373,7 @@ function VoltandoDoCheckout({ paymentId, statusDaUrl }) {
                 ? 'O prazo para pagar expirou. Você pode tentar de novo pela sua reserva.'
                 : 'O pagamento não foi aprovado e nenhum valor foi cobrado. Você pode tentar com outro cartão, ou pagar por PIX — que costuma passar quando o cartão é recusado por segurança.'}
             </p>
-            <Link to="/reservas" className="text-[14px] font-semibold text-brand">Ver minhas reservas</Link>
+            <Link to="/minhas-reservas" className="text-[14px] font-semibold text-brand">Ver minhas reservas</Link>
           </>
         ) : (
           <>

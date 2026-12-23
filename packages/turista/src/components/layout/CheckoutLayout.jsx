@@ -1,5 +1,7 @@
 import { Outlet } from 'react-router-dom'
 import { MapPin, ShieldCheck } from 'lucide-react'
+import { useLoja } from '../../loja/LojaContext'
+import { LogoDaLoja } from '../../loja/pecas'
 
 /**
  * Layout para o fluxo de checkout.
@@ -9,6 +11,7 @@ import { MapPin, ShieldCheck } from 'lucide-react'
  *   página de checkout. O fluxo interno (430px) permanece intacto.
  */
 export default function CheckoutLayout() {
+  const loja = useLoja() // pagando dentro da loja de uma agência
   return (
     // Mesma regra do Layout: no celular a textura de areia do body aparece; no
     // desktop a moldura em volta da coluna fecha um tom.
@@ -16,10 +19,10 @@ export default function CheckoutLayout() {
       {/* Barra de topo — só desktop */}
       <div className="hidden lg:flex w-full bg-white border-b border-gray-100 px-8 py-3 items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-brand flex items-center justify-center">
+          {loja ? <LogoDaLoja tamanho="h-8 w-8 text-sm" /> : <div className="w-8 h-8 rounded-xl bg-brand flex items-center justify-center">
             <MapPin size={16} className="text-white" />
-          </div>
-          <span className="font-extrabold text-gray-900 text-[15px]">Turiva</span>
+          </div>}
+          <span className="font-extrabold text-gray-900 text-[15px]">{loja?.nome || 'Turiva'}</span>
         </div>
         <div className="flex items-center gap-2 text-gray-500">
           <ShieldCheck size={16} className="text-green-500" />

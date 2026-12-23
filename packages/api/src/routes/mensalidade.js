@@ -1,20 +1,23 @@
 // Mensalidade da agência.
 //   Agência (/api/operator/mensalidade): situação, como pagar e "já paguei".
 //   Admin   (/api/admin/mensalidades): iniciar, registrar pagamento, dar prazo.
-// O pagamento é feito por fora; quem libera é o admin, ao registrar.
+// Dois jeitos de pagar: Pix automático (libera sozinho) ou a chave Pix, em que
+// o admin confere e registra.
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import { situacao, hojeFortaleza, somarDias, vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade, esquecer, semTabela } from '../services/mensalidade.js';
+import { gerarCobranca, statusCobranca, pixDisponivel } from '../services/mensalidadePix.js';
 import { notifyAdmins, notifyUser } from '../services/notify.js';
 
-const AJUSTES = { mensalidade_pix_chave: 'pix_chave', mensalidade_pix_nome: 'pix_nome', mensalidade_valor_padrao: 'valor_padrao' };
+const AJUSTES = { mensalidade_pix_chave: 'pix_chave', mensalidade_pix_nome: 'pix_nome', mensalidade_valor_padrao: 'valor_padrao', mensalidade_pix_automatico: 'pix_automatico' };
 async function ajustes(extra = []) {
   const { data } = await supabase.from('system_settings').select('setting_key, setting_value').in('setting_key', [...Object.keys(AJUSTES), ...extra]);
   return Object.fromEntries((data || []).map((s) => [AJUSTES[s.setting_key] || s.setting_key, s.setting_value || null]));
 }
+const uuid = z.string().uuid();
 const INDISPONIVEL = { error: 'A mensalidade ainda não foi liberada no banco. Rode o comando no Supabase.' };
 
 // Se a contagem falhar, conta como "tem": é melhor deixar a agência conferir do
@@ -45,7 +48,27 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
       .eq('operator_id', req.user.id).is('cancelado_em', null).order('created_at', { ascending: false }).limit(6);
     // Vencida, o que já foi assumido precisa ser concluído: quantos faltam.
     const abertos = s.bloqueada ? await servicosEmAberto(req.user.id) : null;
-    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
+    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, pix_automatico: s.plano !== 'cortesia' && a.pix_automatico === 'true' && pixDisponivel() && !!(s.valor ?? Number(a.valor_padrao)), whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
+  } catch (err) { next(err); }
+});
+
+// Pix automático: gera o código e confere se caiu.
+operatorMensalidade.post('/mensalidade/pix', async (req, res, next) => {
+  try {
+    if (req.user.user_type !== 'operator') return res.status(403).json({ error: 'Só a agência paga a mensalidade.' });
+    const linha = await lerMensalidade(req.user.id), a = await ajustes();
+    const valor = Number(linha?.valor ?? a.valor_padrao) || 0;
+    if (!linha || linha.plano === 'cortesia' || !valor) return res.status(409).json({ error: 'Sua agência não tem mensalidade para pagar.' });
+    if (a.pix_automatico !== 'true' || !pixDisponivel()) return res.status(409).json({ error: 'O Pix automático está desligado. Use a chave Pix.' });
+    res.json(await gerarCobranca({ user: req.user, valor }));
+  } catch (err) { next(semTabela(err) ? Object.assign(new Error('O Pix automático ainda não foi liberado. Use a chave Pix.'), { status: 503, cliente: true }) : err); }
+});
+operatorMensalidade.get('/mensalidade/pix/:id', async (req, res, next) => {
+  try {
+    if (!uuid.safeParse(req.params.id).success) return res.status(400).json({ error: 'Cobrança inválida' });
+    const status = await statusCobranca(req.params.id, req.user.id);
+    if (!status) return res.status(404).json({ error: 'Cobrança não encontrada' });
+    res.json({ status });
   } catch (err) { next(err); }
 });
 
@@ -63,13 +86,12 @@ operatorMensalidade.post('/mensalidade/ja-paguei', async (req, res, next) => {
 });
 
 export const adminMensalidades = Router();
-const uuid = z.string().uuid();
 const dinheiro = z.number().positive().max(99999).refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Valor com mais de duas casas');
 const inicioSchema = z.object({ plano: z.enum(['teste', 'mensal', 'cortesia']), dias: z.number().int().min(1).max(366).optional(), valor: dinheiro.nullable().optional() }).strict()
   .refine((d) => d.plano === 'cortesia' || d.dias, 'Informe os dias');
 const pagamentoSchema = z.object({ valor: dinheiro, dias: z.number().int().min(1).max(366), forma: z.enum(['pix', 'cartao', 'dinheiro', 'outro']), observacao: z.string().trim().max(300).optional(), chave: uuid }).strict();
 const prazoSchema = z.object({ dias: z.number().int().min(1).max(60) }).strict();
-const ajustesSchema = z.object({ pix_chave: z.string().trim().max(140), pix_nome: z.string().trim().max(80), valor_padrao: dinheiro.nullable() }).strict();
+const ajustesSchema = z.object({ pix_chave: z.string().trim().max(140), pix_nome: z.string().trim().max(80), valor_padrao: dinheiro.nullable(), pix_automatico: z.boolean().optional() }).strict();
 const ler = (schema, corpo, res) => {
   const r = schema.safeParse(corpo || {});
   if (!r.success) res.status(400).json({ error: 'Confira os dados: ' + (r.error.issues[0]?.message || 'inválidos') });
@@ -88,14 +110,14 @@ adminMensalidades.get('/', async (_req, res, next) => {
     const { data: pagos, error: pErr } = await supabase.from('agencia_mensalidade_pagamentos').select('valor').is('cancelado_em', null).gte('created_at', mes);
     if (pErr) throw pErr;
     res.json({ available: true, agencias: Object.fromEntries((data || []).map((l) => [l.operator_id, situacao(l)])),
-      recebido_mes: (pagos || []).reduce((t, p) => t + Math.round(Number(p.valor) * 100), 0) / 100, ajustes: await ajustes() });
+      pix_disponivel: pixDisponivel(), recebido_mes: (pagos || []).reduce((t, p) => t + Math.round(Number(p.valor) * 100), 0) / 100, ajustes: await ajustes() });
   } catch (err) { next(err); }
 });
 
 adminMensalidades.put('/ajustes', async (req, res, next) => {
   try {
     const d = ler(ajustesSchema, req.body, res); if (!d) return;
-    const { error } = await supabase.from('system_settings').upsert(Object.entries(AJUSTES).map(([k, campo]) => ({ setting_key: k, setting_value: d[campo] == null ? '' : String(d[campo]), updated_by_user_id: req.user.id })), { onConflict: 'setting_key' });
+    const { error } = await supabase.from('system_settings').upsert(Object.entries(AJUSTES).filter(([, campo]) => d[campo] !== undefined).map(([k, campo]) => ({ setting_key: k, setting_value: d[campo] == null ? '' : String(d[campo]), updated_by_user_id: req.user.id })), { onConflict: 'setting_key' });
     if (error) throw error;
     await anotar(req, null, 'mensalidade_ajustes', d);
     res.json(await ajustes());

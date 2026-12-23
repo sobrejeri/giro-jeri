@@ -11,7 +11,9 @@ import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
-import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js';
+import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
+import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification } from '../services/roundTripQuotes.js';
@@ -440,6 +442,8 @@ const quoteSchema = z.object({
   // Rota SOB COTAÇÃO da vitrine (128) de onde o pedido nasceu — a etiqueta
   // que mostra à cooperativa qual rota o cliente escolheu.
   route_id:                 z.string().uuid().optional().nullable(),
+  // Pedido feito dentro da loja de uma agência (/loja/<@>): vai só para ela.
+  loja:                     z.string().trim().max(81).optional().nullable(),
 });
 
 const rotuloDaRota = (r) => (r ? `${r.origin_name} → ${r.destination_name}` : null);
@@ -497,6 +501,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
     const pedidoAgrupado = req.path === '/quotes/round-trip';
     if (pedidoAgrupado !== Boolean(roundTrip)) return res.status(400).json({ error: 'Use o formulário correto para cotar um ou dois trechos.' });
+    if (roundTrip && body.loja) return res.status(400).json({ error: 'Na loja, peça a ida e a volta separadas.' });
     if (roundTrip) {
       const { data: selected, error: routeError } = await supabase
         .from('transfer_routes')
@@ -551,8 +556,9 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
         .eq('id', body.route_id).eq('is_active', true).maybeSingle();
       rota = r || null;
     }
-    const { route_id: _routeId, ...semEtiqueta } = body;
-    const linha = { ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
+    const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
+    const pedido = slugLoja ? await reservarPedido('translado', slugLoja) : null;
+    const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 
     let { data, error } = await supabase
       .from('transfer_quotes')
@@ -567,7 +573,19 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
         .from('transfer_quotes').insert({ ...linha, special_notes: obs }).select().single());
     }
 
+    if (error && pedido) await soltarPedido('translado', pedido.id);
     if (error) throw error;
+
+    // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
+    if (pedido) {
+      const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`;
+      const trecho = `${body.origin_place_name} → ${body.destination_place_name}`;
+      notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+        body: `${req.user.full_name} quer um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count })
+        .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
+      return res.status(201).json({ ...data, da_loja: true });
+    }
 
     notifyClientQuoteReceived(supabase, data.user_id);
 
@@ -605,7 +623,7 @@ router.get('/quotes', authenticate, async (req, res, next) => {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(data)));
+    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(await soDaLoja('translado', data, req.query.loja))));
   } catch (err) { next(err); }
 });
 
@@ -620,7 +638,8 @@ router.get('/quotes', authenticate, async (req, res, next) => {
 // do nome nem do telefone. O contato aparece depois, na reserva paga.
 function esconderContatoDaCotacao(linhas) {
   return (linhas || []).map((q) => {
-    const liberado = q.status === 'accepted' && q.booking_id;
+    // Cliente da própria loja da agência: ela atende direto.
+    const liberado = (q.status === 'accepted' && q.booking_id) || q.da_loja;
     if (liberado) return q;
     const { client_phone, client_name, client_email, ...resto } = q;
     return { ...resto, customer_locked: true };
@@ -637,7 +656,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(data))), { admin: req.user.user_type === 'admin' }));
+    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await pedidosVisiveis('translado', data, req.user)))), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -647,13 +666,14 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
     // Sem embed por FK (frágil — depende do PostgREST resolver o relacionamento
     // certo entre as 2 FKs de transfer_quotes para users). Busca os clientes à
     // parte e junta em memória, igual ao /operator/bookings.
-    const { data: quotes, error } = await supabase
+    const { data: todas, error } = await supabase
       .from('transfer_quotes')
       .select('*')
       .in('status', ['quoted', 'accepted', 'expired', 'rejected'])
       .order('created_at', { ascending: false })
       .limit(200);
     if (error) throw error;
+    const quotes = await pedidosVisiveis('translado', todas, req.user);
 
     const userIds = [...new Set((quotes || []).map((q) => q.user_id).filter(Boolean))];
     let byId = new Map();
@@ -668,7 +688,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
 
     // Mesmo corte do /pending: contato só quando a cotação virou reserva paga.
     res.json(await comPropostasEnviadas(supabase, 'translado', (await comGrupoDaCotacao(quotes)).map((q) => {
-      const liberado = q.status === 'accepted' && q.booking_id;
+      const liberado = (q.status === 'accepted' && q.booking_id) || q.da_loja;
       return liberado
         ? { ...q, users: byId.get(q.user_id) || null }
         : { ...q, users: null, customer_locked: true };
@@ -706,6 +726,10 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
       return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' });
     }
 
+    if (!podeVerCotacao(await donoDoPedido('translado', existing.id), req.user)) {
+      return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' });
+    }
+
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'translado', existing.id)) {
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });
     }
@@ -741,15 +765,17 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
 
     // Notifica o cliente na central do app (best-effort)
     if (!propostaManual) {
+      const loja = await lojaDaCotacao(data.id);
       notifyUser({
         userId:      data.user_id,
         templateKey: 'quote_ready',
         title:       'Sua cotação está pronta 💸',
         body:        `Seu translado ${data.origin_place_name} → ${data.destination_place_name} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
+        ...(loja ? { url: loja.caminho + '/minhas-reservas' } : {}),
       });
 
       // WhatsApp pro cliente com o valor — sem isso a cotação some no app.
-      notifyClientQuoteReady(supabase, data).catch((err) =>
+      notifyClientQuoteReady(supabase, data, loja).catch((err) =>
         console.error('[whatsapp] aviso cliente cotação falhou:', err.message));
     }
 
@@ -799,7 +825,7 @@ router.post('/quotes/:id/accept', authenticate, async (req, res, next) => {
       region_id:          quote.region_id,
       service_type:       'transfer',
       service_id:         quote.id,
-      operator_id:        quote.quoted_by_user_id,
+      operator_id:        await donoDoPedido('translado', quote.id) || quote.quoted_by_user_id,
       booking_mode:       'private',
       service_date:       quote.service_date,
       service_time:       quote.service_time,

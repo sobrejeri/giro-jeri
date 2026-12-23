@@ -17,7 +17,7 @@ export default function LojaPasseio() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { servicos } = useLoja()
+  const { servicos, pedidosNoApp } = useLoja()
   const [data, setData] = useState('')
   const [pessoas, setPessoas] = useState(2)
   const naVitrine = servicos.find(s => s.id === id)
@@ -62,7 +62,9 @@ export default function LojaPasseio() {
           <div className="flex items-center gap-3"><button type="button" className={botao} disabled={pessoas <= 1} onClick={() => setPessoas(n => n - 1)} aria-label="Menos uma pessoa"><Minus size={16}/></button>
             <output aria-live="polite" className="w-6 text-center text-[17px] font-bold tabular-nums">{pessoas}</output>
             <button type="button" className={botao} disabled={pessoas >= limite} onClick={() => setPessoas(n => n + 1)} aria-label="Mais uma pessoa"><Plus size={16}/></button></div></div>
-        <BotaoWhatsApp pedido={{ passeio: p.name, data, pessoas }} className="mt-4 w-full"/>
+        {pedidosNoApp && <><Link to={'/passeio-personalizado?' + new URLSearchParams({ passeio: p.id || id, ...(data ? { data } : {}), pessoas })} className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-brand px-5 text-[15px] font-bold text-white">Pedir cotação</Link>
+          <p className="mt-2 text-center text-[12.5px] text-gray-500">ou, se preferir conversar</p></>}
+        <BotaoWhatsApp pedido={{ passeio: p.name, data, pessoas }} className={(pedidosNoApp ? 'mt-2' : 'mt-4') + ' w-full'}>{pedidosNoApp ? 'Falar no WhatsApp' : undefined}</BotaoWhatsApp>
       </section>
     </div>
     {outros.length > 0 && <section className="px-4 pt-6 lg:px-0"><h2 className="text-[17px] font-extrabold text-gray-900">Veja também</h2>

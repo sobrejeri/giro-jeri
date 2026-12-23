@@ -259,6 +259,9 @@ export const api = {
   uploadCover:   (photo_data) => request('/api/auth/me/cover', { method: 'POST', body: { photo_data } }),
   // Lojinha da agência (/loja/<slug> no app do turista)
   getMensalidade: ()          => request('/api/operator/mensalidade'),
+  gerarPixMensalidade: ()     => request('/api/operator/mensalidade/pix', { method: 'POST' }),
+  statusPixMensalidade: (id)  => request(`/api/operator/mensalidade/pix/${id}`),
+  getResultadosLoja: ()       => request('/api/operator/loja/resultados'),
   avisarMensalidadePaga: ()   => request('/api/operator/mensalidade/ja-paguei', { method: 'POST' }),
   getStore:      ()           => request('/api/operator/store'),
   saveStore:     (body)       => request('/api/operator/store', { method: 'PUT', body }),

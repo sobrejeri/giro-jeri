@@ -49,7 +49,7 @@ import Explore         from './pages/Explore'
 import { destinoSeguro } from './lib/destinoSeguro'
 import SeloDoApp from './components/SeloDoApp'
 
-function PrivateRoute({ children }) {
+export function PrivateRoute({ children }) {
   const { token } = useAuth()
   const location = useLocation()
   // Guarda o destino (path + query) para voltar após o login — ex.: cliente

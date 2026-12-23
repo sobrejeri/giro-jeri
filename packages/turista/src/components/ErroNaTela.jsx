@@ -1,5 +1,6 @@
 import { Component } from 'react'
 import { RefreshCw, WifiOff } from 'lucide-react'
+import { lojaAtual } from '../lib/lojaAtual'
 import { TURIVA_WHATSAPP } from '../lib/support'
 
 // ── Barreira de erro ─────────────────────────────────────────────────────────
@@ -63,12 +64,12 @@ export default class ErroNaTela extends Component {
           <RefreshCw size={16} /> Tentar de novo
         </button>
 
-        <a
+        {!lojaAtual() && <a
           href={`https://wa.me/${TURIVA_WHATSAPP}`}
           className="mt-4 text-[13px] font-semibold text-gray-500 underline"
         >
           Falar com a gente no WhatsApp
-        </a>
+        </a>}
       </div>
     )
   }

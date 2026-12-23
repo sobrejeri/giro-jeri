@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { BadgeCheck, ChevronRight, Compass, Flame, Instagram, MapPin, MessageCircle, MessagesSquare, CalendarCheck, Search, Share2, Sparkles, Star, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { BadgeCheck, Car, ChevronRight, Compass, Flame, Instagram, MapPin, MessageCircle, MessagesSquare, CalendarCheck, Search, Share2, Sparkles, Star, X } from 'lucide-react'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import TourCard from '../components/tours/TourCard'
 import PromoBanner from '../components/tours/PromoBanner'
@@ -14,11 +14,20 @@ import { linkCotacao, paraCartao } from './cotacao'
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+// Pedido dentro da loja; enquanto não estiver liberado, segue pelo WhatsApp.
+function Pedir({ para, zap, noApp, icon: Icone, titulo, texto }) {
+  const cls = 'flex items-center gap-3 rounded-2xl border border-brand-100 bg-white px-4 py-3.5 shadow-md active:scale-[0.99]'
+  const miolo = <><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/15 text-brand"><Icone size={18} aria-hidden="true"/></span>
+    <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold text-gray-900">{titulo}</span><span className="block text-[12.5px] text-gray-500">{texto}</span></span>
+    <ChevronRight size={18} className="shrink-0 text-brand" aria-hidden="true"/></>
+  return noApp ? <Link to={para} className={cls}>{miolo}</Link> : <a href={zap} target="_blank" rel="noopener noreferrer" className={cls}>{miolo}</a>
+}
+
 // Início da loja personalizada: o visual da Lojinha do Turiva com a marca, as
 // cores e só os passeios da agência. Todo pedido vai para o WhatsApp dela.
 export default function LojaInicio() {
   const navigate = useNavigate()
-  const { dados, loja, nome, slug, servicos } = useLoja()
+  const { dados, loja, nome, slug, servicos, pedidosNoApp } = useLoja()
   const [buscando, setBuscando] = useState(false)
   const [termo, setTermo] = useState('')
   const [copiado, setCopiado] = useState(false)
@@ -67,12 +76,10 @@ export default function LojaInicio() {
     </header>
 
     <div className="relative z-10 -mt-7 space-y-5 px-4 lg:px-6">
-      <a href={linkCotacao(loja.whatsapp, nome, 'um passeio sob medida')} target="_blank" rel="noopener noreferrer"
-        className="flex items-center gap-3 rounded-2xl border border-brand-100 bg-white px-4 py-3.5 shadow-md active:scale-[0.99]">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/15 text-brand"><Sparkles size={18} aria-hidden="true"/></span>
-        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold text-gray-900">Montar meu passeio</span><span className="block text-[12.5px] text-gray-500">Conte o que você quer fazer e receba um valor de {nome}.</span></span>
-        <ChevronRight size={18} className="shrink-0 text-brand" aria-hidden="true"/>
-      </a>
+      <div className="grid gap-2.5 lg:grid-cols-2">
+        <Pedir para="/passeio-personalizado" zap={linkCotacao(loja.whatsapp, nome, 'um passeio sob medida')} noApp={pedidosNoApp} icon={Sparkles} titulo="Montar meu passeio" texto={`Escolha o roteiro e receba o valor de ${nome}.`}/>
+        <Pedir para="/translado" zap={linkCotacao(loja.whatsapp, nome, 'um translado')} noApp={pedidosNoApp} icon={Car} titulo="Pedir translado" texto="Aeroporto, vila, pousada: diga de onde e para onde."/>
+      </div>
 
       {!q && capa && <PromoBanner foto={capa} titulo="As melhores experiências" destaque={loja.city ? 'em ' + loja.city : 'com ' + nome}
         onCta={() => document.getElementById('passeios-da-loja')?.scrollIntoView({ behavior: 'smooth' })}/>}

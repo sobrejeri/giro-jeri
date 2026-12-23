@@ -1,3 +1,4 @@
+import { avisoMensalidade } from '../services/mensalidadePix.js'
 import { bloquearCobrancaIntegral } from '../services/politicaCheckoutSinal.js'
 import {instalarSinal,avisoSinal,reservarIntegral} from '../services/pixSinalPublico.js'
 import { criarRotasPixPrivadoReal, diagnosticarAvisoPixNaRotaGeral } from '../services/rotasPixPrivadoReal.js'
@@ -178,6 +179,10 @@ const cartRequestSchema = z.object({
   partner_slug: z.string().max(80).optional(),
   affiliate_code: z.string().max(24).optional(),
 })
+
+// Pagou dentro da loja de uma agência: o gateway devolve o cliente para a
+// MESMA loja. Só o endereço, sempre no nosso domínio.
+const raizDaLoja = (slug) => (typeof slug === 'string' && /^@?[a-z0-9][a-z0-9._-]{0,79}$/i.test(slug) ? `/loja/${slug}` : '')
 
 const router = Router()
 
@@ -1726,7 +1731,7 @@ router.post('/intent', authenticate, bloquearCobrancaIntegral, async (req, res, 
             // Configurável porque a troca não é de graça: ver a nota em
             // criarPreferenciaCheckoutPro. Só um 'false' explícito desliga.
             somenteComConta: String(cfg.payment_mp_wallet_only ?? 'true') !== 'false',
-            backUrl:         base ? `${base}/checkout/processando?p=${linha.id}` : undefined,
+            backUrl:         base ? `${base}${raizDaLoja(req.body?.loja)}/checkout/processando?p=${linha.id}` : undefined,
             sellerAccessToken: split?.sellerAccessToken,
             applicationFee:    split?.applicationFee,
             item: {
@@ -2190,7 +2195,7 @@ router.post('/intent', authenticate, bloquearCobrancaIntegral, async (req, res, 
         amount:          chargedTotal,
         description:     service_name || `Reserva ${bookingCode}`,
         bookingId:       booking.id,
-        retornoUrl:      base ? `${base}/checkout/processando?p=${linha.id}` : undefined,
+        retornoUrl:      base ? `${base}${raizDaLoja(req.body?.loja)}/checkout/processando?p=${linha.id}` : undefined,
         clienteNome:     usuario.data?.full_name,
         clienteEmail:    usuario.data?.email || payer_email,
         clienteDoc:      payer_doc,
@@ -3379,6 +3384,7 @@ router.post('/webhook', async (req, res, next) => {
     }
 
     if(gatewayId&&await avisoSinal(supabase,gatewayId))return res.json({ok:true})
+    if (gatewayId && await avisoMensalidade(gatewayId)) return res.json({ ok: true })
     if (process.env.TURIVA_PARKING_PRIVATE_PIX === 'true' && gatewayId) {
       const [{ isPrivatePixCommercialNotice }, { getMpPaymentCompleto }] = await Promise.all([
         import('../services/parking/pilotPixAccess.js'), import('../services/mercadoPago.js'),

@@ -165,6 +165,47 @@ export async function generateSeo({ rows, origin, dist, appHtml, includePosts = 
   await writeFile(join(dist,'robots.txt'), 'User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
   return posts.length;
 }
+// Prévia do link das lojas (WhatsApp, Instagram…): uma página por agência, igual
+// ao app, só com nome, descrição e foto dela no cabeçalho. Quem recebe o link vê
+// a agência, não o Turiva. Se algo falhar, a loja continua abrindo como antes.
+const slugLoja = /^[a-z0-9][a-z0-9._-]{0,79}$/;
+const LIMITE_FOTO = 600 * 1024; // acima disso o WhatsApp não mostra a imagem
+async function fotoServe(url, buscar) {
+  if (!safeMedia(url)) return false;
+  try {
+    const r = await buscar(url, { method: 'HEAD', signal: AbortSignal.timeout(8000) });
+    const n = Number(r.headers.get('content-length'));
+    return r.ok && /^image\/(jpeg|png|webp)/.test(r.headers.get('content-type') || '') && !(n > LIMITE_FOTO);
+  } catch { return false; }
+}
+export function lojaHtml(appHtml, origin, loja, slug, foto) {
+  const nome = text(loja.nome).slice(0, 80);
+  const descricao = (text(loja.texto) || `Passeios em ${text(loja.cidade) || 'Jericoacoara'}. Veja as opções e peça seu orçamento.`).replace(/\s+/g, ' ').slice(0, 160);
+  let html = routeHtml(appHtml, origin, { path: `/loja/${slug}/`, title: nome, description: descricao });
+  html = html.replace(/<meta\b[^>]*\b(?:property|name)="(?:og:image|twitter:image|og:site_name)[^"]*"[^>]*>\s*/gi, '');
+  const imagem = foto || origin + '/og-cover.jpg';
+  return html.replace('</head>', () => `<meta property="og:site_name" content="${escapeHtml(nome)}" />\n<meta property="og:image" content="${escapeHtml(imagem)}" />\n<meta name="twitter:image" content="${escapeHtml(imagem)}" />\n</head>`);
+}
+export async function gerarLojas({ api, origin, dist, appHtml, buscar = fetch }) {
+  const r = await buscar(api.replace(/\/$/, '') + '/api/partner/lojas/publicas', { signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error('lista de lojas respondeu ' + r.status);
+  const lojas = await r.json();
+  if (!Array.isArray(lojas)) throw new Error('lista de lojas em formato inesperado');
+  let total = 0;
+  for (const loja of lojas) {
+    const slugs = [...new Set((loja?.slugs || []).map((s) => String(s).toLowerCase()))].filter((s) => slugLoja.test(s) && !s.includes('..'));
+    if (!slugs.length || !text(loja.nome)) continue;
+    let foto = '';
+    for (const f of [loja.foto, loja.capa]) if (!foto && await fotoServe(f, buscar)) foto = safeMedia(f);
+    for (const slug of slugs) {
+      const dir = join(dist, 'loja', slug);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'index.html'), lojaHtml(appHtml, origin, loja, slug, foto));
+      total += 1;
+    }
+  }
+  return total;
+}
 async function main() {
   const domain = process.env.CUSTOM_DOMAIN?.trim();
   if (domain !== 'turivabrasil.com' && domain !== 'www.turivabrasil.com') {
@@ -176,5 +217,8 @@ async function main() {
   const appHtml = await readFile(join('dist','index.html'),'utf8');
   await generateSeo({rows:[],origin:'https://'+domain,dist:'dist',appHtml,includePosts:false});
   console.log('Rotas públicas SEO e sitemap gerados: '+publicRoutes.length);
+  try {
+    if (process.env.VITE_API_URL) console.log('Prévias de lojas geradas: ' + await gerarLojas({ api: process.env.VITE_API_URL, origin: 'https://' + domain, dist: 'dist', appHtml }));
+  } catch (e) { console.log('::warning::Prévia do link das lojas não gerada: ' + e.message); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

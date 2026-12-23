@@ -437,6 +437,13 @@ router.get('/', authenticate, async (req, res, next) => {
     // repetidas ao entrar como admin), e o operador via as atribuídas em vez das
     // próprias. Agora todo mundo vê só as suas.
     query = query.eq('user_id', req.user.id);
+    // Dentro da loja de uma agência, só o que é com ela.
+    if (req.query.loja) {
+      const { agenciaDaLoja } = await import('../services/lojaPedidos.js');
+      const agencia = await agenciaDaLoja(req.query.loja);
+      if (!agencia) return res.json({ data: [], total: 0, page: Number(page), limit: Number(limit) });
+      query = query.eq('operator_id', agencia.id);
+    }
 
     if (status_commercial)  query = query.eq('status_commercial', status_commercial);
     if (status_operational) query = query.eq('status_operational', status_operational);

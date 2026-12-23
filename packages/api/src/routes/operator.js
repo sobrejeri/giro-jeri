@@ -12,6 +12,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
+import { pedidosLiberados, resultadosDaLoja } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
@@ -294,6 +295,8 @@ router.get('/:id/public', async (req, res, next) => {
     // Quem já reservou continua podendo falar com a agência. Loja desligada
     // pela própria agência não mostra contato.
     if (vencida && lojaRaw?.active) store.atendimento = lerLoja(lojaRaw).whatsapp || null;
+    // Pedidos dentro da loja (passeio sob medida e translado), sem sair para o WhatsApp.
+    store.pedidos_no_app = store.active && store.personalizada === true && await pedidosLiberados();
     // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
     // "Minha loja" (o perfil /op/:id segue com os serviços acima).
     let store_services = [];
@@ -331,6 +334,10 @@ router.get('/:id/public', async (req, res, next) => {
 
 router.use(authenticate, requireOperator);
 router.use(operatorMensalidade); // /mensalidade — situação, como pagar, "já paguei"
+// Resultados do mês da loja: visitas, contatos, pedidos e reservas.
+router.get('/loja/resultados', async (req, res, next) => {
+  try { res.json(await resultadosDaLoja(req.user.id)); } catch (err) { next(err); }
+});
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)

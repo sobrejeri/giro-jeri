@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { SinalExterno, useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
 import { api } from '../lib/api'
+import { useLoja } from '../loja/LojaContext'
 import { waSupportLink } from '../lib/support'
 import { resolveStatusReserva } from '../lib/statusReserva'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -99,6 +100,7 @@ function CancelDialog({ bookingId, bookingCode, onConfirm, onClose, loading, err
 
 // ── Main Page ────────────────────────────────────────────────────
 export default function BookingDetail() {
+  const loja = useLoja() // aberta dentro da loja de uma agência
   const { t }        = useTranslation()
   const { id }       = useParams()
   const navigate     = useNavigate()
@@ -732,7 +734,7 @@ export default function BookingDetail() {
         <div className="lg:grid lg:grid-cols-2 lg:gap-3 space-y-3 lg:space-y-0">
         {/* WhatsApp Support */}
         <button
-          onClick={() => window.open(waSupportLink(), '_blank')}
+          onClick={() => window.open(loja?.zap() || waSupportLink(), '_blank')}
           className="w-full bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm active:bg-gray-50 transition-colors"
         >
           <div className="w-9 h-9 rounded-xl bg-[#E8F8EE] flex items-center justify-center text-[#25D366] shrink-0">
@@ -746,7 +748,7 @@ export default function BookingDetail() {
         </button>
 
         {/* Phone Support */}
-        <a
+        {!loja && <a
           href={`tel:${PHONE_NUMBER.replace(/\D/g, '')}`}
           className="w-full bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm active:bg-gray-50 transition-colors"
         >
@@ -757,7 +759,7 @@ export default function BookingDetail() {
             <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.support.phoneTitle')}</p>
             <p className="text-xs text-gray-400">{PHONE_NUMBER}</p>
           </div>
-        </a>
+        </a>}
         </div>
 
         {/* Cancellation Policy */}

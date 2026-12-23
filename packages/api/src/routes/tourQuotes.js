@@ -13,10 +13,11 @@ import { supabase } from '../supabase.js'
 import { authenticate, requireOperator } from '../middleware/auth.js'
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js'
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js'
-import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived } from '../services/whatsapp.js'
+import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js'
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
+import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 
 const router = Router()
@@ -53,6 +54,8 @@ const createSchema = z.object({
   // Passeio SOB COTAÇÃO (128) de onde o pedido nasceu: a etiqueta que diz à
   // cooperativa "este é o Litoral Leste", mesmo que o cliente mude paradas.
   tour_id:           z.string().uuid().optional().nullable(),
+  // Pedido feito dentro da loja de uma agência (/loja/<@>): vai só para ela.
+  loja:              z.string().trim().max(81).optional().nullable(),
 }).refine((b) => !!b.vehicle_type || b.services.length > 0, { message: MSG_SEM_ITEM, path: ['vehicle_type'] })
 
 // Roteiro em texto (ponto de partida → paradas) para notificações e para o
@@ -107,6 +110,8 @@ function esconderContato(linhas) {
   return (linhas || []).map((q) => {
     if (q.status === 'accepted' && q.booking_id) return q
     const { client_phone, client_name, client_email, ...resto } = q
+    // Cliente da própria loja da agência: ela atende direto.
+    if (q.da_loja) return q
     return { ...resto, customer_locked: true }
   })
 }
@@ -133,8 +138,9 @@ router.post('/', authenticate, async (req, res, next) => {
     })
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
-    const { tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
-    const linha = { ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
+    const { loja: slugLoja, tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
+    const pedido = slugLoja ? await reservarPedido('passeio', slugLoja) : null
+    const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
     let { data, error } = await supabase
       .from('tour_quotes')
@@ -148,7 +154,18 @@ router.post('/', authenticate, async (req, res, next) => {
       ;({ data, error } = await supabase
         .from('tour_quotes').insert({ ...linha, special_notes: obs }).select().single())
     }
+    if (error && pedido) await soltarPedido('passeio', pedido.id)
     if (error) throw error
+    // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
+    if (pedido) {
+      const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
+      notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+        body: `${req.user.full_name} quer ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count })
+        .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
+      return res.status(201).json({ ...data, da_loja: true })
+    }
+
     notifyClientQuoteReceived(supabase, data.user_id)
 
     // Serviço exclusivo de uma agência: o pedido vai só para ela.
@@ -192,7 +209,7 @@ router.get('/', authenticate, async (req, res, next) => {
       .from('tour_quotes').select('*').eq('user_id', req.user.id)
       .order('created_at', { ascending: false })
     if (error) throw error
-    res.json(await comEtiquetaDoPasseio(data))
+    res.json(await comEtiquetaDoPasseio(await soDaLoja('passeio', data, req.query.loja)))
   } catch (err) { next(err) }
 })
 
@@ -203,7 +220,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .from('v_tour_quotes_dashboard').select('*')
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
-    const visiveis = (await comEtiquetaDoPasseio(data)).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
+    const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
     res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(visiveis), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
@@ -226,6 +243,7 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
     {
       const [comDono] = await comEtiquetaDoPasseio([existing])
       if (!podeVerCotacao(comDono?.owner_operator_id, req.user)) return res.status(403).json({ error: 'Este pedido é de um serviço exclusivo de outra agência.' })
+      if (!podeVerCotacao(await donoDoPedido('passeio', existing.id), req.user)) return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' })
     }
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'passeio', existing.id)) {
@@ -246,11 +264,13 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' })
 
     if (!propostaManual) {
+      const loja = await lojaDaCotacao(data.id)
       notifyUser({
         userId: data.user_id, templateKey: 'quote_ready', title: 'Sua cotação de passeio está pronta 💸',
         body: `Seu passeio ${roteiroTexto(data)} saiu por R$ ${quoted_price.toFixed(2)}. Abra o app para aceitar (válido por ${expiryHours}h).`,
+        ...(loja ? { url: loja.caminho + '/minhas-reservas' } : {}),
       })
-      notifyClientTourQuoteReady(supabase, data).catch((err) =>
+      notifyClientTourQuoteReady(supabase, data, loja).catch((err) =>
         console.error('[whatsapp] aviso cliente cotação de passeio falhou:', err.message))
     }
 
@@ -315,7 +335,7 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
       region_id:          quote.region_id,
       service_type:       'tour',
       service_id:         quote.id,
-      operator_id:        quote.quoted_by_user_id,
+      operator_id:        await donoDoPedido('passeio', quote.id) || quote.quoted_by_user_id,
       booking_mode:       'private',
       service_date:       quote.service_date,
       service_time:       quote.service_time,

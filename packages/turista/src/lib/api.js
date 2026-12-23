@@ -1,4 +1,4 @@
-import { raizDoApp } from './lojaAtual.js'
+import { raizDoApp, lojaAtual } from './lojaAtual.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -87,6 +87,11 @@ function refreshOnce() {
   }
   return refreshInFlight
 }
+
+// Dentro da loja de uma agência, os pedidos vão só para ela e as listas trazem
+// só o que é com ela. Quem diz a loja é sempre o endereço.
+const daLoja = () => (lojaAtual() ? '?loja=' + encodeURIComponent(lojaAtual()) : '')
+const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
 
 async function request(path, options = {}, isRetry = false) {
   if (!isRetry && tokenExpiringSoon()) await refreshOnce()
@@ -279,16 +284,16 @@ export const api = {
   transferSurcharge:  (body)        => request('/api/transfers/surcharge', { method: 'POST', body }),
   // Alta temporada (público): regras ativas p/ sinalizar datas no calendário
   getSeasons:         (params = {}) => request(`/api/seasons?${new URLSearchParams(params)}`),
-  requestQuote:       (body)        => request(body?.chave_grupo ? '/api/transfers/quotes/round-trip' : '/api/transfers/quotes', { method: 'POST', body }),
-  getMyQuotes:        ()            => request('/api/transfers/quotes'),
+  requestQuote:       (body)        => request(body?.chave_grupo ? '/api/transfers/quotes/round-trip' : '/api/transfers/quotes', { method: 'POST', body: naLoja(body) }),
+  getMyQuotes:        ()            => request('/api/transfers/quotes' + daLoja()),
   acceptQuote:        (id)          => request(`/api/transfers/quotes/${id}/accept`, { method: 'POST' }),
   rejectQuote:        (id, body)    => request(`/api/transfers/quotes/${id}/reject`, { method: 'POST', body }),
   cancelQuote:        (id)          => request(`/api/transfers/quotes/${id}/cancel`, { method: 'POST' }),
   // Passeio personalizado (cotação) — mesmo fluxo do translado personalizado.
-  requestTourQuote:   (body)        => request('/api/tour-quotes',           { method: 'POST', body }),
+  requestTourQuote:   (body)        => request('/api/tour-quotes',           { method: 'POST', body: naLoja(body) }),
   // Paradas do "Montar meu passeio" (lista do admin, migração 127).
   getTourStops:       (params = {}) => request(`/api/tour-stops?${new URLSearchParams(params)}`),
-  getMyTourQuotes:    ()            => request('/api/tour-quotes'),
+  getMyTourQuotes:    ()            => request('/api/tour-quotes' + daLoja()),
   acceptTourQuote:    (id)          => request(`/api/tour-quotes/${id}/accept`, { method: 'POST' }),
   rejectTourQuote:    (id, body)    => request(`/api/tour-quotes/${id}/reject`, { method: 'POST', body }),
   cancelTourQuote:    (id)          => request(`/api/tour-quotes/${id}/cancel`, { method: 'POST' }),
@@ -298,13 +303,15 @@ export const api = {
   // Pagamentos
   requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body }),
   cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: { items, ...extra } }),
+  // Contagem de visitas e contatos da loja; nunca atrapalha a navegação.
+  contarMovimento:        (slug, tipo) => request(`/api/partner/${encodeURIComponent(slug)}/movimento`, { method: 'POST', body: { tipo }, keepalive: true }).catch(() => {}),
   getPartner:             (slug) => request(`/api/partner/${encodeURIComponent(slug)}`),
   resolveAffiliate:       (code) => request(`/api/affiliate/resolve/${encodeURIComponent(code)}`),
   affiliateActivate:      ()     => request('/api/affiliate/activate', { method: 'POST' }),
   affiliateMe:            ()     => request('/api/affiliate/me'),
   validateCoupon:         (body) => request('/api/payments/validate-coupon', { method: 'POST', body }),
   affiliateSavePix:       (body) => request('/api/affiliate/pix', { method: 'PUT', body }),
-  createPaymentIntent:    (body) => request('/api/payments/intent',       { method: 'POST', body }),
+  createPaymentIntent:    (body) => request('/api/payments/intent',       { method: 'POST', body: naLoja(body) }),
   getCheckoutKey:         (id)   => request(`/api/payments/booking/${id}/checkout-key`),
   // Checkout parcial (R3): cancela as pernas ainda pendentes e libera o
   // pagamento só do(s) veículo(s) já aceito(s). Retorna { dynamic_total, ... }.
@@ -314,7 +321,7 @@ export const api = {
 
   // Reservas
   createBooking: (body) => request('/api/bookings',     { method: 'POST', body }),
-  getMyBookings: ()     => request('/api/bookings'),
+  getMyBookings: ()     => request('/api/bookings' + daLoja()),
 
   // ── Estacionamento (vertical própria) ──────────────────────────
   parkingLots:        (regionId) => request(`/api/parking/lots${regionId ? `?region_id=${regionId}` : ''}`),

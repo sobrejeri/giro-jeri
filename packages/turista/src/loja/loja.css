@@ -1,6 +1,8 @@
 /* Cabeçalho da loja personalizada, na cor da agência (loja/tema.js). */
 .loja-topo, .loja-barra { background: linear-gradient(122deg, rgb(var(--brand-600)) 0%, rgb(var(--brand)) 70%, rgb(var(--brand)) 100%); }
 .loja-topo { position: relative; }
+/* A barra da loja já fica presa no topo: o título das telas rola junto. */
+.loja-conteudo header.sticky { position: static; }
 /* Seletor de idioma no fluxo do cabeçalho (na Lojinha ele é absoluto). */
 .turiva-tours-visual2026 .loja-idiomas .t2026-langs { position: static; margin: 0; display: flex; align-items: center; gap: 6px; }
 @media (min-width: 1024px) {

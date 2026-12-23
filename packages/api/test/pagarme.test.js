@@ -206,7 +206,7 @@ test('a rota cria a linha ANTES do pedido, para o retorno saber o que consultar'
     'sem a linha antes, o link de retorno não tem id para carregar')
 
   // E o link de retorno carrega o id dela.
-  assert.match(executavel, /retornoUrl:\s+base \? `\$\{base\}\/checkout\/processando\?p=\$\{linha\.id\}`/)
+  assert.match(executavel, /retornoUrl:\s+base \? `\$\{base\}\$\{raizDaLoja\(req\.body\?\.loja\)\}\/checkout\/processando\?p=\$\{linha\.id\}`/)
 })
 
 test('o cartão no Pagar.me sai sem split', async () => {

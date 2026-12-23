@@ -18,6 +18,7 @@ import { PlaceInput } from './Transfers'
 import DateSheet from '../components/DateSheet'
 import SeletorDeParada from '../components/SeletorDeParada'
 import { api } from '../lib/api'
+import { useLoja } from '../loja/LojaContext'
 import { somenteTransporte, somenteServicos } from '../lib/transporte'
 import { pontosDaRegiao, normalizarLugar } from '../lib/pontosTuristicos'
 import { useLocaisProximos } from '../lib/locaisProximos'
@@ -90,6 +91,7 @@ function VeiculoLinha({ v, qty, onMais, onMenos }) {
 export default function PasseioPersonalizado() {
   const navigate = useNavigate()
   const { token, user } = useAuth()
+  const loja = useLoja() // pedido feito dentro da loja de uma agência
   const { region } = useRegion()
   // Partida: busca de lugar, com os lugares perto da localização escolhida
   // (pousadas, mercados, praças…) — é onde o cliente está.
@@ -133,10 +135,10 @@ export default function PasseioPersonalizado() {
   const [verVeiculos, setVerVeiculos] = useState(false) // lista de veículos aberta ("Ver tudo")
   const [servicosOn, setServicosOn] = useState({})     // id do serviço (guia) → incluído
   const [vehicleText, setVehicleText] = useState('')   // só se a região não tiver catálogo
-  const [date, setDate] = useState(startOfDay(new Date()))
+  const [date, setDate] = useState(() => { const d = params.get('data'); return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? new Date(d + 'T00:00:00') : startOfDay(new Date()) })
   const [time, setTime] = useState('08:00')
   const [agoraMs, setAgoraMs] = useState(() => Date.now())
-  const [people, setPeople] = useState(2)
+  const [people, setPeople] = useState(() => Math.min(50, Math.max(1, parseInt(params.get('pessoas'), 10) || 2)))
   const [notes, setNotes] = useState('')
   // Pedido sem cadastro: nome + WhatsApp, confirmado por código.
   const [contatoNome, setContatoNome] = useState('')
@@ -369,10 +371,10 @@ export default function PasseioPersonalizado() {
                   <p className="text-[10px] font-bold uppercase tracking-wide text-brand">Passeio escolhido · sob cotação</p>
                   <p className="text-[14px] font-extrabold text-gray-900 leading-snug">{passeio.name}</p>
                   <p className="text-[11px] text-gray-500 leading-snug mt-0.5">
-                    {passeio.short_description?.trim() || 'Roteiro definido. Você recebe o valor pelo WhatsApp.'}
+                    {passeio.short_description?.trim() || (loja ? 'Roteiro definido.' : 'Roteiro definido. Você recebe o valor pelo WhatsApp.')}
                   </p>
                   {!passeio.meeting_point_name && (
-                    <p className="text-[11px] text-gray-400 mt-1">Ponto de partida a combinar com a Turiva.</p>
+                    <p className="text-[11px] text-gray-400 mt-1">{loja ? 'Ponto de partida a combinar com a agência.' : 'Ponto de partida a combinar com a Turiva.'}</p>
                   )}
                 </div>
               </section>
@@ -381,7 +383,7 @@ export default function PasseioPersonalizado() {
             <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-3">
               <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[12px] text-amber-700 leading-relaxed">
-                {roteiroFixo
+                {loja ? `Monte seu roteiro. ${loja.nome} envia o valor e você decide se aceita.` : roteiroFixo
                   ? 'Escolha os detalhes do passeio. A Turiva envia a proposta pelo WhatsApp oficial, sem compromisso.'
                   : passeioId
                     ? (carregandoPasseio ? 'Carregando o passeio selecionado…' : 'Confira se o passeio está disponível para cotação.')
@@ -668,7 +670,7 @@ export default function PasseioPersonalizado() {
             <div className="flex items-start gap-2 px-1">
               <Info size={13} className="text-blue-400 shrink-0 mt-0.5" />
               <p className="text-[11px] text-gray-400 leading-relaxed">
-                Após enviar, a Turiva te chama no WhatsApp oficial com a proposta. Você só paga se aceitar.
+                {loja ? `${loja.nome} responde com o valor em Reservas. Você só paga se aceitar.` : 'Após enviar, a Turiva te chama no WhatsApp oficial com a proposta. Você só paga se aceitar.'}
               </p>
             </div>
 
@@ -686,7 +688,7 @@ export default function PasseioPersonalizado() {
               </button>
               {!canSubmit && !loading && (
                 <p className="text-[11px] text-gray-400 text-center">
-                  {!region?.id ? 'Selecione uma região no topo do app.'
+                  {!region?.id ? (loja ? 'Carregando a região…' : 'Selecione uma região no topo do app.')
                     : !temItem ? 'Selecione um veículo ou um serviço adicional para continuar.'
                     : !token && !contatoCompleto(contatoNome, contatoTel) ? 'Informe seu nome e WhatsApp para receber a cotação.'
                     : !prazo.ok ? prazo.error
@@ -727,9 +729,10 @@ export default function PasseioPersonalizado() {
 // Só no PC: explica o pedido sob cotação ao lado do formulário (ocupa o
 // espaço que sobrava e dá confiança para pedir).
 function ComoFuncionaPC() {
+  const loja = useLoja()
   const passos = [
     ['Monte o roteiro', 'Ponto de partida, paradas, veículo e data.'],
-    ['A Turiva te chama no WhatsApp', 'Do número oficial, com o valor do passeio.'],
+    loja ? [`${loja.nome} envia o valor`, 'A resposta aparece em Reservas.'] : ['A Turiva te chama no WhatsApp', 'Do número oficial, com o valor do passeio.'],
     ['Você decide', 'Só paga se a proposta servir para você.'],
   ]
   return (
@@ -748,12 +751,12 @@ function ComoFuncionaPC() {
           ))}
         </ol>
       </div>
-      <a href={waSupportLink('Olá! Quero ajuda para montar um passeio.')} target="_blank" rel="noreferrer"
+      <a href={loja?.zap('Olá! Quero ajuda para montar um passeio.') || waSupportLink('Olá! Quero ajuda para montar um passeio.')} target="_blank" rel="noreferrer"
         className="flex items-center gap-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 hover:border-[#25D366]/50 transition-colors">
         <span className="w-10 h-10 rounded-xl bg-[#25D366]/10 flex items-center justify-center shrink-0"><Send size={17} className="text-[#128C7E]" /></span>
         <span className="min-w-0">
           <span className="block text-[13px] font-bold text-gray-900">Prefere falar com a gente?</span>
-          <span className="block text-[12px] text-gray-500">Chame a Turiva no WhatsApp</span>
+          <span className="block text-[12px] text-gray-500">Chame {loja ? loja.nome : 'a Turiva'} no WhatsApp</span>
         </span>
       </a>
       <p className="flex items-center gap-1.5 text-[12px] text-gray-500 px-1"><CheckCircle2 size={14} className="text-emerald-500" /> Sem cadastro e sem compromisso.</p>
@@ -772,10 +775,16 @@ function mascararTelefone(tel) {
   return `(${local.slice(0, 2)}) •••••-${local.slice(-4)}`
 }
 
-function PedidoEnviado({ resumo, telefone, onVer, onOutro }) {
+export function PedidoEnviado({ resumo, telefone, onVer, onOutro, outro = 'Montar outro passeio' }) {
+  const loja = useLoja()
   const tel = mascararTelefone(telefone)
   const numeroOficial = `(${TURIVA_WHATSAPP.slice(2, 4)}) ${TURIVA_WHATSAPP.slice(4, 9)}-${TURIVA_WHATSAPP.slice(9)}`
-  const etapas = [
+  const etapas = loja ? [
+    { t: 'Pedido recebido', d: `Já está com ${loja.nome}. Só ela recebeu.`, estado: 'feito' },
+    { t: `${loja.nome} envia o valor`, d: 'A resposta aparece em Reservas.', estado: 'agora' },
+    { t: 'Você aceita e paga', d: 'Só se o valor servir para você.', estado: 'depois' },
+    { t: 'Tudo confirmado', d: 'Os detalhes ficam em Reservas.', estado: 'depois' },
+  ] : [
     { t: 'Pedido recebido', d: 'Já está com a equipe Turiva.', estado: 'feito' },
     { t: 'A Turiva te chama no WhatsApp', d: tel ? `Do nosso número oficial para o seu ${tel}, com o valor do passeio.` : 'Do nosso número oficial, com o valor do passeio.', estado: 'agora' },
     { t: 'Você aceita e paga', d: 'Só se a proposta servir para você.', estado: 'depois' },
@@ -788,7 +797,7 @@ function PedidoEnviado({ resumo, telefone, onVer, onOutro }) {
           <CheckCircle2 size={30} className="text-white" />
         </div>
         <p className="text-[20px] font-extrabold leading-tight">Pedido enviado!</p>
-        <p className="text-[13px] text-white/90 mt-1.5 leading-relaxed">Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.</p>
+        <p className="text-[13px] text-white/90 mt-1.5 leading-relaxed">{loja ? `${loja.nome} vai conferir e enviar o valor.` : 'Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.'}</p>
       </div>
 
       <section className="bg-white rounded-2xl border border-gray-100 px-4 py-3.5">
@@ -831,7 +840,9 @@ function PedidoEnviado({ resumo, telefone, onVer, onOutro }) {
         </ol>
       </section>
 
-      <div className="rounded-2xl bg-[#25D366]/[0.08] border border-[#25D366]/20 px-4 py-3.5">
+      {loja ? <a href={loja.zap(`Olá, ${loja.nome}! Acabei de pedir na sua loja: ${resumo.titulo} — ${resumo.quando}, ${resumo.pessoas} ${resumo.pessoas === 1 ? 'pessoa' : 'pessoas'}.`)}
+        target="_blank" rel="noopener noreferrer" className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1DA851] text-[14px] font-bold text-white">Falar com {loja.nome} no WhatsApp</a>
+      : <div className="rounded-2xl bg-[#25D366]/[0.08] border border-[#25D366]/20 px-4 py-3.5">
         <p className="text-[11px] font-bold text-[#1A8F47] uppercase tracking-wide">WhatsApp oficial da Turiva</p>
         <p className="text-[18px] font-extrabold text-gray-900 mt-0.5 tracking-wide">{numeroOficial}</p>
         <p className="text-[12px] text-gray-600 leading-relaxed mt-1">
@@ -843,14 +854,14 @@ function PedidoEnviado({ resumo, telefone, onVer, onOutro }) {
           💬 Falar com a Turiva agora
         </a>
         <p className="text-[11px] text-gray-500 mt-2 text-center">Para voltar aqui depois, entre com o seu WhatsApp — sem senha.</p>
-      </div>
+      </div>}
 
       <button onClick={onVer}
         className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform shadow-md shadow-brand/20">
         Ver minhas cotações
       </button>
       <button onClick={onOutro} className="w-full text-[13px] font-semibold text-gray-500 py-2">
-        Montar outro passeio
+        {outro}
       </button>
     </div>
   )

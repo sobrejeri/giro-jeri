@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, Check, ChevronDown, Copy, Lock, LogOut, MessageCircle, RefreshCw } from 'lucide-react'
+import { CalendarClock, Check, ChevronDown, Copy, Lock, LogOut, MessageCircle, QrCode, RefreshCw } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { contador, dataBR, linkZap } from '../lib/mensalidade'
@@ -29,7 +29,33 @@ export function useMensalidade() {
   return q
 }
 
+// Pix gerado na hora: caiu, o acesso libera sozinho.
+function PixAutomatico({ m }) {
+  const qc = useQueryClient()
+  const [copiado, setCopiado] = useState(false)
+  const gerar = useMutation({ mutationFn: () => api.gerarPixMensalidade() })
+  const c = gerar.data
+  const consulta = useQuery({ queryKey: ['mensalidade-pix', c?.id], queryFn: () => api.statusPixMensalidade(c.id), enabled: !!c, refetchInterval: (x) => (x.state.data?.status === 'pendente' || !x.state.data ? 5_000 : false) })
+  const status = consulta.data?.status
+  useEffect(() => { if (status === 'pago') qc.invalidateQueries({ queryKey: ['mensalidade'] }) }, [status, qc])
+  const copiar = async () => { try { await navigator.clipboard.writeText(c.pix_code); setCopiado(true); setTimeout(() => setCopiado(false), 2500) } catch { /* o código fica selecionável */ } }
+  if (status === 'pago') return <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-500/15 p-4 font-semibold text-emerald-300"><Check size={20} className="shrink-0"/>Pagamento confirmado. Acesso liberado.</p>
+  if (status === 'revisar') return <p role="status" className="rounded-xl bg-amber-400/10 p-4 text-sm font-semibold text-amber-200">Recebemos seu Pix. A Turiva vai conferir e liberar.</p>
+  if (!c || status === 'expirado') return <div>
+    <button type="button" disabled={gerar.isPending} onClick={() => gerar.mutate()} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-bold text-white disabled:opacity-60"><QrCode size={19} aria-hidden="true"/>{gerar.isPending ? 'Gerando…' : status === 'expirado' ? 'Gerar outro Pix' : `Pagar ${brl(m.valor)} com Pix`}</button>
+    <p className="mt-2 text-xs text-zinc-400">{status === 'expirado' ? 'O código anterior venceu.' : 'Libera sozinho assim que o Pix cair.'}</p>
+    {gerar.isError && <p role="alert" className="mt-2 text-sm text-red-400">{gerar.error.message}</p>}</div>
+  return <div className="rounded-xl bg-white/5 p-4 text-center">
+    {c.qr_base64 && <img src={'data:image/png;base64,' + c.qr_base64} alt="QR code do Pix" className="mx-auto h-44 w-44 rounded-xl bg-white p-2"/>}
+    <p className="mt-3 select-all truncate rounded-lg bg-black/40 px-3 py-2 text-left text-xs text-zinc-300">{c.pix_code}</p>
+    <button type="button" onClick={copiar} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white font-bold text-gray-900">{copiado ? <Check size={18}/> : <Copy size={18}/>}{copiado ? 'Copiado' : 'Copiar código Pix'}</button>
+    <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-zinc-300"><RefreshCw size={14} className="animate-spin" aria-hidden="true"/>Aguardando o pagamento</p>
+    {c.expira_em && <p className="mt-1 text-xs text-zinc-400">Código válido até {new Date(c.expira_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>}
+  </div>
+}
+
 function ComoPagar({ m }) {
+  const [manual, setManual] = useState(false)
   const { user } = useAuth()
   const qc = useQueryClient()
   const [copiado, setCopiado] = useState(false)
@@ -42,13 +68,15 @@ function ComoPagar({ m }) {
   }
   return <div className="space-y-3">
     {m.valor ? <div className="flex items-baseline justify-between"><span className="text-sm text-zinc-400">Valor da mensalidade</span><strong className="text-xl text-white">{brl(m.valor)}</strong></div> : null}
-    {m.pix ? <div className="rounded-xl bg-white/5 p-3">
+    {m.pix_automatico && <PixAutomatico m={m}/>}
+    {m.pix_automatico && m.pix && !manual && <button type="button" onClick={() => setManual(true)} className="h-10 w-full text-sm font-semibold text-zinc-300 underline">Pagar pela chave Pix</button>}
+    {m.pix_automatico && !manual ? null : m.pix ? <div className="rounded-xl bg-white/5 p-3">
       <p className="text-xs text-zinc-400">Chave Pix{m.pix.nome ? ` · ${m.pix.nome}` : ''}</p>
       <div className="mt-1 flex items-center gap-3"><p className="min-w-0 flex-1 select-all break-all text-[15px] font-semibold text-white">{m.pix.chave}</p>
         <button type="button" onClick={copiar} className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-bold text-gray-900">{copiado ? <Check size={16}/> : <Copy size={16}/>}{copiado ? 'Copiado' : 'Copiar'}</button></div>
       {erroCopia && <p className="mt-1 text-xs text-amber-300">Segure o dedo na chave para copiar.</p>}
     </div> : <p className="rounded-xl bg-white/5 p-3 text-sm text-zinc-300">Fale com a Turiva para receber os dados do pagamento.</p>}
-    {avisou ? <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-500/15 p-3 text-sm font-semibold text-emerald-300"><Check size={18} className="shrink-0"/>Pagamento avisado. A Turiva vai conferir e liberar.</p>
+    {m.pix_automatico && !manual && !avisou ? null : avisou ? <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-500/15 p-3 text-sm font-semibold text-emerald-300"><Check size={18} className="shrink-0"/>Pagamento avisado. A Turiva vai conferir e liberar.</p>
       : m.pix && <button type="button" disabled={avisar.isPending} onClick={() => avisar.mutate()} className="h-12 w-full rounded-xl bg-brand font-bold text-white disabled:opacity-60">{avisar.isPending ? 'Avisando…' : 'Já paguei'}</button>}
     {avisar.isError && <p role="alert" className="text-sm text-red-400">{avisar.error.message}</p>}
     {zap && <a href={zap} target="_blank" rel="noreferrer" className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-bold text-white"><MessageCircle size={17}/>Falar com a Turiva</a>}

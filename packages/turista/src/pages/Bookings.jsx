@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
 import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
+import { useLoja } from '../loja/LojaContext'
 import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
 import ReviewSheet from '../components/ReviewSheet'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -993,6 +994,7 @@ export default function Bookings() {
   ]
 
   const location = useLocation()
+  const loja = useLoja() // dentro da loja de uma agência, só o que é com ela
   const [tab,           setTab]           = useState('todos')
   const [showSearch,    setShowSearch]    = useState(!!location.state?.q)
   const [searchTerm,    setSearchTerm]    = useState(location.state?.q || '')
@@ -1335,7 +1337,7 @@ export default function Bookings() {
 
       {/* List */}
       <main className="px-4 pt-4 space-y-3 lg:max-w-[2000px] lg:mx-auto">
-        <ParkingReservas tab={tab} />
+        {!loja && <ParkingReservas tab={tab} />}
         {(isLoading || quotesLoading) ? (
           <div className="py-16"><PageSpinner /></div>
         ) : listItems.length === 0 ? (
@@ -1347,7 +1349,7 @@ export default function Bookings() {
               {all.length === 0 ? 'Nenhuma reserva ainda.' : 'Nenhuma reserva aqui.'}
             </p>
             <p className="text-[12px] text-gray-400">
-              {all.length === 0 ? 'Faça sua primeira reserva de passeio ou transfer!' : 'Suas reservas aparecerão aqui.'}
+              {all.length === 0 && loja ? `O que você pedir a ${loja.nome} aparece aqui.` : all.length === 0 ? 'Faça sua primeira reserva de passeio ou transfer!' : 'Suas reservas aparecerão aqui.'}
             </p>
           </div>
         ) : (

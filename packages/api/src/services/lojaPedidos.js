@@ -1,0 +1,125 @@
+// Pedidos feitos DENTRO da loja de uma agência (/loja/<@>). São exclusivos dela:
+// nenhuma outra agência vê, cota ou é avisada. Sem linha em loja_pedidos, a
+// cotação é comum e segue a regra de sempre.
+import { randomUUID } from 'node:crypto';
+import { supabase } from '../supabase.js';
+import { lerLoja } from '../lib/lojaAgencia.js';
+import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
+import { agenciaBloqueada, semTabela } from './mensalidade.js';
+
+const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
+export const SLUG_LOJA = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
+
+// A agência da loja, só se ela pode receber pedido agora. O endereço vem do
+// cliente; quem decide é o servidor.
+export async function agenciaDaLoja(slug, db = supabase) {
+  const s = String(slug || '').toLowerCase().trim().replace(/^@/, '');
+  if (!SLUG_LOJA.test(s)) return null;
+  for (const campo of ['partner_slug', 'username']) {
+    const { data, error } = await db.from('users').select('id, full_name, username, partner_slug, store_settings')
+      .eq(campo, s).eq('user_type', 'operator').eq('is_active', true).maybeSingle();
+    if (error && error.code !== '42703') throw error;
+    if (data) return { ...data, loja: lerLoja(data.store_settings) };
+  }
+  return null;
+}
+
+// Reserva o pedido para a agência ANTES de a cotação existir e devolve o id que
+// ela vai usar: assim nunca há um instante em que as outras agências a vejam.
+export async function reservarPedido(tipo, slug, db = supabase) {
+  const a = await agenciaDaLoja(slug, db);
+  if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
+    throw erro(409, 'Esta loja não está recebendo pedidos agora.');
+  }
+  const cotacao_id = randomUUID();
+  const { error } = await db.from('loja_pedidos').insert({ tipo, cotacao_id, operator_id: a.id });
+  if (semTabela(error)) throw erro(503, 'Os pedidos pela loja ainda não foram liberados. Fale com a agência pelo WhatsApp.');
+  if (error) throw error;
+  return { id: cotacao_id, agencia: a };
+}
+
+// Os pedidos pela loja já funcionam neste banco? Enquanto a tabela não existe, a
+// loja segue mandando o cliente para o WhatsApp da agência.
+let liberado = false, conferir = 0;
+export async function pedidosLiberados(db = supabase) {
+  if (liberado || Date.now() < conferir) return liberado;
+  const { error } = await db.from('loja_pedidos').select('cotacao_id').limit(1);
+  liberado = !error; conferir = Date.now() + 60_000;
+  return liberado;
+}
+
+// A cotação não chegou a existir: a reserva dela não conta como pedido.
+export const soltarPedido = (tipo, id, db = supabase) => db.from('loja_pedidos').delete().eq('tipo', tipo).eq('cotacao_id', id);
+
+// Map(cotacao_id → operator_id). Se a leitura falhar, falha: mostrar o pedido
+// de uma loja para outra agência seria pior do que tentar de novo.
+export async function donosDosPedidos(tipo, ids, db = supabase) {
+  const donos = new Map(), lista = [...new Set((ids || []).filter(Boolean))];
+  for (let i = 0; i < lista.length; i += 100) {
+    const { data, error } = await db.from('loja_pedidos').select('cotacao_id, operator_id').eq('tipo', tipo).in('cotacao_id', lista.slice(i, i + 100));
+    if (semTabela(error)) return donos;
+    if (error) throw error;
+    for (const d of data || []) donos.set(d.cotacao_id, d.operator_id);
+  }
+  return donos;
+}
+
+// Lista do painel: tira os pedidos das outras lojas e marca os da própria.
+export async function pedidosVisiveis(tipo, linhas, user, db = supabase) {
+  const donos = await donosDosPedidos(tipo, (linhas || []).map((q) => q.id), db);
+  return (linhas || []).filter((q) => !donos.has(q.id) || user.user_type === 'admin' || donos.get(q.id) === user.id)
+    .map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q));
+}
+export const donoDoPedido = async (tipo, id, db = supabase) => (await donosDosPedidos(tipo, [id], db)).get(id) || null;
+
+// "Minhas reservas" dentro da loja: só as cotações pedidas nela.
+export async function soDaLoja(tipo, linhas, slug, db = supabase) {
+  if (!slug) return linhas || [];
+  const a = await agenciaDaLoja(slug, db);
+  if (!a) return [];
+  const donos = await donosDosPedidos(tipo, (linhas || []).map((q) => q.id), db);
+  return (linhas || []).filter((q) => donos.get(q.id) === a.id);
+}
+
+// Para as mensagens: nome e endereço da loja de onde veio a cotação ou a
+// reserva que nasceu dela. Melhor esforço: null = pedido comum.
+export async function lojaDaCotacao(id, db = supabase) {
+  if (!id) return null;
+  try {
+    const { data } = await db.from('loja_pedidos').select('operator_id').eq('cotacao_id', id).maybeSingle();
+    if (!data) return null;
+    const { data: u } = await db.from('users').select('id, full_name, username, partner_slug').eq('id', data.operator_id).maybeSingle();
+    const slug = u?.username || u?.partner_slug;
+    return slug ? { id: u.id, nome: u.full_name, slug, caminho: `/loja/${slug}` } : null;
+  } catch { return null; }
+}
+
+// Resultados do mês da loja, com o mês anterior para comparar.
+export async function resultadosDaLoja(operatorId, { db = supabase, agora = Date.now() } = {}) {
+  const hoje = hojeFortaleza(agora), inicio = hoje.slice(0, 7) + '-01';
+  const inicioAnterior = somarDias(inicio, -1).slice(0, 7) + '-01';
+  // Mesmo trecho do mês anterior: dia 10 se compara com o dia 10.
+  const fimAnterior = somarDias(inicioAnterior, Number(hoje.slice(8)) - 1);
+  const corte = fimAnterior < inicio ? fimAnterior : somarDias(inicio, -1);
+  const instante = (d) => d + 'T03:00:00Z';
+  const [mov, ped] = await Promise.all([
+    db.from('loja_movimento_dia').select('dia, visitas, contatos').eq('operator_id', operatorId).gte('dia', inicioAnterior),
+    db.from('loja_pedidos').select('cotacao_id, created_at').eq('operator_id', operatorId).gte('created_at', instante(inicioAnterior)).limit(5000),
+  ]);
+  if (semTabela(mov.error) || semTabela(ped.error)) return { available: false };
+  if (mov.error || ped.error) throw mov.error || ped.error;
+  const soma = (de, ate) => {
+    const m = (mov.data || []).filter((d) => d.dia >= de && d.dia <= ate);
+    const p = (ped.data || []).filter((d) => d.created_at >= instante(de) && d.created_at < instante(somarDias(ate, 1)));
+    return { visitas: m.reduce((t, d) => t + d.visitas, 0), contatos: m.reduce((t, d) => t + d.contatos, 0), pedidos: p.length, ids: p.map((d) => d.cotacao_id) };
+  };
+  const atual = soma(inicio, hoje), antes = soma(inicioAnterior, corte);
+  let reservas = 0, valor = 0;
+  for (let i = 0; i < atual.ids.length; i += 100) {
+    const { data, error } = await db.from('bookings').select('total_amount').in('service_id', atual.ids.slice(i, i + 100)).eq('status_commercial', 'paid');
+    if (error) throw error;
+    for (const b of data || []) { reservas += 1; valor += Math.round(Number(b.total_amount || 0) * 100); }
+  }
+  delete atual.ids; delete antes.ids;
+  return { available: true, inicio, ate: hoje, atual: { ...atual, reservas, valor: valor / 100 }, anterior: antes };
+}

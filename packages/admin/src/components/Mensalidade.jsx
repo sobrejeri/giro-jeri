@@ -98,15 +98,19 @@ function Plano({ agencia, m, padrao, onClose }) {
   </form>
 }
 
-export function AjustesMensalidade({ atual, onClose }) {
+export function AjustesMensalidade({ atual, pixDisponivel, onClose }) {
   const [chave, setChave] = useState(atual.pix_chave || '')
   const [nome, setNome] = useState(atual.pix_nome || '')
   const [valor, setValor] = useState(paraTexto(atual.valor_padrao))
-  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor) }), onClose)
+  const [auto, setAuto] = useState(atual.pix_automatico === 'true')
+  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_automatico: auto, pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor) }), onClose)
   return <Modal open onClose={onClose} title="Pix e valor da mensalidade"><form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
     <label className="block text-sm text-gray-400">Chave Pix que recebe<input value={chave} maxLength={140} onChange={e => setChave(e.target.value)} className={campo}/></label>
     <label className="block text-sm text-gray-400">Nome que aparece no Pix<input value={nome} maxLength={80} onChange={e => setNome(e.target.value)} className={campo}/></label>
     <label className="block text-sm text-gray-400">Valor padrão (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
+    <button type="button" role="switch" aria-checked={auto} disabled={!pixDisponivel && !auto} onClick={() => setAuto(a => !a)} className="flex w-full items-center gap-3 rounded-lg border border-gray-700 p-3 text-left disabled:opacity-60">
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-100">Pix automático</span><span className="block text-sm text-gray-400">{pixDisponivel ? 'A agência gera o código no painel e o acesso libera sozinho. O valor cai na conta Mercado Pago da Turiva.' : 'O Mercado Pago não está configurado no servidor.'}</span></span>
+      <span className={'relative h-6 w-11 shrink-0 rounded-full transition-colors ' + (auto ? 'bg-emerald-600' : 'bg-gray-700')}><span className={'absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ' + (auto ? 'translate-x-[22px]' : 'translate-x-0.5')}/></span></button>
     <p className="text-sm text-gray-500">A agência vê estes dados ao pagar. O valor pode ser diferente em cada agência.</p>
     <Erro m={acao}/><Principal disabled={acao.isPending}>{acao.isPending ? 'Salvando…' : 'Salvar'}</Principal></form></Modal>
 }

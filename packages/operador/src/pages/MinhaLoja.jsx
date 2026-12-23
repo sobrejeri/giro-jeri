@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Store, Camera, Loader2, Copy, Check, ExternalLink, MessageCircle, Plus, X, Share2, AtSign, Circle, CheckCircle2, ChevronRight } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
+import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
 
@@ -239,6 +240,7 @@ export default function MinhaLoja() {
         </div>
       </aside>
 
+      <ResultadosLoja personalizada={data.store.personalizada}/>
       <MeusServicos/>
       {!data.store.personalizada && <ConvitePersonalizada/>}
 

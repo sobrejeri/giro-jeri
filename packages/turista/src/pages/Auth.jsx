@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { MapPin, Eye, EyeOff, ArrowLeft, CheckCircle2, MessageCircle } from 'lucide-react'
+import { useLoja } from '../loja/LojaContext'
+import { LogoDaLoja } from '../loja/pecas'
 import PhoneInput from '../components/PhoneInput'
 import { destinoSeguro } from '../lib/destinoSeguro'
 import EntrarComWhatsApp from '../components/EntrarComWhatsApp'
@@ -45,6 +47,7 @@ export default function Auth({ defaultTab = 'login' }) {
   const location  = useLocation()
   const { login } = useAuth()
   const { t }     = useTranslation()
+  const loja      = useLoja()
   // Destino após login: state do PrivateRoute (deep link) ou ?next= (sessão
   // que caiu no meio do uso). Só aceita caminho interno (começa com "/" e não
   // "//") pra evitar open-redirect.
@@ -218,13 +221,13 @@ export default function Auth({ defaultTab = 'login' }) {
       {/* Hero */}
       {/* O título acompanha a aba: entrar, criar conta ou recuperar a senha. */}
       <div className="lg:hidden bg-white pt-16 pb-5 px-6">
-        <img
+        {loja ? <div className="mb-4 w-fit rounded-2xl ring-1 ring-gray-100"><LogoDaLoja tamanho="h-12 w-12 text-xl" /></div> : <img
           src={import.meta.env.BASE_URL + 'logo-icon.jpeg'}
           alt="Turiva"
           className="w-12 h-12 rounded-xl mb-4 object-cover"
-        />
+        />}
         <h1 className="font-extrabold text-[26px] text-gray-900 leading-tight">
-          {tab === 'register' ? 'Crie sua conta' : tab === 'forgot' ? 'Recuperar senha' : 'Entre na Turiva'}
+          {tab === 'register' ? 'Crie sua conta' : tab === 'forgot' ? 'Recuperar senha' : loja ? 'Entre para ver suas reservas' : 'Entre na Turiva'}
         </h1>
         <p className="text-[14px] text-gray-500 mt-1">
           {tab === 'register' ? 'É grátis e leva menos de 1 minuto.' : tab === 'forgot' ? 'Enviamos um link para você criar uma nova senha.' : t('auth.subtitle')}

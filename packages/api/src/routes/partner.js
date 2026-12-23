@@ -5,10 +5,14 @@
 // /payments/request e /payments/cart-request (resolvendo o slug de novo lá).
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
-import { agenciaBloqueada } from '../services/mensalidade.js';
+import rateLimit from 'express-rate-limit';
+import { lerLoja, lojaPublica } from '../lib/lojaAgencia.js';
+import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 
 export const partnerRouter = Router();
+// Impede que alguém infle os números da loja num laço.
+const limiteMovimento = rateLimit({ windowMs: 10 * 60 * 1000, max: 30, message: { error: 'Muitas requisições.' } });
 
 // Resolve um slug para os dados públicos do operador ativo.
 export async function resolvePartner(slug) {
@@ -40,6 +44,31 @@ async function resolverEnderecoDaLoja(slug) {
   // Agência nova ainda sem o código do link: cria aqui para a loja abrir.
   return { ...data, partner_slug: await garantirSlugParceiro(data) };
 }
+
+// Lojas no ar, para a prévia do link no WhatsApp (páginas geradas na
+// publicação do site). Só o que a própria loja já mostra a qualquer visitante.
+partnerRouter.get('/lojas/publicas', async (_req, res, next) => {
+  try {
+    const { data, error } = await supabase.from('users')
+      .select('id, full_name, username, partner_slug, profile_photo_url, cover_photo_url, store_settings')
+      .eq('user_type', 'operator').eq('is_active', true).not('store_settings', 'is', null).limit(1000);
+    if (error) throw error;
+    const abertas = (await semBloqueadas(data || [])).filter((u) => lerLoja(u.store_settings).active);
+    res.set('Cache-Control', 'public, max-age=300').json(abertas.map((u) => {
+      const l = lojaPublica(u.store_settings, u.cover_photo_url);
+      return { slugs: [u.username, u.partner_slug].filter(Boolean), nome: u.full_name, texto: l.bio, cidade: l.city, capa: l.cover_url, foto: u.profile_photo_url || null };
+    }));
+  } catch (err) { next(err); }
+});
+
+// Movimento da loja: só a contagem do dia, sem guardar quem visitou.
+partnerRouter.post('/:slug/movimento', limiteMovimento, async (req, res) => {
+  res.status(204).end();
+  try {
+    const p = await resolvePartner(req.params.slug) || await resolverEnderecoDaLoja(req.params.slug);
+    if (p) await supabase.rpc('contar_movimento_loja', { p_operator: p.id, p_contato: req.body?.tipo === 'contato' });
+  } catch (e) { console.error('[loja] contagem falhou:', e.message); }
+});
 
 partnerRouter.get('/:slug', async (req, res, next) => {
   try {

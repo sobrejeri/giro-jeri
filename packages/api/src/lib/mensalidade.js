@@ -34,7 +34,7 @@ const CONCLUIR = [
   `POST /api/operator/pdv/caixa/(abrir|fechar)`,
   `POST /api/operator/pdv/caixas/${ID}/contagem`,
   'POST /api/operator/pdv/despesas',
-  'POST /api/operator/mensalidade/ja-paguei',
+  'POST /api/operator/mensalidade/(ja-paguei|pix)',
 ].map((r) => new RegExp(`^${r}/?$`));
 const SOLICITACOES = /^\/api\/(transfers\/quotes|tour-quotes)\/pending\/?$/;
 

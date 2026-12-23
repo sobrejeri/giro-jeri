@@ -17,8 +17,14 @@ const TURISTA_APP = (process.env.TURISTA_APP_URL || 'https://sobrejeri.github.io
 const COOP_APP    = (process.env.COOP_APP_URL    || 'https://sobrejeri.github.io/giro-jeri/operador').replace(/\/$/, '');
 
 // Deep links prontos.
-const linkBookingPay  = (id) => `${TURISTA_APP}/minhas-reservas/${id}`;
-const linkMyBookings  = ()   => `${TURISTA_APP}/minhas-reservas`;
+const linkBookingPay  = (id, loja) => `${TURISTA_APP}${loja?.caminho || ''}/minhas-reservas/${id}`;
+const linkMyBookings  = (loja) => `${TURISTA_APP}${loja?.caminho || ''}/minhas-reservas`;
+// Reserva que nasceu na loja de uma agência: nome dela na mensagem e link de
+// volta para a loja, nunca para o site oficial.
+const daLoja = async (db, booking) => (booking?.service_id === undefined
+  ? (await import('./lojaPedidos.js')).lojaDaCotacao((await db.from('bookings').select('service_id').eq('id', booking.id).maybeSingle()).data?.service_id, db)
+  : (await import('./lojaPedidos.js')).lojaDaCotacao(booking.service_id, db));
+const marca = (loja) => (loja ? loja.nome : 'TURIVA');
 const linkCoopRides   = ()   => `${COOP_APP}/reservas`;
 // Link público da Ordem de Serviço (token assinado) — abre sem login e tem
 // botão de baixar. Substitui o envio do PDF como anexo, que esbarrava em
@@ -591,21 +597,30 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   await sendToMany(operators.map((op) => op.phone), message)
 }
 
+// Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
+export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas }) {
+  const phone = agencia?.loja?.whatsapp
+  if (!isWhatsappEnabled() || !phone) return { skipped: true }
+  await sendToMany([phone],
+    `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
+    `Só você recebeu este pedido. Envie o valor pelo painel.\n👉 Responder: ${linkCoopRides()}`)
+}
+
 // Cotação de passeio precificada → cliente vê o valor e decide (botão clicável).
-export async function notifyClientTourQuoteReady(supabase, quote) {
+export async function notifyClientTourQuoteReady(supabase, quote, loja = null) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   const phone = await userPhone(supabase, quote.user_id)
   if (!phone) return { skipped: true }
   const rota = roteiroTexto(quote)
   const message =
-    `*TURIVA* · Cotação de passeio pronta 💸\n` +
+    `*${marca(loja)}* · Cotação de passeio pronta 💸\n` +
     `\n` +
     `Seu passeio personalizado foi precificado!\n` +
     `${rota ? `${rota}\n` : ''}` +
     `💰 *${fmtBRL(quote.quoted_price)}*\n` +
     `\n` +
     `Aceite e pague para confirmar (válido por tempo limitado).`
-  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings())
+  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings(loja))
 }
 
 /**
@@ -891,9 +906,10 @@ export async function notifyClientBookingAccepted(supabase, booking) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
+  const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Reserva aceita 🎉\n` +
+    `*${marca(loja)}* · Reserva aceita 🎉\n` +
     `\n` +
     `Um operador aceitou seu ${tipo.toLowerCase()}!\n` +
     `${rota ? `${rota}\n` : ''}` +
@@ -903,7 +919,7 @@ export async function notifyClientBookingAccepted(supabase, booking) {
     `\n` +
     `Falta só o pagamento para confirmar.`
   // Item 1: botão de pagamento no WhatsApp (cai para link em texto se preciso).
-  await sendButtonLink(phone, message, 'Pagar agora', linkBookingPay(booking.id))
+  await sendButtonLink(phone, message, 'Pagar agora', linkBookingPay(booking.id, loja))
 }
 
 // ── CICLO DA CORRIDA (operador) ─────────────────────
@@ -913,9 +929,10 @@ export async function notifyClientRideStarted(supabase, booking) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
+  const loja = await daLoja(supabase, booking)
   const { tipo } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Embarque confirmado ✅\n\n` +
+    `*${marca(loja)}* · Embarque confirmado ✅\n\n` +
     `Seu ${tipo.toLowerCase()} (${booking.booking_code || '-'}) começou. Boa viagem! 🌴`
   await sendToMany([phone], message)
 }
@@ -926,12 +943,13 @@ export async function notifyClientRideCompleted(supabase, booking) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
+  const loja = await daLoja(supabase, booking)
   const { tipo } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Serviço concluído ✅\n\n` +
+    `*${marca(loja)}* · Serviço concluído ✅\n\n` +
     `Seu ${tipo.toLowerCase()} (${booking.booking_code || '-'}) foi finalizado. ` +
     `Esperamos que tenha sido incrível! 🌅\n\n` +
-    `Obrigado por escolher a Turiva.`
+    `Obrigado por escolher ${loja ? loja.nome : 'a Turiva'}.`
   await sendToMany([phone], message)
 }
 
@@ -941,23 +959,24 @@ export async function notifyClientReviewRequest(supabase, booking) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
+  const loja = await daLoja(supabase, booking)
   const { tipo } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Conte como foi! ⭐\n\n` +
+    `*${marca(loja)}* · Conte como foi! ⭐\n\n` +
     `Que tal avaliar seu ${tipo.toLowerCase()} (${booking.booking_code || '-'})? ` +
     `Sua opinião ajuda o operador e outros viajantes. Leva 1 minutinho. 🙏`
-  await sendButtonLink(phone, message, 'Avaliar agora', linkBookingPay(booking.id))
+  await sendButtonLink(phone, message, 'Avaliar agora', linkBookingPay(booking.id, loja))
 }
 
 // Cotação personalizada precificada → cliente vê o valor e decide.
-export async function notifyClientQuoteReady(supabase, quote) {
+export async function notifyClientQuoteReady(supabase, quote, loja = null) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   const phone = await userPhone(supabase, quote.user_id)
   if (!phone) return { skipped: true }
   const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
   const volta = voltaSolicitadaWhatsApp(quote)
   const message =
-    `*TURIVA* · Cotação pronta 💸\n` +
+    `*${marca(loja)}* · Cotação pronta 💸\n` +
     `\n` +
     `Seu translado personalizado foi precificado!\n` +
     `${rota ? `${rota}\n` : ''}` +
@@ -967,7 +986,7 @@ export async function notifyClientQuoteReady(supabase, quote) {
       ? 'Você também solicitou a volta. O aceite desta cotação reserva apenas a ida. Combine a volta separadamente antes de pagar.'
       : 'Aceite e pague para confirmar (válido por tempo limitado).')
   // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
-  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings())
+  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings(loja))
 }
 
 // Pin do ponto de EMBARQUE para o TURISTA (onde ele vai embarcar) — igual ao do
@@ -994,9 +1013,10 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
+  const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = bookingSummary(booking)
   const message =
-    `*TURIVA* · Pagamento confirmado ✅\n` +
+    `*${marca(loja)}* · Pagamento confirmado ✅\n` +
     `\n` +
     `Pagamento confirmado para a reserva de ${tipo.toLowerCase()} abaixo.\n` +
     `${rota ? `${rota}\n` : ''}` +
@@ -1005,7 +1025,7 @@ export async function notifyClientPaymentConfirmed(supabase, booking) {
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`
   // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
-  await sendButtonLink(phone, message, 'Ver reserva', linkBookingPay(booking.id))
+  await sendButtonLink(phone, message, 'Ver reserva', linkBookingPay(booking.id, loja))
   // Pin do ponto de embarque para o turista (ex.: heliponto do voo). No-op sem coords.
   await enviarEmbarquePinCliente(supabase, booking, phone)
 }

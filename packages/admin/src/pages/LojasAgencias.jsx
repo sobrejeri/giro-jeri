@@ -42,7 +42,7 @@ export default function LojasAgencias() {
       {mens.data?.available && <button type="button" onClick={() => setAjustes(true)} className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-gray-700 px-3 text-sm font-semibold text-gray-200"><Settings2 size={16}/>Pix e valor</button>}</div>
     {mens.data?.available === false && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">A mensalidade ainda não foi liberada no banco. Falta rodar o comando no Supabase.</p>}
     {mens.isError && <p role="alert" className="mt-4 text-sm font-semibold text-red-400">Não foi possível carregar as mensalidades. <button type="button" onClick={() => mens.refetch()} className="underline">Tentar de novo</button></p>}
-    {mens.data?.available && !mens.data.ajustes.pix_chave && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Cadastre a chave Pix em “Pix e valor”: é ela que a agência vê na hora de pagar.</p>}
+    {mens.data?.available && !mens.data.ajustes.pix_chave && mens.data.ajustes.pix_automatico !== 'true' && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Cadastre a chave Pix em “Pix e valor”: é ela que a agência vê na hora de pagar.</p>}
     {mens.data?.available && <p className="mt-4 text-sm text-gray-400">Recebido neste mês: <strong className="text-gray-100">{brl(mens.data.recebido_mes)}</strong></p>}
     <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar">{FILTROS.map(([k, r, f]) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
       className={'h-9 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{r}{k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : ''}</button>)}</div>
@@ -73,6 +73,6 @@ export default function LojasAgencias() {
         </div>}
       </li>)}</ul>}
     {gerir && <GerirMensalidade agencia={gerir} m={de(gerir.id)} padrao={mens.data?.ajustes?.valor_padrao} onClose={() => setGerir(null)}/>}
-    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} onClose={() => setAjustes(false)}/>}
+    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} onClose={() => setAjustes(false)}/>}
   </div>
 }
