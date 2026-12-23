@@ -1,4 +1,4 @@
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useRef, useState } from 'react'
 import Sidebar from './Sidebar'
 import Header from './Header'
@@ -6,7 +6,8 @@ import NovaSolicitacaoPopup from '../NovaSolicitacaoPopup'
 import PushPrompt from '../PushPrompt'
 import SeloDoApp from '../SeloDoApp'
 import { LembreteCaixa } from '../pdv/comum'
-import { BloqueioMensalidade, CartaoMensalidade, FaixaMensalidade, useMensalidade } from '../Mensalidade'
+import { BloqueioMensalidade, CartaoMensalidade, FaixaConcluir, FaixaMensalidade, textoAbertos, useMensalidade } from '../Mensalidade'
+import { TELAS_CONCLUIR } from '../../lib/mensalidade'
 import { useAuth } from '../../contexts/AuthContext'
 
 export default function Layout() {
@@ -31,27 +32,36 @@ export default function Layout() {
   const navigate = useNavigate()
   const mensalidade = useMensalidade()
   const m = mensalidade.data
-  if (m?.bloqueada) return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()} />
+  // Vencida: a tela de pagamento cobre tudo. Quem tem serviço em aberto entra
+  // só para concluir; terminou o último, a cobertura volta sozinha.
+  const [concluindo, setConcluindo] = useState(false)
+  const restrito = !!m?.bloqueada
+  if (restrito && !(concluindo && textoAbertos(m.abertos))) {
+    return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()}
+      onConcluir={() => { setConcluindo(true); navigate(m.abertos.reservas ? '/dashboard' : '/caixa?aba=extrato', { replace: true }) }} />
+  }
+  if (restrito && !TELAS_CONCLUIR.includes(pathname)) return <Navigate to="/dashboard" replace />
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden" onTouchStart={inicio} onTouchEnd={fim}>
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenu={() => setNavOpen(true)} />
+        {restrito && <FaixaConcluir m={m} onPagar={() => setConcluindo(false)} />}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 scrollbar-thin">
-          {m?.controlada && (['/dashboard', '/estacionamento'].includes(pathname)
+          {m?.controlada && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
             ? <CartaoMensalidade m={m} />
             : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}
           <Outlet />
         </main>
       </div>
       {/* Aviso flutuante de nova solicitação — em qualquer tela do operador. */}
-      <NovaSolicitacaoPopup />
+      {!restrito && <NovaSolicitacaoPopup />}
       {/* Convite para ativar notificações no celular. */}
       <PushPrompt />
       {/* Número de não lidas no ícone do app instalado. */}
       <SeloDoApp />
-      {lembrarCaixa && <LembreteCaixa />}
+      {lembrarCaixa && !restrito && <LembreteCaixa />}
     </div>
   )
 }

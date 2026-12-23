@@ -54,6 +54,17 @@ function PasseioDoGuia() {
 }
 function Inicio() { return useLoja().personalizada ? <LojaInicio/> : <LojaAgencia/> }
 
+// Loja fora do ar não pode esconder a reserva de quem já comprou. Único caminho
+// para o site oficial, e só quando o cliente toca.
+function JaTemReserva() {
+  const { loja, nome } = useLoja()
+  const zap = loja.atendimento ? `https://wa.me/${loja.atendimento}?text=${encodeURIComponent(`Olá, ${nome}! Já tenho um passeio marcado com vocês e quero falar sobre ele.`)}` : null
+  return <div className="mt-6 border-t border-gray-100 pt-5"><h2 className="font-bold text-gray-900">Já tem uma reserva?</h2>
+    <p className="mt-1 text-sm text-gray-500">Ela continua valendo.</p>
+    <a href={(import.meta.env.BASE_URL || '/') + 'minhas-reservas'} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-gray-900 px-6 font-bold text-white">Ver minha reserva</a>
+    {zap && <a href={zap} target="_blank" rel="noreferrer" className="mt-2 flex h-12 items-center justify-center rounded-xl border border-gray-200 px-6 font-bold text-gray-900">Falar com a agência</a>}</div>
+}
+
 const Aviso = ({ children }) => <main className="grid min-h-screen place-items-center bg-white px-8 text-center"><div>{children}</div></main>
 
 function Conteudo() {
@@ -65,7 +76,7 @@ function Conteudo() {
   if (situacao === 'falha') return <Aviso><WifiOff size={38} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">Não foi possível abrir {nome || 'a loja'}</h1>
     <p className="mt-1 text-sm text-gray-500">Confira a internet e tente de novo.</p><button type="button" onClick={tentarDeNovo} className="mt-4 h-11 rounded-xl bg-gray-900 px-5 font-bold text-white">Tentar de novo</button></Aviso>
   if (situacao === 'inexistente') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">Loja não encontrada</h1><p className="mt-1 text-sm text-gray-500">Confira o link com a agência.</p></Aviso>
-  if (situacao === 'desligada') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">{nome}</h1><p className="mt-1 text-sm text-gray-500">Esta loja está indisponível no momento.</p></Aviso>
+  if (situacao === 'desligada') return <Aviso><Store size={40} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">{nome}</h1><p className="mt-1 text-sm text-gray-500">Esta loja está indisponível no momento.</p><JaTemReserva/></Aviso>
   return <Routes>
     <Route element={<Moldura/>}>
       <Route index element={<Inicio/>}/>

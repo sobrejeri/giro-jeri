@@ -13,7 +13,7 @@ const resumo = (u) => {
   return { id: u.id, name: u.full_name, photo: u.profile_photo_url || null, slug: u.username || u.partner_slug || null,
     active: l.active, personalizada: l.personalizada, services: l.tour_ids?.length || 0 };
 };
-const CAMPOS = 'id, full_name, username, partner_slug, profile_photo_url, store_settings';
+const CAMPOS = 'id, operator_segment, full_name, username, partner_slug, profile_photo_url, store_settings';
 
 adminStores.get('/', async (req, res, next) => {
   try {
@@ -21,7 +21,7 @@ adminStores.get('/', async (req, res, next) => {
       .eq('user_type', 'operator').eq('is_active', true).order('full_name', { ascending: true });
     if (error?.code === '42703') return res.json({ available: false, stores: [] });
     if (error) throw error;
-    res.json({ available: true, stores: (data || []).map(resumo) });
+    res.json({ available: true, stores: (data || []).filter((u) => u.operator_segment !== 'parking').map(resumo) });
   } catch (err) { next(err); }
 });
 

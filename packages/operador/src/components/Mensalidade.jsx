@@ -81,34 +81,41 @@ export function FaixaMensalidade({ m, onAbrir }) {
     <CalendarClock size={17} className="shrink-0" aria-hidden="true"/><span className="flex-1">{c.texto}</span><span className="underline">Ver</span></button>
 }
 
-const LUGAR = (s) => [s.origem, s.destino].filter(Boolean).join(' → ')
-function ServicosConfirmados({ servicos }) {
-  if (!servicos?.length) return null
-  return <details className="mt-4 rounded-2xl bg-[#121214] p-4 text-white"><summary className="cursor-pointer font-bold">Clientes que já pagaram ({servicos.length})</summary>
-    <p className="mt-1 text-sm text-zinc-400">Estes serviços continuam valendo. Atenda normalmente.</p>
-    <ul className="mt-3 divide-y divide-white/10">{servicos.map((s) => <li key={s.id} className="flex items-center gap-3 py-3">
-      <div className="min-w-0 flex-1 text-sm"><p className="font-bold">{dataBR(s.data)}{s.hora ? ' às ' + String(s.hora).slice(0, 5) : ''}</p>
-        <p className="text-zinc-300">{s.cliente || 'Cliente'} · {s.pessoas} {s.pessoas === 1 ? 'pessoa' : 'pessoas'} · {s.tipo === 'tour' ? 'Passeio' : 'Translado'}</p>
-        <p className="break-words text-zinc-400">{LUGAR(s)}{s.codigo ? ` (${s.codigo})` : ''}</p></div>
-      {linkZap(s.telefone) && <a href={linkZap(s.telefone)} target="_blank" rel="noreferrer" aria-label={'WhatsApp de ' + (s.cliente || 'cliente')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600"><MessageCircle size={18}/></a>}
-    </li>)}</ul></details>
+// Quantos serviços ainda faltam concluir, em palavras.
+export function textoAbertos(a) {
+  const p = []
+  if (a?.reservas) p.push(`${a.reservas} reserva${a.reservas > 1 ? 's' : ''}`)
+  if (a?.vendas) p.push(`${a.vendas} venda${a.vendas > 1 ? 's' : ''} do Caixa`)
+  return p.join(' e ')
 }
 
-// Mensalidade vencida: cobre a tela toda. O painel nem é montado por baixo.
-export function BloqueioMensalidade({ m, conferindo, onConferir }) {
+// Mensalidade vencida: cobre a tela toda. Com serviço em aberto, dá para entrar
+// no painel só para concluir; sem nenhum, só resta pagar.
+export function BloqueioMensalidade({ m, conferindo, onConferir, onConcluir }) {
   const { logout } = useAuth()
+  const abertos = textoAbertos(m.abertos)
   return <div role="dialog" aria-modal="true" aria-labelledby="mensalidade-titulo" className="fixed inset-0 z-[100] overflow-y-auto bg-black/85 p-4 backdrop-blur-sm">
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center py-4">
       <div className="rounded-3xl bg-[#121214] p-6 text-white shadow-2xl">
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-red-500/15 text-red-400"><Lock size={26} aria-hidden="true"/></span>
         <h1 id="mensalidade-titulo" className="mt-4 text-2xl font-extrabold leading-tight">{m.plano === 'teste' ? 'Seu período de teste venceu' : 'Sua mensalidade venceu'}</h1>
-        <p className="mt-2 text-[15px] text-zinc-300">Venceu em {dataBR(m.vence_em)}. O painel e a loja da agência estão desligados até o pagamento ser confirmado. Nada do que você cadastrou foi apagado.</p>
+        <p className="mt-2 text-[15px] text-zinc-300">Venceu em {dataBR(m.vence_em)}. Novos pedidos, vendas e a loja estão bloqueados até o pagamento ser confirmado. Nada do que você cadastrou foi apagado.</p>
+        {abertos && <div className="mt-4 rounded-2xl bg-amber-400/10 p-4">
+          <p className="font-bold text-amber-200">Você tem {abertos} em aberto</p>
+          <p className="mt-1 text-sm text-zinc-300">Esses clientes precisam ser atendidos até o fim, mesmo com a mensalidade vencida.</p>
+          <button type="button" onClick={onConcluir} className="mt-3 h-12 w-full rounded-xl bg-white font-bold text-gray-900">Concluir serviços em aberto</button></div>}
         <div className="mt-5"><ComoPagar m={m}/></div>
         <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-sm font-semibold text-zinc-300">
           <button type="button" onClick={onConferir} disabled={conferindo} className="flex h-10 items-center gap-2"><RefreshCw size={16} className={conferindo ? 'animate-spin' : ''}/>Conferir liberação</button>
           <button type="button" onClick={logout} className="flex h-10 items-center gap-2"><LogOut size={16}/>Sair</button></div>
       </div>
-      <ServicosConfirmados servicos={m.servicos}/>
     </div>
   </div>
+}
+
+// Faixa fixa do painel de conclusão.
+export function FaixaConcluir({ m, onPagar }) {
+  return <div role="status" className="flex items-center gap-3 bg-red-700 px-4 py-2.5 text-sm text-white">
+    <Lock size={16} className="shrink-0" aria-hidden="true"/><p className="min-w-0 flex-1"><strong>Mensalidade vencida.</strong> Só para concluir: {textoAbertos(m.abertos)}.</p>
+    <button type="button" onClick={onPagar} className="h-9 shrink-0 rounded-lg bg-white px-4 font-bold text-red-800">Pagar</button></div>
 }

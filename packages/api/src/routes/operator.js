@@ -287,8 +287,12 @@ router.get('/:id/public', async (req, res, next) => {
       services.sort((a, b) => (a.featured === b.featured ? 0 : a.featured ? -1 : 1));
     } catch { /* catálogo indisponível — lojinha vazia */ }
 
-    // Mensalidade vencida: a loja sai do ar até o admin registrar o pagamento.
-    const store = lojaPublica(await agenciaBloqueada(data.id) ? { ...lojaRaw, active: false } : lojaRaw, capaRaw);
+    // Mensalidade vencida: a loja não recebe pedido novo até o admin registrar o pagamento.
+    const vencida = await agenciaBloqueada(data.id);
+    const store = lojaPublica(vencida ? { ...lojaRaw, active: false } : lojaRaw, capaRaw);
+    // Quem já reservou continua podendo falar com a agência. Loja desligada
+    // pela própria agência não mostra contato.
+    if (vencida && lojaRaw?.active) store.atendimento = lerLoja(lojaRaw).whatsapp || null;
     // Vitrine da lojinha: só os passeios da Turiva que a agência ativou na
     // "Minha loja" (o perfil /op/:id segue com os serviços acima).
     let store_services = [];
@@ -1453,7 +1457,8 @@ router.get('/bookings', async (req, res, next) => {
       const fb = semRegiao.length ? await serviceRegionIdsBatch(supabase, semRegiao) : new Map();
       dispFiltrado = dispFiltrado.filter((b) => serveMunicipio(b, fb));
     }
-    const pendingRaw = [...acceptanceRows, ...agendaPending, ...dispFiltrado]
+    // Mensalidade vencida: solicitação nova não aparece; as já aceitas seguem em `mine`.
+    const pendingRaw = (req.mensalidadeVencida ? [] : [...acceptanceRows, ...agendaPending, ...dispFiltrado])
       .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
@@ -1501,7 +1506,7 @@ router.get('/bookings', async (req, res, next) => {
     // sem total do pedido, sem pernas irmãs. Pedidos sem pernas (compartilhado
     // /cotação, Onda B) continuam no formato antigo dentro do mesmo array,
     // marcados com kind:'booking' para o frontend discriminar.
-    const legPending = await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }));
+    const legPending = req.mensalidadeVencida ? [] : await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }));
 
     const legacyExclude = new Set(legPending.map((l) => l.booking_id));
     try {

@@ -38,7 +38,7 @@ export default function LojasAgencias() {
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
     <div className="flex items-start gap-3"><div className="flex-1"><h1 className="text-xl font-bold text-gray-100">Mensalidade e lojas</h1>
-      <p className="text-sm text-gray-500">Quando a mensalidade vence, o painel e a loja da agência são bloqueados. Registre o pagamento para liberar.</p></div>
+      <p className="text-sm text-gray-500">Quando a mensalidade vence, a agência só conclui o que já está em aberto e a loja sai do ar. Registre o pagamento para liberar.</p></div>
       {mens.data?.available && <button type="button" onClick={() => setAjustes(true)} className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-gray-700 px-3 text-sm font-semibold text-gray-200"><Settings2 size={16}/>Pix e valor</button>}</div>
     {mens.data?.available === false && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">A mensalidade ainda não foi liberada no banco. Falta rodar o comando no Supabase.</p>}
     {mens.isError && <p role="alert" className="mt-4 text-sm font-semibold text-red-400">Não foi possível carregar as mensalidades. <button type="button" onClick={() => mens.refetch()} className="underline">Tentar de novo</button></p>}

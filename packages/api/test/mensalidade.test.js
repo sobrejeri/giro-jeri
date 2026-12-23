@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'
-const { situacao, lembrete, somarDias, hojeFortaleza } = await import('../src/lib/mensalidade.js')
+const { situacao, lembrete, somarDias, hojeFortaleza, vendaEmAberto } = await import('../src/lib/mensalidade.js')
 const { agenciaBloqueada, esquecer, lembrarVencimentos, semBloqueadas } = await import('../src/services/mensalidade.js')
 const { contador, linkZap } = await import('../../operador/src/lib/mensalidade.js')
 const { requireOperator } = await import('../src/middleware/auth.js')
@@ -35,19 +35,35 @@ test('falha do banco ou tabela ausente nunca bloqueia', async () => {
   assert.deepEqual(await semBloqueadas([{ id: 'a' }], db(() => ({ error: { code: 'x' } }))), [{ id: 'a' }])
 })
 
-test('o servidor barra a agência vencida em todo o painel, menos na mensalidade; admin nunca', async () => {
+test('vencida: conclui tudo que está em aberto e não pega nada novo; admin nunca é barrado', async () => {
   const original = supabase.from; supabase.from = db(() => ({ data: { plano: 'mensal', vence_em: '2020-01-01' } })).from
-  const chamar = (user_type, originalUrl) => new Promise((ok) => {
-    const res = { status(c) { this.c = c; return this }, json(b) { ok([this.c, b.code]) } }
-    requireOperator({ user: { id: 'vencida-' + user_type, user_type }, originalUrl }, res, () => ok('passou'))
+  const chamar = (user_type, method, originalUrl) => new Promise((ok) => {
+    const res = { status(c) { this.c = c; return this }, json(b) { ok(this.c ? [this.c, b.code] : b) } }
+    const req = { user: { id: 'vencida-' + user_type, user_type }, method, originalUrl }
+    requireOperator(req, res, () => ok(req.mensalidadeVencida ? 'concluir' : 'passou'))
   })
+  const id = '11111111-1111-4111-8111-111111111111', O = '/api/operator', B = `${O}/bookings/${id}`
   try {
-    for (const u of ['/api/operator/bookings', '/api/operator/pdv/vendas', '/api/feed', '/api/operator/mensalidades', '/api/operator/store?x=/api/operator/mensalidade'])
-      assert.deepEqual(await chamar('operator', u), [402, 'mensalidade_vencida'], u)
-    for (const u of ['/api/operator/mensalidade', '/api/operator/mensalidade?x=1', '/api/operator/mensalidade/ja-paguei']) assert.equal(await chamar('operator', u), 'passou')
-    assert.equal(await chamar('admin', '/api/operator/bookings'), 'passou')
-    assert.equal((await chamar('tourist', '/api/operator/mensalidade'))[0], 403)
+    for (const [m, u] of [['POST', `${B}/accept`], ['POST', `${O}/bookings/group/${id}/accept`], ['POST', `${O}/legs/${id}/accept`], ['PATCH', `/api/transfers/quotes/${id}/quote`], ['PATCH', `/api/tour-quotes/${id}/quote`],
+      ['POST', `${O}/pdv/vendas`], ['POST', `${O}/pdv/vendas-livres`], ['PUT', `${O}/store`], ['POST', `${O}/services`], ['POST', '/api/feed'], ['POST', `${O}/external-bookings`], ['POST', `${B}/accept?x=/start`], ['POST', `${B}/start/x`], ['POST', `${O}/rota-nova`]])
+      assert.deepEqual(await chamar('operator', m, u), [402, 'mensalidade_vencida'], m + ' ' + u)
+    for (const [m, u] of [['GET', `${O}/bookings`], ['GET', '/api/admin/operational?date=all'], ['POST', `${B}/start`], ['POST', `${B}/confirm`], ['POST', `${B}/complete`], ['POST', `/api/admin/operational/${id}/assign`], ['POST', `/api/admin/operational/${id}/os-link`],
+      ['PATCH', `${O}/pdv/movimentos/${id}`], ['POST', `${O}/pdv/movimentos/${id}/repasse-pago`], ['POST', `${O}/pdv/caixa/abrir`], ['POST', `${O}/pdv/caixa/fechar`], ['GET', `${O}/mensalidade`], ['POST', `${O}/mensalidade/ja-paguei`]])
+      assert.equal(await chamar('operator', m, u), 'concluir', m + ' ' + u)
+    for (const u of ['/api/transfers/quotes/pending', '/api/tour-quotes/pending?x=1']) assert.deepEqual(await chamar('operator', 'GET', u), [])
+    assert.equal(await chamar('admin', 'POST', `${B}/accept`), 'passou')
+    assert.equal((await chamar('tourist', 'GET', `${O}/mensalidade`))[0], 403)
   } finally { supabase.from = original }
+  const op = ler('../src/routes/operator.js')
+  assert.match(op, /const pendingRaw = \(req\.mensalidadeVencida \? \[\] :/); assert.match(op, /const legPending = req\.mensalidadeVencida \? \[\] :/)
+})
+
+test('venda do Caixa em aberto: serviço futuro, a receber ou repasse a pagar', () => {
+  const v = (x) => vendaEmAberto({ kind: 'venda', status: 'paid', items: [], ...x }, H)
+  assert.equal(v({ service_date: H }), true); assert.equal(v({ service_date: '2027-01-09' }), false)
+  assert.equal(v({ detalhes: { data_hora: '2027-01-12T09:00' } }), true); assert.equal(v({ status: 'pending' }), true)
+  assert.equal(v({ items: [{ repasse: { pago: false } }] }), true); assert.equal(v({ items: [{ repasse: { pago: true } }] }), false)
+  assert.equal(v({ status: 'cancelled', service_date: '2027-02-01' }), false); assert.equal(v({ kind: 'despesa', status: 'pending' }), false)
 })
 
 test('lembretes: 7, 3, 1, hoje e vencida, uma vez cada e só de dia', async () => {
@@ -61,10 +77,11 @@ test('lembretes: 7, 3, 1, hoje e vencida, uma vez cada e só de dia', async () =
   assert.equal(enviados[0].title, 'Sua mensalidade vence em 3 dias')
 })
 
-test('loja sai do ar, admin protegido e painel não é montado por baixo do bloqueio', () => {
-  assert.match(ler('../src/routes/operator.js'), /await agenciaBloqueada\(data\.id\) \? \{ \.\.\.lojaRaw, active: false \}/)
+test('loja sai do ar sem esconder a reserva do cliente; admin protegido', () => {
+  assert.match(ler('../src/routes/operator.js'), /vencida \? \{ \.\.\.lojaRaw, active: false \}/)
+  assert.match(ler('../../turista/src/loja/AppDaLoja.jsx'), /Ver minha reserva/)
   assert.match(ler('../src/routes/admin.js'), /router\.use\('\/mensalidades', requireAdmin, adminMensalidades\)/)
-  assert.match(ler('../../operador/src/components/layout/Layout.jsx'), /if \(m\?\.bloqueada\) return <BloqueioMensalidade/)
+  assert.match(ler('../../operador/src/components/layout/Layout.jsx'), /if \(restrito && !\(concluindo && textoAbertos\(m\.abertos\)\)\)/)
   for (const f of ['../src/routes/mensalidade.js', '../src/routes/agencyStores.js']) assert.match(ler(f), /action_type: 'update'/, 'tipo aceito pelo banco')
   assert.doesNotMatch(ler('../src/routes/settings.js'), /mensalidade_pix/, 'chave Pix não é pública')
   assert.equal(linkZap('(88) 99999-0002'), 'https://wa.me/5588999990002')

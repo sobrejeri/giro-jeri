@@ -3,7 +3,7 @@ import AgendaOperacao, { ALERTAS } from '../components/AgendaOperacao'
 import { resumoAlertas } from '../lib/agendaOperacao'
 import NovasSolicitacoes from '../components/NovasSolicitacoes'
 import ResumoHoje from '../components/ResumoHoje'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -31,6 +31,7 @@ import Input, { Textarea } from '../components/ui/Input'
 // combo/perna/cotação sem duplicar nada.
 import Reservas, { PreviaOrdemPixPrivado } from './Reservas'
 import { useAuth } from '../contexts/AuthContext'
+import { useMensalidade } from '../components/Mensalidade'
 import PedidoCancelamentoSinalHml from '../components/PedidoCancelamentoSinalHml'
 import OrdemDespachoSinalHml from '../components/OrdemDespachoSinalHml'
 import SaldoWhatsapp from '../components/SaldoWhatsapp'
@@ -461,6 +462,8 @@ const PER_PAGE = 8
 export default function Dashboard() {
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
+  // Mensalidade vencida: só o que já foi assumido, sem solicitações novas.
+  const vencida = !!useMensalidade().data?.bloqueada
   const alvoOrdemHml=import.meta.env.DEV&&import.meta.env.VITE_TURIVA_ORDEM_SINAL_HML==='1'&&
     user?.user_type==='admin'?searchParams.get('verOrdemHml'):null
   const verOrdemHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoOrdemHml??'')
@@ -482,6 +485,7 @@ export default function Dashboard() {
   const [page, setPage]        = useState(1)
   // "Aceitar" num card da lista (o admin vê também as que ninguém aceitou): o
   // aceite de verdade fica na aba Novas, com prazo, valor e confirmação.
+  useEffect(() => { if (vencida && tab === 'novas') setTab('active') }, [vencida, tab])
   const abrirNovas = () => { setTab('novas'); setPage(1) }
   const [showMore, setShowMore] = useState(false) // painel "Mais filtros"
   // Visão da lista: calendário (padrão) ou lista. Guardada neste aparelho.
@@ -738,9 +742,9 @@ export default function Dashboard() {
     { key: 'all',        label: 'Todas',        count: allBooks.length,        dot: '' },
   ]
   // Abas primárias (visíveis) + as extras, atrás de "Mais filtros".
-  const PRIMARY_KEYS = ['novas', 'active', 'pending', 'started']
+  const PRIMARY_KEYS = [...(vencida ? [] : ['novas']), 'active', 'pending', 'started']
   const primaryTabs  = TABS.filter((t) => PRIMARY_KEYS.includes(t.key))
-  const moreTabs     = TABS.filter((t) => !PRIMARY_KEYS.includes(t.key))
+  const moreTabs     = TABS.filter((t) => t.key !== 'novas' && !PRIMARY_KEYS.includes(t.key))
   const moreActive   = moreTabs.some((t) => t.key === tab)
 
   function changeDate(days) {
@@ -797,8 +801,8 @@ export default function Dashboard() {
 
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
-      <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />
-      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} />
+      {!vencida && <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />}
+      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} soConcluir={vencida} />
 
       {/* ── Reputação (resumo) ──────────────────────────── */}
       {repSummary?.rating_count > 0 && (

@@ -13,3 +13,6 @@ export function contador(m) {
 }
 // Número do WhatsApp com o 55 quando faltar.
 export const linkZap = (tel, texto = '') => { const n = String(tel || '').replace(/\D/g, ''); return n ? `https://wa.me/${n.length <= 11 ? '55' + n : n}${texto ? '?text=' + encodeURIComponent(texto) : ''}` : null }
+
+// Mensalidade vencida: as telas usadas para concluir o que já foi assumido.
+export const TELAS_CONCLUIR = ['/dashboard', '/caixa', '/financeiro']

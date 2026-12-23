@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Tag, Receipt } from 'lucide-react'
 import PdvVender from './PdvVender'
 import PdvBalanco from './PdvBalanco'
+import { useMensalidade } from '../components/Mensalidade'
 
 // Caixa: a tela única do PDV. Aba "Vender" é onde se LANÇA tudo (cesta,
 // lançamento, despesa, recibo e OS); aba "Extrato" é só para CONSULTAR e
@@ -12,6 +13,9 @@ const ABAS = [['vender', 'Vender', Tag], ['extrato', 'Extrato', Receipt]]
 export default function PdvCaixa() {
   const [params, setParams] = useSearchParams()
   const aba = params.get('aba') === 'extrato' ? 'extrato' : 'vender'
+  // Mensalidade vencida: sem venda nova; o extrato serve para receber, pagar e ver a OS.
+  const vencida = !!useMensalidade().data?.bloqueada
+  if (vencida) return <PdvBalanco embutido />
   const ir = (id) => setParams(id === 'vender' ? {} : { aba: id }, { replace: true })
   return <div>
     <div className="px-4 pt-3 lg:px-6" role="tablist" aria-label="Caixa">

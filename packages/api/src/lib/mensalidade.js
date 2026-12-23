@@ -16,13 +16,52 @@ export function situacao(linha, hoje = hojeFortaleza()) {
   };
 }
 
+// ── Vencida: o que ainda pode ──────────────────────────
+// O bloqueio vale para o que é NOVO (aceitar, cotar, vender, publicar, mexer na
+// loja). Tudo que já foi assumido continua até o fim: despachar, iniciar,
+// concluir, OS, conversar com o cliente, receber e pagar repasse.
+// Lista do que é permitido: rota nova nasce bloqueada.
+const ID = '[^/]+';
+const CONCLUIR = [
+  `POST /api/operator/bookings/${ID}/(start|confirm|complete)`,
+  `PATCH /api/operator/driver-payouts/${ID}`,
+  `PATCH /api/operator/external-bookings/${ID}`,
+  `POST /api/admin/operational/${ID}/(assign|os-link|fleet-dispatch)`,
+  `PATCH /api/bookings/${ID}/status`,
+  `POST /api/bookings/${ID}/controle-sinal`,
+  `PATCH /api/operator/pdv/movimentos/${ID}`,
+  `POST /api/operator/pdv/movimentos/${ID}/repasse-pago`,
+  `POST /api/operator/pdv/caixa/(abrir|fechar)`,
+  `POST /api/operator/pdv/caixas/${ID}/contagem`,
+  'POST /api/operator/pdv/despesas',
+  'POST /api/operator/mensalidade/ja-paguei',
+].map((r) => new RegExp(`^${r}/?$`));
+const SOLICITACOES = /^\/api\/(transfers\/quotes|tour-quotes)\/pending\/?$/;
+
+/** 'livre' | 'vazio' (lista de solicitações novas) | 'bloqueado' */
+export function acessoVencida(metodo, url) {
+  const caminho = String(url || '').split('?')[0];
+  if (metodo === 'GET' || metodo === 'HEAD') return SOLICITACOES.test(caminho) ? 'vazio' : 'livre';
+  return CONCLUIR.some((r) => r.test(`${metodo} ${caminho}`)) ? 'livre' : 'bloqueado';
+}
+
+// Venda do Caixa que ainda pede atenção: serviço de hoje em diante, valor a
+// receber ou repasse a pagar.
+export function vendaEmAberto(m, hoje = hojeFortaleza()) {
+  if (m.status === 'cancelled' || m.kind === 'despesa') return false;
+  const itens = Array.isArray(m.items) ? m.items : [];
+  const datas = [m.service_date, m.detalhes?.data_hora, ...itens.map((i) => i?.data_hora || i?.service_date)].filter(Boolean).map((d) => String(d).slice(0, 10));
+  return m.status === 'pending' || datas.some((d) => d >= hoje)
+    || m.detalhes?.repasse?.pago === false || itens.some((i) => i?.repasse?.pago === false);
+}
+
 // Lembretes: 7, 3 e 1 dia antes, no dia, e quando bloqueia. Se o servidor ficou
 // fora do ar num deles, o próximo tick manda o que vale agora.
 export function lembrete(s) {
   if (!s.controlada || s.dias === null || s.dias > 7) return null;
   const nome = s.plano === 'teste' ? 'Seu período de teste' : 'Sua mensalidade';
-  if (s.dias < 0) return { marco: 'venceu', title: 'Painel bloqueado', body: `${nome} venceu. Faça o pagamento para liberar o painel e a sua loja.` };
-  if (s.dias === 0) return { marco: '0', title: `${nome} vence hoje`, body: 'Pague hoje para o painel e a sua loja não serem bloqueados amanhã.' };
+  if (s.dias < 0) return { marco: 'venceu', title: 'Novos pedidos bloqueados', body: `${nome} venceu. Conclua os serviços em aberto. Para receber novos pedidos e religar a loja, faça o pagamento.` };
+  if (s.dias === 0) return { marco: '0', title: `${nome} vence hoje`, body: 'Pague hoje para continuar recebendo pedidos e manter a loja no ar.' };
   const marco = s.dias === 1 ? '1' : s.dias <= 3 ? '3' : '7';
   return { marco, title: `${nome} vence em ${s.dias} dia${s.dias > 1 ? 's' : ''}`, body: 'Pagando antes, os dias que restam não são perdidos.' };
 }

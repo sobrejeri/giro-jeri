@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useMensalidade } from '../Mensalidade'
+import { TELAS_CONCLUIR } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
 
 // Menu do operador de ESTACIONAMENTO (segmento parking) — espelha o mockup.
@@ -58,12 +60,13 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
     queryKey: ['operator-profile'], queryFn: () => api.getProfile(),
     enabled: user?.user_type === 'operator', staleTime: 5 * 60 * 1000,
   })
+  const vencida = !!useMensalidade().data?.bloqueada
   const daEmpresa = !!perfil?.company_id
   // Admin no painel Empresa: o menu mostra só o painel da empresa (antes
   // continuava mostrando o menu de Passeios, o que confundia).
   const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
     : ehParking ? NAV_PARKING
-    : NAV.filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa))
+    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
   const pendencias = usePendencias({ ativo: isAdmin })

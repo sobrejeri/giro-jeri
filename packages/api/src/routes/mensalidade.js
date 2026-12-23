@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
-import { situacao, hojeFortaleza, somarDias } from '../lib/mensalidade.js';
+import { situacao, hojeFortaleza, somarDias, vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade, esquecer, semTabela } from '../services/mensalidade.js';
 import { notifyAdmins, notifyUser } from '../services/notify.js';
 
@@ -15,6 +15,19 @@ async function ajustes(extra = []) {
   return Object.fromEntries((data || []).map((s) => [AJUSTES[s.setting_key] || s.setting_key, s.setting_value || null]));
 }
 const INDISPONIVEL = { error: 'A mensalidade ainda não foi liberada no banco. Rode o comando no Supabase.' };
+
+// Se a contagem falhar, conta como "tem": é melhor deixar a agência conferir do
+// que esconder um serviço de um cliente.
+async function servicosEmAberto(id) {
+  const [r, v] = await Promise.all([
+    supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('operator_id', id)
+      .in('status_operational', ['assigned', 'awaiting_dispatch', 'confirmed', 'en_route', 'in_progress']),
+    supabase.from('pdv_movimentos').select('*').eq('operator_id', id).neq('status', 'cancelled').neq('kind', 'despesa')
+      .order('created_at', { ascending: false }).limit(1000),
+  ]);
+  if (r.error) console.error('[mensalidade] contagem de reservas falhou:', r.error.message);
+  return { reservas: r.error ? 1 : r.count || 0, vendas: (v.data || []).filter((m) => vendaEmAberto(m)).length };
+}
 
 export const operatorMensalidade = Router();
 
@@ -26,19 +39,9 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
     const s = situacao(linha);
     if (!s.controlada) return res.json(s);
     const a = await ajustes(['whatsapp_support_number']);
-    // Bloqueada, a agência ainda enxerga os clientes que JÁ PAGARAM: ninguém
-    // pode ficar esperando um passeio porque a mensalidade venceu.
-    let servicos = [];
-    if (s.bloqueada) {
-      const { data } = await supabase.from('bookings')
-        .select('id, booking_code, service_type, service_date, service_time, people_count, origin_text, destination_text, users!bookings_user_id_fkey ( full_name, phone )')
-        .eq('operator_id', req.user.id).eq('status_commercial', 'paid')
-        .not('status_operational', 'in', '(completed,cancelled)')
-        .gte('service_date', hojeFortaleza()).order('service_date').order('service_time').limit(30);
-      servicos = (data || []).map((b) => ({ id: b.id, codigo: b.booking_code, tipo: b.service_type, data: b.service_date, hora: b.service_time,
-        pessoas: b.people_count, origem: b.origin_text, destino: b.destination_text, cliente: b.users?.full_name || null, telefone: b.users?.phone || null }));
-    }
-    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, whatsapp: a.whatsapp_support_number || null, servicos });
+    // Vencida, o que já foi assumido precisa ser concluído: quantos faltam.
+    const abertos = s.bloqueada ? await servicosEmAberto(req.user.id) : null;
+    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, whatsapp: a.whatsapp_support_number || null, abertos });
   } catch (err) { next(err); }
 });
 
@@ -108,8 +111,9 @@ adminMensalidades.get('/:id/pagamentos', async (req, res, next) => {
 adminMensalidades.put('/:id', async (req, res, next) => {
   try {
     const d = ler(inicioSchema, req.body, res); if (!d) return;
-    const { data: u, error: uErr } = await supabase.from('users').select('id').eq('id', req.params.id).eq('user_type', 'operator').maybeSingle();
+    const { data: u, error: uErr } = await supabase.from('users').select('id, operator_segment').eq('id', req.params.id).eq('user_type', 'operator').maybeSingle();
     if (uErr) throw uErr;
+    if (u?.operator_segment === 'parking') return res.status(409).json({ error: 'A mensalidade é só para agências de passeio.' });
     if (!u) return res.status(404).json({ error: 'Agência não encontrada' });
     const linha = { operator_id: u.id, plano: d.plano, valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
       avisou_pagamento_em: null, ultimo_aviso: null, updated_at: new Date().toISOString() };

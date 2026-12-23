@@ -10,7 +10,7 @@ const servico = (b) => b.service_type === 'tour' ? 'Passeio' : 'Transfer'
 const cliente = (b) => b.users?.full_name || 'Cliente'
 const STATUS = { pagamento: 'Aguardando pagamento', despachar: 'Aguardando despacho', iniciar: 'Despachada' }
 
-export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar }) {
+export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar, soConcluir = false }) {
   const [agora, setAgora] = useState(() => new Date())
   const [indice, setIndice] = useState(0)
   const [aberta, setAberta] = useState(null)
@@ -69,9 +69,9 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
             <p className="text-[12px] text-white/60">{hoje.semDespacho ? 'para resolver' : hoje.servicos ? 'tudo despachado' : 'nada para hoje'}</p>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].map(([Ic, rot, to]) => (
-            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15">
+        <div className={'mt-2 grid gap-2 ' + (soConcluir ? 'grid-cols-1' : 'grid-cols-4')}>
+          {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].filter(([, rot]) => !soConcluir || rot === 'Extrato').map(([Ic, rot, to]) => (
+            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className={'flex items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 active:bg-white/15 ' + (soConcluir ? 'h-12' : 'aspect-square flex-col')}>
               <Ic size={20} aria-hidden="true" />{rot}
             </button>
           ))}
