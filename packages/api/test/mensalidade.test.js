@@ -94,3 +94,15 @@ test('venda pelo link da agência vencida vai para a fila geral', async () => {
   try { com('2020-01-01'); assert.equal(await parceiroDaVenda('x'), null); com('2099-01-01'); assert.equal((await parceiroDaVenda('x')).partner_slug, 'x') } finally { supabase.from = original }
   assert.equal(ler('../src/routes/payments.js').match(/await parceiroDaVenda\(partner_slug\)/g).length, 2)
 })
+
+test('agência vencida não é avisada por nenhum canal (o corte é na origem) nem aparece na vitrine', () => {
+  const frota = ler('../src/services/fleet.js').split('async function activeFleetOperators')[1].slice(0, 900)
+  assert.equal(frota.match(/return semBloqueadas\(/g).length, 2)
+  assert.match(ler('../src/routes/operator.js'), /await semBloqueadas\(data \|\| \[\]\)\)\.map/)
+})
+
+test('loja personalizada acompanha o plano e pagamento errado pode ser desfeito', () => {
+  const r = ler('../src/routes/mensalidade.js')
+  assert.match(r, /if \(!antes\) await ligarPersonalizada\(u\.id, true\)/); assert.match(r, /await ligarPersonalizada\(req\.params\.id, false\)/)
+  assert.match(r, /rpc\('desfazer_mensalidade'/); assert.match(r, /select\('valor'\)\.is\('cancelado_em', null\)/)
+})

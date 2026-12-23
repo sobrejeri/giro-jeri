@@ -29,7 +29,7 @@ const Principal = p => <button type="submit" {...p} className="h-12 w-full round
 
 function useAcao(fn, aoTerminar) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: fn, onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['mensalidades'] }); qc.invalidateQueries({ queryKey: ['mensalidade-pagamentos'] }); aoTerminar?.() } })
+  return useMutation({ mutationFn: fn, onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['mensalidades'] }), qc.invalidateQueries({ queryKey: ['agency-stores'] })]); qc.invalidateQueries({ queryKey: ['mensalidade-pagamentos'] }); aoTerminar?.() } })
 }
 
 export function GerirMensalidade({ agencia, m, padrao, onClose }) {
@@ -50,6 +50,9 @@ function Pagar({ agencia, m, padrao, onClose }) {
   const [chave] = useState(() => crypto.randomUUID())
   const acao = useAcao(() => api.pagarMensalidade(agencia.id, { valor: paraValor(valor), dias: periodo, forma, chave, ...(obs.trim() ? { observacao: obs.trim() } : {}) }), onClose)
   const historico = useQuery({ queryKey: ['mensalidade-pagamentos', agencia.id], queryFn: () => api.pagamentosMensalidade(agencia.id) })
+  const ultimo = historico.data?.find(p => !p.cancelado_em)?.id
+  const [certeza, setCerteza] = useState(false)
+  const desfazer = useAcao(pagamento => api.desfazerMensalidade(agencia.id, pagamento), onClose)
   const base = Math.max(m.dias ?? 0, 0) + periodo
   const novo = new Date(Date.now() - 3 * 3600e3 + base * 864e5).toISOString()
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
@@ -60,7 +63,8 @@ function Pagar({ agencia, m, padrao, onClose }) {
     <p className="text-sm text-gray-300">Novo vencimento: <strong className="text-white">{dataBR(novo)}</strong></p>
     <Erro m={acao}/><Principal disabled={acao.isPending || !paraValor(valor)}>{acao.isPending ? 'Registrando…' : m.bloqueada ? 'Registrar e liberar acesso' : 'Registrar pagamento'}</Principal>
     {historico.data?.length > 0 && <div><h3 className="text-sm font-bold text-gray-200">Pagamentos anteriores</h3><ul className="mt-1 divide-y divide-gray-700 text-sm text-gray-400">{historico.data.map(p =>
-      <li key={p.id} className="flex justify-between gap-3 py-2"><span>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {dias(p.dias)}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className="shrink-0 text-gray-200">{brl(p.valor)}</strong></li>)}</ul></div>}
+      <li key={p.id} className="py-2"><div className="flex justify-between gap-3"><span className={p.cancelado_em ? 'line-through' : ''}>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {dias(p.dias)}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className={'shrink-0 text-gray-200 ' + (p.cancelado_em ? 'line-through' : '')}>{brl(p.valor)}</strong></div>
+        {p.cancelado_em ? <span className="text-xs">Desfeito</span> : p.id === ultimo && <button type="button" disabled={desfazer.isPending} onClick={() => certeza ? desfazer.mutate(p.id) : setCerteza(true)} className="mt-1 h-8 text-xs font-bold text-amber-300">{certeza ? 'Confirmar: desfazer e voltar o vencimento' : 'Registrei errado, desfazer'}</button>}</li>)}</ul><Erro m={desfazer}/></div>}
   </form>
 }
 
@@ -88,8 +92,9 @@ function Plano({ agencia, m, padrao, onClose }) {
       : <label className="block text-sm text-gray-400">Vence em quantos dias, a partir de hoje<input inputMode="numeric" value={n} onChange={e => setN(e.target.value.replace(/\D/g, '').slice(0, 3))} className={campo}/></label>}
     {plano !== 'cortesia' && <label className="block text-sm text-gray-400">Valor da mensalidade (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>}
     {m?.controlada && plano !== 'cortesia' && <p className="text-sm text-amber-300">Isto troca o vencimento atual. Para registrar dinheiro recebido, use Pagamento.</p>}
+    {!m?.controlada && <p className="text-sm text-gray-400">A loja personalizada é ligada junto.</p>}
     <Erro m={acao}/><Erro m={encerrar}/><Principal disabled={acao.isPending || !valido}>{acao.isPending ? 'Salvando…' : m?.controlada ? 'Salvar plano' : 'Iniciar mensalidade'}</Principal>
-    {m?.controlada && <button type="button" disabled={encerrar.isPending} onClick={() => certeza ? encerrar.mutate() : setCerteza(true)} className="h-10 w-full text-sm font-semibold text-gray-400">{certeza ? 'Confirmar: parar de cobrar esta agência' : 'Parar de cobrar'}</button>}
+    {m?.controlada && <button type="button" disabled={encerrar.isPending} onClick={() => certeza ? encerrar.mutate() : setCerteza(true)} className="h-10 w-full text-sm font-semibold text-gray-400">{certeza ? 'Confirmar: parar de cobrar e voltar para a loja básica' : 'Parar de cobrar'}</button>}
   </form>
 }
 

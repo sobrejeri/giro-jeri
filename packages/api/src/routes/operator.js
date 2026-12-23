@@ -12,7 +12,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { agenciaBloqueada } from '../services/mensalidade.js';
+import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import pdvRouter from './pdv.js';
@@ -190,7 +190,8 @@ router.get('/partners', async (_req, res, next) => {
       }
     } catch { /* sem migration 060 — sem estrelas */ }
 
-    res.json((data || []).map((c) => {
+    // Agência com a mensalidade vencida sai da vitrine até regularizar.
+    res.json((await semBloqueadas(data || [])).map((c) => {
       const a = agg.get(c.id);
       return {
         ...c,

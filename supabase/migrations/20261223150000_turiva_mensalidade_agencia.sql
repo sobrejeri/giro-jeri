@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS public.agencia_mensalidade_pagamentos (
   forma          text NOT NULL CHECK (forma IN ('pix', 'cartao', 'dinheiro', 'outro')),
   observacao     text,
   vence_em       date NOT NULL,      -- novo vencimento depois deste pagamento
+  vencia_em      date,               -- como estava antes, para poder desfazer
+  plano_antes    text NOT NULL,
+  cancelado_em   timestamptz,        -- registrado por engano e desfeito
+  cancelado_por  uuid REFERENCES public.users(id) ON DELETE SET NULL,
   registrado_por uuid REFERENCES public.users(id) ON DELETE SET NULL,
   chave          uuid NOT NULL UNIQUE, -- clique repetido não registra duas vezes
   created_at     timestamptz NOT NULL DEFAULT now()
@@ -57,15 +61,39 @@ BEGIN
     WHERE chave = p_chave AND operator_id = p_operator;
   IF FOUND THEN RETURN v_novo; END IF;
   v_novo := GREATEST(COALESCE(v_atual.vence_em, v_hoje), v_hoje) + p_dias;
-  INSERT INTO agencia_mensalidade_pagamentos (operator_id, valor, dias, forma, observacao, vence_em, registrado_por, chave)
-    VALUES (p_operator, p_valor, p_dias, p_forma, p_observacao, v_novo, p_admin, p_chave);
+  INSERT INTO agencia_mensalidade_pagamentos (operator_id, valor, dias, forma, observacao, vence_em, vencia_em, plano_antes, registrado_por, chave)
+    VALUES (p_operator, p_valor, p_dias, p_forma, p_observacao, v_novo, v_atual.vence_em, v_atual.plano, p_admin, p_chave);
   UPDATE agencia_mensalidades SET plano = 'mensal', vence_em = v_novo,
     avisou_pagamento_em = NULL, ultimo_aviso = NULL, updated_at = now()
     WHERE operator_id = p_operator;
   RETURN v_novo;
 END $$;
 REVOKE ALL ON FUNCTION public.registrar_mensalidade(uuid, numeric, integer, text, text, uuid, uuid) FROM PUBLIC;
+
+-- Desfaz o ÚLTIMO pagamento (registrado por engano). O vencimento volta ao que
+-- era; se o prazo mudou depois, saem só os dias daquele pagamento.
+CREATE OR REPLACE FUNCTION public.desfazer_mensalidade(p_operator uuid, p_pagamento uuid, p_admin uuid)
+RETURNS void LANGUAGE plpgsql SET search_path = public AS $$
+DECLARE
+  v_atual public.agencia_mensalidades%ROWTYPE;
+  v_pg    public.agencia_mensalidade_pagamentos%ROWTYPE;
+BEGIN
+  SELECT * INTO v_atual FROM agencia_mensalidades WHERE operator_id = p_operator FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'mensalidade_nao_iniciada'; END IF;
+  SELECT * INTO v_pg FROM agencia_mensalidade_pagamentos
+    WHERE operator_id = p_operator AND cancelado_em IS NULL ORDER BY created_at DESC, id DESC LIMIT 1;
+  IF NOT FOUND OR v_pg.id <> p_pagamento THEN RAISE EXCEPTION 'mensalidade_so_ultimo'; END IF;
+  UPDATE agencia_mensalidade_pagamentos SET cancelado_em = now(), cancelado_por = p_admin WHERE id = v_pg.id;
+  IF v_atual.vence_em = v_pg.vence_em THEN
+    UPDATE agencia_mensalidades SET vence_em = v_pg.vencia_em, plano = v_pg.plano_antes, ultimo_aviso = NULL, updated_at = now() WHERE operator_id = p_operator;
+  ELSIF v_atual.vence_em IS NOT NULL THEN
+    UPDATE agencia_mensalidades SET vence_em = v_atual.vence_em - v_pg.dias, ultimo_aviso = NULL, updated_at = now() WHERE operator_id = p_operator;
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.desfazer_mensalidade(uuid, uuid, uuid) FROM PUBLIC;
 DO $$ BEGIN
+  REVOKE ALL ON FUNCTION public.desfazer_mensalidade(uuid, uuid, uuid) FROM anon, authenticated;
+  GRANT EXECUTE ON FUNCTION public.desfazer_mensalidade(uuid, uuid, uuid) TO service_role;
   REVOKE ALL ON FUNCTION public.registrar_mensalidade(uuid, numeric, integer, text, text, uuid, uuid) FROM anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.registrar_mensalidade(uuid, numeric, integer, text, text, uuid, uuid) TO service_role;
 EXCEPTION WHEN undefined_object THEN NULL; END $$;

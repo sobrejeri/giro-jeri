@@ -135,6 +135,7 @@ export const api = {
   definirMensalidade:   (id, body) => request('/api/admin/mensalidades/' + id, { method: 'PUT', body }),
   pagarMensalidade:     (id, body) => request('/api/admin/mensalidades/' + id + '/pagamentos', { method: 'POST', body }),
   pagamentosMensalidade:(id)     => request('/api/admin/mensalidades/' + id + '/pagamentos'),
+  desfazerMensalidade:  (id, pagamento) => request('/api/admin/mensalidades/' + id + '/pagamentos/' + pagamento + '/desfazer', { method: 'POST' }),
   prazoMensalidade:     (id, dias) => request('/api/admin/mensalidades/' + id + '/prazo', { method: 'POST', body: { dias } }),
   encerrarMensalidade:  (id)     => request('/api/admin/mensalidades/' + id, { method: 'DELETE' }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),

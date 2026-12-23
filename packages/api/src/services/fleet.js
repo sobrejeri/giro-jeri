@@ -1,3 +1,4 @@
+import { semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
 
 // ── fleet.js ────────────────────────────────────────────
@@ -408,9 +409,10 @@ async function activeFleetOperators(supabase) {
   if (error) {
     const { data: d2 } = await supabase
       .from('users').select('id, phone').eq('user_type', 'operator').eq('is_active', true);
-    return d2 || [];
+    return semBloqueadas(d2 || [], supabase);
   }
-  return (data || []).filter((o) => o.operator_segment !== 'parking');
+  // Mensalidade vencida não pega serviço novo: não é avisada (app nem WhatsApp).
+  return semBloqueadas((data || []).filter((o) => o.operator_segment !== 'parking'), supabase);
 }
 
 export async function eligibleOperatorsForModal(supabase, modalSlug) {

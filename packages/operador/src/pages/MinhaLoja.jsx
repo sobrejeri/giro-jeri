@@ -5,6 +5,7 @@ import { Store, Camera, Loader2, Copy, Check, ExternalLink, MessageCircle, Plus,
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import MeusServicos from '../components/MeusServicos'
+import { ConvitePersonalizada } from '../components/Mensalidade'
 
 // Minha loja: a agência monta a própria lojinha (/loja/<slug> no app do
 // turista). O cliente escolhe o passeio e pede a cotação no WhatsApp que a
@@ -239,6 +240,7 @@ export default function MinhaLoja() {
       </aside>
 
       <MeusServicos/>
+      {!data.store.personalizada && <ConvitePersonalizada/>}
 
       <PasseiosDaLoja catalogo={data.catalog || []} ativos={data.store.tour_ids || []} salvando={vitrine.isPending} onChange={ids => vitrine.mutate(ids)}/>
     </div>

@@ -69,7 +69,9 @@ export function CartaoMensalidade({ m }) {
         <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true"><span className={'block h-full rounded-full ' + t.barra} style={{ width: Math.max(3, Math.min(100, (c.dias / 30) * 100)) + '%' }}/></span></span>
       <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-zinc-300"><span className="hidden sm:inline">Pagar</span><ChevronDown size={18} className={'transition-transform ' + (aberto ? 'rotate-180' : '')} aria-hidden="true"/></span>
     </button>
-    {aberto && <div className="mt-4 border-t border-white/10 pt-4 sm:max-w-md"><ComoPagar m={m}/><p className="mt-3 text-xs text-zinc-400">Pagando antes do vencimento, os dias que restam são somados.</p></div>}
+    {aberto && <div className="mt-4 border-t border-white/10 pt-4 sm:max-w-md"><ComoPagar m={m}/><p className="mt-3 text-xs text-zinc-400">Pagando antes do vencimento, os dias que restam são somados.</p>
+      {m.pagamentos?.length > 0 && <div className="mt-4"><h3 className="text-sm font-bold">Seus pagamentos</h3><ul className="mt-1 divide-y divide-white/10 text-sm text-zinc-400">{m.pagamentos.map((p) =>
+        <li key={p.id} className="flex justify-between py-2"><span>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {p.dias} dias</span><strong className="text-white">{brl(p.valor)}</strong></li>)}</ul></div>}</div>}
   </section>
 }
 
@@ -118,4 +120,14 @@ export function FaixaConcluir({ m, onPagar }) {
   return <div role="status" className="flex items-center gap-3 bg-red-700 px-4 py-2.5 text-sm text-white">
     <Lock size={16} className="shrink-0" aria-hidden="true"/><p className="min-w-0 flex-1"><strong>Mensalidade vencida.</strong> Só para concluir: {textoAbertos(m.abertos)}.</p>
     <button type="button" onClick={onPagar} className="h-9 shrink-0 rounded-lg bg-white px-4 font-bold text-red-800">Pagar</button></div>
+}
+
+// Convite para quem está na loja básica.
+export function ConvitePersonalizada() {
+  const { user } = useAuth()
+  const zap = linkZap(useMensalidade().data?.whatsapp, `Olá! Sou da ${user?.full_name || 'agência'} e quero a loja personalizada.`)
+  if (!zap) return null
+  return <section className="flex flex-col gap-3 rounded-2xl bg-[#121214] p-5 text-white sm:flex-row sm:items-center"><div className="flex-1"><h2 className="font-bold">Loja com a sua marca</h2>
+    <p className="mt-1 text-sm text-zinc-400">Suas cores, seu logo e só os seus passeios, no mesmo link.</p></div>
+    <a href={zap} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-white"><MessageCircle size={17}/>Quero esta loja</a></section>
 }

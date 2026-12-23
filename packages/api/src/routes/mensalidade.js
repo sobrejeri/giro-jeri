@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
+import { lerLoja } from '../lib/lojaAgencia.js';
 import { situacao, hojeFortaleza, somarDias, vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade, esquecer, semTabela } from '../services/mensalidade.js';
 import { notifyAdmins, notifyUser } from '../services/notify.js';
@@ -37,11 +38,14 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
     let linha;
     try { linha = await lerMensalidade(req.user.id); } catch (e) { if (semTabela(e)) return res.json({ controlada: false, bloqueada: false }); throw e; }
     const s = situacao(linha);
-    if (!s.controlada) return res.json(s);
     const a = await ajustes(['whatsapp_support_number']);
+    // Sem cobrança: só o contato, para quem quiser a loja personalizada.
+    if (!s.controlada) return res.json({ ...s, whatsapp: a.whatsapp_support_number || null });
+    const { data: pagos } = await supabase.from('agencia_mensalidade_pagamentos').select('id, valor, dias, created_at')
+      .eq('operator_id', req.user.id).is('cancelado_em', null).order('created_at', { ascending: false }).limit(6);
     // Vencida, o que já foi assumido precisa ser concluído: quantos faltam.
     const abertos = s.bloqueada ? await servicosEmAberto(req.user.id) : null;
-    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, whatsapp: a.whatsapp_support_number || null, abertos });
+    res.json({ ...s, valor: s.valor ?? (Number(a.valor_padrao) || null), pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
   } catch (err) { next(err); }
 });
 
@@ -81,7 +85,7 @@ adminMensalidades.get('/', async (_req, res, next) => {
     if (semTabela(error)) return res.json({ available: false, agencias: {}, recebido_mes: 0, ajustes: {} });
     if (error) throw error;
     const mes = hojeFortaleza().slice(0, 7) + '-01T03:00:00Z'; // meia-noite em Fortaleza
-    const { data: pagos, error: pErr } = await supabase.from('agencia_mensalidade_pagamentos').select('valor').gte('created_at', mes);
+    const { data: pagos, error: pErr } = await supabase.from('agencia_mensalidade_pagamentos').select('valor').is('cancelado_em', null).gte('created_at', mes);
     if (pErr) throw pErr;
     res.json({ available: true, agencias: Object.fromEntries((data || []).map((l) => [l.operator_id, situacao(l)])),
       recebido_mes: (pagos || []).reduce((t, p) => t + Math.round(Number(p.valor) * 100), 0) / 100, ajustes: await ajustes() });
@@ -100,12 +104,21 @@ adminMensalidades.put('/ajustes', async (req, res, next) => {
 
 adminMensalidades.get('/:id/pagamentos', async (req, res, next) => {
   try {
-    const { data, error } = await supabase.from('agencia_mensalidade_pagamentos').select('id, valor, dias, forma, observacao, vence_em, created_at')
+    const { data, error } = await supabase.from('agencia_mensalidade_pagamentos').select('id, valor, dias, forma, observacao, vence_em, created_at, cancelado_em')
       .eq('operator_id', req.params.id).order('created_at', { ascending: false }).limit(24);
     if (error) throw error;
     res.json(data || []);
   } catch (err) { next(err); }
 });
+
+// A loja personalizada acompanha o plano: liga ao iniciar e volta para a básica
+// ao parar de cobrar. Depois o admin ainda pode mudar a chave na lista.
+async function ligarPersonalizada(id, personalizada) {
+  const { data, error } = await supabase.from('users').select('store_settings').eq('id', id).maybeSingle();
+  if (error) throw error;
+  const { error: e2 } = await supabase.from('users').update({ store_settings: { ...lerLoja(data?.store_settings), personalizada } }).eq('id', id);
+  if (e2) throw e2;
+}
 
 // Iniciar ou trocar o plano (teste, mensal ou cortesia sem vencimento).
 adminMensalidades.put('/:id', async (req, res, next) => {
@@ -115,11 +128,14 @@ adminMensalidades.put('/:id', async (req, res, next) => {
     if (uErr) throw uErr;
     if (u?.operator_segment === 'parking') return res.status(409).json({ error: 'A mensalidade é só para agências de passeio.' });
     if (!u) return res.status(404).json({ error: 'Agência não encontrada' });
+    let antes = null;
+    try { antes = await lerMensalidade(u.id); } catch (e) { if (semTabela(e)) return res.status(503).json(INDISPONIVEL); throw e; }
     const linha = { operator_id: u.id, plano: d.plano, valor: d.valor ?? null, vence_em: d.plano === 'cortesia' ? null : somarDias(hojeFortaleza(), d.dias),
       avisou_pagamento_em: null, ultimo_aviso: null, updated_at: new Date().toISOString() };
     const { data, error } = await supabase.from('agencia_mensalidades').upsert(linha, { onConflict: 'operator_id' }).select('*').single();
     if (semTabela(error)) return res.status(503).json(INDISPONIVEL);
     if (error) throw error;
+    if (!antes) await ligarPersonalizada(u.id, true);
     esquecer(u.id); await anotar(req, u.id, 'mensalidade_plano', d);
     res.json(situacao(data));
   } catch (err) { next(err); }
@@ -134,6 +150,20 @@ adminMensalidades.post('/:id/pagamentos', async (req, res, next) => {
     if (error) throw error;
     esquecer(id); await anotar(req, id, 'mensalidade_pagamento', d);
     notifyUser({ userId: id, title: 'Pagamento confirmado ✅', body: `Mensalidade em dia até ${String(vence).split('-').reverse().join('/')}. Bom trabalho!`, onlyApps: ['operador'], url: '/dashboard' });
+    res.json(situacao(await lerMensalidade(id)));
+  } catch (err) { next(err); }
+});
+
+// Pagamento registrado por engano: só o último pode ser desfeito.
+adminMensalidades.post('/:id/pagamentos/:pagamento/desfazer', async (req, res, next) => {
+  try {
+    const { id, pagamento } = req.params;
+    if (!uuid.safeParse(pagamento).success) return res.status(400).json({ error: 'Pagamento inválido' });
+    const { error } = await supabase.rpc('desfazer_mensalidade', { p_operator: id, p_pagamento: pagamento, p_admin: req.user.id });
+    if (/mensalidade_so_ultimo/.test(error?.message || '')) return res.status(409).json({ error: 'Só dá para desfazer o último pagamento.' });
+    if (/mensalidade_nao_iniciada/.test(error?.message || '')) return res.status(409).json({ error: 'Esta agência está sem cobrança.' });
+    if (error) throw error;
+    esquecer(id); await anotar(req, id, 'mensalidade_desfeita', { pagamento });
     res.json(situacao(await lerMensalidade(id)));
   } catch (err) { next(err); }
 });
@@ -160,6 +190,7 @@ adminMensalidades.delete('/:id', async (req, res, next) => {
   try {
     const { error } = await supabase.from('agencia_mensalidades').delete().eq('operator_id', req.params.id);
     if (error) throw error;
+    await ligarPersonalizada(req.params.id, false);
     esquecer(req.params.id); await anotar(req, req.params.id, 'mensalidade_encerrada', {});
     res.json({ controlada: false, bloqueada: false });
   } catch (err) { next(err); }
