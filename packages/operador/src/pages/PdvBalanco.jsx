@@ -81,7 +81,7 @@ export default function PdvBalanco({ embutido = false, onVender }) {
         {isLoading ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin text-gray-400"/></div>
         : lista.length ? <ul className="mt-2 divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-white">{lista.map(m => <li key={m.id} className="flex items-start gap-3 p-3 lg:items-center">
             <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-semibold text-gray-900 lg:truncate">{m.description || (m.items || []).map(i => i.name).join(', ')}</p>
-              <p className="text-xs text-gray-500">{new Date(m.paid_at || m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {ROTULO_FORMA[m.payment_method]}{m.customer_name ? ' · ' + m.customer_name : ''} · {m.code}</p></div>
+              <p className="text-xs text-gray-500">{new Date(m.paid_at || m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}{[ROTULO_FORMA[m.payment_method], m.customer_name, m.code].filter(Boolean).map(t => ' · ' + t).join('')}</p></div>
             <div className="flex shrink-0 flex-col items-end gap-1.5 lg:flex-row lg:items-center lg:gap-3">
             <p className={'font-bold ' + (m.kind === 'despesa' ? 'text-red-600' : 'text-emerald-700')}>{m.kind === 'despesa' ? '−' : '+'}{brl(m.total)}</p>
             <div className="flex gap-1">

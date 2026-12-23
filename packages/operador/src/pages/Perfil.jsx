@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { User, CreditCard, Building2, CheckCircle, Camera, Loader2, Wallet, AlertCircle, Link2, Copy, Check } from 'lucide-react'
 import { api } from '../lib/api'
+import { TURISTA_URL } from '../lib/enderecoSite'
 import { useAuth } from '../contexts/AuthContext'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
@@ -12,7 +13,6 @@ import UserIdentity from '../components/UserIdentity'
 // ── Meu link de vendas (venda direta, sem fila) ────────────────
 // Reservas feitas por este link nascem atribuídas ao operador e já vão
 // direto para o pagamento — sem disputa com as demais.
-const TURISTA_URL = import.meta.env.VITE_TURISTA_URL || 'https://sobrejeri.github.io/giro-jeri'
 
 function MeuLink({ slug }) {
   const [copied, setCopied] = useState(false)
@@ -39,10 +39,11 @@ function MeuLink({ slug }) {
         <p className="text-xs text-gray-500 mb-3">
           Compartilhe com seus clientes: as reservas feitas por este link chegam
           <span className="font-semibold"> direto para você</span> — sem entrar na fila
-          das outros operadores — e o cliente já paga na hora.
+          dos outros operadores — e o cliente já paga na hora.
         </p>
         <div className="flex items-center gap-2">
           <input
+            aria-label="Meu link de vendas"
             readOnly
             value={url}
             onFocus={(e) => e.target.select()}

@@ -14,6 +14,7 @@ import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { rotuloServicoProprio } from '../lib/servicoProprio'
 import { api } from '../lib/api'
+import { pessoas, quandoBR } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
 import ChatReserva from '../components/ChatReserva'
 import Modal from '../components/ui/Modal'
@@ -681,11 +682,11 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
           <div className="flex items-center gap-4 text-[13px] text-gray-700">
             <span className="flex items-center gap-1.5">
               <CalendarCheck size={13} className="text-gray-400" />
-              {quote.service_date}{quote.service_time ? ` ${quote.service_time.slice(0, 5)}` : ''}
+              {quandoBR(quote.service_date, quote.service_time)}
             </span>
             <span className="flex items-center gap-1.5">
               <Users size={13} className="text-gray-400" />
-              {ppl} pax
+              {pessoas(ppl)}
             </span>
           </div>
         </div>
@@ -1448,7 +1449,7 @@ export default function Reservas({ soNovas = false }) {
                   : `${(quoteModal.origin_place_name || quoteModal.origin_description)} → ${(quoteModal.destination_place_name || quoteModal.destination_description)}`}
               </p>
               <p className="text-gray-500">
-                {quoteModal.service_date}{quoteModal.service_time ? ` ${quoteModal.service_time.slice(0, 5)}` : ''} · {quoteModal.people_count || quoteModal.passengers} pax
+                {quandoBR(quoteModal.service_date, quoteModal.service_time)} · {pessoas(quoteModal.people_count || quoteModal.passengers)}
               </p>
               {/* Passeio: os veículos pedidos entram no preço — mostra aqui também. */}
               {quoteModal._kind === 'tour' && quoteModal.vehicle_type && (

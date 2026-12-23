@@ -68,7 +68,7 @@ export default function Publicacoes() {
       {/* Abas com ícone, como no perfil do Instagram */}
       <nav className="grid grid-cols-2 border-t border-gray-200" aria-label="Seções das publicações">
         {TABS.map(({ id, label, Icon }) => (
-          <button key={id} onClick={() => setTab(id)} aria-pressed={tab === id}
+          <button key={id} onClick={() => setTab(id)} aria-pressed={tab === id} aria-label={label}
             className={`-mt-px flex h-12 items-center justify-center gap-1.5 border-t text-[12px] font-semibold uppercase tracking-wide transition-colors ${tab === id ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
             <Icon size={18} /> <span className="hidden sm:inline">{label}</span>
           </button>

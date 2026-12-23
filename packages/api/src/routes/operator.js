@@ -24,6 +24,8 @@ import pdvRouter from './pdv.js';
 import { Router } from 'express';
 import { z }      from 'zod';
 import dayjs      from 'dayjs';
+import { hojeJeri } from '../services/bookingExpiry.js';
+import { iniciosDoPeriodo, diaDoLancamento } from '../services/periodos.js';
 import { supabase } from '../supabase.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
@@ -1321,7 +1323,9 @@ router.get('/bookings', async (req, res, next) => {
     // Cleanup oportunista — solicitações cuja data já passou sem ninguém
     // aceitar são canceladas pra não bagunçar nem coop nem admin.
     if (isAdmin) {
-      const today = nowIso.slice(0, 10);
+      // Dia em Jeri, não em UTC: depois das 21h o UTC já é amanhã, e o pedido
+      // de hoje à noite era cancelado antes da hora.
+      const today = hojeJeri();
       await supabase.from('bookings')
         .update({ status_commercial: 'cancelled', status_operational: 'cancelled' })
         .eq('status_commercial', 'awaiting_acceptance')
@@ -2510,6 +2514,10 @@ router.get('/meus-recebimentos', async (req, res, next) => {
       console.error('[recebimentos] nome do serviço:', e?.message);
     }
 
+    // Mais recente primeiro. As duas fontes (repasse e gateway) chegavam uma
+    // depois da outra, e a lista ficava com as datas embaralhadas.
+    itens.sort((a, b) => `${b.service_date || ''} ${b.service_time || ''}`.localeCompare(`${a.service_date || ''} ${a.service_time || ''}`));
+
     const somaSe = (f) => Math.round(itens.filter(f).reduce((s, i) => s + i.amount, 0) * 100) / 100;
     res.json({
       itens,
@@ -2525,12 +2533,7 @@ router.get('/meus-recebimentos', async (req, res, next) => {
 router.get('/financial', async (req, res, next) => {
   try {
     const { period = 'month' } = req.query;
-    const starts = {
-      day:   dayjs().startOf('day').toISOString(),
-      week:  dayjs().startOf('week').toISOString(),
-      month: dayjs().startOf('month').toISOString(),
-      year:  dayjs().startOf('year').toISOString(),
-    };
+    const starts = iniciosDoPeriodo();
 
     const bookingIds = await operatorBookingIds(req.user.id);
     if (bookingIds.length === 0) {
@@ -2631,14 +2634,14 @@ router.get('/financial', async (req, res, next) => {
 router.get('/financial-daily', async (req, res, next) => {
   try {
     const days  = Number(req.query.days || 30);
-    const since = dayjs().subtract(days, 'day').format('YYYY-MM-DD');
+    const since = dayjs(hojeJeri()).subtract(days, 'day').format('YYYY-MM-DD');
 
     const bookingIds = await operatorBookingIds(req.user.id);
     if (bookingIds.length === 0) return res.json({ series: [], gateways: [] });
 
     const { data, error } = await supabase
       .from('financial_ledger')
-      .select('amount, effective_date, payments ( gateway_name )')
+      .select('amount, effective_date, created_at, payments ( gateway_name )')
       .in('booking_id', bookingIds)
       .eq('entry_type', 'payout_operator')
       .eq('direction', 'outflow')
@@ -2665,7 +2668,8 @@ router.get('/financial-daily', async (req, res, next) => {
     };
 
     for (const row of data || []) {
-      add(row.effective_date?.slice(0, 10) || '', canonGw(row.payments?.gateway_name), Number(row.amount) || 0);
+      const dia = diaDoLancamento(row);
+      if (dia >= since) add(dia, canonGw(row.payments?.gateway_name), Number(row.amount) || 0);
     }
 
     // Estacionamento (bruto) dos lotes do operador, por dia e gateway. Best-effort.
@@ -2731,14 +2735,29 @@ router.get('/driver-payouts', async (req, res, next) => {
     if (error) throw error;
 
     // Filtro por data DO SERVIÇO (não do despacho) — é como se fecha o período.
-    rows = (rows || []).filter((r) => {
+    const noPeriodo = (r) => {
       const d = r.bookings?.service_date;
       if (from && (!d || d < from)) return false;
       if (to   && (!d || d > to))   return false;
       return true;
-    });
+    };
+    rows = (rows || []).filter(noPeriodo);
 
-    const totals = rows.reduce((acc, r) => {
+    // A situação filtra só a LISTA. Os totais são do período inteiro: com o
+    // filtro "A pagar" ligado, "Já repassado" aparecia sempre R$ 0,00.
+    let paraSomar = rows;
+    if (status) {
+      const { data: todos, error: eTot } = await supabase
+        .from('operational_assignments')
+        .select('driver_payout_amount, driver_payout_status, bookings!inner ( service_date, operator_id )')
+        .eq('bookings.operator_id', req.user.id)
+        .not('driver_name', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (!eTot) paraSomar = (todos || []).filter(noPeriodo);
+    }
+
+    const totals = paraSomar.reduce((acc, r) => {
       const v = Number(r.driver_payout_amount) || 0;
       if (r.driver_payout_status === 'paid')    acc.paid    += v;
       if (r.driver_payout_status === 'pending') acc.pending += v;

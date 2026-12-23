@@ -39,11 +39,9 @@ export default function Reputacao() {
     <div className="space-y-6">
       {/* Cabeçalho */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <ShieldCheck size={24} className="text-brand" /> Reputação
-        </h1>
-        <p className="text-sm text-gray-400 mt-1">
-          Avaliações verificadas dos clientes que realizaram serviços com a seu operador.
+        <p className="flex items-center gap-2 text-sm text-gray-500">
+          <ShieldCheck size={18} className="shrink-0 text-brand" aria-hidden="true" />
+          Avaliações verificadas dos clientes que realizaram serviços com você.
         </p>
       </div>
 
@@ -53,7 +51,7 @@ export default function Reputacao() {
             <Award size={40} className="mx-auto text-gray-300 mb-3" />
             <p className="text-gray-500 font-semibold">Ainda não há avaliações.</p>
             <p className="text-sm text-gray-400 mt-1">
-              Assim que os clientes avaliarem os serviços realizados, a nota da seu operador aparece aqui.
+              Assim que os clientes avaliarem os serviços realizados, a sua nota aparece aqui.
             </p>
           </CardBody>
         </Card>
@@ -68,7 +66,7 @@ export default function Reputacao() {
                   <Stars n={Math.round(avg)} size={18} />
                 </div>
                 <p className="text-sm text-gray-400 mt-2">
-                  {total} avaliação{total > 1 ? 'ões' : ''}
+                  {total} {total === 1 ? 'avaliação' : 'avaliações'}
                 </p>
               </div>
               <div className="space-y-1.5">

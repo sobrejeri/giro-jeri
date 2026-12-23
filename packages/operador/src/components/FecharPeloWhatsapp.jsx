@@ -12,6 +12,7 @@ import { abrirPropostaWhatsappUrl, calcularTaxaReservaCentavos, montarPropostaWh
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { api } from '../lib/api'
+import { pessoas, quandoBR } from '../lib/textos'
 
 export const soDigitos = (s) => String(s || '').replace(/\D/g, '')
 
@@ -231,7 +232,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
           <div className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600 space-y-0.5">
             <p className="font-bold text-gray-900 text-[13px]">{quote.client_name || quote.users?.full_name || 'Cliente'}</p>
             <p>{quote._kind === 'tour' ? (quote.tour_name ? `Passeio: ${quote.tour_name}` : 'Passeio personalizado') : 'Translado'}
-              {' · '}{quote.service_date}{quote.service_time ? ` ${quote.service_time.slice(0, 5)}` : ''} · {pax} pax</p>
+              {' · '}{quandoBR(quote.service_date, quote.service_time)} · {pessoas(pax)}</p>
           </div>
 
           {/* Valores */}

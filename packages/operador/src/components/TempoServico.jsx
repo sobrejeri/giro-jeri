@@ -48,12 +48,15 @@ export function calcularTempo(date, time, agora = Date.now()) {
     return { label: `Hoje${hhmm ? ` ${hhmm}` : ''}`, nivel: 'hoje' }
   }
 
-  const amanha = new Date(agora + 24 * 60 * 60 * 1000)
+  // Dias de CALENDÁRIO, não de 24 horas: dia 26 às 23h, visto no dia 23 à
+  // tarde, são 3 dias (arredondando as horas aparecia "Em 4 dias").
+  const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1)
   if (mesmoDia(alvo, amanha)) {
     return { label: `Amanhã${hhmm ? ` ${hhmm}` : ''}`, nivel: null }
   }
 
-  const dias = Math.ceil(diff / (24 * 60 * 60 * 1000))
+  const meiaNoite = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const dias = Math.round((meiaNoite(alvo) - meiaNoite(hoje)) / (24 * 60 * 60 * 1000))
   if (dias <= 7) return { label: `Em ${dias} dias`, nivel: null }
 
   const dd = String(alvo.getDate()).padStart(2, '0')

@@ -26,3 +26,8 @@
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* Camadas de tela cheia (janelas e fundos escuros) dentro de uma lista com
+   espaçamento (space-y-*) herdavam a margem de cima e sobrava uma faixa clara
+   no topo da tela. */
+.fixed.inset-0 { margin: 0 !important; }

@@ -5,6 +5,8 @@ import { api } from '../lib/api'
 import { brl, campo, Modal } from '../components/pdv/comum'
 
 // PDV › Clientes: quem comprou no balcão, quanto comprou e o que falta receber.
+const resumoCompras = c => c.compras ? `${c.compras} ${c.compras === 1 ? 'compra' : 'compras'} · comprou ${brl(c.comprado)}` : 'Nenhuma compra ainda'
+
 export default function PdvClientes() {
   const [busca, setBusca] = useState('')
   const [criar, setCriar] = useState(false)
@@ -31,14 +33,15 @@ export default function PdvClientes() {
         <ul className="mt-4 divide-y divide-gray-100 rounded-2xl border border-gray-100 bg-white sm:hidden">{lista.map(c => <li key={c.id} className="flex items-center gap-3 p-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gray-100 font-bold text-gray-600">{c.name?.[0]?.toUpperCase()}</span>
           <div className="min-w-0 flex-1"><p className="truncate font-semibold text-gray-900">{c.name}</p>
-            <p className="text-xs text-gray-500">{c.compras} {c.compras === 1 ? 'compra' : 'compras'} · comprou {brl(c.comprado)}</p>
+            <p className="text-xs text-gray-500">{resumoCompras(c)}</p>
+            {c.notes && <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">{c.notes}</p>}
             {c.a_receber > 0 && <p className="text-xs font-semibold text-amber-700">A receber {brl(c.a_receber)}</p>}</div>
           {zap(c.phone) && <a href={zap(c.phone)} target="_blank" rel="noopener noreferrer" aria-label={'WhatsApp de ' + c.name} className="grid h-10 w-10 place-items-center rounded-full bg-[#1fa855]/10 text-[#1fa855]"><MessageCircle size={18}/></a>}
         </li>)}</ul>
         <div className="mt-4 hidden overflow-hidden rounded-2xl border border-gray-100 bg-white sm:block">
           <table className="w-full text-left text-sm"><thead className="bg-gray-50 text-gray-500"><tr><th className="px-4 py-3 font-semibold">Nome</th><th className="hidden px-4 py-3 font-semibold sm:table-cell">WhatsApp</th><th className="px-4 py-3 font-semibold">Comprou</th><th className="px-4 py-3 font-semibold">A receber</th><th className="px-4 py-3"><span className="sr-only">Ações</span></th></tr></thead>
             <tbody className="divide-y divide-gray-100">{lista.map(c => <tr key={c.id}>
-              <td className="px-4 py-3"><p className="font-semibold text-gray-900">{c.name}</p><p className="text-xs text-gray-500">{c.compras} {c.compras === 1 ? 'compra' : 'compras'}</p></td>
+              <td className="px-4 py-3"><p className="font-semibold text-gray-900">{c.name}</p><p className="text-xs text-gray-500">{c.compras ? `${c.compras} ${c.compras === 1 ? 'compra' : 'compras'}` : 'Nenhuma compra ainda'}</p>{c.notes && <p className="mt-0.5 max-w-md text-xs text-gray-600">{c.notes}</p>}</td>
               <td className="hidden px-4 py-3 text-gray-600 sm:table-cell">{c.phone || '—'}</td>
               <td className="px-4 py-3 font-semibold">{brl(c.comprado)}</td>
               <td className={'px-4 py-3 font-semibold ' + (c.a_receber > 0 ? 'text-amber-700' : 'text-gray-400')}>{brl(c.a_receber)}</td>

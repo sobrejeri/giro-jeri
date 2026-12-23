@@ -10,6 +10,7 @@ import Input, { Textarea, Select } from './ui/Input'
 import Button from './ui/Button'
 import { orderPDFBase64 } from '../lib/orderPDF'
 import { TIPOS_PIX } from './ConfirmarExecutor'
+import { nomeServico, pessoas } from '../lib/textos'
 import { PAPEIS, papelExecutor, papelSugerido } from '../lib/papelExecutor'
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -213,6 +214,12 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
               </span>
             </div>
             <div className="px-4 py-3 space-y-2 text-sm">
+              {booking.service_name && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-gray-500 shrink-0">{booking.service_type === 'tour' ? 'Passeio' : 'Rota'}</span>
+                  <span className="font-semibold text-gray-900 text-right">{nomeServico(booking)}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-4">
                 <span className="text-gray-500 shrink-0">Cliente</span>
                 <span className="font-semibold text-gray-900 text-right">{booking.users?.full_name || '—'}</span>
@@ -239,7 +246,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
               {booking.people_count && (
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-gray-500 shrink-0">Pessoas</span>
-                  <span className="font-medium text-gray-800">{booking.people_count} pessoas</span>
+                  <span className="font-medium text-gray-800">{pessoas(booking.people_count)}</span>
                 </div>
               )}
               {veiculoDaReserva(booking) && (
@@ -373,8 +380,8 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-xs p-5 text-center">
             <h3 className="text-[16px] font-bold text-gray-900">Sair do despacho?</h3>
             <p className="text-[13px] text-gray-500 mt-1.5 leading-snug">
-              Esta solicitação já está na tela de Despacho. Se sair agora, o que
-              você preencheu aqui não será salvo.
+              Se sair agora, o que você preencheu aqui não será salvo. A reserva
+              continua em Operações, sem despacho.
             </p>
             <div className="mt-4 space-y-2">
               <button

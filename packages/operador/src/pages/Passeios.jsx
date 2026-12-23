@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ToggleLeft, ToggleRight, Compass, Clock, Users } from 'lucide-react'
 import { api } from '../lib/api'
+import { pessoas } from '../lib/textos'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import FiltroCategorias, { categoriasDe } from '../components/FiltroCategorias'
@@ -168,7 +169,7 @@ function TourRow({ tour: t, enabled, onToggle, pending }) {
             <>
               <span>·</span>
               <Users size={10} />
-              <span>até {t.max_people} pax</span>
+              <span>até {pessoas(t.max_people)}</span>
             </>
           )}
           {t.is_private_enabled && <span>· Privativo</span>}

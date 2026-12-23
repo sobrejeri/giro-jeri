@@ -46,7 +46,13 @@ const PERIODS = [
   { value: 'year',  label: 'Este ano'  },
 ]
 
-const DAYS_BY_PERIOD = { day: 1, week: 7, month: 30, year: 365 }
+// Quantos dias para trás desde o começo do período escolhido (0 = só hoje). Antes
+// eram 1, 7, 30 e 365 fixos: o gráfico de "Hoje" trazia ontem e o de "Mês" pegava
+// o mês passado, sem bater com o valor do topo.
+const diasDoPeriodo = (p, d = new Date()) => ({
+  day: 0, week: d.getDay(), month: d.getDate() - 1,
+  year: Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(d.getFullYear(), 0, 1)) / 86400000),
+}[p])
 
 function KpiCard({ icon: Icon, label, value, color = 'text-gray-700' }) {
   return (
@@ -91,6 +97,7 @@ export default function Financeiro() {
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
   const v = (n) => (oculto ? 'R$ ••••' : fmt(n))
+  const recebe = (s) => (s?.bruto || 0) - (s?.comissoes_plataforma || 0)
 
   const { data: summary, isLoading: loadSummary } = useQuery({
     queryKey: ['financial-summary', period],
@@ -99,7 +106,7 @@ export default function Financeiro() {
 
   const { data: dailyResp, isLoading: loadDaily } = useQuery({
     queryKey: ['financial-daily', period],
-    queryFn:  () => api.getFinancialDaily({ days: DAYS_BY_PERIOD[period] }),
+    queryFn:  () => api.getFinancialDaily({ days: diasDoPeriodo(period) }),
   })
   // A API devolve { series, gateways }. As guardas mantêm a tela de pé na janela
   // entre o deploy do front e o da API (a resposta antiga era um array simples).
@@ -163,11 +170,11 @@ export default function Financeiro() {
         <div className="rounded-2xl bg-white/[0.07] p-4">
           <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Você recebe · {PERIODS.find((p) => p.value === period)?.label.toLowerCase()}</p>
             <button type="button" onClick={alternarOculto} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
-          <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums">{v((summary?.bruto || 0) - (summary?.comissoes_plataforma || 0))}</p>
-          <p className="mt-1 text-[12px] text-white/50">O bruto menos a comissão da plataforma: é o que cai na sua conta.</p>
+          <p className="mt-1 text-[28px] font-bold leading-tight tabular-nums">{v(recebe(summary))}</p>
+          <p className="mt-1 text-[12px] text-white/50">O que o cliente pagou menos a comissão da Turiva. É o que cai na sua conta.</p>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          {[[DollarSign, 'Bruto', summary?.bruto, ''], [CreditCard, 'Taxas', summary?.taxas, 'text-orange-300'], [AlertCircle, 'Não creditado', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
+          {[[DollarSign, 'Pago pelos clientes', summary?.bruto, ''], [CreditCard, 'Comissão da Turiva', summary?.comissoes_plataforma, 'text-orange-300'], [AlertCircle, 'Ainda vai cair', summary?.nao_creditado, 'text-amber-300']].map(([Ic, rot, val, cor]) => (
             <div key={rot} className="rounded-2xl bg-white/[0.07] p-3">
               <Ic size={16} className="text-white/60" aria-hidden="true" />
               <p className="mt-1.5 text-[11.5px] text-white/60">{rot}</p>
@@ -180,24 +187,23 @@ export default function Financeiro() {
       {/* Receita por gateway (MP vs Pagar.me) */}
       {Array.isArray(summary?.by_gateway) && summary.by_gateway.length > 0 && (
         <Card>
-          <CardHeader><h2 className="text-sm font-semibold text-gray-700">Receita por gateway</h2></CardHeader>
+          <CardHeader><h2 className="text-sm font-semibold text-gray-700">Recebimentos por meio de pagamento</h2></CardHeader>
           <CardBody>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {summary.by_gateway.map((g) => (
                 <div key={g.gateway} className="rounded-xl border border-gray-100 p-4 bg-gray-50">
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-sm font-semibold text-gray-800">{g.label}</span>
-                    <span className="text-[11px] text-gray-400 uppercase tracking-wide">{g.gateway}</span>
                   </div>
                   <dl className="space-y-2 text-sm">
-                    <div className="flex justify-between"><span className="text-gray-500">Bruto</span><span className="text-gray-800 font-semibold">{fmt(g.bruto)}</span></div>
-                    <div className="flex justify-between"><span className="text-gray-500">(-) Comissão Turiva</span><span className="text-red-500">- {fmt(g.comissao)}</span></div>
+                    <div className="flex justify-between"><span className="text-gray-500">Pago pelos clientes</span><span className="text-gray-800 font-semibold">{fmt(g.bruto)}</span></div>
+                    <div className="flex justify-between"><span className="text-gray-500">Comissão da Turiva</span><span className="text-red-500">− {fmt(g.comissao)}</span></div>
                     <div className="flex justify-between border-t border-gray-200 pt-2"><span className="text-gray-600 font-medium">Você recebe</span><span className="text-green-600 font-bold">{fmt(g.voce_recebe)}</span></div>
                   </dl>
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. "Você recebe" = o bruto menos a comissão da plataforma — é o que cai na sua conta. A taxa de gateway é paga pela plataforma, não sai do seu repasse.</p>
+            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. A taxa do meio de pagamento é paga pela Turiva, não sai do seu valor.</p>
             {/* Gráfico por gateway: bruto × o que o operador RECEBE (após taxa de
                 gateway E comissão da plataforma) de cada meio. */}
             <div className="mt-4 h-56">
@@ -208,7 +214,7 @@ export default function Financeiro() {
                   <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} axisLine={false} tickLine={false} tickFormatter={fmtEixo} width={64} />
                   <Tooltip formatter={(v, n) => [fmt(v), n]} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="bruto"       name="Bruto"       fill="#FF6A00" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="bruto"       name="Pago pelos clientes"       fill="#FF6A00" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="voce_recebe" name="Você recebe" fill="#22c55e" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -222,10 +228,10 @@ export default function Financeiro() {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-700">Faturamento líquido por dia · por gateway</h2>
-            {summary?.margem_percent !== undefined && (
+            <h2 className="text-sm font-semibold text-gray-700">O que você recebe por dia</h2>
+            {summary?.bruto > 0 && (
               <span className="text-xs font-medium text-green-600 bg-green-50 px-2 py-1 rounded-full">
-                Margem {summary.margem_percent}%
+                Você fica com {Math.round((recebe(summary) / summary.bruto) * 100)}%
               </span>
             )}
           </div>
@@ -259,7 +265,7 @@ export default function Financeiro() {
           )}
           {gateways.length > 0 && (
             <p className="mt-3 text-[11px] text-gray-400">
-              Uma linha por gateway de recebimento (passeios + o seu estacionamento). É o que você recebe (bruto menos a comissão da plataforma) por cada meio. A taxa de gateway é paga pela plataforma.
+              Uma linha para cada meio de pagamento, já sem a comissão da Turiva. Inclui passeios e o seu estacionamento.
             </p>
           )}
         </CardBody>
@@ -275,24 +281,20 @@ export default function Financeiro() {
           <div>
             <h2 className="text-sm font-semibold text-gray-700">Movimentação das suas reservas</h2>
             <p className="text-[12px] text-gray-400 mt-0.5">
-              O caminho do dinheiro do cliente até o repasse. O que você ganha está acima, em Meus recebimentos.
+              Do que o cliente pagou até o que é seu.
             </p>
           </div>
         </CardHeader>
         <CardBody>
-          {/* As linhas ANTES não fechavam: "Receita Bruta − taxas − comissão"
-              não dava a "Receita Líquida" mostrada, porque `booking_net` é
-              bruto MENOS GATEWAY apenas — a comissão não entra nessa conta. O
-              rótulo dizia uma subtração que o número não fazia, e numa tela de
-              dinheiro isso destrói a confiança no resto. Agora cada linha diz o
-              que é, e a subtração fecha. */}
+          {/* A conta do operador: pago − comissão = o que ele recebe. A taxa do meio
+              de pagamento sai da parte da Turiva, por isso vem depois, só como
+              informação (antes ela aparecia descontando do valor dele). */}
           <dl className="space-y-3">
             {[
               { label: 'Pago pelos clientes',        value: summary?.bruto,            cls: 'text-gray-900' },
-              { label: '(-) Taxas do gateway',       value: `-${fmt(summary?.taxas)}`, cls: 'text-red-500'  },
-              { label: '= Após as taxas',            value: summary?.liquido,          cls: 'text-gray-900 font-bold' },
-              { label: 'Comissão da plataforma',     value: summary?.comissoes_plataforma, cls: 'text-gray-500' },
-              { label: 'Repasses já efetuados',      value: summary?.repasses,         cls: 'text-gray-500' },
+              { label: 'Comissão da Turiva',         value: `− ${fmt(summary?.comissoes_plataforma)}`, cls: 'text-red-500' },
+              { label: 'Você recebe',                value: recebe(summary),           cls: 'text-gray-900 font-bold' },
+              { label: 'Taxa do meio de pagamento (paga pela Turiva)', value: summary?.taxas, cls: 'text-gray-500' },
             ].map((r) => (
               <div key={r.label} className="flex justify-between text-sm">
                 <span className="text-gray-500">{r.label}</span>

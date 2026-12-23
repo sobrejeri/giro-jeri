@@ -4,6 +4,7 @@ import {
   Car, Users, Info, MessageCircle, CheckCircle2, MinusCircle, AlertTriangle,
 } from 'lucide-react'
 import { api } from '../lib/api'
+import { pessoas } from '../lib/textos'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import FiltroCategorias, { categoriasDe } from '../components/FiltroCategorias'
@@ -181,7 +182,7 @@ function VehicleRow({ vehicle: v, operating }) {
           <span>{TYPE_LABEL[v.vehicle_type] || v.vehicle_type}</span>
           <span>·</span>
           <Users size={10} />
-          <span>{v.seat_capacity} pax</span>
+          <span>{pessoas(v.seat_capacity)}</span>
         </div>
       </div>
       {operating ? (

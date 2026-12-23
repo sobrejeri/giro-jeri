@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Store, Camera, Loader2, Copy, Check, ExternalLink, X, Share2, AtSign, Circle, CheckCircle2, ChevronRight, Eye, Pipette, Trash2, PackagePlus } from 'lucide-react'
 import { api } from '../lib/api'
+import { TURISTA_URL } from '../lib/enderecoSite'
 import { PageSpinner } from '../components/ui/Spinner'
 import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
@@ -18,11 +19,6 @@ import { quadrar, reduzir } from '../components/loja/imagem'
 // agência cadastra aqui; por isso a loja só liga com o WhatsApp preenchido.
 // O logo é a foto do perfil e a capa usa o mesmo envio de capa do perfil. As
 // ferramentas ficam em abas (na primeira montagem, em etapas: MontarLoja) e a prévia é a própria loja (PreviaLoja).
-// O painel roda em <domínio>/operador/: o app do turista fica na raiz do mesmo
-// domínio (turivabrasil.com). No endereço github.io, fica em /giro-jeri.
-const TURISTA_URL = import.meta.env.VITE_TURISTA_URL
-  || (typeof window !== 'undefined' && !window.location.hostname.endsWith('github.io') && !/^(localhost|127\.)/.test(window.location.hostname)
-    ? window.location.origin : 'https://turivabrasil.com')
 const ENDERECO = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
 
 const CORES = [['#e35400', 'Laranja'], ['#0e7c86', 'Verde-água'], ['#1d4ed8', 'Azul'], ['#7c3aed', 'Roxo'], ['#be185d', 'Rosa'], ['#15803d', 'Verde'], ['#111827', 'Preto']]

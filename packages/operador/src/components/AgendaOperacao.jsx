@@ -2,8 +2,9 @@
 // alertas do que pede ação e as reservas do dia escolhido.
 // `renderReserva(b)` desenha o cartão de cada reserva (com os botões de sempre).
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, Clock, Wallet, CalendarDays, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, Clock, Wallet, CalendarDays, Search, X } from 'lucide-react'
 import SeletorSemana from './SeletorSemana'
+import { nomeServico, pessoas } from '../lib/textos'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia } from '../lib/agendaOperacao'
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -23,7 +24,9 @@ const tituloDoDia = (iso, hoje) => {
 
 // `filtro` / `onFiltro`: o alerta escolhido na fileira de filtros da tela de
 // Operações (Vencidas, Atenção, Pagamento). Sem ele, mostra o dia escolhido.
-export default function AgendaOperacao({ reservas = [], renderReserva, filtro = null, onFiltro = () => {} }) {
+// `busca`: com texto na busca, mostra o que foi achado em QUALQUER dia — antes só
+// procurava no dia aberto, e um código de outro dia parecia não existir.
+export default function AgendaOperacao({ reservas = [], renderReserva, filtro = null, onFiltro = () => {}, busca = '', onLimparBusca = () => {} }) {
   // "Agora" anda sozinho: uma reserva vira "vencida" sem precisar recarregar.
   const [agora, setAgora] = useState(() => new Date())
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 60_000); return () => clearInterval(t) }, [])
@@ -75,7 +78,9 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
     const d = new Date(iso + 'T12:00:00')
     if (d.getMonth() !== mes.mes) setMes({ ano: d.getFullYear(), mes: d.getMonth() })
   }
-  const lista = doFiltro || doDia
+  const buscando = !filtro && !!busca
+  const daBusca = useMemo(() => buscando ? reservas.filter((b) => situacaoReserva(b, agora)) : null, [buscando, reservas, agora])
+  const lista = doFiltro || daBusca || doDia
   // Cada reserva começa recolhida (cliente, serviço e valor); tocar abre o resto.
   const [abertas, setAbertas] = useState(() => new Set())
   const alternar = (id) => setAbertas((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
@@ -156,21 +161,22 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
       <section aria-live="polite" className="space-y-3">
         <div className="flex items-center gap-3 rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-gray-100">
           <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${filtro ? ALERTAS.find((a) => a.nivel === filtro).icone : 'bg-brand/10 text-brand'}`}>
-            {filtro ? (() => { const I = ALERTAS.find((a) => a.nivel === filtro).Icone; return <I size={20} /> })() : <CalendarDays size={20} />}
+            {filtro ? (() => { const I = ALERTAS.find((a) => a.nivel === filtro).Icone; return <I size={20} /> })() : buscando ? <Search size={20} /> : <CalendarDays size={20} />}
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[15px] font-extrabold text-gray-900">{filtro ? ALERTAS.find((a) => a.nivel === filtro).rotulo : tituloDoDia(dia, hoje)}</h3>
+            <h3 className="truncate text-[15px] font-extrabold text-gray-900">{filtro ? ALERTAS.find((a) => a.nivel === filtro).rotulo : buscando ? `Busca: ${busca}` : tituloDoDia(dia, hoje)}</h3>
             <p className="text-xs text-gray-500">
-              {lista.length} {lista.length === 1 ? 'reserva' : 'reservas'}{lista.length ? ` · ${moeda(totalDia)}` : ''}
+              {lista.length} {lista.length === 1 ? 'reserva' : 'reservas'}{buscando ? ' em todas as datas' : ''}{lista.length ? ` · ${moeda(totalDia)}` : ''}
               {!filtro && vencidasNaLista > 0 && <span className="font-bold text-red-600"> · {vencidasNaLista} {vencidasNaLista === 1 ? 'vencida' : 'vencidas'}</span>}
             </p>
           </div>
           {filtro && <button type="button" onClick={() => setFiltro(null)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600"><X size={13} /> Ver o dia</button>}
+          {buscando && <button type="button" onClick={onLimparBusca} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600"><X size={13} /> Limpar</button>}
         </div>
         {lista.length === 0 && (
           <div className="rounded-2xl bg-white py-10 text-center ring-1 ring-gray-100">
             <CalendarDays size={30} className="mx-auto mb-2 text-gray-200" />
-            <p className="text-sm text-gray-400">{filtro ? 'Nada nesta situação.' : 'Nenhuma reserva neste dia.'}</p>
+            <p className="text-sm text-gray-400">{filtro ? 'Nada nesta situação.' : buscando ? 'Nenhuma reserva com esse nome ou código.' : 'Nenhuma reserva neste dia.'}</p>
           </div>
         )}
         {/* Linha do tempo: horário à esquerda, a reserva à direita */}
@@ -184,7 +190,7 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
               <li key={b.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-2">
                 <div className="relative flex flex-col items-center pt-3">
                   <span className="text-[13px] font-extrabold tabular-nums text-gray-900">{hora || '—'}</span>
-                  {filtro && <span className="mt-0.5 text-[10px] font-semibold text-gray-400">{b.service_date === hoje ? 'Hoje' : b.service_date.split('-').reverse().slice(0, 2).join('/')}</span>}
+                  {(filtro || buscando) && b.service_date && <span className="mt-0.5 text-[10px] font-semibold text-gray-500">{b.service_date === hoje ? 'Hoje' : b.service_date.split('-').reverse().slice(0, 2).join('/')}</span>}
                   <span className={`mt-1.5 h-3 w-3 rounded-full ring-4 ${N.cor} ${N.anel}`} aria-hidden="true" />
                   {i < lista.length - 1 && <span className="mt-1 w-px flex-1 bg-gray-200" aria-hidden="true" />}
                 </div>
@@ -198,7 +204,7 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
                     {!aberta && <span className="flex items-center gap-3 px-4 py-3">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] font-semibold text-gray-900">{b.users?.full_name || 'Cliente'}</span>
-                        <span className="block truncate text-[12px] text-gray-500">{b.service_type === 'tour' ? 'Passeio' : 'Transfer'}{b.people_count ? ` · ${b.people_count} pax` : ''}</span>
+                        <span className="block truncate text-[12px] text-gray-500">{nomeServico(b)}{b.people_count ? ` · ${pessoas(b.people_count)}` : ''}</span>
                       </span>
                       <span className="shrink-0 text-[14px] font-extrabold tabular-nums text-gray-900">{moeda(b.total_amount)}</span>
                     </span>}

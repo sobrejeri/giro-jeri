@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ParkingSquare, Clock, Car, Check, X, Loader2, LogIn, KeyRound, Wallet, Settings, ImagePlus, Trash2, Plus, QrCode, MapPin, Bell, ChevronRight, ChevronDown, Info, CalendarDays } from 'lucide-react'
 import { api } from '../lib/api'
+import { plural } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
 import { PageSpinner } from '../components/ui/Spinner'
 
@@ -34,6 +35,10 @@ function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
   })
 }
 
+// 1440 min → 24 h; 90 → 1 h 30 min
+const tempo = (min) => { const m = Number(min) || 0, h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min` }
+const maiuscula = (t) => { const x = String(t || ''); return x.charAt(0).toUpperCase() + x.slice(1) }
+const diarias = (n) => plural(n, 'diária', 'diárias')
 const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 const dt = (s) => { try { return new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
 
@@ -199,7 +204,7 @@ function FinanceiroParking() {
           <p className="text-[12px] font-bold text-gray-500">Por estacionamento</p>
           {data.por_lot.map((l) => (
             <div key={l.lot_id} className="bg-white rounded-xl border border-gray-100 p-3 flex items-center justify-between">
-              <div><p className="text-[13px] font-semibold text-gray-900">{l.name}</p><p className="text-[11px] text-gray-400">{l.qtd} reserva(s)</p></div>
+              <div><p className="text-[13px] font-semibold text-gray-900">{l.name}</p><p className="text-[11px] text-gray-400">{plural(l.qtd, 'reserva', 'reservas')}</p></div>
               <span className="text-[14px] font-extrabold text-emerald-600">{money(l.liquido)}</span>
             </div>
           ))}
@@ -398,7 +403,7 @@ function LotEditor({ lot, notify, onSaved }) {
       <Secao title="Identificação" icon={Info} hint={form.name || 'Nome, descrição e endereço'} defaultOpen>
         <div>
           <label className={label}>Nome</label>
-          <input value={form.name} onChange={(e) => setF('name', e.target.value)} className={campo} />
+          <input aria-label="Nome do estacionamento" value={form.name} onChange={(e) => setF('name', e.target.value)} className={campo} />
         </div>
         <div>
           <label className={label}>Descrição</label>
@@ -412,7 +417,7 @@ function LotEditor({ lot, notify, onSaved }) {
         </div>
       </Secao>
 
-      <Secao title="Localização e fotos" icon={MapPin} hint={`${(form.photos || []).length} foto(s)${form.lat ? ' · ponto no mapa' : ''}`}>
+      <Secao title="Localização e fotos" icon={MapPin} hint={`${plural((form.photos || []).length, 'foto', 'fotos')}${form.lat ? ' · ponto no mapa' : ''}`}>
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="text-[12px] font-semibold text-gray-500">Localização no mapa</label>
@@ -503,7 +508,7 @@ function LotEditor({ lot, notify, onSaved }) {
 
       {/* Campos da plataforma — só leitura */}
       <div className="text-[11px] text-gray-400 bg-gray-50 rounded-lg px-3 py-2">
-        Definidos pela plataforma: comissão {lot.commission_pct}% · prazo de aceite {lot.accept_deadline_min}min · pagamento {lot.payment_deadline_min}min
+        Definidos pela plataforma: comissão {lot.commission_pct}% · prazo de aceite {tempo(lot.accept_deadline_min)} · pagamento em até {tempo(lot.payment_deadline_min)}
       </div>
 
       <button onClick={() => salvar.mutate()} disabled={salvar.isPending || !form.name.trim()}
@@ -511,10 +516,10 @@ function LotEditor({ lot, notify, onSaved }) {
         {salvar.isPending ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Salvar cadastro
       </button>
 
-      <Secao title="Tarifas e vagas por veículo" icon={Car} hint={tiposAtivos.length ? `${tiposAtivos.length} tipo(s) de veículo` : 'Nenhuma tarifa ainda'}>
+      <Secao title="Tarifas e vagas por veículo" icon={Car} hint={tiposAtivos.length ? `${plural(tiposAtivos.length, 'tipo de veículo', 'tipos de veículo')}` : 'Nenhuma tarifa ainda'}>
         <TarifasDoParceiro lot={lot} notify={notify} onChange={() => qc.invalidateQueries({ queryKey: ['parking-my-lots'] })} />
       </Secao>
-      <Secao title="Alta temporada e feriados" icon={CalendarDays} hint={regrasAtivas.length ? `${regrasAtivas.length} regra(s)` : 'Preços valem o ano todo'}>
+      <Secao title="Alta temporada e feriados" icon={CalendarDays} hint={regrasAtivas.length ? `${plural(regrasAtivas.length, 'regra', 'regras')}` : 'Preços valem o ano todo'}>
         <RegrasTemporada lot={lot} notify={notify} onChange={() => qc.invalidateQueries({ queryKey: ['parking-my-lots'] })} />
       </Secao>
     </div>
@@ -623,7 +628,7 @@ function RegrasTemporada({ lot, notify, onChange }) {
           <button onClick={() => setNova((n) => ({ ...n, kind: 'season' }))} className={`py-1.5 rounded-lg text-[12px] font-semibold border ${nova.kind === 'season' ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-gray-500 bg-white'}`}>Temporada</button>
           <button onClick={() => setNova((n) => ({ ...n, kind: 'holiday' }))} className={`py-1.5 rounded-lg text-[12px] font-semibold border ${nova.kind === 'holiday' ? 'border-brand text-brand bg-brand/5' : 'border-gray-200 text-gray-500 bg-white'}`}>Feriado</button>
         </div>
-        <input value={nova.name} onChange={(e) => setNova((n) => ({ ...n, name: e.target.value }))} placeholder="Nome (opcional, ex.: Réveillon)" className={`w-full ${inp}`} />
+        <input value={nova.name} onChange={(e) => setNova((n) => ({ ...n, name: e.target.value }))} aria-label="Nome da regra" placeholder="Nome (opcional, ex.: Réveillon)" className={`w-full ${inp}`} />
         {nova.kind === 'season' ? (
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[11px] text-gray-500">Início<input type="date" value={nova.start_date} onChange={(e) => setNova((n) => ({ ...n, start_date: e.target.value }))} className={`w-full ${inp}`} /></label>
@@ -702,7 +707,7 @@ function SolicitacoesView({ reservas, aceitar, recusar, soAcionavel = false }) {
               return (
                 <div key={c.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
                   <div className="flex items-center justify-between"><span className="font-mono text-[11px] font-bold text-brand">{rr.code}</span><span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Alteração</span></div>
-                  <p className="text-[13px] text-gray-700 mt-1">Nova saída: <strong>{dtBR(c.new_end_at)}</strong> · {c.new_units} diária(s)</p>
+                  <p className="text-[13px] text-gray-700 mt-1">Nova saída: <strong>{dtBR(c.new_end_at)}</strong> · {diarias(c.new_units)}</p>
                   <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
                     <span className="text-[14px] font-extrabold text-gray-900">+ {money(c.delta)}</span>
                     <div className="flex gap-2">
@@ -731,7 +736,7 @@ function SolicitacoesView({ reservas, aceitar, recusar, soAcionavel = false }) {
                 <p className="text-[13px] text-gray-800 font-semibold mt-1">{r.user_name || 'Cliente'}</p>
                 <div className="mt-1 space-y-1 text-[13px] text-gray-600">
                   <p className="flex items-center gap-1.5"><Clock size={13} className="text-brand" /> {dtBR(r.start_at)} → {dtBR(r.end_at)}</p>
-                  <p className="flex items-center gap-1.5 capitalize"><Car size={13} className="text-brand" /> {r.vehicle_type}{r.plate ? ` · ${r.plate}` : ''} · {r.units} diária(s)</p>
+                  <p className="flex items-center gap-1.5"><Car size={13} className="text-brand" /> {maiuscula(r.vehicle_type)}{r.plate ? ` · ${r.plate}` : ''} · {diarias(r.units)}</p>
                 </div>
                 <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-100">
                   <span className="text-[15px] font-extrabold text-gray-900">{money(r.total_amount)}</span>
@@ -764,8 +769,8 @@ function AnaliseModal({ reserva: r, aceitar, recusar, onClose }) {
         <div className="p-5 space-y-3">
           <div className="space-y-1 text-[13px] text-gray-700">
             <p className="text-[15px] font-bold text-gray-900">{r.user_name || 'Cliente'}</p>
-            <p className="flex items-center gap-1.5"><Clock size={13} className="text-brand" /> {dtBR(r.start_at)} → {dtBR(r.end_at)} · {r.units} diária(s)</p>
-            <p className="flex items-center gap-1.5 capitalize"><Car size={13} className="text-brand" /> {r.vehicle_type}{r.plate ? ` · ${r.plate}` : ''}</p>
+            <p className="flex items-center gap-1.5"><Clock size={13} className="text-brand" /> {dtBR(r.start_at)} → {dtBR(r.end_at)} · {diarias(r.units)}</p>
+            <p className="flex items-center gap-1.5"><Car size={13} className="text-brand" /> {maiuscula(r.vehicle_type)}{r.plate ? ` · ${r.plate}` : ''}</p>
           </div>
           <div className="rounded-2xl bg-gray-50 p-3 text-[13px] space-y-1">
             <div className="flex justify-between"><span className="text-gray-500">Valor da reserva</span><span className="font-semibold text-gray-800">{money(f.bruto)}</span></div>
@@ -851,8 +856,8 @@ function ReservaDetalhe({ reserva: r, onClose }) {
         <div className="p-5 space-y-4">
           <div className="space-y-1 text-[13px] text-gray-700">
             <p className="text-[15px] font-bold text-gray-900">{r.user_name || 'Cliente'}</p>
-            <p className="flex items-center gap-1.5"><Clock size={13} className="text-brand" /> {dtBR(r.start_at)} → {dtBR(r.end_at)} · {r.units} diária(s)</p>
-            <p className="flex items-center gap-1.5 capitalize"><Car size={13} className="text-brand" /> {r.vehicle_type}{r.plate ? ` · ${r.plate}` : ''}</p>
+            <p className="flex items-center gap-1.5"><Clock size={13} className="text-brand" /> {dtBR(r.start_at)} → {dtBR(r.end_at)} · {diarias(r.units)}</p>
+            <p className="flex items-center gap-1.5"><Car size={13} className="text-brand" /> {maiuscula(r.vehicle_type)}{r.plate ? ` · ${r.plate}` : ''}</p>
           </div>
           <div className="rounded-2xl bg-gray-50 p-3 text-[13px] space-y-1">
             <div className="flex justify-between"><span className="text-gray-500">Valor</span><span className="font-semibold">{money(f.bruto)}</span></div>
@@ -1251,7 +1256,7 @@ function WalkinModal({ notify, onClose, onDone }) {
                 {p.pin ? (
                   <span className="font-mono text-[26px] font-black tracking-[0.3em] text-gray-900">{p.pin}</span>
                 ) : (
-                  <span className="text-[12px] text-gray-400">sem PIN (aplique a migration 119)</span>
+                  <span className="text-[12px] text-gray-400">sem PIN. Avise o administrador.</span>
                 )}
               </div>
             ))}
@@ -1278,7 +1283,7 @@ function WalkinModal({ notify, onClose, onDone }) {
               {lots.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           )}
-          <input value={f.client_name} onChange={(e) => set('client_name', e.target.value)} placeholder="Nome do cliente" className={campo} />
+          <input value={f.client_name} onChange={(e) => set('client_name', e.target.value)} aria-label="Nome do cliente" placeholder="Nome do cliente" className={campo} />
           <input value={f.client_phone} onChange={(e) => set('client_phone', e.target.value)} placeholder="Telefone (opcional)" className={campo} />
 
           {/* Período: entrada e saída (data + hora) */}

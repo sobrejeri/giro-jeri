@@ -25,6 +25,8 @@ const TITLES = {
   '/caixa':      'Caixa',
   '/clientes':   'Clientes',
   '/loja':       'Minha loja',
+  '/reputacao':  'Reputação',
+  '/vendas-externas': 'Vendas externas',
   '/empresa-painel': 'Empresa',
   '/reservas':   'Solicitações',
 }

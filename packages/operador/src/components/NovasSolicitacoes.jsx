@@ -11,6 +11,8 @@ import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { prioridade } from '../lib/servicoProprio'
+import { pessoas as nPessoas } from '../lib/textos'
+import { useCarrossel } from '../lib/useCarrossel'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
@@ -54,6 +56,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     return out.filter((c) => !saindo.has(c.id))
   }, [ob, tq, pq, agora, saindo])
 
+  const { rola, marcar, aoMexer } = useCarrossel(trilho, cartoes.map((c) => c.id).join())
   useEffect(() => { if (indice > Math.max(0, cartoes.length - 1)) setIndice(Math.max(0, cartoes.length - 1)) }, [cartoes.length, indice])
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 4000); return () => clearTimeout(t) }, [aviso])
 
@@ -72,7 +75,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
       setAviso({ ok: false, texto: /já foi aceita/i.test(e.message || '') ? 'Outra agência aceitou antes de você.' : (e.message || 'Não foi possível aceitar.') })
     } finally { setAceitando(null) }
   }
-  const rolar = (i) => { const el = trilho.current?.children[i]; if (el) trilho.current.scrollTo({ left: el.offsetLeft - trilho.current.firstElementChild.offsetLeft, behavior: 'smooth' }) }
+  const rolar = (i) => { marcar(); const el = trilho.current?.children[i]; if (el) trilho.current.scrollTo({ left: el.offsetLeft - trilho.current.firstElementChild.offsetLeft, behavior: 'smooth' }) }
   const aoRolar = () => {
     const el = trilho.current; if (!el?.firstElementChild) return
     const passo = el.firstElementChild.getBoundingClientRect().width + 8
@@ -88,7 +91,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
           <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand" /></span>
           {cartoes.length === 1 ? 'Nova solicitação' : `${cartoes.length} novas solicitações`}
         </h2>
-        {cartoes.length > 1 && <div className="flex items-center gap-1.5">
+        {cartoes.length > 1 && rola && <div className="flex items-center gap-1.5">
           <span className="min-w-10 text-center text-xs font-bold tabular-nums text-gray-600" aria-live="polite">{indice + 1} / {cartoes.length}</span>
           {[[-1, ChevronLeft, 'Solicitação anterior'], [1, ChevronRight, 'Próxima solicitação']].map(([d, Ic, rot]) => (
             <button key={rot} type="button" aria-label={rot} disabled={indice + d < 0 || indice + d >= cartoes.length} onClick={() => rolar(indice + d)}
@@ -96,9 +99,9 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
           ))}
         </div>}
       </div>
-      <div ref={trilho} onScroll={aoRolar} className="flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={trilho} onScroll={aoRolar} {...aoMexer} className="flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-1 [overflow-anchor:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {cartoes.map((c) => (
-          <article key={c.id} className={`relative shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px]`}>
+          <article key={c.id} className={`relative flex shrink-0 flex-col snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px]`}>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white/85">
               {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · defina o valor</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
             </p>
@@ -107,8 +110,8 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
               <p className="text-[12px] text-white/85">{quando(c.itens[0].service_date, c.itens[0].service_time)} · {brl(c.itens.reduce((t, b) => t + Number(b.total_amount || 0), 0))}</p></div>}
             {c.tipo === 'cotacao' && <div className="mt-1.5">
               <p className="truncate text-[15px] font-bold">{c.q._kind === 'tour' ? (c.q.tour_name || 'Passeio personalizado') : [c.q.origin_place_name, c.q.destination_place_name].filter(Boolean).join(' → ') || 'Translado personalizado'}</p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-white/85"><span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(c.q.service_date, c.q.service_time) || 'data a definir'}</span>{c.q.people_count ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{c.q.people_count}</span> : null}</p></div>}
-            <div className="mt-3 flex items-center justify-between gap-2">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-white/85"><span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(c.q.service_date, c.q.service_time) || 'data a definir'}</span>{c.q.people_count ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(c.q.people_count)}</span> : null}</p></div>}
+            <div className="mt-auto flex items-center justify-between gap-2 pt-3">
               {c.tipo === 'reserva' ? <>
                 <p className="text-[20px] font-extrabold tabular-nums">{brl(c.b.kind === 'leg' ? c.b.leg_price : c.b.total_amount)}</p>
                 <button type="button" onClick={() => aceitar(c)} disabled={!!aceitando}
@@ -133,7 +136,7 @@ function Reserva({ b, agora }) {
     <p className="truncate text-[15px] font-bold">{b.service_name || b.vehicle_name || (b.service_type === 'tour' ? 'Passeio' : 'Transfer')}</p>
     <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-white/85">
       <span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(b.service_date, b.service_time) || '—'}</span>
-      {pessoas ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{pessoas} {pessoas === 1 ? 'pessoa' : 'pessoas'}</span> : null}
+      {pessoas ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(pessoas)}</span> : null}
     </p>
     {b.origin_text && <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-white/85"><MapPin size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.origin_text}{b.destination_text ? ` → ${b.destination_text}` : ''}</span></p>}
     {b.prioridade_ate && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora)}</p>}

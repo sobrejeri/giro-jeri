@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Wallet, Phone, Car, Calendar, Check, Undo2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from './ui/Spinner'
@@ -56,6 +56,7 @@ export default function RepassesMotoristas() {
   const { data, isLoading } = useQuery({
     queryKey: ['driver-payouts', status, from, to],
     queryFn:  () => api.getDriverPayouts(params),
+    placeholderData: keepPreviousData, // trocar o filtro não apaga a tela
   })
 
   const salvar = useMutation({
@@ -82,7 +83,7 @@ export default function RepassesMotoristas() {
     <div className="space-y-5">
       {data?.migration_pending && (
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-          Recurso ainda não liberado no banco. Peça para aplicar a migração <strong>066</strong>.
+          Recurso ainda não liberado no banco. Avise o administrador.
         </p>
       )}
 
@@ -95,7 +96,7 @@ export default function RepassesMotoristas() {
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Já repassado</p><p className="text-[15px] font-bold tabular-nums text-emerald-400">{fmt(totals.paid)}</p></div>
-          <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Corridas no filtro</p><p className="text-[15px] font-bold tabular-nums">{totals.count}</p></div>
+          <div className="rounded-2xl bg-white/[0.07] p-3"><p className="text-[11.5px] text-white/60">Serviços na lista</p><p className="text-[15px] font-bold tabular-nums">{rows.length}</p></div>
         </div>
       </div>
 
@@ -136,7 +137,7 @@ export default function RepassesMotoristas() {
       {rows.length === 0 ? (
         <Card><CardBody>
           <p className="text-center text-gray-400 py-8 text-sm">
-            Nenhuma corrida com motorista indicado neste filtro.
+            Nenhum serviço com motorista indicado neste filtro.
           </p>
         </CardBody></Card>
       ) : (
@@ -149,7 +150,7 @@ export default function RepassesMotoristas() {
             const concluida = b.status_operational === 'completed'
             return (
               <Card key={r.id}><CardBody>
-                <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   {/* Motorista + serviço */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -192,9 +193,9 @@ export default function RepassesMotoristas() {
                   </div>
 
                   {/* Valor + ações */}
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 border-t border-gray-100 pt-3 sm:border-0 sm:pt-0 sm:text-right">
                     {emEdicao ? (
-                      <div className="flex flex-col items-end gap-2 w-[220px]">
+                      <div className="flex flex-col items-end gap-2 sm:w-[220px]">
                         <input
                           type="number" min={0} step="0.01" autoFocus
                           value={valor} onChange={(e) => setValor(e.target.value)}
@@ -223,10 +224,12 @@ export default function RepassesMotoristas() {
                       </div>
                     ) : (
                       <>
-                        <p className="text-[11px] text-gray-400">Repasse</p>
+                        <div className="flex items-baseline justify-between gap-3 sm:block">
+                        <p className="text-[12px] text-gray-500">Repasse</p>
                         <p className={`text-xl font-extrabold ${r.driver_payout_amount != null ? 'text-gray-900' : 'text-gray-300'}`}>
                           {r.driver_payout_amount != null ? fmt(r.driver_payout_amount) : 'a definir'}
                         </p>
+                        </div>
                         <div className="flex items-center justify-end gap-2 mt-2">
                           <button
                             onClick={() => abrirEdicao(r)}
@@ -255,7 +258,7 @@ export default function RepassesMotoristas() {
                           )}
                         </div>
                         {!pago && !concluida && (
-                          <p className="text-[11px] text-amber-600 mt-1.5 max-w-[220px]">
+                          <p className="text-[11px] text-amber-600 mt-1.5 sm:max-w-[220px]">
                             Aguardando a reserva ser concluída para liberar o repasse.
                           </p>
                         )}

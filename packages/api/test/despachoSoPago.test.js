@@ -31,6 +31,6 @@ test('o selo não diz "Atribuído" antes do pagamento', () => {
   assert.match(fonte, /!estaPago\(b\).*return STATUS\.awaiting_payment/s,
     'sem pagamento o selo é "Aguardando pagamento", não o estado operacional')
   const i = fonte.indexOf('function BookingRow')
-  const bloco = fonte.slice(i, i + 200)
+  const bloco = fonte.slice(i, i + 400)
   assert.match(bloco, /const st\s*=\s*seloDe\(b\)/, 'a linha usa o selo filtrado')
 })

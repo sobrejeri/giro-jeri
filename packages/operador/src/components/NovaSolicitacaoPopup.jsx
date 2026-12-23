@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
 import { rotuloServicoProprio } from '../lib/servicoProprio'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { pessoas } from '../lib/textos'
 import TempoServico, { PrazoAceite } from './TempoServico'
 
 // ── Pop-up flutuante de NOVA SOLICITAÇÃO ────────────────────────────────────
@@ -65,6 +67,10 @@ function AvisoServicoProprio({ item }) {
 export default function NovaSolicitacaoPopup() {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  // Quem só opera estacionamento não faz passeio nem translado: para ele, só os
+  // avisos (venda direta, pagamento), nunca "Novo passeio — Aceitar".
+  const { user } = useAuth()
+  const soVagas = user?.user_type === 'operator' && user?.operator_segment === 'parking'
   const [dispensadas, setDispensadas] = useState(lerDispensadas)
   const [avisosVistos, setAvisosVistos] = useState(() => lerLista(CHAVE_AVISOS))
   const [acao, setAcao] = useState(null)   // { id, tipo:'aceitar' } enquanto processa
@@ -91,7 +97,7 @@ export default function NovaSolicitacaoPopup() {
   // Antes o combo pingava um card por serviço ("+1 na fila") — o operador via
   // dois avisos soltos em vez de um pedido.
   const unidades = useMemo(() => {
-    const lista = data?.pending || []
+    const lista = soVagas ? [] : data?.pending || []
     const vistas = new Set(dispensadas)
     const visiveis = lista.filter((it) => !vistas.has(idDoItem(it)))
     const groups = new Map()
@@ -109,7 +115,7 @@ export default function NovaSolicitacaoPopup() {
     }
     for (const it of singles) out.push({ type: 'single', id: idDoItem(it), item: it })
     return out
-  }, [data, dispensadas])
+  }, [data, dispensadas, soVagas])
 
   const avisosInfo = useMemo(() => {
     const itens = notifData?.items || []
@@ -212,7 +218,7 @@ export default function NovaSolicitacaoPopup() {
               </button>
               <button
                 type="button"
-                onClick={() => { dispensarAviso(avisoAtual); navigate('/dashboard') }}
+                onClick={() => { dispensarAviso(avisoAtual); navigate(soVagas ? '/estacionamento' : '/dashboard') }}
                 className="flex-[1.4] flex items-center justify-center gap-1.5 bg-brand text-white font-bold px-3 py-2.5 rounded-xl text-[13px] active:scale-95 transition-all shadow-md shadow-brand/30"
               >
                 <Check size={15} /> Ver reserva
@@ -278,7 +284,7 @@ export default function NovaSolicitacaoPopup() {
                     <p className="text-[11px] text-gray-500 flex items-center gap-1.5 flex-wrap">
                       <span>
                         {it.service_date ? new Date(it.service_date + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}
-                        {it.service_time ? ` • ${String(it.service_time).slice(0, 5)}` : ''} · {it.people_count ?? '—'} pax
+                        {it.service_time ? ` • ${String(it.service_time).slice(0, 5)}` : ''} {it.people_count ? ` · ${pessoas(it.people_count)}` : ''}
                       </span>
                       <TempoServico date={it.service_date} time={it.service_time} />
                     </p>
@@ -316,7 +322,7 @@ export default function NovaSolicitacaoPopup() {
               {daLoja ? 'Ver depois' : 'Recusar'}
             </button>
             <p className="text-[11px] text-gray-400 text-center leading-snug">
-              O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só você recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Solicitações.'}
+              O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só você recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Novas.'}
             </p>
           </div>
         </div>
@@ -330,7 +336,7 @@ export default function NovaSolicitacaoPopup() {
   const isLeg  = item?.kind === 'leg'
   const modo   = isLeg ? (item?.vehicle_name || 'Privativo')
                        : (item?.booking_mode === 'private' ? 'Privativo' : 'Compartilhado')
-  const pessoas = isLeg ? item?.pax_count : item?.people_count
+  const qtd     = isLeg ? item?.pax_count : item?.people_count
   const valor   = isLeg ? item?.leg_price : item?.total_amount
   const foto    = item?.service_image_url || null
   const local   = item?.origin_text || item?.pickup_place_name || null
@@ -380,6 +386,8 @@ export default function NovaSolicitacaoPopup() {
                   : '—'}
                 {item.service_time ? ` • ${String(item.service_time).slice(0, 5)}` : ''}
               </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pl-7">
               <TempoServico date={item.service_date} time={item.service_time} />
               {(item.status_commercial === 'awaiting_acceptance' || item.kind === 'leg') && (
                 <PrazoAceite expiresAt={item.acceptance_expires_at} />
@@ -387,7 +395,7 @@ export default function NovaSolicitacaoPopup() {
             </div>
             <div className="flex items-center gap-2.5 text-[15px] text-gray-800">
               <Users size={18} className="text-brand shrink-0" />
-              <span>{pessoas ?? '—'} {pessoas === 1 ? 'passageiro' : 'passageiros'}</span>
+              <span>{qtd ? pessoas(qtd) : '—'}</span>
             </div>
             {local && (
               <div className="flex items-start gap-2.5 text-[15px] text-gray-800">
@@ -435,7 +443,7 @@ export default function NovaSolicitacaoPopup() {
               ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
               : daLoja ? 'Só você recebeu este pedido. Ele continua em Novas até você responder.'
               : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
-              : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores na aba Solicitações.'}
+              : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores, na aba Novas.'}
           </p>
         </div>
       </div>

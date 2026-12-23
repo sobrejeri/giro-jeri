@@ -5,7 +5,7 @@ import NovasSolicitacoes from '../components/NovasSolicitacoes'
 import ResumoHoje from '../components/ResumoHoje'
 import { useState, useMemo, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import {
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { pendenciasPasseios } from '../lib/pendencias'
+import { nomeServico, pessoas, plural, quandoBR } from '../lib/textos'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { downloadOrderPDF } from '../lib/orderPDF'
 import SendOsButton from '../components/SendOsButton'
@@ -41,7 +42,7 @@ import ReembolsoManual, { BotaoReembolso } from '../components/ReembolsoManual'
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-const TODAY = format(new Date(), 'yyyy-MM-dd')
+const diaDeHoje = () => format(new Date(), 'yyyy-MM-dd')
 
 // Ordem do pipeline + estilos de status
 const STATUS = {
@@ -52,7 +53,7 @@ const STATUS = {
   // para o operador, elas ficam em "Novas".
   awaiting_acceptance: { label: 'Aguardando aceite', pct: 8, dot: 'bg-blue-500', chip: 'bg-blue-50 text-blue-600', bar: '#3b82f6' },
   new:               { label: 'Novo',         pct: 12,  dot: 'bg-blue-500',   chip: 'bg-blue-50 text-blue-600',     bar: '#3b82f6' },
-  awaiting_dispatch: { label: 'Ag. Despacho', pct: 28,  dot: 'bg-amber-500',  chip: 'bg-amber-50 text-amber-600',   bar: '#f59e0b' },
+  awaiting_dispatch: { label: 'Aguardando despacho', pct: 28,  dot: 'bg-amber-500',  chip: 'bg-amber-50 text-amber-600',   bar: '#f59e0b' },
   confirmed:         { label: 'Confirmado',   pct: 42,  dot: 'bg-teal-500',   chip: 'bg-teal-50 text-teal-600',     bar: '#14b8a6' },
   assigned:          { label: 'Atribuído',    pct: 58,  dot: 'bg-indigo-500', chip: 'bg-indigo-50 text-indigo-600', bar: '#6366f1' },
   // Derivado da OS, não existe no enum do banco — ver `andamentoDe` abaixo.
@@ -79,7 +80,9 @@ const POSTERIORES = ['en_route', 'in_progress', 'completed', 'occurrence', 'canc
 function andamentoDe(b) {
   const s = b?.status_operational || 'new'
   if (POSTERIORES.includes(s)) return s
-  return hasOS(b) ? 'dispatched' : s
+  // Paga e ainda sem motorista: é isso que falta, venha o status do banco como
+  // vier. "Atribuído" ao lado do botão Despachar parecia que já estava pronta.
+  return hasOS(b) ? 'dispatched' : 'awaiting_dispatch'
 }
 
 // Só reserva PAGA pode ser despachada. Antes do pagamento a tela mostrava
@@ -91,6 +94,7 @@ const estaPago = (b) => b?.status_commercial === 'paid'
 // não o estado operacional — que só passa a valer depois que a corrida é paga.
 const aguardaAceite = (b) => b?.status_commercial === 'awaiting_acceptance' && b?.status_operational !== 'cancelled'
 function seloDe(b) {
+  if (cancelInfo(b).cancelada) return STATUS.cancelled
   // Antes de "Aguardando pagamento" vem o aceite: chamar de pagamento uma
   // reserva que ninguém aceitou escondia que faltava o aceite — e, sem ele, o
   // cliente nem tem a opção de pagar.
@@ -235,7 +239,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
         </div>
         {b.people_count && (
           <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mt-1">
-            <Users size={11} />{b.people_count} pax
+            <Users size={11} />{pessoas(b.people_count)}
           </div>
         )}
         {pago && (
@@ -248,6 +252,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
 
       {/* Serviço */}
       <td className="py-3 px-3">
+        {b.service_name && <p className="mb-1 max-w-[220px] text-[12.5px] font-semibold leading-snug text-gray-800">{b.service_name}</p>}
         <div className="flex flex-wrap gap-1">
           <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
             b.service_type === 'tour' ? 'bg-orange-50 text-orange-600' : 'bg-blue-50 text-blue-600'
@@ -359,6 +364,7 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[13px] font-semibold text-gray-900 truncate">{name}</p>
+          {b.service_name && <p className="text-[12.5px] text-gray-700 leading-snug">{b.service_name}</p>}
           <p className="text-[11px] text-gray-400 font-mono">{b.booking_code}</p>
           {comboSize >= 2 && (
             <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-violet-600 bg-violet-50 w-fit">
@@ -379,7 +385,7 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
           {b.service_type === 'tour' ? 'Passeio' : 'Transfer'}
         </span>
         <span className="flex items-center gap-1"><Clock size={11} className="text-gray-400" />{dateStr}{timeStr ? ` · ${timeStr}` : ''}</span>
-        {b.people_count && <span className="flex items-center gap-1"><Users size={11} />{b.people_count} pax</span>}
+        {b.people_count && <span className="flex items-center gap-1"><Users size={11} />{pessoas(b.people_count)}</span>}
         {local && (
           <span className="flex items-center gap-1 max-w-full"><MapPin size={10} className="shrink-0" /><span className="truncate">{local}</span></span>
         )}
@@ -448,7 +454,7 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
         )}
       </div>
       {/* Fechada pelo WhatsApp: pago fora, saldo no embarque, passageiros */}
-      <SaldoWhatsapp booking={b} />
+      {pago && !cancelInfo(b).cancelada && <SaldoWhatsapp booking={b} />}
     </div>
   )
 }
@@ -509,6 +515,9 @@ export default function Dashboard() {
       ...(serviceType ? { service_type: serviceType } : {}),
     }),
     refetchInterval: 15_000,
+    // Trocar a data ou o tipo mantém a lista na tela enquanto a nova chega; antes
+    // a página inteira sumia e voltava para o topo.
+    placeholderData: keepPreviousData,
   })
 
   // A fila de saídas não muda quando a lista abaixo é filtrada.
@@ -595,12 +604,12 @@ export default function Dashboard() {
       qc.invalidateQueries({ queryKey: ['operational'] })
       qc.invalidateQueries({queryKey:['sinais-admin',user.id]})
       setConfirmStart(null)
-      setToast({ type: 'ok', text: 'Corrida iniciada!' })
+      setToast({ type: 'ok', text: 'Serviço iniciado!' })
       setTimeout(() => setToast(null), 3000)
     },
     onError: (err) => {
       setConfirmStart(null)
-      setToast({ type: 'err', text: err?.message || 'Não foi possível iniciar a corrida.' })
+      setToast({ type: 'err', text: err?.message || 'Não foi possível iniciar o serviço.' })
       setTimeout(() => setToast(null), 4000)
     },
   })
@@ -614,7 +623,7 @@ export default function Dashboard() {
       qc.invalidateQueries({ queryKey: ['operational'] })
       qc.invalidateQueries({ queryKey: ['executores'] })
       setConfirmComplete(null)
-      setToast({ type: 'ok', text: 'Corrida concluída! 🎉' })
+      setToast({ type: 'ok', text: 'Serviço concluído! 🎉' })
       setTimeout(() => setToast(null), 3000)
     },
   })
@@ -734,7 +743,7 @@ export default function Dashboard() {
   const TABS = [
     { key: 'novas',      label: 'Novas',        count: novasCount,             dot: 'bg-brand' },
     { key: 'active',     label: 'Ativas',       count: activeBooks.length,     dot: '' },
-    { key: 'pending',    label: 'Aguardando',   count: awaitingDispatch.length, dot: 'bg-amber-500' },
+    { key: 'pending',    label: 'Sem despacho',   count: awaitingDispatch.length, dot: 'bg-amber-500' },
     { key: 'started',    label: 'Em andamento', count: inProgress.length,      dot: 'bg-orange-500' },
     { key: 'dispatched', label: 'Despachadas',  count: dispatchedOnly.length,  dot: 'bg-blue-500' },
     { key: 'done',       label: 'Concluídas',   count: done.length,            dot: 'bg-green-500' },
@@ -747,11 +756,12 @@ export default function Dashboard() {
   const moreTabs     = TABS.filter((t) => t.key !== 'novas' && !PRIMARY_KEYS.includes(t.key))
   const moreActive   = moreTabs.some((t) => t.key === tab)
 
+  const TODAY = diaDeHoje() // a cada desenho: a tela aberta passa da meia-noite
   function changeDate(days) {
     const base = date === 'all' ? TODAY : date
     const d    = new Date(base + 'T12:00:00')
     d.setDate(d.getDate() + days)
-    setDate(format(d, 'yyyy-MM-dd'))
+    setDate(format(d, 'yyyy-MM-dd')); setPage(1)
   }
 
   if (isLoading) return <PageSpinner />
@@ -764,40 +774,6 @@ export default function Dashboard() {
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia &&
         <PreviaOrdemPixPrivado key={`${user.id}:${PILOTO_PRIVADO_PIX_ID}`} id={PILOTO_PRIVADO_PIX_ID} adminId={user.id} semAvisoIndisponivel />}
-
-      {/* ── Toolbar de data ─────────────────────────────── */}
-      {visao !== 'agenda' && (
-      <div className="flex items-center flex-wrap gap-2">
-        <>
-        <button
-          onClick={() => setDate('all')}
-          className={`h-9 px-3 rounded-lg text-sm font-semibold border transition-colors ${
-            date === 'all' ? 'bg-brand text-white border-brand shadow-sm' : 'border-gray-200 text-gray-500 hover:bg-gray-50 bg-white'
-          }`}
-        >
-          Todos
-        </button>
-        <button
-          onClick={() => setDate(TODAY)}
-          className={`h-9 px-3 rounded-lg text-sm font-semibold border transition-colors ${
-            date === TODAY ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'border-gray-200 text-gray-500 hover:bg-gray-50 bg-white'
-          }`}
-        >
-          Hoje
-        </button>
-        <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden bg-white">
-          <button onClick={() => changeDate(-1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronLeft size={15} /></button>
-          <input
-            type="date"
-            value={date === 'all' ? TODAY : date}
-            onChange={(e) => setDate(e.target.value)}
-            className={`px-2 text-sm font-medium bg-transparent focus:outline-none ${date === 'all' ? 'text-gray-300' : 'text-gray-700'}`}
-          />
-          <button onClick={() => changeDate(1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronRight size={15} /></button>
-        </div>
-        </>
-      </div>
-      )}
 
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
@@ -820,11 +796,11 @@ export default function Dashboard() {
                 ))}
               </div>
               <span className="text-[11px] text-gray-400 mt-0.5">
-                {repSummary.rating_count} avaliação{repSummary.rating_count > 1 ? 'ões' : ''}
+                {plural(repSummary.rating_count, 'avaliação', 'avaliações')}
               </span>
             </div>
           </div>
-          <p className="text-[13px] text-gray-500 hidden sm:block">Reputação da seu operador</p>
+          <p className="text-[13px] text-gray-500 hidden sm:block">Sua reputação</p>
           <span className="ml-auto text-[13px] font-semibold text-brand flex items-center gap-1">
             Ver avaliações <ChevronRight size={15} />
           </span>
@@ -879,8 +855,31 @@ export default function Dashboard() {
         </div>
         )}
 
+        {/* Data (só na lista; o calendário já escolhe o dia) — junto da lista que ela filtra */}
+        {visao !== 'agenda' && tab !== 'novas' && (
+        <div className="px-5 pb-3 flex items-center flex-wrap gap-2">
+          {[['all', 'Todas', 'Todas as datas'], [TODAY, 'Hoje', 'Só hoje']].map(([v, rotulo, dica]) => (
+            <button key={rotulo} type="button" aria-label={dica} aria-pressed={date === v} onClick={() => { setDate(v); setPage(1) }}
+              className={`h-9 px-3.5 rounded-full text-[13px] font-semibold border transition-colors ${
+                date === v ? 'bg-[#121214] text-white border-[#121214]' : 'border-gray-200 text-gray-500 hover:bg-gray-50 bg-white'
+              }`}>{rotulo}</button>
+          ))}
+          <div className="flex items-center border border-gray-200 rounded-full overflow-hidden bg-white">
+            <button type="button" aria-label="Dia anterior" onClick={() => changeDate(-1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronLeft size={16} /></button>
+            <input
+              type="date"
+              aria-label="Escolher a data"
+              value={date === 'all' ? TODAY : date}
+              onChange={(e) => { setDate(e.target.value || 'all'); setPage(1) }}
+              className={`px-1 text-[13px] font-medium bg-transparent focus:outline-none ${date === 'all' ? 'text-gray-400' : 'text-gray-700'}`}
+            />
+            <button type="button" aria-label="Próximo dia" onClick={() => changeDate(1)} className="p-2 hover:bg-gray-50 text-gray-500"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+        )}
+
         {/* Abas primárias + "Mais filtros" — uma linha só, rolável na horizontal */}
-        <div className="px-5 pb-3 flex items-center gap-2 overflow-x-auto scrollbar-hide">
+        <div className="px-5 pb-3 flex items-center gap-2 overflow-x-auto scrollbar-hide lg:flex-wrap lg:overflow-visible">
           {primaryTabs.map((t) => [(
             <button
               key={t.key}
@@ -963,6 +962,8 @@ export default function Dashboard() {
               reservas={filtered}
               filtro={alerta}
               onFiltro={setAlerta}
+              busca={search.trim()}
+              onLimparBusca={() => setSearch('')}
               renderReserva={(b) => (
                 <BookingCardMobile {...propsReembolso} b={b} onAssign={setAssign} onStart={(bk) => setConfirmStart(bk)} onComplete={(bk) => setConfirmComplete(bk)}
                   onAceitar={abrirNovas} starting={startMut.isPending} operador={operador} comboSize={b.order_group_id ? (comboSizes.get(b.order_group_id) || 0) : 0} />
@@ -1129,14 +1130,23 @@ export default function Dashboard() {
       {confirmStart && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setConfirmStart(null)} />
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-xs p-5 text-center">
+          <div role="dialog" aria-modal="true" aria-labelledby="titulo-iniciar" className="relative bg-white rounded-2xl shadow-xl w-full max-w-xs p-5 text-center">
             <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
               <Play size={22} className="text-green-600" />
             </div>
-            <h3 className="text-[16px] font-bold text-gray-900">Iniciar corrida?</h3>
-            <p className="text-[13px] text-gray-500 mt-1.5 leading-snug">
+            <h3 id="titulo-iniciar" className="text-[16px] font-bold text-gray-900">Iniciar serviço?</h3>
+            <p className="mt-1.5 text-[14px] font-semibold leading-snug text-gray-900">{nomeServico(confirmStart)}</p>
+            <p className="text-[13px] text-gray-500 leading-snug">
               {confirmStart.users?.full_name || 'Cliente'} · {confirmStart.booking_code}
-              <br />Confirme que o cliente embarcou. O motorista não precisa acessar a plataforma.
+              <br />{quandoBR(confirmStart.service_date, confirmStart.service_time)}
+            </p>
+            {confirmStart.service_date && confirmStart.service_date !== TODAY && (
+              <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold leading-snug text-amber-900">
+                Este serviço {confirmStart.service_date > TODAY ? 'ainda não é hoje' : 'era para outro dia'}. Ao iniciar, o cliente recebe o aviso de que começou.
+              </p>
+            )}
+            <p className="mt-3 text-[13px] text-gray-500 leading-snug">
+              Confirme que o cliente embarcou. O motorista não precisa acessar a plataforma.
             </p>
             <div className="mt-4 space-y-2">
               <button
@@ -1145,7 +1155,7 @@ export default function Dashboard() {
                 disabled={startMut.isPending}
                 className="w-full bg-green-600 text-white font-bold rounded-xl py-3 text-[14px] active:scale-[0.98] transition-transform disabled:opacity-60"
               >
-                {startMut.isPending ? 'Iniciando…' : 'Iniciar corrida'}
+                {startMut.isPending ? 'Iniciando…' : 'Iniciar serviço'}
               </button>
               <button
                 type="button"
@@ -1202,6 +1212,9 @@ function ControleSinais({admin,operador}){
   catch(e){setErro(e.message||'Confira a situação antes de repetir.')}
   finally{await q.refetch();setOcupado(false)}
  }
+ // Operador sem nenhum saldo presencial: o quadro some, em vez de ocupar o topo
+ // da tela dizendo "0 pendentes". Com um item na lista (ou erro), ele aparece.
+ if(operador&&!lista.length&&!q.isError&&!erro)return null
  return <details className="rounded-2xl border bg-white p-4">
   <summary className="cursor-pointer font-bold">{operador?'Saldos presenciais · '+lista.filter(x=>x.iniciado&&!x.recebido&&!x.cancelada&&!pendente(x)).length+' pendentes':'Sinais e cancelamentos · '+lista.filter(pendente).length+' em revisão'}</summary>
   <p className="my-2 text-sm">{operador?'Identifique o motorista no despacho. Após o embarque, inicie a corrida e confirme o saldo somente quando o recebimento for informado.':'A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.'}</p>

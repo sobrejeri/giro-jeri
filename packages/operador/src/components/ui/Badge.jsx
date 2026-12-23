@@ -37,7 +37,7 @@ const styles = {
 const labels = {
   draft: 'Rascunho', awaiting_acceptance: 'Ag. Aceite', awaiting_payment: 'Ag. Pagamento', paid: 'Pago',
   payment_failed: 'Falha Pgto', cancelled: 'Cancelado', refunded: 'Reembolsado',
-  new: 'Novo', awaiting_dispatch: 'Ag. Despacho', confirmed: 'Confirmado',
+  new: 'Novo', awaiting_dispatch: 'Aguardando despacho', confirmed: 'Confirmado',
   assigned: 'Atribuído', en_route: 'A Caminho', in_progress: 'Em Andamento',
   completed: 'Concluído', occurrence: 'Ocorrência',
   pending_quote: 'Ag. Cotação', quoted: 'Cotado', accepted: 'Aceito',

@@ -19,7 +19,7 @@ const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 const hoje       = () => new Date()
-const iso        = (d) => d.toISOString().slice(0, 10)
+const iso        = (d) => format(d, 'yyyy-MM-dd') // dia daqui: em UTC, depois das 21h "hoje" já era amanhã
 const maisDias   = (n) => { const d = hoje(); d.setDate(d.getDate() + n); return iso(d) }
 const inicioMes  = () => { const d = hoje(); return iso(new Date(d.getFullYear(), d.getMonth(), 1)) }
 const inicioAno  = () => { const d = hoje(); return iso(new Date(d.getFullYear(), 0, 1)) }
@@ -29,14 +29,14 @@ const inicioAno  = () => { const d = hoje(); return iso(new Date(d.getFullYear()
 const PERIODOS = [
   { id: 'tudo',   label: 'Tudo',        range: () => ['', ''] },
   { id: 'mes',    label: 'Este mês',    range: () => [inicioMes(), iso(hoje())] },
-  { id: 'ult30',  label: 'Últimos 30',  range: () => [maisDias(-30), iso(hoje())] },
-  { id: 'prox30', label: 'Próximos 30', range: () => [iso(hoje()), maisDias(30)] },
+  { id: 'ult30',  label: 'Últimos 30 dias',  range: () => [maisDias(-30), iso(hoje())] },
+  { id: 'prox30', label: 'Próximos 30 dias', range: () => [iso(hoje()), maisDias(30)] },
   { id: 'ano',    label: 'Este ano',    range: () => [inicioAno(), iso(hoje())] },
 ]
 
 const KIND_LABEL = {
-  commission: 'Por aceitar',
-  execution:  'Por executar',
+  commission: 'Comissão pelo aceite',
+  execution:  'Pela execução',
   // Split: o Mercado Pago depositou na conta do operador no ato da cobrança.
   // Nunca fica "a receber" — já caiu.
   gateway:    'Direto na sua conta',
@@ -78,7 +78,9 @@ export default function MeusRecebimentos() {
     queryFn:  () => api.getMeusRecebimentos(params),
   })
 
-  const itens = data?.itens || []
+  // Mais recente primeiro (as duas fontes chegam uma depois da outra).
+  const chave = (i) => `${i.service_date || ''} ${i.service_time || ''}`
+  const itens = [...(data?.itens || [])].sort((a, b) => chave(b).localeCompare(chave(a)))
 
   return (
     <Card>
@@ -110,10 +112,10 @@ export default function MeusRecebimentos() {
             específico, que os atalhos não cobrem. */}
         <div className="flex flex-wrap items-center gap-2 mb-5 text-[12px] text-gray-500">
           <span>De</span>
-          <input type="date" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('') }}
+          <input type="date" aria-label="Data inicial" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('') }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 outline-none focus:border-brand/60" />
           <span>até</span>
-          <input type="date" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('') }}
+          <input type="date" aria-label="Data final" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('') }}
             className="border border-gray-200 rounded-lg px-2 py-1.5 outline-none focus:border-brand/60" />
         </div>
 
