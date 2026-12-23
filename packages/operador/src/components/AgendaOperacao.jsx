@@ -76,6 +76,9 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
     if (d.getMonth() !== mes.mes) setMes({ ano: d.getFullYear(), mes: d.getMonth() })
   }
   const lista = doFiltro || doDia
+  // Cada reserva começa recolhida (cliente, serviço e valor); tocar abre o resto.
+  const [abertas, setAbertas] = useState(() => new Set())
+  const alternar = (id) => setAbertas((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
 
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
   const totalDia = lista.reduce((t, b) => t + Number(b.total_amount || 0), 0)
@@ -176,6 +179,7 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
             const s = situacaoReserva(b, agora)
             const N = NIVEIS[s.nivel]
             const hora = (b.service_time || '').slice(0, 5)
+            const aberta = abertas.has(b.id)
             return (
               <li key={b.id} className="grid grid-cols-[52px_minmax(0,1fr)] gap-2">
                 <div className="relative flex flex-col items-center pt-3">
@@ -185,10 +189,21 @@ export default function AgendaOperacao({ reservas = [], renderReserva, filtro = 
                   {i < lista.length - 1 && <span className="mt-1 w-px flex-1 bg-gray-200" aria-hidden="true" />}
                 </div>
                 <div className="min-w-0 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-100">
-                  <div className={`flex items-center gap-1.5 px-4 py-2 text-[11.5px] font-bold ${N.faixa}`}>
-                    <span className={`h-2 w-2 rounded-full ${N.cor}`} />{s.motivo}
-                  </div>
-                  {renderReserva(b)}
+                  <button type="button" onClick={() => alternar(b.id)} aria-expanded={aberta} aria-controls={`reserva-${b.id}`} className="block w-full text-left">
+                    <span className={`flex items-center gap-1.5 px-4 py-2 text-[11.5px] font-bold ${N.faixa}`}>
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${N.cor}`} /><span className="min-w-0 flex-1">{s.motivo}</span>
+                      <span className="font-semibold">{aberta ? 'Recolher' : 'Ver mais'}</span>
+                      <ChevronDown size={15} aria-hidden="true" className={`shrink-0 transition-transform ${aberta ? 'rotate-180' : ''}`} />
+                    </span>
+                    {!aberta && <span className="flex items-center gap-3 px-4 py-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold text-gray-900">{b.users?.full_name || 'Cliente'}</span>
+                        <span className="block truncate text-[12px] text-gray-500">{b.service_type === 'tour' ? 'Passeio' : 'Transfer'}{b.people_count ? ` · ${b.people_count} pax` : ''}</span>
+                      </span>
+                      <span className="shrink-0 text-[14px] font-extrabold tabular-nums text-gray-900">{moeda(b.total_amount)}</span>
+                    </span>}
+                  </button>
+                  <div id={`reserva-${b.id}`} hidden={!aberta}>{aberta && renderReserva(b)}</div>
                 </div>
               </li>
             )

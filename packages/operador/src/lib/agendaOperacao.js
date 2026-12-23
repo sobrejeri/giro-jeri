@@ -122,8 +122,12 @@ export function resumoDoDia(reservas, agora = new Date()) {
     if (!s || s.nivel === 'cancelada') continue
     r.servicos += 1
     if (s.nivel === 'concluida') r.concluidos += 1
-    const campo = b.status_commercial === 'paid' ? 'valor' : 'aReceber'
-    r[campo] = Math.round((r[campo] + Number(b.total_amount || 0)) * 100) / 100
+    const total = Number(b.total_amount || 0)
+    // Fechada pelo WhatsApp: o saldo do embarque só conta como pago depois de recebido.
+    const w = b.dados_ordem
+    const falta = b.status_commercial !== 'paid' ? total : w && !w.saldo_recebido ? Math.min(total, Number(w.saldo_centavos || 0) / 100) : 0
+    r.valor = Math.round((r.valor + total - falta) * 100) / 100
+    r.aReceber = Math.round((r.aReceber + falta) * 100) / 100
     if (b.status_commercial === 'paid' && !temOS(b) && !['in_progress', 'completed', 'en_route'].includes(b.status_operational)) r.semDespacho += 1
   }
   return r
