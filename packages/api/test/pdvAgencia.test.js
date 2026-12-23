@@ -162,7 +162,7 @@ test('campos de valor do PDV no formato R$ 0,00', () => {
 
 test('celular: puxar da borda abre o menu e o menu não empilha telas no histórico', () => {
   const l = ler('../../operador/src/components/layout/Layout.jsx')
-  assert.match(l, /if \(!navOpen && c\.x <= 32 && dx > 60\) setNavOpen\(true\)/)
+  assert.match(l, /if \(!navOpen && c\.x <= 40 && dx > 60\) setNavOpen\(true\)/)
   assert.match(l, /else if \(navOpen && dx < -60\) setNavOpen\(false\)/)
   assert.match(ler('../../operador/src/components/layout/Sidebar.jsx'), /\n\s+replace \/\* telas do menu/)
 })
