@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
@@ -36,6 +37,7 @@ export default function Login() {
   const [companyEmail, setCompanyEmail] = useState('')
   const [error, setError]     = useState('')
   const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
 
   // Esqueci a senha (self-service por CPF/CNPJ).
   const [view, setView]             = useState('login')   // 'login' | 'forgot'
@@ -109,13 +111,28 @@ export default function Login() {
             <>
               <form onSubmit={handleSubmit} className="space-y-4">
                 {companyLogin ? <Input label="E-mail da empresa" type="email" value={companyEmail} onChange={(e) => setCompanyEmail(e.target.value)} required autoFocus /> : <Input label="CNPJ ou CPF" value={form.cnpj} onChange={handleDoc} placeholder="CNPJ do operador ou seu CPF" inputMode="numeric" required autoFocus />}
-                <Input
-                  label="Senha"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  required
-                />
+                <div className="relative">
+                  <Input
+                    label="Senha"
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="pr-12"
+                    required
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="absolute bottom-0 right-0 h-9 w-11 flex items-center justify-center rounded-r-lg text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                  </button>
+                </div>
                 {error && (
                   <p className="text-sm text-red-500 bg-red-50 px-3 py-2 rounded-lg">{error}</p>
                 )}
@@ -123,14 +140,14 @@ export default function Login() {
                   {loading ? 'Entrando…' : 'Entrar'}
                 </Button>
               </form>
-              <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>
+              <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="block mx-auto mt-5 text-sm text-brand hover:underline">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>
               <p className="mt-3 text-center text-xs text-gray-400">{companyLogin ? 'Use o e-mail e senha cadastrados pelo administrador.' : 'Acesso com o CNPJ ou CPF cadastrado pelo administrador da plataforma.'}</p>
 
               {!companyLogin && <button
                 type="button"
                 onClick={() => {
                   setForgotDoc(form.cnpj)
-                  setForgotErr(''); setForgotMsg('')
+                  setForgotErr(''); setForgotMsg(''); setShowPassword(false)
                   setView('forgot')
                 }}
                 className="block mx-auto mt-2 text-xs text-brand hover:underline"
