@@ -977,7 +977,8 @@ function CheckoutPaymentInterno() {
   const subtitleParts = [
     service_date,
     service_time?.slice(0, 5),
-    `${people_count} ${people_count === 1 ? 'pessoa' : 'pessoas'}`,
+    // Num pedido com vários serviços a soma contava o mesmo casal duas vezes.
+    group_items?.length > 1 ? null : `${people_count} ${people_count === 1 ? 'pessoa' : 'pessoas'}`,
   ].filter(Boolean)
 
   // PIX pelo Brick: cria o pagamento e leva à tela de QR + acompanhamento.

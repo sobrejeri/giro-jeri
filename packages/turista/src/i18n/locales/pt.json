@@ -67,7 +67,8 @@
       "selected": "Selecionado",
       "select": "Selecionar",
       "close": "Fechar",
-      "clearSearch": "Limpar busca"
+      "clearSearch": "Limpar busca",
+      "dailyFrom": "Diária a partir de {{price}}"
     },
     "list": {
       "tabTransfers": "Translados",
@@ -278,7 +279,7 @@
       "waiting_payment": "Aguard. Pagamento",
       "waiting_acceptance": "Aguard. Confirmação",
       "confirmed": "Confirmado",
-      "in_progress": "Motorista a caminho",
+      "in_progress": "Em andamento",
       "completed": "Concluído",
       "cancelled": "Cancelado"
     },
@@ -452,7 +453,11 @@
       "people": "pessoas",
       "followHint": "Acompanhe o status da sua reserva em \"Minhas Reservas\". Você será avisado assim que o operador confirmar.",
       "trackBtn": "Acompanhar reserva",
-      "homeBtn": "Voltar ao início"
+      "homeBtn": "Voltar ao início",
+      "confirmedSub": "O operador confirmou sua reserva. Acompanhe os próximos passos por aqui.",
+      "inProgressSub": "Seu serviço começou. Boa viagem!",
+      "completedSub": "Serviço concluído. Obrigado por viajar com a Turiva!",
+      "cancelledSub": "Esta reserva foi cancelada."
     }
   },
   "toursPg": {
@@ -831,7 +836,10 @@
     "instagramAria": "Instagram da Turiva"
   },
   "tourDetailPg": {
-    "reviews": { "title": "Avaliações", "empty": "Ainda sem comentários — seja o primeiro a avaliar!" },
+    "reviews": {
+      "title": "Avaliações",
+      "empty": "Ainda sem comentários — seja o primeiro a avaliar!"
+    },
     "backToTours": "Passeios",
     "notFound": "Passeio não encontrado.",
     "durationHours": "{{hours}}h de duração",
@@ -1116,7 +1124,7 @@
     "quoteOnly": "Sob cotação",
     "quoteCta": "Peça seu valor",
     "quoteTagTitle": "Rota escolhida · sob cotação",
-    "quoteTagDesc": "Origem e destino já preenchidos. Escolha data, horário e passageiros — a cooperativa envia o valor."
+    "quoteTagDesc": "Origem e destino já preenchidos. Escolha data, horário e passageiros e você recebe o valor."
   },
   "cartPg": {
     "editSheet": {
@@ -1163,7 +1171,8 @@
       "fillMissing": "Preencha: {{missing}}.",
       "insufficientCapacity": "Capacidade insuficiente: {{count}} lugares para {{people}} pessoas",
       "vehiclesLoading": "Carregando os veículos que atendem este serviço…",
-      "vehiclesNone": "Nenhum veículo cadastrado para este serviço. Fale com a gente pelo WhatsApp para organizarmos."
+      "vehiclesNone": "Nenhum veículo cadastrado para este serviço. Fale com a gente pelo WhatsApp para organizarmos.",
+      "chooseTime": "Escolher horário"
     },
     "add": "Adicionar",
     "invalidCoupon": "Cupom inválido",
@@ -1201,7 +1210,7 @@
       "total": "Total",
       "sending": "Enviando…",
       "submitAll": "Solicitar tudo ({{count}})",
-      "completeAllHint": "Complete os dados de todos os itens (botão Editar) para solicitar.",
+      "completeAllHint": "Complete os dados de todos os itens para solicitar.",
       "requestsSent": "{{count}} solicitações enviadas"
     },
     "details": {
@@ -1225,6 +1234,7 @@
     },
     "timeline": {
       "waitingAcceptance": "Aguardando um operador aceitar",
+      "accepted": "Operador aceitou",
       "payment": "Pagamento",
       "confirmed": "Confirmada",
       "inProgress": "Em andamento",
@@ -1257,13 +1267,16 @@
       "time": "Horário",
       "people": "Pessoas",
       "origin": "Origem",
-      "destination": "Destino"
+      "destination": "Destino",
+      "itinerary": "Roteiro"
     },
     "header": {
       "title": "Detalhes da reserva",
       "copied": "Copiado!"
     },
-    "chat": { "open": "Falar com o operador" },
+    "chat": {
+      "open": "Falar com o operador"
+    },
     "statusBanner": {
       "waitingAcceptance": "Assim que um operador aceitar, você poderá pagar",
       "waitingPayment": "Operador aceitou — pague para confirmar",
@@ -1282,16 +1295,17 @@
       "toConfirm": "para confirmar",
       "expired": "Prazo expirado — atualize a página.",
       "confirming": "Confirmando…",
-      "confirmAndPay": "Confirmar e pagar · {{amount}}",
+      "confirmAndPay": "Confirmar e pagar o sinal · {{amount}}",
       "cancelRide": "Cancelar corrida"
     },
     "payCta": {
       "title": "Operador aceitou! 🎉",
       "subtitle": "Pague para confirmar sua reserva.",
-      "button": "Pagar agora · {{amount}}"
+      "button": "Pagar o sinal · {{amount}}",
+      "rest": "O restante, {{amount}}, você paga no embarque."
     },
     "operatorCard": {
-      "title": "Operador confirmada"
+      "title": "Operador confirmado"
     },
     "waitingPulse": {
       "title": "Aguardando operador aceitar",
@@ -1321,7 +1335,9 @@
       "text": "Cancelamento gratuito até 24h antes do passeio. Após esse prazo, pode haver cobrança de taxa."
     },
     "dispatchCard": {
-      "title": "Motorista designado"
+      "title": "Motorista designado",
+      "pilot": "Piloto designado",
+      "guide": "Guia designado"
     },
     "review": {
       "title": "Como foi seu passeio?",
@@ -1421,7 +1437,7 @@
       "description": "Cancelamento gratuito até 24h antes. Após esse prazo, pode haver cobrança de taxa."
     },
     "notice": {
-      "sentToCoops": "Sua reserva será enviada aos operadores. Você só paga depois que uma aceitar."
+      "sentToCoops": "Sua reserva será enviada aos operadores. Você só paga depois que um aceitar."
     },
     "footer": {
       "estimatedTotal": "Total estimado · paga após o aceite",
@@ -1431,7 +1447,8 @@
       "requestBooking": "Solicitar reserva",
       "note": "Você só paga depois que um operador aceitar. Acompanhe o andamento em Minhas Reservas.",
       "acceptedNote": "Boa notícia! Um operador aceitou seu pedido. Pague para confirmar a reserva.",
-      "adjustTime": "Ajuste a data ou o horário"
+      "adjustTime": "Ajuste a data ou o horário",
+      "noteLoja": "Você só paga depois que {{nome}} aceitar. Acompanhe o andamento em Minhas Reservas."
     },
     "error": {
       "requestFailed": "Erro ao enviar solicitação. Tente novamente."
@@ -1442,19 +1459,22 @@
     },
     "solicitado": {
       "title": "Solicitação enviada!",
-      "subtitle": "Enviamos seu pedido para os operadores. Assim que uma aceitar, você recebe um aviso para pagar e confirmar a reserva.",
+      "subtitle": "Enviamos seu pedido para os operadores. Assim que um aceitar, você recebe um aviso para pagar e confirmar a reserva.",
       "acceptedTitle": "Operador aceitou! 🎉",
       "acceptedSubtitle": "Pague o sinal para confirmar. O restante é no embarque.",
       "confirmedTitle": "Reserva confirmada!",
       "confirmedSubtitle": "Tudo certo! Acompanhe os detalhes em Minhas Reservas.",
       "serviceTour": "Passeio",
-      "serviceTransfer": "Transfer"
+      "serviceTransfer": "Transfer",
+      "subtitleLoja": "Seu pedido já está com {{nome}}. Quando a agência aceitar, você recebe um aviso para pagar e confirmar a reserva."
     },
     "step": {
       "sent": "Pedido enviado",
       "waiting": "Aguardando um operador aceitar",
       "accepted": "Operador aceitou",
-      "pay": "Pagar para confirmar"
+      "pay": "Pagar para confirmar",
+      "waitingLoja": "Aguardando {{nome}} aceitar",
+      "acceptedLoja": "{{nome}} aceitou"
     },
     "badge": {
       "waitingAcceptance": "Aguardando aceite",
@@ -1472,7 +1492,7 @@
     },
     "value": {
       "estimated": "Valor estimado",
-      "toPay": "Valor a pagar"
+      "toPay": "Total da reserva"
     },
     "button": {
       "track": "Acompanhar reserva",
@@ -1784,7 +1804,8 @@
       "saveChanges": "Salvar alterações",
       "publish": "Publicar",
       "change": "Trocar",
-      "selectMedia": "Selecionar foto ou vídeo"
+      "selectMedia": "Selecionar foto ou vídeo",
+      "share": "Compartilhar"
     },
     "hint": {
       "mediaFormats": "JPG, PNG ou MP4 (até 50 MB)"
@@ -1799,7 +1820,19 @@
     "status": {
       "uploading": "Enviando…",
       "uploadingPercent": "Enviando {{pct}}%"
-    }
+    },
+    "close": "Fechar",
+    "newPost": "Novo post",
+    "next": "Avançar",
+    "pickFromGallery": "Selecionar da galeria",
+    "pickHint": "Toque para escolher uma foto",
+    "changePhoto": "Trocar foto",
+    "photo": "Foto",
+    "changeVideo": "Trocar vídeo",
+    "video": "Vídeo (reels)",
+    "removeVideo": "Remover vídeo",
+    "videoNote": "Opcional: com vídeo, o post vira um reels. Máx. 60 MB.",
+    "captionPlaceholder": "Adicione uma legenda..."
   },
   "a11y": {
     "addVehicle": "Adicionar um veículo",

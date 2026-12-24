@@ -126,7 +126,17 @@ router.get('/lots', authenticate, async (req, res, next) => {
     if (req.query.region_id) q = q.eq('region_id', req.query.region_id)
     const { data, error } = await q
     if (error) throw error
-    res.json({ data: data || [] })
+    // Menor diária ativa de cada local, para a lista já mostrar o preço.
+    const ids = (data || []).map((l) => l.id)
+    const { data: tarifas } = ids.length
+      ? await supabase.from('parking_tariffs').select('lot_id, price_per_unit').in('lot_id', ids).eq('is_active', true)
+      : { data: [] }
+    const menor = new Map()
+    for (const t of tarifas || []) {
+      const v = Number(t.price_per_unit)
+      if (v > 0 && !(menor.get(t.lot_id) <= v)) menor.set(t.lot_id, v)
+    }
+    res.json({ data: (data || []).map((l) => ({ ...l, daily_from: menor.get(l.id) ?? null })) })
   } catch (err) { next(err) }
 })
 

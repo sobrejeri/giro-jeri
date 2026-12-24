@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown } from 'lucide-react'
 import PixSinal from './PixSinal'
 
@@ -10,6 +11,8 @@ const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency',
 export default function SinalDoPedido({ itens }) {
   const [aberto, abrir] = useState(itens[0]?.id)
   const [pagos, setPagos] = useState([])
+  // Quem paga o primeiro quase sempre paga os outros. Fica só nesta tela.
+  const [cpf, setCpf] = useState('')
 
   function pagou(id) {
     setPagos((p) => {
@@ -42,10 +45,18 @@ export default function SinalDoPedido({ itens }) {
                 : !on && <span className="text-[13px] font-bold text-brand shrink-0">Pagar sinal</span>}
               <ChevronDown size={17} className={`text-gray-400 shrink-0 transition-transform ${on ? 'rotate-180' : ''}`} />
             </button>
-            {on && <div className="px-3 pb-3"><PixSinal reserva={i.id} aoPagar={() => pagou(i.id)} embutido /></div>}
+            {on && <div className="px-3 pb-3"><PixSinal reserva={i.id} aoPagar={() => pagou(i.id)} embutido cpfInicial={cpf} aoUsarCpf={setCpf} /></div>}
           </div>
         )
       })}
+      {pagos.length === itens.length && (
+        <div role="status" className="rounded-2xl border border-emerald-200 bg-white p-5 text-center space-y-3">
+          <CheckCircle2 size={44} className="mx-auto text-emerald-500" />
+          <p className="font-bold text-[16px] text-gray-900">Tudo pago por aqui!</p>
+          <p className="text-[13px] text-gray-600">Seus {itens.length} serviços estão confirmados. O restante você paga no embarque de cada um.</p>
+          <Link to="/minhas-reservas" className="block rounded-xl bg-brand p-3 text-[14px] font-bold text-white">Ver minhas reservas</Link>
+        </div>
+      )}
     </section>
   )
 }

@@ -77,8 +77,12 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   // catálogo não tem nada para escolher.
   const faltaItem = !rota && !(veiculosEscolhidos.length || extrasEscolhidos.length)
     && (adicionais.isPending || adicionais.isError || veiculos.length + extras.length > 0)
+  // O botão parado diz o que falta, em vez de só ficar cinza.
+  const pendencia = faltaItem ? 'Escolha um veículo ou serviço'
+    : rota && !veiculosEscolhidos.length ? 'Escolha o veículo'
+      : rota && !voltaValida ? 'Escolha data e horário da volta' : null
   return {
-    faltaItem, veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
+    pendencia, faltaItem, veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
     resetar, montarPedido, rota, dataIda, horaIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
     podeCotar: rota ? (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida) : !faltaItem,
     carregando: rota ? frota.isPending : adicionais.isPending,

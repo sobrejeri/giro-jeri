@@ -5,7 +5,9 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Send, Clock, ArrowRight, Home, Calendar, Users, CheckCircle2, CreditCard } from 'lucide-react'
 import { SinalExterno, useSinalExterno } from '../../components/SinalExterno'
+import { reais, sinalDe } from '../../lib/sinal'
 import { api } from '../../lib/api'
+import { useLoja } from '../../loja/LojaContext'
 import { resolveStatusReserva } from '../../lib/statusReserva'
 
 function fmt(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) }
@@ -24,6 +26,8 @@ export default function CheckoutSolicitado() {
   const { t }     = useTranslation()
   const navigate  = useNavigate()
   const { state } = useLocation()
+  // Pedido feito na loja vai para a agência dela: o texto diz o nome, não "os operadores".
+  const nome = useLoja()?.nome
 
   const booking_id     = state?.booking_id
   const batchResults   = state?.batchResults
@@ -167,7 +171,7 @@ export default function CheckoutSolicitado() {
     : t('checkoutPg.solicitado.title')
   const subtitle = accepted ? t('checkoutPg.solicitado.acceptedSubtitle')
     : done ? t('checkoutPg.solicitado.confirmedSubtitle')
-    : t('checkoutPg.solicitado.subtitle')
+    : nome ? t('checkoutPg.solicitado.subtitleLoja', { nome }) : t('checkoutPg.solicitado.subtitle')
 
   const badge = accepted ? { text: t('checkoutPg.badge.accepted'),  cls: 'bg-brand/10 text-brand' }
     : done ? { text: t('checkoutPg.badge.confirmed'), cls: 'bg-emerald-100 text-emerald-700' }
@@ -221,7 +225,7 @@ export default function CheckoutSolicitado() {
               </div>
             )}
             <p className="text-[13px] font-semibold text-gray-800">
-              {step2Done ? t('checkoutPg.step.accepted') : t('checkoutPg.step.waiting')}
+              {step2Done ? (nome ? t('checkoutPg.step.acceptedLoja', { nome }) : t('checkoutPg.step.accepted')) : nome ? t('checkoutPg.step.waitingLoja', { nome }) : t('checkoutPg.step.waiting')}
             </p>
           </div>
 
@@ -274,7 +278,7 @@ export default function CheckoutSolicitado() {
                 </p>
                 {batchResults.map((r) => (
                   <p key={r.booking_code} className="text-[11px] text-emerald-700">
-                    <span className="font-mono font-bold">{r.booking_code}</span> · {r.name}
+                    <span className="font-mono font-bold">{r.booking_code}</span> · {r.name}{r.quando && ` · ${r.quando}`}
                   </p>
                 ))}
                 {separados && <p className="pt-1 text-[11px] leading-snug text-emerald-800">{t('checkoutPg.batch.separate')}</p>}
@@ -282,13 +286,13 @@ export default function CheckoutSolicitado() {
             )}
 
             <div className="space-y-1.5 text-[13px] text-gray-600">
-              {service_date && (
+              {service_date && !(batchResults?.length > 1) && (
                 <div className="flex items-center gap-2">
                   <Calendar size={13} className="text-gray-400 shrink-0" />
                   <span>{service_time ? t('checkoutPg.booking.dateAtTime', { date: service_date, time: service_time }) : service_date}</span>
                 </div>
               )}
-              {people_count && (
+              {people_count && !(batchResults?.length > 1) && (
                 <div className="flex items-center gap-2">
                   <Users size={13} className="text-gray-400 shrink-0" />
                   <span>{t('checkoutPg.peopleCount', { count: people_count })}</span>
@@ -306,7 +310,7 @@ export default function CheckoutSolicitado() {
         </div>
 
         <p className="text-[11px] text-gray-400 text-center mb-6 leading-relaxed">
-          {accepted ? t('checkoutPg.footer.acceptedNote') : t('checkoutPg.footer.note')}
+          {accepted ? t('checkoutPg.footer.acceptedNote') : nome ? t('checkoutPg.footer.noteLoja', { nome }) : t('checkoutPg.footer.note')}
         </p>
 
         <div className="w-full space-y-2.5">
@@ -319,7 +323,7 @@ export default function CheckoutSolicitado() {
                 className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-4 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-60"
               >
                 <CreditCard size={17} />
-                {t('checkoutPg.button.payNow')}
+                {t('checkoutPg.button.payNow')}{!isBatch && value > 0 && ` · ${reais(sinalDe(value))}`}
               </button>
               <button
                 onClick={() => navigate(booking_id ? `/minhas-reservas/${booking_id}` : '/minhas-reservas')}

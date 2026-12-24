@@ -99,7 +99,7 @@ function RouteCard({ route, bg, active, onSelect }) {
           <div>
             <p className="text-[10px] text-gray-400 leading-none">{t('transfersPg.startingFrom')}</p>
             <p className="text-[17px] font-extrabold text-gray-900 leading-tight mt-1">
-              {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
+              R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           )}
@@ -962,7 +962,7 @@ export default function TransfersDesktop() {
                 }`}
               >
                 <Send size={16} />
-                {customLoading ? t('transfersPg.requesting') : opcoesCotacao.faltaItem ? 'Escolha um veículo ou serviço' : t('transfersPg.requestQuote')}
+                {customLoading ? t('transfersPg.requesting') : opcoesCotacao.pendencia || t('transfersPg.requestQuote')}
               </button>
             </div>
           )}

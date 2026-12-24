@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, ChevronRight, ParkingSquare, Umbrella, Sun, Search, Compass, Car, Clock, ShoppingCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { reais } from '../lib/sinal'
 import { api } from '../lib/api'
 import { useRegion } from '../contexts/RegionContext'
 import { useCart } from '../contexts/CartContext'
@@ -197,7 +198,7 @@ export default function Estacionamento() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-                    <span className="text-[12px] text-gray-500 flex items-center gap-1"><ParkingSquare size={13} /> {t('estacionamentoPg.desktop.consultDaily')}</span>
+                    <span className="text-[12px] text-gray-500 flex items-center gap-1"><ParkingSquare size={13} /> {lot.daily_from ? t('estacionamentoPg.desktop.dailyFrom', { price: reais(lot.daily_from) }) : t('estacionamentoPg.desktop.consultDaily')}</span>
                     <span className="text-[13px] font-bold text-brand flex items-center gap-1">{t('estacionamentoPg.list.seeOptions')} <ChevronRight size={15} /></span>
                   </div>
                 </div>

@@ -233,8 +233,8 @@ export default function NovaSolicitacaoPopup() {
   // Toast curto pós-ação, quando não há mais card ativo (aceito/erro).
   if (!atual && aviso) {
     return (
-      <div className="fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:bottom-5 z-[60] p-3 sm:p-0 pointer-events-none">
-        <div className="pointer-events-auto w-full sm:w-[360px] mx-auto bg-white rounded-2xl border-2 border-brand/30 shadow-2xl overflow-hidden animate-[slideUp_.25s_ease-out]">
+      <div className="fixed inset-x-0 top-0 sm:inset-x-auto sm:right-5 sm:top-5 z-[95] p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-0 pointer-events-none">
+        <div role="status" className="pointer-events-auto w-full sm:w-[360px] mx-auto bg-white rounded-2xl border-2 border-brand/30 shadow-2xl overflow-hidden">
           <div className={`px-4 py-3 text-[13px] font-semibold ${aviso.tipo === 'ok' ? 'text-green-700' : 'text-red-600'}`}>
             {aviso.texto}
           </div>
@@ -250,10 +250,8 @@ export default function NovaSolicitacaoPopup() {
     const items = atual.items
     const totalCombo = items.reduce((s, it) => s + (Number(it.total_amount) || 0), 0)
     const foto = items.find((it) => it.service_image_url)?.service_image_url || null
-    const totPax = items.reduce((s, it) => s + (Number(it.people_count) || 0), 0)
-    const dataStr = items[0]?.service_date
-      ? new Date(items[0].service_date + 'T00:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-      : null
+    // Pessoas e data ficam em cada serviço: somar as mesmas pessoas de dois
+    // passeios dava "3 passageiros" para um casal, e a data era só a do primeiro.
     return (
       <div role="alert" aria-live="assertive" className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="w-full max-w-[430px] max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl overflow-hidden animate-[slideUp_.25s_ease-out]">
@@ -278,7 +276,7 @@ export default function NovaSolicitacaoPopup() {
                     {it.service_type === 'tour' ? 'Passeio' : 'Transfer'}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-bold text-gray-900 truncate">
+                    <p className="text-[14px] font-bold leading-snug text-gray-900 line-clamp-2">
                       {it.service_name || (it.service_type === 'tour' ? 'Passeio' : 'Transfer')}
                     </p>
                     <p className="text-[11px] text-gray-500 flex items-center gap-1.5 flex-wrap">
@@ -294,10 +292,6 @@ export default function NovaSolicitacaoPopup() {
               ))}
             </div>
 
-            <div className="flex items-center justify-between text-[13px] text-gray-600">
-              <span className="inline-flex items-center gap-1.5"><Users size={15} className="text-brand" /> {totPax} passageiros</span>
-              {dataStr && <span className="inline-flex items-center gap-1.5"><CalendarCheck size={15} className="text-brand" /> {dataStr}</span>}
-            </div>
             {/* Prazo de aceite do pedido (o menor entre os itens). */}
             <div className="flex justify-center">
               <PrazoAceite expiresAt={items.map((i) => i.acceptance_expires_at).filter(Boolean).sort()[0]} />

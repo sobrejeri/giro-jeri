@@ -146,10 +146,11 @@ reviewsRouter.post('/', authenticate, async (req, res, next) => {
     if (!booking || booking.user_id !== req.user.id) {
       return res.status(404).json({ error: 'Reserva não encontrada nesta conta.' });
     }
-    // Verificada de verdade: paga E realizada (concluída ou data já passada).
+    // Verificada de verdade: paga E realizada (concluída ou dia já passado; no
+    // próprio dia o serviço pode ainda nem ter começado).
     const paid = booking.status_commercial === 'paid';
     const done = booking.status_operational === 'completed'
-      || (booking.service_date && booking.service_date <= todayIsoFortaleza());
+      || (booking.service_date && booking.service_date < todayIsoFortaleza());
     if (!paid || !done) {
       return res.status(409).json({ error: 'Você poderá avaliar depois que o serviço for realizado.' });
     }

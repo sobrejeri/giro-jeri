@@ -778,7 +778,7 @@ export default function Dashboard() {
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
       {!vencida && <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />}
-      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} soConcluir={vencida} reputacao={repSummary?.rating_count > 0 ? repSummary : null} />
+      <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} onConcluir={(bk) => setConfirmComplete(bk)} soConcluir={vencida} reputacao={repSummary?.rating_count > 0 ? repSummary : null} />
 
       {/* ── Reputação (resumo) — no PC ela fica dentro do cartão do dia ── */}
       {repSummary?.rating_count > 0 && (
@@ -1146,7 +1146,7 @@ export default function Dashboard() {
               </p>
             )}
             <p className="mt-3 text-[13px] text-gray-500 leading-snug">
-              Confirme que o cliente embarcou. O motorista não precisa acessar a plataforma.
+              Confirme que o cliente embarcou. Quem executa não precisa acessar a plataforma.
             </p>
             <div className="mt-4 space-y-2">
               <button
@@ -1183,7 +1183,7 @@ export default function Dashboard() {
 
       {/* Toast de feedback (iniciar corrida) */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4">
+        <div className="fixed bottom-5 inset-x-0 z-[70] px-4 flex justify-center pointer-events-none">
           <div className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-lg ${
             toast.type === 'ok' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
           }`}>

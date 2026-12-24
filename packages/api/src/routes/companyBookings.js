@@ -11,6 +11,7 @@ import { semVinculoNoBanco } from '../lib/vinculoEmpresa.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarDesempenho } from '../services/desempenhoEquipe.js';
 import { CAMPOS_EXTERNA, semTabelaExterna } from './externalBookings.js';
+import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
 
 const router = Router();
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,6 +32,7 @@ async function nomesDosServicos(reservas) {
     ids(false).length ? supabase.from('transfer_routes').select('id, origin_name, destination_name').in('id', ids(false)) : { data: [] },
   ]);
   for (const t of tours.data || []) nomes.set(t.id, t.name);
+  for (const [id, nome] of await nomesDasCotacoesDePasseio(supabase, ids(true).filter((x) => !nomes.has(x)))) nomes.set(id, nome);
   for (const r of rotas.data || []) nomes.set(r.id, `${r.origin_name} → ${r.destination_name}`);
   return reservas.map((b) => ({
     ...b,

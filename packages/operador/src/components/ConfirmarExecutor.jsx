@@ -14,10 +14,12 @@ import { saldoDireto } from '../lib/saldoDireto'
 // em "em andamento" — pior para todo mundo que um repasse pendente.
 
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, UserCheck } from 'lucide-react'
 import Modal from './ui/Modal'
 import Input, { Select } from './ui/Input'
 import Button from './ui/Button'
+import { api } from '../lib/api'
 
 export const TIPOS_PIX = [
   { value: '',           label: 'Tipo da chave' },
@@ -28,11 +30,17 @@ export const TIPOS_PIX = [
   { value: 'random_key', label: 'Chave aleatória' },
 ]
 
+const brl = (centavos) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
 const VAZIO = { name: '', phone: '', document: '', pix_key: '', pix_key_type: '' }
 
 export default function ConfirmarExecutor({ booking, executores = [], onCancel, onConfirm, isSending, errorMsg }) {
   const [form, setForm] = useState(VAZIO)
   const [pin, setPin]   = useState('')
+  const [recebi, setRecebi]       = useState(false)
+  const [erroSaldo, setErroSaldo] = useState('')
+  const [registrando, setRegistrando] = useState(false)
+  const qc = useQueryClient()
 
   // Recarrega a cada corrida aberta — sem isto o formulário manteria os dados
   // da corrida anterior e o operador confirmaria o motorista errado.
@@ -46,6 +54,8 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
       pix_key_type: a?.driver_pix_key_type || '',
     })
     setPin('')
+    setRecebi(false)
+    setErroSaldo('')
   }, [booking?.id])
 
   function usar(ex) {
@@ -64,6 +74,35 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
   const whatsapp = booking?.fechamento_whatsapp === true
   const saldoPendente = whatsapp && booking.dados_ordem?.saldo_centavos > 0 && !booking.dados_ordem.saldo_recebido
   const pinOk   = whatsapp || /^\d{4}$/.test(pin.trim())
+
+  // Reserva com sinal online: o servidor só conclui depois do saldo registrado.
+  // Antes o operador digitava o PIN certo e batia num erro mandando procurar o
+  // quadro "Saldos presenciais"; agora ele confirma o valor aqui mesmo.
+  const { data: saldos } = useQuery({
+    queryKey: ['sinais-admin', 'concluir', booking?.id],
+    queryFn:  () => api.sinaisAdmin(),
+    enabled:  !!booking && !whatsapp,
+    retry:    1,
+    gcTime:   0,
+  })
+  const saldo = (Array.isArray(saldos?.lista) ? saldos.lista : [])
+    .find((x) => x.id === booking?.id && x.saldo > 0 && !x.recebido && !x.cancelada)
+  const faltaSaldo = !!saldo && !recebi
+
+  async function concluir() {
+    setErroSaldo('')
+    if (saldo) {
+      setRegistrando(true)
+      try {
+        await api.decidirSinal(booking.id, { acao: 'receber', centavos: saldo.saldo, conferido: true })
+        await qc.invalidateQueries({ queryKey: ['sinais-admin'] })
+      } catch (e) {
+        setErroSaldo(e.message || 'Não foi possível registrar o saldo. Tente de novo.')
+        return
+      } finally { setRegistrando(false) }
+    }
+    onConfirm(direto ? null : (temNome ? form : null), pin.trim())
+  }
 
   return (
     <Modal open={!!booking} onClose={onCancel} title="Concluir corrida" size="md">
@@ -85,6 +124,18 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
           )}
         </div>}
         {whatsapp && (saldoPendente || errorMsg) && <p role="alert" className="text-red-700 text-sm">{errorMsg || 'Registre o saldo recebido antes de concluir.'}</p>}
+
+        {saldo && (
+          <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 cursor-pointer">
+            <input type="checkbox" checked={recebi} onChange={(e) => setRecebi(e.target.checked)}
+              className="mt-0.5 w-5 h-5 shrink-0 accent-[#FF6A00]" />
+            <span className="text-[13px] text-gray-700">
+              <strong className="block text-gray-900">Saldo de {brl(saldo.saldo)} recebido</strong>
+              O cliente já pagou o sinal de {brl(saldo.sinal)}. Marque depois de receber o restante.
+            </span>
+          </label>
+        )}
+        {erroSaldo && <p role="alert" className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erroSaldo}</p>}
 
         {direto ? (
           <p className="text-[13px] text-gray-600">Prestador do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
@@ -138,8 +189,8 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
 
         </>}
         <div className="flex flex-col gap-2 pt-1">
-          <Button onClick={() => onConfirm(direto ? null : (temNome ? form : null), pin.trim())} disabled={isSending || !pinOk || saldoPendente} className="w-full">
-            {isSending
+          <Button onClick={concluir} disabled={isSending || registrando || !pinOk || saldoPendente || faltaSaldo} className="w-full">
+            {isSending || registrando
               ? 'Concluindo…'
               : <span className="flex items-center justify-center gap-2">
                   <UserCheck size={16} /> Confirmar e concluir
@@ -147,6 +198,9 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
           </Button>
           {!pinOk && (
             <p className="text-[11px] text-amber-600 text-center">Digite o PIN de 4 dígitos do cliente para concluir.</p>
+          )}
+          {pinOk && faltaSaldo && (
+            <p className="text-[11px] text-amber-600 text-center">Confirme o saldo recebido para concluir.</p>
           )}
           {/* Sem escape hatch: a conclusão exige o PIN. Se o cliente estiver sem
               acesso ao código, o admin conclui pela exceção no painel. */}

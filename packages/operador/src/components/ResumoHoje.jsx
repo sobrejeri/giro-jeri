@@ -1,8 +1,8 @@
 // Resumo do dia e próximas reservas, sem alterar o fluxo de despacho.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronRight, Eye, EyeOff, Tag, Receipt, Star, Store, ImagePlus } from 'lucide-react'
+import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronRight, Eye, EyeOff, Tag, Receipt, Star, Store, ImagePlus, CheckCircle2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { proximasSaidas, resumoDoDia, quandoSai } from '../lib/agendaOperacao'
+import { proximasSaidas, resumoDoDia, quandoSai, emAndamento } from '../lib/agendaOperacao'
 import Modal from './ui/Modal'
 import { nomeServico as servico, pessoas, plural } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
@@ -12,7 +12,7 @@ const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency',
 const cliente = (b) => b.users?.full_name || 'Cliente'
 const STATUS = { pagamento: 'Aguardando pagamento', despachar: 'Aguardando despacho', iniciar: 'Despachada' }
 
-export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar, soConcluir = false, reputacao = null }) {
+export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, onDespachar, onIniciar, onConcluir, soConcluir = false, reputacao = null }) {
   const [agora, setAgora] = useState(() => new Date())
   const [indice, setIndice] = useState(0)
   const [aberta, setAberta] = useState(null)
@@ -23,6 +23,7 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const hoje = useMemo(() => resumoDoDia(reservas, agora), [reservas, agora])
   const fila = useMemo(() => proximasSaidas(reservasDaFila, agora), [reservasDaFila, agora])
+  const andando = useMemo(() => emAndamento(reservasDaFila), [reservasDaFila])
   const atual = Math.min(indice, Math.max(0, fila.length - 1))
   const { rola, ponta, andar, aoMexer } = useCarrossel(trilho, fila.map(({ b }) => b.id).join())
   const detalhe = fila.find(({ b }) => b.id === aberta)
@@ -75,6 +76,25 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
           ))}
         </div>
       </div>
+
+      {/* Começou o serviço, ele saía de "Próximas reservas" e o Concluir só
+          existia lá embaixo, depois de filtrar a lista. */}
+      {andando.length > 0 && (
+        <section aria-label="Em andamento agora">
+          <h2 className="mb-1.5 px-1 text-xs font-extrabold uppercase tracking-wide text-gray-600">Em andamento agora</h2>
+          <ul className="space-y-2">
+            {andando.map((b) => (
+              <li key={b.id} className="flex items-center gap-3 rounded-2xl border border-green-200 bg-white p-3.5 shadow-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-gray-900">{servico(b)}</span>
+                  <span className="block truncate text-[13px] text-gray-600">{cliente(b)} · {b.booking_code}</span>
+                </span>
+                {onConcluir && <button type="button" onClick={() => onConcluir(b)} className="flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-green-600 px-3.5 text-[13px] font-bold text-white"><CheckCircle2 size={15} aria-hidden="true" />Concluir</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {fila.length ? (
         <section aria-label="Próximas reservas" className="min-w-0">
@@ -137,11 +157,12 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
               ['Embarque', detalhe.b.pickup_place_name || detalhe.b.origin_text],
               ['Destino', detalhe.b.destination_place_name || detalhe.b.destination_text],
               ['Passageiros', detalhe.b.people_count],
+              ['Pedido do cliente', detalhe.b.special_notes],
               ['Situação', STATUS[detalhe.acao]],
             ].filter(([, valor]) => valor).map(([rotulo, valor]) => (
               <div key={rotulo} className="flex justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2">
                 <dt className="shrink-0 text-gray-600">{rotulo}</dt>
-                <dd className="text-right font-semibold text-gray-900">{valor}</dd>
+                <dd className="min-w-0 whitespace-pre-line break-words text-right font-semibold text-gray-900">{valor}</dd>
               </div>
             ))}
           </dl>

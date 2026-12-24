@@ -6,6 +6,7 @@ import { ptBR } from 'date-fns/locale'
 import { MessageCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import Modal from './ui/Modal'
+import InputDinheiro from './ui/InputDinheiro'
 import Input, { Textarea, Select } from './ui/Input'
 import Button from './ui/Button'
 import { orderPDFBase64 } from '../lib/orderPDF'
@@ -271,6 +272,12 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
                   </span>
                 </div>
               )}
+              {booking.special_notes && (
+                <div className="rounded-lg bg-amber-50 px-3 py-2">
+                  <p className="text-[12px] font-semibold text-amber-900">Pedido do cliente</p>
+                  <p className="whitespace-pre-line break-words text-[13px] leading-snug text-amber-900">{booking.special_notes}</p>
+                </div>
+              )}
               <div className="flex items-center justify-between pt-1 border-t border-gray-100 mt-1">
                 <span className="text-gray-500">Valor</span>
                 <span className="font-extrabold text-brand text-base">{fmt(booking.total_amount)}</span>
@@ -317,7 +324,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         )}
 
-        <p className="text-xs text-gray-600">Informe os dados de quem fará o serviço. O operador registra o embarque e a conclusão. O motorista não precisa de conta ou acesso ao app.</p>
+        <p className="text-xs text-gray-600">Informe os dados de quem fará o serviço. O operador registra o embarque e a conclusão. O {quem} não precisa de conta ou acesso ao app.</p>
         <Input label={`Nome do ${quem} *`} placeholder={papel.exemploNome}
           value={form.driver_name} required
           onChange={(e) => setForm({ ...form, driver_name: e.target.value })} />
@@ -351,10 +358,9 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
               {TIPOS_PIX.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </Select>
           </div>
-          <Input label={`Valor do repasse ao ${quem} (opcional)`} type="number" min={0} step="0.01"
-            placeholder="Ex: 120,00 — pode definir depois"
+          <InputDinheiro label={`Valor do repasse ao ${quem} (opcional, pode definir depois)`}
             value={form.driver_payout_amount}
-            onChange={(e) => setForm({ ...form, driver_payout_amount: e.target.value })} />
+            onChange={(v) => setForm({ ...form, driver_payout_amount: v })} />
         </div>
 
         )}

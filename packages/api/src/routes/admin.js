@@ -37,6 +37,7 @@ import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 
 import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
 import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture, RESERVA_TESTE_000025 } from '../services/homologationBookings.js';
+import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
 
 const router = Router();
 router.use(authenticate);
@@ -4025,6 +4026,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
     ]);
 
     const porTour = new Map((rTours.data || []).map((t) => [t.id, t]));
+    const cotados = await nomesDasCotacoesDePasseio(supabase, idsTour.filter((id) => !porTour.has(id)));
     const porRota = new Map((rRotas.data || []).map((r) => [r.id, r]));
     const tamanhoDoGrupo = new Map();
     for (const b of rGrupos.data || []) {
@@ -4038,8 +4040,9 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       return {
         ...b,
         users: byId.get(b.user_id) || null,
-        service_name: t?.name
-          || (r ? `${r.origin_name} → ${r.destination_name}` : null),
+        service_name: t?.name || cotados.get(b.service_id)
+          || (r ? `${r.origin_name} → ${r.destination_name}` : null)
+          || (b.service_type === 'transfer' ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ') || null : null),
         // Passeio tem categoria própria; no translado, o "tipo de translado"
         // (`transfers.name`) cumpre o mesmo papel de agrupador.
         category_name: t?.categories?.name || r?.transfers?.name || null,

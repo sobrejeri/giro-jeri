@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ShieldCheck, CreditCard, Loader2, Copy, Check } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -14,7 +14,8 @@ export default function EstacionamentoPagamento() {
   const navigate = useNavigate()
   const { user } = useAuth() || {}
   const idemKey = useMemo(() => `park-pay-${id}-${(crypto?.randomUUID?.() || Date.now())}`, [id])
-  const [metodo, setMetodo] = useState(null) // 'cartao' | 'pix'
+  const qc = useQueryClient()
+  const [escolhido, setMetodo] = useState(undefined) // 'cartao' | 'pix' | null (fechou)
 
   const { data: r, isLoading } = useQuery({ queryKey: ['parking-res', id], queryFn: () => api.parkingReservation(id) })
   const { data: settings } = useQuery({ queryKey: ['public-settings'], queryFn: () => api.getPublicSettings() })
@@ -23,14 +24,23 @@ export default function EstacionamentoPagamento() {
   // Formas ligadas no admin (mesma config dos passeios). Pix exige MP configurado.
   const pixAtivo = String(settings?.payment_method_pix ?? 'true') !== 'false'
   const cartaoAtivo = !!publicKey
+  // Só o Pix ligado: já abre nele, sem um toque à toa.
+  const metodo = escolhido === undefined ? (settings && pixAtivo && !cartaoAtivo ? 'pix' : null) : escolhido
 
   if (isLoading) return <p className="p-6 text-center text-gray-400 text-sm">Carregando…</p>
   if (!r) return <p className="p-6 text-center text-gray-400 text-sm">Reserva não encontrada.</p>
   const podePagar = r.status === 'accepted_awaiting_payment' && r.payment_status !== 'paid'
 
+  // Pago: descarta a cópia guardada das reservas. Sem isto "Minhas Reservas"
+  // abria com o botão de pagar numa vaga já paga.
+  function pago() {
+    for (const chave of [['parking-my'], ['parking-res', id]]) qc.removeQueries({ queryKey: chave })
+    navigate('/minhas-reservas', { replace: true })
+  }
+
   async function onPagarCartao(fields) {
     const resp = await api.parkingPay(id, { card_token: fields.card_token, parcelas: Number(fields.installments) || 1, idempotency_key: idemKey })
-    if (resp?.ok || resp?.already) { navigate('/minhas-reservas', { replace: true }); return { status: 'approved' } }
+    if (resp?.ok || resp?.already) { pago(); return { status: 'approved' } }
     if (resp?.refund_pending) return { status: 'rejected', message_key: 'payment.rejected.generic' }
     return { status: 'rejected' }
   }
@@ -66,7 +76,7 @@ export default function EstacionamentoPagamento() {
                 precisaEmail={!user?.email}
                 aberto={metodo === 'pix'}
                 onAbrir={() => setMetodo(metodo === 'pix' ? null : 'pix')}
-                onPago={() => navigate('/minhas-reservas', { replace: true })}
+                onPago={pago}
               />
             )}
 

@@ -67,7 +67,8 @@
       "selected": "Selected",
       "select": "Select",
       "close": "Close",
-      "clearSearch": "Clear search"
+      "clearSearch": "Clear search",
+      "dailyFrom": "From {{price}} per day"
     },
     "list": {
       "tabTransfers": "Transfers",
@@ -278,7 +279,7 @@
       "waiting_payment": "Awaiting payment",
       "waiting_acceptance": "Awaiting confirmation",
       "confirmed": "Confirmed",
-      "in_progress": "Driver en route",
+      "in_progress": "In progress",
       "completed": "Completed",
       "cancelled": "Cancelled"
     },
@@ -443,16 +444,20 @@
     "success": {
       "title": "Payment confirmed!",
       "subtitle": "Your payment was approved successfully.",
-      "awaitingCoop": "Awaiting cooperator acceptance",
-      "awaitingCoopSub": "Your request was sent. A cooperator will accept soon and you will receive confirmation.",
-      "statusTag": "Cooperator pending",
+      "awaitingCoop": "Awaiting operator acceptance",
+      "awaitingCoopSub": "Your request was sent. An operator will accept soon and you will receive confirmation.",
+      "statusTag": "Operator pending",
       "code": "Code",
       "totalPaid": "Total paid",
       "person": "person",
       "people": "people",
-      "followHint": "Track your booking status in \"My Bookings\". You will be notified when the cooperator confirms.",
+      "followHint": "Track your booking status in \"My Bookings\". You will be notified when the operator confirms.",
       "trackBtn": "Track booking",
-      "homeBtn": "Back to home"
+      "homeBtn": "Back to home",
+      "confirmedSub": "The operator confirmed your booking. Follow the next steps here.",
+      "inProgressSub": "Your service has started. Enjoy the trip!",
+      "completedSub": "Service completed. Thank you for travelling with Turiva!",
+      "cancelledSub": "This booking was cancelled."
     }
   },
   "toursPg": {
@@ -831,7 +836,10 @@
     "instagramAria": "Turiva on Instagram"
   },
   "tourDetailPg": {
-    "reviews": { "title": "Reviews", "empty": "No comments yet — be the first to review!" },
+    "reviews": {
+      "title": "Reviews",
+      "empty": "No comments yet — be the first to review!"
+    },
     "backToTours": "Tours",
     "notFound": "Tour not found.",
     "durationHours": "{{hours}}h duration",
@@ -1116,7 +1124,7 @@
     "quoteOnly": "Price on request",
     "quoteCta": "Get your quote",
     "quoteTagTitle": "Chosen route · price on request",
-    "quoteTagDesc": "Pickup and destination are filled in. Choose date, time and passengers — the cooperative sends the price."
+    "quoteTagDesc": "Pickup and destination are filled in. Choose date, time and passengers and you will receive the price."
   },
   "cartPg": {
     "editSheet": {
@@ -1163,7 +1171,8 @@
       "fillMissing": "Fill in: {{missing}}.",
       "insufficientCapacity": "Insufficient capacity: {{count}} seats for {{people}} people",
       "vehiclesLoading": "Loading the vehicles available for this service…",
-      "vehiclesNone": "No vehicle is set up for this service yet. Message us on WhatsApp and we will sort it out."
+      "vehiclesNone": "No vehicle is set up for this service yet. Message us on WhatsApp and we will sort it out.",
+      "chooseTime": "Choose a time"
     },
     "add": "Add",
     "invalidCoupon": "Invalid coupon",
@@ -1201,7 +1210,7 @@
       "total": "Total",
       "sending": "Sending…",
       "submitAll": "Request all ({{count}})",
-      "completeAllHint": "Complete the details for all items (Edit button) to submit your request.",
+      "completeAllHint": "Complete the details for all items to submit your request.",
       "requestsSent": "{{count}} requests sent"
     },
     "details": {
@@ -1212,7 +1221,9 @@
     }
   },
   "bookingDetailPg": {
-    "chat": { "open": "Contact the operator" },
+    "chat": {
+      "open": "Contact the operator"
+    },
     "cancelDialog": {
       "title": "Cancel booking?",
       "reservationLabel": "Booking",
@@ -1225,7 +1236,8 @@
       "cancelReservation": "Cancel booking"
     },
     "timeline": {
-      "waitingAcceptance": "Waiting for a operator to accept",
+      "waitingAcceptance": "Waiting for an operator to accept",
+      "accepted": "Operator accepted",
       "payment": "Payment",
       "confirmed": "Confirmed",
       "inProgress": "In progress",
@@ -1258,14 +1270,15 @@
       "time": "Time",
       "people": "People",
       "origin": "Origin",
-      "destination": "Destination"
+      "destination": "Destination",
+      "itinerary": "Itinerary"
     },
     "header": {
       "title": "Booking details",
       "copied": "Copied!"
     },
     "statusBanner": {
-      "waitingAcceptance": "As soon as a operator accepts, you'll be able to pay",
+      "waitingAcceptance": "As soon as an operator accepts, you'll be able to pay",
       "waitingPayment": "Operator accepted — pay to confirm",
       "cancelled": "This booking has been cancelled"
     },
@@ -1277,25 +1290,26 @@
     "partial": {
       "acceptedCount": "{{accepted}} of {{total}} vehicles accepted",
       "confirmPrompt": "Confirm to pay only what was accepted.",
-      "pendingWarningPlural": "{{count}} vehicles without a operator will be cancelled.",
-      "pendingWarningSingular": "{{count}} vehicle without a operator will be cancelled.",
+      "pendingWarningPlural": "{{count}} vehicles without an operator will be cancelled.",
+      "pendingWarningSingular": "{{count}} vehicle without an operator will be cancelled.",
       "toConfirm": "to confirm",
       "expired": "Deadline expired — refresh the page.",
       "confirming": "Confirming…",
-      "confirmAndPay": "Confirm and pay · {{amount}}",
+      "confirmAndPay": "Confirm and pay the deposit · {{amount}}",
       "cancelRide": "Cancel ride"
     },
     "payCta": {
       "title": "Operator accepted! 🎉",
       "subtitle": "Pay to confirm your booking.",
-      "button": "Pay now · {{amount}}"
+      "button": "Pay the deposit · {{amount}}",
+      "rest": "You pay the remaining {{amount}} when you board."
     },
     "operatorCard": {
       "title": "Operator confirmed"
     },
     "waitingPulse": {
       "title": "Waiting for operator to accept",
-      "subtitle": "You'll be notified as soon as a operator accepts"
+      "subtitle": "You'll be notified as soon as an operator accepts"
     },
     "timelineSection": {
       "title": "Booking progress"
@@ -1321,7 +1335,9 @@
       "text": "Free cancellation up to 24h before the tour. After that, a fee may apply."
     },
     "dispatchCard": {
-      "title": "Driver assigned"
+      "title": "Driver assigned",
+      "pilot": "Pilot assigned",
+      "guide": "Guide assigned"
     },
     "review": {
       "title": "How was your tour?",
@@ -1429,9 +1445,10 @@
       "noPriceConfigured": "No price configured",
       "selectTime": "Select a time",
       "requestBooking": "Request booking",
-      "note": "You only pay after a operator accepts. Track the progress in My Bookings.",
+      "note": "You only pay after an operator accepts. Track the progress in My Bookings.",
       "acceptedNote": "Good news! An operator accepted your request. Pay to confirm the booking.",
-      "adjustTime": "Adjust the date or time"
+      "adjustTime": "Adjust the date or time",
+      "noteLoja": "You only pay after {{nome}} accepts. Track the progress in My Bookings."
     },
     "error": {
       "requestFailed": "Error sending request. Please try again."
@@ -1448,13 +1465,16 @@
       "confirmedTitle": "Booking confirmed!",
       "confirmedSubtitle": "All set! Track the details in My Bookings.",
       "serviceTour": "Tour",
-      "serviceTransfer": "Transfer"
+      "serviceTransfer": "Transfer",
+      "subtitleLoja": "Your request is with {{nome}}. Once the agency accepts, you will be notified to pay and confirm your booking."
     },
     "step": {
       "sent": "Request sent",
-      "waiting": "Waiting for a operator to accept",
+      "waiting": "Waiting for an operator to accept",
       "accepted": "An operator accepted",
-      "pay": "Pay to confirm"
+      "pay": "Pay to confirm",
+      "waitingLoja": "Waiting for {{nome}} to accept",
+      "acceptedLoja": "{{nome}} accepted"
     },
     "badge": {
       "waitingAcceptance": "Awaiting acceptance",
@@ -1472,7 +1492,7 @@
     },
     "value": {
       "estimated": "Estimated amount",
-      "toPay": "Amount to pay"
+      "toPay": "Booking total"
     },
     "button": {
       "track": "Track booking",
@@ -1784,7 +1804,8 @@
       "saveChanges": "Save changes",
       "publish": "Publish",
       "change": "Change",
-      "selectMedia": "Select photo or video"
+      "selectMedia": "Select photo or video",
+      "share": "Share"
     },
     "hint": {
       "mediaFormats": "JPG, PNG or MP4 (up to 50 MB)"
@@ -1799,7 +1820,19 @@
     "status": {
       "uploading": "Sending…",
       "uploadingPercent": "Sending {{pct}}%"
-    }
+    },
+    "close": "Close",
+    "newPost": "New post",
+    "next": "Next",
+    "pickFromGallery": "Choose from gallery",
+    "pickHint": "Tap to choose a photo",
+    "changePhoto": "Change photo",
+    "photo": "Photo",
+    "changeVideo": "Change video",
+    "video": "Video (reels)",
+    "removeVideo": "Remove video",
+    "videoNote": "Optional: with a video, the post becomes a reel. Max. 60 MB.",
+    "captionPlaceholder": "Add a caption..."
   },
   "a11y": {
     "addVehicle": "Add one vehicle",

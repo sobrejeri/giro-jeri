@@ -331,6 +331,8 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
       nomePasseio ? `Passeio: ${nomePasseio}` : null,
       quote.vehicle_type ? `Veículo: ${quote.vehicle_type}` : null,
       quote.special_notes,
+      // O que o operador escreveu na proposta ("inclui guia") vale na reserva.
+      quote.quote_notes ? `Combinado com o operador: ${quote.quote_notes}` : null,
     ].filter(Boolean).join(' · ') || null
     const baseBooking = {
       booking_code:       bookingCode,
@@ -344,7 +346,9 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
       service_time:       quote.service_time,
       people_count:       quote.people_count,
       origin_text:        quote.origin_place_name,
-      destination_text:   roteiroTexto(quote),
+      // Só as paradas: a origem já está em origin_text, e as telas juntam os
+      // dois ("Pousada → Pousada → Pedra Furada" repetia o embarque).
+      destination_text:   roteiroTexto({ stops: quote.stops }) || null,
       // Coordenadas do embarque → pin de localização do motorista/turista.
       pickup_latitude:    quote.origin_latitude ?? null,
       pickup_longitude:   quote.origin_longitude ?? null,

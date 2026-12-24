@@ -164,6 +164,7 @@ const profileSchema = z.object({
 import { canRunTransferFixture, isPrivateOperatorFixture } from '../services/homologationBookings.js';
 import { createPrivateSharedTourRpcAcceptance, canAcceptPrivateSharedTour } from '../services/privateSharedTourAcceptance.js';
 import { fleetCompletionErrors, managedTransferComplete } from '../services/transferFleetCompletion.js';
+import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
 
 const router = Router();
 
@@ -1042,7 +1043,8 @@ router.put('/preferences/:type/:entityId/featured', async (req, res, next) => {
 const BOOKING_COLUMNS = `
   id, booking_code, payment_model, service_type, service_id, booking_mode, user_id,
   service_date, service_time, people_count, total_amount, created_at,
-  origin_text, destination_text, status_commercial, status_operational, order_group_id, region_id
+  origin_text, destination_text, status_commercial, status_operational, order_group_id, region_id,
+  special_notes
 `
 
 // Contato do cliente só DEPOIS do pagamento confirmado.
@@ -1096,6 +1098,7 @@ async function attachServiceNames(bookings) {
   if (tourIds.length) {
     const { data } = await supabase.from('tours').select('id, name, cover_image_url').in('id', tourIds)
     for (const t of data || []) { names.set(t.id, t.name); if (t.cover_image_url) imgs.set(t.id, t.cover_image_url) }
+    for (const [id, nome] of await nomesDasCotacoesDePasseio(supabase, tourIds.filter((x) => !names.has(x)))) names.set(id, nome)
   }
   if (trIds.length) {
     const { data } = await supabase.from('transfer_routes')

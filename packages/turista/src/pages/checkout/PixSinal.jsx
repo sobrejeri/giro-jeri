@@ -1,20 +1,22 @@
 import {useEffect,useState} from 'react'
 import {useParams,Link} from 'react-router-dom'
 import {useQueryClient} from '@tanstack/react-query'
+import {CheckCircle2} from 'lucide-react'
 import {api} from '../../lib/api'
 const moeda=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
-export default function PixSinal({reserva,aoPagar,embutido=false}){
+export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',aoUsarCpf}){
  const {id}=useParams()
  const bid=reserva||id
  const qc=useQueryClient()
- const [v,set]=useState(null),[erro,falha]=useState(''),[cpf,doc]=useState(''),[busy,aguarde]=useState(false),[copiado,copia]=useState(false)
+ const [v,set]=useState(null),[erro,falha]=useState(''),[cpf,doc]=useState(cpfInicial),[busy,aguarde]=useState(false),[copiado,copia]=useState(false)
  async function executar(acao){
   if(busy)return
   aguarde(true);falha('')
   try{
    const r=await api.pixSinal(bid,{acao,...(acao==='sinal'?{cpf:cpf.replace(/\D/g,''),total:v.total}:{})})
    set(r)
+   if(acao==='sinal')aoUsarCpf?.(cpf)
    if(r.estado==='pendente')doc('')
   }catch(e){falha(e.message||'Atualize a reserva antes de pagar.')}
   finally{aguarde(false)}
@@ -28,7 +30,7 @@ export default function PixSinal({reserva,aoPagar,embutido=false}){
  useEffect(()=>{
   if(v?.estado!=='aprovado')return
   // A lista e o detalhe da reserva não podem continuar pedindo o pagamento.
-  qc.invalidateQueries({queryKey:['my-bookings']});qc.invalidateQueries({queryKey:['booking',bid]});qc.invalidateQueries({queryKey:['sinal-detalhe',bid]})
+  qc.invalidateQueries({queryKey:['my-bookings'],refetchType:'all'});qc.invalidateQueries({queryKey:['booking',bid],refetchType:'all'});qc.invalidateQueries({queryKey:['sinal-detalhe',bid],refetchType:'all'})
   aoPagar?.()
  },[v?.estado])// eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{
@@ -41,6 +43,15 @@ export default function PixSinal({reserva,aoPagar,embutido=false}){
   <h2 className="font-bold">Sinal indisponível para esta reserva</h2>
   <p>Se você já recebeu um Pix pelo valor integral, não use esse código. Confira a reserva antes de tentar pagar novamente.</p>
   <Link className="block font-semibold text-brand" to="/minhas-reservas">Minhas reservas</Link>
+ </section>
+ // Pago: a tela muda de verdade. Antes o formulário só ganhava uma linha a mais e
+ // parecia que o pagamento ainda estava em andamento.
+ if(v?.estado==='aprovado'&&!v.teste&&!embutido)return <section role="status" className="bg-white border border-emerald-200 rounded-2xl p-5 space-y-3 max-w-lg mx-auto my-3 text-sm text-center">
+  <CheckCircle2 size={48} className="mx-auto text-emerald-500"/>
+  <h2 className="font-bold text-lg">Sinal confirmado</h2>
+  <p>Você pagou <strong>{moeda(v.sinal)}</strong> e sua reserva está confirmada. Não pague novamente.</p>
+  <p className="bg-gray-50 rounded-xl p-3">Restante para pagar no embarque<strong className="block text-lg">{moeda(v.saldo)}</strong></p>
+  <Link className="block bg-brand text-white rounded-xl p-3 font-bold" to={'/minhas-reservas/'+bid}>Ver minha reserva</Link>
  </section>
  const oferta=v?.estado==='oferta'
  const emitir=oferta||v?.estado==='gerando'

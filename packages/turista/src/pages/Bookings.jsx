@@ -9,7 +9,8 @@ import { useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExtern
 import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
-import { resolveStatusReserva, rotuloDoTotal } from '../lib/statusReserva'
+import { resolveStatusReserva, rotuloDoTotal, sinalEmAberto, podeAvaliarServico } from '../lib/statusReserva'
+import { reais } from '../lib/sinal'
 import ReviewSheet from '../components/ReviewSheet'
 import { PageSpinner } from '../components/ui/Spinner'
 import {
@@ -40,16 +41,8 @@ function getStatusCfg(t) {
   }
 }
 
-// Pode avaliar? Espelha a regra do backend: reserva PAGA e já realizada
-// (concluída pela coop OU com a data do serviço já passada).
-function canReview(b) {
-  const paid = b.status_commercial === 'paid'
-  if (!paid) return false
-  if (b.status_operational === 'completed') return true
-  if (!b.service_date) return false
-  const today = new Date().toISOString().slice(0, 10)
-  return b.service_date <= today
-}
+// Pode avaliar? Espelha a regra do backend (lib/statusReserva).
+const canReview = podeAvaliarServico
 
 const ACTIVE_STATUSES = ['waiting_payment', 'waiting_acceptance', 'confirmed', 'in_progress']
 // Cotações "ativas" (entram nas abas Todas/Ativas junto das reservas)
@@ -64,7 +57,7 @@ const GRADIENTS = [
 const ICONS = [Zap, Sun, Waves, Anchor]
 
 function gi(id = '') { let n = 0; for (const c of id) n += c.charCodeAt(0); return n % GRADIENTS.length }
-function fmt(v) { return `R$ ${Number(v).toLocaleString('pt-BR')}` }
+const fmt = reais
 
 /* ── Overlay ────────────────────────────────────────────────────
  * Portal para o <body> + trava do scroll da página de trás.
@@ -244,6 +237,11 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
 
         {!['cancelled', 'expired'].includes(status) && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
         {!booking.saldo_whatsapp && mostraSinal && <SinalNoCartao externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />}
+        {!booking.saldo_whatsapp && !mostraSinal && !pilotoPix && booking.sinal && sinalEmAberto(booking) && status !== 'cancelled' && (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
+            <strong>Sinal pago {fmt(booking.sinal.sinal_centavos / 100)}</strong> · restante {fmt(booking.sinal.saldo_centavos / 100)} no embarque
+          </p>
+        )}
         {/* Total + actions */}
         <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="min-w-0">
@@ -333,6 +331,9 @@ function groupSummary(bookings) {
 /* ── Card-resumo do pedido (grupo) — abre o detalhe ao tocar ───── */
 function GroupCard({ bookings, onOpen, onPayGroup }) {
   const { total, label, bg, count, payableCount } = groupSummary(bookings)
+  // Sinais já pagos do pedido (os concluídos não devem mais nada).
+  const comSinal = bookings.filter((b) => b.sinal && sinalEmAberto(b))
+  const soma = (campo) => comSinal.reduce((s, b) => s + b.sinal[campo], 0) / 100
   return (
     <div onClick={onOpen} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-brand/20 active:scale-[0.99] transition-transform cursor-pointer">
       <div className="bg-brand/5 px-4 py-2.5 flex items-center justify-between border-b border-brand/10">
@@ -365,6 +366,12 @@ function GroupCard({ bookings, onOpen, onPayGroup }) {
           </div>
           <span className="flex items-center gap-1 text-[12px] font-bold text-brand">Ver detalhes <ChevronRight size={16} /></span>
         </div>
+
+        {comSinal.length > 0 && (
+          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">
+            <strong>Sinal pago {fmt(soma('sinal_centavos'))}</strong> · restante {fmt(soma('saldo_centavos'))} no embarque
+          </p>
+        )}
 
         {/* Pagar o pedido de uma vez — cobra só os itens aguardando pagamento.
             Aparece mesmo com 1 pendente (ex.: outro item do combo foi cancelado). */}
@@ -465,6 +472,9 @@ function quoteRouteText(q) {
   }
   return `${q.origin_place_name} → ${q.destination_place_name}`
 }
+// Passeio da vitrine: o nome dele diz mais que "Ponto de partida a combinar".
+const quoteNome = (q) => (quoteIsTour(q) && q?.tour_name) || quoteRouteText(q)
+const quoteTag  = (q) => (quoteIsTour(q) && q?.tour_name ? 'Passeio sob cotação' : quoteTitulo(q))
 
 /* ── Quote Detail Dialog ────────────────────────────────────── */
 function QuoteDetailDialog({ quote, onClose }) {
@@ -525,7 +535,7 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
   const isTour   = quoteIsTour(quote)
   const dateStr  = fmtDate(quote.service_date)
   const timeStr  = quote.service_time ? quote.service_time.slice(0, 5) : '—'
-  const route    = quoteRouteText(quote)
+  const route    = quoteNome(quote)
   const hasPrice = quote.quoted_price != null
 
   return (
@@ -540,7 +550,7 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
         {/* categoria */}
         <div className="absolute top-3 left-3">
           <span className="flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-            <Car size={10} /> {quoteTitulo(quote)}
+            <Car size={10} /> {quoteTag(quote)}
           </span>
         </div>
 
@@ -669,7 +679,7 @@ function ParkingReservas({ tab = 'todos' }) {
   const queryClient = useQueryClient()
   const [cancelTarget, setCancelTarget] = useState(null)
   const [qrModal, setQrModal] = useState(null)
-  const { data } = useQuery({ queryKey: ['parking-my'], queryFn: () => api.parkingMyReservations(), refetchInterval: 15000 })
+  const { data } = useQuery({ queryKey: ['parking-my'], queryFn: () => api.parkingMyReservations(), refetchInterval: 15000, refetchOnMount: 'always' })
   const todas = data?.data || []
   // Cada seção respeita a aba selecionada (antes aparecia em todas).
   const ativas = reservasEstacionamentoDaAba(todas, tab)
@@ -751,7 +761,7 @@ function ParkingReservas({ tab = 'todos' }) {
                   onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}
                   className="mt-1.5 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
                 >
-                  Pagar o sinal
+                  Pagar {reais(r.total_amount)}
                 </button>
               </>
             )}
@@ -1004,6 +1014,8 @@ export default function Bookings() {
   const { data, isLoading } = useQuery({
     queryKey: ['my-bookings'],
     queryFn:  () => api.getMyBookings(),
+    // Quem acabou de pedir ou pagar chega aqui em segundos: sempre confere.
+    refetchOnMount: 'always',
     // Com reserva em aberto a lista se atualiza sozinha: o operador aceita, o
     // sinal cai e o serviço começa sem o cliente precisar recarregar.
     refetchInterval: (q) => {
@@ -1021,12 +1033,14 @@ export default function Bookings() {
   const { data: quotesData, isLoading: quotesLoading } = useQuery({
     queryKey: ['my-quotes'],
     queryFn:  () => api.getMyQuotes(),
+    refetchOnMount: 'always',
     refetchInterval: quoteRefetch,
   })
   // Cotações de passeio personalizado — mesmo fluxo, entram na mesma lista.
   const { data: tourQuotesData } = useQuery({
     queryKey: ['my-tour-quotes'],
     queryFn:  () => api.getMyTourQuotes(),
+    refetchOnMount: 'always',
     refetchInterval: quoteRefetch,
   })
 
@@ -1101,7 +1115,7 @@ export default function Bookings() {
       // paga direto via existing_booking_id, sem reentrar na fila de solicitação.
       navigate('/checkout/pagamento', {
         state: {
-          service_name:        routeText,
+          service_name:        quoteNome(quote),
           service_type:        isTour ? 'tour' : 'transfer',
           booking_mode:        'private',
           service_date:        fmtDate(quote.service_date),
@@ -1209,7 +1223,7 @@ export default function Bookings() {
     const routeText = quoteRouteText(quote)
     navigate('/checkout/pagamento', {
       state: {
-        service_name:        routeText,
+        service_name:        quoteNome(quote),
         service_type:        isTour ? 'tour' : 'transfer',
         booking_mode:        'private',
         service_date:        fmtDate(quote.service_date),
@@ -1235,7 +1249,7 @@ export default function Bookings() {
     let list = quotes.filter(qq => qq.status !== 'paid' && !bookedServiceIds.has(qq.id) && !bookedIds.has(qq.booking_id))
     if (tab === 'ativos')     list = list.filter(qq => QUOTE_ACTIVE.includes(qq.status))
     if (tab === 'cancelados') list = list.filter(qq => ['cancelled', 'rejected', 'expired'].includes(qq.status))
-    if (q) list = list.filter(qq => quoteRouteText(qq).toLowerCase().includes(q))
+    if (q) list = list.filter(qq => `${quoteNome(qq)} ${quoteRouteText(qq)}`.toLowerCase().includes(q))
     return list
   })()
 
@@ -1322,7 +1336,7 @@ export default function Bookings() {
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`relative shrink-0 flex-1 pb-3 px-1 text-[12px] font-semibold transition-colors ${active ? 'text-brand' : 'text-gray-400'}`}
+                className={`relative shrink-0 grow whitespace-nowrap pb-3 px-2 text-[12px] font-semibold transition-colors ${active ? 'text-brand' : 'text-gray-400'}`}
               >
                 {t.label}
                 {count > 0 && (

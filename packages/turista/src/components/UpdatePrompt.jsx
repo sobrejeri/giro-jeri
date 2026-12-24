@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
 import { RefreshCw, X } from 'lucide-react'
 
 // ID do build atual (injetado pelo Vite no build de produção)
@@ -20,6 +21,7 @@ const DISMISS_KEY = 'giro_update_dismissed'
  */
 export default function UpdatePrompt() {
   const { t } = useTranslation()
+  const { pathname } = useLocation()
   const [latest, setLatest]       = useState(null)
   const [dismissed, setDismissed] = useState(false)
 
@@ -58,6 +60,8 @@ export default function UpdatePrompt() {
   // O aviso aparece UMA vez por versão (o X guarda o buildId adiado).
   const reallyDismissed = dismissed || (latest && sessionStorage.getItem(DISMISS_KEY) === latest)
 
+  // No pagamento o aviso cobria o botão de gerar o Pix. Espera a pessoa sair dali.
+  if (/\/(checkout|pagar)(\/|$)/.test(pathname)) return null
   if (!hasUpdate || reallyDismissed) return null
 
   function reload() {

@@ -8,6 +8,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { format, startOfDay } from 'date-fns'
 import { ptBR, enUS, es as esLocale } from 'date-fns/locale'
+import { reais } from '../lib/sinal'
 import { api } from '../lib/api'
 import { useRegion } from '../contexts/RegionContext'
 import { useCart } from '../contexts/CartContext'
@@ -53,7 +54,7 @@ function LotCard({ lot, active, onSelect }) {
           </span>
         </div>
         <div className="mt-auto pt-3 flex items-center justify-between">
-          <span className="text-[12px] text-gray-500 flex items-center gap-1"><ParkingSquare size={13} /> {t('estacionamentoPg.desktop.consultDaily')}</span>
+          <span className="text-[12px] text-gray-500 flex items-center gap-1"><ParkingSquare size={13} /> {lot.daily_from ? t('estacionamentoPg.desktop.dailyFrom', { price: reais(lot.daily_from) }) : t('estacionamentoPg.desktop.consultDaily')}</span>
           <span className={`text-[13px] font-bold flex items-center gap-1 ${active ? 'text-brand' : 'text-gray-500 group-hover:text-brand'}`}>
             {active ? t('estacionamentoPg.desktop.selected') : t('estacionamentoPg.desktop.select')} <ChevronRight size={15} />
           </span>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ShieldCheck, ChevronDown, KeyRound } from 'lucide-react'
 import { api } from '../lib/api'
@@ -12,10 +12,15 @@ import { useAuth } from '../contexts/AuthContext'
 // sobre qualquer tela do app do turista, para o código não ficar "escondido"
 // no detalhe da reserva. Pode ser recolhido num pequeno selo e reaberto.
 
+// Quem recolheu continua com ele recolhido ao trocar de tela ou recarregar.
+const CHAVE = 'turiva_codigo_recolhido'
+const lerRecolhidos = () => { try { return JSON.parse(sessionStorage.getItem(CHAVE)) || [] } catch { return [] } }
+
 export default function AvisoCodigoConclusao() {
   const { user, token } = useAuth()
   const navigate = useNavigate()
-  const [recolhido, setRecolhido] = useState(false)
+  const { pathname } = useLocation()
+  const [recolhidos, setRecolhidos] = useState(lerRecolhidos)
 
   const ehTurista = !!token && (!user || user.user_type === 'tourist')
 
@@ -43,13 +48,23 @@ export default function AvisoCodigoConclusao() {
   const nome = detalhe?.service_name || alvo?.service_name || 'Seu serviço'
 
   if (!ehTurista || !alvo || !pin) return null
+  // No carrinho ele cobria o total e o calendário; no detalhe desta reserva o
+  // código já está na própria tela.
+  if (pathname === '/carrinho' || pathname === `/minhas-reservas/${alvo.id}`) return null
+
+  const recolhido = recolhidos.includes(alvo.id)
+  const setRecolhido = (sim) => {
+    const lista = sim ? [...recolhidos, alvo.id] : recolhidos.filter((id) => id !== alvo.id)
+    setRecolhidos(lista)
+    try { sessionStorage.setItem(CHAVE, JSON.stringify(lista)) } catch { /* só não lembra */ }
+  }
 
   // Selo recolhido: um botão pequeno que reabre o cartão.
   if (recolhido) {
     return (
       <button
         onClick={() => setRecolhido(false)}
-        className="fixed right-3 bottom-[80px] z-[95] flex items-center gap-1.5 bg-brand text-white font-bold rounded-full pl-3 pr-4 py-2.5 shadow-lg shadow-brand/30 active:scale-95 transition-transform"
+        className="fixed left-3 bottom-[80px] z-[45] flex items-center gap-1.5 bg-brand text-white font-bold rounded-full pl-3 pr-4 py-2.5 shadow-lg shadow-brand/30 active:scale-95 transition-transform"
         aria-label="Ver código de conclusão"
       >
         <KeyRound size={16} />
@@ -59,7 +74,7 @@ export default function AvisoCodigoConclusao() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-[76px] z-[95] px-3 pointer-events-none">
+    <div className="fixed inset-x-0 bottom-[76px] z-[45] px-3 pointer-events-none">
       <div className="pointer-events-auto w-full max-w-[430px] mx-auto bg-white rounded-2xl border-2 border-brand/30 shadow-2xl shadow-brand/20 overflow-hidden animate-[slideUp_.25s_ease-out]">
         <div className="bg-brand px-4 py-2.5 flex items-center gap-2 text-white">
           <ShieldCheck size={16} />

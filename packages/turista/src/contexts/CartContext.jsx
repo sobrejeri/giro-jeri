@@ -48,8 +48,12 @@ export function CartProvider({ children }) {
   const upsertItem = useCallback((item) => {
     if (!item?.id) return
     setItems((prev) => {
-      const rest = prev.filter((i) => i.id !== item.id)
-      return [...rest, { ...item, savedAt: Date.now() }]
+      const novo = { ...item, savedAt: Date.now() }
+      // Já está no carrinho: atualiza no lugar. Mandar para o fim fazia o cartão
+      // pular na tela no meio da edição, e o toque seguinte caía em outro serviço.
+      return prev.some((i) => i.id === item.id)
+        ? prev.map((i) => (i.id === item.id ? novo : i))
+        : [...prev, novo]
     })
   }, [])
 

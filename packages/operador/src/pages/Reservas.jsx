@@ -18,6 +18,7 @@ import { pessoas, quandoBR } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
 import ChatReserva from '../components/ChatReserva'
 import Modal from '../components/ui/Modal'
+import InputDinheiro from '../components/ui/InputDinheiro'
 import Input, { Textarea } from '../components/ui/Input'
 import { elevatedModeCopy } from '../copy/fleet'
 import ConfirmarExecutor from '../components/ConfirmarExecutor'
@@ -107,7 +108,7 @@ function Toast({ message, type = 'info', onClose }) {
   const bg = type === 'error' ? 'bg-red-500' : type === 'success' ? 'bg-emerald-500' : 'bg-gray-800'
 
   return (
-    <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 ${bg} text-white text-sm font-semibold px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 max-w-xs text-center`}>
+    <div className={`fixed bottom-6 inset-x-4 mx-auto w-fit max-w-md z-50 ${bg} text-white text-sm font-semibold px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-center`}>
       {type === 'error' && <AlertCircle size={15} className="shrink-0" />}
       {type === 'success' && <CheckCircle2 size={15} className="shrink-0" />}
       {message}
@@ -414,6 +415,11 @@ function MyCard({ booking, onConfirm, onRequestInfo, onStart, onComplete, onDisp
                   ? ` → ${booking.destination_text || booking.destination_place_name}` : ''}
               </span>
             </div>
+          )}
+          {booking.special_notes && (
+            <p className="whitespace-pre-line break-words rounded-xl bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-900">
+              <span className="font-semibold">Pedido do cliente:</span> {booking.special_notes}
+            </p>
           )}
           {/* Quando a solicitação foi feita (created_at) — não confundir com a
               data do passeio acima. Ajuda a coop a saber há quanto tempo o
@@ -1464,14 +1470,10 @@ export default function Reservas({ soNovas = false }) {
             </div>
 
             <form onSubmit={submitQuote} className="space-y-3">
-              <Input
-                label={quoteModal._kind === 'tour' ? 'Valor do passeio (R$)' : 'Valor da corrida (R$)'}
-                type="number"
-                min="1"
-                step="0.01"
-                placeholder="0,00"
+              <InputDinheiro
+                label={quoteModal._kind === 'tour' ? 'Valor do passeio' : 'Valor da corrida'}
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
+                onChange={setPrice}
                 required
                 autoFocus
               />

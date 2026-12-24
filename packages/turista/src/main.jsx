@@ -8,6 +8,7 @@ import App from './App'
 import AppDaLoja from './loja/AppDaLoja'
 import { lojaAtual, raizDoApp } from './lib/lojaAtual'
 import UpdatePrompt from './components/UpdatePrompt'
+import VoltaAoTopo from './components/VoltaAoTopo'
 import { AuthProvider } from './contexts/AuthContext'
 import { RegionProvider } from './contexts/RegionContext'
 import { FavoritesProvider } from './contexts/FavoritesContext'
@@ -34,6 +35,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       {/* sem a barra do fim: com ela, /loja/<@> não casa com a própria raiz */}
       <BrowserRouter basename={raizDoApp().replace(/(.)\/$/, '$1')}>
+        <VoltaAoTopo />
         <RegionProvider>
           <AuthProvider>
             <FavoritesProvider>

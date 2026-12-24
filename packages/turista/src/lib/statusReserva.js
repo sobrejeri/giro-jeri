@@ -49,6 +49,15 @@ export function resolveStatusReserva(b) {
   return 'waiting_payment'
 }
 
+// Pagou o sinal e ainda falta o saldo presencial: dizer "Total pago" fazia o
+// cliente chegar ao embarque achando que não devia nada. A corrida só é concluída
+// depois do saldo registrado, então na concluída o total está pago mesmo.
+export function sinalEmAberto(booking) {
+  if (booking?.status_commercial !== 'paid' || booking.payment_model !== 'deposit') return false
+  if (booking.saldo_whatsapp?.saldo_recebido) return false
+  return booking.status_operational !== 'completed'
+}
+
 // O rótulo do valor só pode dizer "pago" quando de fato foi pago.
 //
 // Decidir isso pelo status DERIVADO não bastava: `in_progress` e `completed`
@@ -62,5 +71,18 @@ export function resolveStatusReserva(b) {
 export function rotuloDoTotal(status, booking) {
   if (!booking) return 'Total'
   if (booking.saldo_whatsapp?.saldo_centavos > 0 && !booking.saldo_whatsapp.saldo_recebido) return 'Total da reserva'
+  if (sinalEmAberto(booking)) return 'Total da reserva'
   return booking.status_commercial === 'paid' ? 'Total pago' : 'Total'
+}
+
+const hojeFortaleza = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+/**
+ * Já dá para avaliar? Reserva paga e serviço realizado: concluído pelo operador,
+ * ou com o dia já passado (nem todo operador marca "concluir"). O próprio dia não
+ * conta — o convite aparecia de manhã para um passeio da tarde — e "hoje" é o de
+ * Fortaleza: em UTC, às 21h, o passeio de amanhã já valia como realizado.
+ */
+export function podeAvaliarServico(b, hoje = hojeFortaleza()) {
+  if (b?.status_commercial !== 'paid') return false
+  return b.status_operational === 'completed' || (!!b.service_date && b.service_date < hoje)
 }

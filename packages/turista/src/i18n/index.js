@@ -58,9 +58,11 @@ i18n
     fallbackLng:    'pt',
     postProcess:    ['marca'],
     interpolation:  { escapeValue: false },
-    parseMissingKeyHandler: (chave) => {
+    // O texto padrão escrito na tela — t('chave', 'Escolher horário') — vale mais
+    // que o nome da chave: sem ele, "Choose time" aparecia no site em português.
+    parseMissingKeyHandler: (chave, padrao) => {
       if (import.meta.env.DEV) console.warn('[i18n] chave sem tradução:', chave)
-      return textoPadrao(chave)
+      return padrao || textoPadrao(chave)
     },
   })
 

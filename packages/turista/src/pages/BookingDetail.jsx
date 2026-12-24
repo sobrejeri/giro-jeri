@@ -6,7 +6,8 @@ import { SinalExterno, useSinalExterno, SaldoWhatsappCotacao } from '../componen
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
 import { waSupportLink } from '../lib/support'
-import { resolveStatusReserva } from '../lib/statusReserva'
+import { resolveStatusReserva, podeAvaliarServico } from '../lib/statusReserva'
+import { sinalDe, restanteDe } from '../lib/sinal'
 import { PageSpinner } from '../components/ui/Spinner'
 import ReviewSheet from '../components/ReviewSheet'
 import ChatReserva from '../components/ChatReserva'
@@ -108,7 +109,7 @@ export default function BookingDetail() {
 
   // Ordem do fluxo: solicitar → (operador aceita) → pagar → confirmada → ...
   const TIMELINE = [
-    { key: 'waiting_acceptance', label: t('bookingDetailPg.timeline.waitingAcceptance') },
+    { key: 'waiting_acceptance', label: t('bookingDetailPg.timeline.waitingAcceptance'), feito: t('bookingDetailPg.timeline.accepted') },
     { key: 'waiting_payment',    label: t('bookingDetailPg.timeline.payment')            },
     { key: 'confirmed',          label: t('bookingDetailPg.timeline.confirmed')          },
     { key: 'in_progress',        label: t('bookingDetailPg.timeline.inProgress')         },
@@ -177,12 +178,7 @@ export default function BookingDetail() {
 
   // Mesma regra da lista: serviço pago e já realizado (concluído pelo operador,
   // ou com a data no passado — nem todo operador marca "concluir").
-  const podeAvaliar = (() => {
-    if (!booking || booking.status_commercial !== 'paid') return false
-    if (booking.status_operational === 'completed') return true
-    if (!booking.service_date) return false
-    return booking.service_date <= new Date().toISOString().slice(0, 10)
-  })()
+  const podeAvaliar = podeAvaliarServico(booking)
 
   async function handleConfirmCancel() {
     setCancelLoading(true)
@@ -227,7 +223,7 @@ export default function BookingDetail() {
     }
     navigate('/checkout/pagamento', {
       state: {
-        service_name:        booking.booking_items?.[0]?.title_snapshot
+        service_name:        booking.booking_items?.[0]?.title_snapshot || booking.service_name
           || `${booking.service_type === 'tour' ? t('bookingDetailPg.service.tour') : t('bookingDetailPg.service.transfer')} · ${booking.booking_code}`,
         service_type:        booking.service_type,
         booking_mode:        booking.booking_mode || 'private',
@@ -317,12 +313,16 @@ export default function BookingDetail() {
     ? t('bookingDetailPg.details.peopleCountOne', { count: peopleCount })
     : t('bookingDetailPg.details.peopleCountOther', { count: peopleCount })
 
+  const origem  = booking.pickup_place_name || booking.origin_text
+  // Reservas antigas de cotação guardavam o embarque repetido no roteiro.
+  const destinoCru = booking.destination_place_name || booking.destination_text || ''
+  const destino = origem && destinoCru.startsWith(`${origem} → `) ? destinoCru.slice(origem.length + 3) : destinoCru
   const details = [
     { icon: Calendar, label: t('bookingDetailPg.details.date'),     value: dateStr },
     { icon: Clock,    label: t('bookingDetailPg.details.time'),     value: timeStr },
     { icon: Users,    label: t('bookingDetailPg.details.people'),   value: peopleValue },
-    ...(booking.pickup_place_name      ? [{ icon: MapPin, label: t('bookingDetailPg.details.origin'),      value: booking.pickup_place_name }]      : []),
-    ...(booking.destination_place_name ? [{ icon: MapPin, label: t('bookingDetailPg.details.destination'), value: booking.destination_place_name }] : []),
+    ...(origem  ? [{ icon: MapPin, label: t('bookingDetailPg.details.origin'), value: origem }] : []),
+    ...(destino ? [{ icon: MapPin, label: t(booking.service_type === 'tour' ? 'bookingDetailPg.details.itinerary' : 'bookingDetailPg.details.destination'), value: destino }] : []),
   ]
 
   return (
@@ -354,7 +354,7 @@ export default function BookingDetail() {
         {!booking.saldo_whatsapp && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
         {!booking.saldo_whatsapp && externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
           <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
-          <p>Saldo {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Recebido':'Recebimento não registrado'}</p>
+          <p>Restante {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Pago no embarque':'Você paga no embarque'}</p>
           {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}
         </section>}
 
@@ -477,7 +477,7 @@ export default function BookingDetail() {
             >
               {checkoutLoading
                 ? <><Loader2 size={16} className="animate-spin" /> {t('bookingDetailPg.partial.confirming')}</>
-                : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(acceptedTot) })}</>}
+                : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(sinalDe(acceptedTot)) })}</>}
             </button>
             <button
               onClick={() => setShowCancel(true)}
@@ -498,14 +498,14 @@ export default function BookingDetail() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.payCta.title')}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount)) })}</p>
               </div>
             </div>
             <button
               onClick={() => handlePay()}
               className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform"
             >
-              {t('bookingDetailPg.payCta.button', { amount: fmt(booking.total_amount) })}
+              {t('bookingDetailPg.payCta.button', { amount: fmt(sinalDe(booking.total_amount)) })}
             </button>
           </div>
         )}
@@ -570,7 +570,7 @@ export default function BookingDetail() {
         {booking.dispatch && (
           <div className="bg-blue-50 rounded-2xl p-4 border border-blue-100">
             <p className="text-xs font-bold text-blue-800 uppercase tracking-wide mb-2">
-              {t('bookingDetailPg.dispatchCard.title')}
+              {t(`bookingDetailPg.dispatchCard.${{ pilot: 'pilot', guide: 'guide' }[booking.dispatch.role] || 'title'}`)}
             </p>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -628,10 +628,10 @@ export default function BookingDetail() {
             </span>
             <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-white font-bold text-base leading-tight truncate drop-shadow">{serviceLabel}</p>
+                <p className="text-white font-bold text-base leading-tight line-clamp-2 drop-shadow">{serviceLabel}</p>
                 <p className="text-white/80 text-xs mt-0.5 drop-shadow">{modeLabel}</p>
               </div>
-              <p className="text-white font-bold text-lg">{fmt(booking.total_amount)}</p>
+              <p className="shrink-0 whitespace-nowrap text-white font-bold text-lg">{fmt(booking.total_amount)}</p>
             </div>
           </div>
         </div>
@@ -677,7 +677,7 @@ export default function BookingDetail() {
                       <p className={`text-xs font-semibold leading-tight ${
                         isFuture ? 'text-gray-300' : isCurrent ? 'text-brand' : 'text-gray-700'
                       }`}>
-                        {step.label}
+                        {isPast && step.feito ? step.feito : step.label}
                       </p>
                     </div>
                   </div>
@@ -727,7 +727,7 @@ export default function BookingDetail() {
         {booking.special_notes && (
           <div className="bg-amber-50 rounded-2xl px-4 py-3 border border-amber-100">
             <p className="text-xs text-amber-700 font-semibold mb-0.5">{t('bookingDetailPg.notes.title')}</p>
-            <p className="text-sm text-amber-800">{booking.special_notes}</p>
+            <p className="text-sm text-amber-800 whitespace-pre-line break-words">{booking.special_notes}</p>
           </div>
         )}
 

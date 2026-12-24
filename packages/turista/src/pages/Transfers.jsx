@@ -314,7 +314,7 @@ function PresetCard({ route, bg, active, onSelect, full = false, inCart, onToggl
         <div className="mt-auto pt-2.5 border-t border-gray-100">
           <p className="h-[12px] text-[10px] text-gray-400 leading-none">{sobCotacao ? t('transfersPg.quoteCta') : t('transfersPg.startingFrom')}</p>
           <p className="whitespace-nowrap text-[16px] font-extrabold text-brand leading-none mt-1">
-            {sobCotacao ? t('transfersPg.quoteOnly') : `${route.has_vehicle_prices ? 'A partir de ' : ''}R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
+            {sobCotacao ? t('transfersPg.quoteOnly') : `R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
           </p>
         </div>
       </div>
@@ -322,6 +322,9 @@ function PresetCard({ route, bg, active, onSelect, full = false, inCart, onToggl
   )
 }
 
+
+// Com valor por veículo cadastrado o preço é o menor deles, daí o "a partir de".
+const precoDoVoo = (route) => (route.has_vehicle_prices ? 'A partir de · por voo' : 'por voo')
 
 /* ── Card de translado exclusivo (helicóptero) ──────────────────
  * Mesma linguagem visual das rotas comuns — foto de capa, rótulo sobre a
@@ -365,9 +368,9 @@ function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, isFav, o
           <p className="text-[11.5px] text-gray-500 leading-snug mt-1.5 line-clamp-2">{desc}</p>
         )}
         <div className="mt-auto pt-2.5 border-t border-gray-100">
-          <p className="h-[12px] text-[10px] text-gray-400 leading-none">{sobCotacao ? t('transfersPg.quoteCta') : 'por voo'}</p>
+          <p className="h-[12px] text-[10px] text-gray-400 leading-none">{sobCotacao ? t('transfersPg.quoteCta') : precoDoVoo(route)}</p>
           <p className="whitespace-nowrap text-[16px] font-extrabold text-brand leading-none mt-1">
-            {sobCotacao ? t('transfersPg.quoteOnly') : `${route.has_vehicle_prices ? 'A partir de ' : ''}R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
+            {sobCotacao ? t('transfersPg.quoteOnly') : `R$ ${Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}`}
           </p>
         </div>
       </div>
@@ -429,9 +432,9 @@ function TransferSheet({ route, onClose, onAdd }) {
 
         <div className="shrink-0 border-t border-gray-100 px-5 pt-3 flex items-center gap-3" style={{ paddingBottom: 'calc(1.75rem + env(safe-area-inset-bottom))' }}>
           <div className="min-w-0">
-            <p className="text-[10.5px] text-gray-400 leading-none">{exclusivo ? 'por voo' : t('transfersPg.startingFrom')}</p>
+            <p className="text-[10.5px] text-gray-400 leading-none">{exclusivo ? precoDoVoo(route) : t('transfersPg.startingFrom')}</p>
             <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
-              {route.has_vehicle_prices && 'A partir de '}R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
+              R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
           </div>
           <button onClick={onAdd} className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform">
@@ -1232,7 +1235,7 @@ export default function Transfers() {
                 <p className="text-[12px] text-red-500 bg-red-50 rounded-xl px-4 py-2.5">{customError}</p>
               )}
 
-              <div className="flex items-start gap-2 px-1">
+              <div className="flex items-start gap-2 px-1 pb-16">
                 <Info size={13} className="text-blue-400 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-gray-400 leading-relaxed">
                   {t('transfersPg.priceNoteCustom')}
@@ -1376,7 +1379,7 @@ export default function Transfers() {
             }`}
           >
             <Send size={16} />
-            {customLoading ? t('transfersPg.requesting') : opcoesCotacao.faltaItem ? 'Escolha um veículo ou serviço' : t('transfersPg.requestQuote')}
+            {customLoading ? t('transfersPg.requesting') : opcoesCotacao.pendencia || t('transfersPg.requestQuote')}
           </button>
         </div>
       )}

@@ -149,6 +149,12 @@ export function proximasSaidas(reservas, agora = new Date()) {
   return lista.sort((a, b) => a.inicio - b.inicio).map(({ b, acao }) => ({ b, acao }))
 }
 
+/** Serviços que já começaram e esperam o PIN do cliente, do mais antigo ao mais novo. */
+export function emAndamento(reservas) {
+  const porId = new Map((reservas || []).filter((b) => b?.status_operational === 'in_progress' && b.status_commercial === 'paid').map((b) => [b.id, b]))
+  return [...porId.values()].sort((a, b) => `${a.service_date} ${a.service_time || ''}`.localeCompare(`${b.service_date} ${b.service_time || ''}`))
+}
+
 export function proximaSaida(reservas, agora = new Date()) {
   return proximasSaidas(reservas, agora)[0] || null
 }

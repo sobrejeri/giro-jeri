@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ParkingSquare, Clock, Car, Check, X, Loader2, LogIn, KeyRound, Wallet, Settings, ImagePlus, Trash2, Plus, QrCode, MapPin, Bell, ChevronRight, ChevronDown, Info, CalendarDays } from 'lucide-react'
+import InputDinheiro from '../components/ui/InputDinheiro'
 import { api } from '../lib/api'
 import { plural } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
@@ -140,7 +141,7 @@ export default function Estacionamento({ section }) {
       )}
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4">
+        <div className="fixed bottom-5 inset-x-0 z-[70] px-4 flex justify-center pointer-events-none">
           <div className={`rounded-xl px-4 py-3 text-[13px] font-semibold shadow-lg ${toast.t === 'ok' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>{toast.m}</div>
         </div>
       )}
@@ -489,7 +490,7 @@ function LotEditor({ lot, notify, onSaved }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-gray-500 mb-1">Valor (R$)</label>
-            <input type="number" min="0" step="0.01" value={form.taxa_valor} onChange={(e) => setF('taxa_valor', e.target.value)} className={campo} placeholder="0,00" />
+            <InputDinheiro cru aria-label="Valor da taxa" value={form.taxa_valor} onChange={(v) => setF('taxa_valor', v)} className={campo} />
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-gray-500 mb-1">Cobrar por</label>
@@ -571,7 +572,7 @@ function TarifasDoParceiro({ lot, notify, onChange }) {
       </div>
       <div className="grid grid-cols-3 gap-2">
         <input value={nova.vehicle_type} onChange={(e) => setNova((n) => ({ ...n, vehicle_type: e.target.value }))} placeholder="Veículo" className="border border-gray-200 rounded-lg px-3 h-9 text-sm outline-none focus:border-brand" />
-        <input value={nova.price_per_unit} onChange={(e) => setNova((n) => ({ ...n, price_per_unit: e.target.value }))} inputMode="decimal" placeholder="Preço/diária" className="border border-gray-200 rounded-lg px-3 h-9 text-sm outline-none focus:border-brand" />
+        <InputDinheiro cru aria-label="Preço da diária" value={nova.price_per_unit} onChange={(v) => setNova((n) => ({ ...n, price_per_unit: v }))} className="border border-gray-200 rounded-lg px-3 h-9 text-sm outline-none focus:border-brand" />
         <input value={nova.capacity} onChange={(e) => setNova((n) => ({ ...n, capacity: e.target.value.replace(/\D/g, '') }))} inputMode="numeric" placeholder="Vagas" className="border border-gray-200 rounded-lg px-3 h-9 text-sm outline-none focus:border-brand" />
       </div>
       <button onClick={() => add.mutate()} disabled={!nova.vehicle_type.trim() || !nova.price_per_unit || add.isPending}

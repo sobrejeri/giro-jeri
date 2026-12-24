@@ -777,6 +777,9 @@ function mascararTelefone(tel) {
 
 export function PedidoEnviado({ resumo, telefone, onVer, onOutro, outro = 'Montar outro passeio' }) {
   const loja = useLoja()
+  // Entra no lugar do formulário, na mesma tela: sem subir, quem tocou no botão
+  // lá embaixo não via o "Pedido enviado!".
+  useEffect(() => { window.scrollTo(0, 0) }, [])
   const tel = mascararTelefone(telefone)
   const numeroOficial = `(${TURIVA_WHATSAPP.slice(2, 4)}) ${TURIVA_WHATSAPP.slice(4, 9)}-${TURIVA_WHATSAPP.slice(9)}`
   const etapas = loja ? [

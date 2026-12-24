@@ -23,11 +23,11 @@ export const PAPEIS = {
 }
 export const papelExecutor = (id) => PAPEIS[id] || PAPEIS.driver
 
-// Sugestão do papel pela reserva: helicóptero/aeronave → piloto; o resto,
+// Sugestão do papel pela reserva: voo/helicóptero/aeronave → piloto; o resto,
 // motorista. Guia é escolha do operador (um passeio a pé e um compartilhado de
 // jardineira são iguais nos dados — nenhum traz veículo na reserva).
 export function papelSugerido(booking) {
   const veiculos = (booking?.booking_vehicles || []).map((v) => `${v.vehicle_name_snapshot || ''} ${v.modal || ''}`).join(' ')
   const texto = `${veiculos} ${booking?.service_name || ''} ${booking?.modal || ''}`
-  return /helic|aeronave|a[eé]reo/i.test(texto) ? 'pilot' : 'driver'
+  return /helic|aeronave|a[eé]reo|\bvoo\b/i.test(texto) ? 'pilot' : 'driver'
 }

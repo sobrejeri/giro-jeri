@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { api, consultaTemporadas } from '../lib/api'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
 import { duracao } from '../lib/formato'
+import { precoDeEntrada } from '../lib/precoCartao'
 import { dificuldade } from '../lib/dificuldade'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useRegion } from '../contexts/RegionContext'
@@ -165,7 +166,11 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
   const compartilhado = !quoteOnly && mode === 'shared' && tour.is_shared_enabled && Number(tour.shared_price_per_person) > 0
   // Privativo depende do veículo selecionado no carrinho; não exibir mínimo genérico como preço da reserva.
   const preco = compartilhado ? Number(tour.shared_price_per_person) : null
-  const precoLabel = t('toursPg.estimatedTotal')
+  // Sem modo definido vale o mesmo preço de entrada do cartão ("Por pessoa" ou
+  // "A partir de"): "Sob consulta" num passeio com preço parecia pedir cotação.
+  const entrada = !quoteOnly && !compartilhado ? precoDeEntrada(tour) : null
+  const precoLabel = compartilhado ? t('toursPg.estimatedTotal')
+    : entrada ? t(entrada.porPessoa ? 'toursPg.card.perPerson' : 'toursPg.card.startingAt') : ''
 
   return createPortal(
     <>
@@ -289,11 +294,11 @@ function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visua
         >
           <div className="min-w-0">
             <p className="text-[10.5px] text-gray-400 leading-none">
-              {preco ? precoLabel : ''}
+              {precoLabel}
             </p>
             <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
-              {preco
-                ? `R$ ${(compartilhado ? preco * people : preco).toLocaleString('pt-BR')}`
+              {preco || entrada
+                ? `R$ ${(compartilhado ? preco * people : entrada.valor).toLocaleString('pt-BR')}`
                 : t('toursPg.card.onRequest')}
             </p>
           </div>

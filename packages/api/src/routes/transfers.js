@@ -900,6 +900,10 @@ router.post('/quotes/:id/accept', authenticate, async (req, res, next) => {
       pickup_latitude:    quote.origin_latitude ?? null,
       pickup_longitude:   quote.origin_longitude ?? null,
       pickup_place_name:  quote.origin_place_name || null,
+      // Veículo pedido, adicionais e observações do cliente seguem para a
+      // reserva: sem isto o motorista saía sem saber da cadeirinha ou do carro.
+      special_notes:      [quote.special_notes,
+        quote.quote_notes ? `Combinado com o operador: ${quote.quote_notes}` : null].filter(Boolean).join('\n') || null,
       total_amount:       quote.quoted_price,
       status_commercial:  'awaiting_payment',
       status_operational: 'assigned',

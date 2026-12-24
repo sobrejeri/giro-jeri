@@ -1,3 +1,4 @@
+import InputDinheiro from './ui/InputDinheiro'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Wallet, Phone, Car, Calendar, Check, Undo2 } from 'lucide-react'
@@ -196,10 +197,9 @@ export default function RepassesMotoristas() {
                   <div className="shrink-0 border-t border-gray-100 pt-3 sm:border-0 sm:pt-0 sm:text-right">
                     {emEdicao ? (
                       <div className="flex flex-col items-end gap-2 sm:w-[220px]">
-                        <input
-                          type="number" min={0} step="0.01" autoFocus
-                          value={valor} onChange={(e) => setValor(e.target.value)}
-                          placeholder="Valor do repasse"
+                        <InputDinheiro
+                          cru autoFocus aria-label="Valor do repasse"
+                          value={valor} onChange={setValor}
                           className="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-sm text-right text-gray-900"
                         />
                         <input

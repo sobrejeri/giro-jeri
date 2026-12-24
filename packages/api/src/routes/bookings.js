@@ -30,6 +30,7 @@ import { isHomologationBooking, isPrivateOperatorFixture } from '../services/hom
 import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
+import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
 
 const router = Router();
 montarRotasReembolsoManual(router,authenticate,requireOperator,supabase);
@@ -379,6 +380,7 @@ async function enrichServiceInfo(bookings) {
     const { data } = await supabase
       .from('tours').select('id, name, cover_image_url').in('id', tourIds);
     for (const t of data || []) info.set(t.id, { name: t.name, cover: t.cover_image_url });
+    for (const [id, name] of await nomesDasCotacoesDePasseio(supabase, tourIds.filter(x => !info.has(x)))) info.set(id, { name });
   }
   if (routeIds.length > 0) {
     const { data } = await supabase
@@ -394,10 +396,24 @@ async function enrichServiceInfo(bookings) {
   }
 
   for (const b of bookings) {
-    const it = b.service_id ? info.get(b.service_id) : null;
+    let it = b.service_id ? info.get(b.service_id) : null;
+    // Translado cotado (sem rota de tabela): o trajeto é o nome.
+    if (!it && b.service_type === 'transfer') it = { name: [b.origin_text, b.destination_text].filter(Boolean).join(' → ') };
     if (!it) continue;
     b.service_name    = it.name  || null;
     b.cover_image_url = it.cover || null;
+  }
+}
+
+// Quem paga por sinal ainda deve o resto no embarque: a lista precisa dos dois
+// valores para não anunciar o total como pago.
+async function anexarSinal(bookings) {
+  const porId = new Map(bookings.filter(b => b.payment_model === 'deposit').map(b => [b.id, b]));
+  if (!porId.size) return;
+  const { data } = await supabase.from('booking_sinal_plans')
+    .select('booking_id, sinal_centavos, saldo_centavos').in('booking_id', [...porId.keys()]);
+  for (const p of data || []) {
+    porId.get(p.booking_id).sinal = { sinal_centavos: Number(p.sinal_centavos), saldo_centavos: Number(p.saldo_centavos) };
   }
 }
 
@@ -431,7 +447,7 @@ router.get('/', authenticate, async (req, res, next) => {
       .select(`
         id, booking_code, service_type, service_id, booking_mode, source_channel,
         service_date, service_time, people_count,
-        total_amount, status_commercial, status_operational,
+        total_amount, payment_model, status_commercial, status_operational,
         pickup_place_name, destination_place_name,
         origin_text, destination_text, order_group_id,
         created_at,
@@ -464,6 +480,7 @@ router.get('/', authenticate, async (req, res, next) => {
     if (error) throw error;
 
     await enrichServiceInfo(data || []).catch(() => {});
+    await anexarSinal(data || []).catch(() => {});
     const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
       .map(b => b.id), 'saldo');
     for (const reserva of data || []) {
@@ -617,7 +634,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
       try {
         const { data: desp } = await supabase
           .from('operational_assignments')
-          .select('real_vehicle_text, driver_name, driver_phone, started_at, completed_at, created_at')
+          .select('*')   // executor_role (migração 132) pode não existir ainda
           .eq('booking_id', data.id)
           .order('created_at', { ascending: false })
           .limit(1);
@@ -627,6 +644,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
             driver_name:  d.driver_name || null,
             driver_phone: d.driver_phone || null,
             vehicle_text: d.real_vehicle_text || null,
+            role:         d.executor_role || 'driver',
             dispatched_at: d.created_at || null,
           };
         }

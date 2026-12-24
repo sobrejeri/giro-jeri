@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ShoppingCart, Trash2, Calendar, Clock, Users, Car, MapPin, Pencil,
-  CheckCircle2, AlertTriangle, Loader2, Send, X, Plus, Minus, ChevronRight, ChevronLeft, ChevronDown, Sparkles,
+  CheckCircle2, AlertTriangle, Loader2, Send, X, Plus, Minus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Sparkles,
   Check, UserRound,
 } from 'lucide-react'
 import { draftFromTour } from '../lib/cartDraft'
@@ -18,6 +18,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { api, consultaTemporadas } from '../lib/api'
 import { duracao } from '../lib/formato'
 import { lerOferta } from '../lib/oferta'
+import { reais } from '../lib/sinal'
 import { itemMissing, requestPayloadFor, resumoDosVeiculos } from '../lib/cartCheckout'
 import { getPartner as getPartnerAttribution } from '../lib/partner'
 import { getPreferredOp } from '../lib/preferredOp'
@@ -30,7 +31,7 @@ import RoteiroTrilha, { extrairParadas } from '../components/RoteiroTrilha'
 import { highSeasonMonthSet, acrescimoDoDia, rotuloDoDia } from '../lib/season'
 import './ToursVisual2026.css'
 
-const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR')}`
+const fmt = reais
 const todayIso = () => format(new Date(), 'yyyy-MM-dd')
 const base = import.meta.env.BASE_URL
 
@@ -752,12 +753,15 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
                     )}
                     {extras.length > 0 && (
                       <div className="mt-2">
+                        {/* Nada escolhido ainda: a lista aberta É a escolha, não "outros". */}
+                        {!(showExtras && transportes.length === 0) && (
                         <button onClick={() => setShowExtras((s) => !s)}
                           className="inline-flex items-center gap-1 text-[12px] font-bold text-brand active:scale-95 transition-transform">
-                          <Plus size={13} /> {showExtras
+                          {showExtras ? <ChevronUp size={13} /> : <Plus size={13} />} {showExtras
                             ? t('cartPg.editSheet.hideOtherVehicles')
                             : (transportes.length === 0 ? 'Escolher veículo' : t('cartPg.editSheet.addOtherVehicle'))}
                         </button>
+                        )}
                         {showExtras && (
                           <div className="mt-2 space-y-2">
                             {extras.map((a) => (
@@ -1018,12 +1022,15 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
 
             {extras.length > 0 && (
               <div className="mt-2">
+                {/* Nada escolhido ainda: a lista aberta É a escolha, não "outros". */}
+                {!(showExtras && transportes.length === 0) && (
                 <button onClick={() => setShowExtras((s) => !s)}
                   className="inline-flex items-center gap-1 text-[12px] font-bold text-brand active:scale-95 transition-transform">
-                  <Plus size={13} /> {showExtras
+                  {showExtras ? <ChevronUp size={13} /> : <Plus size={13} />} {showExtras
                     ? t('cartPg.editSheet.hideOtherVehicles')
                     : (transportes.length === 0 ? 'Escolher veículo' : t('cartPg.editSheet.addOtherVehicle'))}
                 </button>
+                )}
                 {showExtras && (
                   <div className="mt-2 space-y-2">
                     {extras.map((a) => (
@@ -1069,7 +1076,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
           )}
           <div className="flex items-center justify-between">
             <p className="text-[11px] text-gray-400 uppercase font-bold tracking-wide">{t('cartPg.editSheet.itemTotal')}</p>
-            <p className="text-[18px] font-extrabold text-brand">{fmt(total)}</p>
+            <p className={`font-extrabold ${total > 0 ? 'text-[18px] text-brand' : 'text-[14px] text-gray-400'}`}>{total > 0 ? fmt(total) : 'A calcular'}</p>
           </div>
           <button
             onClick={save}
@@ -1476,6 +1483,7 @@ export default function CartPage() {
             booking_id:   b.booking_id || b.id,
             order_group_id: b.order_group_id || created?.order_group_id || null,
             name:         it?.name || 'Reserva',
+            quando:       it?.dateIso ? [dayLabel(it.dateIso), it.time].filter(Boolean).join(' às ') : null,
             service_type: it?.kind === 'transfer' ? 'transfer' : 'tour',
             amount:       Number(b.amount) || Number(it?.total) || 0,
           }
@@ -1586,7 +1594,7 @@ export default function CartPage() {
                       </p>
                     )}
                     <div className="flex items-center justify-between gap-2 mt-1">
-                      <p className="text-[16px] font-extrabold text-gray-900">{fmt(item.total)}</p>
+                      <p className={`font-extrabold ${item.total > 0 ? 'text-[16px] text-gray-900' : 'text-[13px] text-gray-400'}`}>{item.total > 0 ? fmt(item.total) : 'Valor a calcular'}</p>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand shrink-0">
                         {expandedId === item.id ? t('cartPg.details.hide') : t('cartPg.details.show')}
                         <ChevronDown size={13} className={`transition-transform ${expandedId === item.id ? 'rotate-180' : ''}`} />
@@ -1854,7 +1862,7 @@ export default function CartPage() {
                       <p className="text-[19px] font-extrabold text-gray-900">{fmt(Math.max(0, total - appliedCoupon.discount))}</p>
                     </>
                   ) : (
-                    <p className="text-[19px] font-extrabold text-gray-900">{fmt(total)}</p>
+                    <p className={`font-extrabold ${total > 0 ? 'text-[19px] text-gray-900' : 'text-[14px] text-gray-400'}`}>{total > 0 ? fmt(total) : 'A calcular'}</p>
                   )}
                 </div>
               </div>
