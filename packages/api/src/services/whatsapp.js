@@ -134,6 +134,7 @@ async function sendToMany(numbers, message) {
 // Envia uma mensagem com BOTÃO de link (Z-API send-button-actions). Se a conta
 // Z-API não suportar botões, cai para send-text com o link no corpo — ou seja,
 // nunca deixa de entregar a mensagem.
+// Devolve se saiu mesmo: quem avisa o admin não pode dizer "enviado" no escuro.
 async function sendButtonLink(phone, message, label, url) {
   const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
   const base = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}`
@@ -147,12 +148,12 @@ async function sendButtonLink(phone, message, label, url) {
         buttonActions: [{ id: '1', type: 'URL', url, label }],
       }),
     })
-    if (res.ok) return
+    if (res.ok) return true
   } catch { /* cai para texto abaixo */ }
   // Fallback sem botão: a URL fica SOZINHA na própria linha. O WhatsApp só
   // transforma em link um endereço isolado por espaços/quebras — colada a um
   // rótulo ('Ver reserva: http...') ela às vezes não vira link clicável.
-  await sendToMany([phone], `${message}\n\n👉 ${label}:\n${url}`)
+  return sendToMany([phone], `${message}\n\n👉 ${label}:\n${url}`)
 }
 
 // Envia um DOCUMENTO (PDF) pelo Z-API. `document` aceita URL pública ou data
@@ -960,12 +961,12 @@ export async function avisarVencimentoDoPlano(supabase, { userId, situacao: s, o
   const plano = PACOTES[s.pacote], teste = s.plano === 'teste', falta = `*${s.dias} dias* (${s.vence_em.split('-').reverse().join('/')})`
   const oQue = teste ? `O seu período grátis${plano ? ` do plano ${plano}` : ''} termina` : plano ? `O seu plano ${plano} vence` : 'A sua mensalidade vence'
   const precos = opcoes.map((o) => (o.nome ? `*${o.nome}*: ${o.texto}` : `Valor: ${o.texto}`)).join('\n')
-  await sendButtonLink(u.phone, [
+  const sent = await sendButtonLink(u.phone, [
     '*TURIVA* · Plano da agência', `Olá, *${u.full_name}*!\n${oQue} em ${falta}.`, precos,
     `${teste ? 'Para continuar, escolha o plano e pague' : 'Renove'} por Pix no painel. Os dias que restam são somados.`,
     'Sem o pagamento, a loja sai do ar e novos pedidos ficam bloqueados depois dessa data.',
   ].filter(Boolean).join('\n\n'), teste ? 'Escolher plano' : 'Renovar plano', `${COOP_APP}/plano`)
-  return { sent: true }
+  return { sent }
 }
 
 // ── CADASTRO DE AGÊNCIA ────────────────────────────────
@@ -978,9 +979,13 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
     const ok = await sendToMany([fone], `${topo}Recebemos o cadastro da *${nome}*. ✅\n\nVamos analisar os dados e a resposta chega por aqui.`)
     return { sent: ok }
   }
+  // Conta que o admin desligou e ligou de novo: mesma senha de antes.
+  if (tipo === 'reativado') {
+    return { sent: await sendButtonLink(fone, `*TURIVA* · Painel da agência\n\nA conta da *${nome}* está ativa de novo! ✅\n\nEntre com o CNPJ ou CPF do cadastro e a mesma senha de antes.`, 'Entrar no painel', `${COOP_APP}/login`) }
+  }
   if (tipo === 'aprovado') {
-    await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
-    return { sent: true }
+    const sent = await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
+    return { sent }
   }
   if (tipo === 'correcao') {
     await sendButtonLink(fone, `${topo}Falta um ajuste no cadastro da *${nome}*:\n\n${cadastro.motivo}\n\nToque no botão, confirme este WhatsApp e envie de novo. O que você já preencheu está guardado.`, 'Corrigir cadastro', linkCadastroAgencia())

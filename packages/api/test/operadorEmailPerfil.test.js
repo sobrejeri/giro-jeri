@@ -30,7 +30,7 @@ test('login do operador reconstrói o e-mail sintético pelo documento', () => {
 })
 
 test('o admin informa o e-mail do operador na criação (obrigatório)', () => {
-  assert.match(usuarios, /\? \{ cnpj: createForm\.cnpj, \.\.\.\(createForm\.email \? \{ email: createForm\.email \} : \{\}\) \}/,
+  assert.match(usuarios, /\? \{ cnpj: createForm\.cnpj, \.\.\.\(createForm\.email \? \{ email: createForm\.email \} : \{\}\), /,
     'o form envia o e-mail do operador')
   assert.match(usuarios, /label="E-mail do operador"/, 'o form tem o campo de e-mail do operador')
 })

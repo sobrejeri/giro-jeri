@@ -26,6 +26,9 @@ import { hojeJeri } from '../services/bookingExpiry.js';
 import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { notifyDispatchOS } from '../services/whatsapp.js';
+import { avisar } from '../services/cadastroAgencia.js';
+import { normalizeToE164 } from '../lib/phone.js';
+import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
 import { criarReservaManual, responderErroManual } from '../services/reservaManual.js';
 import dayjs from 'dayjs';
@@ -399,6 +402,8 @@ const createUserSchema = z.object({
 
 router.post('/users', requireAdmin, async (req, res, next) => {
   try {
+    const foneOperador = req.body?.user_type === 'operator' && req.body.phone ? normalizeToE164(req.body.phone) : null;
+    if (req.body?.user_type === 'operator' && req.body.phone && !foneOperador) return res.status(400).json({ error: 'Confira o WhatsApp: informe o DDD e o número.' });
     const body = createUserSchema.parse(req.body);
     if (body.company_id) {
       if (body.user_type !== 'operator') return res.status(400).json({ error: 'Somente operadores podem ser vinculados.' });
@@ -464,7 +469,7 @@ router.post('/users', requireAdmin, async (req, res, next) => {
       auth_id:         authData.user.id,
       full_name:       body.full_name,
       email:           profileEmail,
-      phone:           authPhone,
+      phone:           foneOperador || authPhone,
       user_type:       body.user_type,
       document_number: docNumber,
       document_type:   docType,
@@ -499,7 +504,13 @@ router.post('/users', requireAdmin, async (req, res, next) => {
       new_values_json: { user_type: body.user_type, email: body.email },
     });
 
-    res.status(201).json(profile);
+    // Agência criada pelo admin: recebe a confirmação e o link da própria senha.
+    let whatsapp;
+    if (foneOperador) {
+      const envio = await avisar('aprovado', { agencia: profile.full_name, phone_e164: foneOperador }, { token: signResetToken(profile.id, 0, DIAS_PRIMEIRO_ACESSO * 1440), dias: DIAS_PRIMEIRO_ACESSO });
+      whatsapp = envio.sent ? 'enviado' : 'falhou';
+    }
+    res.status(201).json({ ...profile, ...(whatsapp ? { whatsapp } : {}) });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: 'Dados inválidos', details: err.errors });
@@ -650,7 +661,6 @@ router.post('/users/:id/reset-link', requireAdmin, async (req, res, next) => {
     }
     if (!target?.id) return res.status(404).json({ error: 'Usuário não encontrado' });
 
-    const { signResetToken } = await import('../lib/resetToken.js');
     const { notifyPasswordReset, linkPasswordReset, linkSenhaPainel } = await import('../services/whatsapp.js');
     const { entraPeloDocumento } = await import('../services/acessoOperador.js');
     const painel = entraPeloDocumento(target);
@@ -822,6 +832,8 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
         if (!company) return res.status(400).json({ error: 'Empresa inválida ou inativa.' });
       }
     }
+    // Só avisa quando a conta estava desligada: salvar a ficha também manda is_active.
+    const { data: antes } = updates.is_active === true ? await supabase.from('users').select('is_active').eq('id', req.params.id).maybeSingle() : { data: null };
     let upd = await supabase.from('users').update(updates).eq('id', req.params.id).select().single();
     // Admin (re)vinculou o operador a uma empresa: ele volta para a equipe. A
     // marca de "removido" (migração 130) sai à parte — a coluna pode não existir.
@@ -894,7 +906,12 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
       new_values_json: updates,
     });
 
-    res.json(data);
+    let whatsapp;
+    if (antes?.is_active === false && data.is_active && data.user_type === 'operator') {
+      const envio = data.phone ? await avisar('reativado', { agencia: data.full_name, phone_e164: data.phone }) : null;
+      whatsapp = !envio ? 'sem_numero' : envio.sent ? 'enviado' : 'falhou';
+    }
+    res.json({ ...data, ...(whatsapp ? { whatsapp } : {}) });
   } catch (err) { next(err); }
 });
 

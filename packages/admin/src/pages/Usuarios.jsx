@@ -127,9 +127,15 @@ export default function Usuarios() {
     </Select>
   }
 
+  // Agência ativada: diz se o WhatsApp saiu, para o admin saber se precisa avisar.
+  const contarAviso = (r) => {
+    const texto = { enviado: 'A agência foi avisada no WhatsApp.', falhou: 'O WhatsApp não saiu. Avise a agência.', sem_numero: 'Conta reativada. O cadastro está sem WhatsApp: avise a agência.' }[r?.whatsapp]
+    if (texto) alert(texto)
+  }
   const updateMut = useMutation({
     mutationFn: ({ id, ...body }) => api.updateUser(id, body),
-    onSuccess:  () => {
+    onSuccess:  (r) => {
+      contarAviso(r)
       qc.invalidateQueries({ queryKey: ['users'] })
       setModal(null)
     },
@@ -137,7 +143,8 @@ export default function Usuarios() {
 
   const createMut = useMutation({
     mutationFn: (body) => api.createUser(body),
-    onSuccess:  () => {
+    onSuccess:  (r) => {
+      contarAviso(r)
       qc.invalidateQueries({ queryKey: ['users'] })
       setModal(null)
       setCreateForm(CREATE_EMPTY)
@@ -148,7 +155,7 @@ export default function Usuarios() {
   // na lista de campos permitidos da API; faltava só o botão.
   const ativarMut = useMutation({
     mutationFn: ({ id, is_active }) => api.updateUser(id, { is_active }),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess:  (r) => { contarAviso(r); qc.invalidateQueries({ queryKey: ['users'] }) },
     onError:    (e) => alert(e?.message || 'Não foi possível alterar o status.'),
   })
 
@@ -167,7 +174,7 @@ export default function Usuarios() {
     const acao = u.is_active ? 'Desativar' : 'Reativar'
     const aviso = u.is_active
       ? `\n\nO acesso é bloqueado imediatamente. O histórico continua intacto e dá para reativar depois.`
-      : ''
+      : u.user_type === 'operator' ? '\n\nA agência recebe um aviso no WhatsApp do cadastro.' : ''
     if (!confirm(`${acao} a conta de ${u.full_name || 'usuário'}?${aviso}`)) return
     ativarMut.mutate({ id: u.id, is_active: !u.is_active })
   }
@@ -315,7 +322,7 @@ export default function Usuarios() {
       user_type: createForm.user_type,
       ...(isOp && createForm.company_id ? { company_id: createForm.company_id } : {}),
       ...(isOp
-        ? { cnpj: createForm.cnpj, ...(createForm.email ? { email: createForm.email } : {}) }
+        ? { cnpj: createForm.cnpj, ...(createForm.email ? { email: createForm.email } : {}), ...(createForm.phone.trim() ? { phone: createForm.phone.trim() } : {}) }
         : {
             ...(createForm.email ? { email: createForm.email } : {}),
             ...(createForm.phone ? { phone: createForm.phone } : {}),
@@ -625,6 +632,14 @@ export default function Usuarios() {
                 placeholder="E-mail real do operador (login continua pelo CNPJ/CPF)"
                 required
               />
+              <Input
+                label="WhatsApp da agência"
+                type="tel"
+                value={createForm.phone}
+                onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
+                placeholder="(88) 99999-9999"
+              />
+              <p className="-mt-2 text-sm text-gray-400">Com o WhatsApp, a agência recebe a confirmação e o link para criar a própria senha.</p>
             </>
           ) : (
             <>

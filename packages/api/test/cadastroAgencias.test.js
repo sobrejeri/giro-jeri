@@ -70,3 +70,10 @@ test('ligações: público sem login, aprovação só no admin, telas abertas', 
   const sql = ler('../../../supabase/migrations/20261228100000_turiva_cadastro_agencias.sql')
   for (const t of ['agencia_cadastros', 'agencia_cadastro_codigos']) assert.match(sql, new RegExp(`${t}\\s+enable row level security`, 'i'))
 })
+
+test('agência ativada pelo admin é avisada no WhatsApp: aprovada, criada à mão ou reativada', () => {
+  const adm = ler('../src/routes/admin.js'), zap = ler('../src/services/whatsapp.js')
+  assert.match(adm, /antes\?\.is_active === false && data\.is_active && data\.user_type === 'operator'/, 'salvar a ficha de quem já está ativo não avisa')
+  assert.match(adm, /if \(foneOperador\) \{\s+const envio = await avisar\('aprovado'/); assert.match(adm, /await avisar\('reativado'/)
+  assert.match(zap, /if \(tipo === 'reativado'\)/); assert.match(zap, /if \(res\.ok\) return true/, 'só diz enviado quando saiu')
+})
