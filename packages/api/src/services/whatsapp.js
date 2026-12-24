@@ -8,6 +8,7 @@ import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 import { foneDespachoWhatsapp } from './fechamentoWhatsappOs.js';
 import { papelDe } from '../lib/papelExecutor.js';
 import { foneLegivel } from '../lib/phone.js';
+import { PACOTES } from '../lib/mensalidade.js';
 import { saldosDasReservas } from './saldoReserva.js';
 import { isPrivateOperatorFixture } from './homologationBookings.js';
 
@@ -946,6 +947,24 @@ export async function notifyPasswordReset(phone, token, { painel = false } = {})
     `uma nova (o link vale por 30 minutos).\n\n` +
     `Se não foi você, é só ignorar esta mensagem.`
   await sendButtonLink(phone, message, 'Redefinir senha', url)
+  return { sent: true }
+}
+
+// ── PLANO DA AGÊNCIA ───────────────────────────────────
+// Faltam 5 dias para vencer: sai uma vez por vencimento (services/mensalidade.js).
+export async function avisarVencimentoDoPlano(supabase, { userId, situacao: s, opcoes = [] }) {
+  if (!isWhatsappEnabled()) return { sent: false }
+  const { data: u, error } = await supabase.from('users').select('full_name, phone').eq('id', userId).maybeSingle()
+  if (error) throw error
+  if (!u?.phone) return { sent: false }
+  const plano = PACOTES[s.pacote], teste = s.plano === 'teste', falta = `*${s.dias} dias* (${s.vence_em.split('-').reverse().join('/')})`
+  const oQue = teste ? `O seu período grátis${plano ? ` do plano ${plano}` : ''} termina` : plano ? `O seu plano ${plano} vence` : 'A sua mensalidade vence'
+  const precos = opcoes.map((o) => (o.nome ? `*${o.nome}*: ${o.texto}` : `Valor: ${o.texto}`)).join('\n')
+  await sendButtonLink(u.phone, [
+    '*TURIVA* · Plano da agência', `Olá, *${u.full_name}*!\n${oQue} em ${falta}.`, precos,
+    `${teste ? 'Para continuar, escolha o plano e pague' : 'Renove'} por Pix no painel. Os dias que restam são somados.`,
+    'Sem o pagamento, a loja sai do ar e novos pedidos ficam bloqueados depois dessa data.',
+  ].filter(Boolean).join('\n\n'), teste ? 'Escolher plano' : 'Renovar plano', `${COOP_APP}/plano`)
   return { sent: true }
 }
 

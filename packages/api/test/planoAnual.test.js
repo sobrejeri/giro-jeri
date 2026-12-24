@@ -4,7 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'
-const { ANO, descontoAnual, diasGratis, emMeses, precoAnual, vencimentoAoPagar } = await import('../src/lib/mensalidade.js')
+const { ANO, descontoAnual, diasGratis, emMeses, lembrete, opcoesDeRenovacao, precoAnual, situacao, somarDias, vencimentoAoPagar } = await import('../src/lib/mensalidade.js')
+const { lembrarVencimentos } = await import('../src/services/mensalidade.js')
 const { conferirCobranca, gerarCobranca, REF } = await import('../src/services/mensalidadePix.js')
 const tela = await import('../../operador/src/lib/mensalidade.js')
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8'), H = '2027-01-10'
@@ -46,4 +47,17 @@ test('regras nas rotas: valor sai do servidor e o admin sabe o período avisado'
   const r = ler('../src/routes/mensalidade.js'), c = ler('../src/routes/cadastroAgencia.js'), adm = ler('../../admin/src/components/Mensalidade.jsx')
   assert.match(r, /porAno \? pacote && precoAnual\(porMes, descontoAnual\(a\)\) : porMes/); assert.match(r, /dias: PERIODOS\[periodo\.data\]/); assert.match(r, /'mensalidade_avisou', \{ pacote: pacote \|\| null, periodo \}/); assert.match(r, /periodo_pedido: avisados/)
   assert.match(c, /avisar\('aprovado', c, \{ token, dias: DIAS_PRIMEIRO_ACESSO, gratis \}\)/); assert.match(adm, /planos && anual \? \{ desconto_anual/, 'servidor antigo não recebe campo que não conhece')
+})
+
+test('faltando 5 dias: WhatsApp uma vez, menos para quem já avisou que pagou', async () => {
+  const z = (d, extra) => !!lembrete(situacao({ plano: 'mensal', vence_em: somarDias(H, d), ...extra }, H))?.zap
+  assert.deepEqual([7, 6, 5, 4, 3, 1, 0, -1].map((d) => z(d)), [false, false, true, true, false, false, false, false]); assert.equal(z(5, { avisou_pagamento_em: '2027-01-09' }), false)
+  const linhas = [{ operator_id: 'a', plano: 'mensal', pacote: 'completo', vence_em: '2027-01-15', ultimo_aviso: '2027-01-15:7' }, { operator_id: 'b', plano: 'teste', pacote: 'completo', vence_em: '2027-01-15', ultimo_aviso: null }]
+  const db = { from: (t) => { let muda, id; const q = { select: () => q, not: () => q, is: () => q, in: () => q, eq: (c, v) => { if (c === 'operator_id') id = v; return q }, update: (v) => { muda = v; return q },
+    then: (f) => { if (t === 'system_settings') return f({ data: [{ setting_key: 'mensalidade_valor_completo', setting_value: '299' }, { setting_key: 'mensalidade_valor_essencial', setting_value: '99' }] }); if (muda) { const l = linhas.find((x) => x.operator_id === id); Object.assign(l, muda); return f({ data: [l] }) } return f({ data: linhas.map((l) => ({ ...l })) }) } }; return q } }
+  const app = [], zap = [], rodar = (iso) => lembrarVencimentos({ db, avisar: async (x) => app.push(x), zap: async (x) => { zap.push(x); if (x.userId === 'a') throw new Error('fora do ar') }, agora: Date.parse(iso) })
+  assert.equal(await rodar('2027-01-10T05:00:00Z'), 0, 'de madrugada não'); assert.equal(await rodar('2027-01-10T14:00:00Z'), 2); assert.equal(await rodar('2027-01-10T18:00:00Z'), 0); assert.equal(await rodar('2027-01-11T14:00:00Z'), 0, 'não repete no dia seguinte')
+  assert.deepEqual(zap.map((x) => x.userId), ['a', 'b'], 'falha em uma não trava a outra'); assert.equal(app.length, 2)
+  assert.deepEqual(zap[0].opcoes, [{ nome: 'Completo', texto: 'R$ 299,00 por mês ou R$ 2.870,40 por ano (20% de desconto)' }]); assert.deepEqual(zap[1].opcoes.map((o) => o.nome), ['Essencial', 'Completo'], 'no período grátis mostra os dois')
+  assert.deepEqual(opcoesDeRenovacao({ plano: 'mensal', pacote: null }, { valor_padrao: '80' }), [{ nome: null, texto: 'R$ 80,00 por mês' }]); assert.deepEqual(opcoesDeRenovacao({ plano: 'teste' }, {}), [])
 })

@@ -10,6 +10,7 @@
 
 import { supabase } from '../supabase.js'
 import { notifyUser, getTemplate } from './notify.js'
+import { avisarVencimentoDoPlano } from './whatsapp.js'
 import { isPrivateOperatorFixture } from './homologationBookings.js'
 import { cancelExpiredUnpaidBookings } from './bookingExpiry.js'
 import { isPrivateParkingReservation, onlyCommercialParking } from './parking/pilotIsolation.js'
@@ -227,7 +228,7 @@ async function tick() {
   try { await runCartPending() } catch (e) { console.error('[scheduler] cart-pending:', e.message) }
   try { const m = await import('./mensalidadePix.js'); await m.conferirPendentes() } catch (e) { console.error('[scheduler] mensalidade-pix:', e.message) }
   try { const m = await import('./sinalConfirmado.js'); await m.garantirRepassesDaLoja() } catch (e) { console.error('[scheduler] repasse-loja:', e.message) }
-  try { const m = await import('./mensalidade.js'); await m.lembrarVencimentos({ avisar: notifyUser }) } catch (e) { console.error('[scheduler] mensalidade:', e.message) }
+  try { const m = await import('./mensalidade.js'); await m.lembrarVencimentos({ avisar: notifyUser, zap: (x) => avisarVencimentoDoPlano(supabase, x) }) } catch (e) { console.error('[scheduler] mensalidade:', e.message) }
   try {
     // Aniversário uma vez ao dia, por volta das 9h (Fortaleza); o dedupe por
     // ano garante 1x mesmo se o horário casar em ticks seguidos.

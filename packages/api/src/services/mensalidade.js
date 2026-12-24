@@ -1,7 +1,7 @@
 // Mensalidade da agência no banco: situação (com memória curta, porque é
 // conferida a cada chamada do painel) e lembretes automáticos.
 import { supabase } from '../supabase.js';
-import { situacao, lembrete, hojeFortaleza } from '../lib/mensalidade.js';
+import { situacao, lembrete, hojeFortaleza, opcoesDeRenovacao } from '../lib/mensalidade.js';
 
 export const semTabela = (e) => ['42P01', 'PGRST205'].includes(e?.code);
 const memoria = new Map(); // operator_id → { ate, linha }
@@ -68,16 +68,23 @@ export async function semBloqueadas(pessoas, db = supabase) {
   } catch { return pessoas; }
 }
 
+async function tabelaDePrecos(db) {
+  const { data, error } = await db.from('system_settings').select('setting_key, setting_value')
+    .in('setting_key', ['padrao', 'essencial', 'completo'].map((p) => 'mensalidade_valor_' + p).concat('mensalidade_desconto_anual'));
+  if (error) throw error;
+  return Object.fromEntries((data || []).map((s) => [s.setting_key.replace('mensalidade_', ''), s.setting_value || null]));
+}
+
 // De hora em hora, só entre 8h e 20h. Cada lembrete sai uma vez por vencimento:
 // quem conseguir gravar a marca é quem envia.
-export async function lembrarVencimentos({ db = supabase, avisar, agora = Date.now() } = {}) {
+export async function lembrarVencimentos({ db = supabase, avisar, zap, agora = Date.now() } = {}) {
   const hora = new Date(agora - 3 * 3600e3).getUTCHours();
   if (hora < 8 || hora >= 20) return 0;
   const { data, error } = await db.from('agencia_mensalidades').select('*').not('vence_em', 'is', null);
   if (error) { if (semTabela(error)) return 0; throw error; }
-  let n = 0;
+  let n = 0, precos = null;
   for (const linha of data || []) {
-    const l = lembrete(situacao(linha, hojeFortaleza(agora)));
+    const s = situacao(linha, hojeFortaleza(agora)), l = lembrete(s);
     if (!l) continue;
     const marca = `${linha.vence_em}:${l.marco}`;
     if (linha.ultimo_aviso === marca) continue;
@@ -86,6 +93,11 @@ export async function lembrarVencimentos({ db = supabase, avisar, agora = Date.n
     const { data: ok } = await q.select('operator_id');
     if (!ok?.length) continue;
     await avisar({ userId: linha.operator_id, title: l.title, body: l.body, templateKey: 'mensalidade', onlyApps: ['operador'], url: '/dashboard' });
+    // WhatsApp fora do ar não pode travar o lembrete das outras agências.
+    if (l.zap && zap) {
+      try { precos ||= await tabelaDePrecos(db); await zap({ userId: linha.operator_id, situacao: s, opcoes: opcoesDeRenovacao(linha, precos) }); }
+      catch (e) { console.error('[mensalidade] WhatsApp do vencimento:', e.message); }
+    }
     n += 1;
   }
   return n;

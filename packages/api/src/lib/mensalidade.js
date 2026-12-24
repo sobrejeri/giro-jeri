@@ -93,13 +93,27 @@ export function vendaEmAberto(m, hoje = hojeFortaleza()) {
     || m.detalhes?.repasse?.pago === false || itens.some((i) => i?.repasse?.pago === false);
 }
 
-// Lembretes: 7, 3 e 1 dia antes, no dia, e quando bloqueia. Se o servidor ficou
-// fora do ar num deles, o próximo tick manda o que vale agora.
+// O que a agência pode pagar para continuar, em texto: quem está no período
+// grátis vê os dois planos; quem já tem plano, só o dela.
+const reais = (v) => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function opcoesDeRenovacao(linha, ajustes) {
+  const desconto = descontoAnual(ajustes), texto = (valor, pacote) => {
+    const ano = pacote ? precoAnual(valor, desconto) : null;
+    return `${reais(valor)} por mês${ano ? ` ou ${reais(ano)} por ano${desconto > 0 ? ` (${desconto}% de desconto)` : ''}` : ''}`;
+  };
+  return (linha?.plano === 'teste' ? Object.keys(PACOTES) : [linha?.pacote || null])
+    .map((p) => ({ nome: PACOTES[p] || null, valor: precoDoPacote(linha, ajustes, p), pacote: p })).filter((x) => x.valor)
+    .map((x) => ({ nome: x.nome, texto: texto(x.valor, x.pacote) }));
+}
+
+// Lembretes: 7, 5, 3 e 1 dia antes, no dia, e quando bloqueia. Se o servidor ficou
+// fora do ar num deles, o próximo tick manda o que vale agora. O de 5 dias vai
+// também por WhatsApp (`zap`), menos para quem já avisou que pagou.
 export function lembrete(s) {
   if (!s.controlada || s.dias === null || s.dias > 7) return null;
   const nome = s.plano === 'teste' ? 'Seu período de teste' : 'Sua mensalidade';
   if (s.dias < 0) return { marco: 'venceu', title: 'Novos pedidos bloqueados', body: `${nome} venceu. Conclua os serviços em aberto. Para receber novos pedidos e religar a loja, faça o pagamento.` };
   if (s.dias === 0) return { marco: '0', title: `${nome} vence hoje`, body: 'Pague hoje para continuar recebendo pedidos e manter a loja no ar.' };
-  const marco = s.dias === 1 ? '1' : s.dias <= 3 ? '3' : '7';
-  return { marco, title: `${nome} vence em ${s.dias} dia${s.dias > 1 ? 's' : ''}`, body: 'Pagando antes, os dias que restam não são perdidos.' };
+  const marco = s.dias === 1 ? '1' : s.dias <= 3 ? '3' : s.dias <= 5 ? '5' : '7';
+  return { marco, ...(marco === '5' && !s.avisou_pagamento_em ? { zap: true } : {}), title: `${nome} vence em ${s.dias} dia${s.dias > 1 ? 's' : ''}`, body: 'Pagando antes, os dias que restam não são perdidos.' };
 }

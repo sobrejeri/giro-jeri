@@ -66,9 +66,9 @@ test('venda do Caixa em aberto: serviço futuro, a receber ou repasse a pagar', 
   assert.equal(v({ status: 'cancelled', service_date: '2027-02-01' }), false); assert.equal(v({ kind: 'despesa', status: 'pending' }), false)
 })
 
-test('lembretes: 7, 3, 1, hoje e vencida, uma vez cada e só de dia', async () => {
+test('lembretes: 7, 5, 3, 1, hoje e vencida, uma vez cada e só de dia', async () => {
   const m = (d) => lembrete(situacao({ plano: 'mensal', vence_em: somarDias(H, d) }, H))?.marco
-  assert.deepEqual([8, 7, 5, 3, 2, 1, 0, -1].map(m), [undefined, '7', '7', '3', '3', '1', '0', 'venceu'])
+  assert.deepEqual([8, 7, 6, 5, 4, 3, 2, 1, 0, -1].map(m), [undefined, '7', '7', '5', '5', '3', '3', '1', '0', 'venceu'])
   const linha = { operator_id: 'a', plano: 'mensal', vence_em: '2027-01-13', ultimo_aviso: null }, enviados = []
   const fake = { from: () => { let muda; const q = { select: () => q, not: () => q, eq: () => q, is: () => q, update: (v) => { muda = v; return q }, then: (f) => { if (muda) Object.assign(linha, muda); return f({ data: [{ ...linha }] }) } }; return q } }
   const rodar = (iso) => lembrarVencimentos({ db: fake, avisar: async (x) => enviados.push(x), agora: Date.parse(iso) })
