@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, MessageCircle, ShieldCheck } from 'lucide-react'
 import PhoneInput from './PhoneInput'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
+import { loginDoPainel } from '../lib/chegadaLogin'
 
 /* ── Entrada só com WhatsApp ─────────────────────────────────────
    Nome + WhatsApp → código de 6 dígitos no WhatsApp → pronto, a pessoa já
@@ -34,8 +35,12 @@ export function CamposContato({ nome, telefone, onNome, onTelefone, compacto = f
 export const contatoCompleto = (nome, telefone) => String(nome || '').trim().length >= 2 && telefoneValido(telefone)
 
 /** Pede o código. Devolve { login_token, destination, retry_after }. */
-export function pedirCodigo({ nome, telefone }) {
-  return api.whatsappStart({ full_name: String(nome).trim(), phone: telefone })
+export async function pedirCodigo({ nome, telefone }) {
+  try { return await api.whatsappStart({ full_name: String(nome || '').trim() || undefined, phone: telefone }) } catch (err) {
+    // Pediu há menos de um minuto: o código que já chegou ainda vale.
+    if (err?.payload?.login_token) return { ...err.payload, repetido: true }
+    throw err
+  }
 }
 
 /** Tela/folha do código. Ao confirmar, já faz o login e chama onEntrou(user). */
@@ -75,7 +80,7 @@ export function CodigoWhatsApp({ envio, nome, telefone, onEntrou, onTrocarNumero
       const r = await pedirCodigo({ nome, telefone })
       setAtual(r); setCodigo('')
       setEspera(Number(r?.retry_after) || 60)
-      setMsg({ tipo: 'ok', texto: 'Enviamos um código novo no seu WhatsApp.' })
+      setMsg({ tipo: 'ok', texto: r?.repetido ? 'O último código que enviamos ainda vale.' : 'Enviamos um código novo no seu WhatsApp.' })
     } catch (err) {
       if (err?.payload?.retry_after) setEspera(Number(err.payload.retry_after))
       setMsg({ tipo: 'erro', texto: err?.message || 'Não foi possível reenviar agora.' })
@@ -136,27 +141,39 @@ export function AvisoWhatsApp({ className = '' }) {
   )
 }
 
-/** Fluxo completo (nome + WhatsApp → código). Para a tela de entrar. */
-export default function EntrarComWhatsApp({ onEntrou, textoBotao = 'Receber código no WhatsApp' }) {
+/** Fluxo completo (nome + WhatsApp → código). Para a tela de entrar.
+    Com `telefoneInicial` (número já reconhecido), o código sai sozinho. */
+export default function EntrarComWhatsApp({ onEntrou, onSenha, telefoneInicial = '', textoBotao = 'Receber código no WhatsApp' }) {
   const [nome, setNome]         = useState('')
-  const [telefone, setTelefone] = useState('')
+  const [telefone, setTelefone] = useState(telefoneInicial)
   const [envio, setEnvio]       = useState(null)
-  const [ocupado, setOcupado]   = useState(false)
+  const [ocupado, setOcupado]   = useState(!!telefoneInicial)
   const [erro, setErro]         = useState('')
 
-  async function enviar(e) {
-    e.preventDefault()
-    if (ocupado || !contatoCompleto(nome, telefone)) return
+  async function mandar() {
     setOcupado(true); setErro('')
     try { setEnvio(await pedirCodigo({ nome, telefone })) }
-    catch (err) { setErro(err?.message || 'Não foi possível enviar o código agora.') }
-    finally { setOcupado(false) }
+    catch (err) {
+      // Número de agência: o login dela é no painel, já com o código a caminho.
+      if (err?.payload?.code === 'conta_painel') { window.location.assign(loginDoPainel(telefone)); return }
+      if (err?.payload?.code === 'use_senha' && onSenha) { onSenha(err.message); return }
+      setErro(err?.message || 'Não foi possível enviar o código agora.')
+    }
+    setOcupado(false)
   }
+  function enviar(e) {
+    e.preventDefault()
+    if (!ocupado && contatoCompleto(nome, telefone)) mandar()
+  }
+  const foi = useRef(false)
+  useEffect(() => { if (telefoneInicial && !foi.current) { foi.current = true; mandar() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const v = (e) => { if (e.persisted) setOcupado(false) }; window.addEventListener('pageshow', v); return () => window.removeEventListener('pageshow', v) }, [])
 
   if (envio) {
     return <CodigoWhatsApp envio={envio} nome={nome} telefone={telefone} textoBotao="Entrar"
       onEntrou={onEntrou} onTrocarNumero={() => setEnvio(null)} />
   }
+  if (telefoneInicial && ocupado && !nome) return <p role="status" className="flex min-h-[180px] flex-col items-center justify-center gap-3 text-[14px] font-semibold text-gray-600"><Loader2 size={28} className="animate-spin text-gray-400" />Enviando o código…</p>
   return (
     <form onSubmit={enviar} className="space-y-4">
       <CamposContato nome={nome} telefone={telefone} onNome={(v) => { setErro(''); setNome(v) }} onTelefone={(v) => { setErro(''); setTelefone(v) }} />

@@ -12,7 +12,10 @@
 //   • O CÓDIGO é obrigatório. Sem ele, qualquer um digitaria o número de outra
 //     pessoa e veria/geraria pedidos no nome dela.
 //   • Número já cadastrado (conta de turista) → entra NESSA conta; não cria outra.
-//   • Operador, admin, agência e financeiro NÃO entram por aqui (login próprio).
+//   • Agência entra por aqui só pelo login do painel (`painel: true`) e só com o
+//     número já confirmado. Admin, empresa e financeiro continuam com a senha.
+//   • Número de um lado digitado no outro: a resposta diz qual (`code`), e a tela
+//     leva para o login certo.
 //   • A conta nova só ganha usuário no Supabase Auth DEPOIS do código certo;
 //     antes disso é só a linha em `users` (necessária para o otp_codes).
 //   • Se o WhatsApp não entregar o código, não há atalho: pede para tentar de novo.
@@ -27,6 +30,7 @@ import { normalizeToE164 }   from '../lib/phone.js';
 import { secretFor }         from '../lib/tokenSecret.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { requestOtp, verifyOtp, maskDestination } from '../services/otp.js';
+import { EM_ANALISE, cadastroEmAnalise, contasDoNumero, contatoSolto } from '../services/numeroEmUso.js';
 
 const router = Router();
 
@@ -40,9 +44,10 @@ const PERFIL = 'id, auth_id, full_name, email, phone, phone_e164, user_type, pro
 const PERFIL_SAIDA = ({ auth_id: _a, phone_e164: _p, lang: _l, ...resto }) => resto;
 
 const startSchema = z.object({
-  full_name: z.string().trim().min(2, 'Informe seu nome.').max(200),
+  full_name: z.string().trim().min(2, 'Informe seu nome.').max(200).optional(), // só para conta nova
   phone:     z.string().trim().min(8, 'Informe seu WhatsApp com DDD.').max(30),
   lang:      z.enum(['pt', 'en', 'es']).optional().default('pt'),
+  painel:    z.boolean().optional().default(false),
 });
 
 const verifySchema = z.object({
@@ -73,26 +78,15 @@ export function lerLoginToken(token, agora = Date.now()) {
   } catch { return null; }
 }
 
-// Variações com que o número pode estar salvo em contas antigas.
-export function variacoesTelefone(e164) {
-  const d = String(e164 || '').replace(/\D/g, '');
-  const semPais = d.startsWith('55') ? d.slice(2) : d;
-  return [...new Set([e164, d, `+${d}`, semPais].filter(Boolean))];
-}
-
-// Conta pelo número: primeiro phone_e164 (verificado vence), depois `phone`.
+// Conta pelo número, em qualquer formato em que ele tenha sido salvo.
 async function contaPeloTelefone(e164) {
-  const achados = [];
-  const { data: porE164, error: e1 } = await supabase.from('users').select(PERFIL).eq('phone_e164', e164).limit(5);
-  if (e1 && e1.code !== '42703') throw e1;
-  achados.push(...(porE164 || []));
-  const { data: porPhone, error: e2 } = await supabase.from('users').select(PERFIL).in('phone', variacoesTelefone(e164)).limit(5);
-  if (e2) throw e2;
-  for (const u of porPhone || []) if (!achados.some((a) => a.id === u.id)) achados.push(u);
+  const achados = await contasDoNumero(e164, { colunas: PERFIL });
   if (!achados.length) return null;
-  // Quem tem agência pode usar o mesmo número como cliente: aqui entra o cliente.
-  // Depois, preferência para conta com acesso (auth_id) e telefone confirmado.
-  achados.sort((a, b) => (Number(b.user_type === 'tourist') - Number(a.user_type === 'tourist'))
+  // Contato que nunca confirmou o código fica por último: com o número já em uma
+  // agência, ele não pode virar uma segunda conta. Depois, o cliente antes do
+  // painel (pares antigos), e a conta com acesso e telefone confirmado.
+  achados.sort((a, b) => (Number(contatoSolto(a)) - Number(contatoSolto(b)))
+    || (Number(b.user_type === 'tourist') - Number(a.user_type === 'tourist'))
     || (Number(!!b.auth_id) - Number(!!a.auth_id)) || (Number(!!b.phone_verified) - Number(!!a.phone_verified)))
   return achados[0];
 }
@@ -106,7 +100,7 @@ export function telefonePodeEntrar(conta, e164) {
 }
 
 const usarOutroLogin = res => res.status(403).json({
-  error: 'Entre pelo seu acesso habitual e confirme este WhatsApp no perfil antes de usá-lo para login.',
+  error: 'Este WhatsApp já tem conta, mas o número ainda não foi confirmado. Entre com a sua senha.', code: 'use_senha',
 });
 
 const authLimpo = () => createClient(
@@ -129,23 +123,56 @@ async function abrirSessao(emailAuth) {
   return data.session;
 }
 
+// Manda o código e devolve o token que liga ao /verify.
+async function mandarCodigo(res, conta, e164, { lang, ...claims }) {
+  const login_token = assinarLoginToken({ user_id: conta.id, e164, ...claims }), destination = maskDestination('whatsapp', e164);
+  let envio;
+  try {
+    envio = await requestOtp({ userId: conta.id, channel: 'whatsapp', destination: e164, lang });
+  } catch (e) {
+    // Pediu há menos de um minuto: o código que chegou ainda vale, a tela já o recebe.
+    if (e.status === 429) return res.status(429).json({ error: e.message, retry_after: e.retry_after, ...(e.retry_after <= 60 ? { login_token, destination } : {}) });
+    throw e;
+  }
+  if (!envio?.delivered) {
+    console.error('[whatsapp-login] código não entregue user=%s', conta.id);
+    return res.status(503).json({ error: 'Não conseguimos enviar o código no WhatsApp agora. Confira o número e tente de novo em instantes.' });
+  }
+  return res.json({ ok: true, login_token, destination, expires_in: envio.expires_in, retry_after: envio.retry_after });
+}
+
+// Login do painel: só conta de agência, ativa e com este número confirmado.
+async function comecarNoPainel(res, e164, lang) {
+  const contas = (await contasDoNumero(e164, { colunas: PERFIL })).filter((u) => !contatoSolto(u)), agencias = contas.filter((u) => u.user_type === 'operator');
+  const conta = agencias.find((u) => u.auth_id && telefonePodeEntrar(u, e164)) || agencias[0];
+  if (!conta && contas.some((u) => u.user_type === 'tourist')) return res.status(403).json({ error: 'Este WhatsApp é de uma conta de cliente.', code: 'conta_cliente' });
+  if (!conta && !contas.length) return res.status(404).json({ error: 'Não encontramos uma agência com este WhatsApp.', code: 'sem_conta' });
+  if (conta && !perfilAtivoParaLogin(conta)) return res.status(403).json({ error: 'Conta suspensa ou inativa. Fale com a Turiva.' });
+  if (!conta?.auth_id || !telefonePodeEntrar(conta, e164)) return usarOutroLogin(res);
+  return mandarCodigo(res, conta, e164, { lang, painel: true });
+}
+
 // ── POST /start ───────────────────────────────────────────
 router.post('/start', async (req, res, next) => {
   try {
     const body = startSchema.parse(req.body);
     const e164 = normalizeToE164(body.phone, 'BR');
     if (!e164) return res.status(400).json({ error: 'Número de WhatsApp inválido. Confira o DDD.' });
+    if (body.painel) return await comecarNoPainel(res, e164, body.lang);
 
     let conta = await contaPeloTelefone(e164);
     if (conta && conta.user_type !== 'tourist') {
-      return res.status(403).json({ error: 'Este número é de uma conta de parceiro. Entre pelo login com senha.' });
+      return res.status(403).json(conta.user_type === 'operator' ? { error: 'Este WhatsApp é de uma agência. Entre pelo painel.', code: 'conta_painel' }
+        : { error: 'Este número é de uma conta de parceiro. Entre pelo login com senha.' });
     }
     if (conta && !perfilAtivoParaLogin(conta)) {
       return res.status(403).json({ error: 'Conta suspensa ou inativa. Fale com a Turiva.' });
     }
+    if ((!conta || contatoSolto(conta)) && await cadastroEmAnalise(e164)) return res.status(403).json(EM_ANALISE);
 
     // Número novo: guarda só o contato. A conta de acesso nasce no código certo.
     if (!conta) {
+      if (!body.full_name) return res.status(400).json({ error: 'Informe seu nome.', code: 'sem_conta' });
       const { data: nova, error: novaErr } = await supabase.from('users').insert({
         full_name:      body.full_name,
         phone:          e164,
@@ -166,26 +193,7 @@ router.post('/start', async (req, res, next) => {
 
     if (conta.user_type !== 'tourist' || !perfilAtivoParaLogin(conta)) return usarOutroLogin(res);
     if (!telefonePodeEntrar(conta, e164)) return usarOutroLogin(res);
-
-    let envio;
-    try {
-      envio = await requestOtp({ userId: conta.id, channel: 'whatsapp', destination: e164, lang: body.lang });
-    } catch (e) {
-      if (e.status === 429) return res.status(429).json({ error: e.message, retry_after: e.retry_after });
-      throw e;
-    }
-    if (!envio?.delivered) {
-      console.error('[whatsapp-login] código não entregue user=%s', conta.id);
-      return res.status(503).json({ error: 'Não conseguimos enviar o código no WhatsApp agora. Confira o número e tente de novo em instantes.' });
-    }
-
-    return res.json({
-      ok:          true,
-      login_token: assinarLoginToken({ user_id: conta.id, e164, nome: body.full_name }),
-      destination: maskDestination('whatsapp', e164),
-      expires_in:  envio.expires_in,
-      retry_after: envio.retry_after,
-    });
+    return await mandarCodigo(res, conta, e164, { lang: body.lang, nome: body.full_name });
   } catch (err) {
     if (err instanceof z.ZodError) return res.status(400).json({ error: err.errors?.[0]?.message || 'Dados inválidos' });
     next(err);
@@ -201,7 +209,8 @@ router.post('/verify', async (req, res, next) => {
 
     const { data: conta, error: contaErr } = await supabase.from('users').select(PERFIL).eq('id', claims.user_id).single();
     if (contaErr || !conta) return res.status(404).json({ error: 'Conta não encontrada. Peça um novo código.' });
-    if (conta.user_type !== 'tourist' || !perfilAtivoParaLogin(conta) || !telefonePodeEntrar(conta, claims.e164)) {
+    const tipo = claims.painel === true ? 'operator' : 'tourist', agencia = tipo === 'operator';
+    if (conta.user_type !== tipo || !perfilAtivoParaLogin(conta) || !telefonePodeEntrar(conta, claims.e164) || (agencia && !conta.auth_id)) {
       return usarOutroLogin(res);
     }
     const r = await verifyOtp({ userId: claims.user_id, channel: 'whatsapp', code: body.code,
@@ -220,6 +229,8 @@ router.post('/verify', async (req, res, next) => {
     if (authId) {
       const { data: au } = await supabase.auth.admin.getUserById(authId);
       emailAuth = au?.user?.email || null;
+      // O acesso da agência não é tocado aqui: ele continua valendo com a senha.
+      if (!emailAuth && agencia) return usarOutroLogin(res);
       if (!emailAuth) {
         // Conta antiga só com telefone no Auth: ganha o e-mail técnico.
         emailAuth = emailTecnico(claims.e164);
@@ -242,8 +253,8 @@ router.post('/verify', async (req, res, next) => {
     }
 
     const agora = new Date().toISOString();
-    const marcar = { auth_id: authId, phone_e164: claims.e164, phone_verified: true, phone_verified_at: agora, last_login_at: agora };
-    let update = supabase.from('users').update(marcar).eq('id', conta.id).eq('user_type','tourist');
+    const marcar = agencia ? { last_login_at: agora } : { auth_id: authId, phone_e164: claims.e164, phone_verified: true, phone_verified_at: agora, last_login_at: agora };
+    let update = supabase.from('users').update(marcar).eq('id', conta.id).eq('user_type', tipo);
     for (const campo of ['auth_id', 'email', 'phone', 'phone_e164', 'phone_verified', 'is_active']) {
       update = conta[campo] == null ? update.is(campo, null) : update.eq(campo, conta[campo]);
     }

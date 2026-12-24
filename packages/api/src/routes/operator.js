@@ -20,6 +20,7 @@ import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
 import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
+import { donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA } from '../services/numeroEmUso.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
 import pdvRouter from './pdv.js';
 import { Router } from 'express';
@@ -552,6 +553,7 @@ router.get('/profile', async (req, res, next) => {
 router.patch('/profile', async (req, res, next) => {
   try {
     const body = profileSchema.parse(req.body);
+    if (body.phone && await donoDoNumeroNovo(req.user.id, body.phone)) return res.status(409).json({ error: NUMERO_DE_OUTRA_CONTA });
 
     // Nome de usuário: é o que aparece nos posts/stories e permite ENTRAR no app
     // de turista. Valida formato, unicidade (case-insensitive) e o LIMITE de 2

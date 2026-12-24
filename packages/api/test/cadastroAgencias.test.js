@@ -59,8 +59,8 @@ test('telas: máscaras e sugestão do @', () => {
 })
 test('mês grátis e comparativo antes do WhatsApp, só com o que o admin cadastrou', () => {
   const tela = ler('../../operador/src/pages/CadastroAgencia.jsx'), rota = ler('../src/routes/cadastroAgencia.js')
-  assert.match(tela, /const planos = !token && info\.data\?\.aberto \? info\.data\.planos/); assert.match(tela, /gratis = !token && info\.data\?\.aberto \? info\.data\.dias_gratis \|\| 0 : 0/)
-  assert.match(tela, /pacote: ler\(\)\.rascunho\.pacote/, 'a escolha chega marcada na etapa 2')
+  assert.match(tela, /planos = mostra \? info\.data\.planos \|\| \[\] : \[\], gratis = mostra \? info\.data\.dias_gratis \|\| 0 : 0/)
+  assert.match(tela, /api\.cadastroEnviar\(\{ token, \.\.\.f, pacote,/, 'a escolha do comparativo é a que vai no envio')
   assert.match(rota, /dias_gratis: prontos \? diasGratis\(/); assert.match(rota, /anual: precoAnual\(p\.valor, desconto\)/)
 })
 test('ligações: público sem login, aprovação só no admin, telas abertas', () => {

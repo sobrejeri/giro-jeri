@@ -10,6 +10,7 @@ import { LogoDaLoja } from '../loja/pecas'
 import PhoneInput from '../components/PhoneInput'
 import { destinoSeguro } from '../lib/destinoSeguro'
 import EntrarComWhatsApp from '../components/EntrarComWhatsApp'
+import { CADASTRO_AGENCIA, lerChegada, loginDoPainel } from '../lib/chegadaLogin'
 
 function TextField({ label, type = 'text', value, onChange, placeholder, required, autoFocus, hint }) {
   const [show, setShow] = useState(false)
@@ -65,6 +66,10 @@ export default function Auth({ defaultTab = 'login' }) {
   const [success, setSuccess] = useState('')
   // Ativação por código no WhatsApp: { signup_token, dest, email, password }
   const [verif,   setVerif]   = useState(null)
+
+  // WhatsApp que já tem conta, reconhecido em outra tela: abre na etapa do código.
+  const [chegou, setChegou] = useState(() => (defaultTab === 'login' ? lerChegada() : null))
+  useEffect(() => { if (chegou && location.hash) navigate(location.pathname + location.search, { replace: true, state: location.state }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Login form ──────────────────────────────────────── */
   const [loginForm, setLoginForm] = useState({ email: '', password: '' })
@@ -178,6 +183,12 @@ export default function Auth({ defaultTab = 'login' }) {
         setLoginForm((f) => ({ ...f, email: regForm.email }))
       }
     } catch (err) {
+      // Este WhatsApp já tem conta: em vez de barrar, leva para o login dela.
+      if (err?.payload?.code === 'numero_em_uso') {
+        if (err.payload.tipo === 'painel') { window.location.assign(loginDoPainel(regForm.phone)); return }
+        setChegou({ telefone: regForm.phone, de: null }); setMetodo('whatsapp'); setTab('login')
+        return
+      }
       setError(err.message || t('auth.registerError'))
     } finally {
       setLoading(false)
@@ -285,14 +296,20 @@ export default function Auth({ defaultTab = 'login' }) {
 
         {tab === 'login' && metodo === 'whatsapp' ? (
           <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#25D366]/10 text-[#1DA851]"><MessageCircle size={19} /></span>
-              <div className="min-w-0">
-                <p className="text-[15px] font-bold text-gray-900">Entrar com seu WhatsApp</p>
-                <p className="text-[13px] text-gray-500 mt-0.5 leading-relaxed">Sem senha: use o número dos seus pedidos para acompanhar cotações e reservas.</p>
+            {chegou ? (
+              <p role="status" className="flex items-start gap-2.5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-[14px] leading-relaxed text-green-800"><CheckCircle2 size={18} className="mt-0.5 shrink-0" />Este WhatsApp já tem uma conta de cliente. Digite o código para entrar.</p>
+            ) : (
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#25D366]/10 text-[#1DA851]"><MessageCircle size={19} /></span>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-bold text-gray-900">Entrar com seu WhatsApp</p>
+                  <p className="text-[13px] text-gray-500 mt-0.5 leading-relaxed">Sem senha: use o número dos seus pedidos para acompanhar cotações e reservas.</p>
+                </div>
               </div>
-            </div>
-            <EntrarComWhatsApp onEntrou={() => navigate(from, { replace: true })} />
+            )}
+            <EntrarComWhatsApp key={chegou?.telefone || 'novo'} telefoneInicial={chegou?.telefone} onEntrou={() => navigate(from, { replace: true })}
+              onSenha={(msg) => { setChegou(null); setMetodo('senha'); setError(msg) }} />
+            {chegou?.de === 'agencia' && <a href={CADASTRO_AGENCIA} className="flex h-11 items-center justify-center text-[14px] font-bold text-brand">Cadastrar agência com outro WhatsApp</a>}
             <p className="text-center pt-1">
               <button type="button" onClick={() => { setMetodo('senha'); setError(''); setSuccess('') }} className="w-full h-12 rounded-xl border border-gray-300 text-[15px] font-bold text-gray-900 active:bg-gray-50">
                 Entrar com usuário e senha

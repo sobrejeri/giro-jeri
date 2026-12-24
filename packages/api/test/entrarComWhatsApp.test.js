@@ -6,7 +6,8 @@ import fs from 'node:fs'
 process.env.SUPABASE_URL ||= 'http://x'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'chave-de-teste-com-mais-de-32-caracteres'
 
-const { assinarLoginToken, lerLoginToken, variacoesTelefone, emailTecnico, telefonePodeEntrar } = await import('../src/routes/whatsappLogin.js')
+const { assinarLoginToken, lerLoginToken, emailTecnico, telefonePodeEntrar } = await import('../src/routes/whatsappLogin.js')
+const { mesmoNumero } = await import('../src/lib/phone.js')
 const fonte = fs.readFileSync(new URL('../src/routes/whatsappLogin.js', import.meta.url), 'utf8')
 
 test('token do código: vale 15 min, não aceita adulteração nem outro propósito', () => {
@@ -22,12 +23,14 @@ test('token do código: vale 15 min, não aceita adulteração nem outro propós
 })
 
 test('número: variações de contas antigas e e-mail técnico que nunca vai para o perfil', () => {
-  assert.deepEqual(variacoesTelefone('+5588999990002'), ['+5588999990002', '5588999990002', '88999990002'])
+  for (const v of ['+5588999990002', '5588999990002', '88999990002', '(88) 99999-0002', '+55 88 99999-0002', '8899990002']) assert.equal(mesmoNumero(v, '+5588999990002'), true, v)
+  for (const v of ['88999990003', '85999990002', '', null, '0002']) assert.equal(mesmoNumero(v, '+5588999990002'), false, String(v))
+  assert.equal(mesmoNumero('8836210002', '+5588936210002'), false, 'fixo não é celular')
   assert.equal(emailTecnico('+5588999990002'), '5588999990002@wa.girojeri.app')
   assert.doesNotMatch(fonte, /email:\s+emailTecnico/, 'users.email não recebe o e-mail técnico')
 })
 
-test('sessão só sai DEPOIS do código certo; parceiros não entram por aqui', () => {
+test('sessão só sai DEPOIS do código certo; no painel, só agência com número confirmado', () => {
   const verify = fonte.slice(fonte.indexOf("router.post('/verify'"))
   assert.ok(verify.indexOf('verifyOtp(') > 0)
   assert.ok(verify.indexOf('verifyOtp(') < verify.indexOf('abrirSessao('), 'código antes da sessão')
@@ -35,15 +38,19 @@ test('sessão só sai DEPOIS do código certo; parceiros não entram por aqui', 
   const start = fonte.slice(fonte.indexOf("router.post('/start'"), fonte.indexOf("router.post('/verify'"))
   assert.doesNotMatch(start, /abrirSessao\(|createUser\(/)
   assert.match(start, /user_type !== 'tourist'/)
-  assert.match(start, /!envio\?\.delivered/, 'sem atalho quando o WhatsApp não entrega')
-  assert.match(verify, /conta\.user_type !== 'tourist'/)
+  assert.match(verify, /const tipo = claims\.painel === true \? 'operator' : 'tourist'/); assert.match(verify, /conta\.user_type !== tipo \|\| !perfilAtivoParaLogin\(conta\) \|\| !telefonePodeEntrar\(conta, claims\.e164\)/)
+  assert.match(verify, /if \(!emailAuth && agencia\) return usarOutroLogin\(res\)/, 'o acesso da agência não é mexido')
+  const painel = fonte.slice(fonte.indexOf('async function comecarNoPainel'), fonte.indexOf("router.post('/start'"))
+  assert.match(painel, /filter\(\(u\) => u\.user_type === 'operator'\)/, 'admin, empresa e financeiro só com senha')
+  assert.match(painel, /if \(!conta\?\.auth_id \|\| !telefonePodeEntrar\(conta, e164\)\) return usarOutroLogin\(res\);\s+return mandarCodigo/)
+  assert.match(fonte.slice(fonte.indexOf('async function mandarCodigo'), fonte.indexOf('async function comecarNoPainel')), /!envio\?\.delivered/, 'sem atalho quando o WhatsApp não entrega')
 })
 
 test('rota montada com limite próprio; cadastro normal reaproveita contato não confirmado', () => {
   const idx = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8')
   assert.ok(idx.indexOf("app.use('/api/auth/whatsapp', rateLimit(") < idx.indexOf("app.use('/api/auth/whatsapp', whatsappLoginRoutes)"))
   const auth = fs.readFileSync(new URL('../src/routes/auth.js', import.meta.url), 'utf8')
-  assert.match(auth, /contatoSolto = info && !info\.auth_id && !info\.phone_verified/)
+  assert.match(auth, /donas = contas\.filter\(\(u\) => !contatoSolto\(u\)\);\s+if \(donas\.length\) return res\.status\(409\)/); assert.match(auth, /contatoParaReusar = contas\[0\]\?\.id/)
   assert.doesNotMatch(auth, /from\('users'\)\.delete\(\)/, 'nada é apagado')
 })
 

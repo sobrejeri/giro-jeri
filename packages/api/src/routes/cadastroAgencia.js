@@ -12,6 +12,7 @@ import { normalizeToE164 } from '../lib/phone.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { criarOperador, entraPeloDocumento } from '../services/acessoOperador.js';
 import { avisar, conferirCodigo, enviarCodigo } from '../services/cadastroAgencia.js';
+import { donoDoNumero } from '../services/numeroEmUso.js';
 import { planosProntos, semTabela } from '../services/mensalidade.js';
 import { notifyAdmins } from '../services/notify.js';
 import { linkSenhaPainel } from '../services/whatsapp.js';
@@ -28,6 +29,7 @@ const rota = (fn) => async (req, res, next) => {
   try { await fn(req, res); } catch (e) {
     if (semTabela(e)) return res.status(503).json(INDISPONIVEL);
     if (e instanceof z.ZodError) return recusa(res, 400, e.issues[0]?.message || 'Confira os dados.', e.issues[0]?.path?.[0]);
+    if (e.dono) return res.status(409).json({ error: e.message, code: 'numero_em_uso', tipo: e.dono });
     if (e.retry_after) return res.status(e.status).json({ error: e.message, retry_after: e.retry_after });
     next(e);
   }
@@ -36,6 +38,10 @@ const ajuste = async (chaves) => Object.fromEntries(((await supabase.from('syste
 const aberto = async () => (await ajuste([CHAVE_ABERTO]))[CHAVE_ABERTO] !== 'false';
 const FECHADO = 'Os cadastros estão fechados no momento. Fale com a Turiva.';
 
+// Um WhatsApp, uma conta: número de cliente ou de agência não abre cadastro; a
+// tela leva para o login dele, com o código a caminho.
+const numeroEmUso = (dono) => Object.assign(new Error(dono.tipo === 'cliente' ? 'Este WhatsApp já é de uma conta de cliente na Turiva. Use o WhatsApp da agência.'
+  : 'Este WhatsApp já tem uma conta no painel. Entre com o CNPJ ou CPF.'), { dono: dono.tipo });
 async function doTelefone(phone) {
   const { data, error } = await supabase.from('agencia_cadastros').select('*').eq('phone_e164', phone).order('enviado_em', { ascending: false }).limit(10);
   if (error) throw error;
@@ -50,17 +56,25 @@ async function respostaAgencia(c) {
   return { ...r, ...(primeiro ? { senha: signResetToken(u.id, 0) } : {}) };
 }
 
+// Onde este WhatsApp está no cadastro. Só segue aqui quem não tem conta, ou foi
+// aprovado e ainda precisa criar a senha.
+async function seguir(phone) {
+  const atual = await doTelefone(phone), cadastro = await respostaAgencia(atual), dono = cadastro?.senha ? null : await donoDoNumero(phone);
+  if (dono) throw numeroEmUso(dono);
+  return { atual, cadastro };
+}
+
 export const cadastroPublico = Router();
 
 cadastroPublico.get('/', rota(async (_req, res) => {
   const { error } = await supabase.from('agencia_cadastros').select('id').limit(1);
-  if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [] });
+  if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [], login_codigo: true });
   const [abertoAgora, regioes, a, prontos] = await Promise.all([aberto(), supabase.from('regions').select('id, name').eq('is_active', true).order('sort_order'),
     ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos()]);
   const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
   const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
-  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null });
+  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });
@@ -72,13 +86,13 @@ const fone = (body) => {
 cadastroPublico.post('/codigo', rota(async (req, res) => {
   const phone = fone(req.body || {});
   // Fechado para gente nova; quem já tem pedido ainda consegue acompanhar.
-  if (!(await aberto()) && !(await doTelefone(phone))) return recusa(res, 403, FECHADO);
+  if (!(await seguir(phone)).atual && !(await aberto())) return recusa(res, 403, FECHADO);
   res.json({ ok: true, ...(await enviarCodigo(phone)) });
 }));
 cadastroPublico.post('/codigo/conferir', rota(async (req, res) => {
   const phone = fone(req.body || {}), { code } = z.object({ code: z.string().regex(/^\d{6}$/, 'O código tem 6 números.') }).parse({ code: req.body?.code });
   await conferirCodigo(phone, code);
-  res.json({ token: assinarCadastro(phone), cadastro: await respostaAgencia(await doTelefone(phone)) });
+  res.json({ token: assinarCadastro(phone), cadastro: (await seguir(phone)).cadastro });
 }));
 
 const comToken = (fn) => rota(async (req, res) => {
@@ -86,13 +100,13 @@ const comToken = (fn) => rota(async (req, res) => {
   if (!phone) return res.status(410).json({ error: 'Sua confirmação venceu. Confirme o WhatsApp de novo.', code: 'confirmar_de_novo' });
   await fn(req, res, phone);
 });
-cadastroPublico.post('/situacao', comToken(async (_req, res, phone) => res.json({ cadastro: await respostaAgencia(await doTelefone(phone)) })));
+cadastroPublico.post('/situacao', comToken(async (_req, res, phone) => res.json({ cadastro: (await seguir(phone)).cadastro })));
 
 cadastroPublico.post('/enviar', comToken(async (req, res, phone) => {
   const { token: _t, ...corpo } = req.body;
-  const d = cadastroSchema.parse(corpo), atual = await doTelefone(phone);
+  const { atual, cadastro } = await seguir(phone), d = cadastroSchema.parse(corpo);
   // Toque repetido, ou já resolvido: devolve como está.
-  if (atual?.status === 'pendente' || atual?.status === 'aprovado') return res.json({ cadastro: await respostaAgencia(atual) });
+  if (atual?.status === 'pendente' || atual?.status === 'aprovado') return res.json({ cadastro });
   if (atual?.status === 'recusado') return recusa(res, 403, 'Este cadastro não foi aprovado. Fale com a Turiva.');
   if (!atual && !(await aberto())) return recusa(res, 403, FECHADO);
 
@@ -140,9 +154,11 @@ cadastroAdmin.get('/', rota(async (req, res) => {
   if (error) throw error;
   const [p, c, a, r, regioes, abertoAgora, contas] = await Promise.all([contar('pendente'), contar('correcao'), contar('aprovado'), contar('recusado'), supabase.from('regions').select('id, name'), aberto(),
     supabase.from('users').select('id, last_login_at, password_reset_version, is_active').in('id', data.map((x) => x.user_id).filter(Boolean))]);
+  // Número que já é de outra conta: o admin vê antes de tentar aprovar.
+  const donos = new Map(await Promise.all(data.filter((x) => EM_ABERTO.includes(x.status)).slice(0, 50).map(async (x) => [x.id, await donoDoNumero(x.phone_e164)])));
   const nome = new Map((regioes.data || []).map((x) => [x.id, x.name])), conta = new Map((contas.data || []).map((x) => [x.id, x]));
   res.json({ available: true, aberto: abertoAgora, total: { pendente: p.count || 0, correcao: c.count || 0, aprovado: a.count || 0, recusado: r.count || 0 },
-    itens: data.map(({ revisado_por: _r, ...x }) => { const u = conta.get(x.user_id); return { ...x, regioes: (x.region_ids || []).map((i) => nome.get(i)).filter(Boolean), ...(x.status === 'aprovado' ? { conta: u ? (u.password_reset_version || u.last_login_at ? 'ativa' : 'sem_senha') : 'apagada' } : {}) }; }) });
+    itens: data.map(({ revisado_por: _r, ...x }) => { const u = conta.get(x.user_id); return { ...x, regioes: (x.region_ids || []).map((i) => nome.get(i)).filter(Boolean), ...(donos.get(x.id) ? { numero_em_uso: donos.get(x.id) } : {}), ...(x.status === 'aprovado' ? { conta: u ? (u.password_reset_version || u.last_login_at ? 'ativa' : 'sem_senha') : 'apagada' } : {}) }; }) });
 }));
 
 cadastroAdmin.put('/aberto', rota(async (req, res) => {
@@ -179,8 +195,10 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
     if (eD) throw eD;
     if (docs.some((u) => digitos(u.document_number) === c.document_number)) throw Object.assign(new Error('Já existe uma conta do painel com este CNPJ/CPF.'), { status: 409 });
     if (!(await livreEm('email', c.email))) throw Object.assign(new Error('O e-mail do cadastro já está em outra conta. Peça correção para a agência trocar.'), { status: 409 });
-    // O número pode ser também o da conta de turista do dono: lá ele continua
-    // valendo para entrar; aqui fica como contato.
+    const dono = await donoDoNumero(c.phone_e164);
+    if (dono) throw Object.assign(new Error(`Este WhatsApp já é da conta ${dono.tipo === 'cliente' ? 'de cliente' : 'do painel'} “${dono.nome}”. Recuse este cadastro e peça outro com o WhatsApp da agência.`), { status: 409 });
+    // Contato que nunca confirmou o código solta o número: quem confirmou foi a agência.
+    await supabase.from('users').update({ phone_e164: null }).eq('phone_e164', c.phone_e164).eq('user_type', 'tourist').eq('phone_verified', false).is('auth_id', null);
     const [foneLivre, arrobaLivre] = await Promise.all([livreEm('phone_e164', c.phone_e164), livreEm('username', c.username)]);
     if (!arrobaLivre) avisos.push(`O @${c.username} foi usado por outra conta. A agência escolhe um novo em Minha loja.`);
     const whats = digitos(c.phone_e164);

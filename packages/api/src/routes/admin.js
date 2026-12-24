@@ -28,6 +28,7 @@ import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../
 import { notifyDispatchOS } from '../services/whatsapp.js';
 import { avisar } from '../services/cadastroAgencia.js';
 import { normalizeToE164 } from '../lib/phone.js';
+import { donoDoNumero, donoDoNumeroNovo } from '../services/numeroEmUso.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
 import { criarReservaManual, responderErroManual } from '../services/reservaManual.js';
@@ -405,6 +406,9 @@ router.post('/users', requireAdmin, async (req, res, next) => {
     const foneOperador = req.body?.user_type === 'operator' && req.body.phone ? normalizeToE164(req.body.phone) : null;
     if (req.body?.user_type === 'operator' && req.body.phone && !foneOperador) return res.status(400).json({ error: 'Confira o WhatsApp: informe o DDD e o número.' });
     const body = createUserSchema.parse(req.body);
+    const numero = foneOperador || (['tourist', 'agency'].includes(body.user_type) && body.phone ? normalizeToE164(body.phone) : null);
+    const dono = numero ? await donoDoNumero(numero) : null;
+    if (dono) return res.status(409).json({ error: numeroDaConta(dono) });
     if (body.company_id) {
       if (body.user_type !== 'operator') return res.status(400).json({ error: 'Somente operadores podem ser vinculados.' });
       const { data: company, error } = await supabase.from('users').select('id').eq('id', body.company_id).eq('user_type', 'company').eq('is_active', true).maybeSingle();
@@ -801,12 +805,16 @@ router.delete('/users/:id', requireAdmin, async (req, res, next) => {
 });
 
 // ── PATCH /api/admin/users/:id ─────────────────────────
+const numeroDaConta = (dono) => `Este WhatsApp já é da conta ${dono.tipo === 'cliente' ? 'de cliente' : 'do painel'} “${dono.nome}”. Use outro número.`;
 router.patch('/users/:id', requireAdmin, async (req, res, next) => {
   try {
     const allowed = ['user_type', 'is_active', 'phone', 'email', 'platform_split_pct', 'mp_payout_exempt', 'region_ids', 'operator_segment', 'company_id'];
     const updates = Object.fromEntries(
       Object.entries(req.body).filter(([k]) => allowed.includes(k))
     );
+
+    const outro = updates.phone ? await donoDoNumeroNovo(req.params.id, updates.phone) : null;
+    if (outro) return res.status(409).json({ error: numeroDaConta(outro) });
 
     if ('company_id' in updates || 'user_type' in updates) {
       const { data: current, error: fetchErr } = await supabase.from('users').select('id, user_type').eq('id', req.params.id).maybeSingle();

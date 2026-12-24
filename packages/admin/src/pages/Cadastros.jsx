@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Building2, Check, Copy, MessageCircle, Pencil, Send, X } from 'lucide-react'
 import { api } from '../lib/api'
 import Modal from '../components/ui/Modal'
@@ -80,6 +81,8 @@ export default function Cadastros() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['cadastros', aba], queryFn: () => api.getCadastros(aba), refetchInterval: 60_000 })
   const aoMudar = () => { for (const k of ['cadastros', 'mensalidades', 'agency-stores', 'admin-users']) qc.invalidateQueries({ queryKey: [k] }) }
   const abrir = useMutation({ mutationFn: v => api.abrirCadastros(v), onSuccess: () => qc.invalidateQueries({ queryKey: ['cadastros'] }) })
+  const mens = useQuery({ queryKey: ['mensalidades'], queryFn: api.getMensalidades })
+  const semPreco = mens.data?.planos_prontos && !(mens.data.ajustes?.valor_essencial && mens.data.ajustes?.valor_completo)
   const aberto = data?.aberto !== false
   const convite = `Olá! Para a sua agência entrar na Turiva, faça o cadastro por aqui: ${LINK}`
 
@@ -93,6 +96,7 @@ export default function Cadastros() {
             <span aria-hidden="true" className={'relative h-7 w-12 rounded-full transition-colors ' + (aberto ? 'bg-emerald-600' : 'bg-gray-700')}><span className={'absolute left-0 top-1 h-5 w-5 rounded-full bg-white transition-transform ' + (aberto ? 'translate-x-6' : 'translate-x-1')}/></span><span className="text-xs text-gray-400">{aberto ? 'Aberto' : 'Fechado'}</span></button></div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:flex"><Copiar texto={LINK}/><a href={'https://wa.me/?text=' + encodeURIComponent(convite)} target="_blank" rel="noreferrer" className={borda}><MessageCircle size={16} aria-hidden="true"/>Convidar</a></div>
         {!aberto && <p className="mt-3 text-sm text-amber-300">Fechado: ninguém novo consegue se cadastrar. Quem já enviou continua acompanhando.</p>}
+        {semPreco && <p className="mt-3 rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">Falta o preço dos planos: a página de cadastro mostra a comparação sem valores. <Link to="/lojas" className="font-bold underline">Preencher em Pix e valor</Link></p>}
         {abrir.isError && <p role="alert" className="mt-3 text-sm font-semibold text-red-400">{abrir.error.message}</p>}
       </section>
       <div role="group" aria-label="Situação" className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 scrollbar-hide">{ABAS.map(([k, r]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)}
@@ -110,7 +114,8 @@ export default function Cadastros() {
             <Linha nome="Instagram">{c.instagram && <a href={'https://instagram.com/' + c.instagram} target="_blank" rel="noreferrer" className="font-semibold text-gray-100 underline">@{c.instagram}</a>}</Linha><Linha nome="Mensagem">{c.mensagem}</Linha></dl>
           {c.motivo && ['correcao', 'recusado'].includes(c.status) && <p className="mt-2 whitespace-pre-line rounded-xl bg-gray-800 p-3 text-sm text-gray-300"><strong className="block text-gray-100">{c.status === 'correcao' ? 'Você pediu' : 'Motivo'}</strong>{c.motivo}</p>}
           {c.status === 'aprovado' ? c.conta === 'sem_senha' && <Reenviar c={c}/> : <div className="mt-3 border-t border-gray-800 pt-3">
-            <button type="button" onClick={() => setJanela({ c, tipo: 'aprovar' })} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white"><Check size={18} aria-hidden="true"/>Aprovar</button>
+            {c.numero_em_uso && <p className="mb-3 rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">Este WhatsApp já é da conta {c.numero_em_uso.tipo === 'cliente' ? 'de cliente' : 'do painel'} <strong>{c.numero_em_uso.nome}</strong>. Recuse e peça um cadastro com o WhatsApp da agência.</p>}
+            <button type="button" disabled={!!c.numero_em_uso} onClick={() => setJanela({ c, tipo: 'aprovar' })} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-40"><Check size={18} aria-hidden="true"/>Aprovar</button>
             <div className={'mt-2 grid gap-2 ' + (c.status === 'pendente' ? 'grid-cols-2' : '')}>{c.status !== 'correcao' && <button type="button" onClick={() => setJanela({ c, tipo: 'correcao' })} className={borda}><Pencil size={15} aria-hidden="true"/>Pedir correção</button>}
               {c.status !== 'recusado' && <button type="button" onClick={() => setJanela({ c, tipo: 'recusado' })} className={borda}><X size={16} aria-hidden="true"/>Recusar</button>}</div></div>}
         </li>)}</ul>}

@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase }                          from '../supabase.js';
 import { authenticate }                      from '../middleware/auth.js';
 import { normalizeToE164 }                   from '../lib/phone.js';
+import { contasDoNumero, contatoSolto, donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA, EM_ANALISE, cadastroEmAnalise } from '../services/numeroEmUso.js';
 import { signSignupToken }                   from '../lib/signupToken.js';
 import { signResetToken, verifyResetToken }  from '../lib/resetToken.js';
 import { validateUsername, normalizeUsername } from '../lib/username.js';
@@ -99,37 +100,17 @@ router.post('/register', async (req, res, next) => {
     // Mensagem genérica anti-enumeração.
     const GENERIC_ERROR = 'Não foi possível concluir o cadastro. Tente fazer login.';
 
-    // Duplicidade de telefone: checa `phone` (única desde a 001) E `phone_e164`
-    // (migration 023). Antes olhava só uma das duas conforme a flag de
-    // verificação — e como phone_e164 é NULL em TODAS as contas antigas, dava
-    // para criar uma conta nova com um número já cadastrado (duas contas, mesmo
-    // WhatsApp → o reset por telefone fica ambíguo). 42703 = coluna 023 ausente.
+    // Um WhatsApp, uma conta: vale para cliente e para agência, com o número
+    // salvo em qualquer formato. Contato que nunca foi confirmado (sem acesso e
+    // sem número verificado) não é conta de ninguém: é reaproveitado.
     let contatoParaReusar = null;
-    if (phoneToStore) {
-      const variants = [...new Set([phoneToStore, phoneE164].filter(Boolean))];
-      const orExpr = variants.map((v) => `phone.eq.${v}`).join(',');
-      const { data: dupPhone } = await supabase
-        .from('users').select('id').or(orExpr).limit(1).maybeSingle();
-      let dup = dupPhone;
-      if (!dup && phoneE164) {
-        const { data: dupE164, error: e164Err } = await supabase
-          .from('users').select('id').eq('phone_e164', phoneE164).maybeSingle();
-        if (e164Err && e164Err.code !== '42703') throw e164Err;
-        dup = dupE164;
-      }
-      // Contato guardado por um pedido de código pelo WhatsApp que nunca foi
-      // confirmado (sem acesso e sem número verificado): não é conta de
-      // ninguém, então não pode travar o cadastro de quem é dono do número.
-      if (dup) {
-        const { data: info } = await supabase
-          .from('users').select('auth_id, phone_verified, user_type').eq('id', dup.id).maybeSingle();
-        const contatoSolto = info && !info.auth_id && !info.phone_verified && info.user_type === 'tourist';
-        if (contatoSolto) {
-          contatoParaReusar = dup.id;
-        } else {
-          return res.status(409).json({ error: GENERIC_ERROR });
-        }
-      }
+    if (phoneE164) {
+      const contas = await contasDoNumero(phoneE164);
+      // A tela leva para o login certo, já com o código a caminho.
+      const donas = contas.filter((u) => !contatoSolto(u));
+      if (donas.length) return res.status(409).json({ error: GENERIC_ERROR, code: 'numero_em_uso', tipo: donas.some((u) => u.user_type === 'tourist') ? 'cliente' : 'painel' });
+      if (await cadastroEmAnalise(phoneE164)) return res.status(409).json(EM_ANALISE);
+      contatoParaReusar = contas[0]?.id || null;
     }
 
     const { data: dupEmail } = await supabase
@@ -875,6 +856,7 @@ const updateProfileSchema = z.object({
 router.patch('/me', authenticate, async (req, res, next) => {
   try {
     const body = updateProfileSchema.parse(req.body);
+    if (body.phone && await donoDoNumeroNovo(req.user.id, body.phone)) return res.status(409).json({ error: NUMERO_DE_OUTRA_CONTA });
 
     // Nome de usuário: valida formato e unicidade (case-insensitive). String
     // vazia → limpa (null). Guardado em minúsculas para o login por username.

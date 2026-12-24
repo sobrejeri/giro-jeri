@@ -1,11 +1,12 @@
-import { useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, Store } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, MessageCircle, Store } from 'lucide-react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { formatDoc } from '../lib/documento'
 import { emMeses } from '../lib/mensalidade'
+import EntrarZap from '../components/EntrarZap'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 // Entrada do painel: mesmo visual do cadastro de agência (topo escuro e cartão).
@@ -35,7 +36,11 @@ export default function Login() {
   const { data: cad } = useQuery({ queryKey: ['cadastro-agencia'], queryFn: api.cadastroInfo, staleTime: 60_000, retry: false })
   const gratis = cad?.aberto ? cad.dias_gratis || 0 : 0
 
-  const [view, setView]             = useState('login')   // 'login' | 'forgot'
+  // Chegou com o WhatsApp já reconhecido (cadastro da agência ou site do cliente):
+  // abre direto na etapa do código.
+  const [zap] = useState(() => location.state?.zap || new URLSearchParams(location.hash.slice(1)).get('zap') || '')
+  useEffect(() => { if (zap) navigate('/login', { replace: true, state: rawNext ? { from: rawNext } : null }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [view, setView]             = useState(zap ? 'zap' : 'login')   // 'login' | 'zap' | 'forgot'
   const [forgotDoc, setForgotDoc]   = useState('')
   const [forgotMsg, setForgotMsg]   = useState('')
   const [forgotErr, setForgotErr]   = useState('')
@@ -86,6 +91,7 @@ export default function Login() {
     }
   }
 
+  const entrou = (data) => { login(data.user, data.token, data.refresh_token); navigate(from, { replace: true }) }
   const abrirEsqueci = () => { setForgotDoc(form.cnpj); setForgotErr(''); setForgotMsg(''); setShowPassword(false); setView('forgot') }
   const voltar = () => { setView('login'); setForgotErr(''); setForgotMsg('') }
 
@@ -112,7 +118,8 @@ export default function Login() {
 
       <main className="mx-auto -mt-12 w-full max-w-md px-4 pb-10 lg:mt-0 lg:flex lg:min-h-screen lg:flex-col lg:justify-center">
         <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-7 lg:shadow-none">
-          {view === 'login' ? (
+          {view === 'zap' ? <EntrarZap inicial={zap} onEntrou={entrou} onSenha={(msg) => { setError(msg); setView('login') }} onVoltar={() => { setError(''); setView('login') }} />
+          : view === 'login' ? (
             <form onSubmit={handleSubmit} className="space-y-4">
               <h2 className="text-[21px] font-extrabold text-gray-900">{companyLogin ? 'Entrar como empresa' : 'Entrar no painel'}</h2>
               {companyLogin ? (
@@ -154,6 +161,7 @@ export default function Login() {
               </div>
               <Erro>{error}</Erro>
               <button type="submit" className={botao} disabled={loading}>{loading ? <Espera>Entrando…</Espera> : 'Entrar'}</button>
+              {!companyLogin && cad?.login_codigo && <button type="button" onClick={() => { setError(''); setView('zap') }} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-gray-300 text-[16px] font-bold text-gray-900"><MessageCircle size={19} className="text-[#1DA851]" aria-hidden="true" />Entrar com código no WhatsApp</button>}
               {AREA_EMPRESA && <button type="button" onClick={() => { setCompanyLogin(!companyLogin); setShowPassword(false); setError('') }} className="mx-auto block h-11 px-3 text-[14px] font-bold text-gray-700">{companyLogin ? 'Entrar como operador' : 'Entrar como empresa'}</button>}
             </form>
           ) : (

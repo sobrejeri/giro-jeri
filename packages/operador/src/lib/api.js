@@ -201,6 +201,9 @@ export const api = {
 
   // Cadastro de agência por link (público)
   cadastroInfo:     ()      => request('/api/agencias/cadastro'),
+  // Entrar no painel com o código do WhatsApp (número já confirmado da agência).
+  whatsappPainel:   (phone) => request('/api/auth/whatsapp/start', { method: 'POST', body: { phone, painel: true } }),
+  whatsappConferir: (body)  => request('/api/auth/whatsapp/verify', { method: 'POST', body }),
   cadastroCodigo:   (phone) => request('/api/agencias/cadastro/codigo', { method: 'POST', body: { phone } }),
   cadastroConferir: (body)  => request('/api/agencias/cadastro/codigo/conferir', { method: 'POST', body }),
   cadastroSituacao: (token) => request('/api/agencias/cadastro/situacao', { method: 'POST', body: { token } }),

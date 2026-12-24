@@ -7,6 +7,14 @@ import libpkg from 'google-libphonenumber';
 const { PhoneNumberUtil, PhoneNumberFormat } = libpkg;
 const phoneUtil = PhoneNumberUtil.getInstance();
 
+// O mesmo WhatsApp escrito de jeitos diferentes: com ou sem +55, com máscara, e
+// celular antigo salvo sem o 9 depois do DDD.
+const semEnfeite = (raw) => {
+  const d = String(raw || '').replace(/\D/g, ''), n = /^55\d{10,11}$/.test(d) ? d.slice(2) : d;
+  return /^\d{2}[6-9]\d{7}$/.test(n) ? n.slice(0, 2) + '9' + n.slice(2) : n;
+};
+export const mesmoNumero = (a, b) => { const x = semEnfeite(a); return x.length >= 8 && x === semEnfeite(b); };
+
 // Telefone para ler numa mensagem ou na OS: '5588977772222' → '+55 88 97777-2222'.
 // Fora do padrão brasileiro devolve o que veio, sem inventar.
 export function foneLegivel(raw) {
