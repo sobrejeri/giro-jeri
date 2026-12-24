@@ -18,6 +18,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { podeCancelarReserva } from '../src/lib/podeCancelarReserva.js'
 
 const pagamentos = fs.readFileSync(new URL('../src/routes/payments.js', import.meta.url), 'utf8')
 const reservas   = fs.readFileSync(new URL('../src/routes/bookings.js', import.meta.url), 'utf8')
@@ -74,6 +75,24 @@ test('o recorte vai no UPDATE, não num SELECT antes — sem janela entre confer
   // E não pode existir um update sem recorte logo ali.
   assert.ok(!/\.update\(updates\)\s*\n\s*\.eq\('id', req\.params\.id\)\s*\n\s*\.select\(\)/.test(r),
     'voltou o UPDATE sem recorte de operador')
+})
+
+test('cancelar reserva: só o cliente dono, a agência que atende e o Admin', () => {
+  const r = { user_id: 'cli', operator_id: 'ag' }, pode = (user_type, id, b = r) => podeCancelarReserva({ user_type, id }, b)
+  assert.equal(pode('tourist', 'cli'), true); assert.equal(pode('tourist', 'outro'), false)
+  assert.equal(pode('operator', 'ag'), true); assert.equal(pode('operator', 'concorrente'), false)
+  assert.equal(pode('admin', 'x'), true)
+  for (const t of ['company', 'affiliate', 'finance']) assert.equal(pode(t, 'x'), false, t)
+  const naFila = { user_id: null, operator_id: null }
+  assert.equal(pode('operator', 'ag', naFila), false, 'reserva na fila não é de nenhuma agência')
+  assert.equal(podeCancelarReserva({ user_type: 'operator' }, naFila), false, 'vazio não casa com vazio')
+})
+
+test('POST /bookings/:id/cancel confere a permissão antes de qualquer efeito', () => {
+  const r = rota(reservas, "router.post('/:id/cancel'"), i = r.indexOf('podeCancelarReserva(req.user, booking)')
+  assert.notEqual(i, -1)
+  for (const efeito of ["controleWhatsapp(req", 'controleSinal(req', '.update(']) assert.ok(r.indexOf(efeito) > i, efeito)
+  assert.match(r.slice(i, i + 300), /status\(404\)/)
 })
 
 test('as rotas por id de pagamento que já tinham dono continuam tendo', () => {

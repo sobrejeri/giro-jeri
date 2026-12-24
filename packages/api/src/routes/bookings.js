@@ -9,6 +9,7 @@ import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
+import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
 import {
   calculatePrivateTour,
   calculateSharedTour,
@@ -721,9 +722,11 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
 
     if (findErr || !booking) return res.status(404).json({ error: 'Reserva não encontrada' });
 
-    // Turista só cancela a própria reserva
-    if (req.user.user_type === 'tourist' && booking.user_id !== req.user.id) {
-      return res.status(403).json({ error: 'Sem permissão' });
+    // Só o turista ficava restrito à própria reserva: qualquer agência logada
+    // cancelava a de outra. 404, como no GET, para não confirmar que ela existe.
+    if (!podeCancelarReserva(req.user, booking)) {
+      console.warn('[bookings] cancelamento negado: reserva=%s usuário=%s tipo=%s', booking.id, req.user.id, req.user.user_type);
+      return res.status(404).json({ error: 'Reserva não encontrada' });
     }
 
     if (['cancelled', 'completed'].includes(booking.status_commercial)) {
