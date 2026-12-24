@@ -264,5 +264,9 @@ test('turno de 01:00 às 00:59: extrato, resumo e relatório por turno', async (
   assert.match(r, /\.eq\('caixa_id', req\.query\.caixa_id\)/)
   const b = ler('../../operador/src/pages/PdvBalanco.jsx')
   assert.match(b, /\['turnos', 'Turnos'\]/); assert.match(b, /function Turno\(/)
+  // A lista mostra só o básico; o relatório inteiro aparece ao tocar no turno.
+  const turno = b.slice(b.indexOf('function Turno('), b.indexOf('function ContagemModal(')), [resumido, completo] = turno.split('{aberto && <div')
+  assert.match(resumido, /useState\(false\)/); assert.match(resumido, /aria-expanded=\{aberto\}/); assert.match(resumido, /selo\[0\]/); assert.match(resumido, /Líquido/); assert.match(resumido, /Vendas/)
+  for (const x of ['Despesas', 'Repasses pagos', 'Gaveta: troco inicial', 'Gaveta: contado', 'Informar contagem da gaveta', 'Lançamentos', 'por_forma']) { assert.ok(completo.includes(x), x); assert.ok(!resumido.slice(resumido.indexOf('return <li')).includes(x), x) }
   assert.match(ler('../../operador/src/components/pdv/comum.jsx'), /const r = \(caixa \? caixa\.resumo : mov\?\.resumo\) \|\| \{\}/)
 })

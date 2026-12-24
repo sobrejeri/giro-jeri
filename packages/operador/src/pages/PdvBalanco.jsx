@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, TrendingUp, Banknote, Receipt, Wallet, Inbox, Loader2, FileText, CheckCircle2, Ban } from 'lucide-react'
+import { Search, TrendingUp, Banknote, Receipt, Wallet, Inbox, Loader2, FileText, CheckCircle2, Ban, ChevronDown } from 'lucide-react'
 import { api } from '../lib/api'
 import { brl, diaTurnoISO, ROTULO_FORMA, BotaoCaixa, MovimentoModal, ReciboModal, BaixaModal, Modal, campo, mascaraDinheiro, paraNumero } from '../components/pdv/comum'
 
@@ -95,9 +95,10 @@ export default function PdvBalanco({ abas, onVender }) {
         : <div className="py-14 text-center"><Inbox size={44} className="mx-auto text-gray-300"/><p className="mt-3 text-gray-600">Você não tem registros nesta data.</p>
             {/* Lançar é na aba Vender: o extrato só consulta. */}
             {onVender && <button type="button" onClick={onVender} className="mt-4 rounded-xl bg-gray-900 px-5 py-3 text-sm font-bold text-white">Ir para Vender</button>}</div>}
-      </> : <div className="mt-4 space-y-3">
-        {cx?.caixa && <Turno c={{ ...cx.caixa, closed_at: null }} onRecibo={id => setModal({ recibo: id })}/>}
-        {caixas.map(c => <Turno key={c.id} c={c} onRecibo={id => setModal({ recibo: id })}/>)}
+      </> : <div className="mt-4">
+        {(cx?.caixa || caixas.length > 0) && <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-100 bg-white">
+          {cx?.caixa && <Turno c={{ ...cx.caixa, closed_at: null }} onRecibo={id => setModal({ recibo: id })}/>}
+          {caixas.map(c => <Turno key={c.id} c={c} onRecibo={id => setModal({ recibo: id })}/>)}</ul>}
         {!cx?.caixa && !caixas.length && <div className="py-14 text-center"><Wallet size={44} className="mx-auto text-gray-300"/><p className="mt-3 text-gray-600">Nenhum turno ainda. Abra o caixa para começar.</p></div>}
       </div>}
     </div>
@@ -107,9 +108,9 @@ export default function PdvBalanco({ abas, onVender }) {
   </div>
 }
 
-// Relatório de um turno (um caixa): do abrir ao fechar, quem fechou, vendas por
-// forma, gastos, repasses, líquido, gaveta (esperado × contado) e, ao tocar,
-// os lançamentos daquele turno.
+// Um turno (um caixa) na lista: só o período, líquido, vendas e se a gaveta
+// bateu. Ao tocar, abre o relatório completo: quem fechou, vendas por forma,
+// gastos, repasses, gaveta (esperado × contado) e os lançamentos.
 const dh = (v) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 function Turno({ c, onRecibo }) {
   const [aberto, setAberto] = useState(false)
@@ -119,48 +120,52 @@ function Turno({ c, onRecibo }) {
   const auto = !andamento && (c.automatico || c.counted_amount == null)
   const semContagem = !andamento && c.counted_amount == null
   const dif = Math.round((Number(c.counted_amount) - Number(c.expected_amount)) * 100) / 100
-  const { data: det, isLoading } = useQuery({ queryKey: ['pdv', 'turno', c.id], queryFn: () => api.pdvMovimentos({ caixa_id: c.id }), enabled: aberto })
+  const { data: det, isLoading, isError, refetch } = useQuery({ queryKey: ['pdv', 'turno', c.id], queryFn: () => api.pdvMovimentos({ caixa_id: c.id }), enabled: aberto })
   const selo = andamento ? ['Em andamento', 'bg-emerald-50 text-emerald-700'] : semContagem ? ['Falta contar', 'bg-amber-50 text-amber-700']
     : dif === 0 ? ['Bateu', 'bg-emerald-50 text-emerald-700'] : dif > 0 ? ['Sobrou ' + brl(dif), 'bg-sky-50 text-sky-700'] : ['Faltou ' + brl(-dif), 'bg-red-50 text-red-700']
   const linha = (rot, val, cls = 'text-gray-900') => <div className="flex justify-between gap-3 text-[13px]"><span className="text-gray-500">{rot}</span><span className={'font-semibold tabular-nums ' + cls}>{val}</span></div>
-  return <article className="overflow-hidden rounded-2xl border border-gray-100 bg-white">
-    <div className="p-4">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1"><p className="text-[15px] font-bold text-gray-900">{dh(c.opened_at)} → {andamento ? 'agora' : dh(c.closed_at)}</p>
-          <p className="text-[12px] text-gray-500">{andamento ? 'Caixa aberto' : auto ? 'Fechou sozinho às 00:59' : 'Fechado por você'}</p></div>
-        <span className={'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ' + selo[1]}>{selo[0]}</span>
-      </div>
-      <div className="mt-3 rounded-xl bg-[#121214] p-3 text-white">
-        <div className="flex items-end justify-between"><div><p className="text-[11px] uppercase tracking-wide text-white/50">Líquido do turno</p><p className={'text-xl font-bold tabular-nums ' + ((r.liquido || 0) < 0 ? 'text-red-400' : 'text-white')}>{brl(r.liquido)}</p></div>
-          <div className="text-right"><p className="text-[11px] text-white/50">Vendas</p><p className="font-bold tabular-nums text-emerald-400">{brl(r.vendas)}</p></div></div>
-        <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">{['pix', 'cartao', 'dinheiro', 'outro'].map(k => <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.07] px-2.5 py-1.5"><p className="text-[11px] text-white/50">{ROTULO_FORMA[k]}</p><p className="text-[12px] font-semibold tabular-nums">{brl(r.por_forma?.[k])}</p></div>)}</div>
-      </div>
-      <div className="mt-3 space-y-1">
+  // Fecha no mesmo dia ou às 00:59 do dia seguinte: basta a hora. Turno antigo, de vários dias, mostra a data.
+  const hora = (v) => new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const longo = !andamento && new Date(c.closed_at) - new Date(c.opened_at) > 24 * 3600_000
+  const periodo = new Date(c.opened_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + (andamento ? ' · desde ' + hora(c.opened_at) : longo ? ` · ${hora(c.opened_at)} até ${dh(c.closed_at)}` : ` · ${hora(c.opened_at)}–${hora(c.closed_at)}`)
+  const n = c.lancamentos ?? det?.movimentos?.length
+  return <li data-turno>
+    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto} className="flex w-full items-center gap-1.5 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand lg:px-4 lg:hover:bg-gray-50">
+      <span className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-6">
+        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:w-[340px] lg:shrink-0"><strong className="text-[15px] font-bold tabular-nums text-gray-900">{periodo}</strong>
+          <span className={'shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ' + selo[1]}>{selo[0]}</span></span>
+        <span className="mt-1 flex flex-wrap gap-x-3 text-[13px] text-gray-500 lg:mt-0 lg:gap-x-0"><span className="lg:w-48">Líquido <strong className={'tabular-nums ' + ((r.liquido || 0) < 0 ? 'text-red-600' : 'text-gray-900')}>{brl(r.liquido)}</strong></span>
+          <span>Vendas <strong className="tabular-nums text-gray-900">{brl(r.vendas)}</strong></span></span>
+      </span>
+      <ChevronDown size={17} className={'shrink-0 text-gray-400 transition-transform motion-reduce:transition-none ' + (aberto ? 'rotate-180' : '')} aria-hidden="true"/>
+    </button>
+    {aberto && <div className="px-3 pb-4 lg:px-4">
+      <p className="text-[12px] text-gray-500">{andamento ? 'Caixa aberto' : auto ? 'Fechou sozinho às 00:59' : 'Fechado por você'}</p>
+      <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-[#121214] p-2.5 text-white sm:grid-cols-4">{['pix', 'cartao', 'dinheiro', 'outro'].map(k => <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.07] px-2.5 py-2"><p className="text-[12px] text-white/60">{ROTULO_FORMA[k]}</p><p className="text-[13px] font-semibold tabular-nums">{brl(r.por_forma?.[k])}</p></div>)}</div>
+      <div className="mt-3 lg:grid lg:grid-cols-2 lg:gap-x-12"><div className="space-y-1">
         {linha('Despesas', '− ' + brl(r.gastos), 'text-red-600')}
         {linha('Repasses pagos', '− ' + brl(r.repasses))}
         {(r.repasses_pendentes || 0) > 0 && linha('Repasses a pagar', '− ' + brl(r.repasses_pendentes), 'text-amber-700')}
         {(r.a_receber || 0) > 0 && linha('A receber de clientes', brl(r.a_receber), 'text-amber-700')}
-        <div className="my-2 border-t border-dashed border-gray-200"/>
+        </div><div className="mt-2 space-y-1 border-t border-dashed border-gray-200 pt-2 lg:mt-0 lg:border-0 lg:pt-0">
         {linha('Gaveta: troco inicial', brl(c.opening_amount))}
         {linha('Gaveta: dinheiro esperado', brl(c.expected_amount))}
         {!andamento && linha('Gaveta: contado', semContagem ? 'não contado' : brl(c.counted_amount), semContagem ? 'text-amber-700' : 'text-gray-900')}
         {c.notes && !c.automatico && <p className="pt-1 text-[12px] text-gray-500">Observação: {c.notes}</p>}
-        {semContagem && <button type="button" onClick={() => setContar(true)} className="mt-2 h-10 w-full rounded-xl bg-gray-900 text-[13px] font-bold text-white">Informar contagem da gaveta</button>}
-      </div>
-    </div>
-    <button type="button" onClick={() => setAberto(v => !v)} aria-expanded={aberto} className="flex w-full items-center justify-between border-t border-gray-100 px-4 py-3 text-[13px] font-semibold text-brand">
-      <span>{aberto ? 'Ocultar lançamentos' : `Ver lançamentos${c.lancamentos != null ? ' (' + c.lancamentos + ')' : ''}`}</span><FileText size={15} aria-hidden="true"/></button>
-    {aberto && <ul className="divide-y divide-gray-100 border-t border-gray-100">
-      {isLoading ? <li className="p-4 text-center text-sm text-gray-500"><Loader2 size={16} className="mx-auto animate-spin"/></li>
-      : (det?.movimentos || []).length ? det.movimentos.map(m => <li key={m.id}><button type="button" disabled={m.kind === 'despesa'} onClick={() => onRecibo(m.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left enabled:hover:bg-gray-50">
-          <span className="w-11 shrink-0 text-[12px] tabular-nums text-gray-500">{new Date(m.paid_at || m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
+        {semContagem && <button type="button" onClick={() => setContar(true)} className="mt-2 h-11 w-full rounded-xl bg-gray-900 text-[14px] font-bold text-white lg:w-auto lg:px-6">Informar contagem da gaveta</button>}
+      </div></div>
+      <p className="mt-4 border-t border-gray-100 pt-3 text-[13px] font-bold text-gray-900">Lançamentos{n ? ` (${n})` : ''}</p>
+      {isLoading ? <Loader2 size={18} className="mx-auto my-4 animate-spin text-gray-400" aria-label="Carregando"/>
+      : isError ? <p className="py-3 text-[13px] text-gray-500">Não foi possível carregar. <button type="button" onClick={() => refetch()} className="font-bold text-brand-600">Tentar de novo</button></p>
+      : (det?.movimentos || []).length ? <ul className="-mx-3 divide-y divide-gray-100 lg:-mx-4">{det.movimentos.map(m => <li key={m.id}><button type="button" disabled={m.kind === 'despesa'} onClick={() => onRecibo(m.id)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left enabled:hover:bg-gray-50 lg:px-4">
+          <span className="w-10 shrink-0 text-[12px] tabular-nums text-gray-500">{hora(m.paid_at || m.created_at)}</span>
           <span className="min-w-0 flex-1"><span className={'block truncate text-[13px] font-semibold ' + (m.status === 'cancelled' ? 'text-gray-400 line-through' : 'text-gray-900')}>{m.description}</span>
-            <span className="block text-[11px] text-gray-500">{ROTULO_FORMA[m.payment_method] || m.payment_method}{m.status === 'pending' ? ' · pendente' : m.status === 'cancelled' ? ' · cancelado' : ''}{m.customer_name ? ' · ' + m.customer_name : ''}</span></span>
-          <span className={'text-[13px] font-bold tabular-nums ' + (m.status === 'cancelled' ? 'text-gray-400 line-through' : m.status === 'pending' ? 'text-amber-700' : m.kind === 'despesa' ? 'text-red-600' : 'text-emerald-700')}>{m.kind === 'despesa' ? '− ' : ''}{brl(m.total)}</span></button></li>)
-      : <li className="p-4 text-center text-sm text-gray-500">Nenhum lançamento neste turno.</li>}
-    </ul>}
+            <span className="block text-[12px] text-gray-500">{ROTULO_FORMA[m.payment_method] || m.payment_method}{m.status === 'pending' ? ' · pendente' : m.status === 'cancelled' ? ' · cancelado' : ''}{m.customer_name ? ' · ' + m.customer_name : ''}</span></span>
+          <span className={'text-[13px] font-bold tabular-nums ' + (m.status === 'cancelled' ? 'text-gray-400 line-through' : m.status === 'pending' ? 'text-amber-700' : m.kind === 'despesa' ? 'text-red-600' : 'text-emerald-700')}>{m.kind === 'despesa' ? '− ' : ''}{brl(m.total)}</span></button></li>)}</ul>
+      : <p className="py-3 text-[13px] text-gray-500">Nenhum lançamento neste turno.</p>}
+    </div>}
     {contar && <ContagemModal c={c} onClose={() => setContar(false)}/>}
-  </article>
+  </li>
 }
 
 // Contar a gaveta depois, quando o caixa fechou sozinho às 00:59.
