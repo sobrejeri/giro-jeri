@@ -9,8 +9,8 @@ import Carrossel from '../components/Carrossel'
 
 // Serviços: passeios, rotas de transfer e veículos numa tela só, cada um em
 // carrosséis por categoria. É AQUI que se decide o que aparece na loja e no
-// perfil da agência. Passeio e rota não mexem nos pedidos do site da Turiva;
-// veículo, sim (services/fleet.js na API).
+// perfil da agência, e também quais pedidos do site da Turiva chegam para ela
+// (na API: services/servicoDesligado.js e, para veículo, services/fleet.js).
 const TIPO_VEICULO = { buggy: 'Buggy', jardineira: 'Jardineira', hilux_4x4: 'Hilux 4x4', boat: 'Barco', van: 'Van', sedan: 'Sedan', suv: 'SUV', other: 'Outro' }
 const ADMIN_WHATSAPP = import.meta.env.VITE_ADMIN_WHATSAPP
 const brl = (v) => v != null ? Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null
@@ -60,7 +60,7 @@ export default function Servicos() {
     },
     onError: (e, { tipo, id }, antes) => { trocar(tipo, id, antes); setErro(e.message || 'Não foi possível salvar.') },
     onSettled: () => { if (qc.isMutating({ mutationKey: ['servicos'] }) > 1) return
-      for (const k of ['operator-prefs', 'minha-loja']) qc.invalidateQueries({ queryKey: [k] }) },
+      for (const k of ['operator-prefs', 'minha-loja', 'operator-bookings', 'quotes-pending', 'tour-quotes-pending']) qc.invalidateQueries({ queryKey: [k] }) },
   })
   if (carregando) return <PageSpinner />
 
@@ -69,7 +69,7 @@ export default function Servicos() {
 
   return <div className="-mx-4 sm:mx-0">
     <div className="px-4 sm:px-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-3 [&>p]:lg:col-span-2">
-      <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado aparece na sua loja. Desligado sai dela.</strong> Passeios e rotas não mudam os pedidos que chegam do site da Turiva; veículos, sim.</span></p>
+      <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva.</strong> Desligado: sai da loja e esses pedidos param de chegar. O que você já aceitou não muda.</span></p>
       <Link to="/catalogo" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white lg:col-start-2 lg:row-start-2">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
         <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Meu catálogo</span><span className="block text-[12px] text-white/60">Crie os seus passeios, translados, veículos e temporadas</span></span>
@@ -142,8 +142,8 @@ export default function Servicos() {
 function Situacao({ on, bloqueado, nome, onClick }) {
   return <div className="mt-2 flex min-h-[33px] items-center justify-between border-t border-gray-100 pt-2">
     {bloqueado ? <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-500"><MinusCircle size={12} aria-hidden="true"/>Plano Completo</span>
-      : <><span className={`text-[12px] font-semibold ${on ? 'text-brand' : 'text-gray-500'}`}>{on ? 'Na loja' : 'Fora da loja'}</span>
-        <Chave ligada={on} rotulo={(on ? 'Tirar da loja: ' : 'Mostrar na loja: ') + nome} onClick={onClick}/></>}
+      : <><span className={`text-[12px] font-semibold ${on ? 'text-brand' : 'text-gray-500'}`}>{on ? 'Ligado' : 'Desligado'}</span>
+        <Chave ligada={on} rotulo={(on ? 'Desligar: ' : 'Ligar: ') + nome} onClick={onClick}/></>}
   </div>
 }
 

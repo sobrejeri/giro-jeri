@@ -138,7 +138,7 @@ test('Pix do plano: um código por plano, e o plano segue até o registro', asyn
 test('regras aplicadas nas rotas', () => {
   const cat = ler('../src/services/catalogoAgencia.js'), wpp = ler('../src/services/whatsapp.js'), not = ler('../src/services/notify.js')
   assert.match(cat, /quote_only\.not\.is\.true,owner_operator_id\.not\.in/); assert.match(cat, /and\(quote_only\.is\.true,owner_operator_id\.not\.in/)
-  assert.equal(wpp.match(/await operadoresDaCotacao\(/g).length, 2); assert.match(not, /operadoresDaCotacao\(supabase, fleetModalSlug\)/)
+  assert.equal(wpp.match(/await operadoresDaCotacao\(/g).length, 2); assert.match(not, /operadoresDaCotacao\(supabase, fleetModalSlug, servico\)/)
   for (const f of ['tourQuotes', 'transfers']) assert.match(ler(`../src/routes/${f}.js`), /await semCotacao\(req\.user\) && [^\n]*COTACAO_NO_COMPLETO/)
   const c = ler('../src/routes/agencyCatalog.js'); assert.equal(c.match(/f\.sob_cotacao && await semCotacao\(req\.user\)/g).length, 2); assert.match(c, /ativo && atual\.quote_only && await semCotacao/)
   assert.match(ler('../src/routes/payments.js'), /vendasSemComissao\(\[booking\]\)\)\.has\(booking\.id\)\) return/); assert.match(ler('../src/services/notificationScheduler.js'), /garantirRepassesDaLoja\(\)/)

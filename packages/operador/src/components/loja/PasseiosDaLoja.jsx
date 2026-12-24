@@ -23,7 +23,7 @@ export function ServicosNaLoja({ personalizada, proprios }) {
   const { contagem, soFixos, carregando } = useServicosLigados()
   return <section className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="O que aparece na loja">
     <div className="px-2 pb-3 pt-2"><h2 className="text-[16px] font-bold leading-tight">O que aparece na loja</h2>
-      <p className="mt-1 text-[13px] leading-relaxed text-white/65">Você escolhe em <strong className="text-white">Serviços</strong>: ligou lá, aparece na loja; desligou, sai.{soFixos && ' No plano Essencial, só os de valor fixo.'}{personalizada && ' O cliente vê os que atendem a cidade escolhida em “Saindo de”.'}</p></div>
+      <p className="mt-1 text-[13px] leading-relaxed text-white/65">Você escolhe em <strong className="text-white">Serviços</strong>: ligou lá, aparece na loja; desligou, sai e os pedidos dele no site da Turiva param de chegar.{soFixos && ' No plano Essencial, só os de valor fixo.'}{personalizada && ' O cliente vê os que atendem a cidade escolhida em “Saindo de”.'}</p></div>
     <div className={'grid gap-2 ' + (personalizada ? 'grid-cols-3' : 'grid-cols-1')}>{TIPOS.filter(([k]) => personalizada || k === 'passeios').map(([k, nome, Ic]) =>
       <Link key={k} to={'/servicos#' + k} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-white/[0.07] p-3 active:bg-white/15">
         <Ic size={18} className="text-brand" aria-hidden="true"/><span className="text-[13px] font-semibold">{nome}</span>

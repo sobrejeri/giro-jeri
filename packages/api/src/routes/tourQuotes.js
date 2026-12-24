@@ -18,6 +18,7 @@ import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
 import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js'
+import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 
@@ -186,6 +187,7 @@ router.post('/', authenticate, async (req, res, next) => {
     const oQue = passeio ? `o passeio "${passeio.name}"` : 'um passeio personalizado'
     await notifyOperatorsAndAdmin({
       fleetModalSlug: 'terrestre',
+      servico:        { service_type: 'tour', service_id: passeio?.id },
       templateKey:    'new_transfer_quote',
       title:          'Nova cotação de passeio',
       body:           `${req.user.full_name} pediu ${oQue}: ${roteiroTexto(data, { marcarOutro: true })} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
@@ -248,6 +250,9 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
       if (!podeVerCotacao(comDono?.owner_operator_id, req.user)) return res.status(403).json({ error: 'Este pedido é de um serviço exclusivo de outra agência.' })
       if (!podeVerCotacao(await donoDoPedido('passeio', existing.id), req.user)) return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' })
       if (await semCotacao(req.user) && comDono?.owner_operator_id !== req.user.id && !(await donoDoPedido('passeio', existing.id))) return res.status(403).json({ error: COTACAO_NO_COMPLETO })
+      if (req.user.user_type === 'operator' && !(await donoDoPedido('passeio', existing.id)) && (await cotacoesDesligadas('passeio', [existing.id], req.user.id)).size) {
+        return res.status(409).json({ error: SERVICO_DESLIGADO })
+      }
     }
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'passeio', existing.id)) {

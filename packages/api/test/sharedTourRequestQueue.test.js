@@ -76,7 +76,7 @@ const planScopedSharedTourAgendaInsert=async()=>markNext
 const scopedAgendaRows=async(db,ids)=>new Map(rows.filter(x=>x.shared_tour_agenda_only && ids.includes(x.id)).map(x=>[x.id,x]));
 const getScopedAgendaOperator=async(db,booking,operator)=>booking.shared_tour_agenda_operator_id===operator ? {id:operator} : null;
 const operatorMayAcceptBookingsInRegions=async()=>true;
-const conferirCompra=async()=>Object.assign(new Map(),{exclusivos:new Set()}),servicosDoOperador=async()=>new Set(),reservadaParaOutra=async()=>null,conferirDia=async()=>{},cupomServe=()=>true,donoDoServico=async()=>null;
+const conferirCompra=async()=>Object.assign(new Map(),{exclusivos:new Set()}),servicosDoOperador=async()=>new Set(),reservadaParaOutra=async()=>null,reservasDesligadas=async()=>new Set(),conferirDia=async()=>{},cupomServe=()=>true,donoDoServico=async()=>null;
 const mpGate=async()=>null,pagamentoPendenteGate=async()=>null,serviceLabel=x=>x;
 const notifyUser=({bookingId})=>notifications.push(['mock-accepted',bookingId]);
 const notifyClientBookingAccepted=async(db,b)=>notifications.push(['mock-accepted-phone',b.id]);

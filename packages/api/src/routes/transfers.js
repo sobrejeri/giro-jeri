@@ -16,6 +16,7 @@ import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteRecei
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
@@ -658,6 +659,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     await notifyOperatorsAndAdmin({
       // Mesmo corte do WhatsApp logo abaixo: translado personalizado é de rua.
       fleetModalSlug: 'terrestre',
+      servico:        { service_type: 'transfer', service_id: rota?.id },
       templateKey: 'new_transfer_quote',
       title:       'Nova cotação de translado',
       body:        `${req.user.full_name} pediu ${rota ? 'o translado da vitrine (sob cotação)' : 'um translado personalizado'}: ${body.origin_place_name} → ${body.destination_place_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
@@ -797,6 +799,9 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
       return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' });
     }
     if (await semCotacao(req.user) && !(await donoDoPedido('translado', existing.id))) return res.status(403).json({ error: COTACAO_NO_COMPLETO });
+    if (req.user.user_type === 'operator' && !(await donoDoPedido('translado', existing.id)) && (await cotacoesDesligadas('translado', [existing.id], req.user.id)).size) {
+      return res.status(409).json({ error: SERVICO_DESLIGADO });
+    }
 
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'translado', existing.id)) {
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });

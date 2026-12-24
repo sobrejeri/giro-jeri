@@ -18,6 +18,7 @@ import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
 import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
+import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
 import pdvRouter from './pdv.js';
@@ -1175,6 +1176,10 @@ async function fetchPendingLegs({ isAdmin, operatorId }) {
       console.error('[operator/legs] filtro por veículo/modal falhou op=%s err=%s — fail-open, sem filtrar',
         operatorId, err?.message);
     }
+    // Serviço desligado na tela Serviços: a perna dele também não chega.
+    const { data: reservas } = await supabase.from('bookings').select('id, service_type, service_id').in('id', [...new Set(legs.map((l) => l.booking_id))]);
+    const desligadas = await reservasDesligadas(reservas, operatorId, supabase, { pedido: false });
+    legs = legs.filter((l) => !desligadas.has(l.booking_id));
   }
   return legs;
 }
@@ -1488,8 +1493,12 @@ router.get('/bookings', async (req, res, next) => {
       const fb = semRegiao.length ? await serviceRegionIdsBatch(supabase, semRegiao) : new Map();
       dispFiltrado = dispFiltrado.filter((b) => serveMunicipio(b, fb));
     }
+    // Passeio ou rota que a agência desligou em Serviços: o pedido do site
+    // oficial também não chega. Mesma regra dos avisos (fleet.js) e do aceite.
+    const daFila = [...acceptanceRows, ...dispFiltrado];
+    const desligadas = isAdmin ? new Set() : await reservasDesligadas(daFila, req.user.id);
     // Mensalidade vencida: solicitação nova não aparece; as já aceitas seguem em `mine`.
-    const pendingRaw = (req.mensalidadeVencida ? [] : [...acceptanceRows, ...agendaPending, ...dispFiltrado])
+    const pendingRaw = (req.mensalidadeVencida ? [] : [...daFila.filter((b) => !desligadas.has(b.id)), ...agendaPending])
       .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
@@ -1625,6 +1634,7 @@ router.post('/legs/:legId/accept', async (req, res, next) => {
       if (!(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
         return res.status(403).json({ error: 'Este serviço está fora dos seus municípios de atuação.' });
       }
+      if ((await reservasDesligadas([bookingRegiao], req.user.id, supabase, { pedido: false })).size) return res.status(409).json({ error: SERVICO_DESLIGADO });
 
       const { data: disabled, error: prefErr } = await supabase
         .from('operator_service_preferences')
@@ -1757,6 +1767,8 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
       }
       const espera = await reservadaParaOutra(alive.map((b) => b.id), req.user.id);
       if (espera) return res.status(409).json({ error: espera });
+      const abertos = alive.filter((b) => !b.operator_id);
+      if ((await reservasDesligadas(abertos, req.user.id)).size) return res.status(409).json({ error: PEDIDO_COM_DESLIGADO });
     }
 
     // Tudo-ou-nada: se qualquer parte já está com OUTRO operador, ninguém
@@ -1837,7 +1849,7 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
     // ID de reserva de outra cidade não pode contornar o filtro da fila.
     if (!isAdmin && !daLoja) {
       const { data: bookingRegiao, error: bookingRegiaoErr } = await supabase
-        .from('bookings').select('id, region_id, service_id, service_type')
+        .from('bookings').select('id, region_id, service_id, service_type, order_group_id')
         .eq('id', req.params.id).maybeSingle();
       if (bookingRegiaoErr) throw bookingRegiaoErr;
       if (!bookingRegiao) return res.status(404).json({ error: 'Reserva não encontrada.' });
@@ -1853,6 +1865,10 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
       // Janela de prioridade (102): só o operador preferido aceita dentro dela.
       const espera = await reservadaParaOutra([req.params.id], req.user.id);
       if (espera) return res.status(409).json({ error: espera });
+
+      if (!agenda && (await reservasDesligadas([bookingRegiao], req.user.id)).size) {
+        return res.status(409).json({ error: bookingRegiao.order_group_id ? PEDIDO_COM_DESLIGADO : SERVICO_DESLIGADO });
+      }
     }
 
     // Motor de pernas ON: pedidos com booking_legs (privativo/transfer de

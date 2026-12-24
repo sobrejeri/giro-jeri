@@ -1,5 +1,6 @@
 import { comCotacao, semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
+import { quemDesligou, quemDesligouReserva } from './servicoDesligado.js';
 
 // ── fleet.js ────────────────────────────────────────────
 // Elegibilidade de operadores por FROTA.
@@ -439,8 +440,11 @@ export async function eligibleOperatorsForModal(supabase, modalSlug) {
 }
 
 // Quem recebe pedido de cotação do site oficial: os do modal, menos quem está no
-// plano Essencial (trabalha só com valores fixos).
-export const operadoresDaCotacao = async (supabase, modalSlug) => comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase);
+// plano Essencial (trabalha só com valores fixos) e quem desligou o passeio ou a
+// rota em Serviços. `servico`: { service_type, service_id }; sob medida não tem.
+export const operadoresDaCotacao = async (supabase, modalSlug, servico = null) =>
+  menos(await comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase), await quemDesligou([servico], supabase));
+const menos = (operadores, fora) => (fora.size ? operadores.filter((o) => !fora.has(o.id)) : operadores);
 
 // Operadores ativos ELEGÍVEIS para uma reserva. Retorna [{ id, phone }].
 export async function eligibleOperatorsForBooking(supabase, bookingId) {
@@ -455,7 +459,13 @@ export async function eligibleOperatorsForBooking(supabase, bookingId) {
   }
   const operators = await activeFleetOperators(supabase);
   if (!bookingId || operators.length === 0) return operators;
+  // Depois da rede de segurança, de propósito: quem desligou o serviço não é
+  // avisado nem quando ninguém mais atende. Nesse caso o admin fica sabendo
+  // (notifyOperatorsAndAdmin).
+  return menos(await operadoresPeloVeiculo(supabase, operators, bookingId), await quemDesligouReserva(bookingId, supabase));
+}
 
+async function operadoresPeloVeiculo(supabase, operators, bookingId) {
   try {
     const { data: bk } = await supabase
       .from('bookings').select('id, service_id').eq('id', bookingId).maybeSingle();
@@ -538,6 +548,8 @@ export async function explicarRoteamento(supabase, bookingId) {
     };
   }
 
+  const desligou = await quemDesligouReserva(bookingId, supabase);
+  const semOsDesligados = (lista) => lista.map((o) => (desligou.has(o.id) ? { ...o, recebeu: false, motivo: 'desligou este serviço na tela Serviços' } : o));
   const byBooking  = await requiredVehiclesByBooking(supabase, [bk]);
   const vehicleIds = byBooking.get(bookingId) || [];
 
@@ -550,7 +562,7 @@ export async function explicarRoteamento(supabase, bookingId) {
                 + 'solicitação foi para TODOS os operadores. Costuma ser preço de '
                 + 'veículo não cadastrado para este passeio no Motor de Preços.',
       veiculos: [], modais: [], combo: false,
-      operadores: operators.map((o) => ({ id: o.id, nome: o.full_name, recebeu: true, motivo: 'filtro não pôde ser aplicado' })),
+      operadores: semOsDesligados(operators.map((o) => ({ id: o.id, nome: o.full_name, recebeu: true, motivo: 'filtro não pôde ser aplicado' }))),
     };
   }
 
@@ -591,8 +603,8 @@ export async function explicarRoteamento(supabase, bookingId) {
     veiculos: (nomesVeic.data || []).map((v) => ({ nome: v.name, modal: v.modal })),
     modais: [...modalIds],
     combo,
-    operadores: nenhum
+    operadores: semOsDesligados(nenhum
       ? operadores.map((o) => ({ ...o, recebeu: true, motivo: `${o.motivo} — mas recebeu pela rede de segurança` }))
-      : operadores,
+      : operadores),
   };
 }

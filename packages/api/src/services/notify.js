@@ -171,20 +171,21 @@ export async function notifyAdmins({ bookingId = null, templateKey = null, title
 }
 
 // Notifica TODAS os operadores ativos + admins (ex.: nova solicitação).
-export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = null, title, body, fleetBookingId = null, fleetModalSlug = null, exceto = null }) {
+export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = null, title, body, fleetBookingId = null, fleetModalSlug = null, servico = null, exceto = null }) {
   if (!body || isPrivateOperatorFixture(bookingId) || isPrivateOperatorFixture(fleetBookingId)) return
   try {
-    let recipients
+    let recipients, soEquipe = null
     if (fleetModalSlug) {
       // Cotação personalizada: nasce sem veículo, então o corte é o MODAL.
       // Sem isto ela caía no `else` abaixo e ia para TODO operador ativo —
       // a que só voa recebia pedido de translado de rua.
       const { operadoresDaCotacao } = await import('./fleet.js')
       const [ops, adminsRes] = await Promise.all([
-        operadoresDaCotacao(supabase, fleetModalSlug),
+        operadoresDaCotacao(supabase, fleetModalSlug, servico),
         supabase.from('users').select('id').eq('user_type', 'admin').eq('is_active', true),
       ])
       recipients = [...(ops || []).map((o) => ({ id: o.id })), ...(adminsRes.data || [])]
+      soEquipe = new Set((adminsRes.data || []).map((a) => a.id))
     } else if (fleetBookingId) {
       // Item 17: solicitação nova → só as coops com frota compatível + admins.
       const { eligibleOperatorsForBooking } = await import('./fleet.js')
@@ -193,6 +194,7 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
         supabase.from('users').select('id').eq('user_type', 'admin').eq('is_active', true),
       ])
       recipients = [...(ops || []).map((o) => ({ id: o.id })), ...(adminsRes.data || [])]
+      soEquipe = new Set((adminsRes.data || []).map((a) => a.id))
     } else {
       const { data } = await supabase
         .from('users')
@@ -246,6 +248,10 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
     }
     if (!recipients.length) return
 
+    // Só sobrou o admin: ele precisa saber que nenhuma agência está vendo.
+    const soAdmin = soEquipe && recipients.every((r) => soEquipe.has(r.id))
+    const texto = soAdmin ? `${body} Atenção: nenhuma agência foi avisada (serviço desligado por elas ou fora da região). Combine com uma delas.` : body
+
     const now = new Date().toISOString()
     const rows = recipients.map((r) => ({
       user_id:      r.id,
@@ -253,13 +259,13 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
       channel:      'internal',
       template_key: templateKey,
       title:        title || 'Turiva',
-      message_body: body,
+      message_body: texto,
       send_status:  'sent',
       sent_at:      now,
     }))
 
     await supabase.from('notifications').insert(rows)
-    for (const r of recipients) firePush(r.id, { title: title || 'Turiva', body, bookingId, templateKey })
+    for (const r of recipients) firePush(r.id, { title: title || 'Turiva', body: texto, bookingId, templateKey })
   } catch (err) {
     console.error('[notify] insert (operators/admin) falhou:', err.message)
   }

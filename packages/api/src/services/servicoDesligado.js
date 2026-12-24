@@ -1,0 +1,112 @@
+// Serviço da Turiva que a agência desligou na tela Serviços: além de sair da loja
+// dela (foraDaLoja, em lojaPedidos.js), os pedidos dele feitos no site oficial
+// deixam de chegar — na lista, nos avisos e no aceite. Sem linha na tabela, está
+// ligado. Não passam por aqui: o que a própria agência criou, os pedidos da loja
+// dela e o que ela já aceitou. Falha de leitura nunca esconde pedido.
+import { supabase } from '../supabase.js';
+import { servicosDoOperador } from './prioridadeAgencia.js';
+
+export const SERVICO_DESLIGADO = 'Você desligou este serviço na tela Serviços. Ligue de novo para atender os pedidos dele.';
+export const PEDIDO_COM_DESLIGADO = 'Este pedido tem um serviço que você desligou na tela Serviços. Ligue de novo para aceitar o pedido inteiro.';
+
+const chave = (s) => `${s.service_type}:${s.service_id}`;
+const unicos = (l) => [...new Set((l || []).filter(Boolean))];
+const falhou = (onde, e) => console.error('[servico-desligado] %s falhou — sem filtrar:', onde, e?.message);
+async function emLotes(ids, ler) {
+  const linhas = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await ler(ids.slice(i, i + 100));
+    if (error) throw error;
+    linhas.push(...(data || []));
+  }
+  return linhas;
+}
+
+// Passeios e rotas que esta agência desligou: Set('tour:<id>' | 'transfer:<id>').
+async function desligadosDe(operatorId, db) {
+  const { data, error } = await db.from('operator_service_preferences').select('entity_type, entity_id')
+    .eq('operator_id', operatorId).eq('is_active', false).in('entity_type', ['tour', 'transfer']);
+  if (error) throw error;
+  return new Set((data || []).map((p) => `${p.entity_type}:${p.entity_id}`));
+}
+
+// Quais agências desligaram algum destes serviços. Set(operator_id).
+export async function quemDesligou(servicos, db = supabase) {
+  const lista = (servicos || []).filter((s) => s?.service_id && ['tour', 'transfer'].includes(s.service_type));
+  if (!lista.length) return new Set();
+  try {
+    const quais = new Set(lista.map(chave));
+    const linhas = await emLotes(unicos(lista.map((s) => s.service_id)), (ids) => db.from('operator_service_preferences')
+      .select('operator_id, entity_type, entity_id').eq('is_active', false).in('entity_id', ids));
+    return new Set(linhas.filter((p) => quais.has(`${p.entity_type}:${p.entity_id}`)).map((p) => p.operator_id));
+  } catch (e) { falhou('leitura de quem desligou', e); return new Set(); }
+}
+
+// O carrinho é aceito inteiro ou nada: os outros itens dele que ainda esperam
+// alguém. Os que já têm agência não contam.
+const COLUNAS = 'id, service_type, service_id, order_group_id, operator_id, status_commercial, status_operational';
+const esperando = (b) => !b.operator_id && !['cancelled', 'expired'].includes(b.status_commercial) && b.status_operational !== 'cancelled';
+async function doMesmoPedido(reservas, db) {
+  const grupos = unicos(reservas.map((b) => b.order_group_id));
+  if (!grupos.length) return [];
+  return (await emLotes(grupos, (ids) => db.from('bookings').select(COLUNAS).in('order_group_id', ids))).filter(esperando);
+}
+
+// Quem não deve ser avisado desta reserva. Set(operator_id).
+export async function quemDesligouReserva(bookingId, db = supabase) {
+  try {
+    const { data, error } = await db.from('bookings').select(COLUNAS).eq('id', bookingId).maybeSingle();
+    if (error) throw error;
+    if (!data) return new Set();
+    return quemDesligou([data, ...await doMesmoPedido([data], db)], db);
+  } catch (e) { falhou('leitura da reserva', e); return new Set(); }
+}
+
+// Destas reservas do site oficial, as que não são mais para esta agência.
+// Set(booking.id). `pedido: false` olha cada uma sozinha (motor de pernas).
+export async function reservasDesligadas(reservas, operatorId, db = supabase, { pedido = true } = {}) {
+  const fora = new Set();
+  if (!reservas?.length) return fora;
+  try {
+    const off = await desligadosDe(operatorId, db);
+    if (!off.size) return fora;
+    const todas = [...reservas, ...(pedido ? await doMesmoPedido(reservas, db) : [])].filter((b) => off.has(chave(b)));
+    if (!todas.length) return fora;
+    const minhas = await servicosDoOperador(operatorId, todas, db);
+    const desligadas = todas.filter((b) => !minhas.has(b.service_id));
+    const ids = new Set(desligadas.map((b) => b.id)), grupos = new Set(pedido ? unicos(desligadas.map((b) => b.order_group_id)) : []);
+    for (const b of reservas) if (ids.has(b.id) || grupos.has(b.order_group_id)) fora.add(b.id);
+    return fora;
+  } catch (e) { falhou('filtro de reservas', e); return new Set(); }
+}
+
+// O mesmo para as cotações. Set(cotacao.id). Sob medida (sem passeio nem rota do
+// catálogo) não tem chave em Serviços: continua chegando. O que ela já respondeu
+// fica. Na ida e volta, só a ida guarda a rota: a volta acompanha.
+export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
+  const [service_type, tabela, coluna] = tipo === 'passeio' ? ['tour', 'tour_quotes', 'tour_id'] : ['transfer', 'transfer_quotes', 'route_id'];
+  const lista = unicos(ids);
+  if (!lista.length) return new Set();
+  try {
+    const off = await desligadosDe(operatorId, db);
+    if (![...off].some((k) => k.startsWith(service_type))) return new Set();
+    const pares = tipo === 'passeio' ? [] : await trechosDoGrupo(lista, db);
+    const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, ${coluna}`).in('id', l)))
+      .map((q) => ({ id: q.id, dela: q.quoted_by_user_id === operatorId, service_type, service_id: q[coluna] }));
+    const candidatas = cotacoes.filter((q) => q.service_id && off.has(chave(q)));
+    if (!candidatas.length) return new Set();
+    const minhas = await servicosDoOperador(operatorId, candidatas, db);
+    const desligadas = new Set(candidatas.filter((q) => !minhas.has(q.service_id)).map((q) => q.id));
+    const grupos = new Set(pares.filter((p) => desligadas.has(p.quote_id)).map((p) => p.group_id));
+    for (const p of pares) if (grupos.has(p.group_id)) desligadas.add(p.quote_id);
+    const respondidas = new Set(cotacoes.filter((q) => q.dela).map((q) => q.id));
+    return new Set(lista.filter((id) => desligadas.has(id) && !respondidas.has(id)));
+  } catch (e) { falhou('filtro de cotações', e); return new Set(); }
+}
+async function trechosDoGrupo(ids, db) {
+  try {
+    const ler = (coluna) => (l) => db.from('turiva_transfer_quote_group_legs').select('quote_id, group_id').in(coluna, l);
+    const grupos = unicos((await emLotes(ids, ler('quote_id'))).map((p) => p.group_id));
+    return grupos.length ? await emLotes(grupos, ler('group_id')) : [];
+  } catch { return []; }
+}

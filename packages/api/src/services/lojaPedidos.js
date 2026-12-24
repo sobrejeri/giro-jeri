@@ -7,6 +7,7 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
+import { cotacoesDesligadas } from './servicoDesligado.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 export const SLUG_LOJA = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
@@ -183,13 +184,18 @@ async function cotacoesDela(tipo, ids, operatorId, db) {
 }
 
 // Lista do painel: tira os pedidos das outras lojas e marca os da própria. No
-// plano Essencial a fila geral de cotações não aparece: só o que já é dela.
+// plano Essencial a fila geral de cotações não aparece: só o que já é dela. E o
+// passeio ou a rota que ela desligou em Serviços também não.
 export async function pedidosVisiveis(tipo, linhas, user, db = supabase) {
   const donos = await donosDosPedidos(tipo, (linhas || []).map((q) => q.id), db);
   let ficam = (linhas || []).filter((q) => !donos.has(q.id) || user.user_type === 'admin' || donos.get(q.id) === user.id);
   if (await semCotacao(user, db)) {
     const dela = await cotacoesDela(tipo, ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), user.id, db);
     ficam = ficam.filter((q) => donos.has(q.id) || dela.has(q.id));
+  }
+  if (user.user_type === 'operator') {
+    const fora = await cotacoesDesligadas(tipo, ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), user.id, db);
+    if (fora.size) ficam = ficam.filter((q) => !fora.has(q.id));
   }
   return ficam.map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q));
 }

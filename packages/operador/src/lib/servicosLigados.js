@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { servicosLigados } from './regraServicos'
 
-// O que a agência deixou ligado na tela Serviços, e por isso aparece na loja.
+// O que a agência deixou ligado na tela Serviços: aparece na loja e recebe pedidos.
 // Serviços e Minha loja leem daqui: os números são sempre os mesmos.
 export function useServicosLigados() {
   const passeios = useQuery({ queryKey: ['catalog-tours'], queryFn: () => api.getCatalogTours() })
