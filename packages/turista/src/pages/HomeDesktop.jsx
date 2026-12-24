@@ -28,7 +28,7 @@ const BENEFITS = [
   { icon: Headphones,    titleKey: 'localSupportTitle',  descKey: 'localSupportDesc' },
   { icon: Sparkles,      titleKey: 'quickBookingTitle',   descKey: 'quickBookingDesc' },
   { icon: Lock,          titleKey: 'securePayment',        descKey: 'securePaymentDesc' },
-  { icon: RefreshCcw,    titleKey: 'freeCancellation',     descKey: 'freeCancelDesc' },
+  { icon: RefreshCcw,    titleKey: 'cancelInApp',          descKey: 'cancelInAppDesc' },
 ]
 
 // Diferenciais do transfer

@@ -80,7 +80,7 @@ function Overlay({ children }) {
 function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
   const consulta=useQuery({queryKey:['controle-sinal',booking.id],queryFn:()=>api.consultarSinal(booking.id),gcTime:0,retry:1})
   const plano=consulta.data?.item
-  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'O Admin vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
+  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'Nossa equipe vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
   const { t } = useTranslation()
   return (
     <Overlay>

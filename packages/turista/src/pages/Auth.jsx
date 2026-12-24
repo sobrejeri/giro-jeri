@@ -425,7 +425,7 @@ export default function Auth({ defaultTab = 'login' }) {
               required
             />
             {/* Consentimento obrigatório: ler e aceitar termos, privacidade e
-                política de cancelamento (com as taxas de cancelamento). */}
+                política de cancelamento. */}
             <label className="flex items-start gap-3 py-1 cursor-pointer">
               <input
                 type="checkbox"
@@ -440,7 +440,7 @@ export default function Auth({ defaultTab = 'login' }) {
                 <a href={linkInterno('privacidade')} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Privacidade</a>
                 {' '}e a{' '}
                 <a href={linkInterno('cancelamento')} target="_blank" rel="noreferrer" className="text-brand font-semibold underline">Política de Cancelamento</a>
-                {' '}(inclui as taxas de cancelamento).
+                {' '}(depois do sinal pago, cada pedido passa por análise).
               </span>
             </label>
             <button

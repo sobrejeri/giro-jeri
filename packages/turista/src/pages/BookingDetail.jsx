@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -50,10 +51,12 @@ function fmt(v) {
 function CancelDialog({ bookingId, bookingCode, onConfirm, onClose, loading, error, paga }) {
   const consulta=useQuery({queryKey:['controle-sinal',bookingId],queryFn:()=>api.consultarSinal(bookingId),gcTime:0,retry:1})
   const plano=consulta.data?.item
-  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'O Admin vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
+  const aviso=consulta.isError?'Consulta indisponível. Reabra a reserva.':!consulta.data?'Consultando reserva…':plano?.decisao==='recusar'?'O pedido foi recusado. Entre em contato com o suporte.':plano?.pedido?'Pedido em revisão. A reserva continua ativa.':'Nossa equipe vai analisar o pedido. A reserva permanece ativa até a aprovação. Não há estorno automático.'
   const { t } = useTranslation()
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  // No <body>: dentro da página, um ancestral com transform prende o `fixed` e a
+  // janela abria cortada no topo quando a tela estava rolada.
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl">
         <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -95,7 +98,8 @@ function CancelDialog({ bookingId, bookingCode, onConfirm, onClose, loading, err
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -772,7 +776,7 @@ export default function BookingDetail() {
                 {/* Prazo por serviço: os Termos dão 24h para passeio e 72h
                     para transfer. O texto único de 24h prometia ao cliente
                     de transfer um prazo que o contrato não dá. */}
-                {t(booking.service_type === 'transfer' ? 'policy.transfer' : 'policy.tour')}
+                {t('policy.cancel')}
               </p>
             </div>
           </div>

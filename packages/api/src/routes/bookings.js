@@ -21,7 +21,6 @@ import { sweepExpiredLegBookings } from '../services/legFlow.js';
 import { cancelExpiredUnpaidBookings } from '../services/bookingExpiry.js';
 import { reconciliarPagamentosDoCliente } from '../services/paymentReconcile.js';
 import { onPaymentApproved, getOperatorMp } from './payments.js';
-import dayjs from 'dayjs';
 import { checkQuoteOnly } from '../services/sobCotacao.js';
 
 const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
@@ -746,9 +745,6 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
       if(estado==='em_revisao'){avisarPedidoDeCancelamento(booking,cancel_reason);return res.status(202).json({estado});}
       return res.status(409).json({error:'Pedido indisponível ou já decidido. Consulte a reserva.'});
     }
-    // Verifica política de cancelamento
-    const { free, hoursLeft } = checkCancellationPolicy(booking);
-
     const { data, error } = await supabase
       .from('bookings')
       .update({
@@ -797,13 +793,7 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
 
     res.json({
       booking: data,
-      cancellation: {
-        free,
-        hoursLeft: Math.round(hoursLeft),
-        message: free
-          ? 'Cancelamento gratuito. Reembolso será processado em até 5 dias úteis.'
-          : 'Cancelamento fora do prazo. Sujeito a análise de reembolso pela operação.',
-      },
+      cancellation: { message: 'Reserva cancelada. Se houve pagamento, a equipe analisa a devolução.' },
     });
   } catch (err) { next(err); }
 });
@@ -900,14 +890,6 @@ async function avisarDecisaoDoCancelamento(id, aprovado) {
   if (b.operator_id) notifyUser({ userId: b.operator_id, ...base, body: aprovado
     ? `O ${tipo} ${b.booking_code} foi cancelado e saiu da sua agenda.` : `O ${tipo} ${b.booking_code} continua valendo. Siga com o atendimento.` });
   if (aprovado && b.affiliate_id) await (await import('../services/affiliateCommission.js')).cancelAffiliateCommission(b);
-}
-
-function checkCancellationPolicy(booking) {
-  const serviceAt  = dayjs(`${booking.service_date}T${booking.service_time}`);
-  const now        = dayjs();
-  const hoursLeft  = serviceAt.diff(now, 'hour', true);
-  const minHours   = booking.service_type === 'transfer' ? 72 : 24; // 3 dias / 24h
-  return { free: hoursLeft >= minHours, hoursLeft };
 }
 
 async function getServiceSnapshot(serviceType, serviceId) {

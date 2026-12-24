@@ -27,8 +27,6 @@ const SETTING_LABELS = {
   platform_fee_percent:       'Comissão da plataforma (%)',
   quote_expiry_hours:         'Expiração de cotações (horas)',
   transfer_min_advance_hours: 'Antecedência mínima transfer (h)',
-  cancellation_tour_hours:    'Cancelamento de passeio (h)',
-  cancellation_transfer_days: 'Cancelamento de transfer (dias)',
   timezone_default:           'Fuso horário padrão',
   currency_default:           'Moeda padrão',
   gateway_fee_percent:        'Taxa do gateway (%)',
@@ -47,7 +45,6 @@ const SETTING_LABELS = {
   booking_deposit_percent:      'Entrada para reserva com depósito (%)',
   booking_legs_engine_enabled:  'Motor de trechos (pedido dividido)',
   leg_payment_window_minutes:   'Prazo de pagamento por trecho (min)',
-  cancellation_hours_tour:      'Cancelamento grátis de passeio (h antes)',
   tourism_tax_per_person:       'Taxa de turismo por pessoa (R$)',
   platform_name:                'Nome da plataforma',
 }
@@ -56,11 +53,15 @@ const SETTING_LABELS = {
 // Sistema, senão apareciam em dois lugares, uma delas como configuração crua.
 const APARENCIA_KEYS = new Set(['home_banner_image_url', 'home_banner_title', 'home_banner_subtitle'])
 
+// Prazos de "cancelamento grátis" da regra antiga: nenhuma tela nem o servidor
+// lê estes valores. O cancelamento com sinal pago passa por revisão manual.
+const SEM_EFEITO_KEYS = new Set(['cancellation_tour_hours', 'cancellation_transfer_days', 'cancellation_hours_tour'])
+
 // Grupos da aba Sistema, na ordem em que aparecem. A lista era corrida, com
 // dezenas de chaves técnicas misturadas; agora cada parâmetro cai num assunto
 // pelo nome (chave nova sem regra vai para "Outros", nunca some).
 const GRUPOS_SISTEMA = [
-  { id: 'reservas',   titulo: 'Reservas e cancelamento' },
+  { id: 'reservas',   titulo: 'Reservas' },
   { id: 'translados', titulo: 'Translados' },
   { id: 'comissoes',  titulo: 'Comissões e taxas' },
   { id: 'pagamentos', titulo: 'Pagamentos (avançado)' },
@@ -313,7 +314,7 @@ function TabSistema({ settings, qc }) {
     },
   })
 
-  const filtered = settings.filter((s) => !PAYMENT_KEYS.has(s.setting_key) && !APARENCIA_KEYS.has(s.setting_key))
+  const filtered = settings.filter((s) => !PAYMENT_KEYS.has(s.setting_key) && !APARENCIA_KEYS.has(s.setting_key) && !SEM_EFEITO_KEYS.has(s.setting_key))
   const q = busca.trim().toLocaleLowerCase('pt-BR')
   const visiveis = q
     ? filtered.filter((s) => [s.setting_key, SETTING_LABELS[s.setting_key], s.description]

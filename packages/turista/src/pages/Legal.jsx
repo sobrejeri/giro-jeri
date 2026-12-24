@@ -84,55 +84,46 @@ function Privacidade() {
   )
 }
 
-// Política de cancelamento — taxa cresce conforme a proximidade do serviço.
+// Política de cancelamento — revisão manual depois do sinal pago.
 // Sem i18n de propósito: texto legal fixo em pt-BR.
-function LinhaTaxa({ quando, taxa, cor = 'text-gray-800' }) {
-  return (
-    <div className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
-      <span className="text-[13px] text-gray-600">{quando}</span>
-      <span className={`text-[13px] font-bold ${cor}`}>{taxa}</span>
-    </div>
-  )
-}
-
 function Cancelamento() {
   return (
     <div className="space-y-6">
-      <Section title="Como funciona">
+      <Section title="Antes de pagar">
         <p>
-          Você pode cancelar uma reserva a qualquer momento. A taxa de cancelamento
-          depende de <strong>quanto falta para o serviço</strong>: quanto mais perto,
-          maior a taxa — porque o operador já se organizou para te atender. O restante
-          do valor é estornado.
+          Você pode cancelar a qualquer momento, <strong>sem nenhum custo</strong>.
         </p>
       </Section>
 
-      <Section title="Translados (transfer)">
-        <div className="bg-gray-50 rounded-xl px-3 py-1">
-          <LinhaTaxa quando="7 dias ou mais de antecedência" taxa="Sem taxa" cor="text-emerald-600" />
-          <LinhaTaxa quando="De 48h a 7 dias" taxa="2%" />
-          <LinhaTaxa quando="De 24h a 48h" taxa="5%" />
-          <LinhaTaxa quando="De 12h a 24h" taxa="7%" />
-          <LinhaTaxa quando="Menos de 12h" taxa="10%" cor="text-red-500" />
-        </div>
-      </Section>
-
-      <Section title="Passeios">
-        <div className="bg-gray-50 rounded-xl px-3 py-1">
-          <LinhaTaxa quando="Mais de 1 hora de antecedência" taxa="Sem taxa" cor="text-emerald-600" />
-          <LinhaTaxa quando="De 30 min a 1 hora" taxa="2%" />
-          <LinhaTaxa quando="De 5 a 30 min" taxa="5%" />
-          <LinhaTaxa quando="Menos de 5 min" taxa="7%" cor="text-red-500" />
-        </div>
-      </Section>
-
-      <Section title="Observações">
+      <Section title="Depois do sinal pago">
         <p>
-          A taxa incide sobre o valor total da reserva e é descontada do estorno.
-          Reservas ainda <strong>aguardando aceite</strong> (não pagas) podem ser
-          canceladas sem qualquer custo. Em caso de cancelamento pelo operador ou por
-          força maior, o valor é estornado integralmente.
+          O cancelamento passa por <strong>análise da nossa equipe</strong>, caso a caso,
+          porque o operador já se organizou para te atender.
         </p>
+        <ol className="list-decimal space-y-1.5 pl-5">
+          <li>Abra a reserva em <strong>Minhas reservas</strong>, toque em <strong>Cancelar</strong> e depois em <strong>Solicitar análise</strong>.</li>
+          <li>A reserva <strong>continua ativa</strong> até a nossa resposta.</li>
+          <li>A devolução do sinal <strong>não é automática</strong>: quando aprovada, é feita pela nossa equipe.</li>
+        </ol>
+        <p>O saldo do embarque só é pago no dia do serviço, então não entra na devolução.</p>
+      </Section>
+
+      <Section title="Se o cancelamento for do operador">
+        <p>
+          Cancelamentos feitos pelo operador, por condições climáticas, segurança ou força
+          maior dão direito a remarcação ou à devolução integral do que você pagou.
+        </p>
+      </Section>
+
+      <Section title="Vagas de estacionamento">
+        <p>
+          As vagas têm um prazo próprio de reembolso, mostrado na tela antes de você
+          confirmar o cancelamento.
+        </p>
+      </Section>
+
+      <Section title="Seus direitos">
+        <p>Esta política não reduz os direitos garantidos por lei ao consumidor.</p>
       </Section>
     </div>
   )
@@ -162,7 +153,7 @@ export default function Legal() {
                 {isCancelamento ? 'Política de Cancelamento'
                   : isPrivacidade ? t('legalPg.privacyTitle') : t('legalPg.termsTitle')}
               </h1>
-              <p className="text-[12px] text-gray-400">{t('legalPg.updatedAt', { date: t('legalPg.updatedDate') })}</p>
+              <p className="text-[12px] text-gray-400">{t('legalPg.updatedAt', { date: t(isPrivacidade ? 'legalPg.updatedDatePrivacy' : 'legalPg.updatedDate') })}</p>
             </div>
           </div>
 

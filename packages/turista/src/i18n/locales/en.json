@@ -637,8 +637,8 @@
     "seeAll": "See all",
     "sponsored": "Sponsored",
     "benefits": {
-      "cancelTitle": "Flexible cancellation",
-      "cancelText": "Up to 24h before the tour",
+      "cancelTitle": "Cancel in the app",
+      "cancelText": "Reviewed by our team",
       "supportTitle": "Fast support",
       "supportText": "Over WhatsApp",
       "payTitle": "Secure payment",
@@ -752,7 +752,7 @@
     "finalCtaDesc": "Book your tour in minutes",
     "view": "View",
     "dailyDepartures": "Daily departures",
-    "freeCancellation": "Free cancellation",
+    "cancelInApp": "Cancel in the app",
     "platformSupport": "Support through the platform",
     "secureBooking": "Secure booking",
     "localSupportTitle": "Local support",
@@ -761,7 +761,7 @@
     "quickBookingDesc": "Choose your tour and book in just a few clicks.",
     "securePayment": "Secure payment",
     "securePaymentDesc": "Protected environment with multiple payment methods.",
-    "freeCancelDesc": "Cancel free of charge up to 24h before the tour.",
+    "cancelInAppDesc": "Send your request in the app and our team reviews each case.",
     "comfortableVehicles": "Comfortable vehicles",
     "experiencedDrivers": "Experienced drivers",
     "guaranteedPunctuality": "Guaranteed punctuality",
@@ -1074,8 +1074,6 @@
     "summaryTitle": "Transfer summary",
     "vehiclesTotal": "Vehicles total",
     "summaryFootnote": "Date, time and any seasonal surcharges are set when you continue, in the cart.",
-    "driverInfoRoute": "The driver will meet you at the pickup point with an identified sign. Free cancellation up to 72h before.",
-    "driverInfoDesktop": "The driver will meet you at the pickup point with an identified sign. Free cancellation up to 72h before. Your booking is sent to the operator after payment.",
     "selectVehicle": "Select a vehicle",
     "selectVehicleOption": "Select the vehicle",
     "selectRoute": "Select the route",
@@ -1331,8 +1329,7 @@
       "phoneTitle": "Call support"
     },
     "policy": {
-      "title": "Cancellation policy",
-      "text": "Free cancellation up to 24h before the tour. After that, a fee may apply."
+      "title": "Cancellation policy"
     },
     "dispatchCard": {
       "title": "Driver assigned",
@@ -1433,8 +1430,7 @@
       "invalid": "Invalid coupon"
     },
     "policy": {
-      "title": "Cancellation policy",
-      "description": "Free cancellation up to 24h before. After that, a fee may apply."
+      "title": "Cancellation policy"
     },
     "notice": {
       "sentToCoops": "Your booking will be sent to the operators. You only pay after one accepts."
@@ -1600,7 +1596,8 @@
     "privacyTitle": "Privacy Policy",
     "privacyTab": "Privacy",
     "updatedAt": "Updated on {{date}}",
-    "updatedDate": "June 10, 2026",
+    "updatedDate": "December 24, 2026",
+    "updatedDatePrivacy": "June 10, 2026",
     "terms": {
       "section1": {
         "title": "1. About Turiva",
@@ -1616,7 +1613,7 @@
       },
       "section4": {
         "title": "4. Cancellation and refund",
-        "body": "Tours: free cancellation up to 24 hours before the scheduled time. Transfers: free cancellation up to 72 hours before. After these deadlines, the amount may be withheld in full or in part. Cancellations due to weather or safety conditions, decided by the operator, entitle you to rescheduling or a full refund."
+        "body": "Before payment, the booking can be cancelled at no cost. After the deposit is paid, cancellation is requested in the app and reviewed manually, case by case. The booking stays active until we reply, and the deposit is not refunded automatically. Cancellations due to weather or safety conditions, decided by the operator, entitle you to rescheduling or a full refund. Consumer rights guaranteed by law remain in force."
       },
       "section5": {
         "title": "5. Community conduct",
@@ -1841,7 +1838,6 @@
     "morePerson": "One more person"
   },
   "policy": {
-    "tour": "Free cancellation up to 24h before the tour. After that, a fee may apply.",
-    "transfer": "Free cancellation up to 72h before the transfer. After that, a fee may apply."
+    "cancel": "Before paying, you can cancel at no cost. After the deposit is paid, request the cancellation in the app: our team reviews each case, and the deposit is not refunded automatically."
   }
 }

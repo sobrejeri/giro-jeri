@@ -637,8 +637,8 @@
     "seeAll": "Ver todos",
     "sponsored": "Patrocinado",
     "benefits": {
-      "cancelTitle": "Cancelación flexible",
-      "cancelText": "Hasta 24h antes del paseo",
+      "cancelTitle": "Cancelación en la app",
+      "cancelText": "Con análisis del equipo",
       "supportTitle": "Atención rápida",
       "supportText": "Por WhatsApp",
       "payTitle": "Pago seguro",
@@ -752,7 +752,7 @@
     "finalCtaDesc": "Reserva tu tour en minutos",
     "view": "Ver",
     "dailyDepartures": "Salidas todos los días",
-    "freeCancellation": "Cancelación gratuita",
+    "cancelInApp": "Cancelación en la app",
     "platformSupport": "Atención por la plataforma",
     "secureBooking": "Reserva segura",
     "localSupportTitle": "Atención local",
@@ -761,7 +761,7 @@
     "quickBookingDesc": "Elige tu tour y reserva en pocos clics.",
     "securePayment": "Pago seguro",
     "securePaymentDesc": "Entorno protegido y múltiples formas de pago.",
-    "freeCancelDesc": "Cancela sin costo hasta 24h antes del tour.",
+    "cancelInAppDesc": "Solicítala en la app y nuestro equipo analiza cada caso.",
     "comfortableVehicles": "Vehículos cómodos",
     "experiencedDrivers": "Conductores experimentados",
     "guaranteedPunctuality": "Puntualidad garantizada",
@@ -1074,8 +1074,6 @@
     "summaryTitle": "Resumen del traslado",
     "vehiclesTotal": "Total de vehículos",
     "summaryFootnote": "La fecha, el horario y posibles recargos de temporada se definen al continuar, en el carrito.",
-    "driverInfoRoute": "El conductor estará en el punto de embarque con cartel identificado. Cancelación gratuita hasta 72h antes.",
-    "driverInfoDesktop": "El conductor estará en el punto de embarque con cartel identificado. Cancelación gratuita hasta 72h antes. Tu reserva se envía al operador tras el pago.",
     "selectVehicle": "Selecciona un vehículo",
     "selectVehicleOption": "Selecciona el vehículo",
     "selectRoute": "Selecciona la ruta",
@@ -1331,8 +1329,7 @@
       "phoneTitle": "Llamar a soporte"
     },
     "policy": {
-      "title": "Política de cancelación",
-      "text": "Cancelación gratuita hasta 24h antes del paseo. Después de ese plazo, puede aplicarse una tarifa."
+      "title": "Política de cancelación"
     },
     "dispatchCard": {
       "title": "Conductor asignado",
@@ -1433,8 +1430,7 @@
       "invalid": "Cupón inválido"
     },
     "policy": {
-      "title": "Política de cancelación",
-      "description": "Cancelación gratuita hasta 24h antes. Después de ese plazo, puede haber un cargo."
+      "title": "Política de cancelación"
     },
     "notice": {
       "sentToCoops": "Tu reserva será enviada a los operadores. Solo pagas después de que una la acepte."
@@ -1600,7 +1596,8 @@
     "privacyTitle": "Política de Privacidad",
     "privacyTab": "Privacidad",
     "updatedAt": "Actualizado el {{date}}",
-    "updatedDate": "10 de junio de 2026",
+    "updatedDate": "24 de diciembre de 2026",
+    "updatedDatePrivacy": "10 de junio de 2026",
     "terms": {
       "section1": {
         "title": "1. Sobre Turiva",
@@ -1616,7 +1613,7 @@
       },
       "section4": {
         "title": "4. Cancelación y reembolso",
-        "body": "Paseos: cancelación gratuita hasta 24 horas antes del horario marcado. Traslados: cancelación gratuita hasta 72 horas antes. Después de esos plazos, el valor podrá ser retenido total o parcialmente. Las cancelaciones por condiciones climáticas o de seguridad, decididas por el operador, dan derecho a reprogramación o reembolso íntegro."
+        "body": "Antes del pago, la reserva puede cancelarse sin costo. Después de pagar la seña, la cancelación se solicita en la aplicación y se analiza manualmente, caso por caso. La reserva sigue activa hasta la respuesta, y la devolución de la seña no es automática. Las cancelaciones por condiciones climáticas o de seguridad, decididas por el operador, dan derecho a reprogramación o reembolso íntegro. Los derechos garantizados por ley al consumidor siguen vigentes."
       },
       "section5": {
         "title": "5. Conducta en la comunidad",
@@ -1841,7 +1838,6 @@
     "morePerson": "Una persona más"
   },
   "policy": {
-    "tour": "Cancelación gratuita hasta 24h antes del paseo. Pasado ese plazo, puede aplicarse una tarifa.",
-    "transfer": "Cancelación gratuita hasta 72h antes del traslado. Pasado ese plazo, puede aplicarse una tarifa."
+    "cancel": "Antes de pagar, puedes cancelar sin costo. Después de pagar la seña, solicita la cancelación en la app: nuestro equipo analiza cada caso y la devolución de la seña no es automática."
   }
 }

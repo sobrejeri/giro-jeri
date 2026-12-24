@@ -395,14 +395,14 @@ export default function TourDetail() {
                 </ul>
               </Card>
             )}
-            {tour.cancellation_policy_text && (
-              <Card className="p-5">
-                <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                  <XCircle size={16} className="text-red-400" /> {t('tourDetailPg.cancellation')}
-                </h4>
-                <p className="text-sm text-gray-600">{tour.cancellation_policy_text}</p>
-              </Card>
-            )}
+            {/* A regra é uma só para todos os passeios. O texto antigo do cadastro
+                (cancellation_policy_text) prometia "gratuito até 24h". */}
+            <Card className="p-5">
+              <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <XCircle size={16} className="text-red-400" /> {t('tourDetailPg.cancellation')}
+              </h4>
+              <p className="text-sm text-gray-600">{t('policy.cancel')}</p>
+            </Card>
           </div>
 
           {tour.tour_schedules && tour.tour_schedules.length > 0 && (
