@@ -25,6 +25,20 @@ export function precoDoPacote(linha, ajustes, pacote) {
   if (linha?.valor != null && (linha.pacote || null) === pacote) return Number(linha.valor);
   return Number(pacote ? ajustes?.[`valor_${pacote}`] : ajustes?.valor_padrao) || null;
 }
+// ── Mensal ou anual ─────────────────────────────────────
+// O anual é o preço de 12 meses com o desconto que o admin escolheu em "Pix e
+// valor". Nunca mexeu lá = 20%; deixou em branco = não oferece o anual.
+export const MES = 30, ANO = 365;
+export const PERIODOS = { mensal: MES, anual: ANO };
+const doAjuste = (v, padrao) => (v === undefined ? padrao : v === null || v === '' || !(Number(v) >= 0) ? null : Number(v));
+export const descontoAnual = (ajustes) => doAjuste(ajustes?.desconto_anual, 20);
+export const precoAnual = (mensal, desconto) => (!mensal || desconto === null ? null : Math.round(Math.round(mensal * 100) * 12 * (100 - desconto) / 100) / 100);
+// Dias grátis do Completo para a agência que se cadastra pelo link. 0 = sem oferta.
+export const diasGratis = (ajustes) => doAjuste(ajustes?.dias_gratis, MES) || 0;
+
+// "1 mês", "2 meses" ou "15 dias".
+export const emMeses = (d) => (d > 0 && d % MES === 0 ? `${d / MES} ${d === MES ? 'mês' : 'meses'}` : `${d} dia${d === 1 ? '' : 's'}`);
+
 // Dias que restam ao trocar de plano (mesma conta de turiva_converter_dias).
 export function converterDias(resta, diaAntes, diaNovo) {
   if (!(resta > 0)) return 0;

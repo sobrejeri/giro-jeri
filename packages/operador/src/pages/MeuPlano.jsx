@@ -1,17 +1,13 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, MessageCircle, Minus } from 'lucide-react'
+import { MessageCircle } from 'lucide-react'
 import { PageSpinner } from '../components/ui/Spinner'
+import ComparaPlanos from '../components/ComparaPlanos'
 import { ComoPagar, ConvitePersonalizada, SeusPagamentos, useMensalidade } from '../components/Mensalidade'
-import { COMPARACAO, contador, dataBR, linkZap, temPlanos } from '../lib/mensalidade'
+import { contador, dataBR, linkZap, temPlanos } from '../lib/mensalidade'
 import { useAuth } from '../contexts/AuthContext'
 
 // Meu plano: o que a agência tem hoje, a diferença entre os planos e o pagamento.
-const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: Number(v) % 1 ? 2 : 0 })
-const PLANOS = [['essencial', 'Essencial'], ['completo', 'Completo']]
-const Marca = ({ v }) => (v === true ? <><Check size={19} className="mx-auto text-emerald-600" aria-hidden="true"/><span className="sr-only">Tem</span></>
-  : v === false ? <><Minus size={19} className="mx-auto text-gray-300" aria-hidden="true"/><span className="sr-only">Não tem</span></>
-  : <span className={'text-[13px] font-bold ' + (v === 'Zero' ? 'text-emerald-700' : 'text-gray-700')}>{v}</span>)
 
 export default function MeuPlano() {
   const { user } = useAuth()
@@ -43,13 +39,7 @@ export default function MeuPlano() {
 
     {temPlanos(m) && <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-labelledby="comparar">
       <h2 id="comparar" className="text-lg font-bold text-gray-900">Compare os planos</h2>
-      <table className="mt-3 w-full table-fixed border-collapse text-left">
-        <colgroup><col/><col className="w-[27%] sm:w-40"/><col className="w-[27%] sm:w-40"/></colgroup>
-        <thead><tr className="align-top"><td/>{PLANOS.map(([id, nome]) => <th key={id} scope="col" className="px-1 pb-3 text-center sm:px-2"><span className="block text-[14px] font-bold text-gray-900 sm:text-[15px]">{nome}</span>
-          {preco(id) && <span className="block text-[12px] font-semibold text-gray-500">{brl(preco(id))}/mês</span>}<Acao id={id} nome={nome}/></th>)}</tr></thead>
-        <tbody>{COMPARACAO.map(([rotulo, e, co]) => <tr key={rotulo} className="border-t border-gray-100"><th scope="row" className="py-3 pr-2 text-[13px] font-medium leading-snug text-gray-700 sm:text-[14px]">{rotulo}</th>
-          <td className="px-1 py-3 text-center"><Marca v={e}/></td><td className="px-1 py-3 text-center"><Marca v={co}/></td></tr>)}</tbody>
-      </table>
+      <div className="mt-3"><ComparaPlanos desconto={m.desconto_anual} planos={(m.pacotes || []).map((p) => ({ ...p, anual: p.anual?.valor }))} topo={(id, nome) => <Acao id={id} nome={nome}/>}/></div>
       <div className="mt-3 rounded-xl bg-gray-50 p-4 text-[13px] leading-relaxed text-gray-600"><p className="font-bold text-gray-900">Como funciona o zero comissão</p>
         <p className="mt-1">O cliente paga o sinal pela sua loja e o restante para você no embarque. A Turiva repassa o sinal para a sua conta, descontando só a taxa do Mercado Pago.</p></div>
     </section>}

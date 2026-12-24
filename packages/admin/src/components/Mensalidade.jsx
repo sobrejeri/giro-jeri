@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import Modal from './ui/Modal'
-import { PACOTES, vencimentoAoPagar } from '../../../api/src/lib/mensalidade.js'
+import { ANO, PACOTES, descontoAnual, diasGratis, emMeses, precoAnual, vencimentoAoPagar } from '../../../api/src/lib/mensalidade.js'
 
 export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dataBR = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/')
 const dias = n => `${n} dia${n === 1 ? '' : 's'}`
 const FORMAS = [['pix', 'Pix'], ['cartao', 'Cartão'], ['dinheiro', 'Dinheiro'], ['outro', 'Outro']]
-const PERIODOS = [[30, '30 dias'], [90, '90 dias'], [180, '180 dias'], [365, '365 dias']]
+const PERIODOS = [[30, '1 mês'], [90, '3 meses'], [180, '6 meses'], [ANO, '1 ano']]
 const campo = 'mt-1 h-11 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 text-gray-100'
 const paraValor = t => { const s = String(t || '').replace(/[^\d,.]/g, ''); return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) || null }
 const paraTexto = v => v == null || v === '' ? '' : Number(v).toFixed(2).replace('.', ',')
@@ -17,6 +17,8 @@ export const nomeDoPlano = m => PACOTES[m?.pacote] || null
 // Preço da tabela ("Pix e valor") para o plano; sem plano, o valor padrão.
 const precoDaTabela = (ajustes, pacote) => Number(ajustes?.[pacote ? 'valor_' + pacote : 'valor_padrao']) || null
 const precoDe = (m, ajustes, pacote) => ((m?.pacote || null) === pacote && m?.valor) || precoDaTabela(ajustes, pacote)
+// Quanto dá o período escolhido: 1 ano sai com o desconto do anual.
+const precoDoPeriodo = (mensal, dias, ajustes) => (!mensal ? null : dias === ANO ? precoAnual(mensal, descontoAnual(ajustes) ?? 0) : Math.round(mensal * 100) * Math.round(dias / 30) / 100)
 const ESSENCIAL_COMPLETO = { essencial: 'Só valores fixos. Não recebe pedidos de cotação. Comissão normal em todas as vendas.', completo: 'Recebe cotação e não paga comissão no que vende na própria loja. A taxa do Mercado Pago sai da parte dela.' }
 
 export function textoMensalidade(m) {
@@ -66,9 +68,9 @@ function TrocarPlano({ agencia, m, ajustes, onClose }) {
 
 function Pagar({ agencia, m, ajustes, planos, onClose }) {
   const [pacote, setPacote] = useState((planos && m.pacote_pedido) || m.pacote || null)
-  const [valor, setValor] = useState(paraTexto(precoDe(m, ajustes, pacote)))
-  const escolher = p => { setPacote(p); setValor(paraTexto(precoDe(m, ajustes, p))) }
-  const [periodo, setPeriodo] = useState(30)
+  const [periodo, setPeriodo] = useState(m.avisou_pagamento_em && m.periodo_pedido === 'anual' ? ANO : 30)
+  const [valor, setValor] = useState(paraTexto(precoDoPeriodo(precoDe(m, ajustes, pacote), periodo, ajustes)))
+  const escolher = (p, d = periodo) => { setPacote(p); setPeriodo(d); setValor(paraTexto(precoDoPeriodo(precoDe(m, ajustes, p), d, ajustes))) }
   const [forma, setForma] = useState('pix')
   const [obs, setObs] = useState('')
   const [chave] = useState(() => crypto.randomUUID())
@@ -80,16 +82,16 @@ function Pagar({ agencia, m, ajustes, planos, onClose }) {
   // A mesma conta do banco: na troca de plano, os dias que restam são convertidos pelo preço.
   const novo = vencimentoAoPagar(m, pacote, paraValor(valor) || 0, ultimoPago, undefined, periodo)
   return <form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
-    {planos && <EscolhaPlano valor={pacote} onChange={escolher} comNenhum={!m.pacote} ajustes={ajustes}/>}
-    {m.pacote_pedido && m.avisou_pagamento_em && <p className="text-sm text-sky-300">A agência avisou que pagou o plano {PACOTES[m.pacote_pedido]}.</p>}
+    {planos && <EscolhaPlano valor={pacote} onChange={p => escolher(p)} comNenhum={!m.pacote} ajustes={ajustes}/>}
+    {m.pacote_pedido && m.avisou_pagamento_em && <p className="text-sm text-sky-300">A agência avisou que pagou o plano {PACOTES[m.pacote_pedido]}{m.periodo_pedido === 'anual' ? ' por 1 ano' : ''}. Confira o valor que caiu.</p>}
+    <Escolha rotulo="Período pago" itens={PERIODOS} valor={periodo} onChange={d => escolher(pacote, d)}/>
     <label className="block text-sm text-gray-400">Valor recebido (R$)<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
-    <Escolha rotulo="Período pago" itens={PERIODOS} valor={periodo} onChange={setPeriodo}/>
     <Escolha rotulo="Forma" itens={FORMAS} valor={forma} onChange={setForma}/>
     <label className="block text-sm text-gray-400">Observação (opcional)<input value={obs} maxLength={300} onChange={e => setObs(e.target.value)} className={campo}/></label>
     <p className="text-sm text-gray-300">Novo vencimento: <strong className="text-white">{dataBR(novo.vence_em)}</strong>{novo.dias_antes !== novo.dias_depois && <span className="block text-gray-400">Troca de plano: {novo.dias_antes === 1 ? 'o dia que restava vira' : `os ${dias(novo.dias_antes)} que restavam viram`} {dias(novo.dias_depois)}, pelo preço novo.</span>}</p>
     <Erro m={acao}/><Principal disabled={acao.isPending || !paraValor(valor)}>{acao.isPending ? 'Registrando…' : m.bloqueada ? 'Registrar e liberar acesso' : 'Registrar pagamento'}</Principal>
     {historico.data?.length > 0 && <div><h3 className="text-sm font-bold text-gray-200">Pagamentos anteriores</h3><ul className="mt-1 divide-y divide-gray-700 text-sm text-gray-400">{historico.data.map(p =>
-      <li key={p.id} className="py-2"><div className="flex justify-between gap-3"><span className={p.cancelado_em ? 'line-through' : ''}>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {dias(p.dias)}{p.pacote ? ` · ${PACOTES[p.pacote]}` : ''}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className={'shrink-0 text-gray-200 ' + (p.cancelado_em ? 'line-through' : '')}>{brl(p.valor)}</strong></div>
+      <li key={p.id} className="py-2"><div className="flex justify-between gap-3"><span className={p.cancelado_em ? 'line-through' : ''}>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {FORMAS.find(f => f[0] === p.forma)?.[1]} · {PERIODOS.find(x => x[0] === p.dias)?.[1] || dias(p.dias)}{p.pacote ? ` · ${PACOTES[p.pacote]}` : ''}{p.observacao ? ` · ${p.observacao}` : ''}</span><strong className={'shrink-0 text-gray-200 ' + (p.cancelado_em ? 'line-through' : '')}>{brl(p.valor)}</strong></div>
         {p.cancelado_em ? <span className="text-xs">Desfeito</span> : p.id === ultimo && <button type="button" disabled={desfazer.isPending} onClick={() => certeza ? desfazer.mutate(p.id) : setCerteza(true)} className="mt-1 h-8 text-xs font-bold text-amber-300">{certeza ? 'Confirmar: desfazer e voltar o vencimento' : 'Registrei errado, desfazer'}</button>}</li>)}</ul><Erro m={desfazer}/></div>}
   </form>
 }
@@ -128,13 +130,15 @@ function Cobranca({ agencia, m, ajustes, planos, onClose }) {
   </form>
 }
 
-export function AjustesMensalidade({ atual, pixDisponivel, planos, onClose }) {
+export function AjustesMensalidade({ atual, pixDisponivel, planos, anual, onClose }) {
   const [chave, setChave] = useState(atual.pix_chave || '')
   const [nome, setNome] = useState(atual.pix_nome || '')
   const [valor, setValor] = useState(paraTexto(atual.valor_padrao))
   const [essencial, setEssencial] = useState(paraTexto(atual.valor_essencial)), [completo, setCompleto] = useState(paraTexto(atual.valor_completo))
   const [auto, setAuto] = useState(atual.pix_automatico === 'true')
-  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_automatico: auto, pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor), ...(planos ? { valor_essencial: paraValor(essencial), valor_completo: paraValor(completo) } : {}) }), onClose)
+  const [desconto, setDesconto] = useState(String(descontoAnual(atual) ?? '')), [gratis, setGratis] = useState(String(diasGratis(atual)))
+  const inteiro = t => t === '' ? null : Number(t), porAno = t => precoAnual(paraValor(t), inteiro(desconto))
+  const acao = useAcao(() => api.salvarAjustesMensalidade({ pix_automatico: auto, pix_chave: chave.trim(), pix_nome: nome.trim(), valor_padrao: paraValor(valor), ...(planos ? { valor_essencial: paraValor(essencial), valor_completo: paraValor(completo) } : {}), ...(planos && anual ? { desconto_anual: inteiro(desconto), dias_gratis: inteiro(gratis) || 0 } : {}) }), onClose)
   return <Modal open onClose={onClose} title="Pix e valor da mensalidade"><form className="space-y-4" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
     <label className="block text-sm text-gray-400">Chave Pix que recebe<input value={chave} maxLength={140} onChange={e => setChave(e.target.value)} className={campo}/></label>
     <label className="block text-sm text-gray-400">Nome que aparece no Pix<input value={nome} maxLength={80} onChange={e => setNome(e.target.value)} className={campo}/></label>
@@ -142,6 +146,11 @@ export function AjustesMensalidade({ atual, pixDisponivel, planos, onClose }) {
       <label className="block text-sm text-gray-400">Essencial, por mês (R$)<input inputMode="decimal" value={essencial} onChange={e => setEssencial(e.target.value)} placeholder="99,00" className={campo}/></label>
       <label className="block text-sm text-gray-400">Completo, por mês (R$)<input inputMode="decimal" value={completo} onChange={e => setCompleto(e.target.value)} placeholder="299,00" className={campo}/></label>
       <p className="col-span-2 -mt-1 text-sm text-gray-500">Com os preços preenchidos, a agência com mensalidade compara os planos e escolhe no painel dela. Em branco, o plano não aparece para escolher.</p></div>}
+    {planos && anual && <div className="grid grid-cols-2 gap-3 border-t border-gray-700 pt-4">
+      <label className="block text-sm text-gray-400">Desconto do anual (%)<input inputMode="numeric" value={desconto} onChange={e => setDesconto(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="sem anual" className={campo}/></label>
+      <label className="block text-sm text-gray-400">Dias grátis no cadastro<input inputMode="numeric" value={gratis} onChange={e => setGratis(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="0" className={campo}/></label>
+      <p className="col-span-2 -mt-1 text-sm text-gray-300">{desconto === '' ? 'Em branco, só existe a cobrança por mês.' : <>Por ano: Essencial <strong className="text-white">{porAno(essencial) ? brl(porAno(essencial)) : 'sem preço'}</strong> · Completo <strong className="text-white">{porAno(completo) ? brl(porAno(completo)) : 'sem preço'}</strong></>}</p>
+      <p className="col-span-2 -mt-1 text-sm text-gray-500">{Number(gratis) > 0 ? `A página de cadastro anuncia ${emMeses(Number(gratis))} grátis no Completo, contando da aprovação.` : 'Com 0, a página de cadastro não anuncia período grátis.'}</p></div>}
     <label className="block text-sm text-gray-400">{planos ? 'Agência sem plano, por mês (R$)' : 'Valor padrão (R$)'}<input inputMode="decimal" value={valor} onChange={e => setValor(e.target.value)} placeholder="0,00" className={campo}/></label>
     <button type="button" role="switch" aria-checked={auto} disabled={!pixDisponivel && !auto} onClick={() => setAuto(a => !a)} className="flex w-full items-center gap-3 rounded-lg border border-gray-700 p-3 text-left disabled:opacity-60">
       <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-100">Pix automático</span><span className="block text-sm text-gray-400">{pixDisponivel ? 'A agência gera o código no painel e o acesso libera sozinho. O valor cai na conta Mercado Pago da Turiva.' : 'O Mercado Pago não está configurado no servidor.'}</span></span>

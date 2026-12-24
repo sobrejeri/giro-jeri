@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, Store } from 'lucide-react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { formatDoc } from '../lib/documento'
+import { emMeses } from '../lib/mensalidade'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 // Entrada do painel: mesmo visual do cadastro de agência (topo escuro e cartão).
@@ -29,6 +31,10 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
 
   // Esqueci a senha (self-service por CPF/CNPJ).
+  // Oferta para quem ainda não tem conta (mesma chave da tela de cadastro).
+  const { data: cad } = useQuery({ queryKey: ['cadastro-agencia'], queryFn: api.cadastroInfo, staleTime: 60_000, retry: false })
+  const gratis = cad?.aberto ? cad.dias_gratis || 0 : 0
+
   const [view, setView]             = useState('login')   // 'login' | 'forgot'
   const [forgotDoc, setForgotDoc]   = useState('')
   const [forgotMsg, setForgotMsg]   = useState('')
@@ -177,7 +183,7 @@ export default function Login() {
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#121214] text-white" aria-hidden="true"><Store size={19} /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-bold text-gray-900">Cadastrar minha agência</span>
-              <span className="block text-[13px] text-gray-600">Ainda não está na Turiva? Comece aqui.</span>
+              <span className={'block text-[13px] ' + (gratis ? 'font-semibold text-brand-600' : 'text-gray-600')}>{gratis ? `Ganhe ${emMeses(gratis)} grátis no plano Completo.` : 'Ainda não está na Turiva? Comece aqui.'}</span>
             </span>
             <ChevronRight size={20} className="shrink-0 text-gray-400" aria-hidden="true" />
           </Link>

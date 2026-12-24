@@ -57,6 +57,12 @@ test('telas: máscaras e sugestão do @', () => {
   assert.equal(mascaraFone('5588999990000'), '(88) 99999-0000'); assert.equal(mascaraFone('8836690000'), '(88) 3669-0000'); assert.equal(mascaraFone('+351 912 345 678'), '+351912345678')
   assert.equal(formatDoc('11222333000181'), '11.222.333/0001-81'); assert.equal(arrobaDe('Maré & Vento Passeios'), 'mareventopasseios')
 })
+test('mês grátis e comparativo antes do WhatsApp, só com o que o admin cadastrou', () => {
+  const tela = ler('../../operador/src/pages/CadastroAgencia.jsx'), rota = ler('../src/routes/cadastroAgencia.js')
+  assert.match(tela, /const planos = !token && info\.data\?\.aberto \? info\.data\.planos/); assert.match(tela, /gratis = !token && info\.data\?\.aberto \? info\.data\.dias_gratis \|\| 0 : 0/)
+  assert.match(tela, /pacote: ler\(\)\.rascunho\.pacote/, 'a escolha chega marcada na etapa 2')
+  assert.match(rota, /dias_gratis: prontos \? diasGratis\(/); assert.match(rota, /anual: precoAnual\(p\.valor, desconto\)/)
+})
 test('ligações: público sem login, aprovação só no admin, telas abertas', () => {
   const app = ler('../../operador/src/App.jsx')
   assert.ok(app.indexOf('path="/cadastro"') < app.indexOf('<PrivateRoute>')); assert.ok(app.indexOf('path="/criar-senha"') < app.indexOf('<PrivateRoute>'))

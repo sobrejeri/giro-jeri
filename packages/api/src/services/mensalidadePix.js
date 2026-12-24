@@ -3,30 +3,29 @@
 // tela da agência e o relógio do servidor chegam todos a `conferirCobranca`,
 // que só acredita no que o próprio Mercado Pago responde.
 import { supabase } from '../supabase.js';
-import { PACOTES } from '../lib/mensalidade.js';
+import { ANO, MES, PACOTES } from '../lib/mensalidade.js';
 import { esquecer, semTabela } from './mensalidade.js';
 
-const DIAS = 30;
 export const REF = 'mensalidade:';
 const cent = (v) => Math.round(Number(v) * 100);
 const gateway = () => import('./mercadoPago.js');
 export const pixDisponivel = () => !!(process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN);
 const publica = (c) => ({ id: c.id, valor: Number(c.valor), dias: c.dias, status: c.status, pix_code: c.pix_code, qr_base64: c.qr_base64, expira_em: c.expira_em });
 
-export async function gerarCobranca({ user, valor, pacote = null, db = supabase, mp }) {
+export async function gerarCobranca({ user, valor, pacote = null, dias = MES, db = supabase, mp }) {
   // Tocar de novo devolve o mesmo código enquanto ele vale.
   const daqui = new Date(Date.now() + 3 * 60e3).toISOString();
   let q = db.from('agencia_mensalidade_cobrancas').select('*').eq('operator_id', user.id)
-    .eq('status', 'pendente').eq('valor', valor).gt('expira_em', daqui).not('pix_code', 'is', null);
+    .eq('status', 'pendente').eq('valor', valor).eq('dias', dias).gt('expira_em', daqui).not('pix_code', 'is', null);
   if (pacote) q = q.eq('pacote', pacote);
   const { data: aberta, error } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
   if (aberta && (aberta.pacote || null) === pacote) return publica(aberta);
-  const { data: nova, error: e2 } = await db.from('agencia_mensalidade_cobrancas').insert({ operator_id: user.id, valor, dias: DIAS, ...(pacote ? { pacote } : {}) }).select('*').single();
+  const { data: nova, error: e2 } = await db.from('agencia_mensalidade_cobrancas').insert({ operator_id: user.id, valor, dias, ...(pacote ? { pacote } : {}) }).select('*').single();
   if (e2) throw e2;
   try {
     const { createPixPayment } = mp || await gateway();
-    const pix = await createPixPayment({ amount: valor, description: pacote ? `Plano ${PACOTES[pacote]} do painel Turiva` : 'Mensalidade do painel Turiva', payerEmail: user.email, payerName: user.full_name, externalRef: REF + nova.id });
+    const pix = await createPixPayment({ amount: valor, description: pacote ? `Plano ${PACOTES[pacote]}${dias === ANO ? ' anual' : ''} do painel Turiva` : 'Mensalidade do painel Turiva', payerEmail: user.email, payerName: user.full_name, externalRef: REF + nova.id });
     if (!pix?.pix_code) throw new Error('O Mercado Pago não devolveu o código Pix.');
     const { data, error: e3 } = await db.from('agencia_mensalidade_cobrancas')
       .update({ mp_id: pix.mp_id, pix_code: pix.pix_code, qr_base64: pix.qr_base64, expira_em: pix.expires_at }).eq('id', nova.id).select('*').single();

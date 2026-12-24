@@ -34,9 +34,13 @@ export const COMPARACAO = [
 ]
 // A Turiva só oferece os planos depois de colocar os preços: até lá, nada de comparação.
 export const temPlanos = (m) => !!m?.controlada && (!!m.pacote || m.pacotes?.length > 0)
-// O que dá para pagar agora. Quem ainda não tem plano pode seguir como está.
-export const opcoesDePagamento = (m) => (!m?.pacotes?.length ? [] : [
-  ...(!m.pacote && m.valor ? [{ id: null, nome: 'Continuar como está', valor: m.valor }] : []), ...m.pacotes])
+// O que dá para pagar agora. Quem ainda não tem plano pode seguir como está; por
+// ano, só com plano (o preço e a data vêm prontos do servidor em `anual`).
+export const temAnual = (m) => !!m?.pacotes?.some((p) => p.anual)
+export const opcoesDePagamento = (m, periodo = 'mensal') => (!m?.pacotes?.length ? []
+  : periodo === 'anual' ? m.pacotes.filter((p) => p.anual).map((p) => ({ id: p.id, nome: p.nome, mensal: p.valor, ...p.anual }))
+  : [...(!m.pacote && m.valor ? [{ id: null, nome: 'Continuar como está', valor: m.valor }] : []), ...m.pacotes])
+export const emMeses = (d) => (d > 0 && d % 30 === 0 ? `${d / 30} ${d === 30 ? 'mês' : 'meses'}` : `${d} dia${d === 1 ? '' : 's'}`)
 const dias = (n) => `${n} dia${n === 1 ? '' : 's'}`
 /** Uma frase sobre a data nova; na troca de plano, explica os dias convertidos. */
 export function textoDaTroca(m, p) {

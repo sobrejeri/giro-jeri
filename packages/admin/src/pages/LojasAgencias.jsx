@@ -71,11 +71,11 @@ export default function LojasAgencias() {
         </button></div>
         {mens.data?.available && <div className="mt-3 flex items-center gap-3 border-t border-gray-800 pt-3">
           <p className={'min-w-0 flex-1 text-sm font-semibold ' + textoMensalidade(de(s.id)).cor}>{nomeDoPlano(de(s.id)) && <span className="mb-0.5 block text-gray-100">Plano {nomeDoPlano(de(s.id))}</span>}{textoMensalidade(de(s.id)).texto}
-            {de(s.id)?.avisou_pagamento_em && <span className="mt-0.5 block text-xs text-sky-300">Avisou que pagou{de(s.id).pacote_pedido ? ` o ${nomeDoPlano({ pacote: de(s.id).pacote_pedido })}` : ''}. Confira e registre.</span>}</p>
+            {de(s.id)?.avisou_pagamento_em && <span className="mt-0.5 block text-xs text-sky-300">Avisou que pagou{de(s.id).pacote_pedido ? ` o ${nomeDoPlano({ pacote: de(s.id).pacote_pedido })}` : ''}{de(s.id).periodo_pedido === 'anual' ? ' por 1 ano' : ''}. Confira e registre.</span>}</p>
           <button type="button" onClick={() => setGerir(s)} className={'h-10 shrink-0 rounded-lg px-3 text-sm font-bold ' + (de(s.id)?.bloqueada || de(s.id)?.avisou_pagamento_em ? 'bg-emerald-600 text-white' : 'border border-gray-700 text-gray-200')}>{de(s.id)?.controlada ? 'Mensalidade' : 'Iniciar'}</button>
         </div>}
       </li>)}</ul>}
     {gerir && <GerirMensalidade agencia={gerir} m={de(gerir.id)} ajustes={mens.data?.ajustes} planos={planos} onClose={() => setGerir(null)}/>}
-    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} planos={planos} onClose={() => setAjustes(false)}/>}
+    {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} planos={planos} anual={!!mens.data.anual} onClose={() => setAjustes(false)}/>}
   </div>
 }

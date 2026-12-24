@@ -4,7 +4,7 @@ import { Building2, Check, Copy, MessageCircle, Pencil, Send, X } from 'lucide-r
 import { api } from '../lib/api'
 import Modal from '../components/ui/Modal'
 import { Escolha, EscolhaPlano, nomeDoPlano } from '../components/Mensalidade'
-import { hojeFortaleza, somarDias } from '../../../api/src/lib/mensalidade.js'
+import { diasGratis, emMeses, hojeFortaleza, somarDias } from '../../../api/src/lib/mensalidade.js'
 
 // Cadastros de agências feitos pelo link. A conta do painel só nasce quando o
 // admin aprova; pedir correção devolve o formulário preenchido para a agência.
@@ -29,8 +29,11 @@ function Aprovar({ c, onClose, aoMudar }) {
   const mens = useQuery({ queryKey: ['mensalidades'], queryFn: () => api.getMensalidades() })
   const planos = !!mens.data?.planos_prontos, temMensalidade = mens.data?.available
   const [como, setComo] = useState('teste')
-  const [dias, setDias] = useState('15')
-  const [pacote, setPacote] = useState(c.pacote || 'completo')
+  // A página de cadastro anuncia dias grátis do Completo: é o que já vem marcado.
+  const oferta = mens.data?.anual ? diasGratis(mens.data.ajustes) : 0
+  const [diasEscolhidos, setDias] = useState(null), dias = diasEscolhidos ?? String(oferta || 15)
+  const [pacoteEscolhido, setPacote] = useState(null), pacote = pacoteEscolhido ?? (oferta ? 'completo' : c.pacote || 'completo')
+  const opcoes = [...new Set([7, 15, 30, 60, ...(oferta ? [oferta] : [])])].sort((a, b) => a - b).map(d => [String(d), `${d} dias`])
   const n = Number(dias), valido = como === 'depois' || !temMensalidade || (n >= 1 && n <= 366)
   const acao = useMutation({ mutationFn: () => api.aprovarCadastro(c.id, { teste: como === 'teste' && temMensalidade ? { dias: n, pacote: planos ? pacote : null } : null }), onSuccess: aoMudar })
   if (acao.data) return <Modal open onClose={onClose} title="Agência aprovada"><div className="space-y-4">
@@ -42,11 +45,12 @@ function Aprovar({ c, onClose, aoMudar }) {
     <p className="text-[15px] leading-relaxed text-gray-300">A agência passa a entrar no painel e a receber os pedidos de <strong className="text-white">{c.regioes.join(', ') || 'suas cidades'}</strong>, inclusive os do site oficial.</p>
     {mens.isLoading ? <p className="text-sm text-gray-500">Carregando planos…</p> : temMensalidade && <>
       <Escolha rotulo="Mensalidade" itens={[['teste', 'Teste grátis'], ['depois', 'Sem cobrança agora']]} valor={como} onChange={setComo}/>
-      {como === 'teste' ? <><Escolha rotulo="Duração do teste" itens={[['7', '7 dias'], ['15', '15 dias'], ['30', '30 dias'], ['60', '60 dias']]} valor={dias} onChange={setDias}/>
+      {como === 'teste' ? <><Escolha rotulo="Duração do teste" itens={opcoes} valor={dias} onChange={setDias}/>
         {planos && <EscolhaPlano valor={pacote} onChange={setPacote} ajustes={mens.data?.ajustes}/>}
-        {c.pacote && planos && <p className="text-sm text-gray-400">A agência se interessou pelo {nomeDoPlano(c)}.</p>}
+        {c.pacote && planos && <p className="text-sm text-gray-400">{oferta ? 'Depois do período grátis, a agência se interessou' : 'A agência se interessou'} pelo {nomeDoPlano(c)}.</p>}
         <p className="rounded-xl bg-gray-900 p-3 text-sm text-gray-300">Teste até <strong className="text-white">{dataBR(somarDias(hojeFortaleza(), n || 0))}</strong>. Depois disso, sem pagamento, ela só conclui o que já estiver em aberto.</p></>
-        : <p className="text-sm text-gray-400">O painel fica liberado sem prazo. Você inicia a cobrança quando quiser, em Mensalidade e lojas.</p>}</>}
+        : <p className="text-sm text-gray-400">O painel fica liberado sem prazo. Você inicia a cobrança quando quiser, em Mensalidade e lojas.</p>}
+      {oferta > 0 && !(como === 'teste' && n >= oferta && pacote === 'completo') && <p className="rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">A página de cadastro prometeu {emMeses(oferta)} grátis no Completo.</p>}</>}
     {acao.isError && <p role="alert" className="text-sm font-semibold text-red-400">{acao.error.message}</p>}
     <button type="submit" disabled={acao.isPending || mens.isLoading || !valido} className="h-12 w-full rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{acao.isPending ? 'Criando a conta…' : 'Aprovar e enviar acesso'}</button></form></Modal>
 }

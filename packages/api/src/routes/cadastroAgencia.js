@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { assinarCadastro, cadastroSchema, lerCadastro, paraAgencia, situacaoDoCadastro } from '../lib/cadastroAgencia.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
-import { PACOTES, precoDoPacote } from '../lib/mensalidade.js';
+import { PACOTES, descontoAnual, diasGratis, emMeses, precoAnual, precoDoPacote } from '../lib/mensalidade.js';
 import { normalizeToE164 } from '../lib/phone.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { criarOperador, entraPeloDocumento } from '../services/acessoOperador.js';
@@ -56,11 +56,11 @@ cadastroPublico.get('/', rota(async (_req, res) => {
   const { error } = await supabase.from('agencia_cadastros').select('id').limit(1);
   if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [] });
   const [abertoAgora, regioes, a, prontos] = await Promise.all([aberto(), supabase.from('regions').select('id, name').eq('is_active', true).order('sort_order'),
-    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'whatsapp_support_number']), planosProntos()]);
-  const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo };
+    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos()]);
+  const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
-  const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor) : [];
-  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, whatsapp: a.whatsapp_support_number || null });
+  const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
+  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });
@@ -192,12 +192,14 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
   } catch (e) { if (!conta) await devolver(); throw e; }
 
   // Daqui em diante a conta existe: falha vira aviso, não desfaz a aprovação.
+  let gratis = null;
   if (teste) {
     const r = await iniciarMensalidade(req, conta.id, { plano: 'teste', dias: teste.dias, pacote: teste.pacote ?? undefined }).catch((e) => ({ erro: e.message }));
     if (r.erro) avisos.push('O período de teste não foi iniciado. Abra Mensalidade e lojas para iniciar.');
+    else if (teste.pacote) gratis = { tempo: emMeses(teste.dias), plano: PACOTES[teste.pacote], ate: r.situacao.vence_em.split('-').reverse().join('/') };
   }
   const token = signResetToken(conta.id, 0, DIAS_PRIMEIRO_ACESSO * 1440);
-  const envio = await avisar('aprovado', c, { token, dias: DIAS_PRIMEIRO_ACESSO });
+  const envio = await avisar('aprovado', c, { token, dias: DIAS_PRIMEIRO_ACESSO, gratis });
   if (!envio.sent) avisos.push('O WhatsApp não saiu. Copie o link e envie para a agência.');
   await anotar(req, c.id, 'aprovado', { user_id: conta.id, teste });
   res.json({ ok: true, user_id: conta.id, link: linkSenhaPainel(token), avisos });

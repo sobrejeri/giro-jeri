@@ -951,7 +951,7 @@ export async function notifyPasswordReset(phone, token, { painel = false } = {})
 
 // ── CADASTRO DE AGÊNCIA ────────────────────────────────
 // Retorno para quem se cadastrou pelo link, no WhatsApp que a pessoa confirmou.
-export async function avisarCadastroAgencia(tipo, cadastro, { token, dias } = {}) {
+export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, gratis } = {}) {
   const fone = cadastro?.phone_e164
   if (!isWhatsappEnabled() || !fone) return { sent: false }
   const nome = cadastro.agencia, topo = '*TURIVA* · Cadastro de agência\n\n'
@@ -960,7 +960,7 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias } = {}
     return { sent: ok }
   }
   if (tipo === 'aprovado') {
-    await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
+    await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
     return { sent: true }
   }
   if (tipo === 'correcao') {

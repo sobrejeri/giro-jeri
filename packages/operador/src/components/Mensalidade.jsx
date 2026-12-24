@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, Check, ChevronDown, Copy, Lock, LogOut, MessageCircle, QrCode, RefreshCw } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
-import { RESUMO_PLANO, contador, dataBR, linkZap, opcoesDePagamento, textoDaTroca } from '../lib/mensalidade'
+import { RESUMO_PLANO, contador, dataBR, linkZap, opcoesDePagamento, temAnual, textoDaTroca } from '../lib/mensalidade'
 
 const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const TOM = {
@@ -31,10 +31,10 @@ export function useMensalidade() {
 }
 
 // Pix gerado na hora: caiu, o acesso libera sozinho.
-function PixAutomatico({ valor, pacote }) {
+function PixAutomatico({ valor, pacote, periodo }) {
   const qc = useQueryClient()
   const [copiado, setCopiado] = useState(false)
-  const gerar = useMutation({ mutationFn: () => api.gerarPixMensalidade(pacote) })
+  const gerar = useMutation({ mutationFn: () => api.gerarPixMensalidade(pacote, periodo) })
   const c = gerar.data
   const consulta = useQuery({ queryKey: ['mensalidade-pix', c?.id], queryFn: () => api.statusPixMensalidade(c.id), enabled: !!c, refetchInterval: (x) => (x.state.data?.status === 'pendente' || !x.state.data ? 5_000 : false) })
   const status = consulta.data?.status
@@ -59,7 +59,8 @@ function PixAutomatico({ valor, pacote }) {
 export function ComoPagar({ m, pacote: deFora, onPacote }) {
   const [manual, setManual] = useState(false)
   // Sem nada escolhido: o plano da agência; quem não tem plano, como está hoje.
-  const opcoes = opcoesDePagamento(m)
+  const [porAno, setPorAno] = useState(false), anual = temAnual(m), periodo = anual && porAno ? 'anual' : 'mensal'
+  const opcoes = opcoesDePagamento(m, periodo)
   const [daqui, setDaqui] = useState(undefined)
   const pedido = deFora !== undefined ? deFora : daqui
   const escolhido = opcoes.find((p) => p.id === (pedido === undefined ? m.pacote || null : pedido)) || null
@@ -69,7 +70,7 @@ export function ComoPagar({ m, pacote: deFora, onPacote }) {
   const qc = useQueryClient()
   const [copiado, setCopiado] = useState(false)
   const [erroCopia, setErroCopia] = useState(false)
-  const avisar = useMutation({ mutationFn: () => api.avisarMensalidadePaga(pacote), onSuccess: () => qc.invalidateQueries({ queryKey: ['mensalidade'] }) })
+  const avisar = useMutation({ mutationFn: () => api.avisarMensalidadePaga(pacote, periodo), onSuccess: () => qc.invalidateQueries({ queryKey: ['mensalidade'] }) })
   const avisou = !!m.avisou_pagamento_em || avisar.isSuccess
   const faltaEscolher = opcoes.length > 0 && !escolhido
   const auto = m.pix_automatico && !!valor
@@ -78,14 +79,17 @@ export function ComoPagar({ m, pacote: deFora, onPacote }) {
     try { await navigator.clipboard.writeText(m.pix.chave); setErroCopia(false); setCopiado(true); setTimeout(() => setCopiado(false), 2500) } catch { setErroCopia(true) }
   }
   return <div className="space-y-3">
+    {anual && <div role="group" aria-label="Forma de cobrança" className="grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1">{[[false, 'Por mês'], [true, 'Por ano']].map(([v, r]) => <button key={r} type="button" aria-pressed={porAno === v} onClick={() => setPorAno(v)}
+      className={'flex h-11 items-center justify-center gap-1.5 rounded-lg text-[14px] font-bold ' + (porAno === v ? 'bg-white text-gray-900' : 'text-zinc-300')}>{r}{v && m.desconto_anual > 0 && <span className={'rounded-full px-1.5 py-0.5 text-[11px] ' + (porAno ? 'bg-emerald-600 text-white' : 'bg-emerald-500/20 text-emerald-300')}>-{m.desconto_anual}%</span>}</button>)}</div>}
     {opcoes.length > 0 && <fieldset className="space-y-2"><legend className="mb-2 text-sm text-zinc-400">{faltaEscolher ? 'Escolha o plano para pagar' : 'Plano'}</legend>{opcoes.map((p) => <button key={p.id || 'atual'} type="button" aria-pressed={escolhido === p} onClick={() => escolher(p.id)}
       className={'flex w-full items-start gap-3 rounded-xl border p-3 text-left ' + (escolhido === p ? 'border-brand bg-brand/10' : 'border-white/15')}>
       <span aria-hidden="true" className={'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ' + (escolhido === p ? 'border-brand' : 'border-zinc-500')}>{escolhido === p && <span className="h-2.5 w-2.5 rounded-full bg-brand"/>}</span>
-      <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><strong className="text-white">{p.nome}</strong><strong className="shrink-0 text-white">{brl(p.valor)}</strong></span>
+      <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><strong className="text-white">{p.nome}</strong><strong className="shrink-0 text-white">{brl(p.valor)}{anual && <span className="text-[12px] font-medium text-zinc-400">{periodo === 'anual' ? '/ano' : '/mês'}</span>}</strong></span>
+        {p.mensal && p.mensal * 12 - p.valor > 0.009 && <span className="mt-0.5 block text-[13px] font-semibold text-emerald-300">Você economiza {brl(p.mensal * 12 - p.valor)} no ano</span>}
         {p.id && <span className="mt-0.5 block text-[13px] leading-snug text-zinc-400">{RESUMO_PLANO[p.id]}</span>}</span></button>)}</fieldset>}
     {escolhido && textoDaTroca(m, escolhido) && <p className="text-sm text-zinc-300">{textoDaTroca(m, escolhido)}</p>}
     {!opcoes.length && m.valor ? <div className="flex items-baseline justify-between"><span className="text-sm text-zinc-400">Valor da mensalidade</span><strong className="text-xl text-white">{brl(m.valor)}</strong></div> : null}
-    {auto && <PixAutomatico key={pacote || 'atual'} valor={valor} pacote={pacote}/>}
+    {auto && <PixAutomatico key={(pacote || 'atual') + periodo} valor={valor} pacote={pacote} periodo={periodo}/>}
     {auto && m.pix && !manual && <button type="button" onClick={() => setManual(true)} className="h-10 w-full text-sm font-semibold text-zinc-300 underline">Pagar pela chave Pix</button>}
     {faltaEscolher || (auto && !manual) ? null : m.pix ? <div className="rounded-xl bg-white/5 p-3">
       <p className="text-xs text-zinc-400">Chave Pix{m.pix.nome ? ` · ${m.pix.nome}` : ''}</p>
@@ -101,7 +105,7 @@ export function ComoPagar({ m, pacote: deFora, onPacote }) {
 }
 
 export const SeusPagamentos = ({ m }) => (m.pagamentos?.length > 0 ? <div className="mt-4"><h3 className="text-sm font-bold">Seus pagamentos</h3><ul className="mt-1 divide-y divide-white/10 text-sm text-zinc-400">{m.pagamentos.map((p) =>
-  <li key={p.id} className="flex justify-between py-2"><span>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {p.dias} dias</span><strong className="text-white">{brl(p.valor)}</strong></li>)}</ul></div> : null)
+  <li key={p.id} className="flex justify-between py-2"><span>{new Date(p.created_at).toLocaleDateString('pt-BR')} · {p.dias === 365 ? '1 ano' : `${p.dias} dias`}</span><strong className="text-white">{brl(p.valor)}</strong></li>)}</ul></div> : null)
 
 // Cartão com o contador, no topo da tela inicial.
 export function CartaoMensalidade({ m }) {
