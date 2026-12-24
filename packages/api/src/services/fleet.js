@@ -1,6 +1,6 @@
 import { comCotacao, semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
-import { quemDesligou, quemDesligouReserva } from './servicoDesligado.js';
+import { abertosDoPedido, quemDesligou, quemDesligouReserva } from './servicoDesligado.js';
 
 // ── fleet.js ────────────────────────────────────────────
 // Elegibilidade de operadores por FROTA.
@@ -118,11 +118,12 @@ export async function operatorMayAcceptBookingsInRegions(supabase, operatorId, b
 //      (vehicle_pricing_rules), que é onde mora "quais veículos fazem este
 //      passeio". Sem esse passo, um voo compartilhado ficava "sem veículo" e
 //      escapava do filtro, indo para todas os operadores.
-// Retorna Map<bookingId, string[] vehicleIds>.
+// Retorna Map<bookingId, string[] vehicleIds>. Em `.opcoes`, as reservas do caso
+// 2: ali os veículos são os que PODEM fazer o passeio, e basta trabalhar com um.
 export async function requiredVehiclesByBooking(supabase, bookings) {
-  const result = new Map();
+  const result = new Map(), opcoes = new Set();
   const list = (bookings || []).filter((b) => b?.id);
-  if (list.length === 0) return result;
+  if (list.length === 0) return Object.assign(result, { opcoes });
 
   const ids = list.map((b) => b.id);
   const { data: bvs } = await supabase
@@ -148,36 +149,37 @@ export async function requiredVehiclesByBooking(supabase, bookings) {
 
     // Serviço adicional com preço no passeio (o guia) não é exigido de quem
     // atende: no compartilhado ninguém o escolheu, e o operador que desligou o
-    // guia deixaria de receber um pedido que não pede guia.
-    const servicos = await servicoVehicleIds(supabase, (rules || []).map((r) => r.vehicle_id));
+    // guia deixaria de receber um pedido que não pede guia. Veículo inativo ou
+    // criado por uma agência também não é opção para as outras.
+    const foraDasOpcoes = await naoSaoOpcao(supabase, (rules || []).map((r) => r.vehicle_id));
     const byService = new Map();
     for (const r of rules || []) {
-      if (!r.vehicle_id || servicos.has(r.vehicle_id)) continue;
+      if (!r.vehicle_id || foraDasOpcoes.has(r.vehicle_id)) continue;
       if (!byService.has(r.service_id)) byService.set(r.service_id, new Set());
       byService.get(r.service_id).add(r.vehicle_id);
     }
     for (const b of semVeiculo) {
       const vs = byService.get(b.service_id);
-      if (vs?.size) result.set(b.id, vs);
+      if (vs?.size) { result.set(b.id, vs); opcoes.add(b.id); }
     }
   }
 
   // Set → array
-  return new Map([...result].map(([k, v]) => [k, [...v]]));
+  return Object.assign(new Map([...result].map(([k, v]) => [k, [...v]])), { opcoes });
 }
 
-// Dos veículos informados, quais são SERVIÇO ADICIONAL (is_transport = false,
-// migration 089). Sem a coluna, nenhum — tudo é transporte, como antes.
-async function servicoVehicleIds(supabase, vehicleIds) {
+// Dos veículos com preço num passeio, os que não são opção de transporte para
+// uma agência qualquer: serviço adicional (is_transport = false, migration 089),
+// desativado no catálogo ou criado por uma agência. `*` tolera coluna ausente.
+async function naoSaoOpcao(supabase, vehicleIds) {
   const ids = [...new Set((vehicleIds || []).filter(Boolean))];
   if (ids.length === 0) return new Set();
-  const { data, error } = await supabase
-    .from('vehicles').select('id').eq('is_transport', false).in('id', ids);
+  const { data, error } = await supabase.from('vehicles').select('*').in('id', ids);
   if (error) {
-    if (error.code !== '42703') console.error('[fleet] leitura de is_transport falhou:', error.message);
+    console.error('[fleet] leitura dos veículos do passeio falhou:', error.message);
     return new Set();
   }
-  return new Set((data || []).map((v) => v.id));
+  return new Set((data || []).filter((v) => v.is_transport === false || v.is_active === false || v.owner_operator_id).map((v) => v.id));
 }
 
 // Dos veículos informados, quais são RESTRITOS (opt-in). Tolera a coluna
@@ -387,6 +389,65 @@ export function operatorServesVehicles(opId, vehicleIds, optIn, prefs, combo = f
     (optIn.has(vId) && !combo) ? !!ena?.has(vId) : !dis?.has(vId));
 }
 
+// Tudo o que decide se estas agências atendem estas reservas pelo veículo. A
+// lista do painel, os avisos, o aceite e a explicação do admin usam a MESMA
+// conta (`recusaPeloVeiculo`): divergir faria a agência ser avisada de um pedido
+// que não aparece para ela, ou aceitar o que não faz.
+async function contextoDosVeiculos(supabase, reservas, operatorIds) {
+  const exigidos = await requiredVehiclesByBooking(supabase, reservas);
+  const ids = [...new Set([...exigidos.values()].flat())];
+  if (!ids.length) return { exigidos };
+  const [optIn, prefs, modalPorVeiculo] = await Promise.all([
+    optInVehicleIds(supabase, ids), vehiclePrefs(supabase, ids, operatorIds), modalIdByVehicle(supabase, ids),
+  ]);
+  const temCombo = [...exigidos.values()].some((v) => ehCombo(modalIdsOf(v, modalPorVeiculo)));
+  const [modaisDesativados, aceitaCombo] = await Promise.all([
+    modalPrefs(supabase, [...modalIdsOf(ids, modalPorVeiculo)], operatorIds),
+    temCombo ? comboPrefs(supabase, operatorIds) : new Map(),
+  ]);
+  return { exigidos, optIn, prefs, modalPorVeiculo, modaisDesativados, aceitaCombo };
+}
+
+// Por que esta agência não atende esta reserva? null = atende. O modal é o corte
+// grosso (aéreo x terrestre) e o veículo, o ajuste fino; valem os dois.
+//   veículo escolhido pelo cliente: precisa trabalhar com TODOS
+//   sem escolha (compartilhado):    com pelo menos UM dos que fazem o passeio, em
+//                                   cada meio que ele usa
+export function recusaPeloVeiculo(ctx, opId, bookingId) {
+  const ids = ctx.exigidos.get(bookingId) || [];
+  if (!ids.length) return null; // sem veículo → fail-open
+  const modais = modalIdsOf(ids, ctx.modalPorVeiculo), combo = ehCombo(modais);
+  if (!operatorServesModals(opId, modais, ctx.modaisDesativados, ctx.aceitaCombo)) {
+    return combo && ctx.aceitaCombo.get(opId) === false ? 'não aceita pedidos combinados' : 'não opera este meio';
+  }
+  // `combo` dispensa o opt-in por veículo: ver operatorServesVehicles.
+  const trabalha = (lista) => operatorServesVehicles(opId, lista, ctx.optIn, ctx.prefs, combo);
+  if (!ctx.exigidos.opcoes?.has(bookingId)) return trabalha(ids) ? null : 'veículo desativado para este operador';
+  const meios = modais.size ? [...modais] : [undefined];
+  const temUm = meios.every((m) => ids.some((v) => (ctx.modalPorVeiculo.get(v) ?? m) === m && trabalha([v])));
+  return temUm ? null : 'não trabalha com nenhum dos veículos deste serviço';
+}
+
+// Destas reservas, as que não são para esta agência por causa do veículo.
+// Set(booking.id). O carrinho é aceito inteiro ou nada: um item que ela não faz
+// tira o pedido todo. `minhas`: serviços que ela criou, que sempre são dela.
+export async function reservasSemVeiculo(supabase, reservas, operatorId, minhas = new Set()) {
+  const fora = new Set();
+  if (!reservas?.length) return fora;
+  try {
+    const todas = [...new Map([...await abertosDoPedido(reservas, supabase), ...reservas].map((b) => [b.id, b])).values()];
+    const ctx = await contextoDosVeiculos(supabase, todas, [operatorId]);
+    const recusadas = todas.filter((b) => !minhas.has(b.service_id) && recusaPeloVeiculo(ctx, operatorId, b.id));
+    const ids = new Set(recusadas.map((b) => b.id)), pedidos = new Set(recusadas.map((b) => b.order_group_id).filter(Boolean));
+    for (const b of reservas) if (ids.has(b.id) || pedidos.has(b.order_group_id)) fora.add(b.id);
+    return fora;
+  } catch (err) {
+    console.error('[fleet] filtro por veículo falhou op=%s err=%s — sem filtrar', operatorId, err?.message);
+    return new Set(); // fail-open: nunca esconde pedido por engano
+  }
+}
+export const VEICULO_DESLIGADO = 'Este pedido usa um veículo com que você não trabalha. Confira em Serviços, na aba Veículos.';
+
 // Operadores que atendem um MODAL, sem passar por reserva nenhuma.
 //
 // Serve para a COTAÇÃO de translado personalizado: ela nasce sem veículo — o
@@ -468,42 +529,26 @@ export async function eligibleOperatorsForBooking(supabase, bookingId) {
 async function operadoresPeloVeiculo(supabase, operators, bookingId) {
   try {
     const { data: bk } = await supabase
-      .from('bookings').select('id, service_id').eq('id', bookingId).maybeSingle();
+      .from('bookings').select('*').eq('id', bookingId).maybeSingle();
     if (!bk) return operators;
 
-    const byBooking  = await requiredVehiclesByBooking(supabase, [bk]);
-    const vehicleIds = byBooking.get(bookingId) || [];
-    if (vehicleIds.length === 0) return operators; // fail-open
+    const doPedido = [bk, ...(await abertosDoPedido([bk], supabase)).filter((b) => b.id !== bk.id)];
+    const ctx = await contextoDosVeiculos(supabase, doPedido, operators.map((o) => o.id));
+    const atende = (op, b) => !recusaPeloVeiculo(ctx, op.id, b.id);
 
-    const opIds = operators.map((o) => o.id);
-    const [optIn, prefs, modalPorVeiculo] = await Promise.all([
-      optInVehicleIds(supabase, vehicleIds),
-      vehiclePrefs(supabase, vehicleIds, opIds),
-      modalIdByVehicle(supabase, vehicleIds),
-    ]);
-    const modalIds = modalIdsOf(vehicleIds, modalPorVeiculo);
-    const combo = ehCombo(modalIds);
-    const [modaisDesativados, aceitaCombo] = await Promise.all([
-      modalPrefs(supabase, [...modalIds], opIds),
-      combo ? comboPrefs(supabase, opIds) : Promise.resolve(new Map()),
-    ]);
-
-    // Os dois filtros valem JUNTOS: opera o modal E não desativou o veículo.
-    // O modal é o corte grosso (quem faz aéreo x terrestre); o veículo segue
-    // para o ajuste fino dentro do mesmo modal.
-    const elegiveis = operators.filter((op) =>
-      operatorServesModals(op.id, modalIds, modaisDesativados, aceitaCombo)
-      && operatorServesVehicles(op.id, vehicleIds, optIn, prefs, combo));
+    // Carrinho: só quem faz tudo, porque o aceite leva o pedido inteiro. Não
+    // sobrou ninguém? O admin é avisado (notifyOperatorsAndAdmin).
+    if (doPedido.length > 1) return operators.filter((op) => doPedido.every((b) => atende(op, b)));
 
     // REDE DE SEGURANÇA. Lista vazia = ninguém recebe WhatsApp
     // (`notifyOperatorsNewBooking` faz skipped), e o pedido fica parado em
     // silêncio até alguém reparar. Isso é pior do que avisar demais.
     // Acontece de verdade num combo sem operador universal que cubra
     // aqueles meios — cadastro incompleto, não regra de negócio.
+    const elegiveis = operators.filter((op) => atende(op, bk));
     if (elegiveis.length === 0) {
-      console.warn('[fleet] reserva %s%s sem NENHUM operador elegível — notificando todas. '
-        + 'Confira os meios operados e quem aceita combo no admin.',
-        bookingId, combo ? ` (COMBO, ${modalIds.size} modais)` : '');
+      console.warn('[fleet] reserva %s sem NENHUM operador elegível — notificando todas. '
+        + 'Confira os meios operados e quem aceita combo no admin.', bookingId);
       return operators;
     }
     return elegiveis;
@@ -531,7 +576,7 @@ export async function explicarRoteamento(supabase, bookingId) {
   const operators = ops || [];
 
   const { data: bk } = await supabase
-    .from('bookings').select('id, service_id, service_type').eq('id', bookingId).maybeSingle();
+    .from('bookings').select('id, service_id, service_type, order_group_id').eq('id', bookingId).maybeSingle();
   if (!bk) return { erro: 'Reserva não encontrada' };
 
   const agenda = (await scopedAgendaRows(supabase,[bookingId])).get(bookingId);
@@ -550,12 +595,13 @@ export async function explicarRoteamento(supabase, bookingId) {
 
   const desligou = await quemDesligouReserva(bookingId, supabase);
   const semOsDesligados = (lista) => lista.map((o) => (desligou.has(o.id) ? { ...o, recebeu: false, motivo: 'desligou este serviço na tela Serviços' } : o));
-  const byBooking  = await requiredVehiclesByBooking(supabase, [bk]);
-  const vehicleIds = byBooking.get(bookingId) || [];
+  const doPedido = [bk, ...(await abertosDoPedido([bk], supabase)).filter((b) => b.id !== bk.id)];
+  const ctx = await contextoDosVeiculos(supabase, doPedido, operators.map((o) => o.id));
+  const vehicleIds = ctx.exigidos.get(bookingId) || [];
 
   // Sem veículo identificado o filtro abre para todos, de propósito: é melhor
   // avisar demais que deixar o pedido parado. Precisa aparecer na tela.
-  if (vehicleIds.length === 0) {
+  if (!doPedido.some((b) => ctx.exigidos.get(b.id)?.length)) {
     return {
       motivo_geral: 'sem_veiculo',
       explicacao: 'Não foi possível identificar o veículo deste serviço, então a '
@@ -566,33 +612,19 @@ export async function explicarRoteamento(supabase, bookingId) {
     };
   }
 
-  const opIds = operators.map((o) => o.id);
-  const [optIn, prefs, modalPorVeiculo, nomesVeic] = await Promise.all([
-    optInVehicleIds(supabase, vehicleIds),
-    vehiclePrefs(supabase, vehicleIds, opIds),
-    modalIdByVehicle(supabase, vehicleIds),
-    supabase.from('vehicles').select('id, name, modal').in('id', vehicleIds),
-  ]);
-  const modalIds = modalIdsOf(vehicleIds, modalPorVeiculo);
+  const nomesVeic = await supabase.from('vehicles').select('id, name, modal').in('id', vehicleIds);
+  const modalIds = modalIdsOf(vehicleIds, ctx.modalPorVeiculo);
   const combo    = ehCombo(modalIds);
-  const [modaisDesativados, aceitaCombo] = await Promise.all([
-    modalPrefs(supabase, [...modalIds], opIds),
-    combo ? comboPrefs(supabase, opIds) : Promise.resolve(new Map()),
-  ]);
 
   const operadores = operators.map((o) => {
-    const serveModal   = operatorServesModals(o.id, modalIds, modaisDesativados, aceitaCombo);
-    const serveVeiculo = operatorServesVehicles(o.id, vehicleIds, optIn, prefs, combo);
-    let motivo;
-    if (serveModal && serveVeiculo)   motivo = 'opera o meio e o veículo';
-    else if (!serveModal && combo && aceitaCombo.get(o.id) === false) motivo = 'não aceita pedidos combinados';
-    else if (!serveModal)             motivo = 'não opera este meio';
-    else                              motivo = 'veículo desativado para este operador';
-    return { id: o.id, nome: o.full_name, recebeu: serveModal && serveVeiculo, motivo };
+    const recusa = recusaPeloVeiculo(ctx, o.id, bookingId)
+      || (doPedido.some((b) => recusaPeloVeiculo(ctx, o.id, b.id)) ? 'não atende outro serviço do mesmo carrinho' : null);
+    return { id: o.id, nome: o.full_name, recebeu: !recusa, motivo: recusa || 'opera o meio e o veículo' };
   });
 
-  // A rede de segurança da rota real: ninguém elegível = todos recebem.
-  const nenhum = operadores.every((o) => !o.recebeu);
+  // A rede de segurança da rota real: ninguém elegível = todos recebem. Não vale
+  // para o carrinho, que só vai para quem faz tudo (ou para o admin).
+  const nenhum = doPedido.length === 1 && operadores.every((o) => !o.recebeu);
   return {
     motivo_geral: nenhum ? 'rede_de_seguranca' : 'filtrado',
     explicacao: nenhum

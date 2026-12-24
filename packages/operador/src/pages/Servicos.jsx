@@ -118,7 +118,7 @@ export default function Servicos() {
     {secao === 'veiculos' && <section aria-label="Veículos" className="mt-2">
       <div className="mx-4 mt-3 flex items-start gap-3 rounded-2xl bg-[#121214] p-3.5 text-white sm:mx-0">
         <Car size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <div className="min-w-0 flex-1 text-[13px]"><p>Escolha com quais veículos você trabalha: valem na loja e nos pedidos que você recebe. Os que aparecem como "Não liberado" dependem da administração.</p>
+        <div className="min-w-0 flex-1 text-[13px]"><p>Escolha com quais veículos você trabalha: valem na loja e nos pedidos que você recebe. Passeio compartilhado chega se você tem pelo menos um dos veículos dele. Os que aparecem como "Não liberado" dependem da administração.</p>
           {ADMIN_WHATSAPP && <a href={`https://wa.me/${ADMIN_WHATSAPP}?text=${waMsg}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1.5 font-semibold text-sky-400"><MessageCircle size={14} aria-hidden="true" />Solicitar mudança</a>}</div>
       </div>
       {!veiculos.length && <Vazio Ic={Car} texto="Nenhum veículo liberado ainda." />}

@@ -38,7 +38,7 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
-import { operatorMayAcceptBookingsInRegions } from '../services/fleet.js';
+import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
 import { ensurePaymentDeadlineAndNotify } from '../services/legFlow.js';
@@ -1419,61 +1419,14 @@ router.get('/bookings', async (req, res, next) => {
       }
     }
 
-    // Roteamento por veículo operado (Etapa 1 — Model B, opt-out): a coop só
-    // deixa de ver um pedido se ele exige ao menos um veículo que ela
-    // desativou explicitamente em operator_service_preferences. Sem linha
-    // (default) = veículo operado. Admin não é filtrado (vê tudo o que já
-    // via). Fail-open em qualquer erro/ausência: nunca esconde pedido por
-    // engano — só loga e segue sem filtrar.
+    // Roteamento por veículo: comum é opt-out, restrito (requires_opt_in, ex.:
+    // helicóptero) só para quem ativou, e o MODAL (076) e o COMBO (077) valem
+    // junto. A regra mora em services/fleet.js e é a mesma das notificações, de
+    // propósito: se divergirem, a agência recebe WhatsApp de um pedido que não
+    // aparece na tela dela. Admin não é filtrado.
     if (!isAdmin && acceptanceRows.length > 0) {
-      try {
-        // Mesma regra usada para notificar (services/fleet.js): veículo comum é
-        // opt-out; veículo restrito (requires_opt_in, ex.: helicóptero) só
-        // aparece para quem ativou. Compartilhado não tem booking_vehicles —
-        // o helper resolve pelos veículos que atendem o serviço.
-        // MODAL (076) entra aqui também, e não só na notificação: sem isso a
-        // coop deixaria de ser avisada mas continuaria vendo o pedido no feed,
-        // e as duas telas contariam histórias diferentes.
-        // Mesmas funções das notificações, de propósito: se as duas divergirem,
-        // a coop recebe WhatsApp de um pedido que não aparece na tela dela.
-        // O COMBO (modais diferentes no mesmo pedido) só chega a quem opera
-        // todos os meios E aceita combo — o "operador universal" da 077.
-        const {
-          requiredVehiclesByBooking, optInVehicleIds, vehiclePrefs, operatorServesVehicles,
-          modalIdByVehicle, modalIdsOf, modalPrefs, operatorServesModals, comboPrefs, ehCombo,
-        } = await import('../services/fleet.js');
-
-        const byBooking = await requiredVehiclesByBooking(supabase, acceptanceRows);
-        const allVehicleIds = [...new Set([...byBooking.values()].flat())];
-
-        if (allVehicleIds.length > 0) {
-          const [optIn, prefs, modalPorVeiculo] = await Promise.all([
-            optInVehicleIds(supabase, allVehicleIds),
-            vehiclePrefs(supabase, allVehicleIds, [req.user.id]),
-            modalIdByVehicle(supabase, allVehicleIds),
-          ]);
-          const todosModais = modalIdsOf(allVehicleIds, modalPorVeiculo);
-          const [modaisDesativados, aceitaCombo] = await Promise.all([
-            modalPrefs(supabase, [...todosModais], [req.user.id]),
-            comboPrefs(supabase, [req.user.id]),
-          ]);
-
-          acceptanceRows = acceptanceRows.filter((b) => {
-            if (meus.has(b.service_id)) return true;
-            const veics = byBooking.get(b.id) || [];
-            const modais = modalIdsOf(veics, modalPorVeiculo);
-            // `ehCombo` também aqui: no combo o opt-in por veículo é dispensado,
-            // e o corte fica com o modal. Mesma regra da notificação — divergir
-            // faria a coop receber WhatsApp de pedido que não aparece na tela.
-            const combo = ehCombo(modais);
-            return operatorServesModals(req.user.id, modais, modaisDesativados, aceitaCombo)
-                && operatorServesVehicles(req.user.id, veics, optIn, prefs, combo);
-          });
-        }
-      } catch (err) {
-        console.error('[operator/bookings] exceção no filtro por veículo op=%s err=%s — fail-open, sem filtrar',
-          req.user.id, err?.message);
-      }
+      const semVeiculo = await reservasSemVeiculo(supabase, acceptanceRows, req.user.id, meus);
+      acceptanceRows = acceptanceRows.filter((b) => !semVeiculo.has(b.id));
     }
 
     // dispRes: paid+awaiting_dispatch (sem operador) — fluxo antigo das cotações
@@ -1769,6 +1722,7 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
       if (espera) return res.status(409).json({ error: espera });
       const abertos = alive.filter((b) => !b.operator_id);
       if ((await reservasDesligadas(abertos, req.user.id)).size) return res.status(409).json({ error: PEDIDO_COM_DESLIGADO });
+      if ((await reservasSemVeiculo(supabase, abertos, req.user.id, meus)).size) return res.status(409).json({ error: VEICULO_DESLIGADO });
     }
 
     // Tudo-ou-nada: se qualquer parte já está com OUTRO operador, ninguém
@@ -1849,11 +1803,12 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
     // ID de reserva de outra cidade não pode contornar o filtro da fila.
     if (!isAdmin && !daLoja) {
       const { data: bookingRegiao, error: bookingRegiaoErr } = await supabase
-        .from('bookings').select('id, region_id, service_id, service_type, order_group_id')
+        .from('bookings').select('id, region_id, service_id, service_type, order_group_id, status_commercial')
         .eq('id', req.params.id).maybeSingle();
       if (bookingRegiaoErr) throw bookingRegiaoErr;
       if (!bookingRegiao) return res.status(404).json({ error: 'Reserva não encontrada.' });
-      if (!(await servicosDoOperador(req.user.id, [bookingRegiao])).size && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
+      const minhas = await servicosDoOperador(req.user.id, [bookingRegiao]);
+      if (!minhas.size && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
         return res.status(403).json({ error: 'Este serviço está fora dos seus municípios de atuação.' });
       }
 
@@ -1868,6 +1823,9 @@ router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: s
 
       if (!agenda && (await reservasDesligadas([bookingRegiao], req.user.id)).size) {
         return res.status(409).json({ error: bookingRegiao.order_group_id ? PEDIDO_COM_DESLIGADO : SERVICO_DESLIGADO });
+      }
+      if (!agenda && bookingRegiao.status_commercial === 'awaiting_acceptance' && (await reservasSemVeiculo(supabase, [bookingRegiao], req.user.id, minhas)).size) {
+        return res.status(409).json({ error: VEICULO_DESLIGADO });
       }
     }
 

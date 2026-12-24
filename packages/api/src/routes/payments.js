@@ -2962,14 +2962,18 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
 
     // 3) Veículos + notificações por reserva (best-effort; não bloqueiam a
     //    resposta nem derrubam o grupo já criado).
+    //    Os veículos do carrinho INTEIRO entram antes do primeiro aviso: só é
+    //    avisado quem trabalha com todos eles.
     const porDono = new Map()
     for (const b of bookings) {
-      const src = bySrc.get(b.booking_code)
-      const vehicles = src?.vehicles || []
+      const vehicles = bySrc.get(b.booking_code)?.vehicles || []
       if (vehicles.length > 0) {
         await insertBookingVehicles(b.id, vehicles).catch((err) =>
           console.error('[cart-request] veículos falharam:', err.message))
       }
+    }
+    for (const b of bookings) {
+      const src = bySrc.get(b.booking_code)
       // Registra o uso do cupom desta reserva (limites contam sobre isto)
       const prep = prepByCode.get(b.booking_code)
       if (prep?.couponId) {

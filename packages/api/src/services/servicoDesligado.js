@@ -46,7 +46,7 @@ export async function quemDesligou(servicos, db = supabase) {
 // alguém. Os que já têm agência não contam.
 const COLUNAS = 'id, service_type, service_id, order_group_id, operator_id, status_commercial, status_operational';
 const esperando = (b) => !b.operator_id && !['cancelled', 'expired'].includes(b.status_commercial) && b.status_operational !== 'cancelled';
-async function doMesmoPedido(reservas, db) {
+export async function abertosDoPedido(reservas, db = supabase) {
   const grupos = unicos(reservas.map((b) => b.order_group_id));
   if (!grupos.length) return [];
   return (await emLotes(grupos, (ids) => db.from('bookings').select(COLUNAS).in('order_group_id', ids))).filter(esperando);
@@ -58,7 +58,7 @@ export async function quemDesligouReserva(bookingId, db = supabase) {
     const { data, error } = await db.from('bookings').select(COLUNAS).eq('id', bookingId).maybeSingle();
     if (error) throw error;
     if (!data) return new Set();
-    return quemDesligou([data, ...await doMesmoPedido([data], db)], db);
+    return quemDesligou([data, ...await abertosDoPedido([data], db)], db);
   } catch (e) { falhou('leitura da reserva', e); return new Set(); }
 }
 
@@ -70,7 +70,7 @@ export async function reservasDesligadas(reservas, operatorId, db = supabase, { 
   try {
     const off = await desligadosDe(operatorId, db);
     if (!off.size) return fora;
-    const todas = [...reservas, ...(pedido ? await doMesmoPedido(reservas, db) : [])].filter((b) => off.has(chave(b)));
+    const todas = [...reservas, ...(pedido ? await abertosDoPedido(reservas, db) : [])].filter((b) => off.has(chave(b)));
     if (!todas.length) return fora;
     const minhas = await servicosDoOperador(operatorId, todas, db);
     const desligadas = todas.filter((b) => !minhas.has(b.service_id));

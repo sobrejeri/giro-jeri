@@ -108,7 +108,7 @@ test('regras aplicadas nas rotas, nos avisos e na tela', () => {
   const rota = (ini) => o.slice(o.indexOf(ini), o.indexOf('\nrouter.', o.indexOf(ini) + 10))
   assert.match(rota("router.get('/bookings'"), /isAdmin \? new Set\(\) : await reservasDesligadas\(daFila/)
   assert.match(rota("router.post('/bookings/group/:groupId/accept'"), /reservasDesligadas\(abertos[^\n]+PEDIDO_COM_DESLIGADO/)
-  assert.match(rota("router.post('/bookings/:id/accept'"), /!agenda && \(await reservasDesligadas\(\[bookingRegiao\]/); assert.match(rota("router.post('/bookings/:id/accept'"), /service_type, order_group_id'/)
+  assert.match(rota("router.post('/bookings/:id/accept'"), /!agenda && \(await reservasDesligadas\(\[bookingRegiao\]/); assert.match(rota("router.post('/bookings/:id/accept'"), /service_type, order_group_id, status_commercial'/)
   assert.match(rota("router.post('/legs/:legId/accept'"), /reservasDesligadas\(/)
   for (const [f, t] of [['tourQuotes', 'passeio'], ['transfers', 'translado']]) {
     const s = ler(`../src/routes/${f}.js`)
