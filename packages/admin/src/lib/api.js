@@ -294,6 +294,10 @@ export const api = {
   // Reservas
   // Quem recebeu a solicitação e por quê (mesmas funções do roteamento real).
   getBookingRouting: (id) => request(`/api/admin/bookings/${id}/routing`),
+  getBookingDetail:  (id) => request(`/api/bookings/${id}`),
+  // Pedidos de cancelamento de reservas com sinal pago (o admin decide).
+  getSinais:    ()         => request('/api/bookings/controle/sinais'),
+  decidirSinal: (id, body) => request(`/api/bookings/${id}/controle-sinal`, { method: 'POST', body }),
   getAdminBookings:     (params = {}) => request(`/api/admin/bookings?${new URLSearchParams(params)}`),
   forceCompleteBooking: (id) => request(`/api/admin/bookings/${id}/force-complete`, { method: 'POST', body: {} }),
   createManualBooking:  (body) => request('/api/admin/bookings/manual', { method: 'POST', body }),

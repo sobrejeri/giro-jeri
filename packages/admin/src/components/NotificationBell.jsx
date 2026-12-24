@@ -15,6 +15,8 @@ function timeAgo(iso) {
 
 // Sininho de notificações: contador de não lidas + painel com a lista.
 // `dark` adapta a cor do ícone para fundos escuros.
+const DESTINO = { admin_nova_agencia: '/cadastros', booking_cancel_request: '/dashboard#pedidos-cancelamento' }
+
 export default function NotificationBell({ bookingsPath = '/reservas', dark = false }) {
   const { token }  = useAuth()
   const [open, setOpen] = useState(false)
@@ -83,8 +85,10 @@ export default function NotificationBell({ bookingsPath = '/reservas', dark = fa
       unread: Math.max(0, (old.unread || 0) - (n.read_at ? 0 : 1)),
     }))
     api.deleteNotification(n.id).catch(() => {})
-    // Vai para a lista de reservas (sem rota de detalhe por id aqui)
-    navigate(n.template_key === 'admin_nova_agencia' ? '/cadastros' : bookingsPath)
+    // Vai para a lista de reservas (sem rota de detalhe por id aqui), menos o
+    // que se resolve em outra tela.
+    if (n.template_key === 'booking_cancel_request') qc.invalidateQueries({ queryKey: ['pedidos-cancelamento'] })
+    navigate(DESTINO[n.template_key] || bookingsPath)
   }
 
   return (

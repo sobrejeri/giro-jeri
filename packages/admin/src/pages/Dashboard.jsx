@@ -20,6 +20,7 @@ import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import UserIdentity from '../components/UserIdentity'
+import PedidosCancelamento, { usePedidosCancelamento } from '../components/PedidosCancelamento'
 import Modal from '../components/ui/Modal'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -922,6 +923,9 @@ export default function Dashboard() {
   const cadastros = useQuery({ queryKey: ['cadastros', 'pendente'], queryFn: () => api.getCadastros('pendente'), refetchInterval: 60_000 }).data
   const agenciasNovas = cadastros?.total?.pendente || 0
 
+  // Clientes com sinal pago que pediram para cancelar e esperam a decisão.
+  const cancelamentos = usePedidosCancelamento()
+
   const { data: stats, isLoading: l1, isError: statsError } = useQuery({
     queryKey: ['admin-stats'],
     queryFn:  () => api.getStats(),
@@ -960,6 +964,8 @@ export default function Dashboard() {
       titulo: `Cobrar ${stats.pendencias} ${stats.pendencias === 1 ? 'cliente' : 'clientes'}`, detalhe: aReceber > 0 ? `${fmt(aReceber)} a receber nesta semana` : 'Pagamento ainda não feito' },
     agenciasNovas > 0 && { to: '/cadastros', Icone: Building2, cor: 'border-orange-500/30 bg-orange-900/15 text-orange-200', icone: 'text-orange-300',
       titulo: `Analisar ${agenciasNovas} ${agenciasNovas === 1 ? 'agência nova' : 'agências novas'}`, detalhe: cadastros.itens.slice(0, 3).map((c) => c.agencia).join(' · ') },
+    cancelamentos.pedidos.length > 0 && { to: '/dashboard#pedidos-cancelamento', Icone: XCircle, cor: 'border-amber-500/30 bg-amber-900/15 text-amber-200', icone: 'text-amber-300',
+      titulo: `Decidir ${cancelamentos.pedidos.length} ${cancelamentos.pedidos.length === 1 ? 'cancelamento' : 'cancelamentos'}` },
   ].filter(Boolean)
 
   // /financial-daily passou a devolver { series, gateways } (ganho do Turiva por
@@ -1120,6 +1126,9 @@ export default function Dashboard() {
           {bloco(QrCode, 'Cobrar', { to: '/reservas?status=awaiting_payment' }, contagem(stats?.pendencias ?? 0))}
           {bloco(Truck, 'Despachar', { to: '/reservas' }, contagem(paraDespachar.length))}
         </div>
+
+        {/* Pedidos de cancelamento (some quando não há nenhum) */}
+        <PedidosCancelamento {...cancelamentos} esconder={esconder} />
 
         {/* Operação de hoje (como o cartão do Pix) */}
         <section>

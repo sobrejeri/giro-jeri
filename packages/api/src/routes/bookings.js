@@ -872,7 +872,7 @@ router.patch('/:id/status', authenticate, requireOperator, async (req, res, next
 function avisarPedidoDeCancelamento(booking, motivo) {
   const tipo = serviceLabelBk(booking.service_type), porque = String(motivo || '').trim().slice(0, 160);
   const base = { bookingId: booking.id, templateKey: 'booking_cancel_request', title: 'Pedido de cancelamento' };
-  notifyAdmins({ ...base, body: `O cliente pediu para cancelar o ${tipo} ${booking.booking_code}${porque ? ` ("${porque}")` : ''}. Abra Operações para decidir.` });
+  notifyAdmins({ ...base, body: `O cliente pediu para cancelar o ${tipo} ${booking.booking_code}${porque ? ` ("${porque}")` : ''}. Decida na Visão geral do Admin.` });
   if (booking.operator_id) notifyUser({ userId: booking.operator_id, ...base,
     body: `O cliente pediu para cancelar o ${tipo} ${booking.booking_code}. Aguarde a análise da Turiva antes de sair para o atendimento.` });
 }
