@@ -26,6 +26,8 @@ import { hojeJeri } from '../services/bookingExpiry.js';
 import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { notifyDispatchOS } from '../services/whatsapp.js';
+import { saldosDasReservas } from '../services/saldoReserva.js';
+import { criarReservaManual, responderErroManual } from '../services/reservaManual.js';
 import dayjs from 'dayjs';
 import crypto from 'node:crypto';
 import { empresaDoOperador, semVinculoNoBanco, MSG_MIGRACAO_EMPRESA } from '../lib/vinculoEmpresa.js';
@@ -1628,6 +1630,10 @@ router.get('/operational', requireOperator, async (req, res, next) => {
       enriched.filter(b => b.source_channel === 'whatsapp').map(b => b.id), true);
     enriched = enriched.map(b => porWhatsapp.has(b.id)
       ? { ...b, fechamento_whatsapp: true, dados_ordem: resumoOsWhatsapp(porWhatsapp.get(b.id)) } : b);
+    // Reserva com sinal: o PDF da OS baixado no painel mostra quanto falta receber.
+    const saldos = await saldosDasReservas(supabase,
+      enriched.filter(b => b.payment_model === 'deposit' && !b.dados_ordem).map(b => b.id));
+    enriched = enriched.map(b => saldos.has(b.id) ? { ...b, saldo: saldos.get(b.id) } : b);
 
     // Cancelamentos saem das colunas ativas e viajam à parte: o operador
     // precisa VER a reserva que o cliente cancelou, mas ela não entra no kanban,
@@ -3911,7 +3917,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       .select(`
         id, booking_code, service_type, service_id, booking_mode, service_date, service_time,
         people_count, total_amount, status_commercial, status_operational, created_at,
-        user_id, operator_id, region_id, order_group_id,
+        user_id, operator_id, region_id, order_group_id, source_channel, origin_text, destination_text,
         payments ( payment_method, status, paid_at, created_at )
       `, { count: 'exact' })
       .order('created_at', { ascending: false })
@@ -4000,6 +4006,15 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       b.payment_confirmed = !!aprovada;
       delete b.payments;
     }
+    // Reserva criada pelo Admin: dinheiro e transferência não são método do banco,
+    // ficam no registro do pagamento.
+    const manuais = linhas.filter((b) => b.source_channel === 'admin_manual' && b.payment_confirmed && !b.payment_method);
+    if (manuais.length) {
+      const { data: regs } = await supabase.from('payments')
+        .select('booking_id, raw_response_json').eq('gateway_name', 'manual').in('booking_id', manuais.map((b) => b.id));
+      const formas = new Map((regs || []).map((p) => [p.booking_id, p.raw_response_json?.forma]));
+      for (const b of manuais) b.payment_method = formas.get(b.id) || null;
+    }
 
     const idsTour  = [...new Set(linhas.filter((b) => b.service_type === 'tour')
                                        .map((b) => b.service_id).filter(Boolean))];
@@ -4058,89 +4073,9 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
 
 router.post('/bookings/manual', requireAdmin, async (req, res, next) => {
   try {
-    const {
-      customer_name, customer_phone, customer_email,
-      service_type = 'tour', service_id, service_name,
-      booking_mode = 'private',
-      service_date, service_time,
-      people_count = 1,
-      total_amount,
-      payment_method = 'cash',
-      payment_status = 'pending',
-      notes,
-      region_id,
-    } = req.body;
-
-    if (!service_date || !total_amount) {
-      return res.status(400).json({ error: 'service_date e total_amount são obrigatórios' });
-    }
-
-    // Busca ou cria um usuário "avulso" para o cliente
-    let userId = null;
-    if (customer_phone || customer_email) {
-      const query = customer_email
-        ? supabase.from('users').select('id').eq('email', customer_email).maybeSingle()
-        : supabase.from('users').select('id').eq('phone', customer_phone).maybeSingle();
-      const { data: existing } = await query;
-      if (existing) {
-        userId = existing.id;
-      } else {
-        const { data: newUser } = await supabase.from('users').insert({
-          full_name:  customer_name || 'Cliente Avulso',
-          email:      customer_email || null,
-          phone:      customer_phone || null,
-          user_type:  'tourist',
-          auth_id:    null,
-        }).select('id').single();
-        userId = newUser?.id;
-      }
-    }
-
-    const bookingCode = `GJM${Date.now().toString(36).toUpperCase().slice(-5)}`;
-    const isPaid      = payment_status === 'paid';
-
-    const { data: booking, error: bErr } = await supabase.from('bookings').insert({
-      booking_code:        bookingCode,
-      user_id:             userId,
-      region_id:           region_id || null,
-      service_type,
-      service_id:          service_id || null,
-      booking_mode,
-      service_date,
-      service_time:        service_time || null,
-      people_count:        Number(people_count),
-      total_amount:        Number(total_amount),
-      status_commercial:   isPaid ? 'paid' : 'awaiting_payment',
-      status_operational:  isPaid ? 'awaiting_dispatch' : 'new',
-      payment_status:      isPaid ? 'approved' : 'pending',
-      notes:               notes || `Reserva manual — ${customer_name || 'sem nome'}`,
-    }).select().single();
-
-    if (bErr) throw bErr;
-
-    // Cria registro de pagamento
-    const { data: payment } = await supabase.from('payments').insert({
-      booking_id:         booking.id,
-      gateway_name:       'manual',
-      payment_method,
-      payment_type:       'full',
-      amount_gross:       Number(total_amount),
-      gateway_fee_amount: 0,
-      currency:           'BRL',
-      status:             isPaid ? 'approved' : 'pending',
-      paid_at:            isPaid ? new Date().toISOString() : null,
-    }).select().single();
-
-    // Lança no ledger se pago
-    if (isPaid && payment) {
-      await supabase.from('financial_ledger').insert([
-        { booking_id: booking.id, payment_id: payment.id, entry_type: 'booking_gross', description: `Receita bruta — ${bookingCode}`, amount: Number(total_amount), direction: 'inflow', financial_status: 'received' },
-        { booking_id: booking.id, payment_id: payment.id, entry_type: 'booking_net',   description: `Receita líquida — ${bookingCode}`, amount: Number(total_amount), direction: 'inflow', financial_status: 'received' },
-      ]);
-    }
-
-    res.status(201).json({ booking_id: booking.id, booking_code: bookingCode });
-  } catch (err) { next(err); }
+    const { onPaymentApproved } = await import('./payments.js');
+    res.status(201).json(await criarReservaManual(supabase, { corpo: req.body, admin: req.user, aprovar: onPaymentApproved }));
+  } catch (err) { responderErroManual(err, res, next); }
 });
 
 // ── Helpers ────────────────────────────────────────────

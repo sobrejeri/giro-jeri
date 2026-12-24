@@ -16,7 +16,7 @@ const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortale
 const TIPO = { tour: 'Passeio', transfer: 'Translado', other: 'Outro' }
 const novo = () => ({ customer_name: '', customer_phone: '', service_type: 'tour', service_description: '', service_date: hoje(), service_time: '', people_count: '1', total_amount: '', executor_name: '', notes: '' })
 // "1.250,50" ou "1250.50" → 1250.5
-export const lerValor = (t) => { const s = String(t).trim(); return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) }
+export const lerValor = (t) => { const s = String(t).trim(); return Number(s.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s) }
 
 export default function VendasExternas() {
   const qc = useQueryClient()

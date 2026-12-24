@@ -294,9 +294,9 @@ export function ReciboModal({ movimentoId, onClose, consulta = false }) {
             : <button type="button" onClick={() => setBaixa({ tipo: 'repasse', movimento_id: mov.id, ...r })} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white">Pagar</button>}</div>)}
       </div>}
       {baixa && <BaixaModal baixa={baixa} onClose={() => setBaixa(null)}/>}
-      {mov.status !== 'cancelled' && <div className="mt-4 grid grid-cols-2 gap-2">
-        <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-[#1fa855] py-3 font-bold text-white"><MessageCircle size={17} aria-hidden="true"/>Enviar no WhatsApp</a>
-        <button type="button" onClick={() => imprimir(data.texto)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 py-3 font-bold text-gray-800"><Printer size={17} aria-hidden="true"/>Imprimir</button>
+      {mov.status !== 'cancelled' && <div className="mt-4 grid grid-cols-[1.45fr_1fr] gap-2">
+        <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#1fa855] px-2 py-3 text-[15px] font-bold text-white"><MessageCircle size={17} aria-hidden="true"/>Enviar no WhatsApp</a>
+        <button type="button" onClick={() => imprimir(data.texto)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-2 py-3 text-[15px] font-bold text-gray-800"><Printer size={17} aria-hidden="true"/>Imprimir</button>
       </div>}
       {mov.status !== 'cancelled' && data.os_executor && ((data.executores || []).length > 0 || mov.detalhes?.veiculo || mov.detalhes?.data_hora || mov.detalhes?.horario || (mov.items || []).some(i => i.veiculo || i.opcional)) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
         <p className="text-sm font-bold text-gray-900">Ordem de serviço (OS)</p>
@@ -321,7 +321,7 @@ function imprimir(texto) {
   const w = window.open('', '_blank', 'width=380,height=600')
   if (!w) return
   const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
-  w.document.write(`<!doctype html><title>Recibo</title><pre style="font:13px/1.5 monospace;white-space:pre-wrap;margin:16px">${esc(texto.replace(/\*/g, ''))}</pre>`)
+  w.document.write(`<!doctype html><title>${/^\W*ORDEM DE SERVIÇO/.test(texto) ? 'Ordem de serviço' : 'Recibo'}</title><pre style="font:13px/1.5 monospace;white-space:pre-wrap;margin:16px">${esc(texto.replace(/\*/g, ''))}</pre>`)
   w.document.close(); w.focus(); w.print()
 }
 
@@ -430,7 +430,7 @@ export function Passageiros({ lista, onChange, pessoas = 0 }) {
     {lista.map((p, k) => { const ruim = p.cpf.replace(/\D/g, '').length === 11 && !cpfOk(p.cpf)
       return <div key={k} className="flex items-start gap-2">
         <span className="mt-2.5 w-5 shrink-0 text-right text-xs font-bold text-gray-400">{k + 2}.</span>
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+        <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
           <input value={p.nome} onChange={e => muda(k, 'nome', e.target.value)} maxLength={120} placeholder="Nome" aria-label={`Nome do passageiro ${k + 2}`} className={campo + ' mt-0'}/>
           <input value={p.cpf} onChange={e => muda(k, 'cpf', mascaraCpf(e.target.value))} inputMode="numeric" placeholder="CPF" aria-label={`CPF do passageiro ${k + 2}`} className={campo + ' mt-0' + (ruim ? ' border-red-400' : '')}/>
         </div>

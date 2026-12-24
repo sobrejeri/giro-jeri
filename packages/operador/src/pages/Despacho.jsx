@@ -7,6 +7,7 @@ import {
   ChevronLeft, ChevronRight, CheckCircle2, UserCheck, Car, Clock,
   Users, MapPin, RefreshCw, MessageCircle, FileText, Package, Zap,
 } from 'lucide-react'
+import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import Badge from '../components/ui/Badge'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -230,6 +231,7 @@ const FORM_VAZIO = {
 }
 
 export default function Despacho() {
+  const { user } = useAuth()
   // Reserva indicada pelo botão "Despacho" da tela de Solicitações.
   const { state: navState } = useLocation()
   const abrirId = navState?.bookingId || null
@@ -281,6 +283,7 @@ export default function Despacho() {
   const executores = Array.isArray(executoresData) ? executoresData : []
 
   const operador = profile ? {
+    user_type:         user?.user_type,
     full_name:         profile.full_name,
     document_type:     profile.document_type,
     document_number:   profile.document_number,

@@ -572,6 +572,7 @@ export default function Dashboard() {
   const novasCount = pendenciasPasseios({ bookings: obData, transferQuotes: quotesPendRaw, tourQuotes: tourQuotesPendRaw, agora: agoraCotacoes })
 
   const operador = profile ? {
+    user_type:         user?.user_type,
     full_name:         profile.full_name,
     document_type:     profile.document_type,
     document_number:   profile.document_number,

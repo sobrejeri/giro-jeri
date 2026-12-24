@@ -34,7 +34,10 @@ export function montarPropostaWhatsapp(quote, valor, sinalPrevisto, taxaBps = nu
   if (!quote || !Number.isSafeInteger(valor) || valor <= 0
       || (sinalPrevisto !== null && (!Number.isSafeInteger(sinalPrevisto) || sinalPrevisto < 0 || sinalPrevisto > valor))) return ''
   const passeio = quote._kind === 'tour'
-  const trecho = passeio ? limpa(quote.tour_name || quote.origin_place_name)
+  // Passeio sem nome (sob medida): o cliente precisa ler o roteiro que pediu, não
+  // só o ponto de saída.
+  const paradas = Array.isArray(quote.stops) ? quote.stops.map(s => limpa(s?.name)).filter(Boolean) : []
+  const trecho = passeio ? limpa(quote.tour_name) || [limpa(quote.origin_place_name), ...paradas].filter(Boolean).join(' → ')
     : [limpa(quote.origin_place_name), limpa(quote.destination_place_name)].filter(Boolean).join(' → ')
   const data = /^\d{4}-\d{2}-\d{2}$/.test(quote.service_date || '') ? quote.service_date.split('-').reverse().join('/') : ''
   const hora = /^([01]\d|2[0-3]):[0-5]\d/.test(quote.service_time || '') ? quote.service_time.slice(0,5) : ''

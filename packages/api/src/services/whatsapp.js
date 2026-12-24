@@ -7,6 +7,8 @@ import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 
 import { foneDespachoWhatsapp } from './fechamentoWhatsappOs.js';
 import { papelDe } from '../lib/papelExecutor.js';
+import { foneLegivel } from '../lib/phone.js';
+import { saldosDasReservas } from './saldoReserva.js';
 import { isPrivateOperatorFixture } from './homologationBookings.js';
 
 const ZAPI_BASE = process.env.ZAPI_BASE_URL || 'https://api.z-api.io';
@@ -205,7 +207,8 @@ function metodoPagamento(payment) {
   if (m.includes('pix')) return 'Pix'
   if (m.includes('card') || m.includes('cart') || m.includes('credit')) return 'Cartão'
   if (m.includes('boleto')) return 'Boleto'
-  return null
+  // Baixa manual do Admin em dinheiro ou transferência.
+  return { dinheiro: 'Dinheiro', transferencia: 'Transferência' }[payment?.raw_response_json?.forma] || null
 }
 
 // Nome do serviço contratado (passeio/rota). Resolve via serviceDetails;
@@ -218,6 +221,21 @@ async function nomeServico(supabase, booking) {
   } catch { /* cai no resumo abaixo */ }
   const { tipo, rota } = bookingSummary(booking)
   return rota ? `${tipo} · ${rota}` : tipo
+}
+
+// Resumo para os avisos. No translado, a linha do serviço é a rota; no passeio,
+// origin_text é só o ponto de embarque, então vai o NOME do passeio (antes o
+// aviso dizia "Passeio / Pousada X" e ninguém sabia qual passeio era).
+async function resumoDaReserva(supabase, booking) {
+  const resumo = bookingSummary(booking)
+  if (booking.service_type === 'transfer') return resumo
+  const embarque = booking.pickup_place_name || booking.origin_text
+  let nome = null
+  try {
+    const { attachServiceDetails } = await import('./serviceDetails.js')
+    nome = (await attachServiceDetails(supabase, [booking]))[0]?.service_name || null
+  } catch { /* sem o nome, fica só o tipo */ }
+  return { ...resumo, rota: [nome, embarque && `📍 Embarque: ${embarque}`].filter(Boolean).join('\n') }
 }
 
 /**
@@ -362,7 +380,7 @@ export async function notifyOperatorsNewBooking(supabase, booking, { exceto = nu
 
   if (!operators?.length) return { skipped: true }
 
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*TURIVA* · Nova solicitação 🚗\n` +
     `\n` +
@@ -659,7 +677,7 @@ export async function notifyAdminExpiredBooking(supabase, booking) {
 
   if (!admins?.length) return { skipped: true }
 
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*TURIVA* · Solicitação sem operador ⚠️\n` +
     `\n` +
@@ -816,6 +834,10 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   if (!osUrl) return { sent: false, reason: 'link_indisponivel' }
   let clienteAceito = false, executorAceito = false
   const { tipo, data } = bookingSummary(booking)
+  // Qual passeio é: sem isto a mensagem dizia só "Passeio Privativo". No
+  // translado, embarque e destino já contam.
+  const servico    = booking.service_type === 'tour' ? await nomeServico(supabase, { ...booking, origin_text: null, destination_text: null }) : null
+  const linhaServico = servico && servico !== tipo ? `🎟 ${servico}\n` : ''
   const hora       = booking.service_time ? booking.service_time.slice(0, 5) : null
   const quando     = `${data}${hora ? ` às ${hora}` : ''}`
   const veiculo    = assignment?.real_vehicle_text || '—'
@@ -823,6 +845,9 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const motorista  = assignment?.driver_name || '—'
   const motoFone   = assignment?.driver_phone || ''
   const obs        = assignment?.dispatch_notes ? `\n📝 ${assignment.dispatch_notes}` : ''
+  // Pagou só o sinal: as duas vias dizem quanto falta acertar no embarque.
+  const saldo      = (await saldosDasReservas(supabase, [booking.id])).get(booking.id)
+  const falta      = saldo && !saldo.saldo_recebido && saldo.saldo_centavos > 0 ? fmtBRL(saldo.saldo_centavos / 100) : null
   const embarque   = booking.origin_text || booking.pickup_place_name || ''
   const destino    = booking.destination_text || booking.destination_place_name || ''
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
@@ -832,12 +857,13 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const clientePhone = foneDespachoWhatsapp(clienteOriginal) || clienteOriginal
   if (clientePhone) {
     const msg =
-      `*TURIVA* · Tudo pronto para o seu ${tipo.toLowerCase()}! 🎉\n\n` +
+      `*TURIVA* · Tudo pronto para o seu ${tipo.toLowerCase()}! 🎉\n\n` + linhaServico +
       `📅 ${quando}\n` +
       (embarque ? `📍 Embarque: ${embarque}\n` : '') +
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
-      `👤 ${papel.nome}: ${motorista}${motoFone ? ` — ${motoFone}` : ''}\n` +
+      `👤 ${papel.nome}: ${motorista}${motoFone ? ` — ${foneLegivel(motoFone)}` : ''}\n` +
+      (falta ? `💰 Saldo a pagar no embarque: *${falta}* (o sinal já está pago)\n` : '') +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '') +
       `\n\nQualquer dúvida, é só chamar. Boa viagem! 🌴`
@@ -850,13 +876,14 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       .select('full_name, phone').eq('id', booking.user_id).maybeSingle()
     const msg =
       `*TURIVA* · Ordem de Serviço 🚗\n\n` +
-      `🚙 ${tipo}${modo}\n` +
+      `🚙 ${tipo}${modo}\n` + linhaServico +
       `📅 ${quando}\n` +
       `👥 ${booking.people_count || '—'} pax\n` +
       (embarque ? `📍 Embarque: ${embarque}\n` : '') +
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
-      `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${cli.phone}` : ''}\n` +
+      `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${foneLegivel(cli.phone)}` : ''}\n` +
+      (falta ? `💰 *Receber do cliente no embarque: ${falta}*\n` : '') +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '')
     executorAceito = await sendToMany([motoFone], msg)
@@ -953,7 +980,7 @@ export async function notifyClientBookingAccepted(supabase, booking) {
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
   const loja = await daLoja(supabase, booking)
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*${marca(loja)}* · Reserva aceita 🎉\n` +
     `\n` +
@@ -1060,7 +1087,7 @@ export async function notifyClientPaymentConfirmed(supabase, booking, sinal = nu
   const phone = await userPhone(supabase, booking.user_id)
   if (!phone) return { skipped: true }
   const loja = await daLoja(supabase, booking)
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*${marca(loja)}* · ${sinal ? 'Reserva confirmada' : 'Pagamento confirmado'} ✅\n` +
     `\n` +
@@ -1112,7 +1139,7 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
   if (!isWhatsappEnabled() || !booking?.operator_id) return { skipped: true }
   const phone = await userPhone(supabase, booking.operator_id)
   if (!phone) return { skipped: true }
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*TURIVA* · ${sinal ? 'Cliente pagou o sinal' : 'Cliente pagou'} 💰\n` +
     `\n` +
@@ -1138,7 +1165,7 @@ export async function notifyOperatorDirectSale(supabase, booking, operatorId) {
   if (!isWhatsappEnabled() || !alvo) return { skipped: true }
   const phone = await userPhone(supabase, alvo)
   if (!phone) return { skipped: true }
-  const { tipo, rota, data } = bookingSummary(booking)
+  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const message =
     `*TURIVA* · Venda direta pelo seu link 🎉\n` +
     `\n` +

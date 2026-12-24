@@ -5,6 +5,7 @@ import { ptBR } from 'date-fns/locale'
 import { Download, FileText, AlertCircle, Loader2 } from 'lucide-react'
 import { downloadOrderPDF } from '../lib/orderPDF'
 import { papelExecutor } from '../lib/papelExecutor'
+import { foneLegivel } from '../lib/fone'
 
 // Página PÚBLICA da Ordem de Serviço, aberta pelo link enviado no WhatsApp do
 // cliente e do motorista. Não exige login — eles não têm conta. O acesso é
@@ -122,6 +123,7 @@ export default function OsPublica() {
   }
 
   const { booking, assignment, operador, vehicles, dados_ordem: ordem } = data
+  const { saldo } = booking
   const papel = papelExecutor(assignment?.executor_role)
   const veiculoCliente = (vehicles || [])
     .map((v) => `${v.quantity > 1 ? v.quantity + 'x ' : ''}${v.vehicle_name_snapshot || ''}`.trim())
@@ -167,7 +169,7 @@ export default function OsPublica() {
           <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Atendimento</p>
           <Linha label={papel.veiculo}>{assignment?.real_vehicle_text}</Linha>
           <Linha label={papel.nome}>{assignment?.driver_name}</Linha>
-          <Linha label={`WhatsApp do ${papel.nome.toLowerCase()}`}>{assignment?.driver_phone}</Linha>
+          <Linha label={`WhatsApp do ${papel.nome.toLowerCase()}`}>{foneLegivel(assignment?.driver_phone)}</Linha>
           <Linha label="Observações">{assignment?.dispatch_notes}</Linha>
           {!assignment?.real_vehicle_text && !assignment?.driver_name && (
             <p className="text-[12px] text-gray-400 py-2">Ainda não despachado.</p>
@@ -178,11 +180,15 @@ export default function OsPublica() {
           <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Cliente</p>
           <Linha label="Responsável">{ordem?.responsavel?.nome || booking.users?.full_name}</Linha>
           {ordem && <Linha label="CPF">{ordem.responsavel?.cpf}</Linha>}
-          <Linha label="Contato">{booking.users?.phone}</Linha>
+          <Linha label="Contato">{foneLegivel(booking.users?.phone)}</Linha>
           <Linha label="Valor total">{fmtMoney(booking.total_amount)}</Linha>
           {ordem && <>
             <Linha label="Sinal confirmado">{fmtMoney(ordem.sinal_centavos / 100)}</Linha>
             <Linha label={ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}>{fmtMoney(ordem.saldo_centavos / 100)}</Linha>
+          </>}
+          {!ordem && saldo && <>
+            <Linha label="Sinal já pago">{fmtMoney(saldo.sinal_centavos / 100)}</Linha>
+            {saldo.saldo_centavos > 0 && <Linha label={saldo.saldo_recebido ? 'Saldo recebido no embarque' : 'Saldo a pagar no embarque'}>{fmtMoney(saldo.saldo_centavos / 100)}</Linha>}
           </>}
         </div>
         {ordem && <div className="bg-white rounded-2xl shadow-sm p-5">

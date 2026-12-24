@@ -13,7 +13,7 @@ import { papelExecutor } from '../../lib/papelExecutor'
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const dia = (d) => { const [y, m, x] = String(d || '').slice(0, 10).split('-'); return y && m && x ? `${x}/${m}/${y}` : '—' }
-const lerValor = (t) => { const s = String(t).trim(); return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) }
+const lerValor = (t) => { const s = String(t).trim(); return Number(s.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s) }
 const FILTROS = [['pending', 'A pagar'], ['paid', 'Pagos'], ['cancelled', 'Cancelados'], ['all', 'Todos']]
 const SITUACAO = {
   pending:   ['A pagar',   'bg-amber-100 text-amber-700'],

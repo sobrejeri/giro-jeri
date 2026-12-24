@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { papelExecutor } from './papelExecutor.js'
+import { foneLegivel } from './fone.js'
 
 // ── Paleta ─────────────────────────────────────────────
 const BRAND  = [255, 106,  0]
@@ -115,7 +116,29 @@ export function generateOrderPDF(booking, form, operador = null) {
   const CW    = pageW - M * 2
   const COL   = pageW / 2
 
-  const issued   = format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })
+  // Sempre no horário do Ceará: esta OS também é gerada no servidor, que roda em
+  // UTC e carimbava 3 horas a mais.
+  const issued   = new Date().toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
+  const rodape = () => {
+    const footY = pageH - 10
+    doc.setFillColor(...BRAND)
+    doc.rect(0, footY - 5, pageW, 15, 'F')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(...WHITE)
+    doc.text(
+      'Turiva — Plataforma de Passeios & Transfers · Jericoacoara, CE · Documento gerado automaticamente',
+      pageW / 2, footY + 2, { align: 'center' }
+    )
+  }
+  // Grupo grande ou observação longa: continua em outra página em vez de
+  // escrever por cima do rodapé.
+  const cabe = (yAtual, altura) => {
+    if (yAtual + altura <= pageH - 17) return yAtual
+    rodape()
+    doc.addPage()
+    return 20
+  }
   const dateStr  = fmtDate(booking.service_date)
   const dateLong = fmtDateLong(booking.service_date)
   const timeStr  = booking.service_time ? booking.service_time.slice(0, 5) : '—'
@@ -127,8 +150,10 @@ export function generateOrderPDF(booking, form, operador = null) {
   const modo     = booking.booking_mode  === 'shared' ? 'Compartilhado' : 'Privativo'
   const colW2    = CW / 2 - 4
 
-  const coopName    = operador?.full_name      || 'Turiva Passeios & Transfers'
-  const documento   = operador?.document_number
+  // O link público da OS manda `name`/`cnpj`; o painel, `full_name`/`document_number`.
+  // Conta Admin atendendo: a OS sai em nome da Turiva, não da pessoa.
+  const coopName    = (operador?.user_type !== 'admin' && (operador?.full_name || operador?.name)) || 'Turiva Passeios & Transfers'
+  const documento   = operador?.document_number ?? operador?.cnpj
   const coopCNPJ    = booking.dados_ordem && String(documento || '').replace(/\D/g, '').length === 11 ? null : documento
   const coopPhone   = operador?.phone
   const coopAddress = operador?.address
@@ -179,12 +204,13 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setTextColor(...GRAY)
 
   if (coopCNPJ) {
-    const docLabel = operador?.document_type === 'cnpj' ? 'CNPJ' : 'CPF'
-    doc.text(`${docLabel}: ${coopCNPJ}`, TEXT_X, infoY)
+    const digitos = String(coopCNPJ).replace(/\D/g, '')
+    const ehCnpj = digitos.length === 14
+    doc.text(ehCnpj ? `CNPJ: ${digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}` : `CPF: ${coopCNPJ}`, TEXT_X, infoY)
     infoY += 4.5
   }
   if (coopPhone) {
-    doc.text(`Tel: ${coopPhone}`, TEXT_X, infoY)
+    doc.text(`Tel: ${foneLegivel(coopPhone)}`, TEXT_X, infoY)
     infoY += 4.5
   }
   if (coopAddress) {
@@ -223,7 +249,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setTextColor(...WHITE)
   doc.text('TURIVA — PLATAFORMA DE PASSEIOS & TRANSFERS · JERICOACOARA, CE', pageW / 2, HEADER_H + 5.5, { align: 'center' })
 
-  y = HEADER_H + 7
+  y = HEADER_H + 14
 
   // ── 1. DADOS DO VEÍCULO / MOTORISTA ───────────────────
   const papel = papelExecutor(form.executor_role)
@@ -237,23 +263,25 @@ export function generateOrderPDF(booking, form, operador = null) {
   y += 11
 
   if (form.driver_phone) {
-    dataField(doc, 'WHATSAPP DO MOTORISTA:', form.driver_phone, M, y, colW2)
+    dataField(doc, `WHATSAPP DO ${papel.nome.toUpperCase()}:`, foneLegivel(form.driver_phone), M, y, colW2)
     y += 9
   }
 
-  y += 4
+  y += 3
 
-  // ── 2. DADOS DO SERVIÇO ────────────────────────────────
-  y = sectionTitle(doc, '2. DADOS DO SERVIÇO', M, y, CW)
-  y += 1
-
-  // O QUE foi contratado. Antes a OS dizia só "Passeio — Privativo" e o
-  // motorista recebia o documento sem saber qual roteiro ia fazer.
-  const servico = booking.service_name
+  // O QUE foi contratado (nome do passeio ou a rota).
+  const servicoNome = booking.service_name
     || (booking.service_type !== 'tour'
         ? [booking.origin_text, booking.destination_text].filter(Boolean).join(' → ')
         : null)
-  if (servico) {
+
+  // ── 2. DADOS DO SERVIÇO ────────────────────────────────
+  y = sectionTitle(doc, '2. DADOS DO SERVIÇO', M, y, CW)
+  y -= servicoNome ? 2 : -1
+
+  // O QUE foi contratado. Antes a OS dizia só "Passeio — Privativo" e o
+  // motorista recebia o documento sem saber qual roteiro ia fazer.
+  if (servicoNome) {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7.5)
     doc.setTextColor(...GRAY)
@@ -261,7 +289,7 @@ export function generateOrderPDF(booking, form, operador = null) {
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(11)
     doc.setTextColor(...DARK)
-    const linhasNome = doc.splitTextToSize(String(servico).replaceAll('→', ' / '), CW)
+    const linhasNome = doc.splitTextToSize(String(servicoNome).replaceAll('→', ' / '), CW)
     doc.text(linhasNome, M, y + 8.5)
     y += 6 + linhasNome.length * 5
 
@@ -279,13 +307,13 @@ export function generateOrderPDF(booking, form, operador = null) {
 
   dataField(doc, 'TIPO DE SERVIÇO:', `${tipo} — ${modo}`, M, y, colW2)
   dataField(doc, 'DATA DO SERVIÇO:', dateLong, COL + 2, y, colW2)
-  y += 10
+  y += 9
 
   dataField(doc, 'Nº DE PASSAGEIROS:', `${booking.people_count || '—'} pessoa(s)`, M, y, colW2)
   if (booking.service_time) {
     dataField(doc, 'HORÁRIO DE SAÍDA:', `${timeStr}hs`, COL + 2, y, colW2)
   }
-  y += 10
+  y += 9
 
   // Duração prevista — evita o motorista se comprometer com outra corrida em
   // cima da hora (voo com pouso, por exemplo, ocupa o dia inteiro).
@@ -295,7 +323,7 @@ export function generateOrderPDF(booking, form, operador = null) {
               : Number.isInteger(h) ? `${h} hora(s)`
               : `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
     dataField(doc, 'DURAÇÃO PREVISTA:', txt, M, y, colW2)
-    y += 10
+    y += 9
   }
 
   // Caixa SAÍDA / DATA
@@ -353,7 +381,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFontSize(9)
   doc.setTextColor(...DARK)
   doc.text(dest.replaceAll('→', ' / ').toUpperCase(), M + labW + 5, y + 4.8)
-  y += tH + 3
+  y += tH + 7
 
   // ── 3. DADOS DO CLIENTE ────────────────────────────────
   y = sectionTitle(doc, '3. DADOS DO CLIENTE', M, y, CW)
@@ -361,16 +389,16 @@ export function generateOrderPDF(booking, form, operador = null) {
 
   dataField(doc, 'NOME:', booking.users?.full_name || '—', M, y, colW2)
   if (booking.users?.phone) {
-    dataField(doc, 'TELEFONE / WHATSAPP:', booking.users.phone, COL + 2, y, colW2)
+    dataField(doc, 'TELEFONE / WHATSAPP:', foneLegivel(booking.users.phone), COL + 2, y, colW2)
   }
-  y += 10
-  y += 3
+  y += 12
 
   const ordem = booking.dados_ordem
   if (!ordem) {
   // ── 4. LISTAGEM DE PASSAGEIROS ─────────────────────────
+  y = cabe(y, 36)
   y = sectionTitle(doc, '4. LISTAGEM DE PASSAGEIROS', M, y, CW)
-  y += 1
+  y -= 2
 
   const pCols = [CW * 0.62, CW * 0.38]
   const pRowH = 7
@@ -390,6 +418,7 @@ export function generateOrderPDF(booking, form, operador = null) {
 
   const rowCount = Math.max(Number(booking.people_count || 1), 3)
   for (let i = 0; i < rowCount; i++) {
+    y = cabe(y, pRowH)
     const bg = i % 2 === 0 ? WHITE : [252, 252, 252]
     doc.setFillColor(...bg)
     doc.rect(M, y, CW, pRowH, 'F')
@@ -408,30 +437,33 @@ export function generateOrderPDF(booking, form, operador = null) {
     }
     y += pRowH
   }
-  y += 3
+  y += booking.special_notes || form.dispatch_notes ? 7 : 4
 
   }
 
   // ── 5. OBSERVAÇÕES ─────────────────────────────────────
   const notes = [form.dispatch_notes, booking.special_notes].filter(Boolean).join(' | ')
   if (notes) {
-    y = sectionTitle(doc, '5. OBSERVAÇÕES', M, y, CW)
-    y += 2
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    const noteLines = doc.splitTextToSize(notes, CW - 8)
+    const noteBoxH  = noteLines.length * 3.6 + 5
+    y = cabe(y, noteBoxH + 9)
+    y = sectionTitle(doc, `${ordem ? 4 : 5}. OBSERVAÇÕES`, M, y, CW)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8.5)
     doc.setTextColor(...DARK)
-    const noteLines = doc.splitTextToSize(notes, CW - 8)
-    const noteBoxH  = noteLines.length * 5 + 7
     doc.setFillColor(255, 253, 235)
     doc.setDrawColor(220, 190, 80)
     doc.setLineWidth(0.3)
     doc.rect(M, y - 3, CW, noteBoxH, 'F')
     doc.rect(M, y - 3, CW, noteBoxH, 'S')
     doc.text(noteLines, M + 4, y + 1.5)
-    y += noteBoxH + 6
+    y += noteBoxH + 1
   }
 
   // ── 6. VALOR TOTAL ─────────────────────────────────────
+  y = cabe(y, 24)
   doc.setFillColor(...BRAND)
   doc.roundedRect(M, y, CW, 11, 2, 2, 'F')
   doc.setFont('helvetica', 'bold')
@@ -445,10 +477,16 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(7.5)
   doc.setTextColor(50, 130, 50)
-  if (ordem) {
+  // Só o sinal foi pago: dizer "pagamento confirmado" faria o motorista não
+  // cobrar o restante no embarque.
+  const parcial = ordem || (booking.saldo?.saldo_centavos > 0 ? booking.saldo : null)
+  if (parcial) {
+    const rotuloSaldo = ordem
+      ? (ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador')
+      : (parcial.saldo_recebido ? 'Saldo recebido no embarque' : 'SALDO A RECEBER NO EMBARQUE')
     const detalhes = doc.splitTextToSize(
-      `Sinal confirmado: ${fmtMoney(ordem.sinal_centavos / 100)}   |   ` +
-      `${ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}: ${fmtMoney(ordem.saldo_centavos / 100)}`, CW - 8
+      `Sinal confirmado: ${fmtMoney(parcial.sinal_centavos / 100)}   |   ` +
+      `${rotuloSaldo}: ${fmtMoney(parcial.saldo_centavos / 100)}`, CW - 8
     )
     doc.text(detalhes, M + 4, y + 4)
     y += 5 + detalhes.length * 4
@@ -458,16 +496,20 @@ export function generateOrderPDF(booking, form, operador = null) {
   }
 
   // ── Termos de Responsabilidade ─────────────────────────
-  const coopRef = coopName !== 'Turiva Passeios & Transfers' ? `"${coopName}"` : 'o operador parceiro credenciado'
+  const coopRef = coopName !== 'Turiva Passeios & Transfers' ? `por "${coopName}"` : 'pelo operador parceiro credenciado'
   const termsText =
-    `TERMOS DE RESPONSABILIDADE: Este serviço será executado integralmente por ${coopRef}, ` +
+    `Este serviço será executado integralmente ${coopRef}, ` +
     `que assume plena responsabilidade pela qualidade, segurança e cumprimento do contratado. ` +
     `A plataforma TURIVA atua exclusivamente como intermediária tecnológica, não sendo responsável ` +
     `pela execução, imprevistos ou danos durante o serviço. O recebimento deste documento via WhatsApp ` +
     `confirma o conhecimento e aceite destes termos pelo cliente.`
 
+  // Medir na letra em que o texto sai: na anterior, a linha quebrava cedo.
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(6)
   const termsLines = doc.splitTextToSize(termsText, CW - 8)
-  const termsBoxH  = termsLines.length * 3.6 + 7
+  const termsBoxH  = termsLines.length * 2.6 + 9
+  y = cabe(y, termsBoxH)
 
   doc.setFillColor(252, 252, 255)
   doc.setDrawColor(180, 180, 210)
@@ -478,7 +520,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(6.5)
   doc.setTextColor(60, 60, 100)
-  doc.text('⚠  TERMOS DE RESPONSABILIDADE', M + 4, y + 4.5)
+  doc.text('TERMOS DE RESPONSABILIDADE', M + 4, y + 4.5)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(6)
@@ -487,16 +529,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   y += termsBoxH + 3
 
   // ── Rodapé ─────────────────────────────────────────────
-  const footY = pageH - 10
-  doc.setFillColor(...BRAND)
-  doc.rect(0, footY - 5, pageW, 15, 'F')
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7)
-  doc.setTextColor(...WHITE)
-  doc.text(
-    'Turiva — Plataforma de Passeios & Transfers · Jericoacoara, CE · Documento gerado automaticamente',
-    pageW / 2, footY + 2, { align: 'center' }
-  )
+  rodape()
 
   if (ordem) {
     const cabecalho = titulo => {
@@ -543,12 +576,20 @@ function drawLogoPlaceholder(doc, name, x, y, size) {
   doc.text(initials, x + size / 2, y + size * 0.62, { align: 'center' })
 }
 
+// A OS sai em nome de quem ATENDE a reserva. O Admin baixa a OS de qualquer
+// agência: antes o cabeçalho trazia o nome dele no lugar do da agência.
+function donoDaOs(booking, perfil) {
+  const dono = perfil?.user_type === 'admin' && booking?.operator ? booking.operator : perfil
+  return dono?.user_type === 'admin' ? { ...dono, profile_photo_url: null } : dono
+}
+
 // PDF da OS em base64 (sem o prefixo data:) para o backend anexar no WhatsApp
 // do cliente e do motorista ao despachar. Usa exatamente o mesmo layout do PDF
 // que o operador baixa/compartilha — uma única fonte de verdade.
 // opts.noLogo → gera sem o logo (bem menor). Usado como segunda tentativa
 // quando a API recusa o corpo por tamanho.
-export async function orderPDFBase64(booking, form, operador = null, opts = {}) {
+export async function orderPDFBase64(booking, form, perfil = null, opts = {}) {
+  const operador = donoDaOs(booking, perfil)
   const { noLogo = false, timeoutMs = 6000 } = opts
   // O anexo é um EXTRA: o despacho é a operação que não pode falhar. Por isso,
   // além do try/catch, há um teto de tempo — se o PDF não ficar pronto a tempo,
@@ -585,7 +626,8 @@ export async function orderPDFBase64(booking, form, operador = null, opts = {}) 
 }
 
 // ── Exportações públicas (assíncronas — carregam logo) ──
-export async function downloadOrderPDF(booking, form, operador = null) {
+export async function downloadOrderPDF(booking, form, perfil = null) {
+  const operador = donoDaOs(booking, perfil)
   if (booking.fechamento_whatsapp && booking.id) {
     try {
       const { api } = await import('./api.js')
@@ -608,7 +650,8 @@ export async function downloadOrderPDF(booking, form, operador = null) {
   generateOrderPDF(booking, form, enriched).save(`OS-${booking.booking_code}.pdf`)
 }
 
-export async function shareOrderPDF(booking, form, target = 'driver', operador = null) {
+export async function shareOrderPDF(booking, form, target = 'driver', perfil = null) {
+  const operador = donoDaOs(booking, perfil)
   const enriched = await _enrichWithLogo(operador)
   const doc      = generateOrderPDF(booking, form, enriched)
   const blob     = doc.output('blob')

@@ -28,6 +28,7 @@ import {
 } from '../services/paymentFlow.js'
 import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGate.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
+import { baixaManual, responderErroManual } from '../services/reservaManual.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js'
@@ -3818,6 +3819,13 @@ router.post('/:id/simulate', authenticate, async (req, res, next) => {
     if (payment.gateway_name !== 'manual') {
       return res.status(403).json({ error: 'Simulação disponível apenas no modo manual' })
     }
+    // Com um meio de pagamento de verdade ligado, "simular" seria o cliente
+    // confirmar a própria reserva sem pagar.
+    const cfg = (await getPaymentSettings()) || {}
+    const ligado = [cfg.payment_gateway, cfg.payment_gateway_pix, cfg.payment_gateway_card].some((g) => g && g !== 'manual')
+    if (ligado || String(payment.gateway_transaction_id || '').startsWith('manual-')) {
+      return res.status(403).json({ error: 'Simulação disponível apenas no modo manual' })
+    }
 
     // O pagamento deve pertencer ao usuário logado
     if (payment.bookings?.user_id !== req.user.id) {
@@ -3837,32 +3845,12 @@ router.post('/:id/simulate', authenticate, async (req, res, next) => {
 // Admin confirma pagamento manualmente (dinheiro/transferência)
 router.post('/manual-confirm', authenticate, async (req, res, next) => {
   try {
-    if (req.user.user_type !== 'admin' && req.user.user_type !== 'operator') {
-      return res.status(403).json({ error: 'Acesso negado' })
-    }
-
-    const { booking_id, notes } = req.body
-    if (!booking_id) return res.status(400).json({ error: 'booking_id obrigatório' })
-    if (isPrivateOperatorFixture(booking_id)) return res.status(409).json({ error: 'Reserva de homologação não aceita pagamento manual.' })
-
-    // Busca ou cria registro de pagamento
-    let { data: payment } = await supabase.from('payments').select('*').eq('booking_id', booking_id).single()
-
-    if (!payment) {
-      const { data: booking } = await supabase.from('bookings').select('total_amount').eq('id', booking_id).single()
-      const { data: p } = await supabase.from('payments').insert({
-        booking_id, gateway_name: 'manual', payment_method: 'cash',
-        payment_type: 'full', amount_gross: booking?.total_amount || 0,
-        gateway_fee_amount: 0, currency: 'BRL', status: 'pending',
-      }).select().single()
-      payment = p
-    }
-
-    await onPaymentApproved({ ...payment, bookings: null })
-    if (notes) await supabase.from('bookings').update({ notes }).eq('id', booking_id)
-
-    res.json({ ok: true })
-  } catch (err) { next(err) }
+    // Só o Admin: aceitar operador aqui deixava qualquer agência marcar qualquer
+    // reserva como paga sem o dinheiro ter entrado.
+    if (req.user.user_type !== 'admin') return res.status(403).json({ error: 'Acesso negado' })
+    if (isPrivateOperatorFixture(req.body?.booking_id)) return res.status(409).json({ error: 'Reserva de homologação não aceita pagamento manual.' })
+    res.json(await baixaManual(supabase, { corpo: req.body, admin: req.user, aprovar: onPaymentApproved }))
+  } catch (err) { responderErroManual(err, res, next) }
 })
 
 // ── Motor de pernas (Etapa 2, Onda A) — contabilidade por perna ─────────
@@ -4094,7 +4082,9 @@ export async function onPaymentApproved(payment) {
       gateway_transaction_id: freshPayment.gateway_transaction_id,
       operator_id:            booking?.operator_id,
     })
-    const gatewayFee = escolherTaxa({ real: realFee, gravada: freshPayment?.gateway_fee_amount, bruto: amount, feePct })
+    // Pagamento manual (dinheiro, Pix na conta) não passa pelo gateway: sem taxa.
+    const gatewayFee = freshPayment.gateway_name === 'manual' ? 0
+      : escolherTaxa({ real: realFee, gravada: freshPayment?.gateway_fee_amount, bruto: amount, feePct })
     // Persiste a taxa real no pagamento (conciliação com o extrato do gateway).
     if (realFee != null && gatewayFee !== Number(freshPayment?.gateway_fee_amount)) {
       await supabase.from('payments')

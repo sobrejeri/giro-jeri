@@ -9,6 +9,7 @@ import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { generateOrderPDF } from '../../../operador/src/lib/orderPDF.js';
 import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
+import { saldosDasReservas } from '../services/saldoReserva.js';
 import { verifyOsToken } from '../lib/osToken.js';
 
 export function createOsHandler({
@@ -68,11 +69,12 @@ export function createOsHandler({
       if (booking.operator_id) {
         const { data: op } = await db
           .from('users')
-          .select('full_name, document_number, phone, profile_photo_url')
+          .select('full_name, document_number, phone, profile_photo_url, user_type')
           .eq('id', booking.operator_id).maybeSingle();
         if (op) {
           operador = {
-            name:              op.full_name,
+            // Reserva atendida pela conta Admin sai em nome da Turiva, não da pessoa.
+            name:              op.user_type === 'admin' ? 'Turiva Passeios & Transfers' : op.full_name,
             cnpj:              String(op.document_number || '').replace(/\D/g, '').length === 14 ? op.document_number : null,
             phone:             op.phone,
             profile_photo_url: op.profile_photo_url,
@@ -98,10 +100,12 @@ export function createOsHandler({
         if (ordemErr && !['PGRST202', '42883'].includes(ordemErr.code)) throw ordemErr;
         dadosOrdem = data;
       }
+      // Só o sinal entrou? A OS precisa dizer quanto falta receber no embarque.
+      const saldo = dadosOrdem ? null : (await saldosDasReservas(db, [booking.id])).get(booking.id);
       const dados = {
         ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
         ...(fechamento && externo ? { pdf_no_servidor: true } : {}),
-        booking: { ...comServico, users: cliente || null },
+        booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}) },
         assignment: assignment || null,
         operador,
         vehicles: veiculos || [],

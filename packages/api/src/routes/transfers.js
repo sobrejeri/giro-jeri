@@ -698,13 +698,15 @@ router.get('/quotes', authenticate, async (req, res, next) => {
 //
 // Para cotar, o operador precisa da rota, da data e do número de pessoas — não
 // do nome nem do telefone. O contato aparece depois, na reserva paga.
-function esconderContatoDaCotacao(linhas) {
+// O Admin vê o nome (é ele quem fecha a cotação pelo WhatsApp e precisa saber
+// com quem fala); o telefone continua só no contato verificado.
+function esconderContatoDaCotacao(linhas, usuario) {
   return (linhas || []).map((q) => {
     // Cliente da própria loja da agência: ela atende direto.
     const liberado = (q.status === 'accepted' && q.booking_id) || q.da_loja;
     if (liberado) return q;
     const { client_phone, client_name, client_email, ...resto } = q;
-    return { ...resto, customer_locked: true };
+    return { ...resto, ...(usuario?.user_type === 'admin' ? { client_name } : {}), customer_locked: true };
   });
 }
 
@@ -718,7 +720,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await pedidosVisiveis('translado', data, req.user)))), { admin: req.user.user_type === 'admin' }));
+    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await pedidosVisiveis('translado', data, req.user))), req.user), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 

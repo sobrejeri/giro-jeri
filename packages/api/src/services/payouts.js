@@ -156,7 +156,9 @@ export async function pctDaPlataforma(booking, modal, geral) {
   if (booking?.operator_id) {
     try {
       const { data: op } = await supabase
-        .from('users').select('platform_split_pct').eq('id', booking.operator_id).maybeSingle();
+        .from('users').select('platform_split_pct, user_type').eq('id', booking.operator_id).maybeSingle();
+      // Reserva manual atendida pela própria Turiva: não há repasse a pagar.
+      if (op?.user_type === 'admin' && booking.source_channel === 'admin_manual') return 100;
       if (op?.platform_split_pct != null) return Number(op.platform_split_pct);
     } catch (err) {
       // Sem a leitura do operador, seguir para a regra mais geral é melhor que

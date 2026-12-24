@@ -301,6 +301,7 @@ export const api = {
   getAdminBookings:     (params = {}) => request(`/api/admin/bookings?${new URLSearchParams(params)}`),
   forceCompleteBooking: (id) => request(`/api/admin/bookings/${id}/force-complete`, { method: 'POST', body: {} }),
   createManualBooking:  (body) => request('/api/admin/bookings/manual', { method: 'POST', body }),
+  cancelarReserva:      (id, motivo) => request(`/api/bookings/${id}/cancel`, { method: 'POST', body: { cancel_reason: motivo } }),
   confirmPaymentManual: (body) => request('/api/payments/manual-confirm', { method: 'POST', body }),
 
   // Regiões

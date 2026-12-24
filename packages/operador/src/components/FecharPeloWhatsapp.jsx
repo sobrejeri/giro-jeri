@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircle, Users, Wallet, CheckCircle2, AlertTriangle } from 'lucide-react'
 import Modal from './ui/Modal'
+import InputDinheiro from './ui/InputDinheiro'
 import { abrirPropostaWhatsappUrl, calcularTaxaReservaCentavos, montarPropostaWhatsapp, percentualReservaBps, valorPropostaCentavos } from '../lib/propostaWhatsapp.mjs'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
@@ -33,12 +34,8 @@ export function cpfValido(cpf) {
   return dv(9) === Number(d[9]) && dv(10) === Number(d[10])
 }
 
-/** "1.234,56" → 1234.56 (ou NaN) */
-export function lerValor(v) {
-  const t = String(v || '').trim().replace(/^R\$\s*/i, '')
-  if (!t) return NaN
-  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
-}
+// Os campos de valor (InputDinheiro) guardam o número puro: '1500' ou '1500.5'.
+const lerValor = (v) => (v === '' || v == null ? NaN : Number(v))
 
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const nomeCompleto = (n) => String(n || '').trim().split(/\s+/).filter(Boolean).length >= 2
@@ -69,7 +66,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
   useEffect(() => {
     if (!quote) return
     const registrada = quote.proposta_whatsapp
-    setCobrado(registrada ? (registrada.total_centavos / 100).toFixed(2).replace('.', ',') : quote.quoted_price ? String(quote.quoted_price).replace('.', ',') : '')
+    setCobrado(registrada ? String(registrada.total_centavos / 100) : quote.quoted_price ? String(quote.quoted_price) : '')
     setEtapa(isAdmin && !registrada ? 'proposta' : 'baixa')
     setTaxaPercentual(registrada?.taxa_bps != null ? String(registrada.taxa_bps / 100).replace('.', ',') : '')
     setAvisoProposta('')
@@ -134,6 +131,12 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
   const refOk = (meio === 'pix_externo' ? /^E[A-Z0-9]{31}$/i : /^(?:NSU:\s*)?\d{6,12}$/i).test(ref.trim())
   const tudoOk = isAdmin && conferido && refOk && valoresOk && passageiros.length === pax && passageiros.every(passageiroOk)
 
+  // O botão não pode ficar mudo: o aviso ao lado dele diz o que ainda falta.
+  const oQueFalta = 'Falta: ' + [
+    !valoresOk && 'os valores', !refOk && (meio === 'pix_externo' ? 'o ID Pix' : 'o ID do cartão'),
+    !conferido && 'marcar que conferiu o crédito', !passageiros.every(passageiroOk) && 'os dados dos passageiros',
+  ].filter(Boolean).join(', ') + '.'
+
   const prontos = useMemo(() => passageiros.filter(passageiroOk).length, [passageiros]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function mudar(i, campo, valor) {
@@ -176,9 +179,8 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
           <p className="text-sm text-gray-600">Prepare a proposta e revise no WhatsApp, na conta oficial da Turiva. Nada será enviado, cobrado ou confirmado aqui.</p>
           <div className="grid grid-cols-2 gap-3">
             <label><span className={rotulo}>Valor total (R$)</span>
-              <input className={campo} inputMode="decimal" placeholder="0,00"
-                value={registrada ? (totalProposto / 100).toFixed(2).replace('.', ',') : cobrado}
-                readOnly={!!registrada} onChange={e => {setCobrado(e.target.value);setConferido(false);setAvisoProposta('')}} />
+              <InputDinheiro cru className={campo} value={registrada ? String(totalProposto / 100) : cobrado}
+                readOnly={!!registrada} onChange={v => {setCobrado(v);setConferido(false);setAvisoProposta('')}} />
             </label>
             <label><span className={rotulo}>{registrada && taxaBps === null ? 'Taxa de Reserva registrada' : 'Taxa de Reserva (%)'}</span>
               {registrada && taxaBps === null
@@ -241,11 +243,11 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className={rotulo}>Valor cobrado (R$)</span>
-                <input className={campo} inputMode="decimal" placeholder="0,00" value={cobrado} onChange={(e) => setCobrado(e.target.value)} />
+                <InputDinheiro cru className={campo} value={cobrado} onChange={setCobrado} />
               </label>
               <label className="block">
                 <span className={rotulo}>Já pago pelo cliente (R$)</span>
-                <input className={campo} inputMode="decimal" placeholder="0,00" value={pago} onChange={(e) => { setPago(e.target.value); setConferido(false) }} />
+                <InputDinheiro cru className={campo} value={pago} onChange={(v) => { setPago(v); setConferido(false) }} />
               </label>
             </div>
             {saldo !== null && valoresOk && (
@@ -273,12 +275,13 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
                   ? 'No comprovante, procure o ID da transação (EndToEnd). Começa com E.'
                   : 'Informe o NSU que aparece no comprovante do cartão.'}
               </span>
-              {ref && !refOk && <span role="status" className="text-xs text-gray-600">Confira o código da transação no comprovante.</span>}
+              {(ref || tentou) && !refOk && <span role="status" className={`text-xs ${tentou ? 'font-semibold text-red-600' : 'text-gray-600'}`}>{ref ? 'Confira o código da transação no comprovante.' : 'Informe o código do comprovante.'}</span>}
             </label>
             <label className="flex gap-2 items-start text-sm text-gray-700">
               <input type="checkbox" className="mt-1" checked={conferido} onChange={(e) => setConferido(e.target.checked)} />
               Conferi o crédito na conta ou no painel do cartão.
             </label>
+            {tentou && !conferido && <p className="text-xs font-semibold text-red-600">Marque depois de conferir que o dinheiro entrou.</p>}
           </section>
 
           <p className="text-[12px] text-gray-600">A reserva fica na sua conta Admin. Informe o motorista depois, em Despachar.</p>
@@ -299,6 +302,7 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
                     value={p.nome} onChange={(e) => mudar(i, 'nome', e.target.value)} />
                   <input className={`${campo} ${cpfRuim ? 'border-red-300' : ''}`} placeholder="CPF" inputMode="numeric" autoComplete="off"
                     value={p.cpf} onChange={(e) => mudar(i, 'cpf', e.target.value)} />
+                  {nomeRuim && <p className="text-[11px] text-red-600">Informe nome e sobrenome.</p>}
                   {cpfRuim && <p className="text-[11px] text-red-600">{repetido(i) ? 'CPF repetido.' : 'CPF inválido.'}</p>}
                 </div>
               )
@@ -311,6 +315,9 @@ export default function FecharPeloWhatsapp({ quote, isAdmin, onClose, onDone, on
             </div>
           )}
 
+          {tentou && !tudoOk && !erro && (
+            <p role="alert" className="text-center text-[12px] font-semibold text-red-600">{oQueFalta}</p>
+          )}
           <button type="submit" disabled={enviando}
             className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20BA5A] text-white font-bold py-3 rounded-xl text-[14px] active:scale-95 transition-all shadow-md shadow-green-500/20 disabled:opacity-60">
             {enviando

@@ -72,7 +72,6 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
   const temNome = !!form.name.trim()
   const semPix  = temNome && !form.pix_key.trim()
   const whatsapp = booking?.fechamento_whatsapp === true
-  const saldoPendente = whatsapp && booking.dados_ordem?.saldo_centavos > 0 && !booking.dados_ordem.saldo_recebido
   const pinOk   = whatsapp || /^\d{4}$/.test(pin.trim())
 
   // Reserva com sinal online: o servidor só conclui depois do saldo registrado.
@@ -85,8 +84,13 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
     retry:    1,
     gcTime:   0,
   })
-  const saldo = (Array.isArray(saldos?.lista) ? saldos.lista : [])
-    .find((x) => x.id === booking?.id && x.saldo > 0 && !x.recebido && !x.cancelada)
+  // Venda fechada pelo WhatsApp: o saldo vem na própria reserva e é registrado
+  // aqui também, sem procurar a reserva na lista.
+  const ordem = booking?.dados_ordem
+  const saldo = whatsapp
+    ? (ordem?.saldo_centavos > 0 && !ordem.saldo_recebido ? { saldo: ordem.saldo_centavos, sinal: ordem.sinal_centavos } : null)
+    : (Array.isArray(saldos?.lista) ? saldos.lista : [])
+      .find((x) => x.id === booking?.id && x.saldo > 0 && !x.recebido && !x.cancelada)
   const faltaSaldo = !!saldo && !recebi
 
   async function concluir() {
@@ -94,8 +98,13 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
     if (saldo) {
       setRegistrando(true)
       try {
-        await api.decidirSinal(booking.id, { acao: 'receber', centavos: saldo.saldo, conferido: true })
-        await qc.invalidateQueries({ queryKey: ['sinais-admin'] })
+        if (whatsapp) {
+          await api.registrarSaldoWhatsapp(booking.id)
+          qc.invalidateQueries({ queryKey: ['fechamento-whatsapp', booking.id] })
+        } else {
+          await api.decidirSinal(booking.id, { acao: 'receber', centavos: saldo.saldo, conferido: true })
+          await qc.invalidateQueries({ queryKey: ['sinais-admin'] })
+        }
       } catch (e) {
         setErroSaldo(e.message || 'Não foi possível registrar o saldo. Tente de novo.')
         return
@@ -123,7 +132,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
             <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorMsg}</p>
           )}
         </div>}
-        {whatsapp && (saldoPendente || errorMsg) && <p role="alert" className="text-red-700 text-sm">{errorMsg || 'Registre o saldo recebido antes de concluir.'}</p>}
+        {whatsapp && errorMsg && <p role="alert" className="text-red-700 text-sm">{errorMsg}</p>}
 
         {saldo && (
           <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 cursor-pointer">
@@ -189,7 +198,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
 
         </>}
         <div className="flex flex-col gap-2 pt-1">
-          <Button onClick={concluir} disabled={isSending || registrando || !pinOk || saldoPendente || faltaSaldo} className="w-full">
+          <Button onClick={concluir} disabled={isSending || registrando || !pinOk || faltaSaldo} className="w-full">
             {isSending || registrando
               ? 'Concluindo…'
               : <span className="flex items-center justify-center gap-2">

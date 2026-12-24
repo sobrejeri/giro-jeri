@@ -47,7 +47,9 @@ export function emCentavos(valor) {
   if (typeof valor === 'number') return Number.isFinite(valor) && valor > 0 ? Math.round(valor * 100) : null
   const t = String(valor ?? '').trim().replace(/^R\$\s*/i, '')
   if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(t)) return null
-  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
+  // "1.500" é mil e quinhentos: sem isto a baixa registrava R$ 1,50.
+  const milhar = t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t)
+  const n = Number(milhar ? t.replace(/\./g, '').replace(',', '.') : t)
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null
 }
 

@@ -107,13 +107,14 @@ async function comEtiquetaDoPasseio(linhas) {
 
 // Esconde o contato do cliente até a cotação virar reserva PAGA (igual translado:
 // evita combinar por fora antes de a plataforma fechar o negócio).
-function esconderContato(linhas) {
+// O Admin vê o nome (é ele quem fecha a cotação pelo WhatsApp), nunca o telefone.
+function esconderContato(linhas, usuario) {
   return (linhas || []).map((q) => {
     if (q.status === 'accepted' && q.booking_id) return q
     const { client_phone, client_name, client_email, ...resto } = q
     // Cliente da própria loja da agência: ela atende direto.
     if (q.da_loja) return q
-    return { ...resto, customer_locked: true }
+    return { ...resto, ...(usuario?.user_type === 'admin' ? { client_name } : {}), customer_locked: true }
   })
 }
 
@@ -223,7 +224,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
     const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
-    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(visiveis), { admin: req.user.user_type === 'admin' }))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(visiveis, req.user), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 

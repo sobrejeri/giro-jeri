@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { api } from '../lib/api'
 import Badge from './ui/Badge'
+import { BotaoBaixa, podeDarBaixa } from './PagamentoManual'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia, resumoAlertas } from '../../../operador/src/lib/agendaOperacao.js'
 // Mesmo seletor de semana do painel do operador.
 import SeletorSemana from '../../../operador/src/components/SeletorSemana.jsx'
@@ -43,7 +44,7 @@ const tituloDoDia = (iso, hoje) => {
 const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 // Cartão da reserva (painel escuro): o que é, de quem, quem executa e o despacho.
-function CartaoReserva({ b, onRoteamento }) {
+function CartaoReserva({ b, onRoteamento, onBaixa }) {
   const a = b.operational_assignments?.[0]
   const despacho = [a?.real_vehicle_text, a?.driver_name].filter(Boolean).join(' · ')
   return (
@@ -67,6 +68,7 @@ function CartaoReserva({ b, onRoteamento }) {
       <div className="shrink-0 flex flex-col items-end gap-1">
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-100">{moeda(b.total_amount)}</p>
+        {podeDarBaixa(b) && <BotaoBaixa onClick={() => onBaixa?.(b)} />}
         <button onClick={() => onRoteamento?.(b)} title="Quem recebeu esta solicitação, e por quê"
           className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] text-gray-500 hover:text-brand hover:bg-gray-700/40 transition-colors">
           <Radio size={13} /> Roteamento
@@ -76,7 +78,7 @@ function CartaoReserva({ b, onRoteamento }) {
   )
 }
 
-export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) {
+export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite, onBaixa }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-agenda-reservas'],
     queryFn: () => api.getOperational({ date: 'all' }),
@@ -274,7 +276,7 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite }) 
                     <div className={`flex items-center gap-1.5 px-4 py-2 text-[11.5px] font-bold ${E.faixa}`}>
                       <span className={`h-2 w-2 rounded-full ${N.cor}`} />{s.motivo}
                     </div>
-                    <CartaoReserva b={b} onRoteamento={onRoteamento} />
+                    <CartaoReserva b={b} onRoteamento={onRoteamento} onBaixa={onBaixa} />
                   </div>
                 </li>
               )

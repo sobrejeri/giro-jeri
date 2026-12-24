@@ -62,7 +62,7 @@ export default function SaldoWhatsapp({ booking }) {
           </p>
         </div>
       </div>
-      {f.referencia && <p className="text-[11px] text-gray-500 break-words">Obs.: {f.referencia}</p>}
+      {f.referencia && <p className="text-[11px] text-gray-500 break-words">Comprovante: {f.referencia}</p>}
 
       {temSaldo && (recebido ? (
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><CheckCircle2 size={13} /> Saldo recebido no embarque</p>

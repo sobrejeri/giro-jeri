@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format, parseISO } from 'date-fns'
 import { Search, ChevronLeft, ChevronRight, CalendarDays, Radio, Check, X, CheckCircle2, Package, Car, MapPin } from 'lucide-react'
@@ -8,6 +9,7 @@ import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
 import AgendaReservas from '../components/AgendaReservas'
+import BaixaManual, { BotaoBaixa, podeDarBaixa } from '../components/PagamentoManual'
 
 // Na ordem do ciclo de vida da reserva, não alfabética: é assim que a fila é
 // lida. `awaiting_acceptance` entrou no enum na migration 035 e nunca chegou
@@ -32,6 +34,9 @@ const PAGAMENTO = {
   pix:         { rotulo: 'PIX',      cor: 'bg-teal-900/40 text-teal-300' },
   credit_card: { rotulo: 'Crédito',  cor: 'bg-indigo-900/40 text-indigo-300' },
   debit_card:  { rotulo: 'Débito',   cor: 'bg-sky-900/40 text-sky-300' },
+  // Reservas criadas pelo Admin: forma registrada na baixa manual.
+  dinheiro:      { rotulo: 'Dinheiro',      cor: 'bg-emerald-900/40 text-emerald-300' },
+  transferencia: { rotulo: 'Transferência', cor: 'bg-violet-900/40 text-violet-300' },
 }
 function FormaPagamento({ metodo, confirmado }) {
   if (!metodo) return <span className="text-gray-600 text-xs">—</span>
@@ -163,14 +168,20 @@ function PainelRoteamento({ booking, onClose }) {
 export default function Reservas() {
   const [page, setPage]           = useState(1)
   const [search, setSearch]       = useState('')
-  const [statusFilter, setStatus] = useState('')
+  // "Cobrar" e outros atalhos da Visão geral chegam aqui com ?status=…: abre a
+  // lista já filtrada, sem trocar a visão guardada neste aparelho.
+  const [params] = useSearchParams()
+  const statusDoLink = params.get('status')
+  const pedido = statusDoLink && STATUS_LABELS[statusDoLink] ? statusDoLink : ''
+  const [statusFilter, setStatus] = useState(pedido)
   const [typeFilter, setType]     = useState('')
   const [dateFrom, setDateFrom]   = useState('')
   const [dateTo, setDateTo]       = useState('')
   const [roteando, setRoteando]   = useState(null)
+  const [baixando, setBaixando]   = useState(null)
   // Calendário (padrão, igual ao painel de Operações do operador) ou lista.
   // Guardado neste aparelho.
-  const [visao, setVisaoState] = useState(() => { try { return localStorage.getItem('admin_reservas_visao') || 'agenda' } catch { return 'agenda' } })
+  const [visao, setVisaoState] = useState(() => { if (pedido) return 'lista'; try { return localStorage.getItem('admin_reservas_visao') || 'agenda' } catch { return 'agenda' } })
   const setVisao = (v) => { setVisaoState(v); try { localStorage.setItem('admin_reservas_visao', v) } catch { /* sem armazenamento */ } }
   // Celular: o período fica recolhido atrás de um botão (as duas datas
   // empilhadas ocupavam metade da tela). Abre sozinho se já houver data.
@@ -266,6 +277,7 @@ export default function Reservas() {
       <div className="shrink-0 flex flex-col items-end gap-1">
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-200">{fmt(b.total_amount)}</p>
+        {podeDarBaixa(b) && <BotaoBaixa onClick={() => setBaixando(b)} />}
         <div className="flex items-center gap-0.5">
           {/* Antes era só o ícone (sem nome, sem hover no celular). */}
           <button onClick={() => setRoteando(b)} title="Quem recebeu esta solicitação, e por quê"
@@ -299,9 +311,10 @@ export default function Reservas() {
   if (visao === 'agenda') return (
     <div className="space-y-4">
       {alternador}
-      <AgendaReservas onRoteamento={setRoteando}
+      <AgendaReservas onRoteamento={setRoteando} onBaixa={setBaixando}
         onVerAguardandoAceite={() => { setStatus('awaiting_acceptance'); setPage(1); setVisao('lista') }} />
       <PainelRoteamento booking={roteando} onClose={() => setRoteando(null)} />
+      <BaixaManual booking={baixando} onClose={() => setBaixando(null)} />
     </div>
   )
 
@@ -468,6 +481,7 @@ export default function Reservas() {
         )}
       </Card>
       <PainelRoteamento booking={roteando} onClose={() => setRoteando(null)} />
+      <BaixaManual booking={baixando} onClose={() => setBaixando(null)} />
     </div>
   )
 }

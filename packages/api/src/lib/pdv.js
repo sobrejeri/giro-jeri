@@ -228,12 +228,21 @@ export function esperadoNoCaixa(caixa, movs, comRepasse = []) {
   return Math.round(v * 100) / 100;
 }
 
+// Data (e hora) do serviço. No Lançamento ela fica em `detalhes.data_hora`; na
+// cesta, em `service_date` + `detalhes.horario`.
+function quandoServico(mov) {
+  const d = mov.detalhes || {};
+  const dataHora = d.data_hora || (mov.service_date ? mov.service_date + (d.horario ? 'T' + d.horario : '') : null);
+  return dataHora ? dataHora.slice(0, 10).split('-').reverse().join('/') + (dataHora.length > 10 ? ' às ' + dataHora.slice(11, 16) : '') : null;
+}
+
 // Texto do recibo para mandar no WhatsApp.
 export function textoRecibo(mov, agencia) {
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
   const linhas = [`*${agencia}* — Recibo ${mov.code}`, new Date(mov.created_at).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })];
   if (mov.customer_name) linhas.push('Cliente: ' + mov.customer_name);
-  if (mov.service_date) linhas.push('Data do passeio: ' + mov.service_date.split('-').reverse().join('/'));
+  const quando = quandoServico(mov);
+  if (quando) linhas.push('Data do serviço: ' + quando);
   linhas.push('');
   if (Array.isArray(mov.items) && mov.items.length) for (const i of mov.items) linhas.push(`${i.qty}x ${i.name} — ${brl(i.qty * i.unit_price)}`);
   else if (mov.description) linhas.push(mov.description);
@@ -248,8 +257,7 @@ const cpfFmt = (d) => d && d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.
 export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
   const d = mov.detalhes || {};
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
-  const dataHora = d.data_hora || (mov.service_date ? mov.service_date + (d.horario ? 'T' + d.horario : '') : null)
-  const quando = dataHora ? dataHora.slice(0, 10).split('-').reverse().join('/') + (dataHora.length > 10 ? ' às ' + dataHora.slice(11, 16) : '') : null;
+  const quando = quandoServico(mov);
   const l = [`*ORDEM DE SERVIÇO* ${mov.code}`, `*${agencia}*`, ''];
   if (quando) l.push('Data: ' + quando);
   if (d.embarque) l.push('Embarque: ' + d.embarque);
