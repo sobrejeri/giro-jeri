@@ -200,8 +200,9 @@ router.get('/opcoes', async (req, res, next) => {
     // Rotas e veículos: catálogo da Turiva + o que esta agência criou (nunca o de outra).
     const meu = (q) => (temCatalogo ? q.or(`owner_operator_id.is.null,owner_operator_id.eq.${req.user.id}`) : q);
     const temCatalogo = await catalogoPronto();
-    const { data: rotas } = await meu(supabase.from('transfer_routes').select('id, origin_name, destination_name, default_price').eq('is_active', true));
-    for (const r of rotas || []) if (!off.has('transfer:' + r.id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: r.default_price != null ? Number(r.default_price) : null, grupo: 'Transfers' });
+    const { data: rotas } = await meu(supabase.from('transfer_routes').select('*').eq('is_active', true));
+    for (const r of (rotas || []).filter((x) => x.owner_operator_id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: Number(r.default_price) || null, grupo: 'Meus serviços' });
+    for (const r of (rotas || []).filter((x) => !x.owner_operator_id)) if (!off.has('transfer:' + r.id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: r.default_price != null ? Number(r.default_price) : null, grupo: 'Transfers' });
     // is_transport (089): false = serviço opcional (ex.: guia), não veículo.
     let { data: veiculos, error: vErr } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity, requires_opt_in, is_transport').eq('is_active', true)).order('display_order');
     if (vErr) ({ data: veiculos } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity').eq('is_active', true)));

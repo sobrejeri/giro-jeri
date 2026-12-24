@@ -232,7 +232,7 @@ export async function calculatePrivateTour({
       .from('vehicle_pricing_rules')
       .select(`
         base_price,
-        vehicles ( id, name, seat_capacity, image_url )
+        vehicles ( id, name, seat_capacity, image_url, is_active )
       `)
       .eq('vehicle_id', v.vehicleId)
       .eq('service_type', 'tour')
@@ -244,10 +244,11 @@ export async function calculatePrivateTour({
       .limit(1)
       .single();
 
-    if (!rule) {
+    // Desligado ou aguardando aprovação: o carrinho pode ter guardado de antes.
+    if (!rule || rule.vehicles?.is_active === false) {
       throw {
         status: 400,
-        message: `Veículo ${v.vehicleId} não disponível para este passeio`,
+        message: `${rule ? `"${rule.vehicles.name}"` : 'Um dos veículos escolhidos'} não está mais disponível neste passeio. Escolha outro.`,
       };
     }
 

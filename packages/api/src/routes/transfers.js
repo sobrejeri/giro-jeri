@@ -9,6 +9,7 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
+import { menoresPrecos } from '../services/menorPreco.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
@@ -225,21 +226,26 @@ router.get('/routes', async (req, res, next) => {
   try {
     const { transfer_id, loja } = req.query;
 
-    const montar = () => supabase
+    // A janela de saída (069) é opcional: sem a coluna, a lista sai sem ela.
+    const montar = (janela = true) => supabase
       .from('transfer_routes')
       // is_exclusive/name do serviço-pai: o app separa os translados exclusivos
       // (ex.: helicóptero) num carrossel próprio, para não misturar com os
       // translados comuns — a diferença de preço confunde o cliente.
-      .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours )')
+      .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours' + (janela ? ', service_window_start, service_window_end' : '') + ' )')
       .eq('is_active', true)
       .order('default_price');
 
-    let query = montar();
-    if (transfer_id) query = query.eq('transfer_id', transfer_id);
     // Site oficial: as rotas criadas pelas agências entram no meio das outras.
     const { doSite } = await filtroDoSite();
     const { soDaTuriva } = await filtrosDaTuriva();
-    let { data, error } = await (loja ? soDaTuriva(query) : doSite(query));
+    const buscar = (janela) => {
+      let query = montar(janela);
+      if (transfer_id) query = query.eq('transfer_id', transfer_id);
+      return loja ? soDaTuriva(query) : doSite(query);
+    };
+    let { data, error } = await buscar(true);
+    if (error?.code === '42703') ({ data, error } = await buscar(false));
     if (error) throw error;
     if (!loja) data = rotasDoSite(data);
     // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
@@ -253,17 +259,10 @@ router.get('/routes', async (req, res, next) => {
     data = (data || []).map(marcarAgencia);
     const ids = data.map((r) => r.id).filter(Boolean)
     if (!ids.length) return res.json(data)
-    const { data: precos, error: ePrecos } = await supabase.from('vehicle_pricing_rules')
-      .select('service_id, base_price').eq('service_type', 'transfer')
-      .eq('is_active', true).in('service_id', ids)
-    if (ePrecos) throw ePrecos
-    const menores = new Map()
-    for (const p of precos || []) {
-      const n = Number(p.base_price)
-      if (!Number.isFinite(n) || n <= 0) continue
-      if (!menores.has(p.service_id) || menores.get(p.service_id) > n) menores.set(p.service_id, n)
-    }
-    res.json((data || []).map((r) => ({
+    const menores = await menoresPrecos('transfer', ids)
+    // Rota de agência sem veículo no ar não tem como ser reservada: fica fora.
+    const vendaveis = (data || []).filter((r) => !(r.agencia || r.own) || r.quote_only || menores.has(r.id))
+    res.json(vendaveis.map((r) => ({
       ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
       has_vehicle_prices: menores.has(r.id),
     })))
@@ -298,7 +297,7 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
     // Modal da CATEGORIA desta rota (transfer_routes → transfers.modal).
     const { data: rota, error: eRota } = await supabase
       .from('transfer_routes')
-      .select('default_price, is_active, transfers ( modal )')
+      .select('*, transfers ( modal )')
       .eq('id', req.params.id).maybeSingle();
     if (eRota) throw eRota;
     if (!rota || rota.is_active === false) return res.status(404).json({ error: 'Rota indisponível' });
@@ -347,6 +346,10 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
       }
       return res.json([...map.values()].sort((a, b) => (a.display_order || 0) - (b.display_order || 0)));
     }
+
+    // Rota de agência só leva os veículos que ela escolheu: a frota comum não
+    // tem preço ali e o pedido seria recusado no fim.
+    if (rota.owner_operator_id) return res.json([]);
 
     // Sem regra própria: a frota do MODAL da rota.
     //

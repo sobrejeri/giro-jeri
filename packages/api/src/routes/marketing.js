@@ -20,6 +20,7 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
+import { menoresPrecos } from '../services/menorPreco.js';
 
 const router = Router();
 
@@ -52,15 +53,7 @@ async function itensDeTours() {
   if (error) throw error;
 
   // Privativo: menor preço de veículo do passeio, o mesmo "a partir de" do site.
-  const { data: regras, error: rErr } = await supabase.from('vehicle_pricing_rules')
-    .select('service_id, base_price').eq('service_type', 'tour').eq('is_active', true)
-    .in('service_id', (data || []).map((t) => t.id));
-  if (rErr) throw rErr;
-  const minimo = new Map();
-  for (const r of regras || []) {
-    const v = Number(r.base_price);
-    if (v > 0 && !(minimo.get(r.service_id) <= v)) minimo.set(r.service_id, v);
-  }
+  const minimo = await menoresPrecos('tour', (data || []).map((t) => t.id));
 
   const itens = [];
   for (const t of data || []) {

@@ -8,7 +8,9 @@ import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
-import { horasDeAntecedencia, primeiroReservavel } from '../../lib/antecedencia'
+import { dentroDaJanela, horasDeAntecedencia, primeiroHorario, primeiroReservavel } from '../../lib/antecedencia'
+import { capacidadeDaCombinacao, somenteServicos, somenteTransporte } from '../../lib/transporte'
+import ServicosAdicionais from '../../components/ServicosAdicionais'
 import { getPartner as getPartnerAttribution } from '../../lib/partner'
 import { getPreferredOp } from '../../lib/preferredOp'
 import { getAffiliate as getAffiliateAttribution } from '../../lib/affiliate'
@@ -199,7 +201,18 @@ function CheckoutSummaryInner() {
   const [requesting,    setRequesting] = useState(false)
   const [reqError,      setReqError]   = useState('')
   const [people,   setPeople]        = useState(ls?.people_count || 2)
+  // Chegou sem horário (página do passeio): já abre no primeiro que vale, dentro
+  // da janela de saída do serviço. Passeio sem janela sai de dia, como no carrinho.
+  const janela = [ls?.service_window_start || null, ls?.service_window_end || null]
+  const semHorario = !/^\d{2}:\d{2}/.test(ls?.service_time || '')
+  const [primeiro] = useState(() => {
+    // Sem antecedência definida, meia hora de folga: ninguém reserva para já.
+    const folga = primeiroReservavel(0); folga.setMinutes(folga.getMinutes() + 30)
+    return primeiroHorario(new Date(Math.max(minDate, minReservavel, folga)),
+      janela[0] || (isTransfer ? null : '05:00'), janela[1] || (isTransfer ? null : '18:00'))
+  })
   const [date,     setDate]          = useState(() => {
+    if (semHorario) return primeiro.dia
     if (ls?.service_date_iso) {
       const d = new Date(ls.service_date_iso + 'T12:00:00')
       return isBefore(d, minDate) ? minDate : d
@@ -207,14 +220,7 @@ function CheckoutSummaryInner() {
     return minDate
   })
   const [time,     setTime]          = useState(() => {
-    if (ls?.service_time && ls.service_time !== 'A confirmar') return ls.service_time
-    // Padrão: 30 min a partir de agora, arredondado para próximo intervalo de 30min
-    const now = new Date()
-    const totalMins = now.getHours() * 60 + now.getMinutes() + 30
-    const rounded   = Math.ceil(totalMins / 30) * 30
-    const h = Math.floor(rounded / 60) % 24
-    const m = rounded % 60
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`
+    return semHorario ? primeiro.hora : ls.service_time
   })
   const [cart,     setCart]          = useState(() => {
     const c = {}
@@ -311,8 +317,12 @@ function CheckoutSummaryInner() {
     })
     .filter(Boolean)
 
-  const cartCapacity  = cartItems.reduce((s, { vehicle, qty }) => s + vehicle.seat_capacity * qty, 0)
-  const cartHasItems  = cartItems.length > 0
+  // Serviço adicional (guia, fotógrafo) não leva ninguém: não conta lugar nem
+  // supre a escolha do veículo.
+  const servicos      = isPrivateTour ? somenteServicos(vehicleOptions).filter(s => Number(s.base_price) > 0) : []
+  const nomeDoItem    = ({ vehicle, qty }) => (vehicle.is_transport === false ? vehicle.name : `${qty}x ${vehicle.name}`)
+  const cartCapacity  = capacidadeDaCombinacao(cartItems)
+  const cartHasItems  = cartItems.some(({ vehicle }) => vehicle.is_transport !== false)
 
   const unitPriceFor = (vehicle) => {
     if (isPrivateTour)                       return vehicle.base_price ?? null
@@ -380,14 +390,17 @@ function CheckoutSummaryInner() {
   const antecedenciaOk = horasAntecedencia <= 0 || !escolhido || !isBefore(escolhido, minReservavel)
   const minReservavelLabel = `${format(minReservavel, 'dd/MM')} ${t('checkoutPg.advance.at')} ${format(minReservavel, 'HH:mm')}`
 
-  const canProceed  = hasPricing && !!time && antecedenciaOk
+  const janelaOk    = dentroDaJanela(time, ...janela)
+  const janelaTexto = t(janela[0] && janela[1] ? 'checkoutPg.window.between' : janela[0] ? 'checkoutPg.window.from' : 'checkoutPg.window.until',
+    { start: janela[0]?.slice(0, 5), end: janela[1]?.slice(0, 5) })
+  const canProceed  = hasPricing && !!time && antecedenciaOk && janelaOk
 
   const dateLabel = isToday(date) ? t('checkoutPg.date.today')
     : isSameDay(date, addDays(startOfDay(new Date()), 1)) ? t('checkoutPg.date.tomorrow')
     : format(date, "d 'de' MMMM", { locale: ptBR })
 
   const vehicleLabel = cartHasItems
-    ? cartItems.map(({ vehicle, qty }) => `${qty}x ${vehicle.name}`).join(' + ')
+    ? cartItems.map(nomeDoItem).join(' + ')
     : ls.vehicle_name
 
   const details = [
@@ -545,6 +558,16 @@ function CheckoutSummaryInner() {
               <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
                 {t('checkoutPg.advance.description', { hours: horasAntecedencia, datetime: minReservavelLabel })}
               </p>
+            </div>
+          </div>
+        )}
+
+        {!janelaOk && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-2.5">
+            <Clock size={15} className="text-amber-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-[13px] font-bold text-amber-800">{t('checkoutPg.window.title')}</p>
+              <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">{janelaTexto}</p>
             </div>
           </div>
         )}
@@ -805,7 +828,7 @@ function CheckoutSummaryInner() {
                   </div>
                 ) : vehicleOptions.length > 0 ? (
                   <div className="space-y-2">
-                    {vehicleOptions.map(v => (
+                    {somenteTransporte(vehicleOptions).map(v => (
                       <VehicleRow
                         key={v.id}
                         vehicle={v}
@@ -818,6 +841,15 @@ function CheckoutSummaryInner() {
                   </div>
                 ) : (
                   <p className="text-[12px] text-gray-400 text-center py-3">{t('checkoutPg.vehicles.empty')}</p>
+                )}
+                {servicos.length > 0 && (
+                  <div className="mt-4">
+                    <ServicosAdicionais
+                      lista={servicos.map(s => ({ ...s, price: Number(s.base_price) }))}
+                      escolhido={id => cart[id] > 0}
+                      onToggle={s => setCart(c => ({ ...c, [s.id]: c[s.id] ? 0 : 1 }))}
+                    />
+                  </div>
                 )}
               </div>
             )}
@@ -837,7 +869,7 @@ function CheckoutSummaryInner() {
             {isPrivateTour && cartHasItems ? (
               cartItems.map(({ vehicle, qty }) => (
                 <div key={vehicle.id} className="flex items-center justify-between">
-                  <span className="text-[13px] text-gray-500">{qty}x {vehicle.name}</span>
+                  <span className="text-[13px] text-gray-500">{nomeDoItem({ vehicle, qty })}</span>
                   <span className="text-[13px] font-semibold text-gray-900">
                     {vehicle.base_price != null ? `R$ ${fmt(Number(vehicle.base_price) * qty)}` : '—'}
                   </span>

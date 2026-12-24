@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Camera, CheckCircle2, Clock, Loader2, Lock, PauseCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { Camera, Car, CheckCircle2, Clock, Loader2, Lock, PauseCircle, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { reduzir } from '../loja/imagem'
 import { campo, dinheiroDe, mascaraDinheiro } from '../pdv/comum'
 
@@ -9,6 +9,7 @@ export const dataBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().jo
 export function Situacao({ item }) {
   const [rot, cls, Ic] = item.status === 'pending' ? ['Aguardando aprovação', 'bg-amber-50 text-amber-800', Clock]
     : item.status === 'rejected' ? ['Recusado', 'bg-red-50 text-red-700', XCircle]
+    : item.is_active && item.sem_veiculo && !item.compartilhado ? ['Sem veículo no ar', 'bg-amber-50 text-amber-800', PauseCircle]
     : item.is_active ? ['No ar', 'bg-emerald-50 text-emerald-700', CheckCircle2] : ['Pausado', 'bg-gray-100 text-gray-600', PauseCircle]
   return <span className={'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ' + cls}><Ic size={12} aria-hidden="true"/>{rot}</span>
 }
@@ -64,14 +65,18 @@ export function Segmento({ rotulo, opcoes, valor, onChange }) {
 /** Preço de cada veículo: em branco = não oferece. precos = { id: 'R$ 0,00' } */
 export function PrecosVeiculos({ veiculos, precos, onChange, nome }) {
   const linha = (v) => <li key={v.id} className="flex items-center gap-3 py-2">
-    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-gray-100">{v.foto && <img src={v.foto} alt="" className="h-full w-full object-cover"/>}</div>
-    <div className="min-w-0 flex-1"><p className="truncate text-[14px] font-semibold text-gray-900">{v.nome}</p>
-      <p className="text-[12px] leading-snug text-gray-500">{[!v.opcional && `${v.lugares} lugares`, v.meu && 'seu', v.pendente && 'aguardando aprovação'].filter(Boolean).join(' · ')}</p></div>
-    <input aria-label={'Preço: ' + v.nome} value={precos[v.id] || ''} onChange={(e) => onChange({ ...precos, [v.id]: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="Não uso" className={campo + ' !mt-0 !w-[118px] shrink-0 text-right'}/></li>
-  const carros = veiculos.filter((v) => !v.opcional), extras = veiculos.filter((v) => v.opcional)
+    <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-gray-100 text-gray-300">{v.foto ? <img src={v.foto} alt="" className="h-full w-full object-cover"/> : v.opcional ? <Plus size={16} aria-hidden="true"/> : <Car size={17} aria-hidden="true"/>}</div>
+    <div className="min-w-0 flex-1"><p className="line-clamp-2 break-words text-[14px] font-semibold leading-snug text-gray-900">{v.nome}</p>
+      {!v.opcional && <p className="text-[12px] text-gray-500">{v.lugares} {v.lugares === 1 ? 'lugar' : 'lugares'}</p>}
+      {v.pendente && <p className="text-[12px] font-semibold leading-snug text-amber-700">Aguardando aprovação</p>}</div>
+    <input aria-label={'Preço: ' + v.nome} value={precos[v.id] || ''} onChange={(e) => onChange({ ...precos, [v.id]: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="Não uso" className={campo + ' !mt-0 !w-[112px] shrink-0 !px-2.5 text-right'}/></li>
+  // Os da própria agência primeiro: numa lista longa, ficavam lá no fim.
+  const meus = veiculos.filter((v) => !v.opcional && v.meu), outros = veiculos.filter((v) => !v.opcional && !v.meu), extras = veiculos.filter((v) => v.opcional)
+  const bloco = (titulo, lista, topo) => lista.length > 0 && <>{titulo && <p className={'text-[12px] font-bold uppercase tracking-wide text-gray-400' + (topo ? '' : ' mt-3')}>{titulo}</p>}<ul className="divide-y divide-gray-100">{lista.map(linha)}</ul></>
   return <div>
-    {carros.length ? <ul className="divide-y divide-gray-100">{carros.map(linha)}</ul> : <p className="rounded-lg bg-gray-50 p-3 text-[13px] text-gray-500">Nenhum veículo disponível para {nome}. Cadastre um na aba Veículos.</p>}
-    {extras.length > 0 && <><p className="mt-3 text-[12px] font-bold uppercase tracking-wide text-gray-400">Serviços opcionais</p><ul className="divide-y divide-gray-100">{extras.map(linha)}</ul></>}
+    {bloco('Seus veículos', meus, true)}{bloco(meus.length ? 'Veículos da Turiva' : null, outros)}
+    {!meus.length && !outros.length && <p className="rounded-lg bg-gray-50 p-3 text-[13px] text-gray-500">Nenhum veículo disponível para {nome}. Cadastre um na aba Veículos.</p>}
+    {bloco('Serviços opcionais', extras)}
     <p className="mt-2 text-[12px] text-gray-500">Em branco, o cliente não vê a opção.</p></div>
 }
 export const precosIniciais = (lista) => Object.fromEntries((lista || []).map((v) => [v.id, dinheiroDe(v.preco)]))

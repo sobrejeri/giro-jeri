@@ -123,8 +123,9 @@ const menorPreco = (lista, veiculos) => {
   return p.length ? Math.min(...p) : null;
 };
 
-// Texto ou foto novos voltam para a aprovação; preço e horário, não.
-const revisao = (antes, depois, campos) => (campos.some((k) => k in depois && (depois[k] ?? null) !== (antes[k] ?? null))
+// Texto ou foto novos voltam para a aprovação; preço e horário, não. O que foi
+// recusado volta sempre: a agência corrigiu e precisa de nova resposta.
+export const revisao = (antes, depois, campos) => (antes.approval_status === 'rejected' || campos.some((k) => k in depois && (depois[k] ?? null) !== (antes[k] ?? null))
   ? { approval_status: 'pending', approval_note: null, is_active: false } : {});
 const nomeDe = (req) => req.user.full_name || 'Uma agência';
 
@@ -151,6 +152,8 @@ async function precosDe(tipo, ids) {
   for (const r of data || []) { if (!m.has(r.service_id)) m.set(r.service_id, []); m.get(r.service_id).push({ id: r.vehicle_id, preco: Number(r.base_price) }); }
   return m;
 }
+// Preço marcado só em veículo fora do ar: o cliente não tem o que escolher.
+export const semVeiculo = (precos, noAr) => !precos.some((p) => noAr.has(p.id));
 const lista = async (q) => { const { data, error } = await q; if (error) throw error; return data || []; };
 
 catalogoDaAgencia.get('/', rota(async (req, res) => {
@@ -167,9 +170,11 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
     supabase.from('users').select('store_settings').eq('id', op).maybeSingle().then((r) => r.data),
   ]);
   const [pt, pr] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id))]);
+  const noAr = new Set(usaveis.filter((v) => v.is_active && v.is_transport !== false).map((v) => v.id));
   res.json({
     available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user),
-    passeios: passeios.map((t) => passeioPainel(t, pt.get(t.id) || [])), rotas: rotas.map((r) => rotaPainel(r, pr.get(r.id) || [])), veiculos: veiculos.map(veiculoPainel),
+    passeios: passeios.map((t) => { const p = passeioPainel(t, pt.get(t.id) || []); return { ...p, sem_veiculo: p.privativo && semVeiculo(p.veiculos, noAr) }; }),
+    rotas: rotas.map((r) => { const p = rotaPainel(r, pr.get(r.id) || []); return { ...p, sem_veiculo: !p.sob_cotacao && semVeiculo(p.veiculos, noAr) }; }), veiculos: veiculos.map(veiculoPainel),
     temporadas: temporadas.map((t) => ({ ...t, additional_value: Number(t.additional_value) })), cupons: cupons.map(cupomPainel), dias_fechados: fechados,
     opcoes: {
       categorias: categorias.filter((c) => !c.category_type || c.category_type === 'tour').map((c) => ({ id: c.id, nome: c.name, modal: c.modal || null })),

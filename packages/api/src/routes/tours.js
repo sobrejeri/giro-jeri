@@ -9,6 +9,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
 
 const router = Router();
@@ -48,7 +49,9 @@ router.get('/', async (req, res, next) => {
     // inteira de passeios cairia — e esta é a consulta que sustenta a home e a
     // tela de Passeios. O front já trata a ausência de cada uma (some do
     // cartão), então vale mais devolver a lista sem elas do que devolver 500.
-    const COLUNAS_APRESENTACAO = 'difficulty_level, max_people, highlight_badge,';
+    // A janela de saída vai junto: sem ela o carrinho oferecia horário que o
+    // servidor recusa no fim da compra.
+    const COLUNAS_APRESENTACAO = 'difficulty_level, max_people, highlight_badge, service_window_start, service_window_end,';
     // `is_exclusive`/`sort_order` da CATEGORIA (migration 071) definem os
     // carrosséis por categoria no app. Entram no mesmo caminho tolerante: sem a
     // migration aplicada, a lista sai com a categoria básica em vez de 500.
@@ -81,7 +84,10 @@ router.get('/', async (req, res, next) => {
           // Novo: passeio aparece se alguma categoria dele atua no município.
           // Inclui category_id escalar para passeios antigos sem category_ids.
           const lista = categoriaIds.length ? categoriaIds.join(',') : '00000000-0000-0000-0000-000000000000';
-          q = q.or(`category_ids.ov.{${lista}},category_id.in.(${lista})`);
+          // O que a agência criou vale no município dela, em qualquer categoria:
+          // ela escolhe entre todas, e várias não têm município marcado.
+          const daAgencia = colunaDono ? `,and(owner_operator_id.not.is.null,region_id.eq.${region_id})` : '';
+          q = q.or(`category_ids.ov.{${lista}},category_id.in.(${lista})${daAgencia}`);
         }
       }
       if (category_id) q = q.eq('category_id', category_id);
@@ -111,6 +117,7 @@ router.get('/', async (req, res, next) => {
     }
 
     let filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
+    let semVeiculo = new Set();   // passeio de agência sem nenhum veículo no ar
 
     // Preço "a partir de" do PRIVATIVO: menor base_price entre as regras ativas
     // do passeio. A lista não trazia isso, então a home só conseguia mostrar
@@ -119,20 +126,9 @@ router.get('/', async (req, res, next) => {
     try {
       const ids = (filtered || []).map((t) => t.id).filter(Boolean);
       if (ids.length) {
-        const { data: regras } = await supabase
-          .from('vehicle_pricing_rules')
-          .select('service_id, base_price')
-          .eq('service_type', 'tour')
-          .eq('is_active', true)
-          .in('service_id', ids);
-        const minimo = new Map();
-        for (const r of regras || []) {
-          const atual = minimo.get(r.service_id);
-          const preco = Number(r.base_price);
-          if (!Number.isFinite(preco)) continue;
-          if (atual == null || preco < atual) minimo.set(r.service_id, preco);
-        }
+        const minimo = await menoresPrecos('tour', ids);
         filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
+        semVeiculo = new Set(filtered.filter((t) => (t.agencia || t.own) && !t.is_shared_enabled && t.from_price == null).map((t) => t.id));
       }
     } catch (e) {
       console.error('[tours] preço "a partir de" falhou:', e.message);
@@ -193,6 +189,8 @@ router.get('/', async (req, res, next) => {
       console.warn('[tours] sob cotação indisponível (128 pendente?):', e.message);
     }
     if (soFixos) filtered = (filtered || []).filter((t) => !t.quote_only);
+    // Sem veículo para escolher não há o que reservar: fica fora até ter um.
+    if (semVeiculo.size) filtered = filtered.filter((t) => t.quote_only || !semVeiculo.has(t.id));
 
     res.json(filtered);
   } catch (err) { next(err); }

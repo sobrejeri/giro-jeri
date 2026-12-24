@@ -5,12 +5,13 @@ import { useParams, useNavigate, useLocation, Link, Navigate } from 'react-route
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
+import { somenteServicos, somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card from '../components/ui/Card'
 import OriginPicker from '../components/OriginPicker'
+import ServicosAdicionais from '../components/ServicosAdicionais'
 import { temEmbarqueFixo } from '../lib/embarqueFixo'
 import TourReviews from '../components/TourReviews'
 import { useMoeda } from '../lib/moeda'
@@ -206,6 +207,8 @@ export default function TourDetail() {
   // Só transporte: guia/serviço adicional não é veículo e não pode aparecer
   // no catálogo com "Até 1 pessoa" e cobrança "/veículo".
   const vehicles = useMemo(() => somenteTransporte(vehiclesData || []), [vehiclesData])
+  // Guia, fotógrafo: à parte, liga ou desliga, um por passeio e só com preço.
+  const servicos = useMemo(() => somenteServicos(vehiclesData || []).filter(s => priceOf(s) > 0), [vehiclesData])
 
   useEffect(() => {
     if (!tour) return
@@ -228,12 +231,15 @@ export default function TourDetail() {
 
   const cartItems = Object.entries(cart)
     .filter(([, q]) => q > 0)
-    .map(([vid, qty]) => ({ vehicle: vehicles.find(x => x.id === vid), qty }))
+    .map(([vid, qty]) => ({ vehicle: vehicles.find(x => x.id === vid) || servicos.find(x => x.id === vid), qty }))
     .filter(x => x.vehicle)
+    .sort((a, b) => (a.vehicle.is_transport === false) - (b.vehicle.is_transport === false))
 
   const cartTotal    = cartItems.reduce((sum, { vehicle, qty }) => sum + (vehicle.base_price ? Number(vehicle.base_price) * qty : 0), 0)
-  const cartCapacity = cartItems.reduce((s, { vehicle, qty }) => s + vehicle.seat_capacity * qty, 0)
-  const cartHasItems = cartItems.length > 0
+  const cartCapacity = capacidadeDaCombinacao(cartItems)
+  const cartHasItems = cartItems.some(({ vehicle }) => vehicle.is_transport !== false)
+  // Trocar o veículo não desmarca o serviço adicional já escolhido.
+  const aplicarSugestao = () => setCart(c => ({ ...Object.fromEntries(servicos.filter(s => c[s.id]).map(s => [s.id, 1])), [suggestion.vehicle.id]: suggestion.qty }))
 
   const regionId = tour?.regions?.id || tour?.region_id
 
@@ -259,8 +265,9 @@ export default function TourDetail() {
           people_count:          people,
           price_per_person:      pricePerPerson,
           origin_text:           origin.name,
-          origin_latitude:       origin.latitude,
-          origin_longitude:      origin.longitude,
+          pickup_latitude:       origin.latitude,
+          pickup_longitude:      origin.longitude,
+          pickup_place_name:     origin.name,
           total_price:           total,
           breakdown:             { [t('tourDetailPg.breakdownPerPerson', { count: people })]: total },
           cover_image_url:       tour.cover_image_url || null,
@@ -269,6 +276,8 @@ export default function TourDetail() {
           vehicles:              [],
           booking_cutoff_time:   tour.booking_cutoff_time || null,
           min_advance_hours:     tour.min_advance_hours ?? null,
+          service_window_start:  tour.service_window_start || null,
+          service_window_end:    tour.service_window_end || null,
           open_editing:          true,
         },
       })
@@ -284,9 +293,10 @@ export default function TourDetail() {
           service_time:          t('tourDetailPg.toConfirm'),
           people_count:          people,
           origin_text:           origin.name,
-          origin_latitude:       origin.latitude,
-          origin_longitude:      origin.longitude,
-          vehicle_name:          cartItems.map(({ vehicle, qty }) => `${qty}x ${vehicle.name}`).join(' + '),
+          pickup_latitude:       origin.latitude,
+          pickup_longitude:      origin.longitude,
+          pickup_place_name:     origin.name,
+          vehicle_name:          cartItems.map(({ vehicle, qty }) => (vehicle.is_transport === false ? vehicle.name : `${qty}x ${vehicle.name}`)).join(' + '),
           total_price:           cartTotal,
           breakdown:             { [t('tourDetailPg.breakdownVehicles')]: cartTotal },
           cover_image_url:       tour.cover_image_url || null,
@@ -295,6 +305,8 @@ export default function TourDetail() {
           vehicles:              cartItems.map(({ vehicle, qty }) => ({ vehicle_id: vehicle.id, qty, unit_price: Number(vehicle.base_price) || 0 })),
           booking_cutoff_time:   tour.booking_cutoff_time || null,
           min_advance_hours:     tour.min_advance_hours ?? null,
+          service_window_start:  tour.service_window_start || null,
+          service_window_end:    tour.service_window_end || null,
           open_editing:          true,
         },
       })
@@ -357,7 +369,7 @@ export default function TourDetail() {
                 <span className="flex items-center gap-1.5"><UserCheck size={15} /> {tour.difficulty_level}</span>
               )}
             </div>
-            <p className="text-gray-600 leading-relaxed">{tour.full_description || tour.short_description}</p>
+            <p className="whitespace-pre-line text-gray-600 leading-relaxed">{tour.full_description || tour.short_description}</p>
 
             <div className="mt-6">
               <TourReviews tourId={tour.id} ratingAverage={tour.rating_average} ratingCount={tour.rating_count} />
@@ -596,7 +608,7 @@ export default function TourDetail() {
                           </span>
                         )}
                         <button
-                          onClick={() => setCart({ [suggestion.vehicle.id]: suggestion.qty })}
+                          onClick={aplicarSugestao}
                           className="bg-brand text-white text-[10px] font-bold px-2.5 py-1 rounded-full active:scale-95 transition-transform"
                         >
                           {t('tourDetailPg.apply')}
@@ -630,10 +642,18 @@ export default function TourDetail() {
                   </div>
                 )}
 
+                {sortedVehicles.length > 0 && (
+                  <ServicosAdicionais
+                    lista={servicos.map(s => ({ ...s, price: priceOf(s) }))}
+                    escolhido={sid => cart[sid] > 0}
+                    onToggle={s => setCart(c => ({ ...c, [s.id]: c[s.id] ? 0 : 1 }))}
+                  />
+                )}
+
                 {cartHasItems && (
                   <div className={`rounded-xl p-3 border ${cartCapacity >= people ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
                     <p className="text-[12px] font-bold text-gray-700 mb-1">
-                      {cartItems.map(({ vehicle, qty }) => `${qty}x ${vehicle.name}`).join(' + ')}
+                      {cartItems.map(({ vehicle, qty }) => (vehicle.is_transport === false ? vehicle.name : `${qty}x ${vehicle.name}`)).join(' + ')}
                     </p>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1">

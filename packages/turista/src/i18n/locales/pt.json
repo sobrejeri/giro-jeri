@@ -1501,6 +1501,12 @@
       "title": "Antecedência mínima",
       "description": "Este serviço precisa de pelo menos {{hours}}h de antecedência. Escolha a partir de {{datetime}}.",
       "at": "às"
+    },
+    "window": {
+      "title": "Horário de saída",
+      "between": "Este serviço sai das {{start}} às {{end}}. Escolha um horário nesse período.",
+      "from": "Este serviço sai a partir das {{start}}. Escolha outro horário.",
+      "until": "Este serviço sai até as {{end}}. Escolha outro horário."
     }
   },
   "reviewsPg": {

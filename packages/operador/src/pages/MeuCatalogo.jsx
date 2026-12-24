@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarOff, Car, ChevronLeft, ChevronRight, Compass, Plus, Route as RouteIcon, Sun, Ticket } from 'lucide-react'
@@ -39,6 +39,8 @@ export default function MeuCatalogo() {
   const [form, setForm] = useState(null)
   const [aviso, setAviso] = useState(null)
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo() })
+  // No celular as abas rolam para o lado: a escolhida fica sempre inteira à vista.
+  useEffect(() => { document.getElementById('aba-' + aba)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }, [aba, isLoading])
   const falhou = (e) => setAviso({ erro: true, texto: e.message || 'Não foi possível salvar.' })
   const atualizar = () => { for (const k of ['meu-catalogo', 'meus-servicos', 'minha-loja', 'pdv']) qc.invalidateQueries({ queryKey: [k] }) }
   const ligar = useMutation({
@@ -58,10 +60,22 @@ export default function MeuCatalogo() {
   const lista = data[aba] || []
   // No plano Essencial, o que é "sob cotação" fica guardado, mas fora do ar.
   const foraPeloPlano = (x) => data.so_fixos && x.sob_cotacao
-  const noAr = data.passeios.concat(data.rotas).filter((x) => x.is_active && !foraPeloPlano(x)).length
+  // Só compartilhado vende sem veículo; o resto some para o cliente.
+  const semVeiculo = (x) => x.status === 'approved' && x.is_active && x.sem_veiculo
+  const noAr = data.passeios.concat(data.rotas).filter((x) => x.is_active && !foraPeloPlano(x) && !(semVeiculo(x) && !x.compartilhado)).length
   const espera = APROVA.reduce((n, k) => n + data[k].filter((x) => x.status === 'pending').length, 0)
   const ir = (k) => { setAba(k); setAviso(null); try { history.replaceState(null, '', '#' + k) } catch { /* sem histórico */ } }
-  const salvo = () => { setForm(null); setAviso({ texto: APROVA.includes(aba) ? 'Salvo. Assim que a Turiva aprovar, você recebe um aviso.' : 'Salvo. Já está valendo.' }); atualizar() }
+  const salvo = (r) => {
+    const x = Array.isArray(r) ? r[0] : r, espera = APROVA.includes(aba) && x?.status === 'pending'
+    setAviso({ texto: !espera ? (x?.is_active === false ? 'Salvo. Continua desligado.' : 'Salvo. Já está valendo.')
+      : form?.status === 'approved' ? 'Salvo. Fica fora do ar até a Turiva aprovar a mudança. Você recebe um aviso.' : 'Enviado. Assim que a Turiva aprovar, você recebe um aviso.' })
+    setForm(null); atualizar()
+  }
+  const avisoDe = (x) => (x.status === 'rejected' && x.approval_note ? 'Motivo: ' + x.approval_note + (/[.!?]$/.test(x.approval_note) ? '' : '.') + ' Edite e envie de novo.'
+    : foraPeloPlano(x) ? 'Fora do ar: cotação é do plano Completo. Edite e coloque um valor fixo, ou mude de plano.'
+    : semVeiculo(x) ? (x.compartilhado ? 'O privativo não aparece: nenhum veículo com preço está no ar.' : 'O cliente não vê: nenhum veículo com preço está no ar.') + ' Escolha outro veículo ou aguarde a aprovação do seu.' : null)
+  // Veículo apagado sai dos serviços em que tem preço: avisa antes.
+  const usos = (x) => (aba === 'veiculos' ? data.passeios.concat(data.rotas).filter((s) => s.veiculos.some((v) => v.id === x.id)).length : 0)
 
   return <div className="mx-auto max-w-4xl lg:max-w-none">
     <section className="rounded-3xl bg-[#121214] p-5 text-white">
@@ -73,7 +87,7 @@ export default function MeuCatalogo() {
     {!data.personalizada && <p className="mt-3 rounded-2xl bg-amber-50 p-4 text-[13px] text-amber-900">Na loja simples, o cliente vê os seus passeios e pede pelo WhatsApp. Translados, temporadas, cupons e agenda funcionam na loja personalizada. <Link to="/loja" className="font-bold underline">Ver minha loja</Link></p>}
 
     <nav className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none]" aria-label="Partes do catálogo">
-      {ABAS.map(([k, rot, I]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => ir(k)} className={'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold ' + (aba === k ? 'bg-[#121214] text-white' : 'border border-gray-200 bg-white text-gray-600')}><I size={15} aria-hidden="true"/>{rot}{data[k]?.length > 0 && <span className={aba === k ? 'text-white/60' : 'text-gray-400'}>{data[k].length}</span>}</button>)}
+      {ABAS.map(([k, rot, I]) => <button key={k} id={'aba-' + k} type="button" aria-pressed={aba === k} onClick={() => ir(k)} className={'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold ' + (aba === k ? 'bg-[#121214] text-white' : 'border border-gray-200 bg-white text-gray-600')}><I size={15} aria-hidden="true"/>{rot}{data[k]?.length > 0 && <span className={aba === k ? 'text-white/60' : 'text-gray-400'}>{data[k].length}</span>}</button>)}
     </nav>
     {aviso && <p role={aviso.erro ? 'alert' : 'status'} className={'mt-3 rounded-xl px-4 py-3 text-[13px] font-semibold ' + (aviso.erro ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800')}>{aviso.texto}</p>}
 
@@ -83,9 +97,9 @@ export default function MeuCatalogo() {
       : <>
         <button type="button" onClick={() => setForm({})} className="mb-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-bold text-white sm:w-auto"><Plus size={17} aria-hidden="true"/>{botao}</button>
         <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
-          return <Item key={x.id} {...d} Icone={Ic} etiqueta={aprova && !foraPeloPlano(x) && <Situacao item={x}/>} aviso={x.status === 'rejected' && x.approval_note ? 'Motivo: ' + x.approval_note : foraPeloPlano(x) ? 'Fora do ar: cotação é do plano Completo. Edite e coloque um valor fixo, ou mude de plano.' : null}
+          return <Item key={x.id} {...d} Icone={Ic} etiqueta={aprova && !foraPeloPlano(x) && <Situacao item={x}/>} aviso={avisoDe(x)}
             ativo={x.is_active} onAtivo={foraPeloPlano(x) ? null : !aprova || x.status === 'approved' ? (ativo) => ligar.mutate({ x, ativo }) : null} ocupado={ligar.isPending || apagar.isPending}
-            onEditar={() => { setAviso(null); setForm(x) }} onApagar={() => { if (window.confirm(`Apagar "${d.nome}"?`)) apagar.mutate(x.id) }}/> })}</ul>
+            onEditar={() => { setAviso(null); setForm(x) }} onApagar={() => { if (window.confirm(`Apagar "${d.nome}"?${usos(x) ? ` Ele sai de ${plural(usos(x), 'serviço', 'serviços')} em que tem preço.` : ''}`)) apagar.mutate(x.id) }}/> })}</ul>
       </>}
     </div>
     {form && Form && <Form key={form.id || 'novo'} item={form} dados={data} onClose={() => setForm(null)} onSalvo={salvo}/>}

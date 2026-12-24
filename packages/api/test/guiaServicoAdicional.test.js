@@ -150,7 +150,8 @@ test('translado nunca oferece o guia', () => {
 
 test('carrinho separa "Serviços adicionais" e o Montar meu passeio também', () => {
   const carrinho = ler('../../turista/src/pages/CartPage.jsx')
-  assert.match(carrinho, /function ServicosAdicionais/)
+  // Uma peça só, também na página do passeio e no resumo do pedido.
+  for (const f of ['pages/CartPage', 'pages/TourDetail', 'pages/checkout/CheckoutSummary']) assert.match(ler(`../../turista/src/${f}.jsx`), /<ServicosAdicionais/, f)
   assert.match(carrinho, /vehicles\.map\(\(v, i\) => v\.servico \? null :/, 'o guia sai da lista de veículos')
   const montar = ler('../../turista/src/pages/PasseioPersonalizado.jsx')
   assert.match(montar, /somenteServicos\(catalogo\)/)

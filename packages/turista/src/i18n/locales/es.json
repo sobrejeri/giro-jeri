@@ -1501,6 +1501,12 @@
       "title": "Antelación mínima",
       "description": "Este servicio necesita al menos {{hours}}h de antelación. Elige a partir de {{datetime}}.",
       "at": "a las"
+    },
+    "window": {
+      "title": "Horario de salida",
+      "between": "Este servicio sale de {{start}} a {{end}}. Elige un horario dentro de ese período.",
+      "from": "Este servicio sale a partir de las {{start}}. Elige otro horario.",
+      "until": "Este servicio sale hasta las {{end}}. Elige otro horario."
     }
   },
   "reviewsPg": {

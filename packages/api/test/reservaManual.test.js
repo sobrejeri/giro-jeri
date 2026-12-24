@@ -90,6 +90,7 @@ test('recusas em português claro', async () => {
   await recusa(criar(db, { service_date: '2030-01-04' }), /já passou/)
   await recusa(criar(db, { service_type: 'transfer', service_id: '', origin_text: '' }), /rota/)
   await recusa(criar(db, { service_id: DA_AGENCIA }), /só ela pode atender/)
+  await recusa(criar(banco({ transfer_routes: [{ id: ROTA, origin_name: 'A', destination_name: 'B', owner_operator_id: AG, transfers: { region_id: 'R1' } }] }), { service_type: 'transfer', service_id: ROTA }), /só ela pode atender/)
   await recusa(criar(db, { operator_id: OUTRA }), /não está ativa/)
   assert.equal(db.t.bookings.length, 0)
   await criar(db, { service_date: '2030-01-04', payment_status: 'paid', payment_method: 'pix' })

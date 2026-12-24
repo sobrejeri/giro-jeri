@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Search, X, Loader, MapPin, Navigation } from 'lucide-react'
 import {
@@ -126,8 +127,10 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
   const showNearby  = query.trim().length < 3
   const displayList = showNearby ? nearby : results
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" onClick={onClose}>
+  // Fora da página: dentro dela, o menu de baixo e o botão do carrinho ficavam
+  // por cima da busca no celular.
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="absolute inset-0 bg-black/40" />
       <div
         className="relative bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[85vh] flex flex-col"
@@ -217,6 +220,7 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

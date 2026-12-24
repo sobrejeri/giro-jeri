@@ -7,9 +7,14 @@ import { Foto, Opcao, OpcaoCompleto, PrecosVeiculos, Rodape, Segmento, precosIni
 // Formulários do "Meu catálogo". As regras valem no servidor; aqui só ajudam a
 // preencher. Todos recebem { item, dados, onClose, onSalvo }.
 const ONDE_VENDE = 'Vendido na sua loja e no site oficial da Turiva. No site oficial, você tem 15 minutos para aceitar antes que o pedido abra para outras agências. Se o cliente escolher veículo ou opcional seu, só você atende.'
-const APROVACAO = 'Novo ou com texto e foto alterados, passa pela aprovação da Turiva antes de aparecer. Preço e horário mudam na hora.'
+// O que acontece ao salvar: depende de ser novo, recusado ou já aprovado.
+const aprovacao = (item, muda) => (!item.id ? 'Passa pela aprovação da Turiva antes de aparecer para o cliente.'
+  : item.status === 'rejected' ? 'Ao salvar, volta para a aprovação da Turiva.'
+  : item.status === 'approved' ? `Mudar ${muda} tira do ar até a Turiva aprovar de novo. O resto muda na hora.` : 'Aguardando a aprovação da Turiva.')
+const textoSalvar = (item) => (!item.id || item.status === 'rejected' ? 'Enviar para aprovação' : 'Salvar')
 const linhas = (t) => String(t || '').split(/,\s*/).filter(Boolean).join('\n')
-const virgulas = (t) => String(t || '').split('\n').map((x) => x.trim().replace(/,/g, ' e')).filter(Boolean).join(', ')
+// Um item por linha; quem separa por vírgula na mesma linha também acerta.
+const virgulas = (t) => String(t || '').split(/\n|,\s+/).map((x) => x.trim().replace(/,/g, '.')).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1)).join(', ')
 const inteiro = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')))
 const listaPrecos = (precos, veiculos) => veiculos.filter((v) => paraNumero(precos[v.id]) > 0).map((v) => ({ id: v.id, preco: paraNumero(precos[v.id]) }))
 
@@ -82,8 +87,8 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
         <Regras f={f} set={set}/>
       </Secao>
     </div>
-    <p className="mt-3 text-[12px] text-gray-500">{APROVACAO}</p>
-    <Rodape erro={erro} salvando={m.isPending} pronto={et.concluiu} onClick={salvar} texto={novo ? 'Enviar para aprovação' : 'Salvar'}/>
+    <p className="mt-3 text-[12px] text-gray-500">{aprovacao(item, 'nome, texto ou foto')}</p>
+    <Rodape erro={erro} salvando={m.isPending} pronto={et.concluiu} onClick={salvar} texto={textoSalvar(item)}/>
   </Modal>
 }
 
@@ -92,15 +97,17 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
   const [foto, setFoto] = useState(null)
   const { f, set, erro, setErro, m } = useForm('rotas', item, { origin_name: item.origin_name || '', destination_name: item.destination_name || '', description: item.description || '', sob_cotacao: !!item.sob_cotacao, criar_volta: novo, precos: precosIniciais(item.veiculos), ...regrasDe(item) }, onSalvo)
   const veiculos = dados.opcoes.veiculos.filter((v) => v.translados && !v.opcional), precos = listaPrecos(f.precos, veiculos)
-  const ok1 = f.origin_name.trim().length > 1 && f.destination_name.trim().length > 1, ok2 = f.sob_cotacao || precos.length > 0
+  const igual = f.origin_name.trim().toLowerCase() === f.destination_name.trim().toLowerCase()
+  const ok1 = f.origin_name.trim().length > 1 && f.destination_name.trim().length > 1 && !igual, ok2 = f.sob_cotacao || precos.length > 0
+  const falta1 = igual && f.origin_name.trim() ? 'A origem e o destino precisam ser diferentes.' : 'Informe a origem e o destino.'
   const salvar = () => {
-    if (!ok1) return setErro('Informe a origem e o destino.')
+    if (!ok1) return setErro(falta1)
     if (!ok2) return setErro('Informe o preço de pelo menos um veículo.')
     m.mutate({ origin_name: f.origin_name, destination_name: f.destination_name, description: f.description, sob_cotacao: f.sob_cotacao, veiculos: f.sob_cotacao ? [] : precos, ...(novo ? { criar_volta: f.criar_volta } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
   }
   return <Modal titulo={novo ? 'Novo translado' : 'Editar translado'} onClose={onClose} largo>
     <div className="space-y-3">
-      <Secao {...et.props(1)} titulo="Trecho" resumo={`${f.origin_name} → ${f.destination_name}`} podeAvancar={ok1} falta="Informe a origem e o destino.">
+      <Secao {...et.props(1)} titulo="Trecho" resumo={`${f.origin_name} → ${f.destination_name}`} podeAvancar={ok1} falta={falta1}>
         <Rotulo t="De onde sai *"><input value={f.origin_name} onChange={(e) => set('origin_name', e.target.value)} maxLength={120} placeholder="Ex.: Vila de Jericoacoara" className={campo}/></Rotulo>
         <Rotulo t="Para onde vai *"><input value={f.destination_name} onChange={(e) => set('destination_name', e.target.value)} maxLength={120} placeholder="Ex.: Aeroporto de Fortaleza" className={campo}/></Rotulo>
         {novo && <Opcao titulo="Criar também a volta" dica="O mesmo trecho ao contrário, com os mesmos preços." marcada={f.criar_volta} onChange={(v) => set('criar_volta', v)}/>}
@@ -114,8 +121,8 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
       </Secao>
       <Secao {...et.props(3)} titulo="Horários" resumo="Antecedência e horário de saída"><Regras f={f} set={set}/></Secao>
     </div>
-    <p className="mt-3 text-[12px] text-gray-500">{APROVACAO}</p>
-    <Rodape erro={erro} salvando={m.isPending} pronto={et.concluiu} onClick={salvar} texto={novo ? 'Enviar para aprovação' : 'Salvar'}/>
+    <p className="mt-3 text-[12px] text-gray-500">{aprovacao(item, 'o trecho, a observação ou a foto')}</p>
+    <Rodape erro={erro} salvando={m.isPending} pronto={et.concluiu} onClick={salvar} texto={textoSalvar(item)}/>
   </Modal>
 }
 
@@ -144,9 +151,9 @@ export function FormVeiculo({ item, dados, onClose, onSalvo }) {
         <Opcao titulo="Usar em translados" marcada={f.translados} onChange={(v) => set('translados', v)}/>
       </>}
       <Rotulo t="Descrição (opcional)"><input value={f.description} onChange={(e) => set('description', e.target.value)} maxLength={500} className={campo}/></Rotulo>
-      <p className="text-[12px] text-gray-500">O preço é definido em cada passeio ou translado. O item vale só nos serviços que você criar. {APROVACAO.split('. ')[0]}.</p>
+      <p className="text-[12px] text-gray-500">O preço é definido em cada passeio ou translado. O item vale só nos serviços que você criar. {aprovacao(item, f.opcional ? 'nome, descrição ou foto' : 'nome, foto, tipo ou número de passageiros')}</p>
     </div>
-    <Rodape erro={erro} salvando={m.isPending} onClick={salvar} texto={novo ? 'Enviar para aprovação' : 'Salvar'}/>
+    <Rodape erro={erro} salvando={m.isPending} onClick={salvar} texto={textoSalvar(item)}/>
   </Modal>
 }
 

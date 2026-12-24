@@ -130,9 +130,9 @@ export const adminServices = Router();
 // O que a agência cria passa por aqui: passeio, rota e veículo. Cada um guarda a
 // situação na própria tabela; rota e veículo dependem da migração 20261225100000.
 const TIPOS = {
-  passeio: { tabela: 'tours', campos: '*', nome: (t) => t.name, cartao: (t) => ({ ...servicoParaPainel(t), quote_only: t.quote_only === true, includes_text: t.includes_text || null, excludes_text: t.excludes_text || null }) },
+  passeio: { tabela: 'tours', campos: '*', nome: (t) => t.name, cartao: (t) => ({ ...servicoParaPainel(t), quote_only: t.quote_only === true, preco_pessoa: t.is_shared_enabled && t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, includes_text: t.includes_text || null, excludes_text: t.excludes_text || null }) },
   rota: { tabela: 'transfer_routes', campos: '*', nome: (r) => `${r.origin_name} → ${r.destination_name}`,
-    cartao: (r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, short_description: r.description || 'Translado', cover_image_url: r.cover_image_url || null, quote_only: r.quote_only === true,
+    cartao: (r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, origin_name: r.origin_name, destination_name: r.destination_name, short_description: r.description || 'Translado', cover_image_url: r.cover_image_url || null, quote_only: r.quote_only === true,
       price_from: Number(r.default_price) || null, status: r.approval_status, approval_note: r.approval_note, is_active: r.is_active, created_at: r.created_at }) },
   veiculo: { tabela: 'vehicles', campos: '*', nome: (v) => v.name,
     cartao: (v) => ({ id: v.id, name: v.name, short_description: [v.is_transport === false ? 'Serviço opcional' : `${v.seat_capacity} lugares`, v.description].filter(Boolean).join(' · '),
@@ -156,16 +156,35 @@ adminServices.get('/', async (req, res, next) => {
     const porId = new Map((ops || []).map(o => [o.id, o]));
     // Preço por veículo, para o admin conferir antes de aprovar.
     const ids = todos.filter((t) => t.tipo !== 'veiculo').map((t) => t.id);
-    const { data: regras } = ids.length ? await supabase.from('vehicle_pricing_rules').select('service_id, base_price, vehicles ( name )').eq('is_active', true).in('service_id', ids) : { data: [] };
+    const { data: regras } = ids.length ? await supabase.from('vehicle_pricing_rules').select('service_id, base_price, vehicles ( name, approval_status )').eq('is_active', true).in('service_id', ids) : { data: [] };
     res.json({ available: true, services: todos.map(({ dono, ...t }) => ({ ...t, agency: porId.get(dono) || null,
-      precos: (regras || []).filter((r) => r.service_id === t.id).map((r) => ({ nome: r.vehicles?.name || 'Veículo', preco: Number(r.base_price) })) })) });
+      precos: (regras || []).filter((r) => r.service_id === t.id).map((r) => ({ nome: r.vehicles?.name || 'Veículo', preco: Number(r.base_price), pendente: r.vehicles?.approval_status === 'pending' })) })) });
   } catch (err) { next(err); }
 });
 
+// Passeio ou rota com preço só em veículo fora do ar entraria na loja sem nada
+// para o cliente escolher. Devolve o que o admin precisa fazer antes.
+async function faltaVeiculo(tipo, id) {
+  if (tipo === 'veiculo') return null;
+  const { data: s, error } = await supabase.from(TIPOS[tipo].tabela).select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!s || s.quote_only || s.is_shared_enabled) return null;
+  const { data: regras, error: e } = await supabase.from('vehicle_pricing_rules').select('vehicles ( * )')
+    .eq('service_type', tipo === 'rota' ? 'transfer' : 'tour').eq('service_id', id).eq('is_active', true);
+  if (e) throw e;
+  const carros = (regras || []).map((r) => r.vehicles).filter((v) => v && v.is_transport !== false);
+  if (carros.some((v) => v.is_active)) return null;
+  const espera = carros.filter((v) => v.approval_status === 'pending').map((v) => `"${v.name}"`);
+  return espera.length ? `Aprove antes o veículo ${espera.join(' ou ')}. Sem ele, o cliente não tem o que reservar aqui.`
+    : 'Nenhum veículo deste serviço está no ar. Recuse e peça à agência para escolher outro.';
+}
+
 async function decidir(req, res, next, aprovar) {
   try {
-    const t = TIPOS[req.body?.tipo || 'passeio'];
+    const tipo = req.body?.tipo || 'passeio', t = TIPOS[tipo];
     if (!t) return res.status(400).json({ error: 'Tipo inválido' });
+    const falta = aprovar ? await faltaVeiculo(tipo, req.params.id) : null;
+    if (falta) return res.status(409).json({ error: falta });
     const note = aprovar ? null : z.string().trim().min(3, 'Escreva o motivo para a agência').max(300).safeParse(req.body?.note);
     if (note && !note.success) return res.status(400).json({ error: note.error.issues[0].message });
     const { data, error } = await supabase.from(t.tabela)

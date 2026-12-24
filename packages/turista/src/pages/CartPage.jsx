@@ -1,5 +1,6 @@
 import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado } from '../lib/lojaAberta'
 import { useState, useEffect, useMemo, useRef } from 'react'
+import ServicosAdicionais from '../components/ServicosAdicionais'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -8,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ShoppingCart, Trash2, Calendar, Clock, Users, Car, MapPin, Pencil,
   CheckCircle2, AlertTriangle, Loader2, Send, X, Plus, Minus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Sparkles,
-  Check, UserRound,
+  Check,
 } from 'lucide-react'
 import { draftFromTour } from '../lib/cartDraft'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
@@ -174,51 +175,6 @@ function ModoCard({ item, onChange }) {
             </span>
           </button>
         ))}
-      </div>
-    </div>
-  )
-}
-
-/* ── Serviços adicionais (o guia) ───────────────────────────────
-   Não é veículo: fica fora da conta de lugares e não supre a escolha do
-   transporte. Liga ou desliga, um por passeio, com o preço do passeio. */
-function ServicosAdicionais({ lista, escolhido, onToggle }) {
-  const { t } = useTranslation()
-  if (!lista.length) return null
-  return (
-    <div>
-      <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">
-        {t('cartPg.editSheet.servicesLabel')}{' '}
-        <span className="normal-case font-semibold text-gray-400">· {t('cartPg.editSheet.servicesOptional')}</span>
-      </p>
-      <div className="mt-1 space-y-2">
-        {lista.map((s) => {
-          const on = escolhido(s.id)
-          return (
-            <div key={s.id} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 border transition-colors ${
-              on ? 'border-brand bg-brand/5' : 'border-gray-100 bg-white'
-            }`}>
-              {s.image_url
-                ? <img src={s.image_url} alt="" className="w-8 h-8 rounded-lg object-contain shrink-0 bg-white" />
-                : <UserRound size={15} className={`shrink-0 ${on ? 'text-brand' : 'text-gray-400'}`} />}
-              <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-gray-800 truncate">{s.name}</p>
-                <p className="text-[11px] text-gray-400">{t('cartPg.editSheet.servicePerTour', { price: fmt(s.price) })}</p>
-              </div>
-              <button
-                onClick={() => onToggle(s)}
-                aria-pressed={on}
-                aria-label={t(on ? 'cartPg.editSheet.serviceRemoveAria' : 'cartPg.editSheet.serviceAddAria', { name: s.name })}
-                className={`shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold px-3 py-1.5 rounded-lg active:scale-95 transition-transform ${
-                  on ? 'bg-brand text-white' : 'border border-brand text-brand bg-white'
-                }`}
-              >
-                {on ? <Check size={12} /> : <Plus size={12} />}
-                {t(on ? 'cartPg.editSheet.serviceAdded' : 'cartPg.editSheet.serviceAdd')}
-              </button>
-            </div>
-          )
-        })}
       </div>
     </div>
   )
@@ -463,8 +419,8 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   // Janela de operação do serviço (migration 069): ex.: buggy só sai das 06:00
   // às 12:00. Nula = qualquer horário. Combina com a antecedência: no MESMO
   // dia o horário mínimo é o mais restritivo entre os dois.
-  const winStart = toMin(item.service_window_start || null)
-  const winEnd   = toMin(item.service_window_end   || null)
+  const winStart = toMin(item.service_window_start || tourInfo?.service_window_start || null)
+  const winEnd   = toMin(item.service_window_end   || tourInfo?.service_window_end   || null)
   const sameDay  = dateIso === fToday
   // Se hoje a janela já passou, não há horário possível — empurra para amanhã.
   const semHorarioHoje = winEnd != null && sameDay && earliestTodayMin > winEnd
@@ -1183,7 +1139,7 @@ function CartItemDetails({ item }) {
               <p className="text-gray-500">{desc}</p>
             </>
           ) : (
-            <p>{desc}</p>
+            <p className="whitespace-pre-line">{desc}</p>
           )
         ) : (
           <p className="text-gray-400 italic">{t('cartPg.details.none')}</p>

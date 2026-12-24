@@ -3,6 +3,7 @@
 // mesmo caminho das outras (despacho, financeiro, avisos), sem taxa de gateway.
 import { z } from 'zod'
 import { normalizeToE164 } from '../lib/phone.js'
+import { donoDoServico } from './catalogoAgencia.js'
 
 // O banco só conhece pix/crédito/débito como método; dinheiro e transferência
 // ficam na `forma`, dentro do registro do pagamento.
@@ -46,7 +47,7 @@ async function servicoDaReserva(db, b) {
       .select('id, origin_name, destination_name, transfers ( region_id )').eq('id', b.service_id).maybeSingle()
     if (error) throw error
     if (!data) throw erro(404, 'Rota não encontrada.')
-    return { service_id: data.id, region_id: data.transfers?.region_id, origem: b.origin_text || data.origin_name, destino: b.destination_text || data.destination_name }
+    return { service_id: data.id, region_id: data.transfers?.region_id, dono: await donoDoServico('transfer', data.id, db), origem: b.origin_text || data.origin_name, destino: b.destination_text || data.destination_name }
   }
   if (!b.origin_text || !b.destination_text) throw erro(400, 'Escolha a rota ou informe a saída e o destino.')
   const { data, error } = await db.from('transfers').select('id, region_id').eq('is_active', true).limit(1).maybeSingle()
@@ -94,7 +95,7 @@ export async function criarReservaManual(db, { corpo, admin, aprovar, hoje = hoj
   if (b.payment_status !== 'paid' && b.service_date < hoje) throw erro(400, 'A data já passou. Para registrar um serviço já feito, marque como pago.')
   const servico = await servicoDaReserva(db, b)
   const operador = await quemAtende(db, b.operator_id, admin)
-  if (servico.dono && servico.dono !== operador) throw erro(409, 'Este passeio é de uma agência: só ela pode atender. Escolha essa agência em "Quem vai atender".')
+  if (servico.dono && servico.dono !== operador) throw erro(409, 'Este serviço é de uma agência: só ela pode atender. Escolha essa agência em "Quem vai atender".')
   const cliente = await clienteDaReserva(db, b)
 
   const outroNome = !cliente.novo && cliente.full_name?.trim().toLowerCase() !== b.customer_name.toLowerCase()

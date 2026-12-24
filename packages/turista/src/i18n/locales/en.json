@@ -1501,6 +1501,12 @@
       "title": "Minimum notice",
       "description": "This service needs at least {{hours}}h notice. Choose from {{datetime}} onwards.",
       "at": "at"
+    },
+    "window": {
+      "title": "Departure time",
+      "between": "This service departs from {{start}} to {{end}}. Choose a time within this period.",
+      "from": "This service departs from {{start}} onwards. Choose another time.",
+      "until": "This service departs until {{end}}. Choose another time."
     }
   },
   "reviewsPg": {
