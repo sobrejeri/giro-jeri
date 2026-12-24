@@ -18,19 +18,23 @@ export const linkZap = (tel, texto = '') => { const n = String(tel || '').replac
 export const TELAS_CONCLUIR = ['/dashboard', '/caixa', '/financeiro']
 
 // ── Planos ──────────────────────────────────────────────
-export const RESUMO_PLANO = {
-  essencial: 'Serviços com valor fixo. A comissão da Turiva continua a mesma.',
-  completo: 'Pedidos de cotação e zero comissão no que você vende na sua loja.',
-}
+// A comissão vem do servidor ({ min, max, categorias }), do jeito que o admin
+// definiu. Sem ela (servidor antigo ou falha), nenhum número é inventado.
+const pct = (v) => (v > 0 ? Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : 'Zero')
+export const textoComissao = (c) => (c?.min == null ? null : c.min === c.max ? pct(c.max) : `${c.min > 0 ? pct(c.min) : '0%'} a ${pct(c.max)}`)
+// Cada categoria com o seu número, quando não é igual para todas.
+export const comissaoPorCategoria = (c) => (c?.categorias?.length ? c.categorias.map((x) => `${x.nome} ${x.pct > 0 ? pct(x.pct) : '0%'}`.replace(/ /g, '\u00a0')).join('\u00a0· ') : null)
+export const resumoPlano = (id, comissao) => (id === 'completo' ? 'Pedidos de cotação e zero comissão no que você vende na sua loja.'
+  : `Serviços com valor fixo. Comissão da Turiva${textoComissao(comissao) ? `: ${textoComissao(comissao).toLowerCase()}` : ' em cada venda'}.`)
 // true = tem, false = não tem, texto = o que muda.
-export const COMPARACAO = [
+export const comparacao = (comissao, valor = textoComissao(comissao) || 'Consulte') => [
   ['Loja com a sua marca', true, true],
   ['Cliente reserva e paga na sua loja', true, true],
   ['Meu catálogo, caixa, clientes e agenda', true, true],
   ['Serviços com valor fixo', true, true],
   ['Pedidos de cotação, da sua loja e do site da Turiva', false, true],
-  ['Comissão da Turiva na sua loja', 'Normal', 'Zero'],
-  ['Comissão da Turiva no site oficial', 'Normal', 'Normal'],
+  ['Comissão da Turiva na sua loja', valor, 'Zero'],
+  ['Comissão da Turiva no site oficial', valor, valor],
 ]
 // A Turiva só oferece os planos depois de colocar os preços: até lá, nada de comparação.
 export const temPlanos = (m) => !!m?.controlada && (!!m.pacote || m.pacotes?.length > 0)

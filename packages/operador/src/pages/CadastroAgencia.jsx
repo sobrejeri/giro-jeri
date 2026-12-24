@@ -5,7 +5,7 @@ import { ArrowRight, Check, CheckCircle2, Clock, Gift, Loader2, MessageCircle, S
 import { api } from '../lib/api'
 import { arrobaDe, formatDoc, mascaraFone } from '../lib/documento'
 import { TURISTA_URL, loginDoCliente } from '../lib/enderecoSite'
-import { RESUMO_PLANO, emMeses, linkZap } from '../lib/mensalidade'
+import { emMeses, linkZap, resumoPlano } from '../lib/mensalidade'
 import ComparaPlanos from '../components/ComparaPlanos'
 import CodigoZap, { useEspera } from '../components/CodigoZap'
 
@@ -37,7 +37,7 @@ function Comparativo({ info, escolhido, onEscolher, escuro = false }) {
   const comPreco = info.planos.length > 0
   const base = 'mt-2 flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl px-1 text-[13px] font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand '
   return <>
-    <ComparaPlanos escuro={escuro} planos={info.planos} desconto={info.desconto_anual} topo={(id, nome) => (info.planos.some((p) => p.id === id) ? <button type="button" aria-pressed={escolhido === id} aria-label={(escolhido === id ? 'Escolhido: ' : 'Escolher ') + nome} onClick={() => onEscolher(id)}
+    <ComparaPlanos escuro={escuro} planos={info.planos} desconto={info.desconto_anual} comissao={info.comissao} topo={(id, nome) => (info.planos.some((p) => p.id === id) ? <button type="button" aria-pressed={escolhido === id} aria-label={(escolhido === id ? 'Escolhido: ' : 'Escolher ') + nome} onClick={() => onEscolher(id)}
       className={base + (escolhido === id ? 'bg-brand text-white' : escuro ? 'border border-white/30 text-white' : 'border border-gray-300 text-gray-900')}>{escolhido === id && <Check size={15} strokeWidth={3} aria-hidden="true"/>}{escolhido === id ? 'Escolhido' : 'Escolher'}</button> : null)}/>
     <p className={'mt-3 text-[13px] leading-relaxed ' + (escuro ? 'text-white/60' : 'text-gray-600')}>{info.dias_gratis > 0 ? (comPreco ? 'Escolher agora é opcional: você' : 'Você') + ' decide quando o período grátis terminar, sem cobrança automática.' : 'Nada é cobrado agora: o plano é combinado na aprovação.'} Zero comissão vale para as vendas na sua loja; a taxa do Mercado Pago é à parte.</p>
   </>
@@ -117,7 +117,7 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
       <div className="space-y-2.5">{info.planos.map((p) => { const on = pacote === p.id; return <button key={p.id} type="button" aria-pressed={on} onClick={() => onPacote(p.id)} className={'flex w-full items-start gap-3 rounded-2xl border-2 p-4 text-left ' + (on ? 'border-[#121214]' : 'border-gray-200')}>
         <span aria-hidden="true" className={'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-300')}>{on && <Check size={12} strokeWidth={3.5}/>}</span>
         <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline justify-between gap-x-3"><strong className="text-[16px] text-gray-900">{p.nome}</strong><span className="text-[15px] font-bold text-gray-900">{brl(p.valor)}<span className="text-[13px] font-medium text-gray-500">/mês</span></span></span>
-          <span className="mt-0.5 block text-[14px] leading-snug text-gray-600">{RESUMO_PLANO[p.id]}</span>{p.anual && <span className="mt-0.5 block text-[13px] text-gray-500">ou {brl(p.anual)} por ano{info.desconto_anual > 0 ? `, com ${info.desconto_anual}% de desconto` : ''}</span>}</span></button> })}</div>
+          <span className="mt-0.5 block text-[14px] leading-snug text-gray-600">{resumoPlano(p.id, info.comissao)}</span>{p.anual && <span className="mt-0.5 block text-[13px] text-gray-500">ou {brl(p.anual)} por ano{info.desconto_anual > 0 ? `, com ${info.desconto_anual}% de desconto` : ''}</span>}</span></button> })}</div>
       <p className="text-[13px] text-gray-500">{info.dias_gratis > 0 ? `Opcional. Você começa com ${emMeses(info.dias_gratis)} grátis no Completo e decide depois, sem cobrança automática.` : 'Opcional. Nada é cobrado agora: o plano é combinado na aprovação.'}</p>
     </Bloco>}
     <div className="border-t border-gray-200 pt-3">

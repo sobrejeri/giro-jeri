@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarClock, Check, ChevronDown, Copy, Lock, LogOut, MessageCircle, QrCode, RefreshCw } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
-import { RESUMO_PLANO, contador, dataBR, linkZap, opcoesDePagamento, temAnual, textoDaTroca } from '../lib/mensalidade'
+import { contador, dataBR, linkZap, opcoesDePagamento, resumoPlano, temAnual, textoDaTroca } from '../lib/mensalidade'
 
 const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const TOM = {
@@ -86,7 +86,7 @@ export function ComoPagar({ m, pacote: deFora, onPacote }) {
       <span aria-hidden="true" className={'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ' + (escolhido === p ? 'border-brand' : 'border-zinc-500')}>{escolhido === p && <span className="h-2.5 w-2.5 rounded-full bg-brand"/>}</span>
       <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><strong className="text-white">{p.nome}</strong><strong className="shrink-0 text-white">{brl(p.valor)}{anual && <span className="text-[12px] font-medium text-zinc-400">{periodo === 'anual' ? '/ano' : '/mês'}</span>}</strong></span>
         {p.mensal && p.mensal * 12 - p.valor > 0.009 && <span className="mt-0.5 block text-[13px] font-semibold text-emerald-300">Você economiza {brl(p.mensal * 12 - p.valor)} no ano</span>}
-        {p.id && <span className="mt-0.5 block text-[13px] leading-snug text-zinc-400">{RESUMO_PLANO[p.id]}</span>}</span></button>)}</fieldset>}
+        {p.id && <span className="mt-0.5 block text-[13px] leading-snug text-zinc-400">{resumoPlano(p.id, m.comissao)}</span>}</span></button>)}</fieldset>}
     {escolhido && textoDaTroca(m, escolhido) && <p className="text-sm text-zinc-300">{textoDaTroca(m, escolhido)}</p>}
     {!opcoes.length && m.valor ? <div className="flex items-baseline justify-between"><span className="text-sm text-zinc-400">Valor da mensalidade</span><strong className="text-xl text-white">{brl(m.valor)}</strong></div> : null}
     {auto && <PixAutomatico key={(pacote || 'atual') + periodo} valor={valor} pacote={pacote} periodo={periodo}/>}

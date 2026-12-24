@@ -14,6 +14,7 @@ import { criarOperador, entraPeloDocumento } from '../services/acessoOperador.js
 import { avisar, conferirCodigo, enviarCodigo } from '../services/cadastroAgencia.js';
 import { donoDoNumero } from '../services/numeroEmUso.js';
 import { planosProntos, semTabela } from '../services/mensalidade.js';
+import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
 import { notifyAdmins } from '../services/notify.js';
 import { linkSenhaPainel } from '../services/whatsapp.js';
 import { iniciarMensalidade } from './mensalidade.js';
@@ -69,12 +70,12 @@ export const cadastroPublico = Router();
 cadastroPublico.get('/', rota(async (_req, res) => {
   const { error } = await supabase.from('agencia_cadastros').select('id').limit(1);
   if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [], login_codigo: true });
-  const [abertoAgora, regioes, a, prontos] = await Promise.all([aberto(), supabase.from('regions').select('id, name').eq('is_active', true).order('sort_order'),
-    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos()]);
+  const [abertoAgora, regioes, a, prontos, comissao] = await Promise.all([aberto(), supabase.from('regions').select('id, name').eq('is_active', true).order('sort_order'),
+    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos(), comissaoDaTuriva()]);
   const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
   const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
-  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
+  res.json({ aberto: abertoAgora, regioes: regioes.data || [], planos, comissao, desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });

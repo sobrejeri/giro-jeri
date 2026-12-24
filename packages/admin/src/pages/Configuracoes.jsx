@@ -55,7 +55,9 @@ const APARENCIA_KEYS = new Set(['home_banner_image_url', 'home_banner_title', 'h
 
 // Prazos de "cancelamento grátis" da regra antiga: nenhuma tela nem o servidor
 // lê estes valores. O cancelamento com sinal pago passa por revisão manual.
-const SEM_EFEITO_KEYS = new Set(['cancellation_tour_hours', 'cancellation_transfer_days', 'cancellation_hours_tour'])
+// A comissão cobrada é a da aba Pagamentos (Divisão de recebimento); `platform_fee_percent`
+// é um valor antigo que nenhuma conta usa.
+const SEM_EFEITO_KEYS = new Set(['cancellation_tour_hours', 'cancellation_transfer_days', 'cancellation_hours_tour', 'platform_fee_percent'])
 
 // Grupos da aba Sistema, na ordem em que aparecem. A lista era corrida, com
 // dezenas de chaves técnicas misturadas; agora cada parâmetro cai num assunto

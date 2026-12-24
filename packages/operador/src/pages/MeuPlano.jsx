@@ -39,7 +39,7 @@ export default function MeuPlano() {
 
     {temPlanos(m) && <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-labelledby="comparar">
       <h2 id="comparar" className="text-lg font-bold text-gray-900">Compare os planos</h2>
-      <div className="mt-3"><ComparaPlanos desconto={m.desconto_anual} planos={(m.pacotes || []).map((p) => ({ ...p, anual: p.anual?.valor }))} topo={(id, nome) => <Acao id={id} nome={nome}/>}/></div>
+      <div className="mt-3"><ComparaPlanos desconto={m.desconto_anual} comissao={m.comissao} planos={(m.pacotes || []).map((p) => ({ ...p, anual: p.anual?.valor }))} topo={(id, nome) => <Acao id={id} nome={nome}/>}/></div>
       <div className="mt-3 rounded-xl bg-gray-50 p-4 text-[13px] leading-relaxed text-gray-600"><p className="font-bold text-gray-900">Como funciona o zero comissão</p>
         <p className="mt-1">O cliente paga o sinal pela sua loja e o restante para você no embarque. A Turiva repassa o sinal para a sua conta, descontando só a taxa do Mercado Pago.</p></div>
     </section>}
