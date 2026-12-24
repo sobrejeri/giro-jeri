@@ -1,6 +1,6 @@
 import ControleSinaisExternos from '../components/ControleSinaisExternos'
 import AgendaOperacao, { ALERTAS } from '../components/AgendaOperacao'
-import { resumoAlertas } from '../lib/agendaOperacao'
+import { antesDaData, resumoAlertas } from '../lib/agendaOperacao'
 import NovasSolicitacoes from '../components/NovasSolicitacoes'
 import ResumoHoje from '../components/ResumoHoje'
 import { useState, useMemo, useEffect } from 'react'
@@ -9,7 +9,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import {
-  ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal,
+  AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal,
   Clock, Users, MapPin, Car, Phone, UserCheck, Pencil, FileText,
   MessageCircle, Send, Download, ShoppingBag, Hourglass, Loader2,
   CheckCircle2, TrendingUp, TrendingDown, Star, AlertCircle, XCircle, Package, Play,
@@ -757,6 +757,7 @@ export default function Dashboard() {
   const moreActive   = moreTabs.some((t) => t.key === tab)
 
   const TODAY = diaDeHoje() // a cada desenho: a tela aberta passa da meia-noite
+  const antecipado = antesDaData(confirmStart, TODAY)
   function changeDate(days) {
     const base = date === 'all' ? TODAY : date
     const d    = new Date(base + 'T12:00:00')
@@ -1131,10 +1132,10 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setConfirmStart(null)} />
           <div role="dialog" aria-modal="true" aria-labelledby="titulo-iniciar" className="relative bg-white rounded-2xl shadow-xl w-full max-w-xs p-5 text-center">
-            <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
-              <Play size={22} className="text-green-600" />
+            <div className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 ${antecipado ? 'bg-amber-100' : 'bg-green-100'}`}>
+              {antecipado ? <AlertTriangle size={22} className="text-amber-600" /> : <Play size={22} className="text-green-600" />}
             </div>
-            <h3 id="titulo-iniciar" className="text-[16px] font-bold text-gray-900">Iniciar serviço?</h3>
+            <h3 id="titulo-iniciar" className="text-[16px] font-bold text-gray-900">{antecipado ? 'Iniciar antes da data?' : 'Iniciar serviço?'}</h3>
             <p className="mt-1.5 text-[14px] font-semibold leading-snug text-gray-900">{nomeServico(confirmStart)}</p>
             <p className="text-[13px] text-gray-500 leading-snug">
               {confirmStart.users?.full_name || 'Cliente'} · {confirmStart.booking_code}
@@ -1142,28 +1143,29 @@ export default function Dashboard() {
             </p>
             {confirmStart.service_date && confirmStart.service_date !== TODAY && (
               <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold leading-snug text-amber-900">
-                Este serviço {confirmStart.service_date > TODAY ? 'ainda não é hoje' : 'era para outro dia'}. Ao iniciar, o cliente recebe o aviso de que começou.
+                Este serviço {antecipado ? <>é só <strong className="font-extrabold">{antecipado}</strong></> : 'era para outro dia'}. Ao iniciar, o cliente recebe o aviso de que começou.
               </p>
             )}
-            <p className="mt-3 text-[13px] text-gray-500 leading-snug">
+            {!antecipado && <p className="mt-3 text-[13px] text-gray-500 leading-snug">
               Confirme que o cliente embarcou. Quem executa não precisa acessar a plataforma.
-            </p>
-            <div className="mt-4 space-y-2">
+            </p>}
+            {/* Antes da data, o botão principal é voltar: iniciar pede um toque pensado. */}
+            <div className={`mt-4 flex gap-2 ${antecipado ? 'flex-col-reverse' : 'flex-col'}`}>
               <button
                 type="button"
                 onClick={() => startMut.mutate(confirmStart.id)}
                 disabled={startMut.isPending}
-                className="w-full bg-green-600 text-white font-bold rounded-xl py-3 text-[14px] active:scale-[0.98] transition-transform disabled:opacity-60"
+                className={`w-full font-bold rounded-xl py-3 text-[14px] active:scale-[0.98] transition-transform disabled:opacity-60 ${antecipado ? 'border border-amber-300 bg-white text-amber-800' : 'bg-green-600 text-white'}`}
               >
-                {startMut.isPending ? 'Iniciando…' : 'Iniciar serviço'}
+                {startMut.isPending ? 'Iniciando…' : antecipado ? 'Iniciar mesmo assim' : 'Iniciar serviço'}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmStart(null)}
                 disabled={startMut.isPending}
-                className="w-full text-gray-500 font-semibold rounded-xl py-2.5 text-[14px] active:scale-95 transition-transform disabled:opacity-60"
+                className={`w-full rounded-xl text-[14px] active:scale-95 transition-transform disabled:opacity-60 ${antecipado ? 'bg-gray-900 py-3 font-bold text-white' : 'py-2.5 font-semibold text-gray-500'}`}
               >
-                Cancelar
+                {antecipado ? 'Voltar' : 'Cancelar'}
               </button>
             </div>
           </div>

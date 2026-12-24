@@ -159,6 +159,14 @@ export function proximaSaida(reservas, agora = new Date()) {
   return proximasSaidas(reservas, agora)[0] || null
 }
 
+/** Serviço de outro dia que ainda não chegou: "amanhã, 24/12" ou "em 28/12, daqui a 5 dias". null = hoje, já passou ou sem data. */
+export function antesDaData(b, hoje) {
+  if (!b?.service_date || !hoje || b.service_date <= hoje) return null
+  const dias = Math.round((new Date(b.service_date + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / DIA)
+  const data = b.service_date.split('-').reverse().slice(0, 2).join('/')
+  return dias === 1 ? `amanhã, ${data}` : `em ${data}, daqui a ${dias} dias`
+}
+
 /** "Sai em 1h20", "Sai hoje às 16:00", "Amanhã às 07:00", "Em 3 dias · 19/12". */
 export function quandoSai(b, agora = new Date()) {
   const inicio = inicioDoServico(b)

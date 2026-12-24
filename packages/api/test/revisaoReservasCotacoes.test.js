@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { sinalDe, restanteDe, reais } from '../../turista/src/lib/sinal.js'
 import { sinalEmAberto, rotuloDoTotal, podeAvaliarServico } from '../../turista/src/lib/statusReserva.js'
-import { emAndamento } from '../../operador/src/lib/agendaOperacao.js'
+import { antesDaData, emAndamento } from '../../operador/src/lib/agendaOperacao.js'
 import { papelSugerido } from '../../operador/src/lib/papelExecutor.js'
 import { nomesDasCotacoesDePasseio, attachServiceDetails } from '../src/services/serviceDetails.js'
 
@@ -110,4 +110,17 @@ test('lista do cliente recebe modelo de pagamento e sinal; despacho diz o papel'
   const b = await ler('api/src/routes/bookings.js')
   assert.match(b, /anexarSinal/)
   assert.match(b, /executor_role \|\| 'driver'/)
+})
+
+test('iniciar antes da data: avisa quantos dias faltam; hoje e atrasado não', async () => {
+  const b = (service_date) => ({ service_date })
+  assert.equal(antesDaData(b('2026-12-24'), '2026-12-23'), 'amanhã, 24/12')
+  assert.equal(antesDaData(b('2026-12-28'), '2026-12-23'), 'em 28/12, daqui a 5 dias')
+  assert.equal(antesDaData(b('2027-01-02'), '2026-12-31'), 'em 02/01, daqui a 2 dias')
+  assert.equal(antesDaData(b('2026-12-23'), '2026-12-23'), null)
+  assert.equal(antesDaData(b('2026-12-20'), '2026-12-23'), null)
+  assert.equal(antesDaData(null, '2026-12-23'), null)
+  const painel = await ler('operador/src/pages/Dashboard.jsx')
+  assert.match(painel, /antesDaData\(confirmStart, TODAY\)/)
+  assert.match(painel, /Iniciar mesmo assim/)
 })
