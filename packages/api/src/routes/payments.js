@@ -2552,7 +2552,7 @@ router.post('/validate-coupon', authenticate, async (req, res, next) => {
         const t = ['tour', 'transfer'].includes(i?.tipo) ? i.tipo : service_type
         if (cupomServe(cupom, await donoDoServico(t, i?.id), lojaId)) servem.push({ tipo: t, valor: Number(i.subtotal) || 0 })
       }
-      if (!servem.some((i) => i.valor > 0)) return res.status(400).json({ error: cupom.so_na_loja ? motivoDaRecusa(cupom) : 'Este cupom não vale para os serviços escolhidos' })
+      if (!servem.some((i) => i.valor > 0)) return res.status(400).json({ error: motivoDaRecusa(cupom, lojaId, true) })
       const doTipo = servem.filter((i) => !cupom.applicable_service_type || cupom.applicable_service_type === i.tipo)
       if (doTipo.length) servem = doTipo
       tipo = servem[0].tipo
@@ -2838,7 +2838,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       if (cRow) {
         comCupom = new Set(items.flatMap((it, i) => (it.coupon_code && cupomServe(cRow, donos.get(it.service_id), cupom.lojaId)
           && (!cRow.applicable_service_type || cRow.applicable_service_type === it.service_type) ? [i] : [])))
-        if (!comCupom.size) return res.status(400).json({ error: `${cRow.so_na_loja ? motivoDaRecusa(cRow) : 'Este cupom não vale para os serviços escolhidos'}. Tire o cupom para continuar.` })
+        if (!comCupom.size) return res.status(400).json({ error: `${motivoDaRecusa(cRow, cupom.lojaId, true)}. Tire o cupom para continuar.` })
         const fixo = cRow.discount_type !== 'percentage'
         if (comCupom.size > 1 && (fixo || Number(cRow.min_order_amount) > 0)) {
           const bases = await Promise.all([...comCupom].map(async (i) => [i, await computeChargedTotal({ data: { ...items[i], coupon_code: undefined }, userId: req.user.id })]))

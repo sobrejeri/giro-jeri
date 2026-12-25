@@ -19,8 +19,16 @@ test('só na loja: vale para tudo que a dona vende lá, e em nenhum outro lugar'
 test('cupons que já existem seguem a regra de sempre, com ou sem loja', () => {
   for (const loja of [null, 'a', 'b']) {
     assert.equal(cupomServe({ owner_operator_id: 'a', so_na_loja: false }, 'a', loja), true); assert.equal(cupomServe({ owner_operator_id: 'a' }, null, loja), false)
-    assert.equal(cupomServe({}, null, loja), true); assert.equal(cupomServe({}, 'a', loja), false)
+    assert.equal(cupomServe({}, 'a', loja), false)
   }
+})
+
+test('cupom da Turiva: só no site oficial, nunca na loja de uma agência', () => {
+  assert.equal(cupomServe({}, null), true); assert.equal(cupomServe({ owner_operator_id: null, so_na_loja: false }, null, null), true)
+  assert.equal(cupomServe({}, null, 'a'), false); assert.equal(cupomServe({ so_na_loja: false }, null, 'b'), false)
+  assert.equal(motivoDaRecusa({}, 'a', true), 'Este cupom não vale nesta loja'); assert.match(motivoDaRecusa({}, null, true), /serviços escolhidos/)
+  assert.match(motivoDaRecusa({ owner_operator_id: 'a' }, 'a'), /serviço escolhido/)
+  assert.match(ler('../../turista/src/lib/oferta.js'), /if \(lojaAtual\(\)\) return null/)
 })
 
 test('desconto: porcentagem arredonda no centavo, valor fixo e teto nunca passam do preço', () => {

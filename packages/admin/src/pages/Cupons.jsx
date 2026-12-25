@@ -202,6 +202,11 @@ export default function Cupons() {
               required
             />
           </div>
+          {!modal?.agencia && (
+            <p className="rounded-lg bg-gray-800 px-3 py-2 text-xs text-gray-400">
+              Vale só no site oficial, nos serviços da Turiva. Nas lojas das agências funcionam os cupons delas.
+            </p>
+          )}
           {saveMut.isError && (
             <p className="text-sm text-red-400">{saveMut.error?.message || 'Erro ao salvar cupom'}</p>
           )}

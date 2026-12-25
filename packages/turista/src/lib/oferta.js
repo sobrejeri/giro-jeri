@@ -6,6 +6,8 @@
 //
 // Fica no localStorage e não no servidor de propósito: quem chega pelo link
 // pode nem estar logado, e a oferta precisa sobreviver até o cadastro.
+import { lojaAtual } from './lojaAtual.js'
+
 const CHAVE = 'turiva_oferta'
 
 export function guardarOferta(code) {
@@ -17,6 +19,8 @@ export function guardarOferta(code) {
 }
 
 export function lerOferta() {
+  // Cupom da Turiva não vale na loja da agência: lá ele não aparece preenchido.
+  if (lojaAtual()) return null
   try {
     const cru = localStorage.getItem(CHAVE)
     if (!cru) return null

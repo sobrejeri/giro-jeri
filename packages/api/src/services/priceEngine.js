@@ -139,7 +139,7 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal,
     .single();
 
   if (error || !coupon) throw recusa('Cupom inválido ou não encontrado');
-  if (!cupomServe(coupon, dono, lojaId)) throw recusa(motivoDaRecusa(coupon));
+  if (!cupomServe(coupon, dono, lojaId)) throw recusa(motivoDaRecusa(coupon, lojaId));
 
   // Verifica vigência
   const now = dayjs();
