@@ -624,7 +624,7 @@
       "cta": "See all tours"
     },
     "favorites": {
-      "title": "Jeri's favourites",
+      "title": "Favourites in {{region}}",
       "subtitle": "The tours travellers pick the most"
     },
     "exclusiveSection": {

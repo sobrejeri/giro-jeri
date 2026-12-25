@@ -1021,7 +1021,7 @@ export default function Tours({ visual2026 = false }) {
         <section className="t2026-favorites">
           <SectionHeader
             icon={Flame}
-            title={t('toursPg.favorites.title')}
+            title={t('toursPg.favorites.title', { region: nomeRegiao })}
             subtitle={t('toursPg.favorites.subtitle')}
             verTodosLabel={t('toursPg.seeAll')}
             onVerTodos={chip !== '__all' || searchTerm ? () => { setChip('__all'); setSearchTerm('') } : undefined}

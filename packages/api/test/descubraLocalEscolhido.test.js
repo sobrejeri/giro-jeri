@@ -12,3 +12,8 @@ test('Descubra mostra o local escolhido na Lojinha, não um nome fixo', () => {
     assert.ok(feedPg.happening.includes('{{region}}') && feedPg.subtitle.includes('{{region}}'), l)
   }
 })
+
+test('"Os favoritos de…" na Lojinha segue o mesmo local de "Saindo de"', () => {
+  assert.match(ler('pages/Tours.jsx'), /t\('toursPg\.favorites\.title', \{ region: nomeRegiao \}\)/)
+  for (const l of ['pt', 'en', 'es']) assert.match(JSON.parse(ler(`i18n/locales/${l}.json`)).toursPg.favorites.title, /\{\{region\}\}/)
+})

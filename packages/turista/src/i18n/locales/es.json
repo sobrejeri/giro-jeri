@@ -624,7 +624,7 @@
       "cta": "Ver todos los paseos"
     },
     "favorites": {
-      "title": "Los favoritos de Jeri",
+      "title": "Los favoritos de {{region}}",
       "subtitle": "Los paseos más elegidos por los viajeros"
     },
     "exclusiveSection": {
