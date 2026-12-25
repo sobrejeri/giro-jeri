@@ -5,7 +5,9 @@ import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
+import { useSinalExterno } from '../components/SinalExterno'
+import { linhasDeValor } from '../lib/valoresDaReserva'
+import Miniatura from '../components/Miniatura'
 import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
@@ -45,7 +47,7 @@ const VAGA_ENCERRADA = ['expired_no_payment', 'expired_no_answer', 'rejected', '
 
 const fmt = reais
 // "17 dez · 08:00 · 2 pessoas"
-const quandoDe = (x) => [fmtDate(x.service_date), x.service_time?.slice(0, 5), x.people_count ? `${x.people_count} ${Number(x.people_count) === 1 ? 'pessoa' : 'pessoas'}` : null].filter((v) => v && v !== '—').join(' · ')
+const dadosDe = (x) => [['Data', fmtDate(x.service_date)], ['Horário', x.service_time?.slice(0, 5)], ['Pessoas', x.people_count ? String(x.people_count) : null]]
 
 /* ── Overlay ────────────────────────────────────────────────────
  * Portal para o <body> + trava do scroll da página de trás.
@@ -104,22 +106,20 @@ function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
 
 const sinalVisivel = (externo) => externo.estado === 'pendente' || externo.estado === 'confirmado'
 
-function SinalNoCartao({ externo, piloto = false }) {
-  const { dados, estado } = externo
-  const mensagem = dados.codigo
-    ? `Olá! Quero enviar o comprovante do sinal da reserva ${dados.codigo}.`
+// Os valores do cartão saem da mesma conta do detalhe (lib/valoresDaReserva).
+function linhasDoCartao(t, valores, piloto = false) {
+  return linhasDeValor(valores).map((l) => ({
+    rotulo: piloto && l.chave === 'saldoDireto' ? 'Saldo demonstrativo' : t(`bookingDetailPg.values.${l.chave}`),
+    valor: l.centavos == null ? null : reais(l.centavos / 100), ok: l.ok,
+  }))
+}
+const doTestePeloWhats = (codigo) => !!codigo?.startsWith('TESTE-WA-')
+
+function EnviarComprovante({ codigo }) {
+  const mensagem = codigo
+    ? `Olá! Quero enviar o comprovante do sinal da reserva ${codigo}.`
     : 'Olá! Quero enviar o comprovante do sinal da minha reserva.'
-  return (
-    <section aria-label="Pagamento pelo WhatsApp" className="grid min-w-0 gap-2 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2.5">
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="min-w-0"><p className="text-gray-600">{estado === 'confirmado' ? 'Sinal recebido' : 'Sinal pelo WhatsApp'}</p><strong className="block whitespace-nowrap text-sm text-gray-900">{fmt(dados.sinal / 100)}</strong></div>
-        <div className="min-w-0"><p className="text-gray-600">{piloto ? 'Saldo demonstrativo' : 'Saldo com o prestador'}</p><strong className="block whitespace-nowrap text-sm text-gray-900">{fmt(dados.saldo / 100)}</strong></div>
-      </div>
-      {estado === 'pendente' && <a href={waSupportLink(mensagem)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-center text-sm font-bold text-white">
-        <MessageSquare size={14} className="shrink-0" /> Enviar comprovante
-      </a>}
-    </section>
-  )
+  return <Botao tipo="cheio" href={waSupportLink(mensagem)}><MessageSquare size={14} className="shrink-0" /> Enviar comprovante</Botao>
 }
 
 /* ── Booking Card ───────────────────────────────────────────── */
@@ -143,35 +143,30 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   const categoria = isTour ? t('checkout.tour') : t('checkout.transfer')
   const serviceName = pilotoPix ? 'Pix privado de teste' : (booking.service_name || route || categoria)
 
-  const acoes = <>
-    {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
-      <Botao tipo="perigo" onClick={() => onCancel?.(booking)}>Cancelar</Botao>
-    )}
-    {canReview(booking) && (reviewed
-      ? <span className="inline-flex h-10 items-center gap-1.5 text-[13px] font-semibold text-emerald-700"><Star size={14} className="fill-emerald-600 text-emerald-600" /> Avaliado</span>
-      : <Botao tipo="estrela" onClick={() => onReview?.(booking)}><Star size={14} className="fill-amber-500 text-amber-500" /> Avaliar</Botao>
-    )}
-    {status === 'waiting_payment' && externo.estado === 'interno' && (
-      <Botao tipo="cheio" onClick={() => onPay?.(booking)}>{pilotoPix ? 'Abrir Pix de R$ 1,00' : pagaTudo(booking) ? 'Pagar' : 'Pagar o sinal'}</Botao>
-    )}
-  </>
-  const avisos = [
-    groupSize >= 2 && status === 'waiting_payment' && <p key="grupo" className="flex items-center gap-1.5 rounded-xl bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand"><Package size={13} className="shrink-0" /> Faz parte de um pedido com {groupSize} serviços: dá para pagar todos juntos.</p>,
-    !encerrada && booking.saldo_whatsapp && <SaldoWhatsappCotacao key="zap" saldo={booking.saldo_whatsapp} />,
-    !booking.saldo_whatsapp && mostraSinal && <SinalNoCartao key="ext" externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />,
-    !booking.saldo_whatsapp && !mostraSinal && !pilotoPix && booking.sinal && sinalEmAberto(booking) && !encerrada && (
-      <p key="sinal" className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
-        <strong>Sinal pago {fmt(booking.sinal.sinal_centavos / 100)}</strong> · restante {fmt(booking.sinal.saldo_centavos / 100)} no embarque
-      </p>),
-  ].filter(Boolean)
-
+  const acoes = encerrada ? [] : [
+    !pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
+      <Botao key="cancelar" tipo="perigo" onClick={() => onCancel?.(booking)}>Cancelar</Botao>
+    ),
+    canReview(booking) && (reviewed
+      ? <span key="avaliado" className="inline-flex h-11 items-center justify-center gap-1.5 text-[14px] font-semibold text-emerald-700"><Star size={15} className="fill-emerald-600 text-emerald-600" /> Avaliado</span>
+      : <Botao key="avaliar" tipo="estrela" onClick={() => onReview?.(booking)}><Star size={15} className="fill-amber-500 text-amber-500" /> Avaliar</Botao>
+    ),
+    status === 'waiting_payment' && externo.estado === 'interno' && (
+      <Botao key="pagar" tipo="cheio" onClick={() => onPay?.(booking)}>{pilotoPix ? 'Abrir Pix de R$ 1,00' : pagaTudo(booking) ? 'Pagar' : 'Pagar o sinal'}</Botao>
+    ),
+    !booking.saldo_whatsapp && mostraSinal && externo.estado === 'pendente' && <EnviarComprovante key="zap" codigo={externo.dados.codigo} />,
+  ]
+  const linhas = encerrada ? [] : linhasDoCartao(t, {
+    saldoWhats: booking.saldo_whatsapp, externo: mostraSinal ? externo : { estado: 'interno' },
+    plano: !pilotoPix && booking.sinal && sinalEmAberto(booking) ? { sinal: booking.sinal.sinal_centavos, saldo: booking.sinal.saldo_centavos, pago: true } : null,
+  }, doTestePeloWhats(booking.booking_code))
   return (
     <CartaoReserva onAbrir={() => (pilotoPix ? onPay?.(booking) : onDetail?.(booking.id))}
-      foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada}
-      tom={TOM_DO_STATUS[status]} situacao={mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : t(`bookings.status.${status}`)}
-      titulo={serviceName} quando={quandoDe(booking)} linha={[categoria, booking.booking_code, encerrada && fmt(booking.total_amount)].filter(Boolean).join(' · ')}
-      rotuloValor={pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)} valor={encerrada ? null : fmt(pilotoPix ? 1 : booking.total_amount)} acoes={!encerrada && acoes}>
-      {avisos.length > 0 && avisos}
+      tom={TOM_DO_STATUS[status]} IconeSituacao={status === 'expired' ? Clock : undefined}
+      situacao={mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : t(`bookings.status.${status}`)} codigo={booking.booking_code}
+      foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada} tipo={categoria} titulo={serviceName} dados={dadosDe(booking)}
+      linhas={linhas} rotuloValor={pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)} valor={fmt(pilotoPix ? 1 : booking.total_amount)} acoes={acoes}>
+      {groupSize >= 2 && status === 'waiting_payment' && <p className="flex items-start gap-1.5 text-[13px] leading-snug text-gray-600"><Package size={15} className="mt-px shrink-0 text-brand" /> Faz parte de um pedido com {groupSize} serviços: dá para pagar todos juntos.</p>}
     </CartaoReserva>
   )
 }
@@ -222,34 +217,31 @@ function textoPagar(bookings, n) {
 
 /* ── Card-resumo do pedido (grupo) — abre o detalhe ao tocar ───── */
 function GroupCard({ bookings, onOpen, onPayGroup }) {
+  const { t } = useTranslation()
   const { total, label, tom, count, payableCount } = groupSummary(bookings)
   // Sinais já pagos do pedido (os concluídos não devem mais nada).
   const comSinal = bookings.filter((b) => b.sinal && sinalEmAberto(b))
-  const soma = (campo) => comSinal.reduce((s, b) => s + b.sinal[campo], 0) / 100
+  const soma = (campo) => comSinal.reduce((s, b) => s + b.sinal[campo], 0)
   const datas = [...new Set(bookings.map((b) => b.service_date).filter(Boolean))].sort()
   return (
-    <CartaoReserva onAbrir={onOpen} Icone={Package} tom={tom} situacao={label} apagado={tom === 'ruim'} titulo={`Pedido com ${count} serviços`}
-      quando={datas.length > 1 ? `${fmtDate(datas[0])} a ${fmtDate(datas[datas.length - 1])}` : fmtDate(datas[0])}
-      rotuloValor="Total do pedido" valor={fmt(total)}
-      acoes={payableCount >= 1 && onPayGroup && <Botao tipo="cheio" onClick={onPayGroup}>{textoPagar(bookings, payableCount)}</Botao>}>
-      <ul className="divide-y divide-gray-200/70 rounded-xl bg-gray-50 px-3">
+    <CartaoReserva onAbrir={onOpen} Icone={Package} tom={tom} situacao={label} apagado={tom === 'ruim'} tipo="Carrinho" titulo={`Pedido com ${count} serviços`}
+      dados={[[datas.length > 1 ? 'Datas' : 'Data', datas.length > 1 ? `${fmtDate(datas[0])} a ${fmtDate(datas[datas.length - 1])}` : fmtDate(datas[0])]]}
+      linhas={comSinal.length > 0 ? linhasDoCartao(t, { externo: { estado: 'interno' }, plano: { sinal: soma('sinal_centavos'), saldo: soma('saldo_centavos'), pago: true } }) : []}
+      rotuloValor="Total do pedido" valor={fmt(total)} acoesLargas
+      acoes={payableCount >= 1 && onPayGroup ? [<Botao key="pagar" tipo="cheio" onClick={onPayGroup}>{textoPagar(bookings, payableCount)}</Botao>] : []}>
+      <ul className="divide-y divide-gray-200 border-t border-gray-200">
         {bookings.slice(0, 3).map((b) => {
           const st = serviceStatusOf(b)
           return (
-            <li key={b.id} className="flex items-center gap-2 py-2 text-[13px]">
-              <st.Icon size={15} className={`${st.color} shrink-0`} aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate text-gray-800">{b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Translado')}</span>
-              <span className={`shrink-0 text-[12px] font-semibold ${st.color}`}>{st.label}</span>
+            <li key={b.id} className="flex items-center gap-2.5 py-2.5 text-[13px]">
+              <Miniatura foto={b.cover_image_url} Icone={b.service_type === 'tour' ? Compass : Car} tamanho="h-9 w-9 rounded-lg" icone={16} />
+              <span className="min-w-0 flex-1 truncate font-medium text-gray-900">{b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Translado')}</span>
+              <span className={`inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold ${st.color}`}><st.Icon size={14} aria-hidden="true" />{st.label}</span>
             </li>
           )
         })}
         {count > 3 && <li className="py-2 text-[12px] text-gray-500">e mais {count - 3} {count - 3 === 1 ? 'serviço' : 'serviços'}</li>}
       </ul>
-      {comSinal.length > 0 && (
-        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
-          <strong>Sinal pago {fmt(soma('sinal_centavos'))}</strong> · restante {fmt(soma('saldo_centavos'))} no embarque
-        </p>
-      )}
     </CartaoReserva>
   )
 }
@@ -396,7 +388,7 @@ function QuoteDetailDialog({ quote, onClose, onAccept, onPay, onCancel, onRepeti
         <div className="min-h-0 overflow-y-auto overscroll-contain">
           <FaixaDeSituacao tom={badge.tom} Icone={badge.Icone} titulo={badge.label} texto={quoteTexto(quote)}
             acao={<button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full bg-white/70 active:scale-95 transition-transform"><X size={18} className="text-gray-600" /></button>} />
-          <DadosDoServico id="titulo-cotacao" Icone={isTour ? Compass : Car} tipo={nomeProprio ? quoteTag(quote) : null} titulo={nomeProprio || quoteTag(quote)}
+          <DadosDoServico id="titulo-cotacao" foto={quote.cover_image_url} Icone={isTour ? Compass : Car} tipo={nomeProprio ? quoteTag(quote) : null} titulo={nomeProprio || quoteTag(quote)}
             data={fmtDate(quote.service_date)} hora={quote.service_time ? quote.service_time.slice(0, 5) : '—'} pessoas={String(quote.people_count || 1)} trajeto={quoteTrajeto(quote)} />
           <div className="px-4 pb-4">
             <dl className="space-y-2 border-t border-gray-100 pt-3">
@@ -440,6 +432,7 @@ function QuoteDetailDialog({ quote, onClose, onAccept, onPay, onCancel, onRepeti
 
 /* ── Quote Card — mesmo formato das reservas (categoria "Translado") ── */
 function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, rejectLoading }) {
+  const { t } = useTranslation()
   const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
   const mostraSinal = sinalVisivel(externo)
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
@@ -450,24 +443,25 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
   const avisos = [
     quote.status === 'quoted' && quote.quote_notes && (
       <p key="obs" className="flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-[13px] text-gray-700"><MessageSquare size={14} className="mt-0.5 shrink-0 text-blue-600" />{quote.quote_notes}</p>),
-    quote.status === 'pending_quote' && <p key="sit" className="text-[13px] text-gray-500">{quoteTexto(quote)}</p>,
+    quote.status === 'pending_quote' && <p key="sit" className="text-[13px] leading-snug text-gray-600">{quoteTexto(quote)}</p>,
     // Antes de aceitar o preço, quanto a loja pede para confirmar.
     quote.sinal_pct && hasPrice && !mostraSinal && ['quoted', 'accepted'].includes(quote.status) && (
-      <p key="pct" className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
+      <p key="pct" className="text-[13px] leading-snug text-gray-600">
         {pagaTudo(quote) ? 'Para confirmar, você paga o valor completo no Pix. Nada a pagar no embarque.'
           : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({quote.sinal_pct}%) no Pix. O restante é no embarque.</>}
       </p>),
-    mostraSinal && <SinalNoCartao key="ext" externo={externo} piloto={externo.dados.codigo?.startsWith('TESTE-WA-')} />,
   ].filter(Boolean)
-  const acoes = !encerrada && <>
-    {COTACAO_ATIVA.includes(quote.status) && <Botao tipo="perigo" disabled={rejectLoading} onClick={() => onCancel?.(quote)}>Cancelar</Botao>}
-    {quote.status === 'quoted' && <Botao tipo="verde" disabled={acceptLoading} onClick={() => onAccept?.(quote)}>{acceptLoading ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aceitar</Botao>}
-    {quote.status === 'accepted' && externo.estado === 'interno' && <Botao tipo="cheio" onClick={() => onPay?.(quote)}>{pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}</Botao>}
-  </>
+  const acoes = encerrada ? [] : [
+    COTACAO_ATIVA.includes(quote.status) && <Botao key="cancelar" tipo="perigo" disabled={rejectLoading} onClick={() => onCancel?.(quote)}>Cancelar</Botao>,
+    quote.status === 'quoted' && <Botao key="aceitar" tipo="verde" disabled={acceptLoading} onClick={() => onAccept?.(quote)}>{acceptLoading ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Aceitar</Botao>,
+    quote.status === 'accepted' && externo.estado === 'interno' && <Botao key="pagar" tipo="cheio" onClick={() => onPay?.(quote)}>{pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}</Botao>,
+    mostraSinal && externo.estado === 'pendente' && <EnviarComprovante key="zap" codigo={externo.dados.codigo} />,
+  ]
 
   return (
-    <CartaoReserva onAbrir={() => onDetail?.(quote)} Icone={isTour ? Compass : Car} tom={badge.tom} situacao={badge.label} apagado={encerrada}
-      titulo={quoteNome(quote)} quando={quandoDe(quote)} linha={quoteTag(quote)}
+    <CartaoReserva onAbrir={() => onDetail?.(quote)} foto={quote.cover_image_url} Icone={isTour ? Compass : Car} tom={badge.tom} IconeSituacao={badge.Icone} situacao={badge.label} apagado={encerrada}
+      tipo={quoteTag(quote)} titulo={quoteNome(quote)} dados={dadosDe(quote)}
+      linhas={mostraSinal ? linhasDoCartao(t, { externo }, doTestePeloWhats(externo.dados.codigo)) : []}
       rotuloValor={mostraSinal ? 'Total da reserva' : quote.status === 'accepted' ? 'Total a pagar' : (isTour ? 'Valor do passeio' : 'Valor do translado')}
       valor={hasPrice ? fmt(quote.quoted_price) : encerrada ? null : 'A definir'} acoes={acoes}>
       {avisos.length > 0 && avisos}
@@ -531,13 +525,13 @@ function ParkingReservas({ ativas, aAvaliar, encerradas }) {
         const podeCancelar = !pilotoNoHistorico && ['awaiting_partner', 'accepted_awaiting_payment', 'confirmed'].includes(r.status)
         return (
           <CartaoReserva key={r.id} onAbrir={() => navigate(`/estacionamento/reserva/${r.id}`)} foto={r.lot_photo} Icone={ParkingSquare}
-            tom={st.tom} situacao={st.label} titulo={r.lot_name || 'Estacionamento'} quando={`${dt(r.start_at)} até ${dt(r.end_at)}`} linha={`Estacionamento · ${r.code}`}
+            tom={st.tom} situacao={st.label} codigo={r.code} tipo="Estacionamento" titulo={r.lot_name || 'Estacionamento'} dados={[['Entrada', dt(r.start_at)], ['Saída', dt(r.end_at)]]}
             rotuloValor="Total" valor={money(r.total_amount)}
-            acoes={<>
-              {podeCancelar && <Botao tipo="perigo" onClick={() => setCancelTarget(r)}>Cancelar</Botao>}
-              {podeEstender && <Botao onClick={() => navigate(`/estacionamento/${r.id}/estender`)}>Estender</Botao>}
-              {r.status === 'accepted_awaiting_payment' && <Botao tipo="cheio" onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}>Pagar {reais(r.total_amount)}</Botao>}
-            </>}>
+            acoes={[
+              podeCancelar && <Botao key="cancelar" tipo="perigo" onClick={() => setCancelTarget(r)}>Cancelar</Botao>,
+              podeEstender && <Botao key="estender" onClick={() => navigate(`/estacionamento/${r.id}/estender`)}>Estender</Botao>,
+              r.status === 'accepted_awaiting_payment' && <Botao key="pagar" tipo="cheio" onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}>Pagar {reais(r.total_amount)}</Botao>,
+            ]}>
             {(mostraEntrada || podeRetirar || ['confirmed', 'in_lot', 'accepted_awaiting_payment', 'awaiting_partner'].includes(r.status)) && !pilotoNoHistorico && <>
               {mostraEntrada && (
                 <button type="button" onClick={() => setQrModal({ code: r.entry_code, reserva: r.code })}
@@ -570,9 +564,9 @@ function ParkingReservas({ ativas, aAvaliar, encerradas }) {
       ))}
 
       {encerradas.map((r) => (
-        <CartaoReserva key={`exp-${r.id}`} Icone={ParkingSquare} foto={r.lot_photo} apagado tom={PARK_STATUS[r.status].tom} situacao={PARK_STATUS[r.status].label}
-          titulo={r.lot_name || 'Estacionamento'} quando={r.start_at ? `${dt(r.start_at)} até ${dt(r.end_at)}` : null} linha={r.code ? `Estacionamento · ${r.code}` : 'Estacionamento'}
-          acoes={<Botao onClick={() => navigate(`/estacionamento/${r.lot_id}`)}>Pedir de novo</Botao>}>
+        <CartaoReserva key={`exp-${r.id}`} Icone={ParkingSquare} foto={r.lot_photo} apagado tom={PARK_STATUS[r.status].tom} IconeSituacao={r.status.startsWith('expired') ? Clock : undefined} situacao={PARK_STATUS[r.status].label} codigo={r.code}
+          tipo="Estacionamento" titulo={r.lot_name || 'Estacionamento'} dados={r.start_at ? [['Entrada', dt(r.start_at)], ['Saída', dt(r.end_at)]] : []}
+          acoes={[<Botao key="denovo" onClick={() => navigate(`/estacionamento/${r.lot_id}`)}>Pedir de novo</Botao>]}>
           <p className="text-[13px] text-gray-500">{{ rejected: 'O estacionamento não aceitou.', expired_no_answer: 'Não houve resposta a tempo.', cancelled: 'Esta reserva foi cancelada.' }[r.status] || 'O prazo de pagamento terminou e a vaga foi liberada.'}</p>
         </CartaoReserva>
       ))}
@@ -1101,7 +1095,7 @@ export default function Bookings() {
           <div className="py-16"><PageSpinner /></div>
         ) : listItems.length === 0 ? (temVaga ? null :
           <div className="flex flex-col items-center justify-center py-20 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+            <div className="w-16 h-16 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-4">
               <CalendarCheck size={28} className="text-gray-300" />
             </div>
             <p className="text-[14px] font-semibold text-gray-500 mb-1">
@@ -1147,7 +1141,7 @@ export default function Bookings() {
         )}
         {!carregando && listItems.length > quantos && (
           <button type="button" onClick={() => setQuantos((n) => n + POR_VEZ)}
-            className="my-4 h-12 w-full rounded-xl bg-gray-100 text-[14px] font-bold text-gray-800 active:scale-[0.98] transition-transform">
+            className="my-4 h-12 w-full rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-gray-800 active:scale-[0.98] transition-transform">
             Mostrar mais ({listItems.length - quantos})
           </button>
         )}

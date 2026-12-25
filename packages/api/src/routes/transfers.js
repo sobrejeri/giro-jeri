@@ -482,12 +482,12 @@ async function comEtiquetaDaRota(linhas) {
     const rotaIds = [...new Set((refs || []).map((r) => r.route_id).filter(Boolean))];
     if (!rotaIds.length) return lista;
     const { data: rotas } = await supabase
-      .from('transfer_routes').select('id, origin_name, destination_name').in('id', rotaIds);
+      .from('transfer_routes').select('id, origin_name, destination_name, cover_image_url').in('id', rotaIds);
     const porId = new Map((rotas || []).map((r) => [r.id, r]));
     const porCotacao = new Map((refs || []).map((r) => [r.id, r.route_id]));
     return lista.map((q) => {
       const rotaId = porCotacao.get(q.id);
-      return rotaId ? { ...q, route_id: rotaId, route_label: rotuloDaRota(porId.get(rotaId)) } : q;
+      return rotaId ? { ...q, route_id: rotaId, route_label: rotuloDaRota(porId.get(rotaId)), cover_image_url: porId.get(rotaId)?.cover_image_url || null } : q;
     });
   } catch (e) {
     console.warn('[transfers] etiqueta da rota indisponível (128 pendente?):', e.message);

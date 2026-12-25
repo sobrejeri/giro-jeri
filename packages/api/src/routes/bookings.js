@@ -31,7 +31,7 @@ import { isHomologationBooking, isPrivateOperatorFixture } from '../services/hom
 import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
-import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { nomesDasCotacoesDePasseio, fotosDasCotacoes, fotosDosVeiculos } from '../services/serviceDetails.js';
 import { createOsHandler, osLiberadaAoCliente } from './os.js';
 
 const router = Router();
@@ -382,7 +382,9 @@ async function enrichServiceInfo(bookings) {
     const { data } = await supabase
       .from('tours').select('id, name, cover_image_url').in('id', tourIds);
     for (const t of data || []) info.set(t.id, { name: t.name, cover: t.cover_image_url });
-    for (const [id, name] of await nomesDasCotacoesDePasseio(supabase, tourIds.filter(x => !info.has(x)))) info.set(id, { name });
+    const cotados = tourIds.filter(x => !info.has(x));
+    const fotos = await fotosDasCotacoes(supabase, 'tour', cotados);
+    for (const [id, name] of await nomesDasCotacoesDePasseio(supabase, cotados)) info.set(id, { name, cover: fotos.get(id) });
   }
   if (routeIds.length > 0) {
     const { data } = await supabase
@@ -397,14 +399,19 @@ async function enrichServiceInfo(bookings) {
     }
   }
 
+  const fotosCotadas = await fotosDasCotacoes(supabase, 'transfer', routeIds.filter(x => !info.has(x)));
+
   for (const b of bookings) {
     let it = b.service_id ? info.get(b.service_id) : null;
     // Translado cotado (sem rota de tabela): o trajeto é o nome.
-    if (!it && b.service_type === 'transfer') it = { name: [b.origin_text, b.destination_text].filter(Boolean).join(' → ') };
+    if (!it && b.service_type === 'transfer') it = { name: [b.origin_text, b.destination_text].filter(Boolean).join(' → '), cover: fotosCotadas.get(b.service_id) };
     if (!it) continue;
     b.service_name    = it.name  || null;
     b.cover_image_url = it.cover || null;
   }
+  const semFoto = bookings.filter(b => b.service_type === 'transfer' && !b.cover_image_url);
+  const veiculos = await fotosDosVeiculos(supabase, semFoto.map(b => b.id));
+  for (const b of semFoto) if (veiculos.has(b.id)) b.cover_image_url = veiculos.get(b.id);
 }
 
 // Quem paga por sinal ainda deve o resto no embarque: a lista precisa dos dois

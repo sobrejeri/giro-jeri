@@ -58,9 +58,9 @@ test('visitante vê o convite com o que a conta oferece e o botão de criar cont
   assert.match(perfil, /Ganhe 1 ponto a cada R\$ 1 em reservas pagas\./)
 })
 
-test('minhas reservas no celular: fundo branco, abas sublinhadas, reservas de ponta a ponta', () => {
+test('minhas reservas no celular: cabeçalho branco, abas sublinhadas, cada reserva num cartão solto', () => {
   const bloco = css.slice(css.indexOf('/* Minhas reservas no celular (19/12/2026)'))
   assert.match(bloco, /\.t2026-bookings \.t2026-bookings-header \{[^}]*background: #fff;/)
-  assert.match(bloco, /\.t2026-bookings-list > \* \{[^}]*border-radius: 0;[^}]*\}/)
+  assert.match(bloco, /\.t2026-bookings-list > \* \{[^}]*border: 1px solid[^}]*border-radius: 18px;[^}]*\}/)
   assert.match(bloco, /span\.absolute \{ display: block;/)
 })

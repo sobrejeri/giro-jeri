@@ -92,13 +92,13 @@ async function comEtiquetaDoPasseio(linhas) {
     if (error) throw error
     const tourIds = [...new Set((refs || []).map((r) => r.tour_id).filter(Boolean))]
     if (!tourIds.length) return lista
-    const { data: tours } = await supabase.from('tours').select('id, name').in('id', tourIds)
-    const nome = new Map((tours || []).map((t) => [t.id, t.name]))
+    const { data: tours } = await supabase.from('tours').select('id, name, cover_image_url').in('id', tourIds)
+    const passeio = new Map((tours || []).map((t) => [t.id, t]))
     const donos = await donosDosPasseios(tourIds)
     const porCotacao = new Map((refs || []).map((r) => [r.id, r.tour_id]))
     return lista.map((q) => {
       const tourId = porCotacao.get(q.id)
-      return tourId ? { ...q, tour_id: tourId, tour_name: nome.get(tourId) || null, owner_operator_id: donos.get(tourId) || null } : q
+      return tourId ? { ...q, tour_id: tourId, tour_name: passeio.get(tourId)?.name || null, cover_image_url: passeio.get(tourId)?.cover_image_url || null, owner_operator_id: donos.get(tourId) || null } : q
     })
   } catch (e) {
     console.warn('[tour-quotes] etiqueta do passeio indisponível (128 pendente?):', e.message)

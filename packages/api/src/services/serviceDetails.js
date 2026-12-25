@@ -32,6 +32,45 @@ export async function nomesDasCotacoesDePasseio(supabase, ids) {
   return nomes;
 }
 
+// Foto do que foi cotado: a do passeio, ou a da rota, escolhidos na cotação.
+// Vale para as reservas que nasceram dela (o service_id aponta para a cotação).
+export async function fotosDasCotacoes(supabase, tipo, ids) {
+  const fotos = new Map();
+  if (!ids?.length) return fotos;
+  const [tabela, campo, catalogo] = tipo === 'tour'
+    ? ['tour_quotes', 'tour_id', 'tours'] : ['transfer_quotes', 'route_id', 'transfer_routes'];
+  try {
+    const { data: cotacoes, error } = await supabase.from(tabela).select(`id, ${campo}`).in('id', ids);
+    if (error) throw error;
+    const escolhidos = [...new Set((cotacoes || []).map((q) => q[campo]).filter(Boolean))];
+    if (!escolhidos.length) return fotos;
+    const { data: itens } = await supabase.from(catalogo).select('id, cover_image_url').in('id', escolhidos);
+    const porId = new Map((itens || []).map((i) => [i.id, i.cover_image_url]));
+    for (const q of cotacoes || []) if (porId.get(q[campo])) fotos.set(q.id, porId.get(q[campo]));
+  } catch (err) {
+    console.warn('[serviceDetails] foto da cotação indisponível:', err.message);
+  }
+  return fotos;
+}
+
+// Translado sem foto na rota mostra o veículo reservado. Só foto cadastrada.
+export async function fotosDosVeiculos(supabase, bookingIds) {
+  const fotos = new Map();
+  if (!bookingIds?.length) return fotos;
+  try {
+    const { data: usados, error } = await supabase.from('booking_vehicles').select('booking_id, vehicle_id').in('booking_id', bookingIds);
+    if (error) throw error;
+    const ids = [...new Set((usados || []).map((v) => v.vehicle_id).filter(Boolean))];
+    if (!ids.length) return fotos;
+    const { data: veiculos } = await supabase.from('vehicles').select('id, image_url').in('id', ids);
+    const porId = new Map((veiculos || []).map((v) => [v.id, v.image_url]));
+    for (const v of usados || []) if (!fotos.has(v.booking_id) && porId.get(v.vehicle_id)) fotos.set(v.booking_id, porId.get(v.vehicle_id));
+  } catch (err) {
+    console.warn('[serviceDetails] foto do veículo indisponível:', err.message);
+  }
+  return fotos;
+}
+
 // Anexa { service_name, service_description, service_duration_hours } a cada
 // reserva da lista. `service_id` aponta para tours OU transfer_routes conforme
 // o service_type.

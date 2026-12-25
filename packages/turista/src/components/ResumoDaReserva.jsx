@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import Miniatura from './Miniatura'
 
 // Topo do detalhe da reserva e da janela da cotação: a situação e o serviço num
 // cartão só, para a pessoa entender em que pé está sem procurar pela tela.
@@ -34,8 +35,7 @@ export function DadosDoServico({ foto, Icone, tipo, titulo, data, hora, pessoas,
   const quando = [[t('bookingDetailPg.details.date'), data], [t('bookingDetailPg.details.time'), hora], [t('bookingDetailPg.details.people'), pessoas]]
   return <div className="p-4">
     <div className="flex items-center gap-3">
-      {foto ? <img src={foto} alt="" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
-        : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand"><Icone size={24} /></span>}
+      <Miniatura foto={foto} Icone={Icone} />
       <div className="min-w-0 flex-1">
         {tipo && <p className="text-[12px] text-gray-500">{tipo}</p>}
         <h2 id={id} className="break-words text-[17px] font-bold leading-snug text-gray-900">{titulo}</h2>

@@ -1028,11 +1028,11 @@
   .turiva-tours-visual2026.t2026-feed .t2026-feed-main article + article { margin-top: 0; }
 }
 
-/* Minhas reservas no celular (19/12/2026): mesmo visual da Descubra e do
-   perfil — fundo branco, cabeçalho branco, abas sublinhadas e reservas de
-   ponta a ponta, sem cantos redondos, separadas por uma faixa cinza fina. */
+/* Minhas reservas no celular (19/12/2026): cabeçalho branco e abas
+   sublinhadas. Desde 25/12/2026 cada reserva é um cartão solto sobre fundo
+   cinza: de ponta a ponta, com uma linha entre elas, uma se misturava na outra. */
 @media (max-width: 1023px) {
-  .turiva-tours-visual2026.t2026-bookings { background: #fff; min-height: 100dvh; }
+  .turiva-tours-visual2026.t2026-bookings { background: #f1f2f4; min-height: 100dvh; }
   .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header {
     position: sticky;
     top: 0;
@@ -1074,13 +1074,11 @@
   }
   .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button > span.absolute { display: block; height: 2px; border-radius: 0; background: #111827; }
   .turiva-tours-visual2026.t2026-bookings .t2026-bookings-tabs > button.text-brand > span.bg-brand { background: #ff6a00; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list { padding-top: 14px; }
   .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list > * {
-    margin-left: -16px;
-    margin-right: -16px;
-    border: 0;
-    border-bottom: 1px solid #ececee;
-    border-radius: 0;
-    box-shadow: none;
+    border: 1px solid #e2e4e8;
+    border-radius: 18px;
+    box-shadow: 0 1px 3px rgba(17,24,39,.06);
   }
-  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list > * + * { margin-top: 0; }
+  .turiva-tours-visual2026.t2026-bookings .t2026-bookings-list > * + * { margin-top: 14px; }
 }
