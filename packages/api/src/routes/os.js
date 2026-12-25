@@ -12,8 +12,11 @@ import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../servi
 import { saldosDasReservas } from '../services/saldoReserva.js';
 import { verifyOsToken } from '../lib/osToken.js';
 
+/** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
+export const osLiberadaAoCliente = (b) => b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
+
 export function createOsHandler({
-  db = supabase, pdf = false, operadorAutenticado = false,
+  db = supabase, pdf = false, operadorAutenticado = false, cliente: viaDoCliente = false,
   verify = verifyOsToken, agora = () => new Date(),
   attach = async (...args) => (await import('../services/serviceDetails.js')).attachServiceDetails(...args),
 } = {}) {
@@ -22,7 +25,7 @@ export function createOsHandler({
       res.set('Cache-Control', 'private, no-store');
       res.set('Referrer-Policy', 'no-referrer');
       let bookingId;
-      if (operadorAutenticado) {
+      if (operadorAutenticado || viaDoCliente) {
         bookingId = req.params.id;
         if (!req.user?.id) return res.status(401).json({ error: 'Faça login para baixar a OS.' });
       } else {
@@ -44,6 +47,15 @@ export function createOsHandler({
       if (operadorAutenticado && req.user.user_type !== 'admin' && booking.operator_id !== req.user.id) {
         return res.status(403).json({ error: 'Reserva de outro operador.' });
       }
+      if (viaDoCliente) {
+        // 404, não 403: não confirma que a reserva existe.
+        if (req.user.user_type !== 'admin' && booking.user_id !== req.user.id) {
+          return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
+        }
+        if (!osLiberadaAoCliente(booking)) {
+          return res.status(409).json({ error: 'A ordem de serviço fica disponível quando o serviço é finalizado.' });
+        }
+      }
 
       // Dados do despacho (veículo real, motorista, observações).
       let { data: assignment, error: aErr } = await db
@@ -59,6 +71,10 @@ export function createOsHandler({
           .eq('booking_id', booking.id).order('updated_at', { ascending: false }).limit(1)
           .maybeSingle());
       }
+
+      // Observações do despacho são recado do operador para a equipe dele: o app
+      // já as esconde do cliente no detalhe da reserva.
+      if (viaDoCliente && assignment) assignment = { ...assignment, dispatch_notes: null };
 
       // Cliente: só nome e telefone — é o que a OS exibe.
       const { data: cliente } = await db

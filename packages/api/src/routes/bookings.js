@@ -32,6 +32,7 @@ import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js'
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
 import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { createOsHandler, osLiberadaAoCliente } from './os.js';
 
 const router = Router();
 montarRotasReembolsoManual(router,authenticate,requireOperator,supabase);
@@ -660,6 +661,8 @@ router.get('/:id', authenticate, async (req, res, next) => {
       }
     }
 
+    data.os_disponivel = osLiberadaAoCliente(data);
+
     // Adiciona link do Maps se tiver coordenadas
     if (data.pickup_latitude && data.destination_latitude) {
       data.maps_route_url =
@@ -711,6 +714,11 @@ router.get('/:id', authenticate, async (req, res, next) => {
     res.json(data);
   } catch (err) { next(err); }
 });
+
+// ── GET /api/bookings/:id/os[/pdf] ─────────────────────
+// Ordem de Serviço do próprio cliente, com a reserva finalizada.
+router.get('/:id/os', authenticate, createOsHandler({ cliente: true }));
+router.get('/:id/os/pdf', authenticate, createOsHandler({ cliente: true, pdf: true }));
 
 montarRotasCancelamentoSinalHml(router,{authenticate,db:supabase});
 

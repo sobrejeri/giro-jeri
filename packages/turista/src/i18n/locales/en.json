@@ -1222,6 +1222,17 @@
     }
   },
   "bookingDetailPg": {
+    "os": {
+      "title": "Service order",
+      "subtitle": "Service, driver and amounts",
+      "open": "View",
+      "download": "Download PDF",
+      "preparing": "Preparing PDF…",
+      "error": "We couldn't open the service order. Please try again.",
+      "downloadError": "We couldn't download the PDF. Please try again.",
+      "retry": "Try again",
+      "close": "Close"
+    },
     "chat": {
       "open": "Contact the operator"
     },

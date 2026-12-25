@@ -1276,6 +1276,17 @@
       "title": "Detalhes da reserva",
       "copied": "Copiado!"
     },
+    "os": {
+      "title": "Ordem de serviço",
+      "subtitle": "Serviço, motorista e valores",
+      "open": "Ver OS",
+      "download": "Baixar PDF",
+      "preparing": "Preparando PDF…",
+      "error": "Não foi possível abrir a ordem de serviço. Tente novamente.",
+      "downloadError": "Não foi possível baixar o PDF. Tente novamente.",
+      "retry": "Tentar de novo",
+      "close": "Fechar"
+    },
     "chat": {
       "open": "Falar com o operador"
     },

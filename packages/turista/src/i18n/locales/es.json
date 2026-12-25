@@ -1223,6 +1223,17 @@
     }
   },
   "bookingDetailPg": {
+    "os": {
+      "title": "Orden de servicio",
+      "subtitle": "Servicio, conductor y valores",
+      "open": "Ver",
+      "download": "Descargar PDF",
+      "preparing": "Preparando PDF…",
+      "error": "No se pudo abrir la orden de servicio. Inténtalo de nuevo.",
+      "downloadError": "No se pudo descargar el PDF. Inténtalo de nuevo.",
+      "retry": "Reintentar",
+      "close": "Cerrar"
+    },
     "chat": {
       "open": "Hablar con el operador"
     },

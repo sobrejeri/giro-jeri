@@ -369,6 +369,14 @@ export const api = {
   parkingChange:        (id) => request(`/api/parking/reservations/${id}/change`),
   parkingChangePay:     (id, body) => request(`/api/parking/reservations/${id}/change-pay`, { method: 'POST', body }),
   getBooking:    (id)   => request(`/api/bookings/${id}`),
+  // Ordem de Serviço da reserva finalizada (tela e arquivo em PDF).
+  getOs:         (id)   => request(`/api/bookings/${id}/os`),
+  baixarOs: async (id) => {
+    if (tokenExpiringSoon()) await refreshOnce()
+    const res = await fetch(`${BASE}/api/bookings/${id}/os/pdf`, { headers: { Authorization: `Bearer ${getToken()}` }, cache: 'no-store' })
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('PDF indisponível')
+    return res.blob()
+  },
   pixSinal:(id,body)=>request('/api/payments/pix-sinal/'+encodeURIComponent(id),{method:'POST',body}),
   consultarSinalExterno:id=>request('/api/bookings/'+encodeURIComponent(id)+'/sinal-externo'),
   consultarSinal:id=>request('/api/bookings/'+id+'/controle-sinal'),

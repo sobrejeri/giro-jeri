@@ -13,6 +13,7 @@ import { sinalDe, restanteDe, pctSinal, pagaTudo } from '../lib/sinal'
 import { PageSpinner } from '../components/ui/Spinner'
 import ReviewSheet from '../components/ReviewSheet'
 import ChatReserva from '../components/ChatReserva'
+import OsDaReserva from '../components/OsDaReserva'
 import {
   ChevronLeft, MapPin, Calendar, Clock, Users, Car, Shield,
   MessageCircle, CheckCircle, AlertTriangle, Phone, Copy,
@@ -436,6 +437,9 @@ export default function BookingDetail() {
             <MessageCircle size={17} /> {t('bookingDetailPg.chat.open', 'Falar com o operador')}
           </button>
         )}
+
+        {/* Ordem de Serviço — o servidor libera com a reserva finalizada. */}
+        {concluida && booking.os_disponivel && <OsDaReserva booking={booking} />}
 
         {/* Aceite parcial (R3) — 1+ veículo aceito, ainda há pendentes.
             O cliente confirma e paga só o aceito, ou cancela a corrida. */}

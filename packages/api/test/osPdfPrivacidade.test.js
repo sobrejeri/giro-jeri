@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createOsHandler } from '../src/routes/os.js'
 
@@ -62,4 +63,51 @@ test('download exige token válido ou operador vinculado à reserva', async () =
   assert.deepEqual(proibido.read,['bookings'])
   const permitido = await call({pdf:true,operadorAutenticado:true},{...req,user:{id:booking.operator_id,user_type:'operator'}})
   assert.ok(permitido.body.toString('latin1').includes(cpf))
+})
+
+test('via do cliente: só o dono, só com o serviço finalizado e sem o recado interno do despacho', async () => {
+  const guardado = { ...booking }
+  const recado = 'RECADO INTERNO DA EQUIPE'
+  fakeTables.operational_assignments = { driver_name:'Motorista Teste', driver_phone:'88900000000', real_vehicle_text:'TST-0A00', dispatch_notes:recado }
+  Object.assign(booking, { user_id:'dono', status_operational:'completed', status_commercial:'paid' })
+  const pedir = (user, extra = {}) => call({ cliente:true, ...extra }, { params:{ id:booking.id }, user })
+  const dono = { id:'dono', user_type:'tourist' }
+  try {
+    const tela = await pedir(dono)
+    assert.equal(tela.statusCode, 200)
+    assert.equal(tela.body.assignment.driver_name, 'Motorista Teste')
+    assert.doesNotMatch(JSON.stringify(tela.body), new RegExp(recado))
+    const pdf = await pedir(dono, { pdf:true })
+    assert.equal(pdf.attachment, 'OS-TESTE-OS.pdf')
+    assert.ok(!pdf.body.toString('latin1').includes(recado))
+    assert.ok((await call({ pdf:true })).body.toString('latin1').includes(recado), 'a via do operador continua com o recado')
+
+    const outro = await pedir({ id:'outro', user_type:'tourist' })
+    assert.equal(outro.statusCode, 404)
+    assert.deepEqual(outro.read, ['bookings'])
+    assert.equal((await pedir({ id:booking.operator_id, user_type:'operator' })).statusCode, 404)
+    assert.equal((await pedir(null)).statusCode, 401)
+
+    for (const muda of [{ status_operational:'in_progress' }, { status_commercial:'cancelled' }]) {
+      const antes = { ...booking }
+      Object.assign(booking, muda)
+      const cedo = await pedir(dono, { pdf:true })
+      assert.equal(cedo.statusCode, 409)
+      assert.deepEqual(cedo.read, ['bookings'])
+      Object.assign(booking, antes)
+    }
+  } finally {
+    delete fakeTables.operational_assignments
+    for (const k of Object.keys(booking)) if (!(k in guardado)) delete booking[k]
+    Object.assign(booking, guardado)
+  }
+})
+
+test('rotas da OS do cliente exigem login e o app só mostra o botão quando o servidor libera', () => {
+  const ler = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
+  const rotas = ler('../src/routes/bookings.js')
+  assert.match(rotas, /'\/:id\/os', authenticate, createOsHandler\(\{ cliente: true \}\)/)
+  assert.match(rotas, /'\/:id\/os\/pdf', authenticate, createOsHandler\(\{ cliente: true, pdf: true \}\)/)
+  assert.match(ler('../../turista/src/pages/BookingDetail.jsx'), /concluida && booking\.os_disponivel && <OsDaReserva/)
+  for (const f of ['../../operador/src/pages/OsPublica.jsx', '../../turista/src/components/OsDaReserva.jsx']) assert.match(ler(f), /<FolhaOs dados=/)
 })

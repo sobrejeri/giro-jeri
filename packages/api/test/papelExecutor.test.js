@@ -40,7 +40,7 @@ test('cliente e Ordem de Serviço falam a língua do serviço', () => {
   assert.match(zap, /\(papel\.veiculo \? `\$\{papel\.emoji\} \$\{papel\.veiculo\}: \$\{veiculo\}\\n` : ''\)/, 'guia não mostra linha de veículo')
   assert.match(zap, /`👤 \$\{papel\.nome\}: \$\{motorista\}/)
   assert.doesNotMatch(zap, /o motorista já está a caminho/)
-  const os = ler('../../operador/src/pages/OsPublica.jsx')
+  const os = ler('../../shared/FolhaOs.jsx')
   assert.match(os, /<Linha label=\{papel\.nome\}>\{assignment\?\.driver_name\}<\/Linha>/)
   const rotaOs = ler('../src/routes/os.js')
   assert.match(rotaOs, /dispatch_notes, executor_role'\)/)
