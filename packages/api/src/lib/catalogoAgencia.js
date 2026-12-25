@@ -81,6 +81,7 @@ export const cupomSchema = z.object({
   usage_limit_per_user: z.coerce.number().int().min(1).max(100).nullable().default(1),
   min_order_amount: z.coerce.number().min(0).max(99999).nullable().optional(),
   applicable_service_type: z.enum(['tour', 'transfer']).nullable().optional(),
+  so_na_loja: z.boolean().optional(),
   is_active: z.boolean().default(true),
 }).strict().superRefine((v, ctx) => {
   if (v.discount_type === 'percentage' && v.discount_value > 90) ctx.addIssue({ code: 'custom', message: 'O desconto vai até 90%' });

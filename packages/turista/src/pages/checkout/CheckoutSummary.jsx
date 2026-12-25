@@ -287,6 +287,7 @@ function CheckoutSummaryInner() {
      Valida no servidor para mostrar o desconto na hora; a aplicação
      autoritativa acontece de novo na criação da reserva. */
   const [couponInput,   setCouponInput]   = useState('')
+  const vezDoCupom = useRef(0)
   const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, discount }
   const [couponErr,     setCouponErr]     = useState('')
   const [couponBusy,    setCouponBusy]    = useState(false)
@@ -354,9 +355,14 @@ function CheckoutSummaryInner() {
   const couponDiscount = Math.min(Number(appliedCoupon?.discount) || 0, baseDisplayTotal)
   const displayTotal   = Math.round((baseDisplayTotal - couponDiscount) * 100) / 100
 
-  async function applyCouponCode() {
-    const code = couponInput.trim()
-    if (!code || couponBusy) return
+  // Mudou pessoas, veículo ou data: o desconto é refeito sobre o valor novo.
+  useEffect(() => { if (appliedCoupon) applyCouponCode(appliedCoupon.code) }, [baseDisplayTotal]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function applyCouponCode(refazer) {
+    const refaz = typeof refazer === 'string'
+    const code = refaz ? refazer : couponInput.trim()
+    if (!code || (couponBusy && !refaz)) return
+    const vez = ++vezDoCupom.current // só a última resposta conta
     setCouponBusy(true); setCouponErr('')
     try {
       const r = await api.validateCoupon({
@@ -364,14 +370,16 @@ function CheckoutSummaryInner() {
         service_type: ls.service_type,
         region_id:    ls.region_id || undefined,
         subtotal:     baseDisplayTotal,
-        itens:        [{ id: ls.service_id, subtotal: baseDisplayTotal }],
+        itens:        [{ id: ls.service_id, tipo: ls.service_type, subtotal: baseDisplayTotal }],
       })
+      if (vez !== vezDoCupom.current) return
       setAppliedCoupon({ code: code.toUpperCase(), discount: Number(r?.discount) || 0 })
     } catch (err) {
+      if (vez !== vezDoCupom.current) return
       setAppliedCoupon(null)
       setCouponErr(err?.message || t('checkoutPg.coupon.invalid'))
     } finally {
-      setCouponBusy(false)
+      if (vez === vezDoCupom.current) setCouponBusy(false)
     }
   }
 
@@ -897,7 +905,7 @@ function CheckoutSummaryInner() {
                 <span className="text-[13px] text-emerald-600 font-semibold">
                   {t('checkoutPg.coupon.applied', { code: appliedCoupon.code })}
                   <button
-                    onClick={() => { setAppliedCoupon(null); setCouponInput('') }}
+                    onClick={() => { vezDoCupom.current++; setCouponBusy(false); setAppliedCoupon(null); setCouponInput('') }}
                     className="ml-2 text-[11px] text-gray-400 underline"
                   >
                     {t('checkoutPg.common.remove')}

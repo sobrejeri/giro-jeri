@@ -1,7 +1,7 @@
 import { supabase } from '../supabase.js';
 import dayjs from 'dayjs';
 import { calcularSubtotalVeiculosTransfer } from './transferRoutePricing.js';
-import { acrescimoDaAgencia, cupomServe, donoDoServico } from './catalogoAgencia.js';
+import { acrescimoDaAgencia, cupomServe, donoDoServico, motivoDaRecusa } from './catalogoAgencia.js';
 
 // =============================================================================
 // MOTOR DE PREÇOS — Turiva
@@ -114,7 +114,21 @@ export async function getDateSurcharge(regionId, serviceDate, subtotal, dono = n
 }
 
 // ── Valida e calcula desconto de cupom ─────────────────
-export async function applyCoupon(code, userId, regionId, serviceType, subtotal, dono = null) {
+// `cupom: true` = o cliente precisa ler o motivo (não é falha de preço).
+const recusa = (message) => ({ status: 400, message, cupom: true });
+
+/** Quanto o cupom tira de um valor: respeita o teto e nunca passa do valor. */
+export function descontoDoCupom(coupon, valor) {
+  let d = coupon.discount_type === 'percentage'
+    ? Math.round(valor * (coupon.discount_value / 100) * 100) / 100
+    : Number(coupon.discount_value);
+  if (coupon.max_discount_amount) d = Math.min(d, Number(coupon.max_discount_amount));
+  return Math.min(d, valor);
+}
+
+// `lojaId`: agência da loja em que a compra acontece. `minimoSobre`: no carrinho,
+// a compra mínima olha a soma dos serviços, e não cada um.
+export async function applyCoupon(code, userId, regionId, serviceType, subtotal, dono = null, { lojaId = null, minimoSobre = null } = {}) {
   if (!code) return { discount: 0, couponId: null };
 
   const { data: coupon, error } = await supabase
@@ -124,39 +138,25 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal,
     .eq('is_active', true)
     .single();
 
-  if (error || !coupon) {
-    throw { status: 400, message: 'Cupom inválido ou não encontrado' };
-  }
-
-  if (!cupomServe(coupon, dono)) {
-    throw { status: 400, message: 'Este cupom não vale para o serviço escolhido' };
-  }
+  if (error || !coupon) throw recusa('Cupom inválido ou não encontrado');
+  if (!cupomServe(coupon, dono, lojaId)) throw recusa(motivoDaRecusa(coupon));
 
   // Verifica vigência
   const now = dayjs();
-  if (coupon.valid_from && dayjs(coupon.valid_from).isAfter(now)) {
-    throw { status: 400, message: 'Cupom ainda não está válido' };
-  }
-  if (coupon.valid_until && dayjs(coupon.valid_until).isBefore(now)) {
-    throw { status: 400, message: 'Cupom expirado' };
-  }
+  if (coupon.valid_from && dayjs(coupon.valid_from).isAfter(now)) throw recusa('Cupom ainda não está válido');
+  if (coupon.valid_until && dayjs(coupon.valid_until).isBefore(now)) throw recusa('Cupom expirado');
 
   // Verifica tipo de serviço
   if (coupon.applicable_service_type && coupon.applicable_service_type !== serviceType) {
-    throw { status: 400, message: `Cupom válido apenas para ${coupon.applicable_service_type === 'tour' ? 'passeios' : 'transfers'}` };
+    throw recusa(`Cupom válido apenas para ${coupon.applicable_service_type === 'tour' ? 'passeios' : 'translados'}`);
   }
 
   // Verifica região
-  if (coupon.applicable_region_id && coupon.applicable_region_id !== regionId) {
-    throw { status: 400, message: 'Cupom não válido para esta região' };
-  }
+  if (coupon.applicable_region_id && coupon.applicable_region_id !== regionId) throw recusa('Cupom não válido para esta região');
 
   // Verifica valor mínimo
-  if (coupon.min_order_amount && subtotal < coupon.min_order_amount) {
-    throw {
-      status: 400,
-      message: `Pedido mínimo de R$ ${coupon.min_order_amount.toFixed(2)} para usar este cupom`,
-    };
+  if (coupon.min_order_amount && (minimoSobre ?? subtotal) < Number(coupon.min_order_amount)) {
+    throw recusa(`Pedido mínimo de R$ ${Number(coupon.min_order_amount).toFixed(2).replace('.', ',')} para usar este cupom`);
   }
 
   // Verifica limite total de uso
@@ -166,9 +166,7 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal,
       .select('*', { count: 'exact', head: true })
       .eq('coupon_id', coupon.id);
 
-    if (count >= coupon.usage_limit_total) {
-      throw { status: 400, message: 'Cupom esgotado' };
-    }
+    if (count >= coupon.usage_limit_total) throw recusa('Cupom esgotado');
   }
 
   // Verifica limite por usuário
@@ -179,26 +177,12 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal,
       .eq('coupon_id', coupon.id)
       .eq('user_id', userId);
 
-    if (count >= coupon.usage_limit_per_user) {
-      throw { status: 400, message: 'Você já utilizou este cupom' };
-    }
+    if (count >= coupon.usage_limit_per_user) throw recusa('Você já utilizou este cupom');
   }
 
-  // Calcula desconto
-  let discount = 0;
-  if (coupon.discount_type === 'percentage') {
-    discount = Math.round(subtotal * (coupon.discount_value / 100) * 100) / 100;
-  } else {
-    discount = coupon.discount_value;
-  }
-
-  // Aplica teto de desconto
-  if (coupon.max_discount_amount) {
-    discount = Math.min(discount, coupon.max_discount_amount);
-  }
-
-  // Nunca descontar mais que o subtotal
-  discount = Math.min(discount, subtotal);
+  const discount = descontoDoCupom(coupon, subtotal);
+  // Cupom de agência não zera a reserva: abaixo de R$ 1 não há Pix para confirmar.
+  if (coupon.owner_operator_id && Math.round((subtotal - discount) * 100) < 100) throw recusa('Este cupom não pode ser usado em um serviço deste valor');
 
   return { discount, couponId: coupon.id };
 }
@@ -215,6 +199,7 @@ export async function calculatePrivateTour({
   vehicles,   // [{ vehicleId, quantity }]
   couponCode,
   userId,
+  cupom = {}, // { lojaId, minimoSobre }
 }) {
   if (!vehicles || vehicles.length === 0) {
     throw { status: 400, message: 'Selecione pelo menos um veículo' };
@@ -274,7 +259,7 @@ export async function calculatePrivateTour({
 
   // Cupom
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono
+    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono, cupom
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;
@@ -308,6 +293,7 @@ export async function calculateSharedTour({
   peopleCount,
   couponCode,
   userId,
+  cupom = {}, // { lojaId, minimoSobre }
 }) {
   const dono = await donoDoServico('tour', tourId);
   const { data: tour } = await supabase
@@ -335,7 +321,7 @@ export async function calculateSharedTour({
   if (!amountFitsBooking(subtotalWithSeason)) throw invalidTotal;
 
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono
+    couponCode, userId, regionId, 'tour', subtotalWithSeason, dono, cupom
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;
@@ -372,6 +358,7 @@ export async function calculateTabbedTransfer({
   vehicles,
   couponCode,
   userId,
+  cupom = {}, // { lojaId, minimoSobre }
 }) {
   // Valida antecedência mínima (por serviço, senão setting global)
   await validateTransferAdvance(serviceDate, serviceTime, { serviceId: routeId });
@@ -387,7 +374,7 @@ export async function calculateTabbedTransfer({
   const subtotalWithSeason = subtotal + seasonAddition;
 
   const { discount, couponId } = await applyCoupon(
-    couponCode, userId, regionId, 'transfer', subtotalWithSeason, dono
+    couponCode, userId, regionId, 'transfer', subtotalWithSeason, dono, cupom
   );
 
   const total = Math.round((subtotalWithSeason - discount) * 100) / 100;

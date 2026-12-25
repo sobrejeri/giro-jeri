@@ -16,7 +16,7 @@ import { slugServico } from '../lib/servicoAgencia.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, veiculoSchema } from '../lib/catalogoAgencia.js';
-import { catalogoPronto, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
+import { catalogoPronto, cupomDeLojaLiberado, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
 import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regiaoDaAgencia } from './agencyServices.js';
@@ -142,7 +142,7 @@ const rotaPainel = (r, precos) => ({ id: r.id, origin_name: r.origin_name, desti
 const veiculoPainel = (v) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, description: v.description || '', seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity ?? null,
   modal: v.modal || 'terrestre', opcional: v.is_transport === false, passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false, image_url: v.image_url || null, ...situacao(v) });
 const cupomPainel = (c) => ({ id: c.id, code: c.code, discount_type: c.discount_type, discount_value: Number(c.discount_value), valid_until: c.valid_until ? new Date(new Date(c.valid_until).getTime() - 3 * 36e5).toISOString().slice(0, 10) : null,
-  usage_limit_total: c.usage_limit_total ?? null, usage_limit_per_user: c.usage_limit_per_user ?? null, min_order_amount: num(c.min_order_amount), applicable_service_type: c.applicable_service_type || null, is_active: c.is_active, usos: c.coupon_redemptions?.[0]?.count ?? 0 });
+  usage_limit_total: c.usage_limit_total ?? null, usage_limit_per_user: c.usage_limit_per_user ?? null, min_order_amount: num(c.min_order_amount), applicable_service_type: c.applicable_service_type || null, ...('so_na_loja' in c ? { so_na_loja: c.so_na_loja === true } : {}), is_active: c.is_active, usos: c.coupon_redemptions?.[0]?.count ?? 0 });
 
 async function precosDe(tipo, ids) {
   if (!ids.length) return new Map();
@@ -172,7 +172,7 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
   const [pt, pr] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id))]);
   const noAr = new Set(usaveis.filter((v) => v.is_active && v.is_transport !== false).map((v) => v.id));
   res.json({
-    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user),
+    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user), cupom_da_loja: await cupomDeLojaLiberado(),
     passeios: passeios.map((t) => { const p = passeioPainel(t, pt.get(t.id) || []); return { ...p, sem_veiculo: p.privativo && semVeiculo(p.veiculos, noAr) }; }),
     rotas: rotas.map((r) => { const p = rotaPainel(r, pr.get(r.id) || []); return { ...p, sem_veiculo: !p.sob_cotacao && semVeiculo(p.veiculos, noAr) }; }), veiculos: veiculos.map(veiculoPainel),
     temporadas: temporadas.map((t) => ({ ...t, additional_value: Number(t.additional_value) })), cupons: cupons.map(cupomPainel), dias_fechados: fechados,
@@ -349,17 +349,24 @@ catalogoDaAgencia.delete('/temporadas/:id', rota(async (req, res) => {
 // ── Cupons ──────────────────────────────────────────────────────────────────
 const linhaDoCupom = (f) => ({ code: f.code, title: f.code, discount_type: f.discount_type, discount_value: f.discount_value, valid_until: f.valid_until ? `${f.valid_until}T23:59:59-03:00` : null,
   usage_limit_total: f.usage_limit_total ?? null, usage_limit_per_user: f.usage_limit_per_user ?? null, min_order_amount: f.min_order_amount || 0, applicable_service_type: f.applicable_service_type ?? null, is_active: f.is_active });
+// Tela antiga não manda o campo: o que já estava marcado não muda.
+const ondeVale = async (f) => {
+  if (f.so_na_loja === undefined) return {};
+  if (await cupomDeLojaLiberado()) return { so_na_loja: f.so_na_loja };
+  if (f.so_na_loja) throw erro(503, 'O cupom só da loja ainda não foi liberado. Avise a administração da Turiva.');
+  return {};
+};
 const cupomRepetido = (e) => (e?.code === '23505' ? erro(409, 'Este código já existe. Escolha outro.') : e);
 catalogoDaAgencia.post('/cupons', rota(async (req, res) => {
   const f = ler(cupomSchema, req.body);
-  const { data, error } = await supabase.from('coupons').insert({ ...linhaDoCupom(f), owner_operator_id: req.user.id }).select('*').single();
+  const { data, error } = await supabase.from('coupons').insert({ ...linhaDoCupom(f), ...await ondeVale(f), owner_operator_id: req.user.id }).select('*').single();
   if (error) throw cupomRepetido(error);
   res.status(201).json(cupomPainel(data));
 }));
 catalogoDaAgencia.put('/cupons/:id', rota(async (req, res) => {
   const f = ler(cupomSchema, req.body);
   await meu('coupons', req.params.id, req.user.id);
-  const { data, error } = await supabase.from('coupons').update({ ...linhaDoCupom(f), updated_at: agora() }).eq('id', req.params.id).eq('owner_operator_id', req.user.id).select('*').single();
+  const { data, error } = await supabase.from('coupons').update({ ...linhaDoCupom(f), ...await ondeVale(f), updated_at: agora() }).eq('id', req.params.id).eq('owner_operator_id', req.user.id).select('*').single();
   if (error) throw cupomRepetido(error);
   res.json(cupomPainel(data));
 }));

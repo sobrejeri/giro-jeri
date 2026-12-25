@@ -24,17 +24,19 @@ router.get('/offer/:code', async (req, res, next) => {
 
     const { data, error } = await supabase
       .from('coupons')
-      .select('code, title, description, discount_type, discount_value, min_order_amount, valid_until, is_active')
+      .select('*')
       .ilike('code', code)
       .maybeSingle();
     if (error) throw error;
-    if (!data || !data.is_active) {
+    // Cupom só da loja de uma agência não funciona no site oficial.
+    if (!data || !data.is_active || data.so_na_loja) {
       return res.status(404).json({ error: 'Esta oferta não está mais disponível.' });
     }
     if (data.valid_until && new Date(data.valid_until) < new Date()) {
       return res.status(410).json({ error: 'Esta oferta expirou.' });
     }
-    res.json(data);
+    const { code: codigo, title, description, discount_type, discount_value, min_order_amount, valid_until, is_active } = data;
+    res.json({ code: codigo, title, description, discount_type, discount_value, min_order_amount, valid_until, is_active });
   } catch (err) { next(err); }
 });
 

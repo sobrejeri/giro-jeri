@@ -2346,6 +2346,8 @@ router.post('/coupons/:id/broadcast', requireAdmin, async (req, res, next) => {
     if (!cupom.is_active) {
       return res.status(400).json({ error: 'Cupom inativo: reative antes de divulgar.' });
     }
+    // A mensagem leva o cliente ao site oficial, onde este cupom não funciona.
+    if (cupom.so_na_loja) return res.status(400).json({ error: 'Este cupom vale só na loja da agência. Quem divulga é ela.' });
     if (cupom.valid_until && new Date(cupom.valid_until) < new Date()) {
       return res.status(400).json({ error: 'Cupom já expirou.' });
     }

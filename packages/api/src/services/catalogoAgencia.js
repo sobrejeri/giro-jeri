@@ -195,4 +195,18 @@ export async function conferirCompra(itens, agenciaId = null, db = supabase, { o
 }
 
 // Cupom da agência só desconta do que ela criou; o da Turiva, só do catálogo dela.
-export const cupomServe = (cupom, dono) => (cupom?.owner_operator_id || null) === (dono || null);
+// `so_na_loja`: vale em tudo que a dona vende, mas só quando a compra é na loja
+// dela. `lojaId` é a agência da loja em que a compra acontece (null = site oficial).
+export const cupomServe = (cupom, dono, lojaId = null) => (cupom?.so_na_loja
+  ? !!lojaId && cupom.owner_operator_id === lojaId
+  : (cupom?.owner_operator_id || null) === (dono || null));
+export const motivoDaRecusa = (cupom) => (cupom?.so_na_loja ? 'Este cupom vale só na loja da agência que o criou' : 'Este cupom não vale para o serviço escolhido');
+// A coluna `so_na_loja` já existe? (migração 20261230100000)
+let cupomPronto = false, conferirCupom = 0;
+export async function cupomDeLojaLiberado(db = supabase) {
+  if (db === supabase && (cupomPronto || Date.now() < conferirCupom)) return cupomPronto;
+  const { error } = await db.from('coupons').select('so_na_loja').limit(1);
+  if (db !== supabase) return !error;
+  cupomPronto = !error; conferirCupom = Date.now() + 60_000;
+  return cupomPronto;
+}

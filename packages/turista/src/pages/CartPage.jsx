@@ -1264,6 +1264,7 @@ export default function CartPage() {
      vai só nos itens elegíveis — o servidor reaplica com autoridade
      (percentual em cada item elegível; valor fixo desconta uma vez). */
   const [couponInput,   setCouponInput]   = useState('')
+  const vezDoCupom = useRef(0)
   const [appliedCoupon, setAppliedCoupon] = useState(null) // {code, discount, applicable}
   const [couponErr,     setCouponErr]     = useState('')
   const [couponBusy,    setCouponBusy]    = useState(false)
@@ -1284,39 +1285,43 @@ export default function CartPage() {
     !appliedCoupon?.applicable ||
     (appliedCoupon.applicable === 'transfer' ? it.kind === 'transfer' : it.kind !== 'transfer')
 
-  async function applyCartCoupon() {
-    const code = couponInput.trim()
-    if (!code || couponBusy) return
+  // O servidor diz o desconto dos serviços que o cupom atende, passeios e
+  // translados juntos: é a mesma conta que ele faz ao receber o pedido.
+  const comPreco = items.filter((i) => i.kind !== 'parking' && Number(i.total) > 0)
+  const contaDoCupom = comPreco.map((i) => `${i.id}:${i.total}`).join('|')
+  // Serviço incluído, tirado ou com outro valor: o desconto é refeito.
+  useEffect(() => { if (appliedCoupon) applyCartCoupon(appliedCoupon.code) }, [contaDoCupom]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function applyCartCoupon(refazer) {
+    const refaz = typeof refazer === 'string'
+    const code = refaz ? refazer : couponInput.trim()
+    if (!code || (couponBusy && !refaz)) return
     if (!user) { navigate('/login', { state: { from: '/carrinho' } }); return }
+    if (!comPreco.length) { vezDoCupom.current++; setCouponBusy(false); setAppliedCoupon(null); return }
+    const vez = ++vezDoCupom.current // só a última resposta conta
     setCouponBusy(true); setCouponErr('')
-    const subFor = (kind) => items.filter((i) => (kind === 'transfer') === (i.kind === 'transfer'))
-      .reduce((s, i) => s + (Number(i.total) || 0), 0)
-    // Tenta primeiro o tipo com maior subtotal; se o cupom for restrito ao
-    // outro tipo, tenta de novo com ele.
-    const kinds = [['tour', subFor('tour')], ['transfer', subFor('transfer')]]
-      .filter(([, sub]) => sub > 0).sort((a, b) => b[1] - a[1])
-    let lastErr = t('cartPg.invalidCoupon')
-    for (const [kind, sub] of kinds) {
-      try {
-        const r = await api.validateCoupon({
-          coupon_code: code, service_type: kind,
-          region_id: items.find((i) => (kind === 'transfer') === (i.kind === 'transfer'))?.region_id || undefined,
-          subtotal: sub,
-          // Carrinho misto: o cupom só desconta do que ele atende.
-          itens: items.filter((i) => i.kind !== 'parking' && (kind === 'transfer') === (i.kind === 'transfer')).map((i) => ({ id: i.id, subtotal: Number(i.total) || 0 })),
-        })
-        setAppliedCoupon({
-          code: code.toUpperCase(),
-          discount: Number(r?.discount) || 0,
-          applicable: r?.coupon?.applicable_service_type || null,
-        })
-        setCouponBusy(false)
-        return
-      } catch (err) { lastErr = err?.message || lastErr }
+    try {
+      const tipo = (i) => (i.kind === 'transfer' ? 'transfer' : 'tour')
+      const r = await api.validateCoupon({
+        coupon_code: code, service_type: tipo(comPreco[0]),
+        region_id: comPreco.find((i) => i.region_id)?.region_id || undefined,
+        subtotal: comPreco.reduce((s, i) => s + Number(i.total), 0),
+        itens: comPreco.map((i) => ({ id: i.id, tipo: tipo(i), subtotal: Number(i.total) })),
+      })
+      if (vez !== vezDoCupom.current) return
+      setAppliedCoupon({
+        code: code.toUpperCase(),
+        discount: Number(r?.discount) || 0,
+        applicable: r?.coupon?.applicable_service_type || null,
+      })
+    } catch (err) {
+      if (vez !== vezDoCupom.current) return
+      setAppliedCoupon(null)
+      setCouponErr(err?.message || t('cartPg.invalidCoupon'))
+      setShowCoupon(true)
+    } finally {
+      if (vez === vezDoCupom.current) setCouponBusy(false)
     }
-    setAppliedCoupon(null)
-    setCouponErr(lastErr)
-    setCouponBusy(false)
   }
 
   const list = batch || items
@@ -1763,7 +1768,7 @@ export default function CartPage() {
                       <span className="text-gray-400 font-semibold"> · {t('cartPg.footer.couponScope', { scope: appliedCoupon.applicable === 'transfer' ? t('cartPg.footer.scopeTransfers') : t('cartPg.footer.scopeTours') })}</span>
                     )}
                     <button
-                      onClick={() => { setAppliedCoupon(null); setCouponInput('') }}
+                      onClick={() => { vezDoCupom.current++; setCouponBusy(false); setAppliedCoupon(null); setCouponInput('') }}
                       className="ml-2 text-[11px] text-gray-400 underline"
                     >
                       {t('cartPg.footer.remove')}
@@ -1779,7 +1784,7 @@ export default function CartPage() {
                       autoFocus
                       onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
                       placeholder={t('cartPg.footer.couponPlaceholder')}
-                      className="flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[12.5px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
+                      className="min-w-0 flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[12.5px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
                     />
                     <button
                       onClick={applyCartCoupon}

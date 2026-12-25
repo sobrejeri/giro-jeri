@@ -120,7 +120,7 @@ export default function Cupons() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-bold text-brand truncate">{c.code}</span>
-                    {c.agencia && <span className="truncate text-xs text-gray-400">de {c.agencia}</span>}
+                    {c.agencia && <span className="truncate text-xs text-gray-400">de {c.agencia}{c.so_na_loja && ' · só na loja dela'}</span>}
                     {c.applicable_service_type && <span className="text-[10px] text-gray-500">({c.applicable_service_type})</span>}
                   </div>
                   <p className="text-[11px] text-gray-500 mt-0.5">
@@ -131,7 +131,7 @@ export default function Cupons() {
                   <Badge value={String(c.is_active)} />
                   <MenuAcoes
                     onEdit={() => openEdit(c)}
-                    extras={c.is_active ? [{ label: 'Divulgar', onClick: () => setDivulgar(c), icon: <Send size={13} /> }] : []}
+                    extras={c.is_active && !c.so_na_loja ? [{ label: 'Divulgar', onClick: () => setDivulgar(c), icon: <Send size={13} /> }] : []}
                     onDelete={() => { if (confirm('Desativar cupom?')) deleteMut.mutate(c.id) }}
                     deleteLabel="Desativar"
                   />

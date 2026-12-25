@@ -186,16 +186,25 @@ export function FormTemporada({ item, onClose, onSalvo }) {
   </Modal>
 }
 
-export function FormCupom({ item, onClose, onSalvo }) {
-  const { f, set, erro, setErro, m } = useForm('cupons', item, { code: item.code || '', discount_type: item.discount_type || 'percentage', valor: doValor(item.discount_type, item.discount_value), valid_until: item.valid_until || '', usage_limit_total: item.usage_limit_total ?? '', umaVez: item.id ? item.usage_limit_per_user === 1 : true, min_order_amount: item.min_order_amount ? dinheiroDe(item.min_order_amount) : '', onde: item.applicable_service_type || '', is_active: item.is_active !== false }, onSalvo)
+// Onde o cupom funciona. "Loja" é o padrão do cupom novo de quem vende pela loja.
+const ONDE_CUPOM = [
+  ['loja', 'Só na minha loja', 'Em todo passeio e translado com preço na sua loja, inclusive os da Turiva. Não funciona no site da Turiva nem em outras lojas.'],
+  ['meus', 'Nos serviços que eu criei', 'Na sua loja e no site da Turiva. Não vale para os serviços da Turiva.'],
+]
+export function FormCupom({ item, dados, onClose, onSalvo }) {
+  const { f, set, erro, setErro, m } = useForm('cupons', item, { code: item.code || '', discount_type: item.discount_type || 'percentage', valor: doValor(item.discount_type, item.discount_value), valid_until: item.valid_until || '', usage_limit_total: item.usage_limit_total ?? '', umaVez: item.id ? item.usage_limit_per_user === 1 : true, min_order_amount: item.min_order_amount ? dinheiroDe(item.min_order_amount) : '', onde: item.applicable_service_type || '', lugar: (item.id ? item.so_na_loja : dados.personalizada) ? 'loja' : 'meus', is_active: item.is_active !== false }, onSalvo)
   const salvar = () => {
     if (!(paraNumero(f.valor) > 0)) return setErro('Informe o desconto.')
-    m.mutate({ code: f.code, discount_type: f.discount_type, discount_value: paraNumero(f.valor), valid_until: f.valid_until, usage_limit_total: inteiro(f.usage_limit_total), usage_limit_per_user: f.umaVez ? 1 : null, min_order_amount: f.min_order_amount ? paraNumero(f.min_order_amount) : null, applicable_service_type: f.onde || null, is_active: f.is_active })
+    m.mutate({ code: f.code, discount_type: f.discount_type, discount_value: paraNumero(f.valor), valid_until: f.valid_until, usage_limit_total: inteiro(f.usage_limit_total), usage_limit_per_user: f.umaVez ? 1 : null, min_order_amount: f.min_order_amount ? paraNumero(f.min_order_amount) : null, applicable_service_type: f.onde || null, ...(dados.cupom_da_loja ? { so_na_loja: f.lugar === 'loja' } : {}), is_active: f.is_active })
   }
   return <Modal titulo={item.id ? 'Editar cupom' : 'Novo cupom'} onClose={onClose}>
     <div className="space-y-3">
       <Rotulo t="Código *"><input value={f.code} onChange={(e) => set('code', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="Ex.: VERAO10" className={campo + ' font-bold tracking-wide'}/></Rotulo>
       <Valor f={f} set={set} tipo="discount_type" valor="valor" rotulo="Desconto em"/>
+      {dados.cupom_da_loja && <fieldset className="space-y-2"><legend className="mb-1 text-[13px] font-semibold text-gray-700">Onde funciona</legend>
+        {ONDE_CUPOM.map(([k, titulo, dica]) => <label key={k} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 ' + (f.lugar === k ? 'border-gray-900' : 'border-gray-200')}>
+          <input type="radio" name="onde-funciona" checked={f.lugar === k} onChange={() => set('lugar', k)} className="mt-0.5 h-5 w-5 shrink-0 accent-gray-900"/>
+          <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-gray-900">{titulo}</span><span className="block text-[12px] leading-snug text-gray-500">{dica}{k === 'loja' && !dados.personalizada && ' Precisa da loja personalizada ligada.'}</span></span></label>)}</fieldset>}
       <Rotulo t="Vale para"><select value={f.onde} onChange={(e) => set('onde', e.target.value)} className={campo + ' bg-white'}><option value="">Passeios e translados</option><option value="tour">Só passeios</option><option value="transfer">Só translados</option></select></Rotulo>
       <div className="grid grid-cols-2 gap-3">
         <Rotulo t="Válido até"><input type="date" value={f.valid_until} onChange={(e) => set('valid_until', e.target.value)} className={campoData}/></Rotulo>
@@ -203,7 +212,7 @@ export function FormCupom({ item, onClose, onSalvo }) {
       </div>
       <Rotulo t="Compra mínima"><input value={f.min_order_amount} onChange={(e) => set('min_order_amount', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="Sem mínimo" className={campo}/></Rotulo>
       <Opcao titulo="Um uso por cliente" marcada={f.umaVez} onChange={(v) => set('umaVez', v)}/>
-      <p className="rounded-xl bg-gray-50 p-3 text-[12px] text-gray-600">Vale só no que você criou, na sua loja e no site oficial.</p>
+      <p className="rounded-xl bg-gray-50 p-3 text-[12px] text-gray-600">{dados.cupom_da_loja ? 'O desconto sai da sua venda. O sinal do cliente é calculado sobre o valor já com desconto.' : 'Vale só no que você criou, na sua loja e no site oficial.'}</p>
     </div>
     <Rodape erro={erro} salvando={m.isPending} onClick={salvar}/>
   </Modal>

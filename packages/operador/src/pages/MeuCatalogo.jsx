@@ -16,7 +16,7 @@ const ABAS = [
   ['rotas', 'Translados', RouteIcon, 'Novo translado', FormRota, 'Crie os trechos que você faz, com o preço de cada veículo.'],
   ['veiculos', 'Veículos', Car, 'Novo veículo', FormVeiculo, 'Cadastre a sua frota e serviços opcionais, como guia ou fotógrafo.'],
   ['temporadas', 'Temporadas', Sun, 'Nova temporada', FormTemporada, 'Cobre um acréscimo na alta temporada, no Réveillon ou em feriados.'],
-  ['cupons', 'Cupons', Ticket, 'Novo cupom', FormCupom, 'Dê desconto nos serviços que você criou.'],
+  ['cupons', 'Cupons', Ticket, 'Novo cupom', FormCupom, 'Dê desconto na sua loja ou nos serviços que você criou.'],
   ['agenda', 'Agenda', CalendarOff],
 ]
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
@@ -29,7 +29,7 @@ const DESCREVER = {
   rotas: (r) => ({ nome: `${r.origin_name} → ${r.destination_name}`, foto: r.cover_image_url, detalhe: r.sob_cotacao ? 'Sob cotação' : `${aPartir(r)} · ${plural(r.veiculos.length, 'veículo', 'veículos')}` }),
   veiculos: (v) => ({ nome: v.name, foto: v.image_url, detalhe: v.opcional ? 'Serviço opcional' : `${TIPO_VEICULO[v.vehicle_type] || 'Veículo'} · ${plural(v.seat_capacity, 'passageiro', 'passageiros')}` }),
   temporadas: (t) => ({ nome: t.name, detalhe: `+${acrescimo(t.additional_type, t.additional_value)} · ${t.tipo === 'data' ? `${dataBR(t.start_date)} a ${dataBR(t.end_date)}` : `todo ano, ${diaMes(t.start_date)} a ${diaMes(t.end_date)}`}` }),
-  cupons: (c) => ({ nome: c.code, detalhe: [`${acrescimo(c.discount_type, c.discount_value)} de desconto`, c.valid_until && `até ${dataBR(c.valid_until)}`, plural(c.usos, 'uso', 'usos') + (c.usage_limit_total ? ` de ${c.usage_limit_total}` : '')].filter(Boolean).join(' · ') }),
+  cupons: (c) => ({ nome: c.code, detalhe: [`${acrescimo(c.discount_type, c.discount_value)} de desconto`, c.so_na_loja && 'só na sua loja', c.valid_until && `até ${dataBR(c.valid_until)}`, plural(c.usos, 'uso', 'usos') + (c.usage_limit_total ? ` de ${c.usage_limit_total}` : '')].filter(Boolean).join(' · ') }),
 }
 const APROVA = ['passeios', 'rotas', 'veiculos']
 
