@@ -13,9 +13,9 @@ import { LogoDaLoja } from '../../loja/pecas'
 export default function CheckoutLayout() {
   const loja = useLoja() // pagando dentro da loja de uma agência
   return (
-    // Mesma regra do Layout: no celular a textura de areia do body aparece; no
-    // desktop a moldura em volta da coluna fecha um tom.
-    <div className="min-h-screen lg:bg-fundo-moldura flex flex-col items-center">
+    // Fundo cinza liso, como em Minhas Reservas: aqui os cartões precisam se separar
+    // bem do fundo. No desktop a moldura em volta da coluna fecha um tom.
+    <div className="min-h-screen lg:bg-[#e4e6ea] flex flex-col items-center">
       {/* Barra de topo — só desktop */}
       <div className="hidden lg:flex w-full bg-white border-b border-gray-100 px-8 py-3 items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -31,7 +31,7 @@ export default function CheckoutLayout() {
       </div>
 
       {/* Moldura do app */}
-      <div className="relative w-full max-w-[430px] min-h-screen overflow-x-hidden shadow-2xl">
+      <div className="relative w-full max-w-[430px] min-h-screen overflow-x-clip bg-[#f1f2f4] lg:shadow-2xl">
         <Outlet />
       </div>
     </div>

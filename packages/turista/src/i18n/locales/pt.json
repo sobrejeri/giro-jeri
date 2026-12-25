@@ -1432,7 +1432,10 @@
       "edit": "Editar",
       "cancel": "Cancelar",
       "remove": "remover",
-      "sending": "Enviando…"
+      "sending": "Enviando…",
+      "back": "Voltar",
+      "less": "Menos",
+      "more": "Mais"
     },
     "labels": {
       "origin": "Saída",
@@ -1491,7 +1494,8 @@
       "note": "Você só paga depois que um operador aceitar. Acompanhe o andamento em Minhas Reservas.",
       "acceptedNote": "Boa notícia! Um operador aceitou seu pedido. Pague para confirmar a reserva.",
       "adjustTime": "Ajuste a data ou o horário",
-      "noteLoja": "Você só paga depois que {{nome}} aceitar. Acompanhe o andamento em Minhas Reservas."
+      "noteLoja": "Você só paga depois que {{nome}} aceitar. Acompanhe o andamento em Minhas Reservas.",
+      "total": "Total estimado"
     },
     "error": {
       "requestFailed": "Erro ao enviar solicitação. Tente novamente."
@@ -1510,7 +1514,11 @@
       "serviceTour": "Passeio",
       "serviceTransfer": "Transfer",
       "subtitleLoja": "Seu pedido já está com {{nome}}. Quando a agência aceitar, você recebe um aviso para pagar e confirmar a reserva.",
-      "acceptedSubtitleFull": "Pague o valor completo para confirmar. Nada a pagar no embarque."
+      "acceptedSubtitleFull": "Pague o valor completo para confirmar. Nada a pagar no embarque.",
+      "cancelledTitle": "Pedido cancelado",
+      "cancelledSubtitle": "Este pedido não está mais ativo. Você pode escolher outra data ou outro serviço.",
+      "topo": "Seu pedido",
+      "servicos": "{{count}} serviços pedidos"
     },
     "step": {
       "sent": "Pedido enviado",
@@ -1536,7 +1544,8 @@
     },
     "value": {
       "estimated": "Valor estimado",
-      "toPay": "Total da reserva"
+      "toPay": "Total da reserva",
+      "toPayPart": "Total dos liberados para pagar"
     },
     "button": {
       "track": "Acompanhar reserva",
@@ -1560,6 +1569,22 @@
     "sinalLoja": {
       "parcial": "Para confirmar, {{nome}} pede {{pct}}% de sinal no Pix, depois de aceitar. O restante você paga no embarque.",
       "completo": "Para confirmar, {{nome}} pede o valor completo no Pix, depois de aceitar. Nada a pagar no embarque."
+    },
+    "passos": {
+      "pedido": "Pedido",
+      "aceite": "Aceite",
+      "pagamento": "Pagamento"
+    },
+    "pagar": {
+      "titulo": "Como você paga",
+      "agora": "Agora, para pedir",
+      "nada": "Nada",
+      "sinal": "Sinal de {{pct}}% no Pix, depois do aceite",
+      "completo": "Valor completo no Pix, depois do aceite",
+      "embarque": "Restante, no embarque",
+      "sinalAgora": "Sinal de {{pct}}%, para pagar agora",
+      "sinalMisto": "Sinal, para pagar agora",
+      "completoAgora": "Valor completo, para pagar agora"
     }
   },
   "reviewsPg": {

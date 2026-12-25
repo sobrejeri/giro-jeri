@@ -4,8 +4,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { api, consultaTemporadas } from '../../lib/api'
-import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
-import SinalDaLoja from '../../components/SinalDaLoja'
+import { diaFechado, temDiaFechado, AVISO_FECHADO, lojaAberta } from '../../lib/lojaAberta'
+import { pctSinal, restanteDe, sinalDe } from '../../lib/sinal'
+import Miniatura from '../../components/Miniatura'
+import { BOTAO_CHEIO, CARTAO, TopoCheckout, Valores, moeda } from './pecas'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
@@ -17,7 +19,7 @@ import { getPreferredOp } from '../../lib/preferredOp'
 import { getAffiliate as getAffiliateAttribution } from '../../lib/affiliate'
 import {
   ChevronLeft, ChevronRight, MapPin, Calendar, Clock, Users, Car,
-  Shield, AlertCircle, Pen, Zap, Sun, Waves, Anchor, Plus, Minus, Check,
+  AlertCircle, Compass, Pen, Plus, Minus, Check,
 } from 'lucide-react'
 import {
   format, startOfDay, startOfMonth, endOfMonth, eachDayOfInterval,
@@ -25,18 +27,34 @@ import {
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
-/* ── Palette ────────────────────────────────────────────────── */
-const GRADIENTS = [
-  'from-orange-100 to-amber-100',
-  'from-sky-100 to-blue-100',
-  'from-emerald-100 to-teal-100',
-  'from-purple-100 to-violet-100',
-]
-const TOUR_ICONS = [Zap, Sun, Waves, Anchor]
-function gi(str = '') {
-  let n = 0; for (let i = 0; i < str.length; i++) n += str.charCodeAt(i)
-  return n % GRADIENTS.length
+const ROTULO = 'mb-1.5 text-[13px] font-semibold text-gray-700'
+const CAMPO  = 'flex min-h-[50px] w-full items-center gap-3 rounded-xl border border-gray-300 px-3.5 text-left active:bg-gray-50'
+
+/** Aviso no alto da tela: o que está errado e o que fazer. */
+function Alerta({ titulo, children }) {
+  return (
+    <div role="status" className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-amber-900">
+      <Clock size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div><p className="text-[14px] font-bold leading-snug">{titulo}</p><p className="mt-0.5 text-[13px] leading-snug">{children}</p></div>
+    </div>
+  )
 }
+
+/** Um dado do pedido. Com onClick, a linha inteira abre a troca. */
+function Linha({ Icone, rotulo, children, onClick, falta = false }) {
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag {...(onClick ? { type: 'button', onClick } : {})} className={`flex min-h-[56px] w-full items-center gap-3 py-2 text-left ${onClick ? 'active:bg-gray-50' : ''}`}>
+      <Icone size={18} className={`shrink-0 ${falta ? 'text-amber-700' : 'text-gray-600'}`} aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] leading-tight text-gray-600">{rotulo}</span>
+        <span className={`block break-words text-[15px] font-semibold leading-snug ${falta ? 'text-amber-800' : 'text-gray-900'}`}>{children}</span>
+      </span>
+      {onClick && <ChevronRight size={17} className="shrink-0 text-gray-500" aria-hidden="true" />}
+    </Tag>
+  )
+}
+
 function fmt(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) }
 
 /* ── Date picker ────────────────────────────────────────────── */
@@ -518,290 +536,125 @@ function CheckoutSummaryInner() {
     }
   }
 
-  const idx   = gi(ls.service_id || ls.service_name)
-  const GIcon = TOUR_ICONS[idx]
+  // Site oficial = sinal padrão; loja da agência = a porcentagem que ela pede.
+  const pct = pctSinal(lojaAberta())
+  const abrirHora = () => timeRef.current?.showPicker?.() || timeRef.current?.focus()
+  const campoHora = (
+    <input ref={timeRef} type="time" value={time} aria-label={t('checkoutPg.labels.time')} onChange={e => setTime(e.target.value)}
+      className="absolute inset-0 w-full cursor-pointer opacity-0" />
+  )
 
   return (
     <div className="min-h-screen">
+      <TopoCheckout
+        passo={editing ? 0 : 1}
+        onVoltar={() => editing ? setEditing(false) : navigate(-1)}
+        titulo={editing
+          ? t('checkoutPg.header.editTitle')
+          : (ls?.cartBatch
+              ? t('checkoutPg.header.confirmProgress', { current: ls.cartBatch.index + 1, total: ls.cartBatch.queue.length })
+              : t('checkoutPg.header.summaryTitle'))}
+      />
 
-      {/* Header */}
-      <header className="bg-white px-4 pt-12 pb-4 sticky top-0 z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => editing ? setEditing(false) : navigate(-1)}
-            className="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
-          >
-            <ChevronLeft size={20} className="text-gray-700" />
-          </button>
-          <h1 className="text-lg font-bold text-gray-900">
-            {editing
-              ? t('checkoutPg.header.editTitle')
-              : (ls?.cartBatch
-                  ? t('checkoutPg.header.confirmProgress', { current: ls.cartBatch.index + 1, total: ls.cartBatch.queue.length })
-                  : t('checkoutPg.header.summaryTitle'))}
-          </h1>
-        </div>
-      </header>
+      <main className="space-y-3 px-4 pb-32 pt-4">
 
-      <main className="px-4 pt-4 pb-36 space-y-3">
-
-        {/* Cutoff banner */}
         {isAfterCutoff && cutoffLabel && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-2.5">
-            <Clock size={15} className="text-amber-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[13px] font-bold text-amber-800">{t('checkoutPg.cutoff.title')}</p>
-              <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
-                {t('checkoutPg.cutoff.description', { time: cutoffLabel })}
-              </p>
-            </div>
-          </div>
+          <Alerta titulo={t('checkoutPg.cutoff.title')}>{t('checkoutPg.cutoff.description', { time: cutoffLabel })}</Alerta>
         )}
-
         {/* Antecedência mínima: diz o que fazer, não só que está errado. */}
         {!antecedenciaOk && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-2.5">
-            <Clock size={15} className="text-amber-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[13px] font-bold text-amber-800">{t('checkoutPg.advance.title')}</p>
-              <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">
-                {t('checkoutPg.advance.description', { hours: horasAntecedencia, datetime: minReservavelLabel })}
-              </p>
-            </div>
-          </div>
+          <Alerta titulo={t('checkoutPg.advance.title')}>{t('checkoutPg.advance.description', { hours: horasAntecedencia, datetime: minReservavelLabel })}</Alerta>
         )}
+        {!janelaOk && <Alerta titulo={t('checkoutPg.window.title')}>{janelaTexto}</Alerta>}
 
-        {!janelaOk && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-2.5">
-            <Clock size={15} className="text-amber-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[13px] font-bold text-amber-800">{t('checkoutPg.window.title')}</p>
-              <p className="text-[12px] text-amber-700 mt-0.5 leading-relaxed">{janelaTexto}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Service Hero */}
-        <div className="bg-white rounded-2xl overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-          <div className="h-[120px] relative">
-            {ls.cover_image_url ? (
-              <img src={ls.cover_image_url} alt={ls.service_name} className="w-full h-full object-cover" />
-            ) : (
-              <div className={`w-full h-full bg-gradient-to-br ${GRADIENTS[idx]} flex items-center justify-center`}>
-                <GIcon size={44} className="text-brand/15" />
+        <section className={CARTAO}>
+          {/* O serviço */}
+          <div className="p-4">
+            <div className="flex items-center gap-3">
+              <Miniatura foto={ls.cover_image_url} Icone={isTransfer ? Car : Compass} tamanho="h-[68px] w-[68px] rounded-xl" icone={26} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] leading-tight text-gray-600">
+                  {isTransfer ? t('checkoutPg.serviceType.transfer') : `${t('checkoutPg.serviceType.tour')} · ${isPrivateTour ? t('checkoutPg.bookingMode.private') : t('checkoutPg.bookingMode.shared')}`}
+                </p>
+                <h2 className="mt-0.5 break-words text-[17px] font-bold leading-snug text-gray-900">{ls.service_name}</h2>
               </div>
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-            <div className="absolute bottom-3 left-4 right-4">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isTransfer ? 'bg-teal-500 text-white' : 'bg-brand text-white'}`}>
-                  {isTransfer ? t('checkoutPg.serviceType.transfer') : t('checkoutPg.serviceType.tour')}
-                </span>
-                {!isTransfer && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white backdrop-blur-sm">
-                    {isPrivateTour ? t('checkoutPg.bookingMode.private') : t('checkoutPg.bookingMode.shared')}
-                  </span>
-                )}
-              </div>
-              <p className="text-white font-bold text-[17px] leading-tight">{ls.service_name}</p>
             </div>
+            {ls.short_description && !editing && <p className="mt-3 text-[13px] leading-relaxed text-gray-700">{ls.short_description}</p>}
           </div>
-        </div>
 
-        {/* Descrição do passeio / transfer */}
-        {ls.short_description && (
-          <div className="bg-white rounded-2xl p-4 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-            <p className="text-[13px] text-gray-600 leading-relaxed">{ls.short_description}</p>
-          </div>
-        )}
-
-        {/* ── READ MODE ─────────────────────────────────────── */}
-        {!editing && (
-          <div className="bg-white rounded-2xl p-4 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[15px] font-bold text-gray-900">{t('checkoutPg.details.title')}</h2>
-              <button
-                onClick={() => setEditing(true)}
-                className="flex items-center gap-1 text-[12px] font-semibold text-brand active:opacity-70"
-              >
-                <Pen size={12} /> {t('checkoutPg.common.edit')}
-              </button>
-            </div>
-            <div className="space-y-2">
-
-              {/* Origin */}
-              {ls.origin_text && (
-                <div className="flex items-start gap-3 py-1">
-                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0 mt-0.5">
-                    <MapPin size={15} className="text-brand" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] text-gray-400">{t('checkoutPg.labels.origin')}</p>
-                    <p className="text-[13px] font-semibold text-gray-900">{ls.origin_text}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Destination */}
-              {ls.destination_text && (
-                <div className="flex items-start gap-3 py-1">
-                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0 mt-0.5">
-                    <MapPin size={15} className="text-brand" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] text-gray-400">{t('checkoutPg.labels.destination')}</p>
-                    <p className="text-[13px] font-semibold text-gray-900">{ls.destination_text}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Date — tappable inline */}
-              <button
-                onClick={() => setShowDP(true)}
-                className="w-full flex items-center gap-3 py-1 active:bg-gray-50 rounded-xl transition-colors text-left"
-              >
-                <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
-                  <Calendar size={15} className="text-brand" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-gray-400">{t('checkoutPg.labels.date')}</p>
-                  <p className="text-[13px] font-semibold text-gray-900">{dateLabel}</p>
-                </div>
-                <ChevronRight size={14} className="text-gray-300 shrink-0" />
-              </button>
-
-              {/* Time — tappable inline, required */}
-              <div className="relative">
-                <button
-                  onClick={() => timeRef.current?.showPicker?.() || timeRef.current?.focus()}
-                  className={`w-full flex items-center gap-3 py-1 active:bg-gray-50 rounded-xl transition-colors text-left ${!time ? 'bg-amber-50 rounded-xl' : ''}`}
-                >
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${!time ? 'bg-amber-100' : 'bg-orange-50'}`}>
-                    <Clock size={15} className={!time ? 'text-amber-500' : 'text-brand'} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] text-gray-400">
-                      {t('checkoutPg.labels.time')} <span className="text-amber-500 font-bold">*</span>
-                    </p>
-                    <p className={`text-[13px] font-semibold ${time ? 'text-gray-900' : 'text-amber-500'}`}>
-                      {time || t('checkoutPg.time.select')}
-                    </p>
-                  </div>
-                  <ChevronRight size={14} className="text-gray-300 shrink-0" />
+          {/* ── Conferência ─────────────────────────────────── */}
+          {!editing && (
+            <div className="border-t border-gray-200 px-4">
+              <div className="flex items-center justify-between pt-2">
+                <h3 className="text-[15px] font-bold text-gray-900">{t('checkoutPg.details.title')}</h3>
+                <button type="button" onClick={() => setEditing(true)} className="-mr-2 flex min-h-[44px] items-center gap-1.5 px-2 text-[14px] font-semibold text-brand active:opacity-70">
+                  <Pen size={14} aria-hidden="true" /> {t('checkoutPg.common.edit')}
                 </button>
-                <input
-                  ref={timeRef}
-                  type="time"
-                  value={time}
-                  onChange={e => setTime(e.target.value)}
-                  className="absolute inset-0 opacity-0 w-full cursor-pointer"
-                />
               </div>
-
-              {/* People */}
-              <div className="flex items-start gap-3 py-1">
-                <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0 mt-0.5">
-                  <Users size={15} className="text-brand" />
+              <div className="divide-y divide-gray-100 pb-1">
+                {ls.origin_text && <Linha Icone={MapPin} rotulo={t('checkoutPg.labels.origin')}>{ls.origin_text}</Linha>}
+                {ls.destination_text && <Linha Icone={MapPin} rotulo={t('checkoutPg.labels.destination')}>{ls.destination_text}</Linha>}
+                <Linha Icone={Calendar} rotulo={t('checkoutPg.labels.date')} onClick={() => setShowDP(true)}>{dateLabel}</Linha>
+                <div className="relative">
+                  <Linha Icone={Clock} rotulo={t('checkoutPg.labels.time')} onClick={abrirHora} falta={!time}>{time || t('checkoutPg.time.select')}</Linha>
+                  {campoHora}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-gray-400">{t('checkoutPg.labels.people')}</p>
-                  <p className="text-[13px] font-semibold text-gray-900">{t('checkoutPg.peopleCount', { count: people })}</p>
-                </div>
+                <Linha Icone={Users} rotulo={t('checkoutPg.labels.people')}>{t('checkoutPg.peopleCount', { count: people })}</Linha>
+                {hasVehicles && vehicleLabel && <Linha Icone={Car} rotulo={t('checkoutPg.labels.vehicle')}>{vehicleLabel}</Linha>}
               </div>
-
-              {/* Vehicle */}
-              {hasVehicles && vehicleLabel && (
-                <div className="flex items-start gap-3 py-1">
-                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center shrink-0 mt-0.5">
-                    <Car size={15} className="text-brand" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[11px] text-gray-400">{t('checkoutPg.labels.vehicle')}</p>
-                    <p className="text-[13px] font-semibold text-gray-900">{vehicleLabel}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Required hint */}
               {!time && (
-                <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-1">
-                  <AlertCircle size={12} className="text-amber-500 shrink-0" />
-                  <p className="text-[11px] text-amber-700 font-medium">{t('checkoutPg.hint.selectTime')}</p>
-                </div>
+                <p className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-[13px] font-semibold text-amber-900">
+                  <AlertCircle size={15} className="shrink-0" aria-hidden="true" />{t('checkoutPg.hint.selectTime')}
+                </p>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ── EDIT MODE ─────────────────────────────────────── */}
-        {editing && (
-          <div className="bg-white rounded-2xl p-4 shadow-[0_1px_4px_rgba(0,0,0,0.05)] space-y-4">
-            <p className="text-[15px] font-bold text-gray-900">{t('checkoutPg.editMode.title')}</p>
-
+          {/* ── Edição ──────────────────────────────────────── */}
+          {editing && (
+          <div className="space-y-4 border-t border-gray-200 p-4">
             {/* Date */}
             <div>
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">{t('checkoutPg.labels.date')}</p>
-              <button
-                onClick={() => setShowDP(true)}
-                className="w-full flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3 active:scale-[0.98] transition-transform"
-              >
-                <Calendar size={15} className="text-brand shrink-0" />
-                <span className="text-[14px] font-semibold text-gray-800">{dateLabel}</span>
+              <p className={ROTULO}>{t('checkoutPg.labels.date')}</p>
+              <button type="button" onClick={() => setShowDP(true)} className={CAMPO}>
+                <Calendar size={18} className="shrink-0 text-gray-600" aria-hidden="true" />
+                <span className="text-[15px] font-semibold text-gray-900">{dateLabel}</span>
               </button>
             </div>
 
             {/* Time — todos os tipos */}
             <div>
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">
-                {t('checkoutPg.labels.time')} <span className="text-amber-500">*</span>
-              </p>
+              <p className={ROTULO}>{t('checkoutPg.labels.time')}</p>
               <div className="relative">
-                <button
-                  onClick={() => timeRef.current?.showPicker?.() || timeRef.current?.focus()}
-                  className="w-full flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3 active:scale-[0.98] transition-transform"
-                >
-                  <Clock size={15} className="text-brand shrink-0" />
-                  <span className={`text-[14px] font-semibold ${time ? 'text-gray-800' : 'text-amber-500'}`}>
-                    {time || t('checkoutPg.time.select')}
-                  </span>
+                <button type="button" onClick={abrirHora} className={CAMPO}>
+                  <Clock size={18} className="shrink-0 text-gray-600" aria-hidden="true" />
+                  <span className={`text-[15px] font-semibold ${time ? 'text-gray-900' : 'text-amber-800'}`}>{time || t('checkoutPg.time.select')}</span>
                 </button>
-                <input
-                  ref={timeRef}
-                  type="time"
-                  value={time}
-                  onChange={e => setTime(e.target.value)}
-                  className="absolute inset-0 opacity-0 w-full cursor-pointer"
-                />
+                {campoHora}
               </div>
             </div>
 
             {/* People */}
             <div>
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1.5">{t('checkoutPg.labels.passengers')}</p>
-              <div className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Users size={15} className="text-brand" />
-                  <span className="text-[14px] font-semibold text-gray-800">
-                    {t('checkoutPg.peopleCount', { count: people })}
-                  </span>
+              <p className={ROTULO}>{t('checkoutPg.labels.passengers')}</p>
+              <div className="flex min-h-[50px] items-center justify-between gap-3 rounded-xl border border-gray-300 px-3.5 py-1.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Users size={18} className="shrink-0 text-gray-600" aria-hidden="true" />
+                  <span className="hidden text-[15px] font-semibold text-gray-900 min-[360px]:inline">{t('checkoutPg.labels.people')}</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setPeople(p => Math.max(1, p - 1))}
-                    className="w-8 h-8 rounded-full border border-gray-200 bg-white flex items-center justify-center active:scale-95 transition-transform"
-                  >
-                    <Minus size={12} className="text-gray-600" />
+                <div className="flex shrink-0 items-center gap-2">
+                  <button type="button" aria-label={t('checkoutPg.common.less')} onClick={() => setPeople(p => Math.max(1, p - 1))}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 transition-transform active:scale-95">
+                    <Minus size={15} className="text-gray-800" />
                   </button>
                   {isSharedTour ? (
                     <SharedPassengerInput value={people} onChange={setPeople} label={t('checkoutPg.labels.passengers')} />
                   ) : (
-                    <span className="text-[16px] font-bold text-gray-900 w-5 text-center tabular-nums">{people}</span>
+                    <span className="w-6 text-center text-[16px] font-bold tabular-nums text-gray-900">{people}</span>
                   )}
-                  <button
-                    onClick={() => setPeople(p => isSharedTour ? nextSharedPassengerCount(p) : Math.min(20, p + 1))}
-                    className="w-8 h-8 rounded-full bg-brand flex items-center justify-center active:scale-95 transition-transform"
-                  >
-                    <Plus size={12} className="text-white" />
+                  <button type="button" aria-label={t('checkoutPg.common.more')} onClick={() => setPeople(p => isSharedTour ? nextSharedPassengerCount(p) : Math.min(20, p + 1))}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-brand transition-transform active:scale-95">
+                    <Plus size={15} className="text-white" />
                   </button>
                 </div>
               </div>
@@ -811,9 +664,9 @@ function CheckoutSummaryInner() {
             {hasVehicles && (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">{t('checkoutPg.labels.vehicles')}</p>
-                  <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                    capacityOk ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-500'
+                  <p className="text-[13px] font-semibold text-gray-700">{t('checkoutPg.labels.vehicles')}</p>
+                  <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold ${
+                    capacityOk ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'
                   }`}>
                     {capacityOk
                       ? <><Check size={10} /> {cartCapacity}/{people} pax</>
@@ -823,9 +676,9 @@ function CheckoutSummaryInner() {
                 </div>
 
                 {!capacityOk && (
-                  <div className="flex items-center gap-2 bg-red-50 rounded-xl px-3 py-2 mb-2 border border-red-100">
-                    <AlertCircle size={12} className="text-red-400 shrink-0" />
-                    <p className="text-[11px] text-red-600">
+                  <div className="mb-2 flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-3">
+                    <AlertCircle size={15} className="mt-px shrink-0 text-red-700" />
+                    <p className="text-[13px] leading-snug text-red-800">
                       {t('checkoutPg.capacityInsufficient', { count: people })}
                     </p>
                   </div>
@@ -849,7 +702,7 @@ function CheckoutSummaryInner() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[12px] text-gray-400 text-center py-3">{t('checkoutPg.vehicles.empty')}</p>
+                  <p className="py-3 text-center text-[13px] text-gray-600">{t('checkoutPg.vehicles.empty')}</p>
                 )}
                 {servicos.length > 0 && (
                   <div className="mt-4">
@@ -865,168 +718,98 @@ function CheckoutSummaryInner() {
           </div>
         )}
 
-        {/* Price Breakdown */}
-        <div className="bg-white rounded-2xl p-4 shadow-[0_1px_4px_rgba(0,0,0,0.05)]">
-          <h2 className="text-[15px] font-bold text-gray-900 mb-3">{t('checkoutPg.price.title')}</h2>
+        </section>
+
+        {/* Valores */}
+        <section className={`${CARTAO} p-4`}>
+          <h2 className="mb-3 text-[15px] font-bold text-gray-900">{t('checkoutPg.price.title')}</h2>
           {!hasPricing && (
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-3">
-              <AlertCircle size={13} className="text-amber-500 shrink-0" />
-              <p className="text-[11px] text-amber-700">{t('checkoutPg.price.notConfigured')}</p>
+            <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-900">
+              <AlertCircle size={15} className="mt-px shrink-0" aria-hidden="true" />{t('checkoutPg.price.notConfigured')}
+            </p>
+          )}
+          <Valores linhas={[
+            ...(isPrivateTour && cartHasItems
+              ? cartItems.map(({ vehicle, qty }) => ({ rotulo: nomeDoItem({ vehicle, qty }), valor: vehicle.base_price != null ? `R$ ${fmt(Number(vehicle.base_price) * qty)}` : '—' }))
+              : [{ rotulo: isSharedTour ? t('checkoutPg.price.perPerson', { count: people }) : isTransfer ? t('checkoutPg.serviceType.transfer') : t('checkoutPg.labels.vehicles'), valor: `R$ ${fmt(activeTotal)}` }]),
+            dateSurcharge > 0 && { rotulo: t('checkoutPg.price.surcharge'), valor: `+ R$ ${fmt(dateSurcharge)}` },
+          ]} />
+
+          {/* Cupom de desconto */}
+          {appliedCoupon ? (
+            <div className="mt-2 flex items-baseline justify-between gap-3 text-[14px]">
+              <span className="min-w-0 font-semibold text-emerald-700">
+                {t('checkoutPg.coupon.applied', { code: appliedCoupon.code })}
+                <button type="button"
+                  onClick={() => { vezDoCupom.current++; setCouponBusy(false); setAppliedCoupon(null); setCouponInput('') }}
+                  className="ml-1 px-1.5 py-2 text-[13px] font-normal text-gray-600 underline">
+                  {t('checkoutPg.common.remove')}
+                </button>
+              </span>
+              <span className="shrink-0 font-bold text-emerald-700">− R$ {fmt(couponDiscount)}</span>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <div className="flex items-center gap-2">
+                <input value={couponInput} aria-label={t('checkoutPg.coupon.placeholder')} placeholder={t('checkoutPg.coupon.placeholder')}
+                  onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-gray-300 px-3.5 text-[14px] uppercase tracking-wide text-gray-900 outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-500 focus:border-brand focus:ring-2 focus:ring-brand/20" />
+                <button type="button" onClick={applyCouponCode} disabled={!couponInput.trim() || couponBusy}
+                  className="h-11 shrink-0 rounded-xl bg-brand/10 px-4 text-[14px] font-bold text-brand active:scale-95 disabled:bg-gray-100 disabled:text-gray-500">
+                  {couponBusy ? t('checkoutPg.coupon.validating') : t('checkoutPg.coupon.apply')}
+                </button>
+              </div>
+              {couponErr && <p role="alert" className="mt-1.5 text-[13px] text-red-700">{couponErr}</p>}
             </div>
           )}
-          <div className="space-y-2">
-            {isPrivateTour && cartHasItems ? (
-              cartItems.map(({ vehicle, qty }) => (
-                <div key={vehicle.id} className="flex items-center justify-between">
-                  <span className="text-[13px] text-gray-500">{nomeDoItem({ vehicle, qty })}</span>
-                  <span className="text-[13px] font-semibold text-gray-900">
-                    {vehicle.base_price != null ? `R$ ${fmt(Number(vehicle.base_price) * qty)}` : '—'}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-gray-500">
-                  {isSharedTour ? t('checkoutPg.price.perPerson', { count: people }) : isTransfer ? t('checkoutPg.serviceType.transfer') : t('checkoutPg.labels.vehicles')}
-                </span>
-                <span className="text-[13px] font-semibold text-gray-900">R$ {fmt(activeTotal)}</span>
-              </div>
-            )}
-            {dateSurcharge > 0 && (
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-amber-600">{t('checkoutPg.price.surcharge')}</span>
-                <span className="text-[13px] font-semibold text-amber-600">+ R$ {fmt(dateSurcharge)}</span>
-              </div>
-            )}
 
-            {/* Cupom de desconto */}
-            {appliedCoupon ? (
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-emerald-600 font-semibold">
-                  {t('checkoutPg.coupon.applied', { code: appliedCoupon.code })}
-                  <button
-                    onClick={() => { vezDoCupom.current++; setCouponBusy(false); setAppliedCoupon(null); setCouponInput('') }}
-                    className="ml-2 text-[11px] text-gray-400 underline"
-                  >
-                    {t('checkoutPg.common.remove')}
-                  </button>
-                </span>
-                <span className="text-[13px] font-semibold text-emerald-600">− R$ {fmt(couponDiscount)}</span>
-              </div>
-            ) : (
-              <div>
-                <div className="flex items-center gap-2">
-                  <input
-                    value={couponInput}
-                    onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
-                    placeholder={t('checkoutPg.coupon.placeholder')}
-                    className="min-w-0 flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[13px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
-                  />
-                  <button
-                    onClick={applyCouponCode}
-                    disabled={!couponInput.trim() || couponBusy}
-                    className="shrink-0 border border-brand/40 text-brand text-[12px] font-bold px-3.5 py-2 rounded-xl active:scale-95 disabled:opacity-40"
-                  >
-                    {couponBusy ? t('checkoutPg.coupon.validating') : t('checkoutPg.coupon.apply')}
-                  </button>
-                </div>
-                {couponErr && <p className="text-[11px] text-red-500 mt-1">{couponErr}</p>}
-              </div>
-            )}
+          <Valores className="mt-3 border-t border-gray-200 pt-3" linhas={[{ rotulo: t('checkoutPg.price.total'), valor: hasPricing ? `R$ ${fmt(displayTotal)}` : t('checkoutPg.price.toBeConfirmed'), forte: true }]} />
+        </section>
 
-            <div className="border-t border-gray-100 pt-2 mt-1 flex items-center justify-between">
-              <span className="text-[15px] font-bold text-gray-900">{t('checkoutPg.price.total')}</span>
-              {hasPricing
-                ? <span className="text-[22px] font-bold text-brand">R$ {fmt(displayTotal)}</span>
-                : <span className="text-[14px] font-semibold text-amber-600">{t('checkoutPg.price.toBeConfirmed')}</span>
-              }
-            </div>
+        {/* Quando e quanto sai do bolso: é a dúvida de quem nunca reservou aqui. */}
+        <section className={`${CARTAO} p-4`}>
+          <h2 className="mb-3 text-[15px] font-bold text-gray-900">{t('checkoutPg.pagar.titulo')}</h2>
+          {hasPricing && displayTotal > 0 && (
+            <Valores className="mb-3" linhas={[
+              { rotulo: t('checkoutPg.pagar.agora'), valor: t('checkoutPg.pagar.nada') },
+              { rotulo: pct === 100 ? t('checkoutPg.pagar.completo') : t('checkoutPg.pagar.sinal', { pct }), valor: moeda(sinalDe(displayTotal, pct)) },
+              pct < 100 && { rotulo: t('checkoutPg.pagar.embarque'), valor: moeda(restanteDe(displayTotal, pct)) },
+            ]} />
+          )}
+          <div className="space-y-2 border-t border-gray-100 pt-3 text-[12px] leading-relaxed text-gray-600">
+            <p>{t('checkoutPg.notice.sentToCoops')}</p>
+            <p><strong className="font-semibold text-gray-800">{t('checkoutPg.policy.title')}.</strong> {t('policy.cancel')}</p>
           </div>
-        </div>
-
-        <SinalDaLoja className="!bg-white border border-gray-100" />
-
-        {/* Cancel policy */}
-        <div className="bg-blue-50 rounded-2xl p-3.5 border border-blue-100">
-          <div className="flex items-start gap-2.5">
-            <Shield size={15} className="text-blue-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[13px] font-bold text-blue-900 mb-0.5">{t('checkoutPg.policy.title')}</p>
-              <p className="text-[11px] text-blue-700 leading-relaxed">
-                {t('policy.cancel')}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 px-1">
-          <AlertCircle size={13} className="text-gray-400 shrink-0" />
-          <p className="text-[11px] text-gray-400">{t('checkoutPg.notice.sentToCoops')}</p>
-        </div>
+        </section>
 
         {reqError && (
-          <div className="flex items-start gap-2 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
-            <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-            <p className="text-[13px] text-red-600">{reqError}</p>
-          </div>
+          <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-red-50 px-3.5 py-3 text-[14px] leading-snug text-red-800">
+            <AlertCircle size={17} className="mt-px shrink-0" aria-hidden="true" />{reqError}
+          </p>
         )}
       </main>
 
-      {/* Fixed Bottom */}
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-gray-100 z-30 px-4 py-4 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
-        <div className="mb-3">
-          <p className="text-[11px] text-gray-400">{t('checkoutPg.footer.estimatedTotal')}</p>
+      {/* Barra fixa: total e a ação da vez */}
+      <div className="fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-4 border-t border-gray-200 bg-white px-4 pt-3" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        <div className="shrink-0">
+          <p className="text-[12px] leading-tight text-gray-600">{t('checkoutPg.footer.total')}</p>
           {hasPricing
-            ? <p className="text-[20px] font-bold text-brand">R$ {fmt(displayTotal)}</p>
-            : <p className="text-[14px] font-semibold text-amber-600">{t('checkoutPg.footer.priceToConfirm')}</p>
-          }
+            ? <p className="whitespace-nowrap text-[19px] font-bold leading-tight text-gray-900">R$ {fmt(displayTotal)}</p>
+            : <p className="text-[14px] font-semibold leading-tight text-amber-800">{t('checkoutPg.footer.priceToConfirm')}</p>}
         </div>
-        <div className="flex gap-2">
-          {editing ? (
-            <>
-              <button
-                onClick={() => setEditing(false)}
-                className="shrink-0 px-4 py-3 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-700 active:bg-gray-50 transition-colors"
-              >
-                {t('checkoutPg.common.cancel')}
-              </button>
-              <button
-                onClick={canSave ? () => setEditing(false) : undefined}
-                className={`flex-1 py-3 rounded-xl font-bold text-[14px] transition-all ${
-                  canSave
-                    ? 'bg-brand text-white shadow-md active:bg-orange-700 active:scale-[0.97]'
-                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                }`}
-              >
-                {t('checkoutPg.editMode.save')}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => setEditing(true)}
-                className="shrink-0 px-4 py-3 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-700 active:bg-gray-50 transition-colors"
-              >
-                {t('checkoutPg.common.edit')}
-              </button>
-              <button
-                onClick={canProceed ? handleRequest : undefined}
-                disabled={!canProceed || requesting}
-                className={`flex-1 py-3 rounded-xl font-bold text-[14px] transition-all ${
-                  canProceed && !requesting
-                    ? 'bg-brand text-white shadow-md active:bg-orange-700 active:scale-[0.97]'
-                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                }`}
-              >
-                {requesting ? t('checkoutPg.common.sending')
-                  : !hasPricing ? t('checkoutPg.footer.noPriceConfigured')
-                  : !time ? t('checkoutPg.footer.selectTime')
-                  : !antecedenciaOk ? t('checkoutPg.footer.adjustTime')
-                  : t('checkoutPg.footer.requestBooking')}
-              </button>
-            </>
-          )}
-        </div>
+        {editing ? (
+          <button type="button" disabled={!canSave} onClick={() => setEditing(false)} className={BOTAO_CHEIO}>
+            {t('checkoutPg.editMode.save')}
+          </button>
+        ) : (
+          <button type="button" onClick={canProceed ? handleRequest : undefined} disabled={!canProceed || requesting} className={BOTAO_CHEIO}>
+            {requesting ? t('checkoutPg.common.sending')
+              : !hasPricing ? t('checkoutPg.footer.noPriceConfigured')
+              : !time ? t('checkoutPg.footer.selectTime')
+              : !antecedenciaOk || !janelaOk ? t('checkoutPg.footer.adjustTime')
+              : t('checkoutPg.footer.requestBooking')}
+          </button>
+        )}
       </div>
 
       {showDatePicker && (

@@ -873,6 +873,7 @@ export default function Bookings() {
           total_price:         result.quoted_price,
           origin_text:         quote.origin_place_name,
           destination_text:    isTour ? routeText : quote.destination_place_name,
+          cover_image_url:     quote.cover_image_url || null,
           existing_booking_id: result.booking_id,
         },
       })
@@ -961,6 +962,7 @@ export default function Bookings() {
           type: b.service_type,
           amount: Number(b.total_amount || 0),
           sinal_pct: b.sinal_pct,
+          cover_image_url: b.cover_image_url || null,
         })),
       },
     })
@@ -982,6 +984,7 @@ export default function Bookings() {
         total_price:         quote.quoted_price,
         origin_text:         quote.origin_place_name,
         destination_text:    isTour ? routeText : quote.destination_place_name,
+        cover_image_url:     quote.cover_image_url || null,
         existing_booking_id: quote.booking_id,
       },
     })

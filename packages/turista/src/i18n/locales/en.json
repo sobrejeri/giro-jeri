@@ -1431,7 +1431,10 @@
       "edit": "Edit",
       "cancel": "Cancel",
       "remove": "remove",
-      "sending": "Sending…"
+      "sending": "Sending…",
+      "back": "Back",
+      "less": "Less",
+      "more": "More"
     },
     "labels": {
       "origin": "Departure",
@@ -1490,7 +1493,8 @@
       "note": "You only pay after an operator accepts. Track the progress in My Bookings.",
       "acceptedNote": "Good news! An operator accepted your request. Pay to confirm the booking.",
       "adjustTime": "Adjust the date or time",
-      "noteLoja": "You only pay after {{nome}} accepts. Track the progress in My Bookings."
+      "noteLoja": "You only pay after {{nome}} accepts. Track the progress in My Bookings.",
+      "total": "Estimated total"
     },
     "error": {
       "requestFailed": "Error sending request. Please try again."
@@ -1509,7 +1513,11 @@
       "serviceTour": "Tour",
       "serviceTransfer": "Transfer",
       "subtitleLoja": "Your request is with {{nome}}. Once the agency accepts, you will be notified to pay and confirm your booking.",
-      "acceptedSubtitleFull": "Pay the full amount to confirm. Nothing to pay at pickup."
+      "acceptedSubtitleFull": "Pay the full amount to confirm. Nothing to pay at pickup.",
+      "cancelledTitle": "Request cancelled",
+      "cancelledSubtitle": "This request is no longer active. You can choose another date or another service.",
+      "topo": "Your request",
+      "servicos": "{{count}} services requested"
     },
     "step": {
       "sent": "Request sent",
@@ -1535,7 +1543,8 @@
     },
     "value": {
       "estimated": "Estimated amount",
-      "toPay": "Booking total"
+      "toPay": "Booking total",
+      "toPayPart": "Total ready to pay"
     },
     "button": {
       "track": "Track booking",
@@ -1559,6 +1568,22 @@
     "sinalLoja": {
       "parcial": "To confirm, {{nome}} asks for a {{pct}}% deposit via Pix, after accepting. You pay the rest when you board.",
       "completo": "To confirm, {{nome}} asks for the full amount via Pix, after accepting. Nothing to pay when you board."
+    },
+    "passos": {
+      "pedido": "Request",
+      "aceite": "Acceptance",
+      "pagamento": "Payment"
+    },
+    "pagar": {
+      "titulo": "How you pay",
+      "agora": "Now, to request",
+      "nada": "Nothing",
+      "sinal": "{{pct}}% deposit via Pix, after acceptance",
+      "completo": "Full amount via Pix, after acceptance",
+      "embarque": "Balance, at boarding",
+      "sinalAgora": "{{pct}}% deposit, to pay now",
+      "sinalMisto": "Deposit, to pay now",
+      "completoAgora": "Full amount, to pay now"
     }
   },
   "reviewsPg": {

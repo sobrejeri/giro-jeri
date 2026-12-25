@@ -238,6 +238,7 @@ export default function BookingDetail() {
         total_price:         total != null ? total : booking.total_amount,
         origin_text:         booking.origin_text || booking.pickup_place_name || null,
         destination_text:    booking.destination_text || booking.destination_place_name || null,
+        cover_image_url:     booking.cover_image_url || null,
         existing_booking_id: booking.id,
       },
     })

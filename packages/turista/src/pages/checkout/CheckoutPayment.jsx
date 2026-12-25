@@ -4,7 +4,9 @@ import SinalDoPedido from './SinalDoPedido'
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ShieldCheck, AlertCircle } from 'lucide-react'
+import { CarFront, Compass, AlertCircle } from 'lucide-react'
+import { DadosDoServico } from '../../components/ResumoDaReserva'
+import { BOTAO_CLARO, CARTAO, NotaSegura, TopoCheckout } from './pecas'
 import { api } from '../../lib/api'
 import { waSupportLink } from '../../lib/support'
 import { paymentMethodsDoBrick, formasAtivas } from '../../lib/formasPagamento'
@@ -974,12 +976,6 @@ function CheckoutPaymentInterno() {
 
   const total_price = isNaN(Number(rawPrice)) ? 0 : Number(rawPrice)
   const isPrivate   = booking_mode === 'private'
-  const subtitleParts = [
-    service_date,
-    service_time?.slice(0, 5),
-    // Num pedido com vários serviços a soma contava o mesmo casal duas vezes.
-    group_items?.length > 1 ? null : `${people_count} ${people_count === 1 ? 'pessoa' : 'pessoas'}`,
-  ].filter(Boolean)
 
   // PIX pelo Brick: cria o pagamento e leva à tela de QR + acompanhamento.
   async function handlePix(formData) {
@@ -1160,73 +1156,40 @@ function CheckoutPaymentInterno() {
     }
   }
 
+  // O pedido com vários serviços traz a própria lista; aqui fica só o serviço único.
+  const daReserva = groupItems[0] || {}
+  const tipo = [service_type === 'tour' ? t('payment.summary.tour') : t('payment.summary.transfer'),
+    service_type === 'tour' && (isPrivate ? t('payment.summary.private') : t('payment.summary.shared'))].filter(Boolean).join(' · ')
   return (
     <div className="min-h-screen">
-      <header className="bg-white px-4 pt-12 pb-4 sticky top-0 z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            className="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
-          >
-            <ChevronLeft size={20} className="text-gray-700" />
-          </button>
-          <h1 className="text-lg font-bold text-gray-900">{t('payment.title')}</h1>
-        </div>
-      </header>
+      <TopoCheckout titulo={t('payment.title')} onVoltar={() => navigate(-1)} passo={3} />
 
-      <main className="px-4 pt-4 pb-10 space-y-3">
-        {/* Resumo mini */}
-        <div className="bg-white rounded-2xl p-4 shadow-[0_1px_4px_rgba(0,0,0,0.05)] flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <p className="text-[11px] text-gray-400 mb-0.5">
-              {groupItems.length > 0
-                ? `Pedido · ${groupItems.length} serviços`
-                : `${service_type === 'tour' ? t('payment.summary.tour') : t('payment.summary.transfer')}${isPrivate ? ` · ${t('payment.summary.private')}` : ` · ${t('payment.summary.shared')}`}`}
-            </p>
-            {groupItems.length === 0 && (
-              <p className="text-[15px] font-bold text-gray-900 truncate">{service_name}</p>
-            )}
-            {/* Pedido em grupo: lista cada serviço (nome + tag) em vez de só
-                "N serviços", como aparece no card solo. */}
-            {groupItems.length > 0 && (
-              <div className="mt-1.5 space-y-1">
-                {groupItems.map((gi, i) => (
-                  <div key={i} className="flex items-center gap-1.5">
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${gi.type === 'tour' ? 'bg-brand/10 text-brand' : 'bg-sky-100 text-sky-700'}`}>
-                      {gi.type === 'tour' ? t('payment.summary.tour') : t('payment.summary.transfer')}
-                    </span>
-                    <span className="text-[12px] text-gray-700 truncate">{gi.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {subtitleParts.length > 0 && (
-              <p className="text-[12px] text-gray-400 mt-0.5">{subtitleParts.join(' · ')}</p>
-            )}
+      <main className="space-y-3 px-4 pb-10 pt-4">
+        {itensDoSinal.length <= 1 && (
+          <div className={CARTAO}>
+            <DadosDoServico
+              foto={cover_image_url || daReserva.cover_image_url}
+              Icone={service_type === 'transfer' ? CarFront : Compass}
+              tipo={tipo}
+              titulo={daReserva.name || service_name}
+              data={service_date}
+              hora={service_time?.slice(0, 5)}
+              pessoas={people_count}
+            />
           </div>
-          <div className="text-right shrink-0">
-            <p className="text-[10px] text-gray-400">{t('payment.summary.total')}</p>
-            <p className="text-[18px] font-bold text-brand">R$ {fmt(total_price)}</p>
-          </div>
-        </div>
+        )}
 
         {itensDoSinal.length > 1 ? (
           <SinalDoPedido itens={itensDoSinal} />
         ) : !reservaDoSinal ? (
-          <section className="bg-white rounded-2xl p-4 text-sm space-y-2" aria-label="Pagamento por sinal">
-            <h2 className="font-bold">Pagamento integral não disponível</h2>
-            <p>Abra a reserva aceita em Minhas Reservas para pagar o sinal.</p>
-            <p>Não pague um Pix antigo emitido pelo valor integral.</p>
-            <button type="button" className="font-bold text-brand" onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
+          <section className={`${CARTAO} space-y-3 p-4`} aria-label="Pagamento por sinal">
+            <h2 className="text-[16px] font-bold text-gray-900">Pagamento integral não disponível</h2>
+            <p className="text-[14px] leading-snug text-gray-700">Abra a reserva aceita em Minhas Reservas para pagar o sinal. Não pague um Pix antigo emitido pelo valor integral.</p>
+            <button type="button" className={BOTAO_CLARO} onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
           </section>
         ) : <PixSinal key={reservaDoSinal} reserva={reservaDoSinal} />}
 
-        <div className="bg-green-50 rounded-2xl p-3.5 border border-green-100">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck size={16} className="text-green-500 shrink-0 mt-0.5" />
-            <p className="text-[11px] text-green-700 leading-relaxed">{t('payment.secureNote')}</p>
-          </div>
-        </div>
+        <NotaSegura>{t('payment.secureNote')}</NotaSegura>
       </main>
     </div>
   )

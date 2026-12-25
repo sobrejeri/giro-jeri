@@ -1,13 +1,24 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ShieldCheck, CreditCard, Loader2, Copy, Check } from 'lucide-react'
+import { CreditCard, ParkingSquare } from 'lucide-react'
+import { format } from 'date-fns'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { FormularioCartaoPagarme } from './checkout/CheckoutPayment'
 import { tabelaDeParcelas } from '../lib/parcelamento'
+import Miniatura from '../components/Miniatura'
+import { BOTAO_CHEIO, CARTAO, CodigoPix, Contagem, Esperando, NotaSegura, SeloPix, TopoCheckout } from './checkout/pecas'
 
 const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const quando = (iso) => { try { return format(new Date(iso), 'dd/MM, HH:mm') } catch { return null } }
+
+/** Marca de escolhido, igual no Pix e no cartão. */
+const Marca = ({ on }) => (
+  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-brand' : 'border-gray-400'}`}>
+    {on && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}
+  </span>
+)
 
 export default function EstacionamentoPagamento() {
   const { id } = useParams()
@@ -45,27 +56,38 @@ export default function EstacionamentoPagamento() {
     return { status: 'rejected' }
   }
 
+  const periodo = [['Entrada', quando(r.start_at)], ['Saída', quando(r.end_at)], ['Diárias', r.units]].filter(([, v]) => v)
   return (
-    <div className="pb-10">
-      <header className="flex items-center gap-3 px-4 h-14 border-b border-gray-100">
-        <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center active:scale-95"><ChevronLeft size={20} className="text-gray-700" /></button>
-        <h1 className="text-lg font-bold text-gray-900">Pagamento</h1>
-      </header>
+    <div className="min-h-screen bg-[#f1f2f4] pb-10 max-lg:-mb-[68px] max-lg:pb-28">
+      <TopoCheckout titulo="Pagamento" onVoltar={() => navigate(-1)} passo={podePagar ? 3 : 0} />
 
-      <main className="px-4 pt-4 space-y-3">
-        <div className="bg-white rounded-2xl p-4 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-[11px] text-gray-400">Estacionamento · {r.code}</p>
-            <p className="text-[15px] font-bold text-gray-900">{r.units} diária(s)</p>
+      <main className="mx-auto max-w-[560px] space-y-3 px-4 pt-4">
+        <section className={`${CARTAO} p-4`}>
+          <div className="flex items-center gap-3">
+            <Miniatura Icone={ParkingSquare} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] text-gray-600">Vaga reservada</p>
+              <h2 className="text-[17px] font-bold leading-snug text-gray-900">Estacionamento</h2>
+              <p className="text-[12px] text-gray-600">{r.code}</p>
+            </div>
           </div>
-          <p className="text-[18px] font-extrabold text-brand">{fmt(r.total_amount)}</p>
-        </div>
+          <dl className="mt-4 flex gap-3 rounded-xl bg-gray-50 px-3.5 py-3">
+            {periodo.map(([rotulo, v]) => <div key={rotulo} className="min-w-0 flex-1 last:flex-none">
+              <dt className="text-[12px] text-gray-600">{rotulo}</dt><dd className="text-[14px] font-bold text-gray-900">{v}</dd>
+            </div>)}
+          </dl>
+        </section>
 
         {!podePagar ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-[13px] text-amber-700">Esta reserva não está liberada para pagamento.</div>
+          <p className="rounded-2xl bg-amber-50 p-4 text-[14px] leading-snug text-amber-900">Esta reserva não está liberada para pagamento.</p>
         ) : (
-          <div className="bg-white rounded-2xl p-4 shadow-sm space-y-3">
-            <p className="text-[14px] font-bold text-gray-900">Escolha como pagar</p>
+          <section className={CARTAO}>
+            <div className="flex items-baseline justify-between gap-3 border-b border-gray-200 p-4">
+              <h2 className="text-[14px] text-gray-600">Total a pagar</h2>
+              <p className="whitespace-nowrap text-[24px] font-bold leading-tight text-gray-900">{fmt(r.total_amount)}</p>
+            </div>
+            <div className="space-y-3 p-4">
+            {pixAtivo && cartaoAtivo && <p className="text-[15px] font-bold text-gray-900">Escolha como pagar</p>}
 
             {/* Pix */}
             {pixAtivo && (
@@ -74,6 +96,7 @@ export default function EstacionamentoPagamento() {
                 total={r.total_amount}
                 emailPadrao={user?.email || ''}
                 precisaEmail={!user?.email}
+                unico={!cartaoAtivo}
                 aberto={metodo === 'pix'}
                 onAbrir={() => setMetodo(metodo === 'pix' ? null : 'pix')}
                 onPago={pago}
@@ -83,13 +106,11 @@ export default function EstacionamentoPagamento() {
             {/* Cartão */}
             {cartaoAtivo && (
               <div>
-                <button onClick={() => setMetodo(metodo === 'cartao' ? null : 'cartao')}
-                  className={`w-full flex items-center gap-3 rounded-xl border px-3 py-3 text-left ${metodo === 'cartao' ? 'border-brand bg-brand/5' : 'border-gray-200'}`}>
-                  <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${metodo === 'cartao' ? 'border-brand' : 'border-gray-300'}`}>
-                    {metodo === 'cartao' && <span className="w-2 h-2 rounded-full bg-brand" />}
-                  </span>
-                  <CreditCard size={18} className="text-gray-700" />
-                  <span className="flex-1"><span className="block text-[14px] font-semibold text-gray-900">Cartão de crédito</span><span className="block text-[11px] text-gray-500">Parcele em até {maxParcelas}x</span></span>
+                <button type="button" aria-expanded={metodo === 'cartao'} onClick={() => setMetodo(metodo === 'cartao' ? null : 'cartao')}
+                  className={`flex min-h-[60px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left ${metodo === 'cartao' ? 'border-brand bg-brand/5' : 'border-gray-300'}`}>
+                  <Marca on={metodo === 'cartao'} />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100"><CreditCard size={18} className="text-gray-800" /></span>
+                  <span className="flex-1"><span className="block text-[15px] font-semibold leading-tight text-gray-900">Cartão de crédito</span><span className="block text-[12px] text-gray-600">Parcele em até {maxParcelas}x</span></span>
                 </button>
                 {metodo === 'cartao' && (
                   <div className="mt-3">
@@ -100,33 +121,39 @@ export default function EstacionamentoPagamento() {
             )}
 
             {!pixAtivo && !cartaoAtivo && (
-              <p className="text-[13px] text-amber-700">Nenhuma forma de pagamento disponível no momento.</p>
+              <p className="text-[14px] text-amber-800">Nenhuma forma de pagamento disponível no momento.</p>
             )}
-          </div>
+            </div>
+          </section>
         )}
 
-        <p className="text-[11px] text-gray-400 flex items-center gap-1.5 px-1">
-          <ShieldCheck size={13} className="text-emerald-500" /> Pagamento seguro. Você recebe a confirmação após o pagamento.
-        </p>
+        <NotaSegura>Pagamento seguro. Você recebe a confirmação após o pagamento.</NotaSegura>
       </main>
     </div>
   )
 }
 
 // ── Bloco de Pix: escolhe, gera QR e fica consultando até confirmar ───────────
-function BlocoPix({ id, total, emailPadrao, precisaEmail, aberto, onAbrir, onPago }) {
+function BlocoPix({ id, total, emailPadrao, precisaEmail, unico, aberto, onAbrir, onPago }) {
   const [email, setEmail] = useState(emailPadrao)
   const [pix, setPix] = useState(null) // { pix_code, qr_base64, expires_at }
   const [gerando, setGerando] = useState(false)
   const [erro, setErro] = useState('')
-  const [copiado, setCopiado] = useState(false)
-  const pollRef = useRef(null)
 
   const emailOk = !precisaEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '')
 
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current) }, [])
-  // Para de pollar se o bloco fechar.
-  useEffect(() => { if (!aberto && pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }, [aberto])
+  // Confere até confirmar enquanto o bloco estiver aberto. Fechar e abrir de novo
+  // (para olhar o cartão) volta a conferir, e voltar do app do banco confere na hora.
+  const vigia = aberto && !!pix
+  useEffect(() => {
+    if (!vigia) return undefined
+    let ativo = true
+    const conferir = () => api.parkingPixStatus(id).then((s) => { if (ativo && s?.paid) { ativo = false; onPago?.() } }).catch(() => { /* tenta de novo */ })
+    const volta = () => { if (document.visibilityState === 'visible') conferir() }
+    const relogio = setInterval(conferir, 4000)
+    document.addEventListener('visibilitychange', volta)
+    return () => { ativo = false; clearInterval(relogio); document.removeEventListener('visibilitychange', volta) }
+  }, [vigia, id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function gerar() {
     setErro(''); setGerando(true)
@@ -135,63 +162,50 @@ function BlocoPix({ id, total, emailPadrao, precisaEmail, aberto, onAbrir, onPag
       if (resp?.already) { onPago?.(); return }
       if (!resp?.pix_code && !resp?.qr_base64) throw new Error('Não foi possível gerar o Pix.')
       setPix(resp)
-      // Polling do status até confirmar.
-      pollRef.current = setInterval(async () => {
-        try { const s = await api.parkingPixStatus(id); if (s?.paid) { clearInterval(pollRef.current); pollRef.current = null; onPago?.() } } catch { /* tenta de novo */ }
-      }, 4000)
     } catch (e) { setErro(e?.message || 'Não foi possível gerar o Pix.') }
     finally { setGerando(false) }
   }
 
-  function copiar() {
-    try { navigator.clipboard.writeText(pix.pix_code); setCopiado(true); setTimeout(() => setCopiado(false), 2000) } catch { /* sem clipboard */ }
-  }
-
   return (
     <div>
-      <button onClick={onAbrir}
-        className={`w-full flex items-center gap-3 rounded-xl border px-3 py-3 text-left ${aberto ? 'border-[#32BCAD] bg-[#32BCAD]/5' : 'border-gray-200'}`}>
-        <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${aberto ? 'border-[#32BCAD]' : 'border-gray-300'}`}>
-          {aberto && <span className="w-2 h-2 rounded-full bg-[#32BCAD]" />}
-        </span>
-        <span className="w-8 h-8 rounded-full bg-[#32BCAD] flex items-center justify-center shrink-0">
-          <img src={import.meta.env.BASE_URL + 'logos/pix.svg'} alt="" aria-hidden="true" className="w-4 h-4" onError={(e) => { e.currentTarget.style.display = 'none' }} />
-        </span>
-        <span className="flex-1"><span className="block text-[14px] font-semibold text-gray-900">Pix</span><span className="block text-[11px] text-gray-500">Aprovação na hora, sem cadastro</span></span>
-      </button>
+      {unico ? (
+        <div className="flex items-center gap-3">
+          <SeloPix />
+          <p className="min-w-0 flex-1 text-[15px] font-bold text-gray-900">Pague com Pix</p>
+          {pix && <Contagem ate={pix.expires_at} />}
+        </div>
+      ) : (
+        <button type="button" aria-expanded={aberto} onClick={onAbrir}
+          className={`flex min-h-[60px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left ${aberto ? 'border-brand bg-brand/5' : 'border-gray-300'}`}>
+          <Marca on={aberto} />
+          <SeloPix tamanho="h-9 w-9" />
+          <span className="flex-1"><span className="block text-[15px] font-semibold leading-tight text-gray-900">Pix</span><span className="block text-[12px] text-gray-600">Aprovação na hora</span></span>
+          {aberto && pix && <Contagem ate={pix.expires_at} />}
+        </button>
+      )}
 
-      {aberto && (
-        <div className="mt-3 space-y-3">
+      {(aberto || unico) && (
+        <div className="mt-4 space-y-4">
           {!pix ? (
             <>
               {precisaEmail && (
-                <div>
-                  <label className="block text-[12px] font-semibold text-gray-700 mb-1">Seu e-mail</label>
+                <label className="block text-[14px] font-semibold text-gray-900">Seu e-mail
                   <input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com"
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-[14px] outline-none focus:border-[#32BCAD]" />
-                  <p className="text-[11px] text-gray-500 mt-1">Obrigatório para emitir o Pix.</p>
-                </div>
+                    className="mt-1.5 block h-[50px] w-full rounded-xl border border-gray-300 px-3.5 text-[16px] font-normal outline-none placeholder:text-gray-500 focus:border-brand focus:ring-2 focus:ring-brand/20" />
+                  <span className="mt-1 block text-[12px] font-normal text-gray-600">Obrigatório para emitir o Pix.</span>
+                </label>
               )}
-              {erro && <p className="text-[12px] text-red-600">{erro}</p>}
-              <button onClick={gerar} disabled={gerando || !emailOk}
-                className="w-full flex items-center justify-center gap-2 bg-[#32BCAD] text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] disabled:opacity-60">
-                {gerando ? <><Loader2 size={17} className="animate-spin" /> Gerando o Pix…</> : <>Pagar {fmt(total)} com Pix</>}
+              {erro && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-3 text-[14px] leading-snug text-red-800">{erro}</p>}
+              <button type="button" onClick={gerar} disabled={gerando || !emailOk} className={BOTAO_CHEIO}>
+                {gerando ? 'Gerando o Pix…' : `Gerar Pix de ${fmt(total)}`}
               </button>
             </>
           ) : (
-            <div className="text-center">
-              {pix.qr_base64 && <img src={`data:image/png;base64,${pix.qr_base64}`} alt="QR Code Pix" className="mx-auto w-52 h-52" />}
-              <p className="text-[12px] text-gray-500 mt-2">Escaneie o QR no app do seu banco, ou copie o código:</p>
-              <div className="mt-2 flex items-center gap-2">
-                <input readOnly value={pix.pix_code || ''} className="flex-1 min-w-0 rounded-xl border border-gray-200 px-3 py-2 text-[11px] text-gray-600 bg-gray-50" />
-                <button onClick={copiar} className="shrink-0 bg-gray-900 text-white rounded-xl px-3 py-2 text-[12px] font-semibold flex items-center gap-1">
-                  {copiado ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
-                </button>
-              </div>
-              <div className="mt-3 flex items-center justify-center gap-2 text-[12px] text-gray-500">
-                <Loader2 size={14} className="animate-spin" /> Aguardando o pagamento… a reserva confirma automaticamente.
-              </div>
-            </div>
+            <>
+              <CodigoPix codigo={pix.pix_code || ''} qrBase64={pix.qr_base64} valor={fmt(total)} onErro={setErro} />
+              {erro && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-3 text-[14px] leading-snug text-red-800">{erro}</p>}
+              <Esperando />
+            </>
           )}
         </div>
       )}
