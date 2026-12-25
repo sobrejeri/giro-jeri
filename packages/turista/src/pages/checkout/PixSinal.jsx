@@ -4,6 +4,24 @@ import {useQueryClient} from '@tanstack/react-query'
 import {CheckCircle2} from 'lucide-react'
 import {api} from '../../lib/api'
 const moeda=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
+// O QR é renderizado localmente a partir do mesmo código retornado pela API.
+// Não solicita outro Pix nem envia o código a um serviço de imagens.
+function PixQr({codigo}){
+ const [img,setImg]=useState('')
+ const [falhou,setFalhou]=useState(false)
+ useEffect(()=>{
+  let ativo=true
+  import('qrcode').then(m=>(m.default||m).toDataURL(codigo,{width:512,margin:4,errorCorrectionLevel:'M'}))
+   .then(url=>{if(ativo)setImg(url)})
+   .catch(()=>{if(ativo)setFalhou(true)})
+  return ()=>{ativo=false}
+ },[codigo])
+ return <div className="text-center space-y-2">
+  <p className="font-semibold">Escaneie o QR Code no app do seu banco</p>
+  {img?<img src={img} alt="QR Code Pix da reserva" width={256} height={256} className="mx-auto block w-full max-w-[256px] h-auto rounded-xl border border-gray-200"/>:!falhou?<p role="status" className="text-gray-500">Preparando QR Code…</p>:<p role="status" className="text-gray-600">Não foi possível exibir o QR Code. Use o Pix Copia e Cola abaixo.</p>}
+  <p className="text-gray-600">Está usando o mesmo celular? Copie o código abaixo.</p>
+ </div>
+}
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
 export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',aoUsarCpf}){
  const {id}=useParams()
@@ -76,6 +94,7 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
  </>}
  {v.estado==='pendente'&&v.codigo&&<>
  <p>Válido até {new Date(v.vence).toLocaleTimeString('pt-BR')}</p>
+ <PixQr key={v.codigo} codigo={v.codigo}/>
  <textarea aria-label="Pix copia e cola" className="w-full p-2 border rounded-xl" readOnly value={v.codigo} onFocus={e=>e.target.select()}/>
  <button type="button" className="bg-brand text-white w-full rounded-xl p-3 font-bold" onClick={async()=>{try{await navigator.clipboard.writeText(v.codigo);copia(true)}catch{falha('Selecione e copie o código acima.')}}}>{copiado?'Pix copiado':'Copiar Pix'}</button>
  </>}
