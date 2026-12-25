@@ -5,7 +5,7 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Send, Clock, ArrowRight, Home, Calendar, Users, CheckCircle2, CreditCard } from 'lucide-react'
 import { SinalExterno, useSinalExterno } from '../../components/SinalExterno'
-import { reais, sinalDe } from '../../lib/sinal'
+import { reais, sinalDe, pctSinal, pagaTudo } from '../../lib/sinal'
 import { api } from '../../lib/api'
 import { useLoja } from '../../loja/LojaContext'
 import { resolveStatusReserva } from '../../lib/statusReserva'
@@ -87,6 +87,7 @@ export default function CheckoutSolicitado() {
     name: b.service_name || (b.service_type === 'tour' ? t('checkoutPg.solicitado.serviceTour') : t('checkoutPg.solicitado.serviceTransfer')),
     type: b.service_type,
     amount: Number(b.total_amount || 0),
+    sinal_pct: b.sinal_pct,
   }))
 
   // No carrinho separado, o cartão mostra o pedido que já dá para pagar.
@@ -122,6 +123,9 @@ export default function CheckoutSolicitado() {
   const value     = isBatch
     ? (groupPayTotal || groupActive.reduce((s, b) => s + Number(b.total_amount || 0), 0) || batchEstimate)
     : (live?.total_amount ?? amount ?? display_total ?? total_price)
+  // Na loja da agência, a porcentagem do sinal é a que ela pediu no dia do pedido.
+  const pct = pctSinal(isBatch ? paraPagar[0] : live)
+  const tudo = pct === 100 && (!isBatch || paraPagar.every(pagaTudo))
   const payAmount = isBatch ? groupPayTotal : (Number(live?.total_amount ?? value) || 0)
 
   // Mesmo fluxo de pagamento do detalhe da reserva (BookingDetail.handlePay):
@@ -169,7 +173,7 @@ export default function CheckoutSolicitado() {
   const title = accepted ? t('checkoutPg.solicitado.acceptedTitle')
     : done ? t('checkoutPg.solicitado.confirmedTitle')
     : t('checkoutPg.solicitado.title')
-  const subtitle = accepted ? t('checkoutPg.solicitado.acceptedSubtitle')
+  const subtitle = accepted ? t(tudo ? 'checkoutPg.solicitado.acceptedSubtitleFull' : 'checkoutPg.solicitado.acceptedSubtitle')
     : done ? t('checkoutPg.solicitado.confirmedSubtitle')
     : nome ? t('checkoutPg.solicitado.subtitleLoja', { nome }) : t('checkoutPg.solicitado.subtitle')
 
@@ -323,7 +327,7 @@ export default function CheckoutSolicitado() {
                 className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-4 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-60"
               >
                 <CreditCard size={17} />
-                {t('checkoutPg.button.payNow')}{!isBatch && value > 0 && ` · ${reais(sinalDe(value))}`}
+                {tudo ? t('checkoutPg.button.payFull') : t('checkoutPg.button.payNow', { pct })}{!isBatch && value > 0 && ` · ${reais(sinalDe(value, pct))}`}
               </button>
               <button
                 onClick={() => navigate(booking_id ? `/minhas-reservas/${booking_id}` : '/minhas-reservas')}

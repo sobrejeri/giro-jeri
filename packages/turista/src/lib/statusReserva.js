@@ -55,6 +55,8 @@ export function resolveStatusReserva(b) {
 export function sinalEmAberto(booking) {
   if (booking?.status_commercial !== 'paid' || booking.payment_model !== 'deposit') return false
   if (booking.saldo_whatsapp?.saldo_recebido) return false
+  // Loja que pede o valor completo: não sobra saldo para o embarque.
+  if (booking.sinal?.saldo_centavos === 0) return false
   return booking.status_operational !== 'completed'
 }
 

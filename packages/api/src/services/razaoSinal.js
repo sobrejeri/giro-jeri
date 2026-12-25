@@ -1,6 +1,7 @@
 // Receita das reservas pagas por SINAL, no formato das linhas do financial_ledger.
 //
-// Hoje o cliente paga só 15% pelo app e o resto no embarque. Essa confirmação não
+// O cliente paga o sinal pelo app (15%, ou o que a loja da agência pede no plano
+// Completo) e o resto no embarque. Essa confirmação não
 // passa por `payments`/`financial_ledger`, e por isso o painel do admin e o
 // Financeiro do operador ficavam em R$ 0,00 mesmo com reservas pagas. Aqui a conta
 // é LIDA dos registros do próprio sinal: vale para trás, e uma reserva cancelada

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { api, consultaTemporadas } from '../../lib/api'
 import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
+import SinalDaLoja from '../../components/SinalDaLoja'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
@@ -911,7 +912,7 @@ function CheckoutSummaryInner() {
                     value={couponInput}
                     onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
                     placeholder={t('checkoutPg.coupon.placeholder')}
-                    className="flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[13px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
+                    className="min-w-0 flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[13px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
                   />
                   <button
                     onClick={applyCouponCode}
@@ -934,6 +935,8 @@ function CheckoutSummaryInner() {
             </div>
           </div>
         </div>
+
+        <SinalDaLoja className="!bg-white border border-gray-100" />
 
         {/* Cancel policy */}
         <div className="bg-blue-50 rounded-2xl p-3.5 border border-blue-100">

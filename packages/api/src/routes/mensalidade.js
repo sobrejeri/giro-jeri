@@ -10,6 +10,7 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import { ANO, PACOTES, PERIODOS, descontoAnual, precoAnual, precoDoPacote, situacao, hojeFortaleza, somarDias, vencimentoAoPagar, vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade, esquecer, planosProntos, semTabela } from '../services/mensalidade.js';
 import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
+import { sinalLiberado } from '../services/lojaPedidos.js';
 import { gerarCobranca, statusCobranca, pixDisponivel } from '../services/mensalidadePix.js';
 import { notifyAdmins, notifyUser } from '../services/notify.js';
 
@@ -60,7 +61,7 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
     const pacotes = s.plano === 'cortesia' || !(await planosProntos()) ? [] : Object.keys(PACOTES)
       .map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(linha, a, id) }))
       .filter((p) => p.valor).map((p) => ({ ...p, ...vencimentoAoPagar(linha, p.id, p.valor, pagos?.[0]), ...anual(p) }));
-    res.json({ ...s, valor, pacote_nome: PACOTES[s.pacote] || null, pacotes, comissao: await comissaoDaTuriva(req.user.id), desconto_anual: desconto, pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, pix_automatico: s.plano !== 'cortesia' && a.pix_automatico === 'true' && pixDisponivel() && !!(valor || pacotes.length), whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
+    res.json({ ...s, valor, pacote_nome: PACOTES[s.pacote] || null, pacotes, comissao: await comissaoDaTuriva(req.user.id), escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, pix: a.pix_chave ? { chave: a.pix_chave, nome: a.pix_nome } : null, pix_automatico: s.plano !== 'cortesia' && a.pix_automatico === 'true' && pixDisponivel() && !!(valor || pacotes.length), whatsapp: a.whatsapp_support_number || null, abertos, pagamentos: pagos || [] });
   } catch (err) { next(err); }
 });
 

@@ -37,7 +37,7 @@ function Comparativo({ info, escolhido, onEscolher, escuro = false }) {
   const comPreco = info.planos.length > 0
   const base = 'mt-2 flex min-h-[40px] w-full items-center justify-center gap-1 rounded-xl px-1 text-[13px] font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand '
   return <>
-    <ComparaPlanos escuro={escuro} planos={info.planos} desconto={info.desconto_anual} comissao={info.comissao} topo={(id, nome) => (info.planos.some((p) => p.id === id) ? <button type="button" aria-pressed={escolhido === id} aria-label={(escolhido === id ? 'Escolhido: ' : 'Escolher ') + nome} onClick={() => onEscolher(id)}
+    <ComparaPlanos escuro={escuro} planos={info.planos} desconto={info.desconto_anual} comissao={info.comissao} sinal={info.escolhe_sinal} topo={(id, nome) => (info.planos.some((p) => p.id === id) ? <button type="button" aria-pressed={escolhido === id} aria-label={(escolhido === id ? 'Escolhido: ' : 'Escolher ') + nome} onClick={() => onEscolher(id)}
       className={base + (escolhido === id ? 'bg-brand text-white' : escuro ? 'border border-white/30 text-white' : 'border border-gray-300 text-gray-900')}>{escolhido === id && <Check size={15} strokeWidth={3} aria-hidden="true"/>}{escolhido === id ? 'Escolhido' : 'Escolher'}</button> : null)}/>
     <p className={'mt-3 text-[13px] leading-relaxed ' + (escuro ? 'text-white/60' : 'text-gray-600')}>{info.dias_gratis > 0 ? (comPreco ? 'Escolher agora é opcional: você' : 'Você') + ' decide quando o período grátis terminar, sem cobrança automática.' : 'Nada é cobrado agora: o plano é combinado na aprovação.'} Zero comissão vale para as vendas na sua loja; a taxa do Mercado Pago é à parte.</p>
   </>

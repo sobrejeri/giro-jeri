@@ -15,7 +15,7 @@ import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
-import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
@@ -690,7 +690,7 @@ router.get('/quotes', authenticate, async (req, res, next) => {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(await soDaLoja('translado', data, req.query.loja))));
+    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(await anexarPctNasCotacoes(await soDaLoja('translado', data, req.query.loja)))));
   } catch (err) { next(err); }
 });
 

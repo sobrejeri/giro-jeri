@@ -33,6 +33,11 @@ export const semCotacao = async (user, db = supabase) => {
   const id = user?.id ?? user;
   return !!id && (!user?.user_type || user.user_type === 'operator') && (await linhaDaAgencia(id, db))?.pacote === 'essencial';
 };
+// Plano Completo em dia: vale para o que só ele tem (sinal escolhido pela agência).
+export const noCompleto = async (id, db = supabase) => {
+  const linha = id ? await linhaDaAgencia(id, db) : null;
+  return linha?.pacote === 'completo' && !situacao(linha).bloqueada;
+};
 export const NO_COMPLETO = 'Serviço sob cotação faz parte do plano Completo. No Essencial, cadastre com valor fixo.';
 export const COTACAO_NO_COMPLETO = 'Responder cotações do site oficial faz parte do plano Completo.';
 let essenciais = { ate: 0, ids: [] };

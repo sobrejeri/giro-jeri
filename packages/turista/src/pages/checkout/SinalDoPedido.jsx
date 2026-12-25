@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown } from 'lucide-react'
 import PixSinal from './PixSinal'
+import { pagaTudo } from '../../lib/sinal'
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -24,10 +25,12 @@ export default function SinalDoPedido({ itens }) {
     })
   }
 
+  // Loja que pede o valor completo: nenhum serviço deixa saldo para o embarque.
+  const tudo = itens.every(pagaTudo)
   return (
-    <section className="space-y-2.5" aria-label="Sinal de cada serviço">
+    <section className="space-y-2.5" aria-label={tudo ? 'Pagamento de cada serviço' : 'Sinal de cada serviço'}>
       <p className="px-1 text-[13px] text-gray-600">
-        Cada serviço tem o próprio Pix de sinal.
+        Cada serviço tem o próprio Pix{tudo ? '' : ' de sinal'}.
         <strong className="text-gray-900"> {pagos.length} de {itens.length} pagos.</strong>
       </p>
       {itens.map((i) => {
@@ -41,8 +44,8 @@ export default function SinalDoPedido({ itens }) {
                 <span className="block text-[12px] text-gray-500">Total {moeda(i.amount)}</span>
               </span>
               {pago
-                ? <span className="flex items-center gap-1 text-[12px] font-bold text-green-600"><CheckCircle2 size={15} /> Sinal pago</span>
-                : !on && <span className="text-[13px] font-bold text-brand shrink-0">Pagar sinal</span>}
+                ? <span className="flex items-center gap-1 text-[12px] font-bold text-green-600"><CheckCircle2 size={15} /> {pagaTudo(i) ? 'Pago' : 'Sinal pago'}</span>
+                : !on && <span className="text-[13px] font-bold text-brand shrink-0">{pagaTudo(i) ? 'Pagar' : 'Pagar sinal'}</span>}
               <ChevronDown size={17} className={`text-gray-400 shrink-0 transition-transform ${on ? 'rotate-180' : ''}`} />
             </button>
             {on && <div className="px-3 pb-3"><PixSinal reserva={i.id} aoPagar={() => pagou(i.id)} embutido cpfInicial={cpf} aoUsarCpf={setCpf} /></div>}
@@ -53,7 +56,7 @@ export default function SinalDoPedido({ itens }) {
         <div role="status" className="rounded-2xl border border-emerald-200 bg-white p-5 text-center space-y-3">
           <CheckCircle2 size={44} className="mx-auto text-emerald-500" />
           <p className="font-bold text-[16px] text-gray-900">Tudo pago por aqui!</p>
-          <p className="text-[13px] text-gray-600">Seus {itens.length} serviços estão confirmados. O restante você paga no embarque de cada um.</p>
+          <p className="text-[13px] text-gray-600">Seus {itens.length} serviços estão confirmados. {tudo ? 'Nada a pagar no embarque.' : 'O restante você paga no embarque de cada um.'}</p>
           <Link to="/minhas-reservas" className="block rounded-xl bg-brand p-3 text-[14px] font-bold text-white">Ver minhas reservas</Link>
         </div>
       )}

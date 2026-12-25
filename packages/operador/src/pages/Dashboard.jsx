@@ -1203,7 +1203,8 @@ function ControleSinais({admin,operador}){
  const [filtro,setFiltro]=useState('')
  const [ocupado,setOcupado]=useState(false)
  const q=useQuery({queryKey:['sinais-admin',admin],queryFn:()=>api.sinaisAdmin(),refetchInterval:60000,retry:1,gcTime:0})
- const lista=Array.isArray(q.data?.lista)?q.data.lista:[]
+ // Pagou o valor completo pela loja: não há saldo a receber, só o Admin precisa ver.
+ const lista=(Array.isArray(q.data?.lista)?q.data.lista:[]).filter(x=>!operador||x.saldo>0)
  const pendente=x=>x.pedido&&!x.decisao&&!x.cancelada
  const moeda=n=>(n/100).toLocaleString('pt-BR',{currency:'BRL',style:'currency'})
  const nomes={embarcar:'Confirmar embarque',concluir:'Concluir teste',pedir:'Abrir revisão',aprovar:'Aprovar cancelamento',recusar:'Recusar cancelamento',receber:'Confirmar saldo recebido'}
@@ -1219,7 +1220,7 @@ function ControleSinais({admin,operador}){
  // da tela dizendo "0 pendentes". Com um item na lista (ou erro), ele aparece.
  if(operador&&!lista.length&&!q.isError&&!erro)return null
  return <details className="rounded-2xl border bg-white p-4">
-  <summary className="cursor-pointer font-bold">{operador?'Saldos presenciais · '+lista.filter(x=>x.iniciado&&!x.recebido&&!x.cancelada&&!pendente(x)).length+' pendentes':'Sinais e cancelamentos · '+lista.filter(pendente).length+' em revisão'}</summary>
+  <summary className="cursor-pointer font-bold">{operador?'Saldos presenciais · '+lista.filter(x=>x.saldo>0&&x.iniciado&&!x.recebido&&!x.cancelada&&!pendente(x)).length+' pendentes':'Sinais e cancelamentos · '+lista.filter(pendente).length+' em revisão'}</summary>
   <p className="my-2 text-sm">{operador?'Identifique o motorista no despacho. Após o embarque, inicie a corrida e confirme o saldo somente quando o recebimento for informado.':'A aprovação cancela a reserva. Confira a agenda e avise os envolvidos. Qualquer devolução exige análise separada.'}</p>
   {!operador&&<ControleSinaisExternos adminId={admin}/>}
   <input aria-label="Código da reserva" className="rounded-xl border p-2 w-full" placeholder="Buscar pelo código da reserva" value={filtro} onChange={e=>setFiltro(e.target.value)}/>
@@ -1233,14 +1234,14 @@ function ControleSinais({admin,operador}){
     {x.whatsapp&&<p className="text-gray-600">Cotação fechada pelo WhatsApp</p>}
     {x.teste&&<p className="text-amber-800">Teste isolado · Pix real, saldo simulado{x.concluido?' · Concluído':''}</p>}
     {x.pendencia&&<p>Conferir pagamento no Mercado Pago.</p>}
-    <p>Sinal {moeda(x.sinal)} · {x.pago?'Confirmado':'Sem confirmação'}</p>
-    <p>Saldo {moeda(x.saldo)} · {x.recebido?'Recebido em '+new Date(x.recebido).toLocaleString('pt-BR'):x.cancelada?'Reserva cancelada':'Recebimento não registrado'}</p>
+    <p>{x.saldo===0?'Valor completo':'Sinal'} {moeda(x.sinal)} · {x.pago?'Confirmado':'Sem confirmação'}</p>
+    <p>{x.saldo===0?'Sem saldo no embarque':<>Saldo {moeda(x.saldo)} · {x.recebido?'Recebido em '+new Date(x.recebido).toLocaleString('pt-BR'):x.cancelada?'Reserva cancelada':'Recebimento não registrado'}</>}</p>
     <p className="font-semibold">{x.cancelada?'Cancelada':pendente(x)?'Em revisão':x.decisao==='recusar'?'Cancelamento recusado':'Sem pedido'}</p>
     {!x.cancelada&&<div className="mt-2 flex flex-wrap gap-2">
      {operador?(pendente(x)?<span>Em análise pelo Admin</span>:x.pago&&!x.recebido&&!x.pendencia&&(x.iniciado?botao('receber'):<span>Aguardando início pelo operador.</span>)):pendente(x)?<>{!x.iniciado&&!x.recebido&&botao('aprovar')}{botao('recusar')}</>:<>
       {!x.pedido&&!x.iniciado&&botao('pedir')}
       {x.manual&&x.teste&&x.recebido&&!x.concluido&&botao('concluir')}
-      {!x.whatsapp&&!x.recebido&&x.pago&&(x.iniciado?botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
+      {!x.whatsapp&&!x.recebido&&x.pago&&(x.iniciado?x.saldo>0&&botao('receber'):x.manual?botao('embarcar'):<span>Aguardando embarque ou início registrado.</span>)}
      </>}
     </div>}
    </article>

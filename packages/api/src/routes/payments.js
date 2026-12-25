@@ -4207,11 +4207,13 @@ function avisarAdminRecusa({ bookingId = null, code = null, valor = null, motivo
 }
 
 // Com `payment.sinal` ({ sinal, saldo, total } em centavos) o cliente pagou só a
-// entrada: os textos dizem quanto falta e onde pagar.
+// entrada: os textos dizem quanto falta e onde pagar. Saldo zero = a loja pede o
+// valor completo, e nada fica para o embarque.
 export function notifyBookingPaid(booking, payment = null) {
   if (!booking || isPrivateOperatorFixture(booking.id)) return
   const sinal = payment?.sinal || null
-  const saldo = sinal ? brl(sinal.saldo / 100) : null
+  const parcial = sinal?.saldo > 0
+  const saldo = parcial ? brl(sinal.saldo / 100) : null
 
   // Pontos de fidelidade (item 9): 1 ponto por R$ 1 pago. Idempotente.
   // No sinal, o resto só é pago no embarque: os pontos entram na conclusão.
@@ -4226,14 +4228,14 @@ export function notifyBookingPaid(booking, payment = null) {
   {
     const valor  = brl(payment?.amount_gross ?? booking.total_amount)
     const metodo = labelMetodo(payment)
-    const partes = [sinal ? 'Sinal recebido' : 'Recebimento aprovado']
+    const partes = [parcial ? 'Sinal recebido' : 'Recebimento aprovado']
     if (valor)  partes.push(valor)
     const linha1 = partes.join(' — ')
-    const detalhe = [metodo, booking.booking_code, sinal && `saldo de ${saldo} no embarque`].filter(Boolean).join(' · ')
+    const detalhe = [metodo, booking.booking_code, parcial ? `saldo de ${saldo} no embarque` : sinal && 'valor completo'].filter(Boolean).join(' · ')
     notifyAdmins({
       bookingId:   booking.id,
       templateKey: 'admin_payment_approved',
-      title:       sinal ? 'Sinal recebido 💰' : 'Recebimento aprovado 💰',
+      title:       parcial ? 'Sinal recebido 💰' : 'Recebimento aprovado 💰',
       body:        detalhe ? `${linha1} · ${detalhe}` : linha1,
     }).catch(() => {})
     // WhatsApp pro admin: valor, cliente, operador que aceitou e serviço
@@ -4247,8 +4249,10 @@ export function notifyBookingPaid(booking, payment = null) {
     bookingId:   booking.id,
     templateKey: 'payment_confirmed',
     title:       sinal ? 'Reserva confirmada ✅' : 'Pagamento confirmado ✅',
-    body:        sinal
+    body:        parcial
       ? `Recebemos o sinal do seu ${tipo} (${booking.booking_code}). O saldo de ${saldo} você paga no embarque.`
+      : sinal
+      ? `Recebemos o valor completo do seu ${tipo} (${booking.booking_code}). Nada a pagar no embarque.`
       : booking.operator_id
       ? `Recebemos o pagamento do seu ${tipo} (${booking.booking_code}). O operador já vai cuidar de tudo! 🎉`
       : `Recebemos o pagamento do seu ${tipo} (${booking.booking_code}). Agora é só aguardar um operador aceitar.`,
@@ -4266,7 +4270,7 @@ export function notifyBookingPaid(booking, payment = null) {
       templateKey: 'payment_received',
       title:       sinal ? 'Reserva confirmada 💰' : 'Pagamento recebido 💰',
       body:        sinal
-        ? `O cliente pagou o sinal do ${tipo} ${booking.booking_code}. Preencha o despacho e receba ${saldo} no embarque.${sinal.repasse > 0 ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)} do sinal.` : ''}`
+        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ''}`
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
     })
     // WhatsApp pra coop: cliente pagou, hora de confirmar/despachar.

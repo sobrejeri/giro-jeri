@@ -7,6 +7,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Partes da loja personalizada que a agência pode esconder.
 export const BLOCOS_LOJA = ['montar', 'translado', 'faixa', 'fotos', 'como_funciona'];
+// Quanto o cliente paga para confirmar a reserva feita na loja. Fora de 15%, só no
+// plano Completo; quem garante é o banco, na hora do pedido.
+export const SINAL_PADRAO = 15;
+export const OPCOES_SINAL = [15, 30, 50, 100];
+export const SINAL_NO_COMPLETO = 'Escolher outra porcentagem de sinal faz parte do plano Completo.';
 const COR = /^#[0-9a-f]{6}$/i;
 const listaDeIds = (v) => (Array.isArray(v) ? v.filter(id => typeof id === 'string' && UUID.test(id)).slice(0, 60) : null);
 
@@ -29,6 +34,7 @@ export const lojaSchema = z.object({
   endereco:       texto(140),
   ocultar:        z.array(z.enum(BLOCOS_LOJA)).max(20).transform(a => [...new Set(a)]).optional(),
   mostrar_precos: z.boolean().optional(),
+  sinal_pct:      z.number().refine(v => OPCOES_SINAL.includes(v), 'Escolha 15%, 30%, 50% ou 100%').optional(),
   // "Mais procurados" da loja (passeios do Turiva e serviços próprios).
   destaque_ids:   z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
   // Ordem dos passeios na loja. O que aparece nela é decidido na tela Serviços
@@ -59,6 +65,7 @@ export function lerLoja(raw) {
     endereco: str(s.endereco, 140),
     ocultar: Array.isArray(s.ocultar) ? BLOCOS_LOJA.filter(b => s.ocultar.includes(b)) : [],
     mostrar_precos: s.mostrar_precos !== false,
+    sinal_pct: OPCOES_SINAL.includes(s.sinal_pct) ? s.sinal_pct : SINAL_PADRAO,
     // null = ainda não escolheu (seguem os destaques do perfil).
     destaque_ids: listaDeIds(s.destaque_ids),
     // null = ainda não arrumou (vale a ordem do catálogo).
@@ -78,7 +85,7 @@ export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, destaque_ids, ...publico } = l; // eslint-disable-line no-unused-vars
+  const { tour_ids, destaque_ids, sinal_pct, ...publico } = l; // eslint-disable-line no-unused-vars
   if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }

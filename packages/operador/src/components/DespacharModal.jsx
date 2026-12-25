@@ -339,7 +339,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
         </div>
 
         {direto ? (
-          <p className="text-sm text-gray-600">O cliente paga o saldo diretamente ao motorista. Após o embarque, registre o recebimento em Saldos presenciais.</p>
+          <p className="text-sm text-gray-600">{booking.saldo?.saldo_centavos === 0 ? 'O cliente já pagou o valor completo pela sua loja: não há nada a cobrar no embarque. Acerte o pagamento do motorista direto com ele.' : 'O cliente paga o saldo diretamente ao motorista. Após o embarque, registre o recebimento em Saldos presenciais.'}</p>
         ) : (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
           <div>

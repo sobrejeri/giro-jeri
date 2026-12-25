@@ -1300,7 +1300,9 @@
       "title": "Operador aceitou! 🎉",
       "subtitle": "Pague para confirmar sua reserva.",
       "button": "Pagar o sinal · {{amount}}",
-      "rest": "O restante, {{amount}}, você paga no embarque."
+      "rest": "O restante, {{amount}}, você paga no embarque.",
+      "buttonFull": "Pagar · {{amount}}",
+      "restFull": "É o valor completo: nada a pagar no embarque."
     },
     "operatorCard": {
       "title": "Operador confirmado"
@@ -1462,7 +1464,8 @@
       "confirmedSubtitle": "Tudo certo! Acompanhe os detalhes em Minhas Reservas.",
       "serviceTour": "Passeio",
       "serviceTransfer": "Transfer",
-      "subtitleLoja": "Seu pedido já está com {{nome}}. Quando a agência aceitar, você recebe um aviso para pagar e confirmar a reserva."
+      "subtitleLoja": "Seu pedido já está com {{nome}}. Quando a agência aceitar, você recebe um aviso para pagar e confirmar a reserva.",
+      "acceptedSubtitleFull": "Pague o valor completo para confirmar. Nada a pagar no embarque."
     },
     "step": {
       "sent": "Pedido enviado",
@@ -1493,7 +1496,8 @@
     "button": {
       "track": "Acompanhar reserva",
       "backHome": "Voltar ao início",
-      "payNow": "Pagar o sinal de 15%"
+      "payNow": "Pagar o sinal de {{pct}}%",
+      "payFull": "Pagar o valor completo"
     },
     "peopleCount": "{{count}} pessoas",
     "capacityInsufficient": "Capacidade insuficiente para {{count}} pessoas",
@@ -1507,6 +1511,10 @@
       "between": "Este serviço sai das {{start}} às {{end}}. Escolha um horário nesse período.",
       "from": "Este serviço sai a partir das {{start}}. Escolha outro horário.",
       "until": "Este serviço sai até as {{end}}. Escolha outro horário."
+    },
+    "sinalLoja": {
+      "parcial": "Para confirmar, {{nome}} pede {{pct}}% de sinal no Pix, depois de aceitar. O restante você paga no embarque.",
+      "completo": "Para confirmar, {{nome}} pede o valor completo no Pix, depois de aceitar. Nada a pagar no embarque."
     }
   },
   "reviewsPg": {

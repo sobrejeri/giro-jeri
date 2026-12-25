@@ -3,9 +3,9 @@
 // cotação é comum e segue a regra de sempre.
 import { createHash, randomUUID } from 'node:crypto';
 import { supabase } from '../supabase.js';
-import { lerLoja } from '../lib/lojaAgencia.js';
+import { lerLoja, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
-import { agenciaBloqueada, semCotacao, semTabela } from './mensalidade.js';
+import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
 import { cotacoesDesligadas } from './servicoDesligado.js';
 
@@ -121,18 +121,59 @@ export const vendasSemComissao = (reservas, db = supabase) => marcadas(reservas,
 // Todas as que vieram da loja da própria agência, com ou sem comissão.
 export const vendasDaLoja = (reservas, db = supabase) => marcadas(reservas, db, false);
 async function marcadas(reservas, db, soSemComissao) {
-  const sem = new Set(), lista = (reservas || []).filter((b) => b?.id && b.operator_id);
-  const chaves = [...new Set(lista.flatMap((b) => [b.id, b.service_id]).filter(Boolean))], donos = new Map();
+  const doPedido = await pedidosDasReservas(reservas, db, 'cotacao_id, operator_id', (q) => (soSemComissao ? q.eq('sem_comissao', true) : q));
+  return new Set(doPedido.keys());
+}
+// Map(id da reserva → linha de loja_pedidos), só enquanto quem atende é a dona da
+// loja. Sem a tabela ou a coluna (SQL pendente), vazio.
+async function pedidosDasReservas(reservas, db, colunas, filtro) {
+  const achados = new Map(), lista = (reservas || []).filter((b) => b?.id && b.operator_id);
+  const chaves = [...new Set(lista.flatMap((b) => [b.id, b.service_id]).filter(Boolean))], pedidos = new Map();
   for (let i = 0; i < chaves.length; i += 100) {
-    let q = db.from('loja_pedidos').select('cotacao_id, operator_id');
-    if (soSemComissao) q = q.eq('sem_comissao', true);
-    const { data, error } = await q.in('cotacao_id', chaves.slice(i, i + 100));
-    if (semTabela(error) || error?.code === '42703') return sem;
+    const { data, error } = await filtro(db.from('loja_pedidos').select(colunas)).in('cotacao_id', chaves.slice(i, i + 100));
+    if (semTabela(error) || error?.code === '42703') return achados;
     if (error) throw error;
-    for (const d of data || []) donos.set(d.cotacao_id, d.operator_id);
+    for (const d of data || []) pedidos.set(d.cotacao_id, d);
   }
-  for (const b of lista) if (donos.get(b.id) === b.operator_id || donos.get(b.service_id) === b.operator_id) sem.add(b.id);
-  return sem;
+  for (const b of lista) {
+    const p = [b.id, b.service_id].map((k) => pedidos.get(k)).find((x) => x?.operator_id === b.operator_id);
+    if (p) achados.set(b.id, p);
+  }
+  return achados;
+}
+
+// ── Sinal escolhido pela agência (migração 20261229100000) ──────────────────
+// Plano Completo, venda na loja própria: a porcentagem do dia do pedido fica
+// gravada pelo banco. Em todo o resto o sinal é o de sempre.
+let sinalPronto = false, conferirSinal = 0;
+export async function sinalLiberado(db = supabase) {
+  if (db === supabase && (sinalPronto || Date.now() < conferirSinal)) return sinalPronto;
+  const { error } = await db.from('loja_pedidos').select('sinal_bps').limit(1);
+  if (db !== supabase) return !error;
+  sinalPronto = !error; conferirSinal = Date.now() + 60_000;
+  return sinalPronto;
+}
+/** Quanto a loja pede hoje, em %. Sem o plano Completo em dia, ou sem o SQL: 15. */
+export async function sinalDaLoja(operatorId, loja, db = supabase) {
+  if (!loja?.sinal_pct || loja.sinal_pct === SINAL_PADRAO || !(await noCompleto(operatorId, db)) || !(await sinalLiberado(db))) return SINAL_PADRAO;
+  return loja.sinal_pct;
+}
+/** Põe `sinal_pct` nas reservas da lista que têm porcentagem própria. */
+export async function anexarPctDoSinal(reservas, db = supabase) {
+  const doPedido = await pedidosDasReservas(reservas, db, 'cotacao_id, operator_id, sinal_bps', (q) => q.eq('sem_comissao', true).not('sinal_bps', 'is', null));
+  for (const b of reservas || []) if (doPedido.has(b?.id)) b.sinal_pct = doPedido.get(b.id).sinal_bps / 100;
+  return reservas;
+}
+/** O mesmo nas cotações: o cliente vê quanto vai pagar antes de aceitar o preço. */
+export async function anexarPctNasCotacoes(cotacoes, db = supabase) {
+  try {
+    const ids = (cotacoes || []).filter((q) => ['quoted', 'accepted'].includes(q.status)).map((q) => q.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data } = await db.from('loja_pedidos').select('cotacao_id, sinal_bps').in('cotacao_id', ids.slice(i, i + 100)).not('sinal_bps', 'is', null);
+      for (const p of data || []) cotacoes.find((q) => q.id === p.cotacao_id).sinal_pct = p.sinal_bps / 100;
+    }
+  } catch { /* a lista abre igual, só sem o aviso */ }
+  return cotacoes;
 }
 
 // Ida e volta: a referência do pedido sempre gera os mesmos dois ids, então

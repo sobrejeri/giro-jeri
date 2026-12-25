@@ -718,14 +718,15 @@ export async function notifyAdminPaymentApproved(supabase, { booking, payment = 
   ])
   const { data } = bookingSummary(booking)
   const sinal  = payment?.sinal || null
+  const parcial = sinal?.saldo > 0   // sinal de 100% = pagou tudo
   const valor  = fmtBRL(sinal ? sinal.sinal / 100 : booking.total_amount ?? payment?.amount_gross)
   const metodo = metodoPagamento(payment)
 
   const message =
-    `*TURIVA* · ${sinal ? 'Sinal recebido' : 'Pagamento aprovado'} 💰\n` +
+    `*TURIVA* · ${parcial ? 'Sinal recebido' : 'Pagamento aprovado'} 💰\n` +
     `\n` +
     `💰 *${valor}*${metodo ? ` · ${metodo}` : ''}\n` +
-    (sinal ? `🧾 Total ${fmtBRL(sinal.total / 100)} · saldo de ${fmtBRL(sinal.saldo / 100)} no embarque\n` : '') +
+    (parcial ? `🧾 Total ${fmtBRL(sinal.total / 100)} · saldo de ${fmtBRL(sinal.saldo / 100)} no embarque\n` : sinal ? `🧾 Valor completo, sem saldo no embarque\n` : '') +
     `🙋 Cliente: ${cliente || '—'}\n` +
     `🧭 Operador: ${operador || 'a definir'}\n` +
     `🎟 Serviço: ${servico}\n` +
@@ -850,6 +851,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   // Pagou só o sinal: as duas vias dizem quanto falta acertar no embarque.
   const saldo      = (await saldosDasReservas(supabase, [booking.id])).get(booking.id)
   const falta      = saldo && !saldo.saldo_recebido && saldo.saldo_centavos > 0 ? fmtBRL(saldo.saldo_centavos / 100) : null
+  const pagouTudo  = saldo?.saldo_centavos === 0
   const embarque   = booking.origin_text || booking.pickup_place_name || ''
   const destino    = booking.destination_text || booking.destination_place_name || ''
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
@@ -885,7 +887,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${foneLegivel(cli.phone)}` : ''}\n` +
-      (falta ? `💰 *Receber do cliente no embarque: ${falta}*\n` : '') +
+      (falta ? `💰 *Receber do cliente no embarque: ${falta}*\n` : pagouTudo ? `✅ Já está tudo pago: não cobre nada no embarque\n` : '') +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '')
     executorAceito = await sendToMany([motoFone], msg)
@@ -1112,14 +1114,15 @@ export async function notifyClientPaymentConfirmed(supabase, booking, sinal = nu
   if (!phone) return { skipped: true }
   const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
+  const parcial = sinal?.saldo > 0
   const message =
     `*${marca(loja)}* · ${sinal ? 'Reserva confirmada' : 'Pagamento confirmado'} ✅\n` +
     `\n` +
-    `${sinal ? `Recebemos o sinal de ${fmtBRL(sinal.sinal / 100)} do` : 'Pagamento confirmado para a reserva de'} ${tipo.toLowerCase()} abaixo.\n` +
+    `${parcial ? `Recebemos o sinal de ${fmtBRL(sinal.sinal / 100)} do` : 'Pagamento confirmado para a reserva de'} ${tipo.toLowerCase()} abaixo.\n` +
     `${rota ? `${rota}\n` : ''}` +
     `🗓 ${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
-    (sinal ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : '') +
+    (parcial ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `💰 Valor completo pago: nada a pagar no embarque\n` : '') +
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`
   // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
@@ -1164,14 +1167,15 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
   const phone = await userPhone(supabase, booking.operator_id)
   if (!phone) return { skipped: true }
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
+  const parcial = sinal?.saldo > 0
   const message =
-    `*TURIVA* · ${sinal ? 'Cliente pagou o sinal' : 'Cliente pagou'} 💰\n` +
+    `*TURIVA* · ${parcial ? 'Cliente pagou o sinal' : sinal ? 'Cliente pagou o valor completo' : 'Cliente pagou'} 💰\n` +
     `\n` +
     `${tipo}${rota ? `\n${rota}` : ''}\n` +
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
-    (sinal ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : '') +
-    (sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}* do sinal\n` : '') +
+    (parcial ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `✅ Nada a receber no embarque\n` : '') +
+    (sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n` : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +

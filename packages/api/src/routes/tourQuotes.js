@@ -17,7 +17,7 @@ import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQu
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
-import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js'
+import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js'
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
@@ -214,7 +214,7 @@ router.get('/', authenticate, async (req, res, next) => {
       .from('tour_quotes').select('*').eq('user_id', req.user.id)
       .order('created_at', { ascending: false })
     if (error) throw error
-    res.json(await comEtiquetaDoPasseio(await soDaLoja('passeio', data, req.query.loja)))
+    res.json(await comEtiquetaDoPasseio(await anexarPctNasCotacoes(await soDaLoja('passeio', data, req.query.loja))))
   } catch (err) { next(err) }
 })
 

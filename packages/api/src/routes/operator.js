@@ -10,10 +10,10 @@ import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTou
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
-import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA } from '../lib/lojaAgencia.js';
+import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, vendasSemComissao } from '../services/lojaPedidos.js';
-import { agenciaBloqueada, semBloqueadas, semCotacao } from '../services/mensalidade.js';
+import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
@@ -32,7 +32,7 @@ import { supabase } from '../supabase.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
-import { razaoSinal, reservasDeSinal, GW_LABELS } from '../services/razaoSinal.js';
+import { fracaoDoPix, razaoSinal, reservasDeSinal, GW_LABELS } from '../services/razaoSinal.js';
 import {
   notifyAdminExpiredBooking, notifyClientBookingAccepted,
   notifyClientRideStarted, notifyClientRideCompleted, notifyClientReviewRequest,
@@ -281,6 +281,8 @@ router.get('/:id/public', async (req, res, next) => {
     // Plano Essencial: só valores fixos, então nada "sob cotação" aparece.
     const comCotacao = !(await semCotacao(data.id));
     if (store.personalizada) {
+      // O que o cliente paga para confirmar, já com a regra do plano.
+      store.sinal_pct = await sinalDaLoja(data.id, lerLoja(lojaRaw));
       store.cotacao = comCotacao;
       store.vitrine_escolhida = !!daTuriva;
       if (fora) Object.assign(store, { veiculos_fora: fora.veiculos, rotas_fora: fora.rotas });
@@ -464,7 +466,10 @@ router.get('/store', async (req, res, next) => {
         .eq('operator_id', req.user.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true);
       store.destaque_ids = (prefs || []).map(p => p.entity_id);
     }
-    res.json({ available: true, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, por_servicos: true });
+    // `sinal`: a escolha da porcentagem. Sem o SQL, não aparece no painel.
+    const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id),
+      taxa_pix: fracaoDoPix((await supabase.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value) } : null;
+    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, por_servicos: true });
   } catch (err) { next(err); }
 });
 
@@ -485,6 +490,10 @@ router.put('/store', async (req, res, next) => {
     if (error?.code === '42703') return res.status(503).json({ error: 'A lojinha ainda não foi liberada no banco. Avise o administrador.' });
     if (error) throw error;
     const proxima = { ...lerLoja(atual.store_settings), ...parsed.data };
+    if (parsed.data.sinal_pct != null && parsed.data.sinal_pct !== SINAL_PADRAO) {
+      if (!(await sinalLiberado())) return res.status(503).json({ error: 'A escolha do sinal ainda não foi liberada. Avise o administrador.' });
+      if (!(await noCompleto(req.user.id))) return res.status(403).json({ error: SINAL_NO_COMPLETO });
+    }
     if (proxima.active && !proxima.whatsapp) return res.status(400).json({ error: 'Cadastre o WhatsApp da agência para ligar a loja.' });
     // Ligar é o que libera o link: só com a página pronta e numa conta que a abre.
     if (parsed.data.active && !lerLoja(atual.store_settings).active) {

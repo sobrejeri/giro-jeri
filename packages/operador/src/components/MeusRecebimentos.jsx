@@ -43,7 +43,7 @@ const KIND_LABEL = {
   // Reserva por sinal: o cliente paga o saldo ao operador na hora do serviço.
   embarque:   'Saldo no embarque',
   // Plano Completo: a loja própria não paga comissão, então o sinal é da agência.
-  sinal_loja: 'Sinal da sua loja',
+  sinal_loja: 'Pago no Pix da sua loja',
 }
 
 function Resumo({ icon: Icon, label, value, cor, fundo }) {

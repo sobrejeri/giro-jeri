@@ -1300,7 +1300,9 @@
       "title": "¡El operador aceptó! 🎉",
       "subtitle": "Paga para confirmar tu reserva.",
       "button": "Pagar la seña · {{amount}}",
-      "rest": "El resto, {{amount}}, lo pagas al embarcar."
+      "rest": "El resto, {{amount}}, lo pagas al embarcar.",
+      "buttonFull": "Pagar · {{amount}}",
+      "restFull": "Es el valor completo: nada que pagar al embarcar."
     },
     "operatorCard": {
       "title": "Operador confirmado"
@@ -1462,7 +1464,8 @@
       "confirmedSubtitle": "¡Todo listo! Sigue los detalles en Mis Reservas.",
       "serviceTour": "Paseo",
       "serviceTransfer": "Transfer",
-      "subtitleLoja": "Tu pedido ya está con {{nome}}. Cuando la agencia acepte, recibirás un aviso para pagar y confirmar la reserva."
+      "subtitleLoja": "Tu pedido ya está con {{nome}}. Cuando la agencia acepte, recibirás un aviso para pagar y confirmar la reserva.",
+      "acceptedSubtitleFull": "Paga el valor completo para confirmar. Nada que pagar al embarcar."
     },
     "step": {
       "sent": "Pedido enviado",
@@ -1493,7 +1496,8 @@
     "button": {
       "track": "Seguir reserva",
       "backHome": "Volver al inicio",
-      "payNow": "Pagar la seña del 15%"
+      "payNow": "Pagar la seña del {{pct}}%",
+      "payFull": "Pagar el valor completo"
     },
     "peopleCount": "{{count}} personas",
     "capacityInsufficient": "Capacidad insuficiente para {{count}} personas",
@@ -1507,6 +1511,10 @@
       "between": "Este servicio sale de {{start}} a {{end}}. Elige un horario dentro de ese período.",
       "from": "Este servicio sale a partir de las {{start}}. Elige otro horario.",
       "until": "Este servicio sale hasta las {{end}}. Elige otro horario."
+    },
+    "sinalLoja": {
+      "parcial": "Para confirmar, {{nome}} pide una seña del {{pct}}% por Pix, después de aceptar. El resto lo pagas al embarcar.",
+      "completo": "Para confirmar, {{nome}} pide el valor completo por Pix, después de aceptar. Nada que pagar al embarcar."
     }
   },
   "reviewsPg": {

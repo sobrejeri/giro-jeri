@@ -10,7 +10,7 @@ import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
 import { resolveStatusReserva, rotuloDoTotal, sinalEmAberto, podeAvaliarServico } from '../lib/statusReserva'
-import { reais } from '../lib/sinal'
+import { reais, pagaTudo, pctSinal, sinalDe } from '../lib/sinal'
 import ReviewSheet from '../components/ReviewSheet'
 import { PageSpinner } from '../components/ui/Spinner'
 import {
@@ -257,7 +257,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
                 onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
               >
-                {pilotoPix ? 'Abrir Pix de R$ 1,00' : 'Pagar o sinal'}
+                {pilotoPix ? 'Abrir Pix de R$ 1,00' : pagaTudo(booking) ? 'Pagar' : 'Pagar o sinal'}
               </button>
             )}
             {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
@@ -328,6 +328,12 @@ function groupSummary(bookings) {
   return { total, label, bg, count: bookings.length, payableCount }
 }
 
+// Botão do pedido: "o sinal", ou só "Pagar" quando a loja pede o valor completo.
+function textoPagar(bookings, n) {
+  const tudo = bookings.filter((b) => resolveStatus(b) === 'waiting_payment').every(pagaTudo)
+  return n >= 2 ? `Pagar ${tudo ? 'os' : 'o sinal dos'} ${n} serviços` : tudo ? 'Pagar' : 'Pagar o sinal'
+}
+
 /* ── Card-resumo do pedido (grupo) — abre o detalhe ao tocar ───── */
 function GroupCard({ bookings, onOpen, onPayGroup }) {
   const { total, label, bg, count, payableCount } = groupSummary(bookings)
@@ -380,7 +386,7 @@ function GroupCard({ bookings, onOpen, onPayGroup }) {
             onClick={(e) => { e.stopPropagation(); onPayGroup() }}
             className="mt-1 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
           >
-            {payableCount >= 2 ? `Pagar o sinal dos ${payableCount} serviços` : 'Pagar o sinal'}
+            {textoPagar(bookings, payableCount)}
           </button>
         )}
       </div>
@@ -430,7 +436,7 @@ function GroupDetailSheet({ bookings, onClose, onPay, onPayGroup, onCancel, onDe
               onClick={onPayGroup}
               className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform"
             >
-              {payableCount >= 2 ? `Pagar o sinal dos ${payableCount} serviços` : 'Pagar o sinal'}
+              {textoPagar(bookings, payableCount)}
             </button>
           </div>
         )}
@@ -611,6 +617,14 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
           </p>
         )}
 
+        {/* Antes de aceitar o preço, quanto a loja pede para confirmar. */}
+        {quote.sinal_pct && hasPrice && !mostraSinal && ['quoted', 'accepted'].includes(quote.status) && (
+          <p className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
+            {pagaTudo(quote) ? 'Para confirmar, você paga o valor completo no Pix. Nada a pagar no embarque.'
+              : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({quote.sinal_pct}%) no Pix. O restante é no embarque.</>}
+          </p>
+        )}
+
         {mostraSinal && <SinalNoCartao externo={externo} piloto={externo.dados.codigo?.startsWith('TESTE-WA-')} />}
         {/* Total + ações (mesmo layout das reservas) */}
         <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -638,7 +652,7 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
                 onClick={(e) => { e.stopPropagation(); onPay?.(quote) }}
                 className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
               >
-                Pagar o sinal
+                {pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}
               </button>
             )}
             {['pending_quote', 'quoted', 'accepted'].includes(quote.status) && (
@@ -1212,6 +1226,7 @@ export default function Bookings() {
           name: b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Transfer'),
           type: b.service_type,
           amount: Number(b.total_amount || 0),
+          sinal_pct: b.sinal_pct,
         })),
       },
     })

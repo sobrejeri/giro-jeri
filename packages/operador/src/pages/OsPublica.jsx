@@ -187,7 +187,7 @@ export default function OsPublica() {
             <Linha label={ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}>{fmtMoney(ordem.saldo_centavos / 100)}</Linha>
           </>}
           {!ordem && saldo && <>
-            <Linha label="Sinal já pago">{fmtMoney(saldo.sinal_centavos / 100)}</Linha>
+            <Linha label={saldo.saldo_centavos > 0 ? 'Sinal já pago' : 'Valor completo já pago'}>{fmtMoney(saldo.sinal_centavos / 100)}</Linha>
             {saldo.saldo_centavos > 0 && <Linha label={saldo.saldo_recebido ? 'Saldo recebido no embarque' : 'Saldo a pagar no embarque'}>{fmtMoney(saldo.saldo_centavos / 100)}</Linha>}
           </>}
         </div>

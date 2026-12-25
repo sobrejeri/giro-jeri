@@ -27,12 +27,14 @@ export const comissaoPorCategoria = (c) => (c?.categorias?.length ? c.categorias
 export const resumoPlano = (id, comissao) => (id === 'completo' ? 'Pedidos de cotação e zero comissão no que você vende na sua loja.'
   : `Serviços com valor fixo. Comissão da Turiva${textoComissao(comissao) ? `: ${textoComissao(comissao).toLowerCase()}` : ' em cada venda'}.`)
 // true = tem, false = não tem, texto = o que muda.
-export const comparacao = (comissao, valor = textoComissao(comissao) || 'Consulte') => [
+// `sinal`: o servidor já deixa a agência escolher quanto o cliente paga na loja.
+export const comparacao = (comissao, sinal = false, valor = textoComissao(comissao) || 'Consulte') => [
   ['Loja com a sua marca', true, true],
   ['Cliente reserva e paga na sua loja', true, true],
   ['Meu catálogo, caixa, clientes e agenda', true, true],
   ['Serviços com valor fixo', true, true],
   ['Pedidos de cotação, da sua loja e do site da Turiva', false, true],
+  ...(sinal ? [['Sinal que o cliente paga na sua loja', '15%', 'Você escolhe']] : []),
   ['Comissão da Turiva na sua loja', valor, 'Zero'],
   ['Comissão da Turiva no site oficial', valor, valor],
 ]

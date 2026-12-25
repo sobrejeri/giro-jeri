@@ -11,6 +11,7 @@ import { ConvitePersonalizada } from '../components/Mensalidade'
 import PasseiosDaLoja, { ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
 import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
+import SinalDaLoja from '../components/loja/SinalDaLoja'
 import { Bloco, Chave, Texto, campo } from '../components/loja/pecas'
 import { quadrar, reduzir } from '../components/loja/imagem'
 
@@ -27,8 +28,8 @@ const mascara = d => { const n = d.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)
 const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || '') })
 // `completo` = API com as ferramentas novas (antes do deploy dela, os campos
 // novos ficam escondidos e não são enviados).
-const corpoDe = (f, completo) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
-  ...(completo ? { nome: f.nome || '' } : {}) })
+const corpoDe = (f, completo, sinal) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
+  ...(completo ? { nome: f.nome || '' } : {}), ...(sinal?.completo ? { sinal_pct: f.sinal_pct } : {}) })
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
 export default function MinhaLoja() {
@@ -124,8 +125,8 @@ export default function MinhaLoja() {
   const telPerfil = /^\+?[\d\s().-]{10,20}$/.test(perfil?.phone || '') ? mascara(perfil.phone) : ''
   const capaAtual = capa || data.cover_url
   const set = (k, v) => { setForm(f => ({ ...f, [k]: v })) }
-  const corpo = () => corpoDe(form, completo)
-  const pendente = JSON.stringify(corpo()) !== JSON.stringify(corpoDe(paraForm(data.store), completo))
+  const corpo = () => corpoDe(form, completo, data.sinal)
+  const pendente = JSON.stringify(corpo()) !== JSON.stringify(corpoDe(paraForm(data.store), completo, data.sinal))
   const zapOk = /^\d{10,11}$/.test((form.whatsapp || '').replace(/\D/g, ''))
   const irPara = nova => { setAba(nova); setTimeout(() => document.getElementById('ferramentas-loja')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }
   function pedirZap() {
@@ -178,8 +179,8 @@ export default function MinhaLoja() {
   const faltam = passos.filter(([ok]) => !ok)
   // O que a prévia mostra agora: o salvo mais o que está sendo editado.
   const { tour_ids, destaque_ids, ...salvo } = data.store // eslint-disable-line no-unused-vars
-  const rascunho = { ...salvo, ...corpo(), instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
-  const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ['resultados', 'Resultados']]
+  const rascunho = { ...salvo, ...corpo(), sinal_pct: data.sinal?.completo ? form.sinal_pct : 15, instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
+  const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ...(data.sinal && personalizada ? [['pagamento', 'Pagamento']] : []), ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
   const dicaCapa = personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'
@@ -314,6 +315,8 @@ export default function MinhaLoja() {
           {aba === 'contato' && <Bloco titulo="Atendimento">
             {camposContato}
           </Bloco>}
+
+          {aba === 'pagamento' && <SinalDaLoja sinal={data.sinal} pct={form.sinal_pct} onEscolher={v => set('sinal_pct', v)}/>}
         </form>
 
         {aba === 'passeios' && <>

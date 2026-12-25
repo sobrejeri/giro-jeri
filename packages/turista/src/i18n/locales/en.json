@@ -1300,7 +1300,9 @@
       "title": "Operator accepted! 🎉",
       "subtitle": "Pay to confirm your booking.",
       "button": "Pay the deposit · {{amount}}",
-      "rest": "You pay the remaining {{amount}} when you board."
+      "rest": "You pay the remaining {{amount}} when you board.",
+      "buttonFull": "Pay · {{amount}}",
+      "restFull": "This is the full amount: nothing to pay when you board."
     },
     "operatorCard": {
       "title": "Operator confirmed"
@@ -1462,7 +1464,8 @@
       "confirmedSubtitle": "All set! Track the details in My Bookings.",
       "serviceTour": "Tour",
       "serviceTransfer": "Transfer",
-      "subtitleLoja": "Your request is with {{nome}}. Once the agency accepts, you will be notified to pay and confirm your booking."
+      "subtitleLoja": "Your request is with {{nome}}. Once the agency accepts, you will be notified to pay and confirm your booking.",
+      "acceptedSubtitleFull": "Pay the full amount to confirm. Nothing to pay at pickup."
     },
     "step": {
       "sent": "Request sent",
@@ -1493,7 +1496,8 @@
     "button": {
       "track": "Track booking",
       "backHome": "Back to home",
-      "payNow": "Pay the 15% deposit"
+      "payNow": "Pay the {{pct}}% deposit",
+      "payFull": "Pay the full amount"
     },
     "peopleCount": "{{count}} people",
     "capacityInsufficient": "Insufficient capacity for {{count}} people",
@@ -1507,6 +1511,10 @@
       "between": "This service departs from {{start}} to {{end}}. Choose a time within this period.",
       "from": "This service departs from {{start}} onwards. Choose another time.",
       "until": "This service departs until {{end}}. Choose another time."
+    },
+    "sinalLoja": {
+      "parcial": "To confirm, {{nome}} asks for a {{pct}}% deposit via Pix, after accepting. You pay the rest when you board.",
+      "completo": "To confirm, {{nome}} asks for the full amount via Pix, after accepting. Nothing to pay when you board."
     }
   },
   "reviewsPg": {

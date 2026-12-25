@@ -69,7 +69,7 @@ export function instalarSinal(router,auth,db,habilitado){
   const {acao,total,cpf}=req.body||{}
   const negar=()=>res.status(409).json({error:'Sinal indisponível para esta reserva. Confira a reserva antes de pagar.'})
   if(!['consulta','sinal','conferir'].includes(acao)||!/^[a-f0-9-]{36}$/.test(bid)||
-    (acao==='sinal'&&(!Number.isSafeInteger(total)||total<664)))return negar()
+    (acao==='sinal'&&(!Number.isSafeInteger(total)||total<100)))return negar()
   if(bid!==testeSinal&&isPrivateOperatorFixture(bid))return res.json({estado:'indisponivel'})
   const ler=()=>rpc(db,'turiva_pix_preparar',{bid,comprador:req.user.id,modo:'consulta'})
   try{
@@ -86,7 +86,7 @@ export function instalarSinal(router,auth,db,habilitado){
     v=await rpc(db,'turiva_pix_preparar',{bid,comprador:req.user.id,modo:'sinal',esperado:total})
     if(!v)return negar()
     if(v.estado==='emitir'||v.estado==='gerando'){
-     const p=await createPixPayment({amount:v.sinal/100,description:v.teste?'Turiva Brasil – teste isolado de sinal':'Turiva Brasil – sinal de reserva',
+     const p=await createPixPayment({amount:v.sinal/100,description:v.teste?'Turiva Brasil – teste isolado de sinal':v.saldo===0?'Turiva Brasil – pagamento da reserva':'Turiva Brasil – sinal de reserva',
       payerDoc:cpf,payerEmail:req.user.email,payerName:req.user.full_name,externalRef:'turiva-sinal:'+v.tentativa,
       sinalKey:v.tentativa,sinalVence:v.vence})
      if(!valido(p.mp_id)||!['pending','approved'].includes(p.status))return negar()
@@ -103,7 +103,7 @@ export function instalarSinal(router,auth,db,habilitado){
     if(estado==='expirado'&&v.estado!=='aprovado'){
      const novo=await renovar(db,v,v.mp)
      v=await ler()
-     if(novo&&v?.estado==='oferta')return res.json({estado:'oferta',total:v.total,sinal:v.sinal,saldo:v.saldo,teste:v.teste,selecionado:false,vencido:true})
+     if(novo&&v?.estado==='oferta')return res.json({estado:'oferta',total:v.total,sinal:v.sinal,saldo:v.saldo,pct:v.pct,teste:v.teste,selecionado:false,vencido:true})
      if(v&&!novo&&v.estado!=='revisao')v.estado='expirado'
     }else{
      v=await ler()

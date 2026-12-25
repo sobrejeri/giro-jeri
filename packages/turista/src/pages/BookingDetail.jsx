@@ -8,7 +8,7 @@ import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
 import { waSupportLink } from '../lib/support'
 import { resolveStatusReserva, podeAvaliarServico } from '../lib/statusReserva'
-import { sinalDe, restanteDe } from '../lib/sinal'
+import { sinalDe, restanteDe, pctSinal, pagaTudo } from '../lib/sinal'
 import { PageSpinner } from '../components/ui/Spinner'
 import ReviewSheet from '../components/ReviewSheet'
 import ChatReserva from '../components/ChatReserva'
@@ -357,8 +357,8 @@ export default function BookingDetail() {
           <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Cancelamento em revisão. A reserva continua ativa até a decisão do Admin.</p>}
         {!booking.saldo_whatsapp && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
         {!booking.saldo_whatsapp && externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
-          <strong>Sinal {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
-          <p>Restante {(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Pago no embarque':'Você paga no embarque'}</p>
+          <strong>{planoSinal.item.saldo===0?'Pagamento':'Sinal'} {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
+          <p>{planoSinal.item.saldo===0?'Valor completo':'Restante '+(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.saldo===0&&!planoSinal.item.cancelada?'Nada a pagar no embarque':planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Pago no embarque':'Você paga no embarque'}</p>
           {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}
         </section>}
 
@@ -481,7 +481,7 @@ export default function BookingDetail() {
             >
               {checkoutLoading
                 ? <><Loader2 size={16} className="animate-spin" /> {t('bookingDetailPg.partial.confirming')}</>
-                : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(sinalDe(acceptedTot)) })}</>}
+                : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(sinalDe(acceptedTot, pctSinal(booking))) })}</>}
             </button>
             <button
               onClick={() => setShowCancel(true)}
@@ -502,14 +502,14 @@ export default function BookingDetail() {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.payCta.title')}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount)) })}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {pagaTudo(booking) ? t('bookingDetailPg.payCta.restFull') : t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}</p>
               </div>
             </div>
             <button
               onClick={() => handlePay()}
               className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform"
             >
-              {t('bookingDetailPg.payCta.button', { amount: fmt(sinalDe(booking.total_amount)) })}
+              {t(pagaTudo(booking) ? 'bookingDetailPg.payCta.buttonFull' : 'bookingDetailPg.payCta.button', { amount: fmt(sinalDe(booking.total_amount, pctSinal(booking))) })}
             </button>
           </div>
         )}

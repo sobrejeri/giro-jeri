@@ -1,4 +1,5 @@
 import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado } from '../lib/lojaAberta'
+import SinalDaLoja from '../components/SinalDaLoja'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import ServicosAdicionais from '../components/ServicosAdicionais'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
@@ -1822,6 +1823,7 @@ export default function CartPage() {
                   )}
                 </div>
               </div>
+              <SinalDaLoja />
               <button
                 onClick={submitAll}
                 disabled={!allComplete || submitting}

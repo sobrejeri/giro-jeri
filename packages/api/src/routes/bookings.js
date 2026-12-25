@@ -9,6 +9,7 @@ import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
+import { anexarPctDoSinal } from '../services/lojaPedidos.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
 import {
   calculatePrivateTour,
@@ -445,7 +446,7 @@ router.get('/', authenticate, async (req, res, next) => {
     let query = supabase
       .from('bookings')
       .select(`
-        id, booking_code, service_type, service_id, booking_mode, source_channel,
+        id, booking_code, service_type, service_id, booking_mode, source_channel, operator_id,
         service_date, service_time, people_count,
         total_amount, payment_model, status_commercial, status_operational,
         pickup_place_name, destination_place_name,
@@ -481,6 +482,7 @@ router.get('/', authenticate, async (req, res, next) => {
 
     await enrichServiceInfo(data || []).catch(() => {});
     await anexarSinal(data || []).catch(() => {});
+    await anexarPctDoSinal(data || []).catch(() => {});
     const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
       .map(b => b.id), 'saldo');
     for (const reserva of data || []) {
@@ -611,6 +613,9 @@ router.get('/:id', authenticate, async (req, res, next) => {
     }
     // Mesma identificação visual da lista (nome + foto do serviço) no detalhe.
     await enrichServiceInfo([data]).catch(() => {});
+    // O sinal desta reserva: já pago, ou a porcentagem que a loja da agência pede.
+    await anexarSinal([data]).catch(() => {});
+    await anexarPctDoSinal([data]).catch(() => {});
 
     // Sem embed por FK (frágil) — busca cliente/operador à parte e junta em memória.
     const ids = [data.user_id, data.operator_id].filter(Boolean);

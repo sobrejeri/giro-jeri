@@ -1215,7 +1215,7 @@ function CheckoutPaymentInterno() {
         ) : !reservaDoSinal ? (
           <section className="bg-white rounded-2xl p-4 text-sm space-y-2" aria-label="Pagamento por sinal">
             <h2 className="font-bold">Pagamento integral não disponível</h2>
-            <p>Abra a reserva aceita em Minhas Reservas para pagar o sinal de 15%.</p>
+            <p>Abra a reserva aceita em Minhas Reservas para pagar o sinal.</p>
             <p>Não pague um Pix antigo emitido pelo valor integral.</p>
             <button type="button" className="font-bold text-brand" onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
           </section>

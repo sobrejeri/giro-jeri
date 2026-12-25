@@ -55,7 +55,7 @@ function Pedido({ item, esconder, onDecidir }) {
       <dl className="mt-2.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px]">
         <dt className="text-gray-500">Serviço</dt><dd className="text-gray-200">{quando}</dd>
         {b?.operator?.full_name && <><dt className="text-gray-500">Quem atende</dt><dd className="text-gray-200">{b.operator.full_name}</dd></>}
-        <dt className="text-gray-500">Sinal pago</dt><dd className="font-semibold text-gray-100">{esconder ? 'R$ ••••' : brl(item.sinal)}</dd>
+        <dt className="text-gray-500">{item.saldo === 0 ? 'Pago online' : 'Sinal pago'}</dt><dd className="font-semibold text-gray-100">{esconder ? 'R$ ••••' : brl(item.sinal)}</dd>
         <dt className="text-gray-500">Pedido</dt><dd className="text-gray-200">{formatDistanceToNow(new Date(item.pedido), { addSuffix: true, locale: ptBR })}</dd>
       </dl>
       {!aprovavel && <p className="mt-2 text-[12px] text-amber-300">O serviço já começou ou o saldo já foi recebido, então não dá mais para aprovar.</p>}
@@ -106,7 +106,7 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
         {feito && (
           <div role="status" className="rounded-2xl bg-emerald-900/20 px-3.5 py-3 text-[13px] leading-snug text-emerald-200">
             {feito.acao === 'aprovar'
-              ? <><strong>{feito.item.codigo} cancelada.</strong> {avisados(feito.item, true)} O sinal de {esconder ? 'R$ ••••' : brl(feito.item.sinal)} não volta sozinho: se for devolver, faça à parte.</>
+              ? <><strong>{feito.item.codigo} cancelada.</strong> {avisados(feito.item, true)} O {feito.item.saldo === 0 ? 'valor' : 'sinal'} de {esconder ? 'R$ ••••' : brl(feito.item.sinal)} não volta sozinho: se for devolver, faça à parte.</>
               : <><strong>{feito.item.codigo} mantida.</strong> {avisados(feito.item, true)} A reserva continua valendo.</>}
           </div>
         )}
@@ -121,7 +121,7 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
               : <>A reserva <strong className="text-gray-100">{alvo.item.codigo}</strong> continua valendo. {avisados(alvo.item)} Essa decisão não pode ser refeita.</>}
           </p>
           {aprovando && <p className="rounded-xl bg-amber-900/25 px-3.5 py-3 text-[13px] leading-snug text-amber-200">
-            O sinal de <strong>{brl(alvo.item.sinal)}</strong> não é devolvido automaticamente. Se for devolver, faça à parte.
+            O {alvo.item.saldo === 0 ? 'valor' : 'sinal'} de <strong>{brl(alvo.item.sinal)}</strong> não é devolvido automaticamente. Se for devolver, faça à parte.
           </p>}
           {decidir.isError && <p role="alert" className="rounded-xl bg-red-900/25 px-3.5 py-3 text-[13px] text-red-300">{jaDecidido ? 'Este pedido já foi decidido em outra tela.' : decidir.error?.message || 'Não foi possível registrar a decisão. Tente de novo.'}</p>}
           <div className="flex gap-2">
