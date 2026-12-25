@@ -1602,7 +1602,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
         id, booking_code, payment_model, service_type, service_id, booking_mode, user_id, operator_id,
         order_group_id, created_at, source_channel,
         service_date, service_time, people_count, total_amount,
-        status_commercial, status_operational, cancelled_at, cancel_reason,
+        status_commercial, status_operational, payment_status, cancelled_at, cancel_reason,
         pickup_place_name, destination_place_name, special_notes,
         origin_text, destination_text,
         booking_vehicles ( vehicle_name_snapshot, quantity ),
@@ -3943,7 +3943,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       // tentativas, e o método que interessa é o da que foi APROVADA.
       .select(`
         id, booking_code, service_type, service_id, booking_mode, service_date, service_time,
-        people_count, total_amount, status_commercial, status_operational, created_at,
+        people_count, total_amount, status_commercial, status_operational, payment_status, created_at,
         user_id, operator_id, region_id, order_group_id, source_channel, origin_text, destination_text,
         payments ( payment_method, status, paid_at, created_at )
       `, { count: 'exact' })

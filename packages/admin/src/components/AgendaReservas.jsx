@@ -12,6 +12,7 @@ import {
 import { api } from '../lib/api'
 import Badge from './ui/Badge'
 import { BotaoBaixa, podeDarBaixa } from './PagamentoManual'
+import { BotaoDevolucao, temDevolucao, useDevolucoes } from './Devolucao'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia, resumoAlertas } from '../../../operador/src/lib/agendaOperacao.js'
 // Mesmo seletor de semana do painel do operador.
 import SeletorSemana from '../../../operador/src/components/SeletorSemana.jsx'
@@ -44,7 +45,7 @@ const tituloDoDia = (iso, hoje) => {
 const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 // Cartão da reserva (painel escuro): o que é, de quem, quem executa e o despacho.
-function CartaoReserva({ b, onRoteamento, onBaixa }) {
+function CartaoReserva({ b, onRoteamento, onBaixa, onDevolucao, devolvido }) {
   const a = b.operational_assignments?.[0]
   const despacho = [a?.real_vehicle_text, a?.driver_name].filter(Boolean).join(' · ')
   return (
@@ -69,6 +70,7 @@ function CartaoReserva({ b, onRoteamento, onBaixa }) {
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-100">{moeda(b.total_amount)}</p>
         {podeDarBaixa(b) && <BotaoBaixa onClick={() => onBaixa?.(b)} />}
+        {temDevolucao(b) && <BotaoDevolucao resumo={devolvido} onClick={() => onDevolucao?.(b)} />}
         <button onClick={() => onRoteamento?.(b)} title="Quem recebeu esta solicitação, e por quê"
           className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] text-gray-500 hover:text-brand hover:bg-gray-700/40 transition-colors">
           <Radio size={13} /> Roteamento
@@ -78,7 +80,7 @@ function CartaoReserva({ b, onRoteamento, onBaixa }) {
   )
 }
 
-export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite, onBaixa }) {
+export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite, onBaixa, onDevolucao }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-agenda-reservas'],
     queryFn: () => api.getOperational({ date: 'all' }),
@@ -118,6 +120,8 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite, on
     ? ordenarPorAcao(reservas.filter((b) => situacaoReserva(b, agora)?.nivel === filtro), agora)
     : reservas.filter((b) => b.service_date === dia && situacaoReserva(b, agora))
       .sort((x, y) => String(x.service_time || '').localeCompare(String(y.service_time || ''))), [filtro, reservas, dia, agora])
+
+  const devolucoes = useDevolucoes(lista)
 
   const andarMes = (n) => setMes(({ ano, mes: m }) => { const d = new Date(ano, m + n, 1); return { ano: d.getFullYear(), mes: d.getMonth() } })
   const irParaHoje = () => { setDia(hoje); setMes({ ano: agora.getFullYear(), mes: agora.getMonth() }); setFiltro(null) }
@@ -276,7 +280,7 @@ export default function AgendaReservas({ onRoteamento, onVerAguardandoAceite, on
                     <div className={`flex items-center gap-1.5 px-4 py-2 text-[11.5px] font-bold ${E.faixa}`}>
                       <span className={`h-2 w-2 rounded-full ${N.cor}`} />{s.motivo}
                     </div>
-                    <CartaoReserva b={b} onRoteamento={onRoteamento} onBaixa={onBaixa} />
+                    <CartaoReserva b={b} onRoteamento={onRoteamento} onBaixa={onBaixa} onDevolucao={onDevolucao} devolvido={devolucoes?.[b.id]} />
                   </div>
                 </li>
               )

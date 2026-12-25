@@ -10,6 +10,7 @@ import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
 import AgendaReservas from '../components/AgendaReservas'
 import BaixaManual, { BotaoBaixa, podeDarBaixa } from '../components/PagamentoManual'
+import Devolucao, { BotaoDevolucao, temDevolucao, useDevolucoes } from '../components/Devolucao'
 
 // Na ordem do ciclo de vida da reserva, não alfabética: é assim que a fila é
 // lida. `awaiting_acceptance` entrou no enum na migration 035 e nunca chegou
@@ -179,6 +180,7 @@ export default function Reservas() {
   const [dateTo, setDateTo]       = useState('')
   const [roteando, setRoteando]   = useState(null)
   const [baixando, setBaixando]   = useState(null)
+  const [devolvendo, setDevolvendo] = useState(null)
   // Calendário (padrão, igual ao painel de Operações do operador) ou lista.
   // Guardado neste aparelho.
   const [visao, setVisaoState] = useState(() => { if (pedido) return 'lista'; try { return localStorage.getItem('admin_reservas_visao') || 'agenda' } catch { return 'agenda' } })
@@ -220,6 +222,7 @@ export default function Reservas() {
   }
 
   const bookings = data?.data || []
+  const devolucoes = useDevolucoes(bookings)
   const total    = data?.total || 0
   const counts   = data?.counts || {}
   const pages    = Math.ceil(total / 30)
@@ -278,6 +281,7 @@ export default function Reservas() {
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-200">{fmt(b.total_amount)}</p>
         {podeDarBaixa(b) && <BotaoBaixa onClick={() => setBaixando(b)} />}
+        {temDevolucao(b) && <BotaoDevolucao resumo={devolucoes?.[b.id]} onClick={() => setDevolvendo(b)} />}
         <div className="flex items-center gap-0.5">
           {/* Antes era só o ícone (sem nome, sem hover no celular). */}
           <button onClick={() => setRoteando(b)} title="Quem recebeu esta solicitação, e por quê"
@@ -311,10 +315,11 @@ export default function Reservas() {
   if (visao === 'agenda') return (
     <div className="space-y-4">
       {alternador}
-      <AgendaReservas onRoteamento={setRoteando} onBaixa={setBaixando}
+      <AgendaReservas onRoteamento={setRoteando} onBaixa={setBaixando} onDevolucao={setDevolvendo}
         onVerAguardandoAceite={() => { setStatus('awaiting_acceptance'); setPage(1); setVisao('lista') }} />
       <PainelRoteamento booking={roteando} onClose={() => setRoteando(null)} />
       <BaixaManual booking={baixando} onClose={() => setBaixando(null)} />
+      <Devolucao reserva={devolvendo} onClose={() => setDevolvendo(null)} />
     </div>
   )
 
@@ -482,6 +487,7 @@ export default function Reservas() {
       </Card>
       <PainelRoteamento booking={roteando} onClose={() => setRoteando(null)} />
       <BaixaManual booking={baixando} onClose={() => setBaixando(null)} />
+      <Devolucao reserva={devolvendo} onClose={() => setDevolvendo(null)} />
     </div>
   )
 }

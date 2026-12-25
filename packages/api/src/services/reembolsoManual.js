@@ -19,6 +19,7 @@ const falhas = {
   nao_cancelada:[409,'O registro só está disponível depois do cancelamento.'],
   sem_pagamento_comprovado:[409,'Não há pagamento comprovado no Turiva para esta reserva.'],
   pagamento_ambiguo:[409,'O pagamento é conjunto ou tem mais de um registro. Confira no provedor; não é possível atribuir o valor a esta reserva.'],
+  pix_em_revisao:[409,'O Pix desta reserva ficou em revisão: o valor pode ter entrado fora do prazo ou já ter voltado. Confira no Mercado Pago antes de combinar com o cliente.'],
   acima_do_recebido:[409,'O valor excede o total recebido que ainda não consta como devolvido.'],
   referencia_usada:[409,'Esse comprovante de devolução já foi registrado.'],
   invalido:[400,'Confira o valor, a data, o meio e o código da devolução.'],
@@ -61,7 +62,7 @@ export function montarRotasReembolsoManual(router, authenticate, requireOperator
         const {data,error}=await db.rpc('turiva_reembolso_manual',args)
         if (error) throw error
         const estado=data?.estado
-        if (method==='get' && ['ok','sem_pagamento_comprovado','pagamento_ambiguo'].includes(estado)) {
+        if (method==='get' && ['ok','sem_pagamento_comprovado','pagamento_ambiguo','pix_em_revisao'].includes(estado)) {
           return res.json({...data,aviso:falhas[estado]?.[1] || null})
         }
         if (method==='post' && estado==='registrado') return res.json({estado})

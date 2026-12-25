@@ -37,3 +37,32 @@ test('consulta de pagamentos conjuntos informa a limitação sem tentar devolver
   assert.deepEqual(s.acessos[0].args,{p_ator:id,p_booking_id:id})
   assert.equal((await s.chamada()).codigo,409)
 })
+test('Pix em revisão explica o que fazer, na consulta e no registro', async()=>{
+  const s=ensaio('pix_em_revisao')
+  const r=await s.chamada({method:'get'})
+  assert.equal(r.codigo,200); assert.match(r.body.aviso,/Confira no Mercado Pago/)
+  assert.equal((await s.chamada()).codigo,409)
+})
+test('SQL: o sinal por Pix do app conta como pagamento, e o servidor lê só duas colunas do saldo', async()=>{
+  const { readFileSync } = await import('node:fs')
+  const sql=readFileSync(new URL('../../../supabase/migrations/20261231100000_turiva_devolucao_pix_e_saldo_os.sql',import.meta.url),'utf8')
+  assert.match(sql,/z\.aprovado IS NOT NULL AND s\.provider_ref=z\.mp/)
+  assert.match(sql,/AND NOT z\.teste/)
+  assert.match(sql,/SECURITY INVOKER SET search_path = ''/)
+  const grants=sql.match(/^GRANT .*$/gm)
+  assert.deepEqual(grants,[
+    'GRANT EXECUTE ON FUNCTION public.turiva_reembolso_manual(uuid,uuid,bigint,date,text,text) TO service_role;',
+    'GRANT SELECT (booking_id, recebido_em) ON public.turiva_revisao_sinal TO service_role;'])
+})
+test('Admin: devolução só aparece em reserva cancelada com dinheiro que entrou', async()=>{
+  const { readFileSync } = await import('node:fs')
+  const tela=readFileSync(new URL('../../admin/src/components/Devolucao.jsx',import.meta.url),'utf8')
+  const temDevolucao=new Function('b','return '+tela.match(/temDevolucao = \(b\) => ([\s\S]*?)\n\n/)[1])
+  assert.equal(temDevolucao({status_commercial:'cancelled',payment_status:'approved'}),true)
+  assert.equal(temDevolucao({status_commercial:'paid',status_operational:'cancelled',payment_status:'approved'}),true)
+  assert.equal(temDevolucao({status_commercial:'cancelled',payment_status:'pending'}),false)
+  assert.equal(temDevolucao({status_commercial:'paid',status_operational:'completed',payment_status:'approved'}),false)
+  const rotas=readFileSync(new URL('../src/routes/admin.js',import.meta.url),'utf8')
+  assert.match(rotas,/status_operational, payment_status, created_at/,'lista de reservas')
+  assert.match(rotas,/status_operational, payment_status, cancelled_at/,'calendário')
+})

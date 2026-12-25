@@ -18,8 +18,10 @@ export async function saldosDasReservas(db, ids) {
       const { data: planos, error } = await db.from('booking_sinal_plans')
         .select('booking_id, total_centavos, sinal_centavos, saldo_centavos').in('booking_id', parte)
       if (error || !planos?.length) continue
-      const { data: rec } = await db.from('turiva_revisao_sinal')
+      // Precisa da migração 20261231100000 (leitura só destas duas colunas).
+      const { data: rec, error: semLeitura } = await db.from('turiva_revisao_sinal')
         .select('booking_id, recebido_em').in('booking_id', planos.map((p) => p.booking_id))
+      if (semLeitura) console.error('[saldo] recebimento não lido:', semLeitura.code)
       const recebidos = new Set((rec || []).filter((r) => r.recebido_em).map((r) => r.booking_id))
       for (const p of planos) {
         mapa.set(p.booking_id, {

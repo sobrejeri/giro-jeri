@@ -89,6 +89,8 @@ test('topo de Operações: faixa Hoje, próxima saída e o que pede ação', asy
   const zap = (saldo_recebido) => resumoDoDia([{ ...feita, dados_ordem: { saldo_centavos: 8500, saldo_recebido } }], agora)
   assert.deepEqual([zap(false).valor, zap(false).aReceber], [15, 85], 'saldo do embarque só conta depois de recebido')
   assert.deepEqual([zap(true).valor, zap(true).aReceber], [100, 0])
+  const pix = (saldo_recebido) => resumoDoDia([{ ...feita, saldo: { saldo_centavos: 8500, saldo_recebido } }], agora)
+  assert.deepEqual([pix(false).valor, pix(false).aReceber, pix(true).valor], [15, 85, 100], 'sinal por Pix segue a mesma regra')
   const ag = fs.readFileSync(new URL('../../operador/src/components/AgendaOperacao.jsx', import.meta.url), 'utf8')
   assert.match(ag, /aria-expanded=\{aberta\}/); assert.match(ag, /\{aberta && renderReserva\(b\)\}/, 'reserva começa recolhida')
   const p = proximaSaida(lista, agora)

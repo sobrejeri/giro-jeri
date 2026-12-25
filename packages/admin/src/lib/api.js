@@ -298,6 +298,10 @@ export const api = {
   // Pedidos de cancelamento de reservas com sinal pago (o admin decide).
   getSinais:    ()         => request('/api/bookings/controle/sinais'),
   decidirSinal: (id, body) => request(`/api/bookings/${id}/controle-sinal`, { method: 'POST', body }),
+  // Devolução do que entrou numa reserva cancelada (só registro, sem mover dinheiro).
+  getDevolucoes:      (ids)      => request(`/api/bookings/controle/reembolsos-manuais?ids=${encodeURIComponent(ids.join(','))}`),
+  getDevolucao:       (id)       => request(`/api/bookings/${id}/reembolso-manual`),
+  registrarDevolucao: (id, body) => request(`/api/bookings/${id}/reembolso-manual`, { method: 'POST', body }),
   getAdminBookings:     (params = {}) => request(`/api/admin/bookings?${new URLSearchParams(params)}`),
   forceCompleteBooking: (id) => request(`/api/admin/bookings/${id}/force-complete`, { method: 'POST', body: {} }),
   createManualBooking:  (body) => request('/api/admin/bookings/manual', { method: 'POST', body }),

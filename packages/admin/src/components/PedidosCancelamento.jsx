@@ -7,10 +7,11 @@ import { Check, MessageCircle, X, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { linkWhatsapp, pedidosPendentes, podeAprovar } from '../lib/pedidosCancelamento'
 import Modal from './ui/Modal'
+import Devolucao, { BotaoDevolucao } from './Devolucao'
 
 // Pedidos de cancelamento de reservas com sinal pago. O cliente pede pelo app,
 // a reserva continua ativa e é aqui que o admin decide. Aprovar cancela a
-// reserva; o dinheiro do sinal NÃO volta sozinho (devolução é feita à parte).
+// reserva; o dinheiro do sinal NÃO volta sozinho: devolve no Mercado Pago e registra aqui.
 
 const brl = (centavos) => (Number(centavos || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -81,6 +82,7 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
   const qc = useQueryClient()
   const [alvo, setAlvo] = useState(null)   // { item, acao }
   const [feito, setFeito] = useState(null) // { item, acao }
+  const [devolver, setDevolver] = useState(null)
   const decidir = useMutation({
     mutationFn: ({ item, acao }) => api.decidirSinal(item.id, { acao, conferido: true }),
     onSuccess: (_, v) => { setAlvo(null); setFeito(v) },
@@ -106,7 +108,8 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
         {feito && (
           <div role="status" className="rounded-2xl bg-emerald-900/20 px-3.5 py-3 text-[13px] leading-snug text-emerald-200">
             {feito.acao === 'aprovar'
-              ? <><strong>{feito.item.codigo} cancelada.</strong> {avisados(feito.item, true)} O {feito.item.saldo === 0 ? 'valor' : 'sinal'} de {esconder ? 'R$ ••••' : brl(feito.item.sinal)} não volta sozinho: se for devolver, faça à parte.</>
+              ? <><strong>{feito.item.codigo} cancelada.</strong> {avisados(feito.item, true)} O {feito.item.saldo === 0 ? 'valor' : 'sinal'} de {esconder ? 'R$ ••••' : brl(feito.item.sinal)} não volta sozinho: se for devolver, faça no Mercado Pago e registre aqui.
+                <span className="mt-2.5 block"><BotaoDevolucao onClick={() => setDevolver({ id: feito.item.id, booking_code: feito.item.codigo })} /></span></>
               : <><strong>{feito.item.codigo} mantida.</strong> {avisados(feito.item, true)} A reserva continua valendo.</>}
           </div>
         )}
@@ -121,7 +124,7 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
               : <>A reserva <strong className="text-gray-100">{alvo.item.codigo}</strong> continua valendo. {avisados(alvo.item)} Essa decisão não pode ser refeita.</>}
           </p>
           {aprovando && <p className="rounded-xl bg-amber-900/25 px-3.5 py-3 text-[13px] leading-snug text-amber-200">
-            O {alvo.item.saldo === 0 ? 'valor' : 'sinal'} de <strong>{brl(alvo.item.sinal)}</strong> não é devolvido automaticamente. Se for devolver, faça à parte.
+            O {alvo.item.saldo === 0 ? 'valor' : 'sinal'} de <strong>{brl(alvo.item.sinal)}</strong> não é devolvido automaticamente. Se for devolver, faça no Mercado Pago e depois registre em Reservas.
           </p>}
           {decidir.isError && <p role="alert" className="rounded-xl bg-red-900/25 px-3.5 py-3 text-[13px] text-red-300">{jaDecidido ? 'Este pedido já foi decidido em outra tela.' : decidir.error?.message || 'Não foi possível registrar a decisão. Tente de novo.'}</p>}
           <div className="flex gap-2">
@@ -133,6 +136,7 @@ export default function PedidosCancelamento({ pedidos, falhou, esconder = false 
           </div>
         </div>}
       </Modal>
+      <Devolucao reserva={devolver} onClose={() => setDevolver(null)} />
     </section>
   )
 }
