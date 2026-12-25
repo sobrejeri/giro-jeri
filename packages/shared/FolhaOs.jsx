@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Car, CheckCircle2, Clock, Hourglass, MessageCircle, Phone, StickyNote } from 'lucide-react'
+import { ArrowLeftRight, Car, CheckCircle2, Clock, Hourglass, MessageCircle, Phone, StickyNote } from 'lucide-react'
 import { papelExecutor } from '../operador/src/lib/papelExecutor.js'
 import { foneLegivel } from '../operador/src/lib/fone.js'
 import { LOGO_TURIVA } from '../operador/src/lib/logoTuriva.js'
@@ -73,9 +73,34 @@ function Valor({ rotulo, valor, estado }) {
   )
 }
 
+const TRECHO = { ida: 'Ida', volta: 'Volta' }
+
+// Ida e volta: cada trecho tem a própria OS; esta cita a outra.
+function OutroTrecho({ outro }) {
+  const pendente = outro.situacao === 'pendente'
+  return (
+    <Cartao>
+      <div className="flex items-center justify-between gap-3">
+        <Rotulo>{TRECHO[outro.direcao]} deste translado</Rotulo>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${pendente ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
+          {{ pendente: 'Ainda não confirmada', confirmada: 'Confirmada', finalizada: 'Finalizada' }[outro.situacao]}
+        </span>
+      </div>
+      <div className="mt-3 flex gap-3">
+        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"><ArrowLeftRight size={18} /></span>
+        <div className="min-w-0">
+          <p className="break-words text-[14px] font-bold leading-snug text-gray-900">{outro.origem || '—'} → {outro.destino || '—'}</p>
+          <p className="mt-0.5 text-[13px] text-gray-500">{dataEm(outro.data, 'd MMM yyyy')}{outro.hora ? ` às ${outro.hora}` : ''}</p>
+          <p className="text-[13px] text-gray-500">{outro.codigo ? `OS ${outro.codigo}` : 'Tem OS própria quando for confirmada'}</p>
+        </div>
+      </div>
+    </Cartao>
+  )
+}
+
 export default function FolhaOs({ dados }) {
   const { booking, assignment, operador, vehicles, dados_ordem: ordem } = dados
-  const { saldo } = booking
+  const { saldo, trecho } = booking
   const papel = papelExecutor(assignment?.executor_role)
   const translado = booking.service_type === 'transfer'
   const origem = booking.pickup_place_name || booking.origin_text
@@ -99,7 +124,7 @@ export default function FolhaOs({ dados }) {
       <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <div className="p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand">{translado ? 'Translado' : 'Passeio'}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-brand">{translado ? 'Translado' : 'Passeio'}{trecho ? ` · ${TRECHO[trecho.direcao]}` : ''}</p>
             {situacao && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${situacao[1]}`}>{situacao[0]}</span>}
           </div>
           <h3 className="mt-1 break-words text-[20px] font-extrabold leading-tight text-gray-900">
@@ -124,6 +149,8 @@ export default function FolhaOs({ dados }) {
           ))}
         </dl>
       </section>
+
+      {trecho?.outro && <OutroTrecho outro={trecho.outro} />}
 
       <Cartao>
         <Rotulo>{papel.nome}</Rotulo>

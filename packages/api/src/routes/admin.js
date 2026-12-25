@@ -31,6 +31,7 @@ import { normalizeToE164 } from '../lib/phone.js';
 import { donoDoNumero, donoDoNumeroNovo } from '../services/numeroEmUso.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
+import { trechosDasReservas } from '../services/idaVolta.js';
 import { criarReservaManual, responderErroManual } from '../services/reservaManual.js';
 import dayjs from 'dayjs';
 import crypto from 'node:crypto';
@@ -1659,6 +1660,9 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     const saldos = await saldosDasReservas(supabase,
       enriched.filter(b => b.payment_model === 'deposit' && !b.dados_ordem).map(b => b.id));
     enriched = enriched.map(b => saldos.has(b.id) ? { ...b, saldo: saldos.get(b.id) } : b);
+    // Ida e volta: a OS baixada no painel identifica o trecho e cita o outro.
+    const trechos = await trechosDasReservas(supabase, enriched.filter(b => b.service_type === 'transfer').map(b => b.id));
+    enriched = enriched.map(b => trechos.has(b.id) ? { ...b, trecho: trechos.get(b.id) } : b);
 
     // Cancelamentos saem das colunas ativas e viajam à parte: o operador
     // precisa VER a reserva que o cliente cancelou, mas ela não entra no kanban,

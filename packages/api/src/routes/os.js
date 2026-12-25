@@ -10,6 +10,7 @@ import { supabase } from '../supabase.js';
 import { generateOrderPDF } from '../../../operador/src/lib/orderPDF.js';
 import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
+import { trechosDasReservas } from '../services/idaVolta.js';
 import { verifyOsToken } from '../lib/osToken.js';
 
 /** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
@@ -131,10 +132,12 @@ export function createOsHandler({
       }
       // Só o sinal entrou? A OS precisa dizer quanto falta receber no embarque.
       const saldo = dadosOrdem ? null : (await saldosDasReservas(db, [booking.id])).get(booking.id);
+      // Ida e volta: a OS diz qual trecho é este e cita o outro.
+      const trecho = booking.service_type === 'transfer' ? (await trechosDasReservas(db, [booking.id])).get(booking.id) : null;
       const dados = {
         ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
         ...(fechamento && externo ? { pdf_no_servidor: true } : {}),
-        booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}) },
+        booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}), ...(trecho ? { trecho } : {}) },
         assignment: assignment || null,
         operador,
         vehicles: veiculos || [],

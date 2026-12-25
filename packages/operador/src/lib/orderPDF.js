@@ -148,6 +148,9 @@ export function generateOrderPDF(booking, form, operador = null) {
   const servico = booking.service_name
     || (!isTour && [booking.origin_text, booking.destination_text].filter(Boolean).join(' → '))
     || (isTour ? 'Passeio' : 'Translado')
+  // Ida e volta: cada trecho tem a sua OS; esta diz qual é e cita o outro.
+  const { trecho } = booking, outro = trecho?.outro
+  const nomeTrecho = { ida: 'Ida', volta: 'Volta' }
   const cancelada  = booking.status_commercial === 'cancelled' || booking.status_operational === 'cancelled'
   const finalizada = !cancelada && booking.status_operational === 'completed'
 
@@ -191,7 +194,7 @@ export function generateOrderPDF(booking, form, operador = null) {
     + (pontos.length ? 3 + pontos.reduce((s, p) => s + altPonto(p), 0) : 2) + 19
   caixa(M, y, CW, altServico, SOFT)
   let ys = y + 6
-  rotulo(`${isTour ? 'Passeio' : 'Translado'} · ${booking.booking_mode === 'shared' ? 'Compartilhado' : 'Privativo'}`, M + 7, ys, BRAND)
+  rotulo(`${isTour ? 'Passeio' : 'Translado'} · ${booking.booking_mode === 'shared' ? 'Compartilhado' : 'Privativo'}${trecho ? ` · ${nomeTrecho[trecho.direcao]}` : ''}`, M + 7, ys, BRAND)
   if (finalizada) etiqueta('SERVIÇO FINALIZADO', W - M - 7, ys - 1.6, GREEN, [209, 250, 229])
   if (cancelada)  etiqueta('RESERVA CANCELADA', W - M - 7, ys - 1.6, RED, RED_BG)
   ys = escrever(nome, M + 7, ys + 4.8, 17, INK, 'bold')
@@ -216,6 +219,19 @@ export function generateOrderPDF(booking, form, operador = null) {
     if (extra && extra !== '—') { const w = doc.getTextWidth(v); escrever(extra, x + w + 2, yq + 9.5, 8.5, MUTED) }
   })
   y += altServico + 5
+
+  // ── O outro trecho da ida e volta ────────────────────
+  if (outro) {
+    const [texto, cor, fundo] = outro.situacao === 'pendente' ? ['AINDA NÃO CONFIRMADA', AMBER, AMBER_BG] : [outro.situacao.toUpperCase(), GREEN, [209, 250, 229]]
+    const linhas = quebrar(`${outro.origem || '—'} → ${outro.destino || '—'}`, CW - 14, 10.5, 'bold', 2)
+    const alt = 16.4 + linhas.length * 10.5 * LH
+    caixa(M, y, CW, alt)
+    rotulo(`${nomeTrecho[outro.direcao]} deste translado`, M + 7, y + 5)
+    etiqueta(texto, W - M - 7, y + 3.4, cor, fundo)
+    const fim = escrever(linhas, M + 7, y + 9.4, 10.5, INK, 'bold')
+    escrever([dataEm(outro.data, 'dd/MM/yyyy') + (outro.hora ? ` às ${outro.hora}h` : ''), outro.codigo ? `OS ${outro.codigo}` : 'Tem OS própria quando for confirmada'].join('  ·  '), M + 7, fim + 0.6, 9, MUTED)
+    y += alt + 5
+  }
 
   // ── Quem atende e quem viaja, lado a lado ────────────
   const meia = (CW - 5) / 2
@@ -271,7 +287,9 @@ export function generateOrderPDF(booking, form, operador = null) {
 
   // ── Observações ──────────────────────────────────────
   // Antes da lista: num grupo grande elas iriam parar na última folha.
-  const notas = [form.dispatch_notes, booking.special_notes].map(limpo).filter(Boolean).join('\n')
+  const pedido = trecho // o quadro do outro trecho já diz isto
+    ? String(booking.special_notes || '').replace(/^(Também pediu a volta: |Volta do translado de ).*$/gm, '') : booking.special_notes
+  const notas = [form.dispatch_notes, pedido].map(limpo).filter(Boolean).join('\n')
   if (notas) {
     let linhas = quebrar(notas, CW - 14, 10)
     while (linhas.length) {
