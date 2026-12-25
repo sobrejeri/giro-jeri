@@ -1165,7 +1165,7 @@ export default function Feed() {
         <div className="max-w-2xl mx-auto">
           <div className="relative flex items-center justify-center min-h-[32px] turiva-feed-title-row">
             {/* Descubra é uma aba do menu (turista e operador) — sem seta de voltar. */}
-            <div className="turiva-feed-heading"><h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1><p className="hidden lg:block text-sm text-gray-600 mt-1">{t('feedPg.subtitle')}</p></div>
+            <div className="turiva-feed-heading"><h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1><p className="hidden lg:block text-sm text-gray-600 mt-1">{t('feedPg.subtitle', { region: region?.name || 'Jericoacoara' })}</p></div>
             {/* Lupa no topo: abre/fecha o buscador para economizar espaço. */}
             <button
               onClick={() => {
@@ -1236,7 +1236,7 @@ export default function Feed() {
           </div>
           {!desktop && <button type="button" onClick={() => { setSearchQuery(''); setSearchFocus(false); setBuscaAberta(false) }} className="shrink-0 text-[14px] font-semibold text-gray-900">Cancelar</button>}
           </div>
-          <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle')}</p>
+          <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle', { region: region?.name || 'Jericoacoara' })}</p>
           {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no {trocarMarca('Guia Turiva')} →</Link>}
         </div>
       )}
