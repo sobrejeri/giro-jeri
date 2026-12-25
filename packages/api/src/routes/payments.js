@@ -2795,6 +2795,11 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     }
     const { items, partner_slug, affiliate_code } = parsed.data
 
+    // O carrinho tem um único cupom. Não aceite códigos diferentes enviados
+    // diretamente à API: a compra mínima e a alocação seriam de outro cupom.
+    const codigos = new Set(items.map((it) => it.coupon_code?.trim().toUpperCase()).filter(Boolean))
+    if (codigos.size > 1) return res.status(400).json({ error: 'Use apenas um cupom por carrinho.' })
+
     // Link direto de operador: o grupo INTEIRO nasce atribuído e pronto
     // para pagar (sem fila, sem aceite) — mesmo estado do combo aceito.
     const { parceiroDaVenda } = await import('./partner.js')
@@ -2836,7 +2841,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
         if (!comCupom.size) return res.status(400).json({ error: `${cRow.so_na_loja ? motivoDaRecusa(cRow) : 'Este cupom não vale para os serviços escolhidos'}. Tire o cupom para continuar.` })
         const fixo = cRow.discount_type !== 'percentage'
         if (comCupom.size > 1 && (fixo || Number(cRow.min_order_amount) > 0)) {
-          const precos = await Promise.all([...comCupom].map(async (i) => [i, (await computeChargedTotal({ data: { ...items[i], coupon_code: undefined }, userId: req.user.id })).total]))
+          const bases = await Promise.all([...comCupom].map(async (i) => [i, await computeChargedTotal({ data: { ...items[i], coupon_code: undefined }, userId: req.user.id })]))
+          if (bases.some(([, r]) => !r.autoritativo)) return res.status(422).json({ error: 'Não foi possível calcular o valor de um item. Refaça a seleção.' })
+          const precos = bases.map(([i, r]) => [i, r.total])
           cupom.minimoSobre = Math.round(precos.reduce((a, [, v]) => a + v, 0) * 100) / 100
           if (fixo) comCupom = new Set([precos.reduce((a, b) => (b[1] > a[1] ? b : a))[0]])
         }

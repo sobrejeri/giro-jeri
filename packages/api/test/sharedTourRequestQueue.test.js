@@ -124,6 +124,12 @@ check('cart route preserves 100 and 201 passengers in an ordinary group without 
  assert(!outsider.data.pending.some(x=>ids.includes(x.id)));
  assert.equal(notifications.filter(x=>ids.includes(x[1])).length,4);
 });
+check('cart rejects distinct coupon codes before any booking or notification',async()=>{
+ const before=rows.length, notified=notifications.length;
+ const r=await call('/cart-request',{id:customer},{items:[{...cartItem(100),coupon_code:'LOJA10'},{...cartItem(201),coupon_code:'OUTRO20'}]});
+ assert.equal(r.status,400);assert.match(r.data.error,/apenas um cupom/);
+ assert.equal(rows.length,before);assert.equal(notifications.length,notified);
+});
 check('cart rejects both rows when the second shared item is invalid',async()=>{
  const before=rows.length, notified=notifications.length;
  const r=await call('/cart-request',{id:customer},{items:[cartItem(201),cartItem(0)]});
