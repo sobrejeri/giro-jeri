@@ -103,6 +103,24 @@ test('via do cliente: só o dono, só com o serviço finalizado e sem o recado i
   }
 })
 
+test('link do WhatsApp do cliente abre a OS sem o recado; o do motorista e os antigos, completa', async () => {
+  const recado = 'RECADO INTERNO DA EQUIPE'
+  fakeTables.operational_assignments = { driver_name:'Motorista Teste', dispatch_notes:recado }
+  process.env.JWT_SECRET ||= 'segredo-de-teste-com-mais-de-32-caracteres'
+  const { signOsToken, verifyOsToken } = await import('../src/lib/osToken.js')
+  try {
+    const abrir = (token, extra = {}) => call({ verify:verifyOsToken, ...extra }, { params:{ token } })
+    const doCliente = signOsToken(booking.id, { via:'cliente' }), doMotorista = signOsToken(booking.id)
+    assert.deepEqual([verifyOsToken(doCliente), verifyOsToken(doMotorista)], [{ booking_id:booking.id, via:'cliente' }, { booking_id:booking.id }])
+    assert.equal((await abrir(doCliente)).body.assignment.dispatch_notes, null)
+    assert.equal((await abrir(doMotorista)).body.assignment.dispatch_notes, recado)
+    assert.ok(!(await abrir(doCliente, { pdf:true })).body.toString('latin1').includes(recado))
+    assert.ok((await abrir(doMotorista, { pdf:true })).body.toString('latin1').includes(recado))
+    const [cab, corpo] = doCliente.split('.'), semVia = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(corpo, 'base64url')), via:undefined })).toString('base64url')
+    assert.equal((await abrir([cab, semVia, doCliente.split('.')[2]].join('.'))).statusCode, 400, 'tirar a marca do link invalida a assinatura')
+  } finally { delete fakeTables.operational_assignments }
+})
+
 test('rotas da OS do cliente exigem login e o app só mostra o botão quando o servidor libera', () => {
   const ler = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
   const rotas = ler('../src/routes/bookings.js')

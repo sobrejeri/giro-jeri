@@ -45,7 +45,7 @@ test('não confunde reserva comum com fechamento e não oculta falha real do ban
   await assert.rejects(fechamentosWhatsapp(db(new Error('Falha no banco')), [dados.booking_id]), /Falha no banco/)
 })
 
-test('despacho monta as duas vias com o mesmo link e informa falha de aceitação', async (t) => {
+test('despacho monta as duas vias, o recado interno só na do prestador, e informa falha de aceitação', async (t) => {
   const { notifyDispatchOS } = await import('../src/services/whatsapp.js')
   const { verifyOsToken } = await import('../src/lib/osToken.js')
   const { foneDespachoWhatsapp } = await import('../src/services/fechamentoWhatsappOs.js')
@@ -66,12 +66,15 @@ test('despacho monta as duas vias com o mesmo link e informa falha de aceitaçã
     booking: { id: '60000000-0000-4000-a000-000000000999', user_id: 'teste', booking_code: 'TESTE-OS',
       service_type: 'transfer', service_date: '2026-12-20', service_time: '09:40', people_count: 2,
       origin_text: 'Origem de teste', destination_text: 'Destino de teste' },
-    assignment: { driver_name: 'Prestador de teste', driver_phone: '5588999990002', real_vehicle_text: 'Veículo teste' },
+    assignment: { driver_name: 'Prestador de teste', driver_phone: '5588999990002', real_vehicle_text: 'Veículo teste', dispatch_notes: 'RECADO INTERNO' },
   })
   assert.deepEqual(result, { sent: false, clienteAceito: true, executorAceito: false })
   assert.deepEqual(requests.map(r => r.phone), ['5588999990001', '5588999990002'])
   const links = requests.map(r => r.message.match(/\/os\/([\w.-]+)/)?.[1])
-  assert.equal(links[0], links[1])
+  // Mesma OS, links diferentes: a via do cliente não abre o recado interno.
+  assert.equal(verifyOsToken(links[0]).booking_id, verifyOsToken(links[1]).booking_id)
+  assert.deepEqual([verifyOsToken(links[0]).via, verifyOsToken(links[1]).via], ['cliente', undefined])
+  assert.deepEqual(requests.map(r => r.message.includes('RECADO INTERNO')), [false, true])
   assert.equal(verifyOsToken(links[1]).booking_id, '60000000-0000-4000-a000-000000000999')
   assert.ok(requests.every(r => /20\/12\/2026 às 09:40/.test(r.message) && /Origem de teste/.test(r.message) && /Destino de teste/.test(r.message)))
 })

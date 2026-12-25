@@ -827,14 +827,16 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
   // Link da OS (não o PDF): o anexo em base64 estourava o limite de corpo da
   // API. O link abre a OS no navegador, com opção de baixar em PDF.
-  let osUrl = null
+  // O do cliente é outro link: a cópia dele não traz o recado para o motorista.
+  let osUrl = null, osUrlCliente = null
   try {
     const { signOsToken } = await import('../lib/osToken.js')
     osUrl = linkOs(signOsToken(booking.id))
+    osUrlCliente = linkOs(signOsToken(booking.id, { via: 'cliente' }))
   } catch (e) {
     console.error('[whatsapp] não foi possível gerar o link da OS:', e.message)
   }
-  if (!osUrl) return { sent: false, reason: 'link_indisponivel' }
+  if (!osUrl || !osUrlCliente) return { sent: false, reason: 'link_indisponivel' }
   let clienteAceito = false, executorAceito = false
   const { tipo, data } = bookingSummary(booking)
   // Qual passeio é: sem isto a mensagem dizia só "Passeio Privativo". No
@@ -868,8 +870,8 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `👤 ${papel.nome}: ${motorista}${motoFone ? ` — ${foneLegivel(motoFone)}` : ''}\n` +
       (falta ? `💰 Saldo a pagar no embarque: *${falta}* (o sinal já está pago)\n` : '') +
-      `🔖 ${booking.booking_code}` + obs +
-      (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '') +
+      `🔖 ${booking.booking_code}` +
+      `\n\n📄 Ordem de Serviço: ${osUrlCliente}` +
       `\n\nQualquer dúvida, é só chamar. Boa viagem! 🌴`
     clienteAceito = await sendToMany([clientePhone], msg)
   }

@@ -38,12 +38,16 @@ export function createOsHandler({
     try {
       res.set('Cache-Control', 'private, no-store');
       res.set('Referrer-Policy', 'no-referrer');
-      let bookingId;
+      let bookingId, semRecado = viaDoCliente;
       if (operadorAutenticado || viaDoCliente) {
         bookingId = req.params.id;
         if (!req.user?.id) return res.status(401).json({ error: 'Faça login para baixar a OS.' });
       } else {
-        try { bookingId = verify(req.params.token).booking_id; }
+        try {
+          const link = verify(req.params.token);
+          bookingId = link.booking_id;
+          semRecado = link.via === 'cliente'; // link que foi para o WhatsApp do cliente
+        }
         catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
 
@@ -88,7 +92,7 @@ export function createOsHandler({
 
       // Observações do despacho são recado do operador para a equipe dele: o app
       // já as esconde do cliente no detalhe da reserva.
-      if (viaDoCliente && assignment) assignment = { ...assignment, dispatch_notes: null };
+      if (semRecado && assignment) assignment = { ...assignment, dispatch_notes: null };
 
       // Cliente: só nome e telefone — é o que a OS exibe.
       const { data: cliente } = await db

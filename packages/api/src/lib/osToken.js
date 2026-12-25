@@ -23,9 +23,11 @@ function b64urlDecode(str) {
 }
 const HEADER_B64 = b64url(Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
 
-export function signOsToken(bookingId) {
+// `via: 'cliente'`: a cópia do cliente não mostra o recado interno do despacho.
+// Sem `via` (motorista e links antigos), a OS abre completa.
+export function signOsToken(bookingId, { via } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const claims = { purpose: 'os_view', booking_id: bookingId, iat: now, exp: now + TTL_DIAS * 86400 };
+  const claims = { purpose: 'os_view', booking_id: bookingId, ...(via === 'cliente' ? { via } : {}), iat: now, exp: now + TTL_DIAS * 86400 };
   const body = b64url(Buffer.from(JSON.stringify(claims)));
   const data = `${HEADER_B64}.${body}`;
   const sig  = b64url(crypto.createHmac('sha256', SECRET()).update(data).digest());
@@ -46,5 +48,5 @@ export function verifyOsToken(token) {
   catch { const e = new Error('Link inválido'); e.status = 400; throw e; }
   if (claims.purpose !== 'os_view') { const e = new Error('Link inválido'); e.status = 400; throw e; }
   if (claims.exp < Math.floor(Date.now() / 1000)) { const e = new Error('Este link expirou.'); e.status = 410; throw e; }
-  return { booking_id: claims.booking_id };
+  return { booking_id: claims.booking_id, ...(claims.via === 'cliente' ? { via: 'cliente' } : {}) };
 }
