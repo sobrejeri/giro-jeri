@@ -15,6 +15,19 @@ import { verifyOsToken } from '../lib/osToken.js';
 /** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
 export const osLiberadaAoCliente = (b) => b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
 
+// Logo da agência no PDF: só do nosso armazenamento, pequeno e sem segurar o
+// download. Sem ele, o cabeçalho sai com as iniciais.
+async function logoEmBase64(url) {
+  try {
+    if (!url || new URL(url).host !== new URL(process.env.SUPABASE_URL).host) return null;
+    const r = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    const tipo = r.headers.get('content-type') || '';
+    if (!r.ok || !/^image\/(jpeg|png)/.test(tipo)) return null;
+    const bytes = Buffer.from(await r.arrayBuffer());
+    return bytes.length <= 700_000 ? `data:${tipo.split(';')[0]};base64,${bytes.toString('base64')}` : null;
+  } catch { return null; }
+}
+
 export function createOsHandler({
   db = supabase, pdf = false, operadorAutenticado = false, cliente: viaDoCliente = false,
   verify = verifyOsToken, agora = () => new Date(),
@@ -93,7 +106,7 @@ export function createOsHandler({
             name:              op.user_type === 'admin' ? 'Turiva Passeios & Transfers' : op.full_name,
             cnpj:              String(op.document_number || '').replace(/\D/g, '').length === 14 ? op.document_number : null,
             phone:             op.phone,
-            profile_photo_url: op.profile_photo_url,
+            profile_photo_url: op.user_type === 'admin' ? null : op.profile_photo_url,
           };
         }
       }
@@ -138,7 +151,7 @@ export function createOsHandler({
           dispatch_notes: assignment?.dispatch_notes || '',
           executor_role: assignment?.executor_role || 'driver',
         },
-        operador,
+        operador && { ...operador, logoBase64: await logoEmBase64(operador.profile_photo_url) },
       );
       const codigo = String(booking.booking_code || 'reserva').replace(/[^A-Za-z0-9_-]/g, '_');
       return res.attachment(`OS-${codigo}.pdf`).send(Buffer.from(documento.output('arraybuffer')));

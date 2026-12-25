@@ -142,6 +142,18 @@ test('OS em PDF: saldo a receber, agência no cabeçalho e grupo grande em mais 
   assert.deepEqual([doc(b).getNumberOfPages(), doc({ ...b, people_count: 30 }).getNumberOfPages()], [1, 2])
 })
 
+test('OS em PDF: passageiros na mesma folha, finalizada sem linhas em branco e texto limpo', () => {
+  const p = (nome, cpf) => ({ nome, cpf }), form = { executor_role: 'pilot', driver_name: 'Piloto Exemplo' }
+  const b = { booking_code: 'GJ-TESTE', service_type: 'transfer', service_name: 'Fortaleza → Vila 🚁 Exemplo', origin_text: 'Fortaleza', destination_text: 'Vila Exemplo', people_count: 2, total_amount: 800, users: { full_name: 'Cliente Teste' } }
+  const gera = (x, op = null) => { const d = generateOrderPDF(x, form, op); return [d.getNumberOfPages(), Buffer.from(d.output('arraybuffer')).toString('latin1')] }
+  const [folhas, ordem] = gera({ ...b, dados_ordem: { total_centavos: 80000, sinal_centavos: 12000, saldo_centavos: 68000, responsavel: p('Cliente Teste', '000.000.000-19'), responsavel_viaja: true, passageiros: [p('Pessoa Dois', '111.111.111-22')] } })
+  assert.equal(folhas, 1); for (const t of [/Pessoa Dois/, /111\.111\.111-22/, /SINAL CONFIRMADO/, /SALDO DIRETO AO PRESTADOR/, /PILOTO/, /Fortaleza \x9b Vila Exemplo/]) assert.match(ordem, t)
+  const [, aberta] = gera(b), [, fim] = gera({ ...b, status_operational: 'completed' }), [, cancelada] = gera({ ...b, status_commercial: 'cancelled' })
+  assert.match(aberta, /Apresentar documento/); assert.doesNotMatch(fim, /Apresentar documento/); assert.match(fim, /FINALIZADO/)
+  assert.match(cancelada, /RESERVA CANCELADA/); assert.doesNotMatch(cancelada, /PAGAMENTO CONFIRMADO/)
+  assert.match(gera(b, { name: 'Agência', logoBase64: 'data:image/png;base64,quebrado' })[1], /GJ-TESTE/, 'logo inválido não derruba a OS')
+})
+
 test('telefone legível', () => {
   assert.equal(foneLegivel('5588977772222'), '+55 88 97777-2222'); assert.equal(foneLegivel('88977772222'), '+55 88 97777-2222'); assert.equal(foneLegivel(''), '')
 })

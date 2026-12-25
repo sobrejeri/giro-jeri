@@ -3,26 +3,39 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { papelExecutor } from './papelExecutor.js'
 import { foneLegivel } from './fone.js'
+import { LOGO_TURIVA } from './logoTuriva.js'
 
 // ── Paleta ─────────────────────────────────────────────
-const BRAND  = [255, 106,  0]
-const DARK   = [15,  15,  15]
-const GRAY   = [90,  90,  90]
-const LGRAY  = [200, 200, 200]
-const XLGRAY = [240, 240, 240]
-const WHITE  = [255, 255, 255]
+const BRAND = [255, 106, 0]
+const INK   = [17, 24, 39]
+const MUTED = [107, 114, 128]
+const LINE  = [226, 229, 234]
+const SOFT  = [248, 249, 251]
+const WHITE = [255, 255, 255]
+const GREEN = [4, 120, 87],  GREEN_BG = [236, 253, 245]
+const AMBER = [146, 64, 14], AMBER_BG = [255, 247, 224]
+const RED   = [185, 28, 28], RED_BG   = [254, 242, 242]
+const TURIVA = 'Turiva Passeios & Transfers'
 
 const fmtMoney = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-function fmtDate(s) {
+const dataEm = (s, formato) => {
   if (!s) return '—'
-  try { return format(new Date(s + 'T12:00:00'), 'dd/MM/yyyy', { locale: ptBR }) } catch { return s }
+  try { return format(new Date(s + 'T12:00:00'), formato, { locale: ptBR }) } catch { return s }
 }
-function fmtDateLong(s) {
-  if (!s) return '—'
-  try { return format(new Date(s + 'T12:00:00'), "dd 'de' MMMM 'de' yyyy", { locale: ptBR }) } catch { return s }
+
+function fmtDuracao(horas) {
+  const h = Number(horas)
+  if (!h) return null
+  if (h < 1) return `${Math.round(h * 60)} minutos`
+  if (Number.isInteger(h)) return `${h} hora${h > 1 ? 's' : ''}`
+  return `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 }
+
+// A letra do PDF não tem seta nem emoji: a seta vira "›" e o resto sai, em vez
+// de imprimir símbolos trocados.
+const limpo = (v) => String(v ?? '').replaceAll('→', '›').replace(/[^\n\x20-\x7E\u00A0-\u00FF–—‘’“”•…€›‹™]/gu, '').replace(/ {2,}/g, ' ').trim()
 
 // ── Carrega imagem remota como base64 ──────────────────
 // Reduz a imagem antes de embutir no PDF. O logo é desenhado com 22mm de lado;
@@ -74,506 +87,275 @@ async function fetchBase64(url, timeoutMs = 3000) {
   finally { clearTimeout(timer) }
 }
 
-// ── Helpers de desenho ─────────────────────────────────
-function sectionTitle(doc, text, x, y, w) {
-  doc.setFillColor(...XLGRAY)
-  doc.rect(x, y - 4.5, w, 8, 'F')
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.25)
-  doc.rect(x, y - 4.5, w, 8, 'S')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8.5)
-  doc.setTextColor(...GRAY)
-  doc.text(text, x + 4, y)
-  return y + 7
-}
-
-function hline(doc, x, y, w) {
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.25)
-  doc.line(x, y, x + w, y)
-}
-
-function dataField(doc, label, value, x, y, maxW) {
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(7.5)
-  doc.setTextColor(...GRAY)
-  doc.text(label, x, y)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9.5)
-  doc.setTextColor(...DARK)
-  const lines = doc.splitTextToSize(String(value || '—'), maxW)
-  doc.text(lines, x, y + 5)
-  return y + 5 + lines.length * 4.5
-}
-
 // ── Gerador principal (síncrono — logo já em base64) ───
+// Uma folha só para cliente, motorista e agência. De cima para baixo: quem
+// atende, o que foi contratado (serviço, trajeto, data), com quem, valores e
+// passageiros. Cada bloco mede a própria altura antes de desenhar.
 export function generateOrderPDF(booking, form, operador = null) {
-  const doc   = new jsPDF({ unit: 'mm', format: 'a4' })
-  const pageW = doc.internal.pageSize.getWidth()
-  const pageH = doc.internal.pageSize.getHeight()
-  const M     = 18
-  const CW    = pageW - M * 2
-  const COL   = pageW / 2
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const W = doc.internal.pageSize.getWidth()
+  const H = doc.internal.pageSize.getHeight()
+  const M = 16, CW = W - M * 2, FIM = H - 20
+  const LH = 0.3528 * 1.22   // altura da linha (mm) por ponto da letra
+  let y = 0
 
-  // Sempre no horário do Ceará: esta OS também é gerada no servidor, que roda em
-  // UTC e carimbava 3 horas a mais.
-  const issued   = new Date().toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
-  const rodape = () => {
-    const footY = pageH - 10
-    doc.setFillColor(...BRAND)
-    doc.rect(0, footY - 5, pageW, 15, 'F')
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7)
-    doc.setTextColor(...WHITE)
-    doc.text(
-      'Turiva — Plataforma de Passeios & Transfers · Jericoacoara, CE · Documento gerado automaticamente',
-      pageW / 2, footY + 2, { align: 'center' }
-    )
+  // ── Desenho ──────────────────────────────────────────
+  const letra = (tam, cor = INK, peso = 'normal') => { doc.setFont('helvetica', peso); doc.setFontSize(tam); doc.setTextColor(...cor) }
+  const quebrar = (texto, larg, tam, peso = 'normal', max = 99) => {
+    doc.setFont('helvetica', peso); doc.setFontSize(tam)
+    const linhas = doc.splitTextToSize(limpo(texto) || '—', larg)
+    return linhas.length > max ? [...linhas.slice(0, max - 1), `${linhas[max - 1].replace(/.{0,3}$/, '')}…`] : linhas
   }
-  // Grupo grande ou observação longa: continua em outra página em vez de
+  // Escreve a partir do TOPO `ty` e devolve onde terminou.
+  const escrever = (linhas, x, ty, tam, cor = INK, peso = 'normal', opc) => {
+    letra(tam, cor, peso)
+    const l = [].concat(linhas)
+    l.forEach((t, i) => doc.text(t, x, ty + tam * 0.26 + i * tam * LH, opc))
+    return ty + l.length * tam * LH
+  }
+  const caixa = (x, ty, w, h, fundo = WHITE, borda = LINE, r = 2.5) => {
+    doc.setFillColor(...fundo); doc.setDrawColor(...borda); doc.setLineWidth(0.25)
+    doc.roundedRect(x, ty, w, h, r, r, 'FD')
+  }
+  const rotulo = (t, x, ty, cor = MUTED, opc) => escrever(limpo(t).toUpperCase(), x, ty, 7.4, cor, 'bold', opc)
+  const etiqueta = (t, direita, ty, cor, fundo) => {
+    letra(7.2, cor, 'bold')
+    const w = doc.getTextWidth(t) + 6
+    doc.setFillColor(...fundo); doc.roundedRect(direita - w, ty, w, 5.4, 2.7, 2.7, 'F')
+    doc.text(t, direita - w / 2, ty + 3.65, { align: 'center' })
+  }
+  // Grupo grande ou observação longa: continua em outra folha em vez de
   // escrever por cima do rodapé.
-  const cabe = (yAtual, altura) => {
-    if (yAtual + altura <= pageH - 17) return yAtual
-    rodape()
+  const cabe = (altura) => {
+    if (y + altura <= FIM) return false
     doc.addPage()
-    return 20
+    escrever(`Ordem de serviço · ${booking.booking_code}`, M, 12, 8, MUTED, 'bold')
+    doc.setDrawColor(...LINE); doc.line(M, 18, W - M, 18)
+    y = 24
+    return true
   }
-  const dateStr  = fmtDate(booking.service_date)
-  const dateLong = fmtDateLong(booking.service_date)
-  const timeStr  = booking.service_time ? booking.service_time.slice(0, 5) : '—'
-  const origin   = booking.pickup_place_name      || booking.origin_text       || '—'
-  const dest     = booking.destination_place_name || booking.destination_text  || '—'
-  const vehicle  = form.real_vehicle_text || booking.booking_vehicles?.[0]?.vehicle_name_snapshot || '—'
-  const isTour   = booking.service_type === 'tour'
-  const tipo     = isTour ? 'Passeio' : 'Transfer'
-  const modo     = booking.booking_mode  === 'shared' ? 'Compartilhado' : 'Privativo'
-  const colW2    = CW / 2 - 4
+
+  // ── Dados ────────────────────────────────────────────
+  const ordem   = booking.dados_ordem
+  const papel   = papelExecutor(form.executor_role)
+  const isTour  = booking.service_type === 'tour'
+  const hora    = booking.service_time ? booking.service_time.slice(0, 5) : '—'
+  const origem  = booking.pickup_place_name || booking.origin_text
+  const destino = booking.destination_place_name || booking.destination_text
+  const contratado = (booking.booking_vehicles || [])
+    .map((v) => `${v.quantity > 1 ? `${v.quantity}x ` : ''}${v.vehicle_name_snapshot || ''}`.trim()).filter(Boolean).join(' + ')
+  // O QUE foi contratado: sem isto o motorista recebia só "Passeio — Privativo".
+  const servico = booking.service_name
+    || (!isTour && [booking.origin_text, booking.destination_text].filter(Boolean).join(' → '))
+    || (isTour ? 'Passeio' : 'Translado')
+  const cancelada  = booking.status_commercial === 'cancelled' || booking.status_operational === 'cancelled'
+  const finalizada = !cancelada && booking.status_operational === 'completed'
 
   // O link público da OS manda `name`/`cnpj`; o painel, `full_name`/`document_number`.
   // Conta Admin atendendo: a OS sai em nome da Turiva, não da pessoa.
-  const coopName    = (operador?.user_type !== 'admin' && (operador?.full_name || operador?.name)) || 'Turiva Passeios & Transfers'
-  const documento   = operador?.document_number ?? operador?.cnpj
-  const coopCNPJ    = booking.dados_ordem && String(documento || '').replace(/\D/g, '').length === 11 ? null : documento
-  const coopPhone   = operador?.phone
-  const coopAddress = operador?.address
-  const coopCEP     = operador?.cep
-  const coopLogoB64 = operador?.logoBase64 || null
+  const agencia   = (operador?.user_type !== 'admin' && (operador?.full_name || operador?.name)) || TURIVA
+  const digitos   = String(operador?.document_number ?? operador?.cnpj ?? '').replace(/\D/g, '')
+  const documento = digitos.length === 14 ? `CNPJ: ${digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}`
+    : digitos && !(ordem && digitos.length === 11) ? `CPF: ${operador.document_number ?? operador.cnpj}` : null
+  // Sempre no horário do Ceará: esta OS também é gerada no servidor, que roda em
+  // UTC e carimbava 3 horas a mais.
+  const emitida = new Date().toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
 
-  let y = 0
+  // ── Cabeçalho ────────────────────────────────────────
+  doc.setFillColor(...BRAND); doc.rect(0, 0, W, 2.6, 'F')
+  desenharLogo(doc, operador?.logoBase64 || (agencia === TURIVA ? LOGO_TURIVA : null), agencia, M, 11, 17)
+  const xNome = M + 22
+  let yc = escrever(quebrar(agencia, 92, 13, 'bold', 2), xNome, 12, 13, INK, 'bold') + 1
+  const contato = [documento, operador?.phone && `Tel: ${foneLegivel(operador.phone)}`].filter(Boolean).join('  ·  ')
+  if (contato) yc = escrever(quebrar(contato, 98, 8), xNome, yc, 8, MUTED) + 0.6
+  yc = escrever(quebrar([operador?.address, operador?.cep && `CEP: ${operador.cep}`, 'Jericoacoara — CE'].filter(Boolean).join(' · '), 98, 8), xNome, yc, 8, MUTED)
+  rotulo('Ordem de serviço', W - M, 12, MUTED, { align: 'right' })
+  escrever(limpo(booking.booking_code), W - M, 16, 15, INK, 'bold', { align: 'right' })
+  escrever(`Emitida em ${emitida}`, W - M, 23.4, 7.5, MUTED, 'normal', { align: 'right' })
+  y = Math.max(yc, 28) + 5
 
-  // ── Cabeçalho branco — Operador ────────────────────
-  const HEADER_H = 30
-  doc.setFillColor(...WHITE)
-  doc.rect(0, 0, pageW, HEADER_H, 'F')
+  // ── Serviço: o que, de onde para onde e quando ───────
+  const dentro = CW - 14
+  const nome = quebrar(servico, dentro, 17, 'bold', 3)
+  const desc = booking.service_description ? quebrar(booking.service_description, dentro, 9.5, 'normal', 4) : []
+  const pontos = [origem && { r: 'Embarque', t: quebrar(origem, dentro - 8, 11, 'bold', 2) },
+    destino && destino !== origem && { r: isTour ? 'Retorno / destino' : 'Destino', t: quebrar(destino, dentro - 8, 11, 'bold', 2) }].filter(Boolean)
+  const altPonto = (p) => 3.8 + p.t.length * 11 * LH + 3.4
+  const quadro = [
+    ['Data', dataEm(booking.service_date, 'dd/MM/yyyy'), dataEm(booking.service_date, 'EEE')],
+    ['Saída', hora === '—' ? 'A combinar' : `${hora}h`, null],
+    ['Passageiros', String(booking.people_count || '—'), null],
+    fmtDuracao(booking.service_duration_hours) && ['Duração prevista', fmtDuracao(booking.service_duration_hours), null],
+  ].filter(Boolean)
+  const altServico = 12 + nome.length * 17 * LH + (desc.length ? desc.length * 9.5 * LH + 1.5 : 0)
+    + (pontos.length ? 3 + pontos.reduce((s, p) => s + altPonto(p), 0) : 2) + 19
+  caixa(M, y, CW, altServico, SOFT)
+  let ys = y + 6
+  rotulo(`${isTour ? 'Passeio' : 'Translado'} · ${booking.booking_mode === 'shared' ? 'Compartilhado' : 'Privativo'}`, M + 7, ys, BRAND)
+  if (finalizada) etiqueta('SERVIÇO FINALIZADO', W - M - 7, ys - 1.6, GREEN, [209, 250, 229])
+  if (cancelada)  etiqueta('RESERVA CANCELADA', W - M - 7, ys - 1.6, RED, RED_BG)
+  ys = escrever(nome, M + 7, ys + 4.8, 17, INK, 'bold')
+  if (desc.length) ys = escrever(desc, M + 7, ys + 0.8, 9.5, MUTED) + 0.7
+  if (pontos.length) ys += 3
+  pontos.forEach((p, i) => {
+    const cy = ys + 5.3, x = M + 9
+    if (i < pontos.length - 1) { doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(x, cy + 2, x, cy + altPonto(p) - 2) }
+    doc.setDrawColor(...BRAND); doc.setLineWidth(0.7); doc.setFillColor(...(i ? BRAND : WHITE)); doc.circle(x, cy, 1.3, 'FD')
+    rotulo(p.r, M + 15, ys)
+    escrever(p.t, M + 15, ys + 3.8, 11, INK, 'bold')
+    ys += altPonto(p)
+  })
+  const yq = y + altServico - 17
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(M, yq, W - M, yq)
+  const larg = CW / quadro.length
+  quadro.forEach(([r, v, extra], i) => {
+    const x = M + i * larg + 7
+    if (i) { doc.setDrawColor(...LINE); doc.line(M + i * larg, yq + 3.5, M + i * larg, yq + 13.5) }
+    rotulo(r, x, yq + 4)
+    escrever(v, x, yq + 8.2, 13, INK, 'bold')
+    if (extra && extra !== '—') { const w = doc.getTextWidth(v); escrever(extra, x + w + 2, yq + 9.5, 8.5, MUTED) }
+  })
+  y += altServico + 5
 
-  // Borda laranja lateral esquerda
-  doc.setFillColor(...BRAND)
-  doc.rect(0, 0, 4, HEADER_H, 'F')
+  // ── Quem atende e quem viaja, lado a lado ────────────
+  const meia = (CW - 5) / 2
+  const cartoes = [
+    { r: papel.nome, nome: form.driver_name || 'A definir', linhas: [
+      form.driver_phone && ['WhatsApp', foneLegivel(form.driver_phone)],
+      form.real_vehicle_text && [papel.veiculo, form.real_vehicle_text],
+      contratado && ['Contratado', contratado],
+    ] },
+    { r: 'Cliente', nome: ordem?.responsavel?.nome || booking.users?.full_name || '—', linhas: [
+      booking.users?.phone && ['WhatsApp', foneLegivel(booking.users.phone)],
+      ordem?.responsavel?.cpf && ['CPF', ordem.responsavel.cpf],
+    ] },
+  ].map((c) => {
+    const n = quebrar(c.nome, meia - 14, 12.5, 'bold', 2)
+    const l = c.linhas.filter(Boolean).map(([r, v]) => ({ r, v: quebrar(v, meia - 14 - 24, 10, 'normal', 2) }))
+    return { ...c, n, l, alt: 11.5 + n.length * 12.5 * LH + l.reduce((s, x) => s + x.v.length * 10 * LH + 1.2, 0) + 3.5 }
+  })
+  const altCartao = Math.max(...cartoes.map((c) => c.alt))
+  cabe(altCartao)
+  cartoes.forEach((c, i) => {
+    const x = M + i * (meia + 5)
+    caixa(x, y, meia, altCartao)
+    rotulo(c.r, x + 7, y + 5.5)
+    let yy = escrever(c.n, x + 7, y + 9.8, 12.5, INK, 'bold') + 1.4
+    c.l.forEach(({ r, v }) => {
+      escrever(r, x + 7, yy, 10, MUTED)
+      yy = escrever(v, x + 31, yy, 10) + 1.2
+    })
+  })
+  y += altCartao + 5
 
-  const LOGO_SZ  = 22
-  const LOGO_X   = 10
-  const LOGO_Y   = 4
-  const TEXT_X   = LOGO_X + LOGO_SZ + 4
-
-  if (coopLogoB64) {
-    // Logo carregado como base64
-    try {
-      // Formato vem do próprio data URI: o logo é reduzido para JPEG, mas um
-      // PNG ainda pode chegar aqui (ex.: se a redução falhar).
-      const fmt = /^data:image\/jpe?g/i.test(coopLogoB64) ? 'JPEG' : 'PNG'
-      doc.addImage(coopLogoB64, fmt, LOGO_X, LOGO_Y, LOGO_SZ, LOGO_SZ)
-    } catch {
-      drawLogoPlaceholder(doc, coopName, LOGO_X, LOGO_Y, LOGO_SZ)
-    }
-  } else {
-    drawLogoPlaceholder(doc, coopName, LOGO_X, LOGO_Y, LOGO_SZ)
-  }
-
-  // Nome do operador
-  const availW = COL - TEXT_X - 4
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.setTextColor(...DARK)
-  const nameLines = doc.splitTextToSize(coopName.toUpperCase(), availW)
-  doc.text(nameLines, TEXT_X, 11)
-
-  let infoY = 11 + nameLines.length * 5
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7.5)
-  doc.setTextColor(...GRAY)
-
-  if (coopCNPJ) {
-    const digitos = String(coopCNPJ).replace(/\D/g, '')
-    const ehCnpj = digitos.length === 14
-    doc.text(ehCnpj ? `CNPJ: ${digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}` : `CPF: ${coopCNPJ}`, TEXT_X, infoY)
-    infoY += 4.5
-  }
-  if (coopPhone) {
-    doc.text(`Tel: ${foneLegivel(coopPhone)}`, TEXT_X, infoY)
-    infoY += 4.5
-  }
-  if (coopAddress) {
-    const addrLines = doc.splitTextToSize(coopAddress, availW)
-    doc.text(addrLines, TEXT_X, infoY)
-    infoY += addrLines.length * 4
-  }
-  const locationLine = coopCEP ? `CEP: ${coopCEP} · Jericoacoara — CE` : 'Jericoacoara — CE'
-  doc.text(locationLine, TEXT_X, infoY)
-
-  // OS info (lado direito)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(...GRAY)
-  doc.text('ORDEM DE SERVIÇO', pageW - M, 9, { align: 'right' })
-
-  doc.setFontSize(14)
-  doc.setTextColor(...BRAND)
-  doc.text(`Nº ${booking.booking_code}`, pageW - M, 18, { align: 'right' })
-
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7)
-  doc.setTextColor(...GRAY)
-  doc.text(`Emitida em ${issued}`, pageW - M, 25, { align: 'right' })
-
-  // Borda inferior do cabeçalho
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.3)
-  doc.line(0, HEADER_H, pageW, HEADER_H)
-
-  // ── Faixa laranja — subtítulo ─────────────────────────
-  doc.setFillColor(...BRAND)
-  doc.rect(0, HEADER_H, pageW, 8, 'F')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(...WHITE)
-  doc.text('TURIVA — PLATAFORMA DE PASSEIOS & TRANSFERS · JERICOACOARA, CE', pageW / 2, HEADER_H + 5.5, { align: 'center' })
-
-  y = HEADER_H + 14
-
-  // ── 1. DADOS DO VEÍCULO / MOTORISTA ───────────────────
-  const papel = papelExecutor(form.executor_role)
-  y = sectionTitle(doc, papel.secaoPdf, M, y, CW)
-  y += 1
-
-  dataField(doc, papel.veiculoPdf, vehicle, M, y, colW2)
-  if (form.driver_name) {
-    dataField(doc, `NOME DO ${papel.nome.toUpperCase()}:`, form.driver_name, COL + 2, y, colW2)
-  }
-  y += 11
-
-  if (form.driver_phone) {
-    dataField(doc, `WHATSAPP DO ${papel.nome.toUpperCase()}:`, foneLegivel(form.driver_phone), M, y, colW2)
-    y += 9
-  }
-
-  y += 3
-
-  // O QUE foi contratado (nome do passeio ou a rota).
-  const servicoNome = booking.service_name
-    || (booking.service_type !== 'tour'
-        ? [booking.origin_text, booking.destination_text].filter(Boolean).join(' → ')
-        : null)
-
-  // ── 2. DADOS DO SERVIÇO ────────────────────────────────
-  y = sectionTitle(doc, '2. DADOS DO SERVIÇO', M, y, CW)
-  y -= servicoNome ? 2 : -1
-
-  // O QUE foi contratado. Antes a OS dizia só "Passeio — Privativo" e o
-  // motorista recebia o documento sem saber qual roteiro ia fazer.
-  if (servicoNome) {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7.5)
-    doc.setTextColor(...GRAY)
-    doc.text('SERVIÇO CONTRATADO:', M, y + 3)
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.setTextColor(...DARK)
-    const linhasNome = doc.splitTextToSize(String(servicoNome).replaceAll('→', ' / '), CW)
-    doc.text(linhasNome, M, y + 8.5)
-    y += 6 + linhasNome.length * 5
-
-    // Roteiro resumido: o motorista precisa saber onde vai passar.
-    if (booking.service_description) {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.setTextColor(...GRAY)
-      const linhasDesc = doc.splitTextToSize(String(booking.service_description), CW).slice(0, 4)
-      doc.text(linhasDesc, M, y + 2)
-      y += linhasDesc.length * 3.8 + 2
-    }
-    y += 2
-  }
-
-  dataField(doc, 'TIPO DE SERVIÇO:', `${tipo} — ${modo}`, M, y, colW2)
-  dataField(doc, 'DATA DO SERVIÇO:', dateLong, COL + 2, y, colW2)
-  y += 9
-
-  dataField(doc, 'Nº DE PASSAGEIROS:', `${booking.people_count || '—'} pessoa(s)`, M, y, colW2)
-  if (booking.service_time) {
-    dataField(doc, 'HORÁRIO DE SAÍDA:', `${timeStr}hs`, COL + 2, y, colW2)
-  }
-  y += 9
-
-  // Duração prevista — evita o motorista se comprometer com outra corrida em
-  // cima da hora (voo com pouso, por exemplo, ocupa o dia inteiro).
-  if (booking.service_duration_hours) {
-    const h = Number(booking.service_duration_hours)
-    const txt = h < 1 ? `${Math.round(h * 60)} minutos`
-              : Number.isInteger(h) ? `${h} hora(s)`
-              : `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
-    dataField(doc, 'DURAÇÃO PREVISTA:', txt, M, y, colW2)
-    y += 9
-  }
-
-  // Caixa SAÍDA / DATA
-  doc.setFillColor(...XLGRAY)
-  doc.roundedRect(M, y, CW, 10, 1.5, 1.5, 'F')
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.3)
-  doc.roundedRect(M, y, CW, 10, 1.5, 1.5, 'S')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(...DARK)
-  doc.text(`SAÍDA: ${timeStr}hs`, COL - 15, y + 6.5, { align: 'right' })
-  doc.setTextColor(...LGRAY)
-  doc.text('|', COL, y + 6.5, { align: 'center' })
-  doc.setTextColor(...DARK)
-  doc.text(`DATA: ${dateStr}`, COL + 15, y + 6.5, { align: 'left' })
-  y += 13
-
-  // Tabela Partida / Chegada
-  const tH   = 7
-  const labW = 52
-
-  doc.setFillColor(...XLGRAY)
-  doc.rect(M, y, labW, tH, 'F')
-  doc.setFillColor(...WHITE)
-  doc.rect(M + labW, y, CW - labW, tH, 'F')
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.3)
-  doc.rect(M, y, CW, tH, 'S')
-  doc.line(M + labW, y, M + labW, y + tH)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(...GRAY)
-  // Passeio sai e volta do mesmo lugar; "Destino da Partida/Chegada" só faz
-  // sentido em translado. Rótulos conforme o tipo de serviço.
-  doc.text(isTour ? 'Local de embarque:' : 'Origem:', M + 3, y + 4.8)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(...DARK)
-  doc.text(origin.replaceAll('→', ' / ').toUpperCase(), M + labW + 5, y + 4.8)
-  y += tH
-
-  doc.setFillColor(...XLGRAY)
-  doc.rect(M, y, labW, tH, 'F')
-  doc.setFillColor(...WHITE)
-  doc.rect(M + labW, y, CW - labW, tH, 'F')
-  doc.setDrawColor(...LGRAY)
-  doc.rect(M, y, CW, tH, 'S')
-  doc.line(M + labW, y, M + labW, y + tH)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(...GRAY)
-  doc.text(isTour ? 'Retorno / destino:' : 'Destino:', M + 3, y + 4.8)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(...DARK)
-  doc.text(dest.replaceAll('→', ' / ').toUpperCase(), M + labW + 5, y + 4.8)
-  y += tH + 7
-
-  // ── 3. DADOS DO CLIENTE ────────────────────────────────
-  y = sectionTitle(doc, '3. DADOS DO CLIENTE', M, y, CW)
-  y += 1
-
-  dataField(doc, 'NOME:', booking.users?.full_name || '—', M, y, colW2)
-  if (booking.users?.phone) {
-    dataField(doc, 'TELEFONE / WHATSAPP:', foneLegivel(booking.users.phone), COL + 2, y, colW2)
-  }
-  y += 12
-
-  const ordem = booking.dados_ordem
-  if (!ordem) {
-  // ── 4. LISTAGEM DE PASSAGEIROS ─────────────────────────
-  y = cabe(y, 36)
-  y = sectionTitle(doc, '4. LISTAGEM DE PASSAGEIROS', M, y, CW)
-  y -= 2
-
-  const pCols = [CW * 0.62, CW * 0.38]
-  const pRowH = 7
-
-  doc.setFillColor(210, 210, 210)
-  doc.rect(M, y, CW, pRowH, 'F')
-  doc.setDrawColor(...LGRAY)
-  doc.setLineWidth(0.3)
-  doc.rect(M, y, CW, pRowH, 'S')
-  doc.line(M + pCols[0], y, M + pCols[0], y + pRowH)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(7.5)
-  doc.setTextColor(...GRAY)
-  doc.text('NOME COMPLETO DO PASSAGEIRO', M + 4, y + 4.8)
-  doc.text('DOCUMENTO', M + pCols[0] + 4, y + 4.8)
-  y += pRowH
-
-  const rowCount = Math.max(Number(booking.people_count || 1), 3)
-  for (let i = 0; i < rowCount; i++) {
-    y = cabe(y, pRowH)
-    const bg = i % 2 === 0 ? WHITE : [252, 252, 252]
-    doc.setFillColor(...bg)
-    doc.rect(M, y, CW, pRowH, 'F')
-    doc.setDrawColor(...LGRAY)
-    doc.rect(M, y, CW, pRowH, 'S')
-    doc.line(M + pCols[0], y, M + pCols[0], y + pRowH)
-    if (i === 0 && booking.users?.full_name) {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8.5)
-      doc.setTextColor(...DARK)
-      doc.text(booking.users.full_name.toUpperCase(), M + 4, y + 4.8)
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(8)
-      doc.setTextColor(40, 120, 40)
-      doc.text('APRESENTAR', M + pCols[0] + 4, y + 4.8)
-    }
-    y += pRowH
-  }
-  y += booking.special_notes || form.dispatch_notes ? 7 : 4
-
-  }
-
-  // ── 5. OBSERVAÇÕES ─────────────────────────────────────
-  const notes = [form.dispatch_notes, booking.special_notes].filter(Boolean).join(' | ')
-  if (notes) {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.5)
-    const noteLines = doc.splitTextToSize(notes, CW - 8)
-    const noteBoxH  = noteLines.length * 3.6 + 5
-    y = cabe(y, noteBoxH + 9)
-    y = sectionTitle(doc, `${ordem ? 4 : 5}. OBSERVAÇÕES`, M, y, CW)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.5)
-    doc.setTextColor(...DARK)
-    doc.setFillColor(255, 253, 235)
-    doc.setDrawColor(220, 190, 80)
-    doc.setLineWidth(0.3)
-    doc.rect(M, y - 3, CW, noteBoxH, 'F')
-    doc.rect(M, y - 3, CW, noteBoxH, 'S')
-    doc.text(noteLines, M + 4, y + 1.5)
-    y += noteBoxH + 1
-  }
-
-  // ── 6. VALOR TOTAL ─────────────────────────────────────
-  y = cabe(y, 24)
-  doc.setFillColor(...BRAND)
-  doc.roundedRect(M, y, CW, 11, 2, 2, 'F')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(...WHITE)
-  doc.text('VALOR TOTAL:', M + 6, y + 7.5)
-  doc.setFontSize(12)
-  doc.text(fmtMoney(booking.total_amount), pageW - M - 4, y + 7.5, { align: 'right' })
-  y += 11
-
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7.5)
-  doc.setTextColor(50, 130, 50)
+  // ── Valores ──────────────────────────────────────────
   // Só o sinal foi pago: dizer "pagamento confirmado" faria o motorista não
   // cobrar o restante no embarque.
   const parcial = ordem || (booking.saldo?.saldo_centavos > 0 ? booking.saldo : null)
-  if (parcial) {
-    const rotuloSaldo = ordem
-      ? (ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador')
-      : (parcial.saldo_recebido ? 'Saldo recebido no embarque' : 'SALDO A RECEBER NO EMBARQUE')
-    const detalhes = doc.splitTextToSize(
-      `Sinal confirmado: ${fmtMoney(parcial.sinal_centavos / 100)}   |   ` +
-      `${rotuloSaldo}: ${fmtMoney(parcial.saldo_centavos / 100)}`, CW - 8
-    )
-    doc.text(detalhes, M + 4, y + 4)
-    y += 5 + detalhes.length * 4
-  } else {
-    doc.text('PAGAMENTO CONFIRMADO', M + 4, y + 4)
-    y += 9
+  const recebido = !!parcial?.saldo_recebido
+  const valores = [{ r: 'Valor total', v: fmtMoney(ordem ? ordem.total_centavos / 100 : booking.total_amount), cor: INK, fundo: SOFT, borda: LINE }]
+  if (parcial) valores.push(
+    { r: 'Sinal confirmado', v: fmtMoney(parcial.sinal_centavos / 100), cor: GREEN, fundo: GREEN_BG, borda: [167, 243, 208] },
+    { r: recebido ? (ordem ? 'Saldo recebido pelo prestador' : 'Saldo recebido no embarque') : (ordem ? 'Saldo direto ao prestador' : 'Saldo a receber no embarque'),
+      v: fmtMoney(parcial.saldo_centavos / 100), ...(recebido ? { cor: GREEN, fundo: GREEN_BG, borda: [167, 243, 208] } : { cor: AMBER, fundo: AMBER_BG, borda: [252, 211, 77] }) })
+  else if (!cancelada) valores.push({ r: 'Situação', v: 'PAGAMENTO CONFIRMADO', cor: GREEN, fundo: GREEN_BG, borda: [167, 243, 208] })
+  cabe(18)
+  const lv = (CW - 4 * (valores.length - 1)) / valores.length
+  valores.forEach((c, i) => {
+    const x = M + i * (lv + 4)
+    caixa(x, y, lv, 18, c.fundo, c.borda)
+    rotulo(c.r, x + 5, y + 4.4, c.cor === INK ? MUTED : c.cor)
+    escrever(limpo(c.v), x + 5, y + 8.6, /^R/.test(c.v) ? 14 : 12, c.cor, 'bold')
+  })
+  y += 18 + 6
+
+  // ── Observações ──────────────────────────────────────
+  // Antes da lista: num grupo grande elas iriam parar na última folha.
+  const notas = [form.dispatch_notes, booking.special_notes].map(limpo).filter(Boolean).join('\n')
+  if (notas) {
+    let linhas = quebrar(notas, CW - 14, 10)
+    while (linhas.length) {
+      cabe(9.5 + Math.min(linhas.length, 4) * 10 * LH + 3)
+      const parte = linhas.slice(0, Math.max(1, Math.floor((FIM - y - 12.5) / (10 * LH))))
+      const alt = 9.5 + parte.length * 10 * LH + 3
+      caixa(M, y, CW, alt, [255, 252, 240], [253, 230, 138])
+      rotulo('Observações', M + 7, y + 4.6, AMBER)
+      escrever(parte, M + 7, y + 9, 10)
+      y += alt + 5
+      linhas = linhas.slice(parte.length)
+    }
   }
 
-  // ── Termos de Responsabilidade ─────────────────────────
-  const coopRef = coopName !== 'Turiva Passeios & Transfers' ? `por "${coopName}"` : 'pelo operador parceiro credenciado'
-  const termsText =
-    `Este serviço será executado integralmente ${coopRef}, ` +
+  // ── Passageiros ──────────────────────────────────────
+  const pessoas = ordem
+    ? [...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...(ordem.passageiros || [])].map((p) => [p.nome, p.cpf])
+    : finalizada ? [] // linhas em branco só servem para preencher antes da viagem
+    : Array.from({ length: Math.max(1, Number(booking.people_count) || 1) }, (_, i) => (i ? ['', ''] : [booking.users?.full_name || '', 'Apresentar documento']))
+  const cabecalhoPessoas = (continua) => {
+    rotulo(`Passageiros${continua ? ' (continuação)' : ''}`, M, y)
+    rotulo(ordem ? 'CPF' : 'Documento', W - M - 52, y)
+    y += 4.4
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(M, y, W - M, y)
+  }
+  if (pessoas.length) {
+    cabe(4.4 + Math.min(pessoas.length, 3) * 8)
+    cabecalhoPessoas(false)
+    pessoas.forEach(([n, d], i) => {
+      const linhas = n ? quebrar(n, CW - 66, 10.5) : ['']
+      const alt = Math.max(8, linhas.length * 10.5 * LH + 3.4)
+      if (cabe(alt)) cabecalhoPessoas(true)
+      escrever(String(i + 1), M + 1, y + 2.6, 8.5, MUTED, 'bold')
+      escrever(linhas, M + 8, y + 2.1, 10.5)
+      if (d) escrever(limpo(d), W - M - 52, y + 2.3, 10, ordem ? INK : MUTED)
+      y += alt
+      doc.setDrawColor(...LINE); doc.line(M, y, W - M, y)
+    })
+    y += 5
+  }
+
+  // ── Termos de responsabilidade ───────────────────────
+  const quem = agencia !== TURIVA ? `por "${agencia}"` : 'pelo operador parceiro credenciado'
+  const termos = quebrar(
+    `Este serviço será executado integralmente ${quem}, ` +
     `que assume plena responsabilidade pela qualidade, segurança e cumprimento do contratado. ` +
     `A plataforma TURIVA atua exclusivamente como intermediária tecnológica, não sendo responsável ` +
     `pela execução, imprevistos ou danos durante o serviço. O recebimento deste documento via WhatsApp ` +
-    `confirma o conhecimento e aceite destes termos pelo cliente.`
+    `confirma o conhecimento e aceite destes termos pelo cliente.`, CW, 7.8)
+  const altTermos = 4.4 + termos.length * 7.8 * LH
+  cabe(altTermos)
+  rotulo('Termos de responsabilidade', M, y)
+  escrever(termos, M, y + 4.4, 7.8, MUTED)
 
-  // Medir na letra em que o texto sai: na anterior, a linha quebrava cedo.
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(6)
-  const termsLines = doc.splitTextToSize(termsText, CW - 8)
-  const termsBoxH  = termsLines.length * 2.6 + 9
-  y = cabe(y, termsBoxH)
-
-  doc.setFillColor(252, 252, 255)
-  doc.setDrawColor(180, 180, 210)
-  doc.setLineWidth(0.3)
-  doc.rect(M, y, CW, termsBoxH, 'F')
-  doc.rect(M, y, CW, termsBoxH, 'S')
-
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(6.5)
-  doc.setTextColor(60, 60, 100)
-  doc.text('TERMOS DE RESPONSABILIDADE', M + 4, y + 4.5)
-
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(6)
-  doc.setTextColor(70, 70, 70)
-  doc.text(termsLines, M + 4, y + 9)
-  y += termsBoxH + 3
-
-  // ── Rodapé ─────────────────────────────────────────────
-  rodape()
-
-  if (ordem) {
-    const cabecalho = titulo => {
-      doc.addPage()
-      doc.setFont('helvetica', 'bold')
-      doc.setTextColor(...DARK)
-      doc.setFontSize(15)
-      doc.text(titulo, M, 20)
-      doc.setFontSize(10)
-      doc.text(`Reserva ${booking.booking_code}`, M, 27)
-      return 38
-    }
-    let yy = cabecalho('Dados da ordem de serviço')
-    const pessoa = (rotulo, p) => {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(10)
-      const linhas = doc.splitTextToSize(`${rotulo}: ${p.nome} | CPF ${p.cpf}`, CW)
-      if (yy + linhas.length * 6 > doc.internal.pageSize.getHeight() - 20) yy = cabecalho('Passageiros · continuação')
-      doc.text(linhas, M, yy)
-      yy += linhas.length * 6 + 2
-    }
-    pessoa('Responsável', ordem.responsavel)
-    doc.text(`Valor total: ${fmtMoney(ordem.total_centavos / 100)}`, M, yy)
-    doc.text(`Sinal confirmado: ${fmtMoney(ordem.sinal_centavos / 100)}`, M, yy+6)
-    doc.text(`${ordem.saldo_recebido ? 'Saldo recebido pelo prestador' : 'Saldo direto ao prestador'}: ${fmtMoney(ordem.saldo_centavos / 100)}`, M, yy+12)
-    yy += 25
-    const passageiros = [...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...ordem.passageiros]
-    passageiros.forEach((p,i)=>pessoa(`Passageiro ${i+1}`,p))
+  // ── Rodapé em todas as folhas ────────────────────────
+  const folhas = doc.getNumberOfPages()
+  for (let n = 1; n <= folhas; n++) {
+    doc.setPage(n)
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(M, H - 14, W - M, H - 14)
+    escrever('Turiva — Plataforma de Passeios & Transfers · Jericoacoara, CE · Documento gerado automaticamente', M, H - 11, 7, MUTED)
+    escrever(`Folha ${n} de ${folhas}`, W - M, H - 11, 7, MUTED, 'bold', { align: 'right' })
   }
   return doc
 }
 
-// ── Placeholder de logo (iniciais em caixa) ────────────
-function drawLogoPlaceholder(doc, name, x, y, size) {
-  const initials = (name || 'GJ')
-    .split(/[\s-]+/).filter(Boolean).slice(0, 2)
-    .map((w) => w[0].toUpperCase()).join('')
-
+// Logo com os cantos arredondados; sem logo (ou com arquivo inválido), as iniciais.
+function desenharLogo(doc, imagem, nome, x, y, lado) {
+  if (imagem) {
+    try {
+      doc.saveGraphicsState()
+      doc.roundedRect(x, y, lado, lado, 3.2, 3.2, null)
+      doc.clip(); doc.discardPath()
+      // Formato vem do próprio data URI: o logo é reduzido para JPEG, mas um
+      // PNG ainda pode chegar aqui (ex.: se a redução falhar).
+      doc.addImage(imagem, /^data:image\/jpe?g/i.test(imagem) ? 'JPEG' : 'PNG', x, y, lado, lado)
+      doc.restoreGraphicsState()
+      return
+    } catch { doc.restoreGraphicsState() }
+  }
+  const iniciais = limpo(nome).split(/[\s-]+/).filter((p) => /^[\p{L}\d]/u.test(p)).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'OS'
   doc.setFillColor(...BRAND)
-  doc.roundedRect(x, y, size, size, 3, 3, 'F')
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(size * 0.45)
-  doc.setTextColor(...WHITE)
-  doc.text(initials, x + size / 2, y + size * 0.62, { align: 'center' })
+  doc.roundedRect(x, y, lado, lado, 3.2, 3.2, 'F')
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(lado * 1.05); doc.setTextColor(...WHITE)
+  doc.text(iniciais, x + lado / 2, y + lado * 0.62, { align: 'center' })
 }
 
 // A OS sai em nome de quem ATENDE a reserva. O Admin baixa a OS de qualquer

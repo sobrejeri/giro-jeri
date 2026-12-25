@@ -90,23 +90,19 @@ export default function OsPublica() {
     )
   }
 
-  const { booking, operador } = data
+  const { booking } = data
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       {/* Cabeçalho */}
-      <div className="bg-brand text-white px-5 pt-8 pb-6">
-        <div className="flex items-center gap-2 mb-1">
-          <FileText size={16} />
-          <span className="text-[12px] font-bold uppercase tracking-wider opacity-90">Ordem de Serviço</span>
+      <div className="bg-brand px-5 pb-14 pt-8 text-white">
+        <div className="mx-auto max-w-lg">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold opacity-90"><FileText size={15} />Ordem de serviço</p>
+          <p className="mt-0.5 text-[24px] font-extrabold leading-tight">{booking.booking_code}</p>
         </div>
-        <p className="text-[24px] font-extrabold leading-tight">{booking.booking_code}</p>
-        {operador?.name && (
-          <p className="text-[13px] opacity-90 mt-1">{operador.name}</p>
-        )}
       </div>
 
-      <div className="px-4 -mt-4 space-y-3">
+      <div className="mx-auto -mt-9 max-w-lg space-y-3 px-4">
         <FolhaOs dados={data} />
 
         <p className="text-center text-[11px] text-gray-400 px-4 pt-1">
@@ -120,7 +116,7 @@ export default function OsPublica() {
         <button
           onClick={baixar}
           disabled={baixando}
-          className="w-full h-12 bg-brand text-white rounded-xl font-bold text-[15px] flex items-center justify-center gap-2 shadow-lg shadow-brand/30 active:scale-[0.98] transition-transform disabled:opacity-60"
+          className="mx-auto max-w-lg w-full h-12 bg-brand text-white rounded-xl font-bold text-[15px] flex items-center justify-center gap-2 shadow-lg shadow-brand/30 active:scale-[0.98] transition-transform disabled:opacity-60"
         >
           {baixando ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
           {baixando ? 'Gerando PDF…' : 'Baixar PDF'}

@@ -53,7 +53,7 @@ function FolhaAberta({ booking, onClose }) {
         <header className="flex items-center gap-3 border-b border-gray-100 bg-white px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] sm:pt-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-bold text-gray-900">{t('bookingDetailPg.os.title')}</h2>
-            <p className="truncate text-[12px] text-gray-500">{[booking.booking_code, os.data?.operador?.name].filter(Boolean).join(' · ')}</p>
+            <p className="truncate text-[12px] text-gray-500">{booking.booking_code}</p>
           </div>
           <button type="button" onClick={onClose} aria-label={t('bookingDetailPg.os.close')}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 active:scale-95 transition-transform"><X size={18} className="text-gray-600" /></button>
