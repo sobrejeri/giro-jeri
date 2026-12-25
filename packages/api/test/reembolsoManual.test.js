@@ -57,11 +57,14 @@ test('SQL: o sinal por Pix do app conta como pagamento, e o servidor lê só dua
 test('Admin: devolução só aparece em reserva cancelada com dinheiro que entrou', async()=>{
   const { readFileSync } = await import('node:fs')
   const tela=readFileSync(new URL('../../admin/src/components/Devolucao.jsx',import.meta.url),'utf8')
-  const temDevolucao=new Function('b','return '+tela.match(/temDevolucao = \(b\) => ([\s\S]*?)\n\n/)[1])
+  const regra=(nome)=>tela.match(new RegExp(nome+' = \\(b\\) => (.*)'))[1]
+  const temDevolucao=new Function('b',`const cancelada=(b)=>${regra('cancelada')}; return ${regra('temDevolucao')}`)
   assert.equal(temDevolucao({status_commercial:'cancelled',payment_status:'approved'}),true)
   assert.equal(temDevolucao({status_commercial:'paid',status_operational:'cancelled',payment_status:'approved'}),true)
   assert.equal(temDevolucao({status_commercial:'cancelled',payment_status:'pending'}),false)
   assert.equal(temDevolucao({status_commercial:'paid',status_operational:'completed',payment_status:'approved'}),false)
+  assert.match(tela,/if \(!cancelada\(b\) \|\| !b\.payment_status\) return null/,'reserva ativa não mostra nada')
+  assert.match(tela,/Sem pagamento\n/,'cancelada sem pagamento explica por que não há devolução')
   const rotas=readFileSync(new URL('../src/routes/admin.js',import.meta.url),'utf8')
   assert.match(rotas,/status_operational, payment_status, created_at/,'lista de reservas')
   assert.match(rotas,/status_operational, payment_status, cancelled_at/,'calendário')

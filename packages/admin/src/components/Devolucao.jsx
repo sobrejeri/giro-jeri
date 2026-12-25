@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Undo2 } from 'lucide-react'
+import { Check, Info, Undo2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { mascaraDinheiro } from '../lib/dinheiro'
 import Modal from './ui/Modal'
@@ -13,13 +13,14 @@ const brl = (centavos) => (Number(centavos || 0) / 100).toLocaleString('pt-BR', 
 const hoje = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const campo = 'mt-1 h-11 w-full min-w-0 rounded-xl border border-gray-600 bg-gray-900 px-3 text-[14px] text-gray-100 placeholder-gray-600 focus:border-brand focus:outline-none'
 
+const cancelada = (b) => b?.status_commercial === 'cancelled' || b?.status_operational === 'cancelled'
+
 /** Só reserva cancelada em que algum valor entrou na Turiva. */
-export const temDevolucao = (b) => (b?.status_commercial === 'cancelled' || b?.status_operational === 'cancelled')
-  && ['approved', 'refunded', 'partially_refunded'].includes(b?.payment_status)
+export const temDevolucao = (b) => cancelada(b) && ['approved', 'refunded', 'partially_refunded'].includes(b?.payment_status)
 
 /** O que já foi devolvido em cada reserva da tela: { id: { valor, teto } }. */
 export function useDevolucoes(reservas) {
-  const ids = (reservas || []).filter(temDevolucao).slice(0, 100).map((b) => b.id)
+  const ids = (reservas || []).filter(cancelada).slice(0, 100).map((b) => b.id)
   return useQuery({ queryKey: ['admin-devolucoes', ids], queryFn: () => api.getDevolucoes(ids), enabled: ids.length > 0, retry: false }).data
 }
 
@@ -34,6 +35,19 @@ export function BotaoDevolucao({ resumo, onClick }) {
   )
 }
 
+/** Na lista e no calendário: toda cancelada diz se há o que devolver. Sem
+    pagamento, o toque abre a conferência do servidor com o motivo. */
+export function DevolucaoDaReserva({ b, resumo, onClick }) {
+  if (!cancelada(b) || !b.payment_status) return null
+  if (temDevolucao(b) || resumo?.valor > 0) return <BotaoDevolucao resumo={resumo} onClick={onClick} />
+  return (
+    <button type="button" onClick={onClick} title="Ver por que não há o que devolver"
+      className="inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-[12px] font-semibold text-gray-400 hover:bg-gray-700/40 hover:text-gray-200">
+      <Info size={13} aria-hidden="true" />Sem pagamento
+    </button>
+  )
+}
+
 export default function Devolucao({ reserva, onClose }) {
   return reserva ? <Registro key={reserva.id} reserva={reserva} onClose={onClose} /> : null
 }
@@ -42,6 +56,7 @@ function Registro({ reserva, onClose }) {
   const qc = useQueryClient()
   const consulta = useQuery({ queryKey: ['admin-devolucao', reserva.id], queryFn: () => api.getDevolucao(reserva.id), staleTime: 0, gcTime: 0, retry: false })
   const info = consulta.data
+  const semValor = !consulta.isPending && info?.estado !== 'ok'
   const pode = !consulta.isError && info?.estado === 'ok' && info.restante_centavos > 0
   // Começa com o valor que falta devolver; muda se a devolução foi parcial.
   const [digitado, setDigitado] = useState(null)
@@ -59,10 +74,10 @@ function Registro({ reserva, onClose }) {
     },
   })
   return (
-    <Modal open onClose={() => { if (!salvar.isPending) onClose() }} title="Registrar devolução" size="sm">
+    <Modal open onClose={() => { if (!salvar.isPending) onClose() }} title={semValor ? 'Devolução' : 'Registrar devolução'} size="sm">
       <div className="space-y-4">
         <p className="text-[13px] leading-snug text-gray-400">
-          Reserva <strong className="text-gray-100">{reserva.booking_code}</strong>. Faça a devolução no Mercado Pago ou no banco e depois registre aqui. Este registro não movimenta dinheiro.
+          Reserva <strong className="text-gray-100">{reserva.booking_code}</strong>.{!semValor && ' Faça a devolução no Mercado Pago ou no banco e depois registre aqui. Este registro não movimenta dinheiro.'}
         </p>
         {consulta.isPending && <p role="status" className="text-[13px] text-gray-400">Conferindo o pagamento…</p>}
         {consulta.isError && <p role="alert" className="rounded-xl bg-red-900/25 px-3.5 py-3 text-[13px] text-red-300">{consulta.error.message}</p>}

@@ -12,7 +12,7 @@ import {
 import { api } from '../lib/api'
 import Badge from './ui/Badge'
 import { BotaoBaixa, podeDarBaixa } from './PagamentoManual'
-import { BotaoDevolucao, temDevolucao, useDevolucoes } from './Devolucao'
+import { DevolucaoDaReserva, useDevolucoes } from './Devolucao'
 import { NIVEIS, situacaoReserva, marcasPorDia, semanasDoMes, ordenarPorAcao, isoDoDia, resumoAlertas } from '../../../operador/src/lib/agendaOperacao.js'
 // Mesmo seletor de semana do painel do operador.
 import SeletorSemana from '../../../operador/src/components/SeletorSemana.jsx'
@@ -49,7 +49,7 @@ function CartaoReserva({ b, onRoteamento, onBaixa, onDevolucao, devolvido }) {
   const a = b.operational_assignments?.[0]
   const despacho = [a?.real_vehicle_text, a?.driver_name].filter(Boolean).join(' · ')
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-3">
       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${b.service_type === 'transfer' ? 'bg-teal-900/40 text-teal-300' : 'bg-orange-900/40 text-brand'}`}>
         {b.service_type === 'transfer' ? <Car size={16} /> : <MapPin size={16} />}
       </div>
@@ -70,12 +70,13 @@ function CartaoReserva({ b, onRoteamento, onBaixa, onDevolucao, devolvido }) {
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-100">{moeda(b.total_amount)}</p>
         {podeDarBaixa(b) && <BotaoBaixa onClick={() => onBaixa?.(b)} />}
-        {temDevolucao(b) && <BotaoDevolucao resumo={devolvido} onClick={() => onDevolucao?.(b)} />}
         <button onClick={() => onRoteamento?.(b)} title="Quem recebeu esta solicitação, e por quê"
           className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] text-gray-500 hover:text-brand hover:bg-gray-700/40 transition-colors">
           <Radio size={13} /> Roteamento
         </button>
       </div>
+      {/* Linha própria: ao lado do valor, apertava o nome da agência no celular. */}
+      <div className="flex w-full justify-end empty:hidden"><DevolucaoDaReserva b={b} resumo={devolvido} onClick={() => onDevolucao?.(b)} /></div>
     </div>
   )
 }

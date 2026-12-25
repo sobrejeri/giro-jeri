@@ -10,7 +10,7 @@ import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
 import AgendaReservas from '../components/AgendaReservas'
 import BaixaManual, { BotaoBaixa, podeDarBaixa } from '../components/PagamentoManual'
-import Devolucao, { BotaoDevolucao, temDevolucao, useDevolucoes } from '../components/Devolucao'
+import Devolucao, { DevolucaoDaReserva, useDevolucoes } from '../components/Devolucao'
 
 // Na ordem do ciclo de vida da reserva, não alfabética: é assim que a fila é
 // lida. `awaiting_acceptance` entrou no enum na migration 035 e nunca chegou
@@ -281,7 +281,7 @@ export default function Reservas() {
         <Badge value={b.status_commercial} />
         <p className="text-sm font-semibold text-gray-200">{fmt(b.total_amount)}</p>
         {podeDarBaixa(b) && <BotaoBaixa onClick={() => setBaixando(b)} />}
-        {temDevolucao(b) && <BotaoDevolucao resumo={devolucoes?.[b.id]} onClick={() => setDevolvendo(b)} />}
+        <DevolucaoDaReserva b={b} resumo={devolucoes?.[b.id]} onClick={() => setDevolvendo(b)} />
         <div className="flex items-center gap-0.5">
           {/* Antes era só o ícone (sem nome, sem hover no celular). */}
           <button onClick={() => setRoteando(b)} title="Quem recebeu esta solicitação, e por quê"
