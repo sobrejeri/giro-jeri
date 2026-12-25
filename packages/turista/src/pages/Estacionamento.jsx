@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, ChevronRight, ParkingSquare, Umbrella, Sun, Search, Compass, Car, Clock, ShoppingCart } from 'lucide-react'
+import SeloDaLoja from '../components/SeloDaLoja'
 import { useTranslation } from 'react-i18next'
 import { reais } from '../lib/sinal'
 import { api } from '../lib/api'
@@ -63,7 +64,7 @@ export default function Estacionamento() {
           <div className="flex items-center gap-2.5 min-w-0">
             <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}</p>
+              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
               <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
             </div>
           </div>

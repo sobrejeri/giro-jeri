@@ -10,7 +10,7 @@ import { versionLabel } from '../lib/version'
 import { setLang, LANGS } from '../i18n/index.js'
 import { validateBrDoc } from '../lib/document'
 import ProfileDesktop from './ProfileDesktop'
-import VerifiedBadge from '../components/VerifiedBadge'
+import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
 import Stories from '../components/Stories'
 import LiveAvatarStories from '../components/LiveAvatarStories'
 import ProfilePostsFeed from '../components/ProfilePostsFeed'
@@ -715,7 +715,7 @@ export default function Profile() {
         <button onClick={() => navigate(-1)} className="absolute left-3 w-9 h-9 rounded-full flex items-center justify-center active:bg-gray-100" aria-label="Voltar">
           <ChevronLeft size={22} className="text-gray-800" />
         </button>
-        <h1 className="text-[17px] font-bold text-gray-900">{user?.username ? `@${user.username}` : t('profile.title')}</h1>
+        <h1 className="flex min-w-0 items-center gap-1.5 px-10 text-[17px] font-bold text-gray-900"><span className="truncate">{user?.username ? `@${user.username}` : t('profile.title')}</span>{user?.username && <VerifiedBadge tipo={seloDe(user.user_type)} size={17} />}</h1>
       </header>
 
       {token && user ? (
@@ -893,9 +893,8 @@ export default function Profile() {
                   <div className="mt-3">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="font-bold text-gray-900 text-[15px] leading-tight break-words">{user.full_name}</p>
-                      {isAdmin
-                        ? <VerifiedBadge size={16} />
-                        : <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-50 text-brand">Operador</span>}
+                      <VerifiedBadge tipo={seloDe(user.user_type)} size={16} />
+                      {!isAdmin && <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-50 text-brand">Operador</span>}
                     </div>
                     <p className="text-[12.5px] text-gray-400 break-all mt-0.5">{user.email}</p>
                   </div>
@@ -924,7 +923,7 @@ export default function Profile() {
                 {(photoError || coverError) && (
                   <p className="text-[11px] text-red-500 bg-red-50 rounded-lg px-3 py-1.5 mb-2 w-full text-center">{photoError || coverError}</p>
                 )}
-                <p className="font-extrabold text-gray-900 text-[18px] leading-tight break-words w-full">{user.full_name}</p>
+                <p className="font-extrabold text-gray-900 text-[18px] leading-tight break-words w-full">{user.full_name}<VerifiedBadge tipo={seloDe(user.user_type)} size={17} className="ml-1.5 -mt-0.5" /></p>
                 <div className="flex items-center gap-1.5 mt-1.5 text-gray-400">
                   <Mail size={12} />
                   <span className="text-[13px] break-all">{user.email}</span>

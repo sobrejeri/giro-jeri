@@ -9,7 +9,7 @@ import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { lojaAtual, linkInterno } from '../lib/lojaAtual'
 import { useRegion } from '../contexts/RegionContext'
-import VerifiedBadge from '../components/VerifiedBadge'
+import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import LiveStoriesRow from '../components/LiveStoriesRow'
 import { useLiveStories } from '../hooks/useLiveStories'
@@ -216,7 +216,8 @@ export function CommentsSection({ postId, commentCount, user, open, setOpen }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[12px]">
-                      <span className="font-bold text-gray-900">{c.users?.username ? `@${c.users.username}` : (c.users?.full_name || t('feedPg.anonymousUser'))}</span>{' '}
+                      <span className="font-bold text-gray-900">{c.users?.username ? `@${c.users.username}` : (c.users?.full_name || t('feedPg.anonymousUser'))}</span>
+                      <VerifiedBadge tipo={seloDe(c.users?.user_type)} size={13} className="ml-1 -mt-0.5" />{' '}
                       <span className="text-gray-600">{c.body}</span>
                     </p>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -357,6 +358,7 @@ function ReviewModal({ place, onClose, user }) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-[12px] font-bold text-gray-900">{r.users?.username ? `@${r.users.username}` : (r.users?.full_name || t('feedPg.anonymousUser'))}</span>
+                      <VerifiedBadge tipo={seloDe(r.users?.user_type)} size={13} className="-ml-1" />
                       <StarRating value={r.rating} size={11} />
                     </div>
                     {r.comment && <p className="text-[12px] text-gray-600 mt-0.5">{r.comment}</p>}
@@ -542,7 +544,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
         </button>
         <button onClick={openAuthor} className="min-w-0 flex-1 text-left active:opacity-80">
           <p className="text-[14px] font-semibold text-gray-900 leading-tight flex items-center gap-1">
-            {authorName} {!isOperatorPost && <VerifiedBadge size={13} />}
+            <span className="truncate">{authorName}</span> <VerifiedBadge tipo={isOperatorPost ? 'agencia' : 'admin'} size={14} />
           </p>
           <p className="text-[12px] text-gray-500 leading-tight truncate">
             {isPromo ? t('feedPg.promoLabel') : t('feedPg.eventLabel')} · {post.location || 'Jericoacoara'}
@@ -610,7 +612,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
 
       <div className="px-4 py-3 space-y-1.5">
         <p className="text-[14px] text-gray-900">
-          <span className="font-bold">{authorName}</span>{' '}
+          <span className="font-bold">{authorName}</span><VerifiedBadge tipo={isOperatorPost ? 'agencia' : 'admin'} size={13} className="ml-1 -mt-0.5" />{' '}
           {publicUrl ? <a href={publicUrl} className="font-semibold hover:underline">{post.title}</a> : <span className="font-semibold">{post.title}</span>}
         </p>
         {post.body && (
@@ -649,7 +651,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
         <dialog ref={detailRef} className="turiva-premium-dialog" aria-label={post.title} onClose={() => setDetailOpen(false)} onClick={e => { if(e.target === e.currentTarget) e.currentTarget.close() }}>
           <div className="turiva-premium-dialog-content">
             <div className="flex items-center justify-between gap-3 mb-3">
-              <button onClick={openAuthor} className="text-sm font-semibold text-gray-700">{authorName}</button>
+              <button onClick={openAuthor} className="inline-flex items-center gap-1 text-sm font-semibold text-gray-700">{authorName}<VerifiedBadge tipo={isOperatorPost ? 'agencia' : 'admin'} size={14} /></button>
               <button aria-label="Fechar publicação" onClick={() => detailRef.current?.close()} className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center"><X size={20}/></button>
             </div>
             {post.video_url ? <video src={post.video_url} poster={post.image_url || undefined} controls autoPlay playsInline className="turiva-premium-full-media"/> : post.image_url && <img src={post.image_url} alt={post.title} className="turiva-premium-full-media"/>}

@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
 import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
@@ -169,7 +170,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
               {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">{name || 'Operador'}</p>
+              <p className="flex items-center gap-1 text-sm font-medium text-gray-900"><span className="truncate">{name || 'Operador'}</span><VerifiedBadge tipo={seloDe(user?.user_type)} size={14} /></p>
               <p className="text-xs text-gray-400 truncate">{profile?.email || user?.email || ''}</p>
             </div>
           </NavLink>

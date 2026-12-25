@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { Menu } from 'lucide-react'
@@ -42,7 +43,7 @@ export default function Header({ onMenu = () => {} }) {
             {user?.user_type === 'admin' ? <span className="absolute inset-0 bg-black text-white flex items-center justify-center font-giro font-bold">T</span> : (name?.trim() || 'A')[0].toUpperCase()}
             {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
           </div>
-          <span className="text-sm text-gray-400 hidden sm:block">{name}</span>
+          <span className="text-sm text-gray-400 hidden sm:flex items-center gap-1">{name}<VerifiedBadge tipo={seloDe(user?.user_type)} size={14} /></span>
         </Link>
       </div>
     </header>

@@ -117,7 +117,7 @@ export default function LiveStoryOverlay({ stories = [], avatarUrl, isAdmin = fa
         onShare={handleShare}
         onShowViewers={isAdmin ? ((s) => setViewersFor(s.id)) : undefined}
         onAuthor={(authorId || isTuriva) ? irAoPerfil : undefined}
-        verified={isTuriva}
+        verified={isTuriva ? 'admin' : 'agencia'}
       />
       {viewersFor && <ViewersSheet storyId={viewersFor} onClose={() => setViewersFor(null)} />}
     </>

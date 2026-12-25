@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Search, Settings2, Store } from 'lucide-react'
+import VerifiedBadge from '../../../turista/src/components/VerifiedBadge.jsx'
 import { api } from '../lib/api'
 import { AjustesMensalidade, GerirMensalidade, brl, nomeDoPlano, textoMensalidade } from '../components/Mensalidade'
 
@@ -60,7 +61,7 @@ export default function LojasAgencias() {
       : <ul className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">{lojas.map(s => <li key={s.id} className="min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4"><div className="flex min-w-0 items-center gap-3">
         {s.photo ? <img src={s.photo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover"/> : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gray-800 font-bold text-gray-300">{s.name?.[0]}</span>}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-bold text-gray-100">{s.name}</h2>
+          <h2 className="flex items-center gap-1 font-bold text-gray-100"><span className="truncate">{s.name}</span><VerifiedBadge tipo="agencia" size={16} /></h2>
           <p className="truncate text-xs text-gray-500">{s.slug ? <a href={SITE + '/loja/' + s.slug} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-gray-300">/loja/{s.slug}<ExternalLink size={11} aria-hidden="true"/></a> : 'Sem endereço'}</p>
           <p className={'mt-0.5 text-xs font-semibold ' + (s.active && !de(s.id)?.bloqueada ? 'text-emerald-400' : 'text-gray-500')}>{de(s.id)?.bloqueada ? 'Loja bloqueada' : s.active ? 'Loja no ar' : 'Loja desligada'}</p>
         </div>

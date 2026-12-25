@@ -1,8 +1,8 @@
-import { BadgeCheck } from 'lucide-react'
+import VerifiedBadge, { seloDe } from '../../../turista/src/components/VerifiedBadge.jsx'
 
 // Identidade de usuário (tema claro). Para ADMIN sem foto usa a marca do Turiva
-// (preta com o "T" branco), põe selo azul de verificado + rótulo "Administrador"
-// — para diferenciar de um operador normal. Role-based: user_type === 'admin'.
+// (preta com o "T" branco), põe o selo dourado + rótulo "Administrador"
+// — para diferenciar de um operador (selo azul). Role-based: user_type === 'admin'.
 function TurivaMark({ size }) {
   return (
     <div className="rounded-xl bg-black flex items-center justify-center shrink-0"
@@ -32,10 +32,10 @@ export default function UserIdentity({ name, userType, photo, size = 44, subtitl
       <div className="min-w-0 leading-tight">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="truncate font-semibold text-gray-800">{name || '—'}</span>
-          {isAdmin && <BadgeCheck size={Math.max(16, Math.round(size * 0.4))} className="text-sky-500 shrink-0" aria-label="Administrador verificado" />}
+          <VerifiedBadge tipo={seloDe(userType)} size={Math.max(16, Math.round(size * 0.4))} />
         </div>
         {isAdmin
-          ? <span className="block text-xs text-sky-600 font-semibold">Administrador</span>
+          ? <span className="block text-xs text-amber-700 font-semibold">Administrador</span>
           : subtitle ? <span className="block text-xs text-gray-400 truncate">{subtitle}</span> : null}
       </div>
     </div>

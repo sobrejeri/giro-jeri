@@ -4,6 +4,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { SinalExterno, useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
+import VerifiedBadge from '../components/VerifiedBadge'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
 import { waSupportLink } from '../lib/support'
@@ -520,7 +521,7 @@ export default function BookingDetail() {
             <p className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">{t('bookingDetailPg.operatorCard.title')}</p>
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-gray-900">{booking.operator.full_name}</p>
+                <p className="flex items-center gap-1 text-sm font-bold text-gray-900">{booking.operator.full_name}<VerifiedBadge tipo="agencia" size={15} /></p>
                 {booking.operator.phone && (
                   <p className="text-xs text-gray-500 mt-0.5">{booking.operator.phone}</p>
                 )}

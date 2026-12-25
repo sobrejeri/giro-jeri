@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'rea
 import { CalendarCheck, MessageCircle, Sparkles, Store, WifiOff } from 'lucide-react'
 import AppOficial, { MarketingTracker, PrivateRoute } from '../App'
 import OfflineBanner from '../components/OfflineBanner'
+import VerifiedBadge from '../components/VerifiedBadge'
 import LojaAgencia from '../pages/LojaAgencia'
 import DiscoverVillage from '../pages/DiscoverVillage'
 import JeriGuide from '../pages/JeriGuide'
@@ -40,7 +41,7 @@ function Moldura() {
   return <div className="min-h-screen pb-[72px] lg:pb-0">
     <div className={'loja-barra sticky top-0 z-[45] text-white ' + (inicio ? 'hidden lg:block' : '')}>
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 lg:h-16 lg:px-6">
-        <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={'Início da loja ' + nome}><LogoDaLoja tamanho="h-9 w-9 text-base"/><span className="truncate text-[16px] font-extrabold">{nome}</span></Link>
+        <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5" aria-label={'Início da loja ' + nome}><LogoDaLoja tamanho="h-9 w-9 text-base"/><span className="truncate text-[16px] font-extrabold">{nome}</span><VerifiedBadge tipo="agencia" size={17} className="-ml-1"/></Link>
         <nav aria-label="Menu da loja" className="hidden gap-1 lg:flex"><NavLink end to="/" className={abaPc}>Loja</NavLink>{aberta && <NavLink to="/eventos" className={abaPc}>Descubra</NavLink>}<NavLink to="/minhas-reservas" className={abaPc}>Reservas</NavLink></nav>
         {aberta && <a href={linkCotacao(loja.whatsapp, nome)} target="_blank" rel="noopener noreferrer" className="hidden items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-[14px] font-semibold lg:inline-flex"><MessageCircle size={16} aria-hidden="true"/>WhatsApp</a>}
       </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Grid3x3, Film, PlusSquare, Clock, Play, Trash2, X, ImagePlus } from 'lucide-react'
+import VerifiedBadge, { seloDe } from '../../../turista/src/components/VerifiedBadge.jsx'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import PublicarFeed from '../components/PublicarFeed'
@@ -45,7 +46,7 @@ export default function Publicacoes() {
         </div>
         <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <p className="truncate text-[18px] font-semibold text-gray-900 sm:text-[20px]">{perfil?.username || nome}</p>
+            <p className="flex items-center gap-1.5 text-[18px] font-semibold text-gray-900 sm:text-[20px]"><span className="truncate">{perfil?.username || nome}</span><VerifiedBadge tipo={seloDe(perfil?.user_type || 'operator')} size={18} /></p>
             <p className="text-[13px] text-gray-500">Na Descubra e no seu perfil público</p>
           </div>
           <ul className="flex gap-5 text-[14px] sm:gap-8 sm:text-[15px]">

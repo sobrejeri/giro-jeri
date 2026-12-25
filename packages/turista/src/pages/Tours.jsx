@@ -29,6 +29,7 @@ import {
   ShieldCheck, MessageCircle, Lock, User as UserIcon,
   Compass, Car, CheckCircle2, XCircle, ParkingSquare,
 } from 'lucide-react'
+import SeloDaLoja from '../components/SeloDaLoja'
 import FilterChip from '../components/tours/FilterChip'
 import SectionHeader from '../components/tours/SectionHeader'
 import TourCard from '../components/tours/TourCard'
@@ -877,7 +878,7 @@ export default function Tours({ visual2026 = false }) {
           <div className="flex items-center gap-2.5 min-w-0">
             <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}</p>
+              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
               <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
             </div>
           </div>

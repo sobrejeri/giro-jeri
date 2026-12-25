@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -80,7 +81,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
               {photo && <img key={photo} src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-200 truncate">{name || 'Admin'}</p>
+              <p className="flex items-center gap-1 text-sm font-medium text-gray-200"><span className="truncate">{name || 'Admin'}</span><VerifiedBadge tipo={seloDe(user?.user_type)} size={14} /></p>
               <p className="text-xs text-gray-500">Meu perfil</p>
             </div>
           </NavLink>

@@ -31,6 +31,7 @@ import {
   Minus, Plus, Car, X, Check, Info, Zap, Send, CheckCircle2, Route, Loader2, Search,
   Plane, Compass, ShoppingCart, Heart, ParkingSquare, LocateFixed, ChevronRight,
 } from 'lucide-react'
+import SeloDaLoja from '../components/SeloDaLoja'
 import {
   format, startOfDay, startOfMonth, endOfMonth, eachDayOfInterval,
   isSameDay, isBefore, addMonths, subMonths, getDay, isToday, addDays,
@@ -963,7 +964,7 @@ export default function Transfers() {
           <div className="flex items-center gap-2.5 min-w-0">
             <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}</p>
+              <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
               <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
             </div>
           </div>

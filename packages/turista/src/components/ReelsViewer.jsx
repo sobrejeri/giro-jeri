@@ -116,7 +116,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
             {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : nome[0]?.toUpperCase()}
           </span>
           <span className="text-[14px] font-bold drop-shadow">{nome}</span>
-          {!operador && <VerifiedBadge size={14} />}
+          <VerifiedBadge tipo={operador ? 'agencia' : 'admin'} size={15} />
         </button>
         {titulo && <p className="mt-2 text-[15px] font-bold leading-snug">{titulo}</p>}
         {descricao && (legendaAberta

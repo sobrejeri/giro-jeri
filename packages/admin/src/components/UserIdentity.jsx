@@ -1,9 +1,9 @@
-import { BadgeCheck } from 'lucide-react'
+import VerifiedBadge, { seloDe } from '../../../turista/src/components/VerifiedBadge.jsx'
 
 // Identidade de usuário nas telas do admin: foto + nome. Quando é ADMIN, troca a
-// foto pela LOGO do Turiva (preta com o "T" branco), põe um SELO AZUL de
-// verificado ao lado do nome e o rótulo "Administrador" — para diferenciar de um
-// operador normal da plataforma. Role-based: vale para qualquer user_type 'admin'.
+// foto pela LOGO do Turiva (preta com o "T" branco), põe o SELO DOURADO
+// ao lado do nome e o rótulo "Administrador" — para diferenciar de um
+// operador, que leva o selo azul. Role-based: vale para qualquer user_type 'admin'.
 
 // Marca monocromática do Turiva (logo preta / "T" branco).
 function TurivaMark({ size }) {
@@ -38,12 +38,12 @@ export default function UserIdentity({ name, userType, photo, size = 32, subtitl
       <div className="min-w-0 leading-tight">
         <div className="flex items-center gap-1 min-w-0">
           <span className={`truncate font-medium ${nameClass}`}>{name || '—'}</span>
-          {isAdmin && <BadgeCheck size={Math.max(14, Math.round(size * 0.5))} className="text-sky-400 shrink-0" aria-label="Administrador verificado" />}
+          <VerifiedBadge tipo={seloDe(userType)} size={Math.max(14, Math.round(size * 0.5))} />
         </div>
         {/* showLabel=false onde já existe uma coluna/badge de tipo (ex.: Usuários):
-            aí o selo azul fica, mas o rótulo "Administrador" dá lugar ao subtitle. */}
+            aí o selo fica, mas o rótulo "Administrador" dá lugar ao subtitle. */}
         {(isAdmin && showLabel)
-          ? <span className="block text-[11px] text-sky-400 font-medium">Administrador</span>
+          ? <span className="block text-[11px] text-amber-400 font-medium">Administrador</span>
           : subtitle ? <span className="block text-[11px] text-gray-500 truncate">{subtitle}</span> : null}
       </div>
     </div>

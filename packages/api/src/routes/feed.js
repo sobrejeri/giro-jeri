@@ -104,7 +104,7 @@ router.get('/:id/comments', requirePublishedPost, async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('post_comments')
-      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url), feed_posts!inner()')
+      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url, user_type), feed_posts!inner()')
       .eq('feed_posts.is_published', true).eq('post_id', req.params.id)
       .order('created_at', { ascending: true });
     if (error) throw error;
@@ -226,7 +226,7 @@ router.post('/:id/comments', requirePublishedPost, async (req, res, next) => {
     const { data, error } = await supabase
       .from('post_comments')
       .insert({ post_id: req.params.id, user_id: req.user.id, body })
-      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url)')
+      .select('id, body, created_at, user_id, users(full_name, username, profile_photo_url, user_type)')
       .single();
     if (error) throw error;
     res.status(201).json(data);

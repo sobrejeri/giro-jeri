@@ -10,6 +10,7 @@ import {
   Car, Bus, Flame, Sun, Sunset, Waves, Percent, CalendarCheck,
   Clock, Megaphone, Search, ParkingSquare,
 } from 'lucide-react'
+import SeloDaLoja from '../components/SeloDaLoja'
 import { api } from '../lib/api'
 import { precoDeEntrada } from '../lib/precoCartao'
 import { resolveStatusReserva } from '../lib/statusReserva'
@@ -347,7 +348,7 @@ export default function Home() {
               <div className="min-w-0">
                 {/* Espaçamento menor entre letras: com tracking largo o "I" some
                     no meio e a marca parecia ler "TURVA". */}
-                <p className="font-giro font-bold text-[20px] text-gray-900 leading-none tracking-[0.02em]">{nomeDaMarca('TURIVA')}</p>
+                <p className="font-giro font-bold text-[20px] text-gray-900 leading-none tracking-[0.02em]">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
                 <p className="text-[12px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
               </div>
             </div>

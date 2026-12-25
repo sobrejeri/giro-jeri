@@ -44,6 +44,7 @@ export default function Stories({ className = '', owner = null, canManage = null
           startGroup={viewerGroup}
           onClose={() => setViewerGroup(null)}
           isAdmin={isManager}
+          verified={owner ? 'agencia' : 'admin'}
           onDelete={async (id) => {
             try { await api.deleteStoryItem(id) }
             catch (err) { alert(err?.message || 'Erro ao excluir'); return }

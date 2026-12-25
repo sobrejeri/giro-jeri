@@ -310,6 +310,7 @@ router.get('/:id/public', async (req, res, next) => {
     res.json({
       id:                data.id,
       full_name:         data.full_name,
+      username:          data.username || null,
       profile_photo_url: data.profile_photo_url || null,
       partner_slug:      data.partner_slug || null,
       rating_average,

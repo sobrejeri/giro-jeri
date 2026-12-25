@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Star, BadgeCheck, MessageCircle, Instagram, Share2, MapPin, Store, Flame, MessagesSquare, CalendarCheck } from 'lucide-react'
+import { Star, MessageCircle, Instagram, Share2, MapPin, Store, Flame, MessagesSquare, CalendarCheck } from 'lucide-react'
+import VerifiedBadge from '../components/VerifiedBadge'
 import { api } from '../lib/api'
 import { raizDoApp } from '../lib/lojaAtual'
 import { useLoja } from '../loja/LojaContext'
@@ -62,7 +63,7 @@ export default function LojaAgencia() {
           <div className="relative z-10 -mt-10 h-20 w-20 overflow-hidden rounded-full border-4 border-white bg-white shadow-sm lg:-mt-14 lg:h-28 lg:w-28">
             {dados.profile_photo_url ? <img src={dados.profile_photo_url} alt={dados.full_name} className="h-full w-full object-cover"/> : <span className="grid h-full place-items-center text-3xl font-extrabold text-white" style={{ background: cor }}>{dados.full_name?.[0]}</span>}
           </div>
-          <h1 className="mt-3 flex items-center gap-1.5 text-[22px] font-extrabold leading-tight text-gray-900 lg:text-[28px]">{dados.full_name}<BadgeCheck size={20} className="shrink-0 text-sky-500" aria-label="Parceiro verificado Turiva"/></h1>
+          <h1 className="mt-3 flex items-center gap-1.5 text-[22px] font-extrabold leading-tight text-gray-900 lg:text-[28px]">{dados.full_name}<VerifiedBadge tipo="agencia" size={21}/></h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-gray-500">
             {dados.rating_count > 0 && <span className="inline-flex items-center gap-1 font-semibold text-gray-800"><Star size={14} className="fill-amber-400 text-amber-400" aria-hidden="true"/>{Number(dados.rating_average).toLocaleString('pt-BR', { minimumFractionDigits: 1 })} <span className="font-normal text-gray-500">({dados.rating_count} {dados.rating_count === 1 ? 'avaliação' : 'avaliações'})</span></span>}
             {loja.city && <span className="inline-flex items-center gap-1"><MapPin size={14} aria-hidden="true"/>{loja.city}</span>}

@@ -1,24 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Play, Star, Loader2, Store, Grid3x3, Plus, Check, ChevronDown, Flame } from 'lucide-react'
+import { ChevronLeft, Grid3x3, Loader2, MapPin, Play, Star, Store, Zap } from 'lucide-react'
 import { api } from '../lib/api'
 import LiveAvatarStories from '../components/LiveAvatarStories'
+import ProfilePostsFeed from '../components/ProfilePostsFeed'
+import ReelsViewer from '../components/ReelsViewer'
+import VerifiedBadge from '../components/VerifiedBadge'
+import TourCard from '../components/tours/TourCard'
 import { setPreferredOp } from '../lib/preferredOp'
+import { useAuth } from '../contexts/AuthContext'
 import { useCart } from '../contexts/CartContext'
+import { useFavorites } from '../contexts/FavoritesContext'
 import { useRegion } from '../contexts/RegionContext'
 import { draftFromTour } from '../lib/cartDraft'
 import { vendePasseio } from '../lib/lojaAberta'
+import { comCadastro, secoesDoPerfil } from '../lib/perfilOperador'
+import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useLoja } from '../loja/LojaContext'
 
-// Perfil público do operador (aberto pelo nome/foto nas publicações do feed).
-// Mostra as fotos/vídeos dos serviços que ele publicou. A lojinha com
-// "adicionar ao carrinho" entra numa próxima fase.
+// Perfil público da agência (aberto pelo nome/foto nas publicações do feed):
+// quem é, os serviços que atende e o que publicou. A compra acontece aqui no
+// app, com prioridade para ela no aceite.
 export default function PerfilOperador() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const [tab, setTab] = useState('posts') // 'posts' | 'shop'
-  const [lojaAberta, setLojaAberta] = useState(false) // lojinha recolhida por padrão
+  const { user } = useAuth()
+  const [aba, setAba] = useState(null) // 'servicos' | 'posts' (null = o que a agência tiver)
+  const [postoAberto, setPostoAberto] = useState(null)
+  const [videoAberto, setVideoAberto] = useState(null)
 
   const { data: op, isLoading, isError } = useQuery({
     queryKey: ['operatorPublic', id],
@@ -27,232 +37,175 @@ export default function PerfilOperador() {
     retry: false,
   })
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
+  const { data: catalogo, isPending: lendoCatalogo } = useQuery({
+    queryKey: ['tours', 'perfil-operador'], queryFn: () => api.getTours(), staleTime: 60_000, retry: 1,
+  })
 
   const posts = (Array.isArray(feed) ? feed : (feed?.data || []))
     .filter((p) => p.created_by_user_id === id && (p.image_url || p.video_url))
 
-  useEffect(() => { window.scrollTo(0, 0) }, [])
+  useEffect(() => { window.scrollTo(0, 0) }, [id])
 
+  // Visto de dentro da loja de uma agência (Descubra), o perfil de outra só
+  // oferece o que a loja aberta também vende, e a compra é da loja aberta.
   const lojaVisitada = useLoja()
-  const services  = (op?.services || []).filter((s) => !lojaVisitada || vendePasseio(s.id))
-  const destaques = services.filter((s) => s.featured)  // "mais buscados" (≤5)
-  const demais    = services.filter((s) => !s.featured)
+  const services = useMemo(
+    () => comCadastro((op?.services || []).filter((s) => !lojaVisitada || vendePasseio(s.id)), catalogo),
+    [op, catalogo, lojaVisitada],
+  )
+  const secoes = useMemo(() => secoesDoPerfil(services, op?.full_name || ''), [services, op])
 
   const { items: cartItems, upsertItem, removeItem } = useCart()
+  const { favs, toggleFav } = useFavorites()
   const { region } = useRegion()
   const cartIds = new Set((cartItems || []).map((i) => i.id))
 
-  // Joga o serviço no CARRINHO como rascunho leve (estilo Mercado Livre: os
-  // dados do passeio — data, pessoas, veículos — são pedidos depois, no
-  // carrinho) e marca este operador como PREFERIDO (prioridade na janela de
-  // aceite; o carrinho envia preferred_operator_id ao solicitar). Tocar de
-  // novo remove.
-  // Visto de dentro da loja de uma agência (Descubra), o perfil de outra só
-  // oferece o que a loja aberta também vende, e a compra é da loja aberta.
+  // Quem escolhe por aqui quer ser atendido por esta agência: ela tem
+  // prioridade na janela de aceite (preferred_operator_id ao solicitar).
+  const preferir = () => { if (!lojaVisitada) setPreferredOp({ id: op.id, name: op.full_name, photo: op.profile_photo_url }) }
 
-  function toggleCarrinho(service) {
-    if (cartIds.has(service.id)) { removeItem(service.id); return }
-    if (!lojaVisitada) setPreferredOp({ id: op.id, name: op.full_name, photo: op.profile_photo_url })
-    upsertItem(draftFromTour(service, { region_id: region?.id || service.region_id || null }))
+  function abrirServico(s) {
+    if (ehSobCotacao(s)) { navigate(linkCotacaoDoPasseio(s)); return }
+    preferir()
+    navigate('/passeios/' + s.id)
   }
 
-  // Item da lojinha. `destaque` mostra a tag "mais buscados".
-  function ServicoItem({ s, destaque }) {
-    return (
-      <div className={`flex items-center gap-3 rounded-xl p-2.5 ${destaque ? 'bg-amber-50 ring-1 ring-amber-200' : 'bg-gray-50'}`}>
-        <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-200 shrink-0">
-          {s.cover_image_url
-            ? <img src={s.cover_image_url} alt={s.name} className="w-full h-full object-cover" />
-            : <div className="w-full h-full flex items-center justify-center text-gray-300"><Store size={20} /></div>}
-        </div>
-        <div className="flex-1 min-w-0">
-          {destaque && (
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-700 bg-amber-100 rounded-full px-2 py-0.5 mb-1">
-              <Flame size={11} className="fill-amber-500 text-amber-500" /> mais buscados
-            </span>
-          )}
-          <p className="text-[13.5px] font-semibold text-gray-800 leading-tight line-clamp-2">{s.name}</p>
-          {s.price_from && (
-            <p className="text-[12px] text-gray-500 mt-0.5">a partir de R$ {Number(s.price_from).toLocaleString('pt-BR')}</p>
-          )}
-        </div>
-        <button
-          onClick={() => toggleCarrinho(s)}
-          className={`shrink-0 flex items-center gap-1 text-[12px] font-bold rounded-lg px-3 py-2 active:scale-95 transition-transform ${
-            cartIds.has(s.id) ? 'bg-emerald-500 text-white' : 'bg-brand text-white'
-          }`}
-        >
-          {cartIds.has(s.id)
-            ? <><Check size={13} /> Adicionado</>
-            : <><Plus size={13} /> Adicionar</>}
-        </button>
-      </div>
-    )
+  // Joga no carrinho como rascunho: data, pessoas e veículos são pedidos lá.
+  // Tocar de novo remove. Só com o cadastro completo: sem ele, o rascunho sairia
+  // com o modo errado (voo que só existe compartilhado virava privativo).
+  function alternarCarrinho(s) {
+    if (cartIds.has(s.id)) { removeItem(s.id); return }
+    preferir()
+    upsertItem(draftFromTour(s, { region_id: region?.id || s.region_id || null }))
   }
 
   if (lojaVisitada && lojaVisitada.id === id) return <Navigate to="/" replace />
 
-  return (
-    <div className="min-h-full pb-6 bg-[#f3efe9]">
-      <header className="bg-white px-4 pt-5 pb-3 sticky top-0 z-40 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-        <div className="relative flex items-center justify-center min-h-[32px] max-w-lg mx-auto">
-          <button onClick={() => navigate(-1)} className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95" aria-label="Voltar">
-            <ChevronLeft size={20} className="text-gray-700" />
-          </button>
-          <h1 className="font-giro font-semibold text-[20px] text-gray-900 tracking-wide truncate max-w-[70%]">
-            {op?.full_name || 'Operador'}
-          </h1>
-        </div>
-      </header>
+  const atual = aba || (services.length || !posts.length ? 'servicos' : 'posts')
+  const capa  = op?.store?.cover_url
+  const cidade = op?.store?.city || 'Jericoacoara'
+  const abas = [
+    { id: 'servicos', rotulo: 'Serviços', Icone: Store, total: services.length },
+    { id: 'posts', rotulo: 'Publicações', Icone: Grid3x3, total: posts.length },
+  ]
 
-      <main className="px-4 pt-4 space-y-3 max-w-lg mx-auto">
+  return (
+    <div className="min-h-full pb-8 bg-[#f3efe9]">
+      <main className="mx-auto max-w-lg lg:max-w-6xl lg:px-6 lg:pt-6">
         {isLoading ? (
-          <div className="flex justify-center py-16"><Loader2 size={26} className="animate-spin text-brand" /></div>
+          <div className="flex justify-center py-24"><Loader2 size={26} className="animate-spin text-brand" /></div>
         ) : isError || !op ? (
-          <div className="bg-white rounded-2xl shadow-sm p-8 text-center">
-            <p className="text-[14px] text-gray-600">Operador não encontrado.</p>
+          <div className="p-4">
+            <BotaoVoltar onClick={() => navigate(-1)} claro />
+            <div className="mt-4 bg-white rounded-2xl shadow-sm p-8 text-center">
+              <p className="text-[14px] text-gray-600">Agência não encontrada.</p>
+            </div>
           </div>
         ) : (
           <>
-            {/* Cabeçalho */}
-            <div className="bg-white rounded-2xl shadow-sm px-5 py-5">
-              <div className="flex items-center gap-5">
-                {/* Avatar com anel de story (24h): gradiente = story não visto,
-                    cinza = já visto. Toca para abrir. Usa o id DO OPERADOR. */}
-                <LiveAvatarStories
-                  ownerId={op.id}
-                  avatarUrl={op.profile_photo_url}
-                  initials={(op.full_name || '?')[0]}
-                />
-                <div className="flex-1 flex justify-around text-center">
-                  <div>
-                    <p className="text-[20px] font-extrabold text-gray-900 leading-none">{posts.length}</p>
-                    <p className="text-[12px] text-gray-500 mt-0.5">publicações</p>
-                  </div>
-                  <div>
-                    <p className="text-[20px] font-extrabold text-gray-900 leading-none">{op.rating_count || 0}</p>
-                    <p className="text-[12px] text-gray-500 mt-0.5">{op.rating_count === 1 ? 'avaliação' : 'avaliações'}</p>
-                  </div>
-                </div>
-              </div>
-              <p className="font-bold text-gray-900 text-[15px] mt-3">{op.full_name}</p>
-              {op.username && <p className="text-[12.5px] text-brand font-semibold">@{op.username}</p>}
-              <p className="text-[12.5px] text-gray-500">Operador parceiro · Jericoacoara</p>
-
-              {/* Nota do operador (avaliações recebidas dos clientes) — visível
-                  logo abaixo do nome. Estrelas preenchidas até a média. */}
-              {op.rating_count > 0 ? (
-                <div className="flex items-center gap-1.5 mt-2">
-                  <div className="flex items-center">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} size={17}
-                        className={n <= Math.round(op.rating_average)
-                          ? 'fill-amber-400 text-amber-400'
-                          : 'fill-gray-200 text-gray-200'} />
-                    ))}
-                  </div>
-                  <span className="text-[15px] font-bold text-gray-900">
-                    {Number(op.rating_average).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 mt-2">
-                  <div className="flex items-center">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} size={17} className="fill-gray-200 text-gray-200" />
-                    ))}
-                  </div>
-                  <span className="text-[12.5px] text-gray-400">Ainda sem avaliações</span>
-                </div>
-              )}
-
-              {services.length > 0 && (
-                <button
-                  onClick={() => setTab('shop')}
-                  className="mt-3 w-full flex items-center justify-center gap-2 bg-brand text-white font-semibold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
-                >
-                  <Store size={15} /> Ver a lojinha ({services.length})
-                </button>
-              )}
-            </div>
-
-            {/* Abas (estilo TikTok): grade de publicações | lojinha */}
-            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-              <div className="flex border-b border-gray-100">
-                <button
-                  onClick={() => setTab('posts')}
-                  className={`flex-1 flex items-center justify-center py-3 ${tab === 'posts' ? 'text-gray-900 border-b-2 border-gray-900' : 'text-gray-400'}`}
-                  aria-label="Publicações"
-                >
-                  <Grid3x3 size={20} />
-                </button>
-                <button
-                  onClick={() => setTab('shop')}
-                  className={`flex-1 flex items-center justify-center py-3 ${tab === 'shop' ? 'text-gray-900 border-b-2 border-gray-900' : 'text-gray-400'}`}
-                  aria-label="Lojinha"
-                >
-                  <Store size={20} />
-                </button>
-              </div>
-
-              {tab === 'posts' ? (
-                posts.length === 0 ? (
-                  <p className="text-center text-[13px] text-gray-500 py-10">Nenhuma publicação ainda.</p>
-                ) : (
-                  <div className="grid grid-cols-3 gap-0.5 p-0.5">
-                    {posts.map((p) => (
-                      <button key={p.id} onClick={() => navigate('/eventos')} className="relative aspect-square bg-gray-100 overflow-hidden active:opacity-80">
-                        {p.image_url ? (
-                          <img src={p.image_url} alt={p.title || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
-                        ) : (
-                          <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
-                        )}
-                        {p.video_url && <span className="absolute top-1 right-1 text-white drop-shadow"><Play size={13} className="fill-white" /></span>}
-                      </button>
-                    ))}
-                  </div>
-                )
-              ) : (
-                services.length === 0 ? (
-                  <p className="text-center text-[13px] text-gray-500 py-10">Nenhum serviço na lojinha ainda.</p>
-                ) : (
-                  <div className="p-3 space-y-2.5">
-                    <p className={'text-[11.5px] text-gray-400 px-1' + (lojaVisitada ? ' hidden' : '')}>
-                      Reservando pela lojinha, o atendimento tem prioridade com {op.full_name?.split(' ')[0]}.
+            {/* Capa da agência, com nome, cidade e nota */}
+            <header className="relative overflow-hidden rounded-b-[28px] bg-[#121214] text-white lg:rounded-[28px]">
+              {capa && <img src={capa} alt="" onError={(e) => { e.currentTarget.hidden = true }} className="absolute inset-0 h-full w-full object-cover" />}
+              <div className={'absolute inset-0 ' + (capa ? 'bg-gradient-to-t from-[#121214] via-[#121214]/75 to-[#121214]/30' : 'bg-[radial-gradient(120%_90%_at_100%_0%,rgba(255,101,0,.38),transparent_60%)]')} />
+              <div className={'relative px-4 pb-5 pt-4 lg:px-8 lg:pb-8 ' + (capa ? 'lg:pt-24' : 'lg:pt-6')}>
+                <BotaoVoltar onClick={() => navigate(-1)} />
+                <div className={'flex items-center gap-4 ' + (capa ? 'mt-14 lg:mt-0' : 'mt-4')}>
+                  {/* Avatar com anel de story (24h). Usa o id DA AGÊNCIA. */}
+                  <LiveAvatarStories
+                    ownerId={op.id}
+                    avatarUrl={op.profile_photo_url}
+                    initials={(op.full_name || '?')[0]}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-[21px] font-extrabold leading-tight line-clamp-3 lg:text-[28px]">{op.full_name}{!op.username && <VerifiedBadge tipo="agencia" size={18} className="ml-1.5 -mt-1" />}</h1>
+                    {op.username && <p className="mt-1 flex items-center gap-1 text-[13.5px] font-semibold text-white/90"><span className="truncate">@{op.username}</span><VerifiedBadge tipo="agencia" size={17} /></p>}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-white/75">
+                      <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden="true" />{cidade}</span>
+                      {op.rating_count > 0 ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Star size={13} aria-hidden="true" className="fill-amber-400 text-amber-400" />
+                          <strong className="font-bold text-white">{Number(op.rating_average).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong>
+                          {op.rating_count} {op.rating_count === 1 ? 'avaliação' : 'avaliações'}
+                        </span>
+                      ) : <span>Ainda sem avaliações</span>}
                     </p>
-
-                    {/* Mais buscados: sempre visíveis, no topo. */}
-                    {destaques.map((s) => <ServicoItem key={s.id} s={s} destaque />)}
-
-                    {/* Demais serviços: recolhidos por padrão, expandem ao clicar. */}
-                    {demais.length > 0 && (
-                      lojaAberta ? (
-                        <>
-                          {demais.map((s) => <ServicoItem key={s.id} s={s} />)}
-                          <button
-                            onClick={() => setLojaAberta(false)}
-                            className="w-full text-center text-[12.5px] font-semibold text-gray-500 py-2 active:scale-[0.98]"
-                          >
-                            Mostrar menos
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => setLojaAberta(true)}
-                          className="w-full flex items-center justify-center gap-1.5 text-[13px] font-semibold text-brand bg-brand/5 rounded-xl py-3 active:scale-[0.98]"
-                        >
-                          Ver todos os serviços ({demais.length})
-                          <ChevronDown size={16} />
-                        </button>
-                      )
-                    )}
                   </div>
-                )
-              )}
+                </div>
+                {op.store?.bio && <p className="mt-3 text-[13px] leading-relaxed text-white/80 line-clamp-3 lg:max-w-2xl lg:text-[14px]">{op.store.bio}</p>}
+              </div>
+            </header>
+
+            <div role="tablist" aria-label="Conteúdo do perfil" className="mx-4 mt-4 flex gap-1 rounded-full bg-white p-1 shadow-sm lg:mx-0 lg:max-w-md">
+              {abas.map(({ id: chave, rotulo, Icone, total }) => (
+                <button key={chave} type="button" role="tab" aria-selected={atual === chave} onClick={() => setAba(chave)}
+                  className={'inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[13.5px] font-bold transition-colors ' + (atual === chave ? 'bg-gray-900 text-white' : 'text-gray-500')}>
+                  <Icone size={16} aria-hidden="true" />{rotulo}
+                  {total > 0 && <span className={'text-[12px] font-semibold ' + (atual === chave ? 'text-white/60' : 'text-gray-400')}>{total}</span>}
+                </button>
+              ))}
             </div>
+
+            {atual === 'servicos' ? (
+              services.length === 0 ? <Vazio>Nenhum serviço disponível agora.</Vazio> : (
+                <>
+                  {!lojaVisitada && (
+                    <p className="mx-4 mt-3 flex items-start gap-2 text-[12.5px] leading-snug text-gray-600 lg:mx-0">
+                      <Zap size={14} aria-hidden="true" className="mt-[1px] shrink-0 fill-brand text-brand" />
+                      <span>Reservando por aqui, <strong className="font-semibold text-gray-800">{op.full_name}</strong> tem prioridade no atendimento.</span>
+                    </p>
+                  )}
+                  {lendoCatalogo ? (
+                    <div className="mt-5 flex gap-3 overflow-hidden px-4 lg:px-0" role="status" aria-label="Carregando serviços">
+                      {[0, 1, 2, 3].map((n) => <div key={n} className="h-64 w-[44%] min-w-[166px] max-w-[230px] shrink-0 animate-pulse rounded-[22px] bg-white" />)}
+                    </div>
+                  ) : secoes.map((sec) => (
+                    <section key={sec.id} className="mt-6" aria-label={sec.titulo}>
+                      <h2 className="flex items-baseline gap-2 px-4 text-[17px] font-extrabold leading-tight text-gray-900 lg:px-0">
+                        {sec.titulo}<span className="text-[12.5px] font-semibold text-gray-400">{sec.itens.length}</span>
+                      </h2>
+                      <div className="mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 xl:grid-cols-5 lg:[&>*]:w-full lg:[&>*]:max-w-none">
+                        {sec.itens.map((s) => (
+                          <TourCard key={s.id} tour={s} onSelect={() => abrirServico(s)}
+                            isFav={favs.has(s.id)} onFav={() => toggleFav(s.id)}
+                            inCart={cartIds.has(s.id)}
+                            onToggleCart={s.completo && !ehSobCotacao(s) ? () => alternarCarrinho(s) : undefined} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </>
+              )
+            ) : posts.length === 0 ? <Vazio>Nenhuma publicação ainda.</Vazio> : (
+              <div className="mx-4 mt-4 grid grid-cols-3 gap-1 overflow-hidden rounded-2xl lg:mx-0 lg:grid-cols-5">
+                {posts.map((p) => (
+                  <button key={p.id} type="button" aria-label={'Abrir ' + (p.video_url ? 'vídeo' : 'publicação') + (p.title ? ': ' + p.title : '')}
+                    onClick={() => (p.video_url ? setVideoAberto(p.id) : setPostoAberto(p.id))}
+                    className="relative aspect-[4/5] overflow-hidden bg-black/5 active:opacity-80">
+                    {p.image_url
+                      ? <img src={p.image_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                      : <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
+                    {p.video_url && <span className="absolute right-1.5 top-1.5 text-white drop-shadow"><Play size={14} className="fill-white" /></span>}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
       </main>
+
+      {videoAberto && <ReelsViewer posts={posts} startId={videoAberto} onClose={() => setVideoAberto(null)} user={user} />}
+      {postoAberto && <ProfilePostsFeed posts={posts} startId={postoAberto} onClose={() => setPostoAberto(null)} user={user} title={op?.full_name} />}
     </div>
   )
 }
+
+function BotaoVoltar({ onClick, claro = false }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Voltar"
+      className={'grid h-10 w-10 place-items-center rounded-full active:scale-95 lg:hidden ' + (claro ? 'bg-white text-gray-700 shadow-sm' : 'bg-white/15 text-white backdrop-blur-sm')}>
+      <ChevronLeft size={21} aria-hidden="true" />
+    </button>
+  )
+}
+
+const Vazio = ({ children }) => <p className="mx-4 mt-4 rounded-2xl bg-white px-6 py-12 text-center text-[13px] text-gray-500 lg:mx-0">{children}</p>

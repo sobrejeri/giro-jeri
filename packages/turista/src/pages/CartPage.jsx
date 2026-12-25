@@ -12,6 +12,7 @@ import {
   CheckCircle2, AlertTriangle, Loader2, Send, X, Plus, Minus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Sparkles,
   Check,
 } from 'lucide-react'
+import SeloDaLoja from '../components/SeloDaLoja'
 import { draftFromTour } from '../lib/cartDraft'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useRegion } from '../contexts/RegionContext'
@@ -59,7 +60,7 @@ function CartHeader({ count, partnerName }) {
             </button>
             <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg shrink-0" />
             <div className="min-w-0 leading-none">
-              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">{nomeDaMarca('TURIVA')}</p>
+              <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
               <p className="text-[10px] text-brand font-semibold mt-0.5">{lojaAberta() ? 'Passeios & Transfers' : 'Viagens que ficam'}</p>
             </div>
           </div>

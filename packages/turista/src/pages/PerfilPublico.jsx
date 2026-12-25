@@ -83,7 +83,7 @@ export default function PerfilPublico() {
             <div className="flex-1 min-w-0">
             <div className="hidden lg:flex items-center gap-2 mb-5">
               <p className="text-[22px] font-semibold text-gray-900 leading-none">Turiva</p>
-              <VerifiedBadge size={20} />
+              <VerifiedBadge tipo="admin" size={20} />
             </div>
             <div className="flex justify-around text-center pl-2 lg:justify-start lg:gap-10 lg:pl-0 lg:text-left">
               <div>
@@ -105,7 +105,7 @@ export default function PerfilPublico() {
           <div className="mt-3 lg:hidden">
             <div className="flex items-center gap-1.5">
               <p className="font-bold text-gray-900 text-[15px] leading-tight">Turiva</p>
-              <VerifiedBadge size={16} />
+              <VerifiedBadge tipo="admin" size={16} />
             </div>
             <p className="text-[12.5px] text-gray-500 mt-0.5">Passeios e Translados em Jericoacoara 🚗⛱️</p>
           </div>

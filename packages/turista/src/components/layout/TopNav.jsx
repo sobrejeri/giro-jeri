@@ -7,6 +7,7 @@ import { useRegion } from '../../contexts/RegionContext'
 import { rolarAteAncora } from '../../lib/ancora'
 import { api } from '../../lib/api'
 import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, Square, BookOpen } from 'lucide-react'
+import SeloDaLoja from '../SeloDaLoja'
 import NotificationBell from '../NotificationBell'
 
 export default function TopNav({ collapsed, onToggle }) {
@@ -52,7 +53,7 @@ export default function TopNav({ collapsed, onToggle }) {
         <Link to="/" className="turiva-sidebar-brand" aria-label={nomeDaMarca() + ' — início'}>
           <img src={logoDaMarca()} alt="" className="w-9 h-9 rounded-xl shrink-0" />
           <span className="turiva-sidebar-label min-w-0">
-            <span className="block font-giro font-bold text-lg tracking-wide leading-tight">{nomeDaMarca('TURIVA')}</span>
+            <span className="block font-giro font-bold text-lg tracking-wide leading-tight">{nomeDaMarca('TURIVA')}<SeloDaLoja /></span>
             <span className="block text-[10px] text-gray-500 whitespace-nowrap">Passeios &amp; Transfers</span>
           </span>
         </Link>

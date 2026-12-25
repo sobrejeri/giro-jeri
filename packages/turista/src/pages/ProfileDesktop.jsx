@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../contexts/AuthContext'
 import PhoneInput from '../components/PhoneInput'
+import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
 import { api } from '../lib/api'
 import { waSupportLink } from '../lib/support'
 import { versionLabel } from '../lib/version'
@@ -276,9 +277,10 @@ export default function ProfileDesktop() {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h1 className="text-[24px] font-extrabold text-gray-900 truncate">{user?.full_name}</h1>
+              <VerifiedBadge tipo={seloDe(user?.user_type)} size={21} />
               {user?.whatsapp_valid === true && <BadgeCheck size={20} className="shrink-0 text-emerald-500" aria-label="WhatsApp verificado" />}
             </div>
-            <p className="text-[14px] text-gray-500 truncate">{user?.username ? `@${user.username} · ` : ''}{user?.email}</p>
+            <p className="text-[14px] text-gray-500 truncate">{user?.username && <>@{user.username}<VerifiedBadge tipo={seloDe(user.user_type)} size={14} className="ml-1 -mt-0.5" /> · </>}{user?.email}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">{user?.user_type === 'operator' ? 'Operador' : user?.affiliate_code ? 'Turista · Afiliado' : 'Turista'}</span>
               {user?.whatsapp_valid === true && <span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">WhatsApp verificado</span>}

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useLiveStories } from '../hooks/useLiveStories'
 import LiveStoryOverlay from './LiveStoryOverlay'
 import LiveStoryComposer from './LiveStoryComposer'
+import VerifiedBadge from './VerifiedBadge'
 
 /**
  * LiveStoriesRow — fileira de stories (24h) no topo da Descubra, estilo
@@ -76,7 +77,7 @@ export default function LiveStoriesRow({ className = '' }) {
                   : <span className="text-brand font-bold text-[20px]">{(g.authorName || 'T')[0]}</span>}
               </div>
             </div>
-            <span className="text-[11px] text-gray-700 font-medium max-w-[68px] truncate">{g.authorName}</span>
+            <span className="flex max-w-[76px] items-center gap-0.5 text-[11px] text-gray-700 font-medium"><span className="truncate">{g.authorName}</span><VerifiedBadge tipo={g.authorType === 'operator' ? 'agencia' : 'admin'} size={12} /></span>
           </button>
         ))}
       </div>
