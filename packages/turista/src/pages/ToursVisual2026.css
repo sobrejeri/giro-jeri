@@ -1032,7 +1032,7 @@
    perfil — fundo branco, cabeçalho branco, abas sublinhadas e reservas de
    ponta a ponta, sem cantos redondos, separadas por uma faixa cinza fina. */
 @media (max-width: 1023px) {
-  .turiva-tours-visual2026.t2026-bookings { background: #fff; }
+  .turiva-tours-visual2026.t2026-bookings { background: #fff; min-height: 100dvh; }
   .turiva-tours-visual2026.t2026-bookings .t2026-bookings-header {
     position: sticky;
     top: 0;
@@ -1078,7 +1078,7 @@
     margin-left: -16px;
     margin-right: -16px;
     border: 0;
-    border-bottom: 8px solid #f3f4f6;
+    border-bottom: 1px solid #ececee;
     border-radius: 0;
     box-shadow: none;
   }

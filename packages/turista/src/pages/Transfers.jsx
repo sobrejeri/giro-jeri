@@ -572,7 +572,9 @@ export default function Transfers() {
   const autoAppliedRef = useRef(null) // "vehicleId:qty"
 
   // mode: 'rota' | 'custom'
-  const [mode, setMode] = useState('rota')
+  // "Pedir de novo" de uma cotação encerrada: abre a cotação com o mesmo trajeto.
+  const cotar = aceitaCotacao() ? navState?.cotar : null
+  const [mode, setMode] = useState(cotar ? 'custom' : 'rota')
   // Lugares perto da localização escolhida, para a ORIGEM do personalizado
   // (só busca quando a aba personalizada está aberta).
   const proximos = useLocaisProximos({ ativo: mode === 'custom' })
@@ -604,16 +606,16 @@ export default function Transfers() {
   const [loading,    setLoading]    = useState(false)
 
   // Custom ride state
-  const [customOrigin,   setCustomOrigin]   = useState('')
-  const [customDest,     setCustomDest]     = useState('')
+  const [customOrigin,   setCustomOrigin]   = useState(cotar?.origem || '')
+  const [customDest,     setCustomDest]     = useState(cotar?.destino || '')
   // Metadados do place picado (place_id + coordenadas) — quando o usuário escolhe
   // um item da busca do Maps, guardamos pra mandar para o operador junto da
   // solicitação. Se digitar livre sem selecionar, segue só com o texto mesmo.
-  const [customOriginMeta, setCustomOriginMeta] = useState(null)
-  const [customDestMeta,   setCustomDestMeta]   = useState(null)
+  const [customOriginMeta, setCustomOriginMeta] = useState(cotar?.origemMeta || null)
+  const [customDestMeta,   setCustomDestMeta]   = useState(cotar?.destinoMeta || null)
   const [customDate,     setCustomDate]     = useState(startOfDay(new Date()))
   const [customTime,     setCustomTime]     = useState('08:00')
-  const [customPeople,   setCustomPeople]   = useState(2)
+  const [customPeople,   setCustomPeople]   = useState(Number(cotar?.pessoas) || 2)
   const [customNotes,    setCustomNotes]    = useState('')
   const [showCustomDate, setShowCustomDate] = useState(false)
   const [customLoading,  setCustomLoading]  = useState(false)

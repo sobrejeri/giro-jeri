@@ -281,7 +281,8 @@
       "confirmed": "Confirmed",
       "in_progress": "In progress",
       "completed": "Completed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "expired": "Expired"
     },
     "active": "Active",
     "completed": "Completed",
@@ -1257,8 +1258,9 @@
     },
     "statusMeta": {
       "waitingPayment": "Awaiting payment",
-      "waitingAcceptance": "Awaiting acceptance",
-      "cancelled": "Cancelled"
+      "waitingAcceptance": "Waiting for operator to accept",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
     },
     "errors": {
       "cancelFailed": "Error cancelling booking",
@@ -1292,7 +1294,9 @@
     "statusBanner": {
       "waitingAcceptance": "As soon as an operator accepts, you'll be able to pay",
       "waitingPayment": "Operator accepted — pay to confirm",
-      "cancelled": "This booking has been cancelled"
+      "cancelled": "This booking has been cancelled",
+      "expired": "This booking has expired",
+      "paidWaiting": "We'll let you know as soon as an operator accepts"
     },
     "completionPin": {
       "title": "Completion code",
@@ -1321,15 +1325,8 @@
     "operatorCard": {
       "title": "Operator confirmed"
     },
-    "waitingPulse": {
-      "title": "Waiting for operator to accept",
-      "subtitle": "You'll be notified as soon as an operator accepts"
-    },
     "timelineSection": {
       "title": "Booking progress"
-    },
-    "detailsSection": {
-      "title": "Details"
     },
     "vehiclesSection": {
       "title": "Vehicles",
@@ -1355,8 +1352,41 @@
     "review": {
       "title": "How was your tour?",
       "subtitle": "Your rating builds the operator's reputation on the platform and helps other travellers choose.",
-      "cta": "Rate this service",
-      "done": "You have already rated this service. Thank you!"
+      "done": "You have already rated this service. Thank you!",
+      "titleTransfer": "How was your trip?",
+      "star": "Rate {{n}} out of 5"
+    },
+    "steps": {
+      "show": "See steps",
+      "hide": "Hide"
+    },
+    "code": {
+      "label": "Booking code",
+      "copy": "Copy"
+    },
+    "team": {
+      "title": "Who will assist you",
+      "titleDone": "Who assisted you",
+      "whatsapp": "Message {{name}} on WhatsApp"
+    },
+    "values": {
+      "total": "Booking total",
+      "sinalPago": "Deposit confirmed",
+      "sinalPendente": "Deposit awaiting confirmation",
+      "tudoPago": "Payment confirmed",
+      "totalPendente": "Payment awaiting confirmation",
+      "saldoRecebido": "Balance received by the provider",
+      "saldoDireto": "Balance to pay directly to the provider",
+      "saldoPago": "Balance paid at boarding",
+      "saldoNoEmbarque": "Balance to pay at boarding",
+      "nadaAPagar": "Nothing to pay at boarding",
+      "receipt": "Send receipt"
+    },
+    "cancelReview": "Cancellation under review. The booking stays active until our team decides.",
+    "help": "Help",
+    "newBooking": {
+      "tour": "See tours",
+      "transfer": "See transfers"
     }
   },
   "checkoutPg": {

@@ -3,7 +3,9 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { SinalExterno, useSinalExterno, SaldoWhatsappCotacao } from '../components/SinalExterno'
+import { SinalExterno, useSinalExterno } from '../components/SinalExterno'
+import { FaixaDeSituacao, DadosDoServico, tomDaSituacao } from '../components/ResumoDaReserva'
+import { linhasDeValor } from '../lib/valoresDaReserva'
 import VerifiedBadge from '../components/VerifiedBadge'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
@@ -15,18 +17,18 @@ import ReviewSheet from '../components/ReviewSheet'
 import ChatReserva from '../components/ChatReserva'
 import OsDaReserva from '../components/OsDaReserva'
 import {
-  ChevronLeft, MapPin, Calendar, Clock, Users, Car, Shield,
-  MessageCircle, CheckCircle, AlertTriangle, Phone, Copy,
-  XCircle, Loader2, Zap, Sun, Waves, Anchor, Star, ShieldCheck,
+  ChevronLeft, ChevronRight, ChevronDown, Clock, Car, Compass, Shield,
+  MessageCircle, CheckCircle, Check, AlertTriangle, Phone, Copy,
+  XCircle, Loader2, Star, ShieldCheck, User,
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
 const PHONE_NUMBER    = '(88) 9 8158-1999'
 
-function WhatsAppIcon() {
+function WhatsAppIcon({ size = 16 }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
       <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
       <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.477 2 12c0 1.89.525 3.66 1.438 5.168L2.546 20.2A1 1 0 0 0 3.8 21.454l3.032-.892A9.957 9.957 0 0 0 12 22c5.523 0 10-4.477 10-10S17.523 2 12 2zm0 18a7.966 7.966 0 0 1-4.229-1.206l-.294-.18-2.456.722.722-2.456-.18-.294A7.966 7.966 0 0 1 4.357 12c0-4.271 3.372-7.643 7.643-7.643S19.643 7.729 19.643 12 16.271 19.643 12 19.643z" />
     </svg>
@@ -37,13 +39,7 @@ function WhatsAppIcon() {
 // reservas. Duas cópias da mesma regra foi o que deixou as telas discordando.
 const resolveStatus = resolveStatusReserva
 
-const TOUR_GRADIENTS = [
-  'from-orange-100 to-amber-50',
-  'from-sky-100 to-blue-50',
-  'from-emerald-100 to-teal-50',
-  'from-purple-100 to-violet-50',
-]
-const TOUR_ICONS = [Zap, Sun, Waves, Anchor]
+const linkZap = (fone) => { const d = String(fone).replace(/\D/g, ''); return `https://wa.me/${d.length <= 11 ? '55' + d : d}` }
 
 function fmt(v) {
   return `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -123,16 +119,18 @@ export default function BookingDetail() {
   ]
 
   const STATUS_META = {
-    waiting_payment:    { label: t('bookingDetailPg.statusMeta.waitingPayment'),    color: 'text-amber-700',   bg: 'bg-amber-50',   border: 'border-amber-100',   icon: Clock       },
-    waiting_acceptance: { label: t('bookingDetailPg.statusMeta.waitingAcceptance'), color: 'text-amber-700',   bg: 'bg-amber-50',   border: 'border-amber-100',   icon: Clock       },
-    confirmed:          { label: t('bookingDetailPg.timeline.confirmed'),           color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-100', icon: CheckCircle },
-    in_progress:        { label: t('bookingDetailPg.timeline.inProgress'),          color: 'text-blue-700',    bg: 'bg-blue-50',    border: 'border-blue-100',    icon: Car         },
-    completed:          { label: t('bookingDetailPg.timeline.completed'),           color: 'text-gray-600',    bg: 'bg-gray-50',    border: 'border-gray-200',    icon: CheckCircle },
-    cancelled:          { label: t('bookingDetailPg.statusMeta.cancelled'),         color: 'text-red-700',     bg: 'bg-red-50',     border: 'border-red-100',     icon: XCircle     },
+    waiting_payment:    { label: t('bookingDetailPg.statusMeta.waitingPayment'),    tom: 'espera',    icon: Clock       },
+    waiting_acceptance: { label: t('bookingDetailPg.statusMeta.waitingAcceptance'), tom: 'espera',    icon: Clock       },
+    confirmed:          { label: t('bookingDetailPg.timeline.confirmed'),           tom: 'ok',        icon: CheckCircle },
+    in_progress:        { label: t('bookingDetailPg.timeline.inProgress'),          tom: 'andamento', icon: Car         },
+    completed:          { label: t('bookingDetailPg.timeline.completed'),           tom: 'fim',       icon: CheckCircle },
+    cancelled:          { label: t('bookingDetailPg.statusMeta.cancelled'),         tom: 'ruim',      icon: XCircle     },
+    expired:            { label: t('bookingDetailPg.statusMeta.expired'),           tom: 'fim',       icon: Clock       },
   }
 
   const [copied,          setCopied]          = useState(false)
   const [chatOpen,        setChatOpen]        = useState(false)
+  const [verEtapas,       setVerEtapas]       = useState(false)
   const [showCancel,      setShowCancel]      = useState(false)
   const [cancelLoading,   setCancelLoading]   = useState(false)
   const [cancelError,     setCancelError]     = useState(null)
@@ -173,7 +171,7 @@ export default function BookingDetail() {
   // até agora só dava para avaliar pela LISTA de reservas. Quem terminava o
   // passeio e abria o detalhe via "Finalizada" e mais nada — nenhum caminho
   // para avaliar, justamente no momento em que a experiência está fresca.
-  const [avaliando, setAvaliando] = useState(false)
+  const [avaliando, setAvaliando] = useState(0) // estrela tocada (0 = fechado)
   const { data: minhasAvaliacoes } = useQuery({
     queryKey: ['my-coop-reviews'],   // MESMA chave da lista de reservas
     queryFn:  () => api.getMyCoopReviews(),
@@ -184,7 +182,7 @@ export default function BookingDetail() {
 
   // Mesma regra da lista: serviço pago e já realizado (concluído pelo operador,
   // ou com a data no passado — nem todo operador marca "concluir").
-  const podeAvaliar = podeAvaliarServico(booking)
+  const podeAvaliar = podeAvaliarServico(booking) && booking.status_operational !== 'cancelled'
 
   async function handleConfirmCancel() {
     setCancelLoading(true)
@@ -283,7 +281,7 @@ export default function BookingDetail() {
   const StatusIcon  = meta.icon
   const currentIdx  = TIMELINE.findIndex((s) => s.key === status)
   const concluida   = status === 'completed'   // serviço finalizado pelo operador
-  const isCancelled = status === 'cancelled'
+  const encerrada   = status === 'cancelled' || status === 'expired'
   const isCancellable = ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status)
 
   // ── Aceite parcial (R3): alguma perna aceita, mas ainda há pendentes ──────
@@ -297,517 +295,383 @@ export default function BookingDetail() {
     ? `${String(Math.floor(msLeft / 60000)).padStart(2, '0')}:${String(Math.floor((msLeft % 60000) / 1000)).padStart(2, '0')}`
     : null
 
-  const gradientIdx = Math.abs(booking.id?.charCodeAt?.(0) || 0) % TOUR_GRADIENTS.length
-  const IconComp    = TOUR_ICONS[gradientIdx]
-
   let dateStr = '—'
   if (booking.service_date) {
-    try { dateStr = format(new Date(booking.service_date + 'T00:00:00'), "d 'de' MMMM 'de' yyyy", { locale: ptBR }) } catch {}
+    try { dateStr = format(new Date(booking.service_date + 'T00:00:00'), 'd MMM yyyy', { locale: ptBR }) } catch {}
   }
   const timeStr = booking.service_time ? booking.service_time.slice(0, 5) : '—'
   const isPrivate = booking.booking_mode === 'private'
   const typeLabel    = booking.service_type === 'tour' ? t('bookingDetailPg.service.tour') : t('bookingDetailPg.service.transfer')
-  // Nome real do serviço (resolvido pela API a partir do service_id); sem ele
-  // fica a categoria, como era antes.
-  const serviceLabel = booking.service_name || typeLabel
-  const modeLabel    = booking.service_type === 'tour'
-    ? (isPrivate ? t('bookingDetailPg.mode.private') : t('bookingDetailPg.mode.shared'))
-    : t('bookingDetailPg.service.transfer')
-
-  const peopleCount = booking.people_count || '—'
-  const peopleValue = booking.people_count === 1
-    ? t('bookingDetailPg.details.peopleCountOne', { count: peopleCount })
-    : t('bookingDetailPg.details.peopleCountOther', { count: peopleCount })
+  const ehPasseio    = booking.service_type === 'tour'
+  const pessoasDaReserva = booking.people_count || '—'
 
   const origem  = booking.pickup_place_name || booking.origin_text
   // Reservas antigas de cotação guardavam o embarque repetido no roteiro.
   const destinoCru = booking.destination_place_name || booking.destination_text || ''
   const destino = origem && destinoCru.startsWith(`${origem} → `) ? destinoCru.slice(origem.length + 3) : destinoCru
-  const details = [
-    { icon: Calendar, label: t('bookingDetailPg.details.date'),     value: dateStr },
-    { icon: Clock,    label: t('bookingDetailPg.details.time'),     value: timeStr },
-    { icon: Users,    label: t('bookingDetailPg.details.people'),   value: peopleValue },
-    ...(origem  ? [{ icon: MapPin, label: t('bookingDetailPg.details.origin'), value: origem }] : []),
-    ...(destino ? [{ icon: MapPin, label: t(booking.service_type === 'tour' ? 'bookingDetailPg.details.itinerary' : 'bookingDetailPg.details.destination'), value: destino }] : []),
+  const trajeto = [
+    ...(origem  ? [{ rotulo: t('bookingDetailPg.details.origin'), valor: origem }] : []),
+    ...(destino ? [{ rotulo: t(ehPasseio ? 'bookingDetailPg.details.itinerary' : 'bookingDetailPg.details.destination'), valor: destino }] : []),
   ]
+  // Translado chamado "A → B" repetia o trajeto que já vem logo abaixo.
+  const nomeRepeteTrajeto = !!booking.service_name && !!origem && !!destino && booking.service_name === `${origem} → ${destino}`
+  const titulo   = nomeRepeteTrajeto ? typeLabel : (booking.service_name || typeLabel)
+  const modo     = isPrivate ? t('bookingDetailPg.mode.private') : t('bookingDetailPg.mode.shared')
+  const tipo     = titulo === typeLabel ? modo : ehPasseio ? `${typeLabel} · ${modo}` : typeLabel
+
+  const saldoWhats = booking.saldo_whatsapp || null
+  const linhas     = linhasDeValor({ saldoWhats, externo, plano: planoSinal?.item, encerrada })
+  const cancelamentoEmRevisao = !encerrada && !!planoSinal?.item?.pedido && !planoSinal.item.decisao
+    && (!!saldoWhats || externo.estado === 'interno')
+  const mostraOperador = status === 'confirmed' && !!booking.operator
+  const podeConversar  = booking.status_commercial === 'paid'
+  const papel = t(`bookingDetailPg.dispatchCard.${{ pilot: 'pilot', guide: 'guide' }[booking.dispatch?.role] || 'title'}`)
+
+  // Texto de apoio da situação (o prazo de pagamento conta até o cliente perder a vaga).
+  const prazo = status === 'waiting_payment' && deadlineMs && !isNaN(deadlineMs) ? (() => {
+    if (msLeft <= 0) return <span className="font-semibold text-red-600">Prazo de pagamento vencido</span>
+    const min = Math.round(msLeft / 60000), h = Math.floor(min / 60), m = min % 60
+    const hhmm = new Date(deadlineMs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    return <span className={`font-semibold ${msLeft <= 30 * 60000 ? 'text-red-600' : ''}`}>Pague até {hhmm} · faltam {h > 0 ? `${h}h ${m}min` : `${m} min`} para garantir a vaga</span>
+  })() : null
+  const apoio = {
+    waiting_acceptance: t(`bookingDetailPg.statusBanner.${podeConversar ? 'paidWaiting' : 'waitingAcceptance'}`),
+    waiting_payment:    <>{t('bookingDetailPg.statusBanner.waitingPayment')}{prazo && <span className="block">{prazo}</span>}</>,
+    cancelled:          t('bookingDetailPg.statusBanner.cancelled'),
+    expired:            t('bookingDetailPg.statusBanner.expired'),
+  }[status]
+  const cartao = 'rounded-2xl bg-white p-4 shadow-sm'
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh] bg-gray-50">
       {/* Header */}
-      <header className="bg-white px-4 pt-4 md:pt-6 pb-4 sticky top-0 lg:top-[57px] z-40 shadow-sm">
-        <div className="flex items-center gap-3 max-w-2xl lg:max-w-3xl mx-auto">
+      <header className="bg-white px-4 py-3 sticky top-0 lg:top-[57px] z-40 border-b border-gray-100">
+        <div className="flex items-center gap-2 max-w-5xl mx-auto">
           <button
             onClick={() => navigate(-1)}
-            className="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
+            aria-label={t('bookingDetailPg.actions.back')}
+            className="w-10 h-10 shrink-0 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"
           >
             <ChevronLeft size={20} className="text-gray-700" />
           </button>
-          <h1 className="flex-1 font-giro font-semibold text-[20px] text-gray-900 tracking-wide text-center">{t('bookingDetailPg.header.title')}</h1>
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-600 transition-colors active:scale-95"
-          >
-            <Copy size={12} />
-            {copied ? t('bookingDetailPg.header.copied') : booking.booking_code}
-          </button>
+          <h1 className="min-w-0 flex-1 whitespace-nowrap text-center font-giro font-semibold text-[18px] sm:text-[20px] text-gray-900 tracking-wide">{t('bookingDetailPg.header.title')}</h1>
+          <span className="w-10 shrink-0" aria-hidden="true" />
         </div>
       </header>
 
-      <main className="px-4 pt-4 pb-10 max-w-2xl lg:max-w-3xl mx-auto space-y-3">
-        {!isCancelled && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
-        {booking.saldo_whatsapp && planoSinal?.item?.pedido && !planoSinal.item.decisao &&
-          <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Cancelamento em revisão. A reserva continua ativa até a decisão do Admin.</p>}
-        {!booking.saldo_whatsapp && externo.estado !== 'interno' && <SinalExterno consulta={externo} />}
-        {!booking.saldo_whatsapp && externo.estado === 'interno' && planoSinal?.item&&<section className="rounded-xl bg-white p-4 text-sm">
-          <strong>{planoSinal.item.saldo===0?'Pagamento':'Sinal'} {planoSinal.item.pago?'confirmado':'sem confirmação'} · {(planoSinal.item.sinal/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
-          <p>{planoSinal.item.saldo===0?'Valor completo':'Restante '+(planoSinal.item.saldo/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · {planoSinal.item.saldo===0&&!planoSinal.item.cancelada?'Nada a pagar no embarque':planoSinal.item.cancelada?'Reserva encerrada':planoSinal.item.recebido?'Pago no embarque':'Você paga no embarque'}</p>
-          {planoSinal.item.pedido&&!planoSinal.item.decisao&&<p>Cancelamento em revisão</p>}
-        </section>}
-
-        {/* Status Banner */}
-        <div className={`${meta.bg} rounded-2xl p-4 border ${meta.border}`}>
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl ${meta.bg} flex items-center justify-center shrink-0`}>
-              <StatusIcon size={20} className={meta.color} />
-            </div>
-            <div>
-              <p className={`text-sm font-bold ${meta.color}`}>{meta.label}</p>
-              {status === 'waiting_acceptance' && (
-                <p className="text-xs text-amber-600 mt-0.5">{t('bookingDetailPg.statusBanner.waitingAcceptance')}</p>
-              )}
-              {status === 'waiting_payment' && (
-                <p className="text-xs text-amber-600 mt-0.5">{t('bookingDetailPg.statusBanner.waitingPayment')}</p>
-              )}
-              {/* Prazo de pagamento (checkout parcial): conta regressiva até o
-                  cliente perder a vaga. Só aparece quando há prazo gravado. */}
-              {status === 'waiting_payment' && booking.payment_deadline_at && (() => {
-                const fim  = new Date(booking.payment_deadline_at).getTime()
-                if (isNaN(fim)) return null
-                const diff = fim - nowTs
-                if (diff <= 0) {
-                  return <p className="text-xs text-red-500 mt-0.5 font-semibold">Prazo de pagamento vencido</p>
-                }
-                const min  = Math.round(diff / 60000)
-                const h    = Math.floor(min / 60)
-                const m    = min % 60
-                const rest = h > 0 ? `${h}h ${m}min` : `${m} min`
-                const hhmm = new Date(fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                return (
-                  <p className={`text-xs mt-0.5 font-semibold ${diff <= 30 * 60000 ? 'text-red-500' : 'text-amber-600'}`}>
-                    Pague até {hhmm} · faltam {rest} para garantir a vaga
-                  </p>
-                )
-              })()}
-              {status === 'cancelled' && (
-                <p className="text-xs text-red-500 mt-0.5">{t('bookingDetailPg.statusBanner.cancelled')}</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* PIN de conclusão (096) — em andamento: o cliente informa este código
-            ao motorista para que a corrida seja encerrada com segurança. */}
-        {booking.status_operational === 'in_progress' && booking.completion_pin && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border-2 border-brand/30">
-            <div className="flex items-center gap-2 mb-2">
-              <ShieldCheck size={18} className="text-brand" />
-              <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.completionPin.title')}</p>
-            </div>
-            <p className="text-xs text-gray-500 mb-3">{t('bookingDetailPg.completionPin.hint')}</p>
-            <div className="flex items-center justify-center gap-2">
-              {String(booking.completion_pin).split('').map((d, i) => (
-                <span key={i} className="w-12 h-14 rounded-xl bg-brand/10 border border-brand/30 flex items-center justify-center text-3xl font-bold font-mono text-brand">{d}</span>
-              ))}
-            </div>
-            <div className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2">
-              <AlertTriangle size={15} className="text-red-500 shrink-0 mt-0.5" />
-              <p className="text-[12px] font-medium text-red-700 leading-snug">{t('bookingDetailPg.completionPin.warning')}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Falar com o operador (chat da reserva) — só depois do pagamento.
-            Antes de pagar, o atendimento fica bloqueado e a identidade do
-            operador segue oculta; o chat abre quando a reserva está paga. */}
-        {booking.status_commercial === 'paid' && (
-          <button
-            onClick={() => setChatOpen(true)}
-            className="w-full flex items-center justify-center gap-2 bg-white border border-brand/30 text-brand font-bold rounded-2xl py-3 text-[14px] active:scale-[0.99] transition-transform shadow-sm"
-          >
-            <MessageCircle size={17} /> {t('bookingDetailPg.chat.open', 'Falar com o operador')}
-          </button>
-        )}
-
-        {/* Ordem de Serviço — o servidor libera com a reserva finalizada. */}
-        {concluida && booking.os_disponivel && <OsDaReserva booking={booking} />}
-
-        {/* Aceite parcial (R3) — 1+ veículo aceito, ainda há pendentes.
-            O cliente confirma e paga só o aceito, ou cancela a corrida. */}
-        {isPartial && externo.estado === 'interno' && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-200">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                <CheckCircle size={20} className="text-amber-600" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-gray-900">
-                  {t('bookingDetailPg.partial.acceptedCount', { accepted: ls.accepted_count, total: ls.total_legs })}
-                </p>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {t('bookingDetailPg.partial.confirmPrompt')} {ls.pending_count > 0 && (
-                    <span className="text-amber-700">
-                      {ls.pending_count > 1
-                        ? t('bookingDetailPg.partial.pendingWarningPlural', { count: ls.pending_count })
-                        : t('bookingDetailPg.partial.pendingWarningSingular', { count: ls.pending_count })}
-                    </span>
+      <main className="mx-auto max-w-5xl px-4 pt-4 pb-10 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5">
+        <div className="space-y-3">
+          {/* Situação + serviço, num cartão só */}
+          <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <FaixaDeSituacao tom={meta.tom} Icone={StatusIcon} titulo={meta.label} texto={apoio} pulsa={status === 'waiting_acceptance'}>
+              {!encerrada && (
+                <div className="mt-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex flex-1 gap-1" aria-hidden="true">
+                      {TIMELINE.map((step, i) => <span key={step.key} className={`h-1.5 flex-1 rounded-full ${i <= currentIdx ? tomDaSituacao(meta.tom).barra : 'bg-black/10'}`} />)}
+                    </div>
+                    <button type="button" onClick={() => setVerEtapas((v) => !v)} aria-expanded={verEtapas}
+                      className={`-my-2 flex h-9 shrink-0 items-center gap-0.5 text-[13px] font-semibold ${tomDaSituacao(meta.tom).titulo}`}>
+                      {t(verEtapas ? 'bookingDetailPg.steps.hide' : 'bookingDetailPg.steps.show')}
+                      <ChevronDown size={15} className={`transition-transform ${verEtapas ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+                  {verEtapas && (
+                    <ol className="mt-3 space-y-2.5" aria-label={t('bookingDetailPg.timelineSection.title')}>
+                      {/* Na finalizada, o último passo também conta como feito. */}
+                      {TIMELINE.map((step, i) => {
+                        const feito = i < currentIdx || (i === currentIdx && concluida)
+                        const agora = i === currentIdx && !concluida
+                        return (
+                          <li key={step.key} className="flex items-center gap-2.5">
+                            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${feito ? 'bg-emerald-500 text-white' : agora ? 'bg-brand' : 'bg-black/10'}`}>
+                              {feito ? <Check size={12} strokeWidth={3} /> : agora ? <span className="h-2 w-2 rounded-full bg-white" /> : null}
+                            </span>
+                            <span className={`text-[13px] ${agora ? 'font-bold text-gray-900' : feito ? 'text-gray-700' : 'text-gray-500'}`}>{feito && step.feito ? step.feito : step.label}</span>
+                          </li>
+                        )
+                      })}
+                    </ol>
                   )}
-                </p>
-              </div>
-            </div>
-
-            {mmss ? (
-              <div className="flex items-center justify-center gap-1.5 mb-3 text-amber-700">
-                <Clock size={14} />
-                <span className="text-sm font-bold tabular-nums">{mmss}</span>
-                <span className="text-xs">{t('bookingDetailPg.partial.toConfirm')}</span>
-              </div>
-            ) : (
-              <p className="text-center text-xs text-red-500 mb-3">{t('bookingDetailPg.partial.expired')}</p>
-            )}
-
-            {checkoutError && (
-              <p className="text-xs text-red-500 text-center mb-2">{checkoutError}</p>
-            )}
-
-            <button
-              onClick={handleConfirmPartial}
-              disabled={checkoutLoading || !mmss}
-              className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {checkoutLoading
-                ? <><Loader2 size={16} className="animate-spin" /> {t('bookingDetailPg.partial.confirming')}</>
-                : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(sinalDe(acceptedTot, pctSinal(booking))) })}</>}
-            </button>
-            <button
-              onClick={() => setShowCancel(true)}
-              disabled={checkoutLoading}
-              className="w-full mt-2 text-gray-500 font-semibold rounded-2xl py-2.5 text-sm active:scale-[0.98] transition-transform disabled:opacity-50"
-            >
-              {t('bookingDetailPg.partial.cancelRide')}
-            </button>
-          </div>
-        )}
-
-        {/* Pay CTA — operador aceitou, falta pagar */}
-        {status === 'waiting_payment' && externo.estado === 'interno' && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-brand/20">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center shrink-0">
-                <CheckCircle size={20} className="text-brand" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.payCta.title')}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {pagaTudo(booking) ? t('bookingDetailPg.payCta.restFull') : t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}</p>
-              </div>
-            </div>
-            <button
-              onClick={() => handlePay()}
-              className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform"
-            >
-              {t(pagaTudo(booking) ? 'bookingDetailPg.payCta.buttonFull' : 'bookingDetailPg.payCta.button', { amount: fmt(sinalDe(booking.total_amount, pctSinal(booking))) })}
-            </button>
-          </div>
-        )}
-
-        {/* Operator confirmed card */}
-        {status === 'confirmed' && booking.operator && (
-          <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100">
-            <p className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">{t('bookingDetailPg.operatorCard.title')}</p>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="flex items-center gap-1 text-sm font-bold text-gray-900">{booking.operator.full_name}<VerifiedBadge tipo="agencia" size={15} /></p>
-                {booking.operator.phone && (
-                  <p className="text-xs text-gray-500 mt-0.5">{booking.operator.phone}</p>
-                )}
-              </div>
-              {booking.operator.phone && (
-                <a
-                  href={`https://wa.me/${(() => { const d = booking.operator.phone.replace(/\D/g, ''); return d.length <= 11 ? '55' + d : d })()}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 bg-[#25D366] text-white text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition-transform"
-                >
-                  <WhatsAppIcon /> WhatsApp
-                </a>
+                </div>
               )}
-            </div>
-          </div>
-        )}
+            </FaixaDeSituacao>
 
-        {/* ── Avaliação do serviço ────────────────────────────────────────────
-            Aparece só depois de o serviço ter acontecido. É o momento certo:
-            o cliente acabou de voltar do passeio e está com a experiência
-            fresca — antes disso não haveria o que avaliar. */}
-        {podeAvaliar && (
-          jaAvaliou ? (
-            <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100 flex items-center gap-3">
-              <CheckCircle size={18} className="text-emerald-500 shrink-0" />
-              <p className="text-[13px] font-semibold text-emerald-800">
-                {t('bookingDetailPg.review.done')}
-              </p>
-            </div>
-          ) : (
-            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100">
-              <p className="text-[14px] font-bold text-gray-900">{t('bookingDetailPg.review.title')}</p>
-              <p className="text-[12px] text-gray-600 mt-1 leading-snug">
-                {t('bookingDetailPg.review.subtitle')}
-              </p>
-              <button
-                onClick={() => setAvaliando(true)}
-                className="mt-3 w-full bg-brand text-white font-bold rounded-xl py-3 text-[14px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-              >
-                <Star size={16} className="fill-white" /> {t('bookingDetailPg.review.cta')}
+            <DadosDoServico foto={booking.cover_image_url} Icone={ehPasseio ? Compass : Car} tipo={tipo} titulo={titulo}
+              data={dateStr} hora={timeStr} pessoas={pessoasDaReserva} trajeto={trajeto} />
+
+            <div className="flex items-center justify-between gap-3 border-t border-gray-100 py-1.5 pl-4 pr-2">
+              <p className="min-w-0 text-[13px] text-gray-500">{t('bookingDetailPg.code.label')}
+                <strong className="block whitespace-nowrap text-[14px] font-bold text-gray-900">{booking.booking_code}</strong></p>
+              <button type="button" onClick={handleCopy} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold text-brand active:scale-95 transition-transform">
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+                {t(copied ? 'bookingDetailPg.header.copied' : 'bookingDetailPg.code.copy')}
               </button>
             </div>
-          )
-        )}
+          </section>
 
-        {/* ── Motorista designado (despacho do operador) ──────────────────────
-            O operador despacha e o cliente não via NADA: a tela ficava idêntica
-            a antes, e parecia que o sistema não tinha atualizado. É a
-            informação mais útil depois de pagar — quem vem buscar, em quê. */}
-        {booking.dispatch && (
-          <div className="bg-blue-50 rounded-2xl p-4 border border-blue-100">
-            <p className="text-xs font-bold text-blue-800 uppercase tracking-wide mb-2">
-              {t(`bookingDetailPg.dispatchCard.${{ pilot: 'pilot', guide: 'guide' }[booking.dispatch.role] || 'title'}`)}
-            </p>
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                {booking.dispatch.driver_name && (
-                  <p className="text-sm font-bold text-gray-900 truncate">{booking.dispatch.driver_name}</p>
-                )}
-                {booking.dispatch.vehicle_text && (
-                  <p className="text-xs text-gray-600 mt-0.5 flex items-center gap-1.5">
-                    <Car size={12} className="text-blue-500 shrink-0" />
-                    {booking.dispatch.vehicle_text}
-                  </p>
-                )}
+          {cancelamentoEmRevisao && (
+            <p role="status" className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">{t('bookingDetailPg.cancelReview')}</p>
+          )}
+
+          {encerrada && (
+            <button type="button" onClick={() => navigate(ehPasseio ? '/passeios' : '/transfers')}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">
+              {t(`bookingDetailPg.newBooking.${ehPasseio ? 'tour' : 'transfer'}`)}
+            </button>
+          )}
+
+          {/* PIN de conclusão (096) — em andamento: o cliente informa este código
+              ao motorista para que a corrida seja encerrada com segurança. */}
+          {booking.status_operational === 'in_progress' && booking.completion_pin && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border-2 border-brand/30">
+              <div className="flex items-center gap-2 mb-2">
+                <ShieldCheck size={18} className="text-brand" />
+                <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.completionPin.title')}</p>
               </div>
-              {booking.dispatch.driver_phone && (
-                <a
-                  href={`https://wa.me/${(() => { const d = booking.dispatch.driver_phone.replace(/\D/g, ''); return d.length <= 11 ? '55' + d : d })()}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 bg-[#25D366] text-white text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition-transform shrink-0"
-                >
-                  <WhatsAppIcon /> WhatsApp
+              <p className="text-xs text-gray-500 mb-3">{t('bookingDetailPg.completionPin.hint')}</p>
+              <div className="flex items-center justify-center gap-2">
+                {String(booking.completion_pin).split('').map((d, i) => (
+                  <span key={i} className="w-12 h-14 rounded-xl bg-brand/10 border border-brand/30 flex items-center justify-center text-3xl font-bold font-mono text-brand">{d}</span>
+                ))}
+              </div>
+              <div className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2">
+                <AlertTriangle size={15} className="text-red-500 shrink-0 mt-0.5" />
+                <p className="text-[12px] font-medium text-red-700 leading-snug">{t('bookingDetailPg.completionPin.warning')}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Aceite parcial (R3) — 1+ veículo aceito, ainda há pendentes.
+              O cliente confirma e paga só o aceito, ou cancela a corrida. */}
+          {isPartial && externo.estado === 'interno' && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-200">
+              <div className="flex items-start gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
+                  <CheckCircle size={20} className="text-amber-600" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-900">
+                    {t('bookingDetailPg.partial.acceptedCount', { accepted: ls.accepted_count, total: ls.total_legs })}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {t('bookingDetailPg.partial.confirmPrompt')} {ls.pending_count > 0 && (
+                      <span className="text-amber-700">
+                        {ls.pending_count > 1
+                          ? t('bookingDetailPg.partial.pendingWarningPlural', { count: ls.pending_count })
+                          : t('bookingDetailPg.partial.pendingWarningSingular', { count: ls.pending_count })}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {mmss ? (
+                <div className="flex items-center justify-center gap-1.5 mb-3 text-amber-700">
+                  <Clock size={14} />
+                  <span className="text-sm font-bold tabular-nums">{mmss}</span>
+                  <span className="text-xs">{t('bookingDetailPg.partial.toConfirm')}</span>
+                </div>
+              ) : (
+                <p className="text-center text-xs text-red-500 mb-3">{t('bookingDetailPg.partial.expired')}</p>
+              )}
+
+              {checkoutError && (
+                <p className="text-xs text-red-500 text-center mb-2">{checkoutError}</p>
+              )}
+
+              <button
+                onClick={handleConfirmPartial}
+                disabled={checkoutLoading || !mmss}
+                className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {checkoutLoading
+                  ? <><Loader2 size={16} className="animate-spin" /> {t('bookingDetailPg.partial.confirming')}</>
+                  : <>{t('bookingDetailPg.partial.confirmAndPay', { amount: fmt(sinalDe(acceptedTot, pctSinal(booking))) })}</>}
+              </button>
+              <button
+                onClick={() => setShowCancel(true)}
+                disabled={checkoutLoading}
+                className="w-full mt-2 text-gray-500 font-semibold rounded-2xl py-2.5 text-sm active:scale-[0.98] transition-transform disabled:opacity-50"
+              >
+                {t('bookingDetailPg.partial.cancelRide')}
+              </button>
+            </div>
+          )}
+
+          {/* Pay CTA — operador aceitou, falta pagar */}
+          {status === 'waiting_payment' && externo.estado === 'interno' && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-brand/20">
+              <div className="flex items-start gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-brand/10 flex items-center justify-center shrink-0">
+                  <CheckCircle size={20} className="text-brand" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.payCta.title')}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {pagaTudo(booking) ? t('bookingDetailPg.payCta.restFull') : t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => handlePay()}
+                className="w-full bg-brand text-white font-bold rounded-2xl py-3.5 text-[15px] active:scale-[0.98] transition-transform"
+              >
+                {t(pagaTudo(booking) ? 'bookingDetailPg.payCta.buttonFull' : 'bookingDetailPg.payCta.button', { amount: fmt(sinalDe(booking.total_amount, pctSinal(booking))) })}
+              </button>
+            </div>
+          )}
+
+          {/* ── Avaliação ── só depois de o serviço ter acontecido: a estrela
+              tocada já abre a avaliação com a nota escolhida. */}
+          {podeAvaliar && (jaAvaliou ? (
+            <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-4">
+              <CheckCircle size={18} className="shrink-0 text-emerald-600" />
+              <p className="text-[13px] font-semibold text-emerald-900">{t('bookingDetailPg.review.done')}</p>
+            </div>
+          ) : (
+            <section className={cartao}>
+              <h2 className="text-[16px] font-bold text-gray-900">{t(ehPasseio ? 'bookingDetailPg.review.title' : 'bookingDetailPg.review.titleTransfer')}</h2>
+              <p className="mt-0.5 text-[13px] leading-snug text-gray-500">{t('bookingDetailPg.review.subtitle')}</p>
+              <div className="mt-2 flex justify-between sm:justify-start sm:gap-3">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" onClick={() => setAvaliando(n)} aria-label={t('bookingDetailPg.review.star', { n })}
+                    className="flex h-12 w-12 items-center justify-center rounded-xl active:scale-90 transition-transform">
+                    <Star size={32} strokeWidth={1.6} className="fill-amber-50 text-amber-500" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <div className="mt-3 space-y-3 lg:mt-0">
+          {/* ── Quem atende: operador, motorista designado e a conversa ── */}
+          {(mostraOperador || booking.dispatch || podeConversar) && (
+            <section className={cartao}>
+              {(mostraOperador || booking.dispatch) && <>
+                <h2 className="text-[16px] font-bold text-gray-900">{t(concluida ? 'bookingDetailPg.team.titleDone' : 'bookingDetailPg.team.title')}</h2>
+                <ul className="mb-3 divide-y divide-gray-100">
+                  {[
+                    mostraOperador && { papel: t('bookingDetailPg.operatorCard.title'), nome: booking.operator.full_name, selo: true, fone: booking.operator.phone, extra: booking.operator.phone, Icone: User },
+                    booking.dispatch && { papel, nome: booking.dispatch.driver_name, extra: booking.dispatch.vehicle_text, fone: booking.dispatch.driver_phone, Icone: Car },
+                  ].filter(Boolean).map((p) => (
+                    <li key={p.papel} className="flex items-center gap-3 py-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"><p.Icone size={19} /></span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] text-gray-500">{p.papel}</p>
+                        {p.nome && <p className="break-words text-[15px] font-bold leading-snug text-gray-900">{p.nome}{p.selo && <VerifiedBadge tipo="agencia" size={15} className="ml-1 inline-block align-[-2px]" />}</p>}
+                        {p.extra && <p className="break-words text-[13px] text-gray-600">{p.extra}</p>}
+                      </div>
+                      {p.fone && (
+                        <a href={linkZap(p.fone)} target="_blank" rel="noreferrer" aria-label={t('bookingDetailPg.team.whatsapp', { name: p.nome || p.papel })}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white active:scale-95 transition-transform">
+                          <WhatsAppIcon size={22} />
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>}
+              {/* Chat só depois do pagamento: antes, a identidade do operador segue oculta. */}
+              {podeConversar && (
+                <button type="button" onClick={() => setChatOpen(true)}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand/10 text-[15px] font-bold text-brand active:scale-[0.98] transition-transform">
+                  <MessageCircle size={18} /> {t('bookingDetailPg.chat.open')}
+                </button>
+              )}
+            </section>
+          )}
+
+          {/* Ordem de Serviço — o servidor libera com a reserva finalizada. */}
+          {concluida && booking.os_disponivel && <OsDaReserva booking={booking} />}
+
+          {/* ── Valores: total, sinal e saldo no mesmo lugar ── */}
+          <section className={cartao}>
+            <p className="text-[13px] text-gray-500">{t('bookingDetailPg.values.total')}</p>
+            <p className="whitespace-nowrap text-[26px] font-bold leading-tight text-gray-900">{fmt(booking.total_amount)}</p>
+            {externo.estado === 'erro' && !saldoWhats && <div className="mt-2 text-[13px] text-gray-600"><SinalExterno consulta={externo} /></div>}
+            {linhas.length > 0 && (
+              <ul className="mt-3 space-y-2.5 border-t border-gray-100 pt-3">
+                {linhas.map((l) => (
+                  <li key={l.chave} className="flex items-start gap-2 text-[14px]">
+                    {l.ok ? <CheckCircle size={17} className="mt-0.5 shrink-0 text-emerald-600" /> : <Clock size={17} className="mt-0.5 shrink-0 text-amber-600" />}
+                    <span className="min-w-0 flex-1 text-gray-700">{t(`bookingDetailPg.values.${l.chave}`)}</span>
+                    {l.centavos != null && <strong className="whitespace-nowrap font-bold text-gray-900">{fmt(l.centavos / 100)}</strong>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {externo.estado === 'pendente' && !encerrada && (
+              <a href={waSupportLink(`Olá! Quero enviar o comprovante do sinal da reserva ${booking.booking_code}.`)} target="_blank" rel="noreferrer"
+                className="mt-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">
+                <WhatsAppIcon size={18} /> {t('bookingDetailPg.values.receipt')}
+              </a>
+            )}
+            {booking.booking_vehicles?.length > 0 && (
+              <div className="mt-3 border-t border-gray-100 pt-3">
+                <h2 className="text-[13px] text-gray-500">{t('bookingDetailPg.vehiclesSection.title')}</h2>
+                {booking.booking_vehicles.map((bv, i) => (
+                  <p key={i} className="mt-1 flex items-baseline justify-between gap-3 text-[14px]">
+                    <span className="min-w-0 break-words font-semibold text-gray-900">{bv.vehicle_name_snapshot || t('bookingDetailPg.vehiclesSection.defaultName')}</span>
+                    <span className="shrink-0 whitespace-nowrap text-gray-600">{t('bookingDetailPg.vehiclesSection.qtyPrice', { qty: bv.quantity, price: fmt(bv.unit_price) })}</span>
+                  </p>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {booking.special_notes && (
+            <section className={cartao}>
+              <h2 className="text-[13px] text-gray-500">{t('bookingDetailPg.notes.title')}</h2>
+              <p className="mt-0.5 whitespace-pre-line break-words text-[14px] text-gray-900">{booking.special_notes}</p>
+            </section>
+          )}
+
+          {/* ── Ajuda, política e cancelamento ── */}
+          <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <h2 className="px-4 pt-4 text-[16px] font-bold text-gray-900">{t('bookingDetailPg.help')}</h2>
+            <div className="divide-y divide-gray-100 px-4 pb-1">
+              <a href={loja?.zap() || waSupportLink()} target="_blank" rel="noreferrer" className="flex min-h-14 items-center gap-3 py-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F8EE] text-[#1da851]"><WhatsAppIcon size={18} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold text-gray-900">{t('bookingDetailPg.support.whatsappTitle')}</span>
+                  <span className="block text-[12px] text-gray-500">{t('bookingDetailPg.support.whatsappSubtitle')}</span></span>
+                <ChevronRight size={17} className="shrink-0 text-gray-300" />
+              </a>
+              {!loja && (
+                <a href={`tel:${PHONE_NUMBER.replace(/\D/g, '')}`} className="flex min-h-14 items-center gap-3 py-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><Phone size={16} /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold text-gray-900">{t('bookingDetailPg.support.phoneTitle')}</span>
+                    <span className="block text-[12px] text-gray-500">{PHONE_NUMBER}</span></span>
+                  <ChevronRight size={17} className="shrink-0 text-gray-300" />
                 </a>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* Waiting acceptance pulse */}
-        {status === 'waiting_acceptance' && (
-          <div className="bg-amber-50 rounded-2xl p-4 border border-amber-100 flex items-center gap-3">
-            <div className="relative shrink-0">
-              <div className="w-8 h-8 rounded-full bg-amber-300 animate-ping absolute inset-0 opacity-40" />
-              <div className="relative w-8 h-8 rounded-full bg-amber-400 flex items-center justify-center">
-                <Clock size={16} className="text-white" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm font-bold text-amber-800">{t('bookingDetailPg.waitingPulse.title')}</p>
-              <p className="text-xs text-amber-600 mt-0.5">{t('bookingDetailPg.waitingPulse.subtitle')}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Service Card */}
-        <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
-          <div className={`h-32 bg-gradient-to-br ${TOUR_GRADIENTS[gradientIdx]} relative flex items-center justify-center`}>
-            {booking.cover_image_url ? (
-              <img src={booking.cover_image_url} alt="" className="absolute inset-0 w-full h-full object-cover" />
-            ) : (
-              <IconComp size={40} className="text-brand/15" />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-            <span className="absolute top-3 left-3 flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-              <IconComp size={10} /> {typeLabel}
-            </span>
-            <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-white font-bold text-base leading-tight line-clamp-2 drop-shadow">{serviceLabel}</p>
-                <p className="text-white/80 text-xs mt-0.5 drop-shadow">{modeLabel}</p>
-              </div>
-              <p className="shrink-0 whitespace-nowrap text-white font-bold text-lg">{fmt(booking.total_amount)}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Progress Timeline */}
-        {!isCancelled && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-gray-900 mb-4">{t('bookingDetailPg.timelineSection.title')}</h2>
-            <div className="space-y-0">
-              {/* Quando a reserva é finalizada, o último passo ("Finalizada")
-                  também fica verde/concluído — antes ficava laranja (atual). */}
-              {TIMELINE.map((step, i) => {
-                const isPast    = i < currentIdx || (i === currentIdx && concluida)
-                const isCurrent = i === currentIdx && !concluida
-                const isFuture  = i > currentIdx
-                const isLast    = i === TIMELINE.length - 1
-
-                return (
-                  <div key={step.key} className="flex gap-3">
-                    {/* Dot + connector */}
-                    <div className="flex flex-col items-center">
-                      {isPast ? (
-                        <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
-                          <CheckCircle size={12} className="text-white" />
-                        </div>
-                      ) : isCurrent ? (
-                        <div className="relative w-5 h-5 shrink-0">
-                          <div className="absolute inset-0 rounded-full bg-brand animate-ping opacity-30" />
-                          <div className="relative w-5 h-5 rounded-full bg-brand flex items-center justify-center">
-                            <div className="w-2 h-2 rounded-full bg-white" />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-5 h-5 rounded-full bg-gray-200 shrink-0" />
-                      )}
-                      {!isLast && (
-                        <div className={`w-0.5 h-6 mt-0.5 ${isPast ? 'bg-emerald-300' : 'bg-gray-200'}`} />
-                      )}
-                    </div>
-
-                    {/* Label */}
-                    <div className={`pb-4 ${isLast ? 'pb-0' : ''} flex items-start pt-0.5`}>
-                      <p className={`text-xs font-semibold leading-tight ${
-                        isFuture ? 'text-gray-300' : isCurrent ? 'text-brand' : 'text-gray-700'
-                      }`}>
-                        {isPast && step.feito ? step.feito : step.label}
-                      </p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Booking Details */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm">
-          <h2 className="text-sm font-bold text-gray-900 mb-3">{t('bookingDetailPg.detailsSection.title')}</h2>
-          <div className="space-y-2.5">
-            {details.map((item, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
-                  <item.icon size={13} className="text-brand" />
+              {isCancellable && <>
+                <div className="flex gap-3 py-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600"><Shield size={16} /></span>
+                  <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-gray-500">
+                    <span className="block text-[14px] font-semibold text-gray-900">{t('bookingDetailPg.policy.title')}</span>
+                    {t('policy.cancel')}
+                  </p>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-gray-400 uppercase tracking-wide font-medium">{item.label}</p>
-                  <p className="text-sm font-semibold text-gray-900 truncate">{item.value}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Vehicles */}
-        {booking.booking_vehicles?.length > 0 && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-gray-900 mb-3">{t('bookingDetailPg.vehiclesSection.title')}</h2>
-            <div className="space-y-2">
-              {booking.booking_vehicles.map((bv, i) => (
-                <div key={i} className="flex items-center justify-between bg-brand/5 border border-brand/10 rounded-xl px-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <Car size={14} className="text-brand" />
-                    <span className="text-sm font-medium text-gray-900">{bv.vehicle_name_snapshot || t('bookingDetailPg.vehiclesSection.defaultName')}</span>
-                  </div>
-                  <span className="text-xs text-brand font-bold">{t('bookingDetailPg.vehiclesSection.qtyPrice', { qty: bv.quantity, price: fmt(bv.unit_price) })}</span>
-                </div>
-              ))}
+                <button type="button" onClick={() => setShowCancel(true)}
+                  className="flex min-h-14 w-full items-center justify-center text-[14px] font-bold text-red-600 active:text-red-800 transition-colors">
+                  {t('bookingDetailPg.actions.cancelReservation')}
+                </button>
+              </>}
             </div>
-          </div>
-        )}
-
-        {/* Special Notes */}
-        {booking.special_notes && (
-          <div className="bg-amber-50 rounded-2xl px-4 py-3 border border-amber-100">
-            <p className="text-xs text-amber-700 font-semibold mb-0.5">{t('bookingDetailPg.notes.title')}</p>
-            <p className="text-sm text-amber-800 whitespace-pre-line break-words">{booking.special_notes}</p>
-          </div>
-        )}
-
-        <div className="lg:grid lg:grid-cols-2 lg:gap-3 space-y-3 lg:space-y-0">
-        {/* WhatsApp Support */}
-        <button
-          onClick={() => window.open(loja?.zap() || waSupportLink(), '_blank')}
-          className="w-full bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm active:bg-gray-50 transition-colors"
-        >
-          <div className="w-9 h-9 rounded-xl bg-[#E8F8EE] flex items-center justify-center text-[#25D366] shrink-0">
-            <WhatsAppIcon />
-          </div>
-          <div className="text-left flex-1">
-            <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.support.whatsappTitle')}</p>
-            <p className="text-xs text-gray-400">{t('bookingDetailPg.support.whatsappSubtitle')}</p>
-          </div>
-          <MessageCircle size={16} className="text-gray-400" />
-        </button>
-
-        {/* Phone Support */}
-        {!loja && <a
-          href={`tel:${PHONE_NUMBER.replace(/\D/g, '')}`}
-          className="w-full bg-white rounded-2xl p-4 flex items-center gap-3 shadow-sm active:bg-gray-50 transition-colors"
-        >
-          <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 shrink-0">
-            <Phone size={16} />
-          </div>
-          <div className="text-left flex-1">
-            <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.support.phoneTitle')}</p>
-            <p className="text-xs text-gray-400">{PHONE_NUMBER}</p>
-          </div>
-        </a>}
+          </section>
         </div>
-
-        {/* Cancellation Policy */}
-        <div className="bg-blue-50 rounded-2xl p-3.5 border border-blue-100">
-          <div className="flex items-start gap-2.5">
-            <Shield size={15} className="text-blue-500 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-xs font-bold text-blue-900 mb-0.5">{t('bookingDetailPg.policy.title')}</p>
-              <p className="text-xs text-blue-700 leading-relaxed">
-                {/* Prazo por serviço: os Termos dão 24h para passeio e 72h
-                    para transfer. O texto único de 24h prometia ao cliente
-                    de transfer um prazo que o contrato não dá. */}
-                {t('policy.cancel')}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Cancel Button */}
-        {isCancellable && (
-          <button
-            onClick={() => setShowCancel(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 text-sm font-semibold text-red-500 active:text-red-700 transition-colors"
-          >
-            <AlertTriangle size={15} />
-            {t('bookingDetailPg.actions.cancelReservation')}
-          </button>
-        )}
       </main>
 
       <ChatReserva bookingId={booking.id} open={chatOpen} onClose={() => setChatOpen(false)} meuPapel="tourist" />
 
       {/* Cancel Dialog */}
-      {avaliando && booking && (
+      {avaliando > 0 && (
         <ReviewSheet
           booking={booking}
-          onClose={() => setAvaliando(false)}
+          nota={avaliando}
+          onClose={() => setAvaliando(0)}
           onDone={() => {
-            setAvaliando(false)
+            setAvaliando(0)
             // Uma chave só, compartilhada com a lista: o "Avaliado" aparece
             // aqui E lá sem cada tela ter o próprio cache do mesmo dado.
             queryClient.invalidateQueries({ queryKey: ['my-coop-reviews'] })

@@ -345,7 +345,9 @@ export const api = {
 
   // Reservas
   createBooking: (body) => request('/api/bookings',     { method: 'POST', body }),
-  getMyBookings: ()     => request('/api/bookings' + daLoja()),
+  // Sem o limite o servidor manda só as 20 últimas: as antigas sumiam da tela e
+  // a cotação que já virou reserva voltava a aparecer como se estivesse aberta.
+  getMyBookings: ()     => request('/api/bookings?limit=200' + daLoja().replace('?', '&')),
 
   // ── Estacionamento (vertical própria) ──────────────────────────
   parkingLots:        (regionId) => request(`/api/parking/lots${regionId ? `?region_id=${regionId}` : ''}`),

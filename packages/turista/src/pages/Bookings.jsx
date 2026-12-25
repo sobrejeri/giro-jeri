@@ -12,11 +12,14 @@ import { useLoja } from '../loja/LojaContext'
 import { resolveStatusReserva, rotuloDoTotal, sinalEmAberto, podeAvaliarServico } from '../lib/statusReserva'
 import { reais, pagaTudo, pctSinal, sinalDe } from '../lib/sinal'
 import ReviewSheet from '../components/ReviewSheet'
+import { COTACAO_ATIVA, COTACAO_ENCERRADA, cotacoesDaAba, cotacoesSemReserva, reservasDaAba } from '../lib/abasReservas'
+import CartaoReserva, { Botao } from '../components/CartaoReserva'
+import { FaixaDeSituacao, DadosDoServico } from '../components/ResumoDaReserva'
+import { aceitaCotacao } from '../lib/lojaAberta'
 import { PageSpinner } from '../components/ui/Spinner'
 import {
-  Calendar, Clock, Users, Car, Search, Compass, MapPin,
-  Star, RefreshCw, AlertTriangle, Loader2, Zap, Sun, Waves, Anchor,
-  ChevronLeft, ChevronRight, CalendarCheck, Check, X, MessageSquare, Package,
+  Clock, Car, Search, Compass, Star, AlertTriangle, Loader2,
+  ChevronLeft, CalendarCheck, Check, X, MessageSquare, Package,
   CheckCircle2, XCircle, ParkingSquare, KeyRound, LogIn,
 } from 'lucide-react'
 import { format } from 'date-fns'
@@ -29,35 +32,20 @@ import './ToursVisual2026.css'
 // recusado aparecia "Confirmado · Total pago" aqui e "Aguardando pagamento" lá.
 const resolveStatus = resolveStatusReserva
 
-function getStatusCfg(t) {
-  return {
-    waiting_payment:    { label: t('bookings.status.waiting_payment'),    bg: 'bg-amber-500',  text: 'text-white' },
-    waiting_acceptance: { label: t('bookings.status.waiting_acceptance'), bg: 'bg-orange-400', text: 'text-white' },
-    confirmed:          { label: t('bookings.status.confirmed'),          bg: 'bg-green-500',  text: 'text-white' },
-    in_progress:        { label: t('bookings.status.in_progress'),        bg: 'bg-blue-500',   text: 'text-white' },
-    completed:          { label: t('bookings.status.completed'),          bg: 'bg-gray-500',   text: 'text-white' },
-    cancelled:          { label: t('bookings.status.cancelled'),          bg: 'bg-red-500',    text: 'text-white' },
-    expired:            { label: 'Expirada',                              bg: 'bg-gray-400',   text: 'text-white' },
-  }
-}
+const TOM_DO_STATUS = { waiting_payment: 'espera', waiting_acceptance: 'espera', confirmed: 'ok', in_progress: 'andamento', completed: 'fim', cancelled: 'ruim', expired: 'fim' }
+const statusConhecido = (s) => (TOM_DO_STATUS[s] ? s : 'waiting_payment')
+
+// A lista vem inteira, mas aparece de 20 em 20 (cada cartão faz a sua consulta).
+const POR_VEZ = 20
 
 // Pode avaliar? Espelha a regra do backend (lib/statusReserva).
 const canReview = podeAvaliarServico
 
-const ACTIVE_STATUSES = ['waiting_payment', 'waiting_acceptance', 'confirmed', 'in_progress']
-// Cotações "ativas" (entram nas abas Todas/Ativas junto das reservas)
-const QUOTE_ACTIVE = ['pending_quote', 'quoted', 'accepted']
+const VAGA_ENCERRADA = ['expired_no_payment', 'expired_no_answer', 'rejected', 'cancelled']
 
-const GRADIENTS = [
-  ['from-orange-400', 'to-amber-300'],
-  ['from-sky-400',    'to-blue-300'],
-  ['from-teal-400',   'to-emerald-300'],
-  ['from-violet-400', 'to-purple-300'],
-]
-const ICONS = [Zap, Sun, Waves, Anchor]
-
-function gi(id = '') { let n = 0; for (const c of id) n += c.charCodeAt(0); return n % GRADIENTS.length }
 const fmt = reais
+// "17 dez · 08:00 · 2 pessoas"
+const quandoDe = (x) => [fmtDate(x.service_date), x.service_time?.slice(0, 5), x.people_count ? `${x.people_count} ${Number(x.people_count) === 1 ? 'pessoa' : 'pessoas'}` : null].filter((v) => v && v !== '—').join(' · ')
 
 /* ── Overlay ────────────────────────────────────────────────────
  * Portal para o <body> + trava do scroll da página de trás.
@@ -135,23 +123,16 @@ function SinalNoCartao({ externo, piloto = false }) {
 }
 
 /* ── Booking Card ───────────────────────────────────────────── */
-function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = false, groupSize = 0, noStretch = false }) {
+function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = false, groupSize = 0 }) {
   const { t } = useTranslation()
-  const STATUS_CFG = getStatusCfg(t)
-  const status  = resolveStatus(booking)
-  const externo = useSinalExterno(booking.id, status === 'waiting_payment' || booking.payment_model === 'deposit')
-  const mostraSinal = !['cancelled', 'expired'].includes(status) && sinalVisivel(externo)
-  const cfg     = STATUS_CFG[status] || STATUS_CFG.waiting_payment
-  const idx     = gi(booking.id)
-  const [from, to] = GRADIENTS[idx]
-  const Icon    = ICONS[idx]
+  const status  = statusConhecido(resolveStatus(booking))
+  const encerrada = ['cancelled', 'expired'].includes(status)
+  // Uma consulta por cartão: só nas abertas. Na concluída vale a situação dela.
+  const emAberto = !encerrada && status !== 'completed'
+  const externo = useSinalExterno(booking.id, emAberto && (status === 'waiting_payment' || booking.payment_model === 'deposit'))
+  const mostraSinal = emAberto && sinalVisivel(externo)
   const isTour  = booking.service_type === 'tour'
 
-  let dateStr = '—'
-  if (booking.service_date) {
-    try { dateStr = format(new Date(booking.service_date + 'T00:00:00'), "d MMM", { locale: ptBR }) } catch {}
-  }
-  const timeStr = booking.service_time ? booking.service_time.slice(0, 5) : '—'
   const route   = booking.pickup_place_name && booking.destination_place_name
     ? `${booking.pickup_place_name} → ${booking.destination_place_name}`
     : booking.pickup_place_name || null
@@ -159,146 +140,51 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   // Nome real do serviço quando o backend consegue resolvê-lo; o código da
   // reserva vira a linha de apoio (identifica sem roubar o lugar do nome).
   const pilotoPix = isSinalPixPrivado(booking)
-  const serviceName = pilotoPix ? 'Pix privado de teste' : (booking.service_name || (isTour ? 'Passeio' : 'Transfer'))
+  const categoria = isTour ? t('checkout.tour') : t('checkout.transfer')
+  const serviceName = pilotoPix ? 'Pix privado de teste' : (booking.service_name || route || categoria)
+
+  const acoes = <>
+    {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
+      <Botao tipo="perigo" onClick={() => onCancel?.(booking)}>Cancelar</Botao>
+    )}
+    {canReview(booking) && (reviewed
+      ? <span className="inline-flex h-10 items-center gap-1.5 text-[13px] font-semibold text-emerald-700"><Star size={14} className="fill-emerald-600 text-emerald-600" /> Avaliado</span>
+      : <Botao tipo="estrela" onClick={() => onReview?.(booking)}><Star size={14} className="fill-amber-500 text-amber-500" /> Avaliar</Botao>
+    )}
+    {status === 'waiting_payment' && externo.estado === 'interno' && (
+      <Botao tipo="cheio" onClick={() => onPay?.(booking)}>{pilotoPix ? 'Abrir Pix de R$ 1,00' : pagaTudo(booking) ? 'Pagar' : 'Pagar o sinal'}</Botao>
+    )}
+  </>
+  const avisos = [
+    groupSize >= 2 && status === 'waiting_payment' && <p key="grupo" className="flex items-center gap-1.5 rounded-xl bg-brand/5 px-3 py-2 text-[12px] font-semibold text-brand"><Package size={13} className="shrink-0" /> Faz parte de um pedido com {groupSize} serviços: dá para pagar todos juntos.</p>,
+    !encerrada && booking.saldo_whatsapp && <SaldoWhatsappCotacao key="zap" saldo={booking.saldo_whatsapp} />,
+    !booking.saldo_whatsapp && mostraSinal && <SinalNoCartao key="ext" externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />,
+    !booking.saldo_whatsapp && !mostraSinal && !pilotoPix && booking.sinal && sinalEmAberto(booking) && !encerrada && (
+      <p key="sinal" className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
+        <strong>Sinal pago {fmt(booking.sinal.sinal_centavos / 100)}</strong> · restante {fmt(booking.sinal.saldo_centavos / 100)} no embarque
+      </p>),
+  ].filter(Boolean)
 
   return (
-    <div onClick={() => pilotoPix ? onPay?.(booking) : onDetail?.(booking.id)} className={`bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.99] transition-transform cursor-pointer flex flex-col ${noStretch ? '' : 'h-full'}`}>
-      {/* ── Hero ── */}
-      <div className="relative h-[120px]">
-        {booking.cover_image_url ? (
-          <img src={booking.cover_image_url} alt={serviceName} className="w-full h-full object-cover" />
-        ) : (
-          <div className={`w-full h-full bg-gradient-to-br ${from} ${to} flex items-center justify-center`}>
-            <Icon size={44} className="text-white/20" />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-
-        {/* type badge */}
-        <div className="absolute top-3 left-3">
-          <span className="flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-            {isTour ? <Compass size={10} /> : <Car size={10} />}
-            {isTour ? t('checkout.tour') : t('checkout.transfer')}
-          </span>
-        </div>
-
-        {/* status badge */}
-        <div className="absolute top-3 right-3">
-          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${cfg.bg} ${cfg.text}`}>
-            {mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : cfg.label}
-          </span>
-        </div>
-
-        {/* name + código */}
-        <div className="absolute bottom-3 left-3 right-3">
-          <p className="text-white font-bold text-[16px] leading-tight drop-shadow truncate">
-            {serviceName}
-          </p>
-          <p className="text-white/75 text-[11px] font-semibold leading-none mt-1 drop-shadow truncate">
-            {booking.booking_code}
-          </p>
-        </div>
-      </div>
-
-      {/* ── Body ── */}
-      <div className="px-4 pt-3 pb-4 flex-1 flex flex-col gap-3">
-        {/* Selo de pedido (carrinho): deixa claro que faz parte de um grupo */}
-        {groupSize >= 2 && (
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand bg-brand/5 rounded-lg px-2.5 py-1.5">
-            <Package size={12} className="shrink-0" />
-            Faz parte de um pedido com {groupSize} serviços — dá pra pagar todos juntos.
-          </div>
-        )}
-
-        {/* Date / Time / People */}
-        <div className="flex items-center gap-4">
-          {[
-            { Icon: Calendar, label: t('checkout.date'),    val: dateStr },
-            { Icon: Clock,    label: t('checkout.time'),    val: timeStr },
-            { Icon: Users,    label: t('checkout.people'),  val: String(booking.people_count || '—') },
-          ].map(({ Icon: I, label, val }) => (
-            <div key={label} className="flex items-center gap-1.5">
-              <I size={13} className="text-brand shrink-0" />
-              <div>
-                <p className="text-[10px] text-gray-400 leading-none">{label}</p>
-                <p className="text-[12px] font-semibold text-gray-900 leading-none mt-0.5">{val}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Route */}
-        {route && (
-          <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2">
-            <MapPin size={12} className="text-brand shrink-0" />
-            <p className="text-[12px] text-gray-600 truncate">{route}</p>
-          </div>
-        )}
-
-        {!['cancelled', 'expired'].includes(status) && <SaldoWhatsappCotacao saldo={booking.saldo_whatsapp} />}
-        {!booking.saldo_whatsapp && mostraSinal && <SinalNoCartao externo={externo} piloto={booking.booking_code?.startsWith('TESTE-WA-')} />}
-        {!booking.saldo_whatsapp && !mostraSinal && !pilotoPix && booking.sinal && sinalEmAberto(booking) && status !== 'cancelled' && (
-          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
-            <strong>Sinal pago {fmt(booking.sinal.sinal_centavos / 100)}</strong> · restante {fmt(booking.sinal.saldo_centavos / 100)} no embarque
-          </p>
-        )}
-        {/* Total + actions */}
-        <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="min-w-0">
-            <p className="text-[10px] text-gray-400 leading-none">
-              {pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)}
-            </p>
-            <p className="whitespace-nowrap text-[15px] font-bold text-gray-900 leading-none mt-0.5">{fmt(pilotoPix ? 1 : booking.total_amount)}</p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            {status === 'waiting_payment' && externo.estado === 'interno' && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onPay?.(booking) }}
-                className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
-              >
-                {pilotoPix ? 'Abrir Pix de R$ 1,00' : pagaTudo(booking) ? 'Pagar' : 'Pagar o sinal'}
-              </button>
-            )}
-            {!pilotoPix && ['waiting_payment', 'waiting_acceptance', 'confirmed'].includes(status) && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onCancel?.(booking) }}
-                className="flex items-center gap-1 border border-red-200 bg-red-50 text-red-600 text-[12px] font-semibold px-3 py-1.5 rounded-xl active:scale-95 transition-transform"
-              >
-                <X size={11} /> Cancelar
-              </button>
-            )}
-            {canReview(booking) && (
-              reviewed ? (
-                <span className="flex items-center gap-1 text-[12px] font-semibold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl">
-                  <Star size={11} className="fill-emerald-500 text-emerald-500" /> Avaliado
-                </span>
-              ) : (
-                <button
-                  onClick={(e) => { e.stopPropagation(); onReview?.(booking) }}
-                  className="flex items-center gap-1 border border-amber-200 bg-amber-50 text-amber-600 text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform"
-                >
-                  <Star size={11} className="fill-amber-400 text-amber-400" /> Avaliar
-                </button>
-              )
-            )}
-            <ChevronRight size={18} className="text-gray-300" />
-          </div>
-        </div>
-      </div>
-    </div>
+    <CartaoReserva onAbrir={() => (pilotoPix ? onPay?.(booking) : onDetail?.(booking.id))}
+      foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada}
+      tom={TOM_DO_STATUS[status]} situacao={mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : t(`bookings.status.${status}`)}
+      titulo={serviceName} quando={quandoDe(booking)} linha={[categoria, booking.booking_code, encerrada && fmt(booking.total_amount)].filter(Boolean).join(' · ')}
+      rotuloValor={pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)} valor={encerrada ? null : fmt(pilotoPix ? 1 : booking.total_amount)} acoes={!encerrada && acoes}>
+      {avisos.length > 0 && avisos}
+    </CartaoReserva>
   )
 }
 
 /* ── Ícone de status por serviço (perna) — em frente ao nome ───── */
 const SERVICE_STATUS = {
-  waiting_acceptance: { Icon: Clock,        color: 'text-amber-500',   label: 'Aguardando' },
-  waiting_payment:    { Icon: CheckCircle2, color: 'text-emerald-500', label: 'Aceito'      },
-  confirmed:          { Icon: CheckCircle2, color: 'text-green-600',    label: 'Confirmado'  },
-  in_progress:        { Icon: CheckCircle2, color: 'text-blue-500',     label: 'Em andamento'},
-  completed:          { Icon: CheckCircle2, color: 'text-gray-400',     label: 'Concluído'   },
-  cancelled:          { Icon: XCircle,      color: 'text-red-500',      label: 'Cancelado'   },
-  expired:            { Icon: XCircle,      color: 'text-gray-400',     label: 'Expirado'    },
+  waiting_acceptance: { Icon: Clock,        color: 'text-amber-700',   label: 'Aguardando' },
+  waiting_payment:    { Icon: CheckCircle2, color: 'text-emerald-700', label: 'Aceito'      },
+  confirmed:          { Icon: CheckCircle2, color: 'text-emerald-700',  label: 'Confirmado'  },
+  in_progress:        { Icon: CheckCircle2, color: 'text-blue-700',     label: 'Em andamento'},
+  completed:          { Icon: CheckCircle2, color: 'text-gray-600',     label: 'Concluído'   },
+  cancelled:          { Icon: XCircle,      color: 'text-red-700',      label: 'Cancelado'   },
+  expired:            { Icon: XCircle,      color: 'text-gray-600',     label: 'Expirado'    },
 }
 function serviceStatusOf(b) {
   return SERVICE_STATUS[resolveStatus(b)] || SERVICE_STATUS.waiting_acceptance
@@ -319,13 +205,13 @@ function groupSummary(bookings) {
   const anyWaitAcc   = statuses.some((s) => s === 'waiting_acceptance')
   const payableCount = statuses.filter((s) => s === 'waiting_payment').length
   // Total que será realmente cobrado: só os itens aguardando pagamento
-  let label = 'Em andamento', bg = 'bg-blue-500'
-  if (allCancelled)    { label = 'Cancelado';           bg = 'bg-red-500'    }
-  else if (allPay)     { label = 'Pronto para pagar';   bg = 'bg-amber-500'  }
-  else if (allDone)    { label = 'Confirmado';          bg = 'bg-green-500'  }
-  else if (anyWaitAcc) { label = 'Aguard. confirmação'; bg = 'bg-orange-400' }
-  else if (payableCount > 0) { label = 'Aguard. pagamento'; bg = 'bg-amber-500' }
-  return { total, label, bg, count: bookings.length, payableCount }
+  let label = 'Em andamento', tom = 'andamento'
+  if (allCancelled)    { label = 'Cancelado';           tom = 'ruim'   }
+  else if (allPay)     { label = 'Pronto para pagar';   tom = 'espera' }
+  else if (allDone)    { label = 'Confirmado';          tom = 'ok'     }
+  else if (anyWaitAcc) { label = 'Aguardando operador'; tom = 'espera' }
+  else if (payableCount > 0) { label = 'Aguardando pagamento'; tom = 'espera' }
+  return { total, label, tom, count: bookings.length, payableCount }
 }
 
 // Botão do pedido: "o sinal", ou só "Pagar" quando a loja pede o valor completo.
@@ -336,61 +222,35 @@ function textoPagar(bookings, n) {
 
 /* ── Card-resumo do pedido (grupo) — abre o detalhe ao tocar ───── */
 function GroupCard({ bookings, onOpen, onPayGroup }) {
-  const { total, label, bg, count, payableCount } = groupSummary(bookings)
+  const { total, label, tom, count, payableCount } = groupSummary(bookings)
   // Sinais já pagos do pedido (os concluídos não devem mais nada).
   const comSinal = bookings.filter((b) => b.sinal && sinalEmAberto(b))
   const soma = (campo) => comSinal.reduce((s, b) => s + b.sinal[campo], 0) / 100
+  const datas = [...new Set(bookings.map((b) => b.service_date).filter(Boolean))].sort()
   return (
-    <div onClick={onOpen} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-brand/20 active:scale-[0.99] transition-transform cursor-pointer">
-      <div className="bg-brand/5 px-4 py-2.5 flex items-center justify-between border-b border-brand/10">
-        <div className="flex items-center gap-2">
-          <Package size={15} className="text-brand shrink-0" />
-          <span className="text-[13px] font-bold text-gray-900">Pedido · {count} serviços</span>
-        </div>
-        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white ${bg}`}>{label}</span>
-      </div>
-      <div className="px-4 py-3 space-y-2">
+    <CartaoReserva onAbrir={onOpen} Icone={Package} tom={tom} situacao={label} apagado={tom === 'ruim'} titulo={`Pedido com ${count} serviços`}
+      quando={datas.length > 1 ? `${fmtDate(datas[0])} a ${fmtDate(datas[datas.length - 1])}` : fmtDate(datas[0])}
+      rotuloValor="Total do pedido" valor={fmt(total)}
+      acoes={payableCount >= 1 && onPayGroup && <Botao tipo="cheio" onClick={onPayGroup}>{textoPagar(bookings, payableCount)}</Botao>}>
+      <ul className="divide-y divide-gray-200/70 rounded-xl bg-gray-50 px-3">
         {bookings.slice(0, 3).map((b) => {
-          const isTour = b.service_type === 'tour'
           const st = serviceStatusOf(b)
-          let d = ''
-          if (b.service_date) { try { d = format(new Date(b.service_date + 'T00:00:00'), 'd MMM', { locale: ptBR }) } catch {} }
           return (
-            <div key={b.id} className="flex items-center gap-2 text-[12px] text-gray-600">
-              <st.Icon size={14} className={`${st.color} shrink-0`} title={st.label} />
-              <span className="truncate flex-1">{b.service_name || (isTour ? 'Passeio' : 'Transfer')} · {b.booking_code}</span>
-              <span className={`text-[10px] font-bold shrink-0 ${st.color}`}>{st.label}</span>
-              <span className="text-gray-400 shrink-0 w-12 text-right">{d}</span>
-            </div>
+            <li key={b.id} className="flex items-center gap-2 py-2 text-[13px]">
+              <st.Icon size={15} className={`${st.color} shrink-0`} aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate text-gray-800">{b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Translado')}</span>
+              <span className={`shrink-0 text-[12px] font-semibold ${st.color}`}>{st.label}</span>
+            </li>
           )
         })}
-        {count > 3 && <p className="text-[11px] text-gray-400">+{count - 3} serviço(s)</p>}
-        <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-          <div>
-            <p className="text-[10px] text-gray-400 leading-none">Total do pedido</p>
-            <p className="text-[16px] font-extrabold text-gray-900 leading-none mt-0.5">{fmt(total)}</p>
-          </div>
-          <span className="flex items-center gap-1 text-[12px] font-bold text-brand">Ver detalhes <ChevronRight size={16} /></span>
-        </div>
-
-        {comSinal.length > 0 && (
-          <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">
-            <strong>Sinal pago {fmt(soma('sinal_centavos'))}</strong> · restante {fmt(soma('saldo_centavos'))} no embarque
-          </p>
-        )}
-
-        {/* Pagar o pedido de uma vez — cobra só os itens aguardando pagamento.
-            Aparece mesmo com 1 pendente (ex.: outro item do combo foi cancelado). */}
-        {payableCount >= 1 && onPayGroup && (
-          <button
-            onClick={(e) => { e.stopPropagation(); onPayGroup() }}
-            className="mt-1 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
-          >
-            {textoPagar(bookings, payableCount)}
-          </button>
-        )}
-      </div>
-    </div>
+        {count > 3 && <li className="py-2 text-[12px] text-gray-500">e mais {count - 3} {count - 3 === 1 ? 'serviço' : 'serviços'}</li>}
+      </ul>
+      {comSinal.length > 0 && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
+          <strong>Sinal pago {fmt(soma('sinal_centavos'))}</strong> · restante {fmt(soma('saldo_centavos'))} no embarque
+        </p>
+      )}
+    </CartaoReserva>
   )
 }
 
@@ -424,7 +284,7 @@ function GroupDetailSheet({ bookings, onClose, onPay, onPayGroup, onCancel, onDe
         >
           {bookings.map((b) => (
             <BookingCard key={b.id} booking={b} onCancel={onCancel} onDetail={onDetail} onPay={onPay}
-              onReview={onReview} reviewed={reviewedIds?.has(b.id)} noStretch />
+              onReview={onReview} reviewed={reviewedIds?.has(b.id)} />
           ))}
         </div>
         {payableCount >= 1 && (
@@ -446,16 +306,26 @@ function GroupDetailSheet({ bookings, onClose, onPay, onPayGroup, onCancel, onDe
   )
 }
 
-/* ── Avaliação (estrelas + comentário) de uma reserva realizada ── */
-/* ── Quote status → badge (mesmo visual das reservas) ──────────── */
+/* ── Situação da cotação → rótulo, tom e o que está acontecendo ── */
 const QUOTE_BADGE = {
-  pending_quote: { label: 'Aguardando preço',     bg: 'bg-amber-500', text: 'text-white', pulse: true  },
-  quoted:        { label: 'Proposta recebida',    bg: 'bg-blue-500',  text: 'text-white', pulse: false },
-  accepted:      { label: 'Aguardando pagamento', bg: 'bg-amber-500', text: 'text-white', pulse: false },
-  paid:          { label: 'Paga',                 bg: 'bg-gray-500',  text: 'text-white', pulse: false },
-  rejected:      { label: 'Recusada',             bg: 'bg-red-500',   text: 'text-white', pulse: false },
-  cancelled:     { label: 'Cancelada',            bg: 'bg-red-500',   text: 'text-white', pulse: false },
-  expired:       { label: 'Expirada',             bg: 'bg-gray-400',  text: 'text-white', pulse: false },
+  pending_quote: { label: 'Aguardando preço',     tom: 'espera',    Icone: Clock        },
+  quoted:        { label: 'Proposta recebida',    tom: 'andamento', Icone: MessageSquare },
+  accepted:      { label: 'Aguardando pagamento', tom: 'espera',    Icone: Clock        },
+  paid:          { label: 'Paga',                 tom: 'ok',        Icone: CheckCircle2 },
+  rejected:      { label: 'Recusada',             tom: 'ruim',      Icone: XCircle      },
+  cancelled:     { label: 'Cancelada',            tom: 'ruim',      Icone: XCircle      },
+  expired:       { label: 'Expirada',             tom: 'fim',       Icone: Clock        },
+}
+function quoteTexto(q) {
+  switch (q.status) {
+    case 'pending_quote': return 'Aguardando o operador enviar o valor.'
+    case 'quoted':        return 'O operador enviou o valor. Aceite para reservar.'
+    case 'accepted':      return 'Você aceitou o valor. Falta pagar para confirmar.'
+    case 'cancelled':     return q.client_responded_at ? 'Você cancelou esta solicitação.' : 'Esta solicitação foi cancelada.'
+    case 'rejected':      return 'Você recusou esta proposta.'
+    case 'expired':       return q.quoted_price != null ? 'O prazo para aceitar o valor terminou.' : 'O prazo terminou sem uma proposta.'
+    default:              return null
+  }
 }
 
 function fmtDate(d) {
@@ -482,48 +352,86 @@ function quoteRouteText(q) {
 const quoteNome = (q) => (quoteIsTour(q) && q?.tour_name) || quoteRouteText(q)
 const quoteTag  = (q) => (quoteIsTour(q) && q?.tour_name ? 'Passeio sob cotação' : quoteTitulo(q))
 
-/* ── Quote Detail Dialog ────────────────────────────────────── */
-function QuoteDetailDialog({ quote, onClose }) {
+// Repetir um pedido que não deu certo: volta ao mesmo serviço, já com o trajeto.
+function pedirDeNovo(q) {
+  if (quoteIsTour(q)) return q.tour_id ? [`/passeios/${q.tour_id}`, { people: q.people_count }] : [aceitaCotacao() ? '/passeio-personalizado' : '/passeios']
+  if (q.route_id) return [`/transfers?rota=${q.route_id}`]
+  return ['/transfers', { cotar: {
+    origem: q.origin_place_name, destino: q.destination_place_name, pessoas: q.people_count,
+    origemMeta:  q.origin_latitude != null ? { place_id: q.origin_place_id || undefined, lat: Number(q.origin_latitude), lon: Number(q.origin_longitude), address: q.origin_address_text || undefined } : null,
+    destinoMeta: q.destination_latitude != null ? { place_id: q.destination_place_id || undefined, lat: Number(q.destination_latitude), lon: Number(q.destination_longitude), address: q.destination_address_text || undefined } : null,
+  } }]
+}
+const quoteTrajeto = (q) => {
+  if (!quoteIsTour(q)) return [{ rotulo: 'Origem', valor: q.origin_place_name }, { rotulo: 'Destino', valor: q.destination_place_name }]
+  const paradas = (Array.isArray(q.stops) ? q.stops : []).map((s) => s?.name).filter(Boolean)
+  return [{ rotulo: 'Embarque', valor: q.origin_place_name }, ...(paradas.length ? [{ rotulo: paradas.length > 1 ? 'Paradas' : 'Parada', valor: paradas.join(' → ') }] : [])]
+}
+const diaEHora = (iso) => { try { return format(new Date(iso), "d MMM 'às' HH:mm", { locale: ptBR }) } catch { return null } }
+
+/* ── Janela da cotação ──────────────────────────────────────── */
+function QuoteDetailDialog({ quote, onClose, onAccept, onPay, onCancel, onRepetir, ocupado }) {
+  const externo = useSinalExterno(quote.booking_id, quote.status === 'accepted')
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
   const isTour = quoteIsTour(quote)
-  const rows = [
-    ...(isTour
-      ? [['Roteiro', quoteRouteText(quote)], ...(quote.vehicle_type ? [['Veículos', quote.vehicle_type]] : [])]
-      : [['Origem', quote.origin_place_name], ['Destino', quote.destination_place_name]]),
-    ['Data',        fmtDate(quote.service_date)],
-    ['Horário',     quote.service_time ? quote.service_time.slice(0, 5) : '—'],
-    ['Passageiros', String(quote.people_count || 1)],
-    ...(quote.quoted_price != null ? [['Valor', fmt(quote.quoted_price)]] : []),
-  ]
+  const nomeProprio = isTour ? quote.tour_name : quote.route_label
+  const encerrada = COTACAO_ENCERRADA.includes(quote.status)
+  const prazo = quote.status === 'quoted' && quote.expires_at && new Date(quote.expires_at) > new Date() ? diaEHora(quote.expires_at) : null
+  const linhas = [
+    quote.vehicle_type && ['Veículo', quote.vehicle_type],
+    ['Pedido feito em', diaEHora(quote.created_at)],
+    ['cancelled', 'rejected'].includes(quote.status) && quote.client_responded_at && [quote.status === 'rejected' ? 'Recusada em' : 'Cancelada em', diaEHora(quote.client_responded_at)],
+    prazo && ['Aceite até', prazo],
+  ].filter((l) => l && l[1])
+  useEffect(() => {
+    const tecla = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [onClose])
   return (
     <Overlay>
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl">
-        <div className="flex items-center justify-between mb-4 gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Car size={16} className="text-brand shrink-0" />
-            <h3 className="font-bold text-gray-900 truncate">{quoteTitulo(quote)}</h3>
+      <div role="dialog" aria-modal="true" aria-labelledby="titulo-cotacao" className="relative flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <FaixaDeSituacao tom={badge.tom} Icone={badge.Icone} titulo={badge.label} texto={quoteTexto(quote)}
+            acao={<button type="button" onClick={onClose} aria-label="Fechar" className="flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full bg-white/70 active:scale-95 transition-transform"><X size={18} className="text-gray-600" /></button>} />
+          <DadosDoServico id="titulo-cotacao" Icone={isTour ? Compass : Car} tipo={nomeProprio ? quoteTag(quote) : null} titulo={nomeProprio || quoteTag(quote)}
+            data={fmtDate(quote.service_date)} hora={quote.service_time ? quote.service_time.slice(0, 5) : '—'} pessoas={String(quote.people_count || 1)} trajeto={quoteTrajeto(quote)} />
+          <div className="px-4 pb-4">
+            <dl className="space-y-2 border-t border-gray-100 pt-3">
+              {linhas.map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-4 text-[13px]">
+                  <dt className="shrink-0 text-gray-500">{k}</dt>
+                  <dd className="min-w-0 break-words text-right font-semibold text-gray-900 first-letter:uppercase">{v}</dd>
+                </div>
+              ))}
+              {quote.quoted_price != null && (
+                <div className="flex items-baseline justify-between gap-4 pt-1">
+                  <dt className="text-[13px] text-gray-500">Valor</dt>
+                  <dd className={`whitespace-nowrap text-[20px] font-bold ${encerrada ? 'text-gray-500' : 'text-gray-900'}`}>{fmt(quote.quoted_price)}</dd>
+                </div>
+              )}
+            </dl>
+            {quote.quote_notes && (
+              <div className="mt-3 rounded-2xl bg-gray-50 px-3.5 py-3">
+                <p className="text-[12px] text-gray-500">Observação do operador</p>
+                <p className="whitespace-pre-line break-words text-[14px] text-gray-900">{quote.quote_notes}</p>
+              </div>
+            )}
+            {encerrada && !quote.booking_id && <p className="mt-3 text-[13px] text-gray-500">Nada foi cobrado por este pedido.</p>}
           </div>
-          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${badge.bg} ${badge.text}`}>{badge.label}</span>
         </div>
-        <div className="space-y-2.5">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-start justify-between gap-3">
-              <span className="text-[12px] text-gray-400">{k}</span>
-              <span className="text-[13px] font-semibold text-gray-800 text-right">{v || '—'}</span>
-            </div>
-          ))}
-          {quote.quote_notes && (
-            <div className="bg-gray-50 rounded-xl px-3 py-2 mt-1">
-              <p className="text-[11px] text-gray-400 mb-0.5">Observação do operador</p>
-              <p className="text-[12px] text-gray-700">{quote.quote_notes}</p>
-            </div>
-          )}
-        </div>
-        <button onClick={onClose} className="w-full mt-5 h-11 bg-gray-100 text-gray-700 rounded-2xl text-sm font-bold active:scale-95 transition-transform">
-          Fechar
-        </button>
+        <footer className="flex gap-2 border-t border-gray-100 p-4">
+          {encerrada ? <>
+            <button type="button" onClick={onClose} className="h-12 flex-1 rounded-xl bg-gray-100 text-[15px] font-bold text-gray-700 active:scale-[0.98] transition-transform">Fechar</button>
+            <button type="button" onClick={() => onRepetir(quote)} className="h-12 flex-1 rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">Pedir de novo</button>
+          </> : <>
+            <button type="button" onClick={() => (COTACAO_ATIVA.includes(quote.status) ? onCancel(quote) : onClose())} disabled={ocupado} className="h-12 flex-1 rounded-xl bg-red-50 text-[15px] font-bold text-red-600 active:scale-[0.98] transition-transform disabled:opacity-60">{COTACAO_ATIVA.includes(quote.status) ? 'Cancelar pedido' : 'Fechar'}</button>
+            {quote.status === 'quoted' && <button type="button" onClick={() => onAccept(quote)} disabled={ocupado} className="h-12 flex-1 rounded-xl bg-emerald-600 text-[15px] font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-60">Aceitar</button>}
+            {quote.status === 'accepted' && externo.estado === 'interno' && <button type="button" onClick={() => onPay(quote)} className="h-12 flex-1 rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">{pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}</button>}
+          </>}
+        </footer>
       </div>
     </div>
     </Overlay>
@@ -535,176 +443,70 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
   const externo = useSinalExterno(quote.booking_id, ['accepted', 'paid'].includes(quote.status))
   const mostraSinal = sinalVisivel(externo)
   const badge = QUOTE_BADGE[quote.status] || QUOTE_BADGE.pending_quote
-  const idx   = gi(quote.id)
-  const [from, to] = GRADIENTS[idx]
-
   const isTour   = quoteIsTour(quote)
-  const dateStr  = fmtDate(quote.service_date)
-  const timeStr  = quote.service_time ? quote.service_time.slice(0, 5) : '—'
-  const route    = quoteNome(quote)
   const hasPrice = quote.quoted_price != null
+  const encerrada = COTACAO_ENCERRADA.includes(quote.status)
+
+  const avisos = [
+    quote.status === 'quoted' && quote.quote_notes && (
+      <p key="obs" className="flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-[13px] text-gray-700"><MessageSquare size={14} className="mt-0.5 shrink-0 text-blue-600" />{quote.quote_notes}</p>),
+    quote.status === 'pending_quote' && <p key="sit" className="text-[13px] text-gray-500">{quoteTexto(quote)}</p>,
+    // Antes de aceitar o preço, quanto a loja pede para confirmar.
+    quote.sinal_pct && hasPrice && !mostraSinal && ['quoted', 'accepted'].includes(quote.status) && (
+      <p key="pct" className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
+        {pagaTudo(quote) ? 'Para confirmar, você paga o valor completo no Pix. Nada a pagar no embarque.'
+          : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({quote.sinal_pct}%) no Pix. O restante é no embarque.</>}
+      </p>),
+    mostraSinal && <SinalNoCartao key="ext" externo={externo} piloto={externo.dados.codigo?.startsWith('TESTE-WA-')} />,
+  ].filter(Boolean)
+  const acoes = !encerrada && <>
+    {COTACAO_ATIVA.includes(quote.status) && <Botao tipo="perigo" disabled={rejectLoading} onClick={() => onCancel?.(quote)}>Cancelar</Botao>}
+    {quote.status === 'quoted' && <Botao tipo="verde" disabled={acceptLoading} onClick={() => onAccept?.(quote)}>{acceptLoading ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aceitar</Botao>}
+    {quote.status === 'accepted' && externo.estado === 'interno' && <Botao tipo="cheio" onClick={() => onPay?.(quote)}>{pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}</Botao>}
+  </>
 
   return (
-    <div onClick={() => onDetail?.(quote)} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.99] transition-transform cursor-pointer flex flex-col h-full">
-      {/* ── Hero ── */}
-      <div className="relative h-[120px]">
-        <div className={`w-full h-full bg-gradient-to-br ${from} ${to} flex items-center justify-center`}>
-          <Car size={44} className="text-white/20" />
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-
-        {/* categoria */}
-        <div className="absolute top-3 left-3">
-          <span className="flex items-center gap-1 bg-black/40 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-            <Car size={10} /> {quoteTag(quote)}
-          </span>
-        </div>
-
-        {/* status */}
-        <div className="absolute top-3 right-3">
-          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${badge.bg} ${badge.text} ${badge.pulse ? 'animate-pulse' : ''}`}>
-            {badge.label}
-          </span>
-        </div>
-
-        {/* rota */}
-        <p className="absolute bottom-3 left-3 right-3 text-white font-bold text-[16px] leading-tight drop-shadow truncate">
-          {route}
-        </p>
-      </div>
-
-      {/* ── Body ── */}
-      <div className="px-4 pt-3 pb-4 flex-1 flex flex-col gap-3">
-        {/* Data / Horário / Pessoas */}
-        <div className="flex items-center gap-4">
-          {[
-            { Icon: Calendar, label: 'Data',    val: dateStr },
-            { Icon: Clock,    label: 'Horário', val: timeStr },
-            { Icon: Users,    label: 'Pessoas', val: String(quote.people_count || '—') },
-          ].map(({ Icon: I, label, val }) => (
-            <div key={label} className="flex items-center gap-1.5">
-              <I size={13} className="text-brand shrink-0" />
-              <div>
-                <p className="text-[10px] text-gray-400 leading-none">{label}</p>
-                <p className="text-[12px] font-semibold text-gray-900 leading-none mt-0.5">{val}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Observação do operador */}
-        {quote.status === 'quoted' && quote.quote_notes && (
-          <div className="flex items-start gap-2 bg-blue-50 rounded-xl px-3 py-2">
-            <MessageSquare size={12} className="text-blue-400 shrink-0 mt-0.5" />
-            <p className="text-[12px] text-gray-600">{quote.quote_notes}</p>
-          </div>
-        )}
-
-        {/* Aguardando preço */}
-        {quote.status === 'pending_quote' && (
-          <div className="flex items-center gap-2 bg-amber-50 rounded-xl px-3 py-2">
-            <Loader2 size={13} className="text-amber-500 shrink-0 animate-spin" />
-            <p className="text-[12px] text-amber-700">Aguardando o operador enviar o valor.</p>
-          </div>
-        )}
-
-        {/* Cancelada / recusada / expirada */}
-        {(quote.status === 'rejected' || quote.status === 'expired' || quote.status === 'cancelled') && (
-          <p className="text-[12px] text-gray-400 bg-gray-50 rounded-xl px-3 py-2">
-            {quote.status === 'cancelled' ? 'Você cancelou esta solicitação.'
-              : quote.status === 'rejected' ? 'Você recusou esta proposta.'
-              : 'Esta cotação expirou.'}
-          </p>
-        )}
-
-        {/* Antes de aceitar o preço, quanto a loja pede para confirmar. */}
-        {quote.sinal_pct && hasPrice && !mostraSinal && ['quoted', 'accepted'].includes(quote.status) && (
-          <p className="rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
-            {pagaTudo(quote) ? 'Para confirmar, você paga o valor completo no Pix. Nada a pagar no embarque.'
-              : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({quote.sinal_pct}%) no Pix. O restante é no embarque.</>}
-          </p>
-        )}
-
-        {mostraSinal && <SinalNoCartao externo={externo} piloto={externo.dados.codigo?.startsWith('TESTE-WA-')} />}
-        {/* Total + ações (mesmo layout das reservas) */}
-        <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="min-w-0">
-            <p className="text-[10px] text-gray-400 leading-none">
-              {mostraSinal ? 'Total da reserva' : quote.status === 'accepted' ? 'Total a pagar' : (isTour ? 'Valor do passeio' : 'Valor da corrida')}
-            </p>
-            <p className="whitespace-nowrap text-[15px] font-bold text-gray-900 leading-none mt-0.5">
-              {hasPrice ? fmt(quote.quoted_price) : 'A definir'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {quote.status === 'quoted' && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onAccept?.(quote) }}
-                disabled={acceptLoading}
-                className="flex items-center gap-1 bg-emerald-500 text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform disabled:opacity-60 shadow-sm"
-              >
-                {acceptLoading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Aceitar
-              </button>
-            )}
-            {quote.status === 'accepted' && externo.estado === 'interno' && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onPay?.(quote) }}
-                className="bg-brand text-white text-[12px] font-bold px-3 py-1.5 rounded-xl active:scale-95 transition-transform shadow-sm shadow-brand/20"
-              >
-                {pagaTudo(quote) ? 'Pagar' : 'Pagar o sinal'}
-              </button>
-            )}
-            {['pending_quote', 'quoted', 'accepted'].includes(quote.status) && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onCancel?.(quote) }}
-                disabled={rejectLoading}
-                className="flex items-center gap-1 border border-red-200 bg-red-50 text-red-600 text-[12px] font-semibold px-3 py-1.5 rounded-xl active:scale-95 transition-transform disabled:opacity-60"
-              >
-                <X size={11} /> Cancelar
-              </button>
-            )}
-            <ChevronRight size={18} className="text-gray-300" />
-          </div>
-        </div>
-      </div>
-    </div>
+    <CartaoReserva onAbrir={() => onDetail?.(quote)} Icone={isTour ? Compass : Car} tom={badge.tom} situacao={badge.label} apagado={encerrada}
+      titulo={quoteNome(quote)} quando={quandoDe(quote)} linha={quoteTag(quote)}
+      rotuloValor={mostraSinal ? 'Total da reserva' : quote.status === 'accepted' ? 'Total a pagar' : (isTour ? 'Valor do passeio' : 'Valor do translado')}
+      valor={hasPrice ? fmt(quote.quoted_price) : encerrada ? null : 'A definir'} acoes={acoes}>
+      {avisos.length > 0 && avisos}
+    </CartaoReserva>
   )
 }
 
 /* ── Main Page ──────────────────────────────────────────────── */
 // ── Reservas de estacionamento (vertical própria) ────────────────────────────
 const PARK_STATUS = {
-  awaiting_partner:          { label: 'Aguardando o estacionamento', cls: 'bg-amber-100 text-amber-700' },
-  accepted_awaiting_payment: { label: 'Aceita · pague para confirmar', cls: 'bg-brand/10 text-brand' },
-  confirmed:                 { label: 'Confirmada', cls: 'bg-emerald-100 text-emerald-700' },
-  in_lot:                    { label: 'No pátio', cls: 'bg-blue-100 text-blue-700' },
-  withdrawal_requested:      { label: 'Retirada solicitada', cls: 'bg-blue-100 text-blue-700' },
-  withdrawal_authorized:     { label: 'Retirada autorizada', cls: 'bg-blue-100 text-blue-700' },
-  completed:                 { label: 'Concluída', cls: 'bg-gray-100 text-gray-600' },
-  rejected:                  { label: 'Recusada', cls: 'bg-red-100 text-red-600' },
-  expired_no_answer:         { label: 'Expirada', cls: 'bg-gray-100 text-gray-500' },
-  expired_no_payment:        { label: 'Expirou sem pagamento', cls: 'bg-gray-100 text-gray-500' },
-  cancelled:                 { label: 'Cancelada', cls: 'bg-red-100 text-red-600' },
+  awaiting_partner:          { label: 'Aguardando o estacionamento', tom: 'espera'    },
+  accepted_awaiting_payment: { label: 'Pague para confirmar',        tom: 'espera'    },
+  confirmed:                 { label: 'Confirmada',                  tom: 'ok'        },
+  in_lot:                    { label: 'No pátio',                    tom: 'andamento' },
+  withdrawal_requested:      { label: 'Retirada solicitada',         tom: 'andamento' },
+  withdrawal_authorized:     { label: 'Retirada autorizada',         tom: 'andamento' },
+  completed:                 { label: 'Concluída',                   tom: 'fim'       },
+  rejected:                  { label: 'Recusada',                    tom: 'ruim'      },
+  expired_no_answer:         { label: 'Expirada',                    tom: 'fim'       },
+  expired_no_payment:        { label: 'Expirou sem pagamento',       tom: 'fim'       },
+  cancelled:                 { label: 'Cancelada',                   tom: 'ruim'      },
 }
-function ParkingReservas({ tab = 'todos' }) {
+// O que a aba mostra de estacionamento — a mesma conta vale para o número dela.
+const vagasDaAba = (todas, tab) => ({
+  ativas: reservasEstacionamentoDaAba(todas, tab),
+  // Concluídas e ainda sem avaliação (fecha o ciclo de reputação).
+  aAvaliar: tab === 'todos' || tab === 'concluidos' ? todas.filter((r) => r.status === 'completed' && r.reviewed === false) : [],
+  // Encerradas sem sucesso (expirou/recusada/cancelada) — só na aba Canceladas.
+  encerradas: tab === 'cancelados' ? todas.filter((r) => VAGA_ENCERRADA.includes(r.status)).slice(0, 10) : [],
+})
+const quantasVagas = (v) => v.ativas.length + v.aAvaliar.length + v.encerradas.length
+const useVagas = (enabled) => useQuery({ queryKey: ['parking-my'], queryFn: () => api.parkingMyReservations(), refetchInterval: 15000, refetchOnMount: 'always', enabled }).data?.data || []
+
+function ParkingReservas({ ativas, aAvaliar, encerradas }) {
   const navigate = useNavigate()
   const [pinModal, setPinModal] = useState(null) // { code, pin, expires_at }
   const queryClient = useQueryClient()
   const [cancelTarget, setCancelTarget] = useState(null)
   const [qrModal, setQrModal] = useState(null)
-  const { data } = useQuery({ queryKey: ['parking-my'], queryFn: () => api.parkingMyReservations(), refetchInterval: 15000, refetchOnMount: 'always' })
-  const todas = data?.data || []
-  // Cada seção respeita a aba selecionada (antes aparecia em todas).
-  const ativas = reservasEstacionamentoDaAba(todas, tab)
-  // Concluídas e ainda sem avaliação (fecha o ciclo de reputação).
-  const aAvaliar = (tab === 'todos' || tab === 'concluidos')
-    ? todas.filter((r) => r.status === 'completed' && r.reviewed === false)
-    : []
-  // Encerradas sem sucesso (expirou/recusada/cancelada) — só na aba Canceladas.
-  const encerradas = (tab === 'cancelados')
-    ? todas.filter((r) => ['expired_no_payment', 'expired_no_answer', 'rejected', 'cancelled'].includes(r.status)).slice(0, 10)
-    : []
 
   const pedirRetirada = useMutation({
     mutationFn: (id) => api.parkingWithdrawal(id),
@@ -714,128 +516,66 @@ function ParkingReservas({ tab = 'todos' }) {
     },
   })
 
-  if (ativas.length === 0 && aAvaliar.length === 0 && encerradas.length === 0) return null
   const dt = (s) => { try { return new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) } catch { return s } }
   const money = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
   return (
-    <div className="space-y-2">
-      <p className="text-[12px] font-bold text-gray-500 flex items-center gap-1.5"><ParkingSquare size={14} className="text-brand" /> Estacionamento</p>
+    <div className="t2026-bookings-list lg:grid lg:grid-cols-2 lg:gap-4">
       {ativas.map((r) => {
         const pilotoNoHistorico = pilotoEstacionamentoNoHistorico(r)
         const st = pilotoNoHistorico
-          ? { label: 'Teste arquivado', cls: 'bg-gray-100 text-gray-600' }
-          : PARK_STATUS[r.status] || { label: r.status, cls: 'bg-gray-100 text-gray-600' }
+          ? { label: 'Teste arquivado', tom: 'fim' }
+          : PARK_STATUS[r.status] || { label: r.status, tom: 'fim' }
         const mostraEntrada = !pilotoNoHistorico && r.entry_code && ['confirmed', 'in_lot', 'withdrawal_requested'].includes(r.status)
         const podeRetirar = !pilotoNoHistorico && ['in_lot', 'withdrawal_requested'].includes(r.status)
         const podeEstender = !pilotoNoHistorico && ['confirmed', 'in_lot'].includes(r.status) && r.payment_status === 'paid'
         const podeCancelar = !pilotoNoHistorico && ['awaiting_partner', 'accepted_awaiting_payment', 'confirmed'].includes(r.status)
         return (
-          <div key={r.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-            <button onClick={() => navigate(`/estacionamento/reserva/${r.id}`)} className="w-full text-left active:scale-[0.99] transition-transform">
-              <div className="flex items-center gap-3">
-                <div className="w-14 h-14 rounded-xl overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
-                  {r.lot_photo
-                    ? <img src={r.lot_photo} alt="" className="w-full h-full object-cover" />
-                    : <ParkingSquare size={22} className="text-gray-300" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[14px] font-bold text-gray-900 truncate">{r.lot_name || 'Estacionamento'}</p>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${st.cls}`}>{st.label}</span>
-                  </div>
-                  <p className="font-mono text-[10px] font-bold text-brand mt-0.5">{r.code}</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2 mt-2">
-                <p className="text-[12px] text-gray-500 flex items-center gap-1"><Clock size={12} className="text-brand" /> {dt(r.start_at)} → {dt(r.end_at)}</p>
-                <p className="text-[14px] font-extrabold text-gray-900">{money(r.total_amount)}</p>
-              </div>
-            </button>
-
-            {mostraEntrada && (
-              <button onClick={() => setQrModal({ code: r.entry_code, reserva: r.code })}
-                className="mt-2 w-full flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 active:scale-[0.99]">
-                <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5"><LogIn size={13} /> Código de entrada · toque p/ QR</span>
-                <span className="font-mono text-[16px] font-extrabold tracking-[0.25em] text-emerald-800">{r.entry_code}</span>
-              </button>
-            )}
-
-            {/* Translado sugerido (spec 3.4): leva ao fluxo de transfer existente. */}
-            {!pilotoNoHistorico && ['confirmed', 'in_lot'].includes(r.status) && (
-              <button onClick={() => navigate('/transfers')}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 text-[12px] font-semibold text-brand bg-brand/5 border border-brand/15 rounded-xl py-2 active:scale-[0.98]">
-                <Car size={13} /> Precisa de translado até o pátio?
-              </button>
-            )}
-
-            {r.status === 'accepted_awaiting_payment' && (
-              <>
-                <Contagem until={r.payment_deadline_at} prefixo="Pague em" expirado="Prazo de pagamento expirado" />
-                <button
-                  onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}
-                  className="mt-1.5 w-full bg-brand text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
-                >
-                  Pagar {reais(r.total_amount)}
+          <CartaoReserva key={r.id} onAbrir={() => navigate(`/estacionamento/reserva/${r.id}`)} foto={r.lot_photo} Icone={ParkingSquare}
+            tom={st.tom} situacao={st.label} titulo={r.lot_name || 'Estacionamento'} quando={`${dt(r.start_at)} até ${dt(r.end_at)}`} linha={`Estacionamento · ${r.code}`}
+            rotuloValor="Total" valor={money(r.total_amount)}
+            acoes={<>
+              {podeCancelar && <Botao tipo="perigo" onClick={() => setCancelTarget(r)}>Cancelar</Botao>}
+              {podeEstender && <Botao onClick={() => navigate(`/estacionamento/${r.id}/estender`)}>Estender</Botao>}
+              {r.status === 'accepted_awaiting_payment' && <Botao tipo="cheio" onClick={() => navigate(`/estacionamento/${r.id}/pagar`)}>Pagar {reais(r.total_amount)}</Botao>}
+            </>}>
+            {(mostraEntrada || podeRetirar || ['confirmed', 'in_lot', 'accepted_awaiting_payment', 'awaiting_partner'].includes(r.status)) && !pilotoNoHistorico && <>
+              {mostraEntrada && (
+                <button type="button" onClick={() => setQrModal({ code: r.entry_code, reserva: r.code })}
+                  className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2 active:scale-[0.99]">
+                  <span className="flex items-center gap-1.5 text-left text-[12px] font-semibold text-emerald-800"><LogIn size={14} className="shrink-0" /> Código de entrada · toque para o QR</span>
+                  <span className="font-mono text-[16px] font-extrabold tracking-[0.2em] text-emerald-900">{r.entry_code}</span>
                 </button>
-              </>
-            )}
-            {r.status === 'awaiting_partner' && r.acceptance_expires_at && (
-              <Contagem until={r.acceptance_expires_at} prefixo="Aguardando aceite · expira em" expirado="Sem resposta no prazo" />
-            )}
-
-            {podeRetirar && (
-              <button
-                onClick={() => pedirRetirada.mutate(r.id)}
-                disabled={pedirRetirada.isPending}
-                className="mt-2 w-full flex items-center justify-center gap-2 bg-gray-900 text-white font-bold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform disabled:opacity-60"
-              >
-                {pedirRetirada.isPending ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
-                {r.status === 'withdrawal_requested' ? 'Ver PIN de retirada' : 'Pedir retirada'}
-              </button>
-            )}
-
-            {podeEstender && (
-              <button
-                onClick={() => navigate(`/estacionamento/${r.id}/estender`)}
-                className="mt-2 w-full flex items-center justify-center gap-2 border border-gray-200 text-gray-700 font-semibold rounded-xl py-2.5 text-[13px] active:scale-[0.98] transition-transform"
-              >
-                <Clock size={14} className="text-brand" /> Estender estadia
-              </button>
-            )}
-
-            {podeCancelar && (
-              <button onClick={() => setCancelTarget(r)}
-                className="mt-2 w-full text-center text-[12px] font-semibold text-red-500 py-1.5 active:scale-[0.98]">
-                Cancelar reserva
-              </button>
-            )}
-          </div>
+              )}
+              {r.status === 'accepted_awaiting_payment' && <Contagem until={r.payment_deadline_at} prefixo="Pague em" expirado="Prazo de pagamento expirado" />}
+              {r.status === 'awaiting_partner' && r.acceptance_expires_at && (
+                <Contagem until={r.acceptance_expires_at} prefixo="Aguardando aceite · expira em" expirado="Sem resposta no prazo" />
+              )}
+              {podeRetirar && (
+                <Botao tipo="cheio" largo disabled={pedirRetirada.isPending} onClick={() => pedirRetirada.mutate(r.id)}>
+                  {pedirRetirada.isPending ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+                  {r.status === 'withdrawal_requested' ? 'Ver PIN de retirada' : 'Pedir retirada'}
+                </Botao>
+              )}
+              {/* Translado sugerido (spec 3.4): leva ao fluxo de transfer existente. */}
+              {['confirmed', 'in_lot'].includes(r.status) && (
+                <Botao largo onClick={() => navigate('/transfers')}><Car size={15} /> Precisa de translado até o pátio?</Botao>
+              )}
+            </>}
+          </CartaoReserva>
         )
       })}
-
       {aAvaliar.map((r) => (
         <ParkingReviewCard key={`rev-${r.id}`} reserva={r}
           onDone={() => queryClient.invalidateQueries({ queryKey: ['parking-my'] })} />
       ))}
 
-      {encerradas.map((r) => {
-        const texto = r.status === 'rejected' ? 'O estacionamento não aceitou.'
-          : r.status === 'expired_no_answer' ? 'Não houve resposta a tempo.'
-          : 'O prazo de pagamento expirou e a vaga foi liberada.'
-        return (
-          <div key={`exp-${r.id}`} className="bg-gray-50 rounded-2xl border border-gray-100 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[13px] font-semibold text-gray-700 truncate">{r.lot_name || 'Estacionamento'}</p>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-500 shrink-0">Encerrada</span>
-            </div>
-            <p className="text-[12px] text-gray-500 mt-0.5">{texto}</p>
-            <button onClick={() => navigate(`/estacionamento/${r.lot_id}`)}
-              className="mt-2 w-full border border-brand/30 text-brand font-semibold rounded-xl py-2 text-[13px] active:scale-[0.98]">
-              Solicitar novamente
-            </button>
-          </div>
-        )
-      })}
+      {encerradas.map((r) => (
+        <CartaoReserva key={`exp-${r.id}`} Icone={ParkingSquare} foto={r.lot_photo} apagado tom={PARK_STATUS[r.status].tom} situacao={PARK_STATUS[r.status].label}
+          titulo={r.lot_name || 'Estacionamento'} quando={r.start_at ? `${dt(r.start_at)} até ${dt(r.end_at)}` : null} linha={r.code ? `Estacionamento · ${r.code}` : 'Estacionamento'}
+          acoes={<Botao onClick={() => navigate(`/estacionamento/${r.lot_id}`)}>Pedir de novo</Botao>}>
+          <p className="text-[13px] text-gray-500">{{ rejected: 'O estacionamento não aceitou.', expired_no_answer: 'Não houve resposta a tempo.', cancelled: 'Esta reserva foi cancelada.' }[r.status] || 'O prazo de pagamento terminou e a vaga foi liberada.'}</p>
+        </CartaoReserva>
+      ))}
 
       {qrModal && <EntryQrModal data={qrModal} onClose={() => setQrModal(null)} />}
       {pinModal && <WithdrawalPinModal data={pinModal} onClose={() => setPinModal(null)} />}
@@ -898,7 +638,7 @@ function ParkingReviewCard({ reserva, onDone }) {
     onSuccess: () => onDone?.(),
   })
   return (
-    <div className="bg-white rounded-2xl border border-brand/20 shadow-sm p-4">
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
       <p className="text-[13px] font-semibold text-gray-900 flex items-center gap-1.5">
         <ParkingSquare size={14} className="text-brand" /> Como foi o estacionamento?
       </p>
@@ -1024,6 +764,8 @@ export default function Bookings() {
   const [quoteActing,   setQuoteActing]   = useState(null) // quote id being accepted/rejected
   const [quoteDetail,   setQuoteDetail]   = useState(null) // cotação aberta em "Detalhes"
   const [groupOpen,     setGroupOpen]     = useState(null) // pedido (grupo) aberto no painel
+  const [quantos,       setQuantos]       = useState(POR_VEZ)
+  useEffect(() => { setQuantos(POR_VEZ) }, [tab, searchTerm])
 
   const { data, isLoading } = useQuery({
     queryKey: ['my-bookings'],
@@ -1083,25 +825,23 @@ export default function Bookings() {
     return m
   })()
 
-  const q = searchTerm.trim().toLowerCase()
-  const filtered = all.filter(b => {
-    if (q) {
-      const hay = `${b.booking_code || ''} ${b.service_name || ''} ${b.origin_text || ''} ${b.destination_text || ''}`.toLowerCase()
-      if (!hay.includes(q)) return false
-    }
-    if (tab === 'ativos')     return ACTIVE_STATUSES.includes(b._status)
-    if (tab === 'concluidos') return b._status === 'completed'
-    if (tab === 'cancelados') return b._status === 'cancelled'
-    return true
-  })
+  // Estacionamento da Turiva: na loja simples de uma agência não aparece.
+  const mostraVagas = !loja || loja.personalizada
+  const minhasVagas = useVagas(mostraVagas)
 
-  const counts = {
-    ativos:     all.filter(b => ACTIVE_STATUSES.includes(b._status)).length
-                + quotes.filter(qq => QUOTE_ACTIVE.includes(qq.status)).length,
-    concluidos: all.filter(b => b._status === 'completed').length,
-    cancelados: all.filter(b => b._status === 'cancelled').length
-                + quotes.filter(qq => ['cancelled', 'rejected', 'expired'].includes(qq.status)).length,
-  }
+  const cotacoes = cotacoesSemReserva(quotes, all)
+  const carregando = isLoading || quotesLoading
+  // Lista e número da aba pela mesma regra (lib/abasReservas).
+  const contar = (id) => (carregando ? 0 : reservasDaAba(all, id).length + cotacoesDaAba(cotacoes, id).length + quantasVagas(vagasDaAba(minhasVagas, id)))
+
+  const q = searchTerm.trim().toLowerCase()
+  const filtered = reservasDaAba(all, tab).filter((b) => !q
+    || `${b.booking_code || ''} ${b.service_name || ''} ${b.origin_text || ''} ${b.destination_text || ''}`.toLowerCase().includes(q))
+
+  const counts = { ativos: contar('ativos'), concluidos: contar('concluidos'), cancelados: contar('cancelados') }
+  const vagas = vagasDaAba(minhasVagas, tab)
+  const temVaga = quantasVagas(vagas) > 0
+  const semNada = all.length === 0 && cotacoes.length === 0 && minhasVagas.length === 0
 
   async function handleCancelConfirm() {
     if (!cancelTarget) return
@@ -1253,20 +993,7 @@ export default function Bookings() {
     })
   }
 
-  // Cotação que já virou reserva (booking com service_id = quote.id) não deve
-  // duplicar nas abas de reservas.
-  const bookedServiceIds = new Set(all.map(b => b.service_id).filter(Boolean))
-  const bookedIds = new Set(all.map(b => b.id).filter(Boolean))
-
-  // Cotações que entram nas abas Todas/Ativas (a paga já vira reserva)
-  const quotesForTab = (() => {
-    if (tab === 'concluidos') return []
-    let list = quotes.filter(qq => qq.status !== 'paid' && !bookedServiceIds.has(qq.id) && !bookedIds.has(qq.booking_id))
-    if (tab === 'ativos')     list = list.filter(qq => QUOTE_ACTIVE.includes(qq.status))
-    if (tab === 'cancelados') list = list.filter(qq => ['cancelled', 'rejected', 'expired'].includes(qq.status))
-    if (q) list = list.filter(qq => `${quoteNome(qq)} ${quoteRouteText(qq)}`.toLowerCase().includes(q))
-    return list
-  })()
+  const quotesForTab = cotacoesDaAba(cotacoes, tab).filter((qq) => !q || `${quoteNome(qq)} ${quoteRouteText(qq)}`.toLowerCase().includes(q))
 
   // Reservas do mesmo pedido (order_group_id) viram UM card-resumo; ao tocar,
   // abre o painel com as reservas que compõem o grupo. Grupo de 1 (visível na
@@ -1326,7 +1053,7 @@ export default function Bookings() {
         <p className="text-[12px] text-gray-400 text-center pb-2">
           {counts.ativos > 0
             ? <><span className="font-semibold text-brand">{counts.ativos}</span> reserva{counts.ativos !== 1 ? 's' : ''} ativa{counts.ativos !== 1 ? 's' : ''}</>
-            : 'Nenhuma reserva ativa'}
+            : carregando ? 'Carregando…' : 'Nenhuma reserva ativa'}
         </p>
 
         {showSearch && (
@@ -1368,25 +1095,25 @@ export default function Bookings() {
 
 
       {/* List */}
-      <main className="px-4 pt-4 space-y-3 lg:max-w-[2000px] lg:mx-auto">
-        {(!loja || loja.personalizada) && <ParkingReservas tab={tab} />}
-        {(isLoading || quotesLoading) ? (
+      <main className="px-4 lg:pt-4 lg:space-y-4 lg:max-w-[2000px] lg:mx-auto">
+        {mostraVagas && temVaga && <ParkingReservas {...vagas} />}
+        {carregando ? (
           <div className="py-16"><PageSpinner /></div>
-        ) : listItems.length === 0 ? (
+        ) : listItems.length === 0 ? (temVaga ? null :
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
               <CalendarCheck size={28} className="text-gray-300" />
             </div>
             <p className="text-[14px] font-semibold text-gray-500 mb-1">
-              {all.length === 0 ? 'Nenhuma reserva ainda.' : 'Nenhuma reserva aqui.'}
+              {semNada ? 'Nenhuma reserva ainda.' : q ? 'Nada encontrado com essa busca.' : 'Nenhuma reserva aqui.'}
             </p>
             <p className="text-[12px] text-gray-400">
-              {all.length === 0 && loja ? `O que você pedir a ${loja.nome} aparece aqui.` : all.length === 0 ? 'Faça sua primeira reserva de passeio ou transfer!' : 'Suas reservas aparecerão aqui.'}
+              {semNada && loja ? `O que você pedir a ${loja.nome} aparece aqui.` : semNada ? 'Faça sua primeira reserva de passeio ou transfer!' : 'Suas reservas aparecerão aqui.'}
             </p>
           </div>
         ) : (
-          <div className="t2026-bookings-list lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 space-y-3">
-            {listItems.map((it) => it.kind === 'quote' ? (
+          <div className="t2026-bookings-list lg:grid lg:grid-cols-2 lg:gap-4">
+            {listItems.slice(0, quantos).map((it) => it.kind === 'quote' ? (
               <QuoteCard
                 key={it.id}
                 quote={it.data}
@@ -1418,6 +1145,12 @@ export default function Bookings() {
             ))}
           </div>
         )}
+        {!carregando && listItems.length > quantos && (
+          <button type="button" onClick={() => setQuantos((n) => n + POR_VEZ)}
+            className="my-4 h-12 w-full rounded-xl bg-gray-100 text-[14px] font-bold text-gray-800 active:scale-[0.98] transition-transform">
+            Mostrar mais ({listItems.length - quantos})
+          </button>
+        )}
       </main>
 
       {cancelTarget && (
@@ -1431,7 +1164,10 @@ export default function Bookings() {
       )}
 
       {quoteDetail && (
-        <QuoteDetailDialog quote={quoteDetail} onClose={() => setQuoteDetail(null)} />
+        <QuoteDetailDialog quote={quoteDetail} ocupado={quoteActing === quoteDetail.id} onClose={() => setQuoteDetail(null)}
+          onAccept={handleAcceptQuote} onPay={handlePayQuote}
+          onCancel={(qq) => { setQuoteDetail(null); handleCancelQuote(qq) }}
+          onRepetir={(qq) => { const [para, state] = pedirDeNovo(qq); navigate(para, state ? { state } : undefined) }} />
       )}
 
       {groupOpen && (

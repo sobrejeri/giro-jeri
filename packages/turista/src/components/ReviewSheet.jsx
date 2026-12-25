@@ -23,8 +23,8 @@ function Overlay({ children }) {
   return createPortal(children, document.body)
 }
 
-export default function ReviewSheet({ booking, onClose, onDone }) {
-  const [rating,  setRating]  = useState(0)
+export default function ReviewSheet({ booking, nota = 0, onClose, onDone }) {
+  const [rating,  setRating]  = useState(nota)
   const [hover,   setHover]   = useState(0)
   const [comment, setComment] = useState('')
   const [error,   setError]   = useState(null)

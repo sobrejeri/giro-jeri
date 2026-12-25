@@ -276,12 +276,13 @@
     "cancelling": "Cancelando…",
     "cancelReason": "Motivo (opcional)",
     "status": {
-      "waiting_payment": "Aguard. Pagamento",
-      "waiting_acceptance": "Aguard. Confirmação",
-      "confirmed": "Confirmado",
+      "waiting_payment": "Aguardando pagamento",
+      "waiting_acceptance": "Aguardando operador",
+      "confirmed": "Confirmada",
       "in_progress": "Em andamento",
-      "completed": "Concluído",
-      "cancelled": "Cancelado"
+      "completed": "Concluída",
+      "cancelled": "Cancelada",
+      "expired": "Expirada"
     },
     "active": "Ativas",
     "completed": "Concluídas",
@@ -1244,8 +1245,9 @@
     },
     "statusMeta": {
       "waitingPayment": "Aguardando pagamento",
-      "waitingAcceptance": "Ag. aceitação",
-      "cancelled": "Cancelada"
+      "waitingAcceptance": "Aguardando operador aceitar",
+      "cancelled": "Cancelada",
+      "expired": "Expirada"
     },
     "errors": {
       "cancelFailed": "Erro ao cancelar",
@@ -1253,7 +1255,7 @@
     },
     "service": {
       "tour": "Passeio",
-      "transfer": "Transfer"
+      "transfer": "Translado"
     },
     "notFound": {
       "message": "Reserva não encontrada."
@@ -1293,7 +1295,9 @@
     "statusBanner": {
       "waitingAcceptance": "Assim que um operador aceitar, você poderá pagar",
       "waitingPayment": "Operador aceitou — pague para confirmar",
-      "cancelled": "Esta reserva foi cancelada"
+      "cancelled": "Esta reserva foi cancelada",
+      "expired": "O prazo desta reserva terminou",
+      "paidWaiting": "Você será avisado assim que um operador aceitar"
     },
     "completionPin": {
       "title": "Código de conclusão",
@@ -1322,15 +1326,8 @@
     "operatorCard": {
       "title": "Operador confirmado"
     },
-    "waitingPulse": {
-      "title": "Aguardando operador aceitar",
-      "subtitle": "Você será notificado assim que um operador aceitar"
-    },
     "timelineSection": {
       "title": "Progresso da reserva"
-    },
-    "detailsSection": {
-      "title": "Detalhes"
     },
     "vehiclesSection": {
       "title": "Veículos",
@@ -1356,8 +1353,41 @@
     "review": {
       "title": "Como foi seu passeio?",
       "subtitle": "Sua nota forma a reputação do operador na plataforma e ajuda outros viajantes a escolher.",
-      "cta": "Avaliar o serviço",
-      "done": "Você já avaliou este serviço. Obrigado!"
+      "done": "Você já avaliou este serviço. Obrigado!",
+      "titleTransfer": "Como foi sua viagem?",
+      "star": "Dar nota {{n}} de 5"
+    },
+    "steps": {
+      "show": "Ver etapas",
+      "hide": "Ocultar"
+    },
+    "code": {
+      "label": "Código da reserva",
+      "copy": "Copiar"
+    },
+    "team": {
+      "title": "Quem vai te atender",
+      "titleDone": "Quem te atendeu",
+      "whatsapp": "Falar com {{name}} no WhatsApp"
+    },
+    "values": {
+      "total": "Total da reserva",
+      "sinalPago": "Sinal confirmado",
+      "sinalPendente": "Sinal aguardando confirmação",
+      "tudoPago": "Pagamento confirmado",
+      "totalPendente": "Pagamento aguardando confirmação",
+      "saldoRecebido": "Saldo recebido pelo prestador",
+      "saldoDireto": "Saldo a pagar direto ao prestador",
+      "saldoPago": "Saldo pago no embarque",
+      "saldoNoEmbarque": "Saldo a pagar no embarque",
+      "nadaAPagar": "Nada a pagar no embarque",
+      "receipt": "Enviar comprovante"
+    },
+    "cancelReview": "Cancelamento em revisão. A reserva continua ativa até a decisão da nossa equipe.",
+    "help": "Ajuda",
+    "newBooking": {
+      "tour": "Ver passeios",
+      "transfer": "Ver translados"
     }
   },
   "checkoutPg": {
