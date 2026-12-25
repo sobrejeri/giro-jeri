@@ -4,12 +4,12 @@ import { CarFront, CheckCircle2, ChevronDown, Compass } from 'lucide-react'
 import PixSinal from './PixSinal'
 import Miniatura from '../../components/Miniatura'
 import { pagaTudo } from '../../lib/sinal'
-import { BOTAO_CHEIO, CARTAO, moeda } from './pecas'
+import { BOTAO_CHEIO, CARTAO, LATERAL_PC, moeda } from './pecas'
 
 // Pedido com mais de um serviço: cada um é atendido (e cobrado) à parte, então
 // cada um tem o próprio Pix de sinal. Abre um por vez e, pago um, já abre o
 // próximo que falta.
-export default function SinalDoPedido({ itens }) {
+export default function SinalDoPedido({ itens, rodape }) {
   const [aberto, abrir] = useState(itens[0]?.id)
   const [pagos, setPagos] = useState([])
   // Quem paga o primeiro quase sempre paga os outros. Fica só nesta tela.
@@ -30,7 +30,8 @@ export default function SinalDoPedido({ itens }) {
   const tudo = itens.every(pagaTudo)
   const total = itens.reduce((s, i) => s + Number(i.amount || 0), 0)
   return (
-    <section className="space-y-3" aria-label={tudo ? 'Pagamento de cada serviço' : 'Sinal de cada serviço'}>
+    <>
+      <aside className={`${LATERAL_PC} lg:top-6`}>
       <div className={`${CARTAO} p-4`}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[16px] font-bold leading-tight text-gray-900">Pedido com {itens.length} serviços</h2>
@@ -39,6 +40,9 @@ export default function SinalDoPedido({ itens }) {
         <div className="mt-3 flex gap-1.5" aria-hidden="true">{itens.map((i) => <span key={i.id} className={`h-1.5 flex-1 rounded-full ${pagos.includes(i.id) ? 'bg-emerald-500' : 'bg-gray-200'}`} />)}</div>
         <p className="mt-2 text-[13px] leading-snug text-gray-600"><strong className="text-gray-900">{pagos.length} de {itens.length} pagos.</strong> Cada serviço tem o próprio Pix{tudo ? '' : ' de sinal'}.</p>
       </div>
+      {rodape}
+      </aside>
+      <section className="min-w-0 space-y-3" aria-label={tudo ? 'Pagamento de cada serviço' : 'Sinal de cada serviço'}>
       {pagos.length === itens.length && (
         <div role="status" className={CARTAO}>
           <div className="bg-emerald-50 px-4 py-5 text-center">
@@ -71,6 +75,7 @@ export default function SinalDoPedido({ itens }) {
           </div>
         )
       })}
-    </section>
+      </section>
+    </>
   )
 }

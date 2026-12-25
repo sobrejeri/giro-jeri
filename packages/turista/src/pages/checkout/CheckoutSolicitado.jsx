@@ -11,7 +11,7 @@ import { sinalDe, restanteDe, pctSinal, pagaTudo } from '../../lib/sinal'
 import { api } from '../../lib/api'
 import { useLoja } from '../../loja/LojaContext'
 import { resolveStatusReserva } from '../../lib/statusReserva'
-import { BOTAO_CHEIO, BOTAO_CLARO, CARTAO, TopoCheckout, Valores, moeda } from './pecas'
+import { BOTAO_CHEIO, BOTAO_CLARO, CARTAO, COLUNA_UNICA_PC, TopoCheckout, Valores, moeda } from './pecas'
 
 /**
  * CheckoutSolicitado — tela exibida logo após o cliente SOLICITAR a reserva
@@ -196,9 +196,9 @@ export default function CheckoutSolicitado() {
 
   return (
     <div className="min-h-screen">
-      <TopoCheckout titulo={t('checkoutPg.solicitado.topo')} passo={done ? 4 : accepted ? 3 : cancelled ? 0 : 2} />
+      <TopoCheckout titulo={t('checkoutPg.solicitado.topo')} passo={done ? 4 : accepted ? 3 : cancelled ? 0 : 2} largura="lg:max-w-[728px]" />
 
-      <main className="space-y-3 px-4 pt-4">
+      <main className={`space-y-3 px-4 pt-4 lg:pt-6 ${COLUNA_UNICA_PC}`}>
         <section className={CARTAO}>
           <FaixaDeSituacao tom={tom} Icone={IconeDaFaixa} titulo={title} texto={subtitle} pulsa={!accepted && !done && !cancelled} />
 
@@ -248,7 +248,7 @@ export default function CheckoutSolicitado() {
         )}
       </main>
 
-      <div className="sticky bottom-0 mt-1 flex flex-col gap-2 bg-[#f1f2f4] px-4 pt-3" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+      <div className={`sticky bottom-0 mt-1 flex flex-col gap-2 bg-[#f1f2f4] px-4 pt-3 lg:static lg:flex-row-reverse lg:gap-3 ${COLUNA_UNICA_PC}`} style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
         {canPay ? (
           <>
             <button type="button" onClick={handlePay} disabled={!isBatch && !live} className={BOTAO_CHEIO}>

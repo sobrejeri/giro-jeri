@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { api, consultaTemporadas } from '../lib/api'
 import { duracao } from '../lib/formato'
 import { lerOferta } from '../lib/oferta'
+import { useTelaPc } from '../lib/telaPc'
 import { reais } from '../lib/sinal'
 import { itemMissing, requestPayloadFor, resumoDosVeiculos } from '../lib/cartCheckout'
 import { getPartner as getPartnerAttribution } from '../lib/partner'
@@ -48,8 +49,8 @@ function CartHeader({ count, partnerName }) {
     <header className="t2026-cart-header relative overflow-hidden bg-gradient-to-b from-[#FFF3E6] to-white">
       {/* Sol/brilho decorativo, discreto, à direita */}
       <div className="pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full bg-gradient-to-br from-[#FFB067]/40 to-transparent blur-2xl" />
-      <div className="relative px-4 pt-3 pb-2.5">
-        <div className="flex items-center justify-between">
+      <div className="relative px-4 pt-3 pb-2.5 lg:mx-auto lg:flex lg:max-w-[1080px] lg:items-center lg:gap-3 lg:px-6 lg:py-4">
+        <div className="flex items-center justify-between lg:contents">
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => navigate(-1)}
@@ -58,14 +59,14 @@ function CartHeader({ count, partnerName }) {
             >
               <ChevronLeft size={18} className="text-gray-700" />
             </button>
-            <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg shrink-0" />
-            <div className="min-w-0 leading-none">
+            <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg shrink-0 lg:hidden" />
+            <div className="min-w-0 leading-none lg:hidden">
               <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
               <p className="text-[10px] text-brand font-semibold mt-0.5">{lojaAberta() ? 'Passeios & Transfers' : 'Viagens que ficam'}</p>
             </div>
           </div>
           {count > 0 && (
-            <span className="t2026-cart-count shrink-0 inline-flex items-center gap-1.5 bg-white shadow-sm rounded-full pl-2.5 pr-3 py-1">
+            <span className="t2026-cart-count shrink-0 inline-flex items-center gap-1.5 bg-white shadow-sm rounded-full pl-2.5 pr-3 py-1 lg:order-last lg:ml-auto">
               <ShoppingCart size={13} className="text-brand" />
               <span className="text-[13px] font-extrabold text-gray-900">{count}</span>
               <span className="text-[11px] text-gray-500">{count === 1 ? 'serviço' : 'serviços'}</span>
@@ -75,8 +76,8 @@ function CartHeader({ count, partnerName }) {
 
         {/* Título compacto na mesma linha da assinatura — o "Meu carrinho"
             grande com respiro comia meia dobra numa tela já comprida. */}
-        <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-          <h1 className="font-giro font-bold text-[19px] text-gray-900 leading-tight">Meu carrinho</h1>
+        <div className="mt-2 flex items-baseline gap-2 flex-wrap lg:mt-0">
+          <h1 className="font-giro font-bold text-[19px] lg:text-[22px] text-gray-900 leading-tight">Meu carrinho</h1>
           <p className="text-[12px] text-gray-500">
             {count > 0 ? '· Tudo pronto para viver Jeri?' : '· Monte a sua viagem'}
           </p>
@@ -1200,9 +1201,12 @@ export default function CartPage() {
   // barra de menu e ainda cresce com o cupom aplicado, o aviso de pendência e a
   // mensagem de erro. O resultado era o último bloco da página aparecendo
   // cortado por baixo do "Total". Medido, não estimado.
+  // No computador o resumo não flutua: é a coluna da direita, parada ao rolar.
+  const pc = useTelaPc()
   const footerRef = useRef(null)
   const [footerH, setFooterH] = useState(0)
   useEffect(() => {
+    if (pc) { setFooterH(32); return } // nada flutua por cima: só um respiro no fim
     const el = footerRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     // `innerHeight - top` é o quanto o rodapé come da tela por baixo — vale
@@ -1215,7 +1219,7 @@ export default function CartPage() {
     return () => { ro.disconnect(); window.removeEventListener('resize', medir) }
     // Só quando o rodapé entra ou sai da tela: mudanças de ALTURA (cupom
     // aplicado, aviso de pendência, erro) já chegam pelo ResizeObserver.
-  }, [items.length > 0, done])
+  }, [items.length > 0, done, pc])
 
   const { region } = useRegion()
   const [adicionandoPasseio, setAdicionandoPasseio] = useState(null)
@@ -1326,6 +1330,7 @@ export default function CartPage() {
   }
 
   const list = batch || items
+  const temResumo = items.length > 0 || done
   const allComplete = items.length > 0 && items.every((i) => itemMissing(i).length === 0)
   const okCount  = Object.values(results).filter((r) => r.status === 'ok').length
   const errCount = Object.values(results).filter((r) => r.status === 'error').length
@@ -1485,6 +1490,8 @@ export default function CartPage() {
           celular — as regras ficam no @media do CSS; o PC não muda). */}
       <CartHeader count={items.length} partnerName={partnerName} />
 
+      <div className={temResumo ? 'lg:mx-auto lg:grid lg:max-w-[1080px] lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5 lg:px-6 lg:pt-5' : ''}>
+      <div className="min-w-0">
       {list.length === 0 && !done ? (
         <div className="t2026-cart-empty px-6 pt-20 text-center">
           <div className="w-16 h-16 mx-auto rounded-full bg-gray-100 flex items-center justify-center mb-4">
@@ -1500,7 +1507,7 @@ export default function CartPage() {
           </button>
         </div>
       ) : (
-        <div className="t2026-cart-list px-4 pt-4 space-y-3 lg:max-w-2xl lg:mx-auto">
+        <div className="t2026-cart-list px-4 pt-4 space-y-3 lg:p-0">
           {list.map((item) => {
             const miss = itemMissing(item)
             const st = results[item.id]
@@ -1681,7 +1688,7 @@ export default function CartPage() {
           na hora de solicitar tira o cliente do fluxo em vez de ajudar.
           É um convite para DEPOIS de fechar, não parte do pedido. */}
       {items.length > 0 && !done && (
-        <div className="t2026-cart-suggest mt-10 pt-6 border-t border-gray-200/70 lg:max-w-2xl lg:mx-auto">
+        <div className="t2026-cart-suggest mt-10 pt-6 border-t border-gray-200/70 lg:mt-8 lg:[&>*]:mx-0 lg:[&>*]:px-0">
           <div className="px-4 flex items-center gap-2">
             <Sparkles size={15} className="text-brand" />
             <p className="text-[14px] font-extrabold text-gray-900">{t('cartPg.suggestions.title')}</p>
@@ -1725,7 +1732,9 @@ export default function CartPage() {
         </div>
       )}
 
-      {/* Resumo FLUTUANTE — cartão solto sobre a página, não uma faixa colada
+      </div>
+
+      {/* Resumo FLUTUANTE (celular) — cartão solto sobre a página, não uma faixa colada
           na borda de baixo. Continua sempre visível (o Total não pode sumir na
           rolagem), mas com cantos arredondados, margem nas laterais e sombra,
           para se ler como algo POR CIMA do conteúdo — e não como o fim da tela.
@@ -1739,12 +1748,12 @@ export default function CartPage() {
           à PÁGINA, não à tela. Media era isso: com a lista mais longa o cartão
           ia parar embaixo do menu, com o botão cortado. A tela de Passeios já
           tinha resolvido assim; o carrinho ficou para trás. */}
-      {(items.length > 0 || done) && createPortal(
+      {temResumo && (pc ? (c) => c : (c) => createPortal(c, document.body))(
         <div
           ref={footerRef}
-          className="t2026-cart-footer fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] z-30 pointer-events-none lg:max-w-2xl lg:px-0 lg:pb-5"
+          className="t2026-cart-footer fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] z-30 pointer-events-none lg:sticky lg:bottom-auto lg:left-auto lg:top-20 lg:z-auto lg:max-w-none lg:translate-x-0 lg:p-0"
         >
-        <div className="pointer-events-auto bg-white rounded-3xl border border-gray-100 shadow-[0_10px_34px_rgba(0,0,0,0.16)] px-3.5 py-3 space-y-2">
+        <div className="pointer-events-auto bg-white rounded-3xl border border-gray-100 shadow-[0_10px_34px_rgba(0,0,0,0.16)] px-3.5 py-3 space-y-2 lg:space-y-3 lg:rounded-2xl lg:border-gray-200 lg:p-4 lg:shadow-sm">
           {done ? (
             <>
               <p className="text-[13px] text-gray-600 text-center">
@@ -1851,8 +1860,8 @@ export default function CartPage() {
           )}
         </div>
         </div>,
-        document.body,
       )}
+      </div>
 
       {editing && (
         <EditSheet

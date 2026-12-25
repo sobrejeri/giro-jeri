@@ -7,7 +7,7 @@ import { api, consultaTemporadas } from '../../lib/api'
 import { diaFechado, temDiaFechado, AVISO_FECHADO, lojaAberta } from '../../lib/lojaAberta'
 import { pctSinal, restanteDe, sinalDe } from '../../lib/sinal'
 import Miniatura from '../../components/Miniatura'
-import { BOTAO_CHEIO, CARTAO, TopoCheckout, Valores, moeda } from './pecas'
+import { BOTAO_CHEIO, CARTAO, COLUNAS_PC, LATERAL_PC, TopoCheckout, Valores, moeda } from './pecas'
 import { lerOferta } from '../../lib/oferta'
 import { useCart } from '../../contexts/CartContext'
 import { checkoutStateFor } from '../../lib/cartCheckout'
@@ -73,7 +73,7 @@ function DatePickerSheet({ value, onChange, onClose, minDate: minDateProp, regra
   return (
     <>
       <div className="fixed inset-0 bg-black/40 z-50" onClick={onClose} />
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-50">
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-50 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:rounded-3xl">
         <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-gray-200 rounded-full" /></div>
         <div className="flex items-center justify-between px-5 py-3">
           <p className="text-[16px] font-bold text-gray-900">{t('checkoutPg.datePicker.title')}</p>
@@ -556,8 +556,8 @@ function CheckoutSummaryInner() {
               : t('checkoutPg.header.summaryTitle'))}
       />
 
-      <main className="space-y-3 px-4 pb-32 pt-4">
-
+      <main className={`${COLUNAS_PC} pb-32 lg:pb-12`}>
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
         {isAfterCutoff && cutoffLabel && (
           <Alerta titulo={t('checkoutPg.cutoff.title')}>{t('checkoutPg.cutoff.description', { time: cutoffLabel })}</Alerta>
         )}
@@ -720,8 +720,27 @@ function CheckoutSummaryInner() {
 
         </section>
 
+        {/* No celular vem depois dos valores; no computador fica embaixo do serviço. */}
+        {/* Quando e quanto sai do bolso: é a dúvida de quem nunca reservou aqui. */}
+        <section className={`${CARTAO} order-2 p-4`}>
+          <h2 className="mb-3 text-[15px] font-bold text-gray-900">{t('checkoutPg.pagar.titulo')}</h2>
+          {hasPricing && displayTotal > 0 && (
+            <Valores className="mb-3" linhas={[
+              { rotulo: t('checkoutPg.pagar.agora'), valor: t('checkoutPg.pagar.nada') },
+              { rotulo: pct === 100 ? t('checkoutPg.pagar.completo') : t('checkoutPg.pagar.sinal', { pct }), valor: moeda(sinalDe(displayTotal, pct)) },
+              pct < 100 && { rotulo: t('checkoutPg.pagar.embarque'), valor: moeda(restanteDe(displayTotal, pct)) },
+            ]} />
+          )}
+          <div className="space-y-2 border-t border-gray-100 pt-3 text-[12px] leading-relaxed text-gray-600">
+            <p>{t('checkoutPg.notice.sentToCoops')}</p>
+            <p><strong className="font-semibold text-gray-800">{t('checkoutPg.policy.title')}.</strong> {t('policy.cancel')}</p>
+          </div>
+        </section>
+        </div>
+
+        <aside className={`${LATERAL_PC} lg:top-6`}>
         {/* Valores */}
-        <section className={`${CARTAO} p-4`}>
+        <section className={`${CARTAO} order-1 p-4`}>
           <h2 className="mb-3 text-[15px] font-bold text-gray-900">{t('checkoutPg.price.title')}</h2>
           {!hasPricing && (
             <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-900">
@@ -766,32 +785,15 @@ function CheckoutSummaryInner() {
           <Valores className="mt-3 border-t border-gray-200 pt-3" linhas={[{ rotulo: t('checkoutPg.price.total'), valor: hasPricing ? `R$ ${fmt(displayTotal)}` : t('checkoutPg.price.toBeConfirmed'), forte: true }]} />
         </section>
 
-        {/* Quando e quanto sai do bolso: é a dúvida de quem nunca reservou aqui. */}
-        <section className={`${CARTAO} p-4`}>
-          <h2 className="mb-3 text-[15px] font-bold text-gray-900">{t('checkoutPg.pagar.titulo')}</h2>
-          {hasPricing && displayTotal > 0 && (
-            <Valores className="mb-3" linhas={[
-              { rotulo: t('checkoutPg.pagar.agora'), valor: t('checkoutPg.pagar.nada') },
-              { rotulo: pct === 100 ? t('checkoutPg.pagar.completo') : t('checkoutPg.pagar.sinal', { pct }), valor: moeda(sinalDe(displayTotal, pct)) },
-              pct < 100 && { rotulo: t('checkoutPg.pagar.embarque'), valor: moeda(restanteDe(displayTotal, pct)) },
-            ]} />
-          )}
-          <div className="space-y-2 border-t border-gray-100 pt-3 text-[12px] leading-relaxed text-gray-600">
-            <p>{t('checkoutPg.notice.sentToCoops')}</p>
-            <p><strong className="font-semibold text-gray-800">{t('checkoutPg.policy.title')}.</strong> {t('policy.cancel')}</p>
-          </div>
-        </section>
-
         {reqError && (
-          <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-red-50 px-3.5 py-3 text-[14px] leading-snug text-red-800">
+          <p role="alert" className="order-3 flex items-start gap-2.5 rounded-xl bg-red-50 px-3.5 py-3 text-[14px] leading-snug text-red-800">
             <AlertCircle size={17} className="mt-px shrink-0" aria-hidden="true" />{reqError}
           </p>
         )}
-      </main>
 
-      {/* Barra fixa: total e a ação da vez */}
-      <div className="fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-4 border-t border-gray-200 bg-white px-4 pt-3" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
-        <div className="shrink-0">
+      {/* Total e a ação da vez: barra fixa no celular, botão embaixo dos valores no computador. */}
+      <div className="fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 items-center gap-4 border-t border-gray-200 bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 lg:static lg:order-4 lg:max-w-none lg:translate-x-0 lg:border-0 lg:bg-transparent lg:p-0">
+        <div className="shrink-0 lg:hidden">
           <p className="text-[12px] leading-tight text-gray-600">{t('checkoutPg.footer.total')}</p>
           {hasPricing
             ? <p className="whitespace-nowrap text-[19px] font-bold leading-tight text-gray-900">R$ {fmt(displayTotal)}</p>
@@ -811,6 +813,8 @@ function CheckoutSummaryInner() {
           </button>
         )}
       </div>
+        </aside>
+      </main>
 
       {showDatePicker && (
         <DatePickerSheet value={date} onChange={setDate} onClose={() => setShowDP(false)} minDate={minDate} regras={regrasDaData} />

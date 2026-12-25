@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next'
 import {useQueryClient} from '@tanstack/react-query'
 import {AlertTriangle,CheckCircle2,Info} from 'lucide-react'
 import {api} from '../../lib/api'
-import {BOTAO_CHEIO,BOTAO_CLARO,CARTAO,CodigoPix,Contagem,Esperando,SeloPix,TopoCheckout,Valores,moeda as emReais} from './pecas'
+import {BOTAO_CHEIO,BOTAO_CLARO,CARTAO,COLUNA_UNICA_PC,CodigoPix,Contagem,Esperando,SeloPix,TopoCheckout,Valores,moeda as emReais} from './pecas'
 const moeda=c=>emReais(c/100)
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
 // Só a aparência: 12345678900 vira 123.456.789-00. O envio continua só com números.
@@ -62,7 +62,7 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
  },[bid,v?.estado])
  // Aberto por link direto (/checkout/sinal/…): a tela traz o próprio topo.
  const solto=!reserva&&!embutido
- const tela=c=>solto?<div className="min-h-screen"><TopoCheckout titulo={t('payment.title')} onVoltar={()=>navigate('/minhas-reservas')} passo={v?.estado==='aprovado'?4:3}/><main className="space-y-3 px-4 pb-10 pt-4">{c}</main></div>:c
+ const tela=c=>solto?<div className="min-h-screen"><TopoCheckout titulo={t('payment.title')} onVoltar={()=>navigate('/minhas-reservas')} passo={v?.estado==='aprovado'?4:3} largura="lg:max-w-[728px]"/><main className={'space-y-3 px-4 pb-10 pt-4 lg:pt-6 '+COLUNA_UNICA_PC}>{c}</main></div>:c
  const minhasReservas=<Link className="flex min-h-[44px] items-center justify-center text-[14px] font-semibold text-gray-700" to="/minhas-reservas">Minhas reservas</Link>
  if(!bid||v?.estado==='indisponivel')return tela(<section className={(embutido?'':CARTAO+' ')+'space-y-3 p-4'}>
   <h2 className="text-[16px] font-bold text-gray-900">Sinal indisponível para esta reserva</h2>
@@ -107,12 +107,12 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
  {v?.teste&&<p className="text-[13px] text-amber-800">Teste isolado · Pix real de R$ 1,00. Sem viagem. Saldo simulado.</p>}
  {v&&texto[v.estado]&&<Aviso tom={v.estado==='aprovado'?'ok':undefined}>{tudo&&v.estado==='aprovado'?'Pagamento confirmado. Não pague novamente.':texto[v.estado]}</Aviso>}
  {oferta&&v.vencido&&<Aviso>O Pix anterior venceu sem pagamento. Gere um novo para confirmar a reserva.</Aviso>}
- {emitir&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();executar('sinal')}}>
+ {emitir&&<form className="space-y-3 lg:grid lg:grid-cols-2 lg:items-end lg:gap-x-3 lg:gap-y-4 lg:space-y-0" onSubmit={e=>{e.preventDefault();executar('sinal')}}>
   <label className="block text-[14px] font-semibold text-gray-900">CPF de quem vai pagar
    <input className="mt-1.5 block h-[50px] w-full rounded-xl border border-gray-300 px-3.5 text-[17px] font-normal tabular-nums text-gray-900 outline-none placeholder:text-gray-500 focus:border-brand focus:ring-2 focus:ring-brand/20" placeholder="000.000.000-00" inputMode="numeric" autoComplete="off" value={cpf} maxLength={14} onChange={e=>doc(comPontos(e.target.value))}/>
   </label>
   <button type="submit" disabled={busy||cpf.replace(/\D/g,'').length!==11} className={BOTAO_CHEIO}>{busy?'Aguarde…':'Gerar Pix de '+moeda(v.sinal)}</button>
-  <p className="flex items-start gap-2 text-[12px] leading-snug text-gray-600"><Info size={15} className="mt-px shrink-0" aria-hidden="true"/><span>{t('policy.cancel')}</span></p>
+  <p className="flex items-start gap-2 text-[12px] leading-snug text-gray-600 lg:col-span-2"><Info size={15} className="mt-px shrink-0" aria-hidden="true"/><span>{t('policy.cancel')}</span></p>
  </form>}
  {pendente&&<><CodigoPix codigo={v.codigo} valor={moeda(v.sinal)} onErro={falha}/><Esperando/></>}
  {erro&&<Aviso tom="ruim">{erro}</Aviso>}

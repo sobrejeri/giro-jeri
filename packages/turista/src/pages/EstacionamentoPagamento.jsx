@@ -8,7 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { FormularioCartaoPagarme } from './checkout/CheckoutPayment'
 import { tabelaDeParcelas } from '../lib/parcelamento'
 import Miniatura from '../components/Miniatura'
-import { BOTAO_CHEIO, CARTAO, CodigoPix, Contagem, Esperando, NotaSegura, SeloPix, TopoCheckout } from './checkout/pecas'
+import { BOTAO_CHEIO, CARTAO, COLUNAS_PC, LATERAL_PC, CodigoPix, Contagem, Esperando, NotaSegura, SeloPix, TopoCheckout } from './checkout/pecas'
 
 const fmt = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 const quando = (iso) => { try { return format(new Date(iso), 'dd/MM, HH:mm') } catch { return null } }
@@ -61,7 +61,8 @@ export default function EstacionamentoPagamento() {
     <div className="min-h-screen bg-[#f1f2f4] pb-10 max-lg:-mb-[68px] max-lg:pb-28">
       <TopoCheckout titulo="Pagamento" onVoltar={() => navigate(-1)} passo={podePagar ? 3 : 0} />
 
-      <main className="mx-auto max-w-[560px] space-y-3 px-4 pt-4">
+      <main className={COLUNAS_PC}>
+        <aside className={`${LATERAL_PC} lg:top-20`}>
         <section className={`${CARTAO} p-4`}>
           <div className="flex items-center gap-3">
             <Miniatura Icone={ParkingSquare} />
@@ -77,6 +78,8 @@ export default function EstacionamentoPagamento() {
             </div>)}
           </dl>
         </section>
+        <div className="order-1"><NotaSegura>Pagamento seguro. Você recebe a confirmação após o pagamento.</NotaSegura></div>
+        </aside>
 
         {!podePagar ? (
           <p className="rounded-2xl bg-amber-50 p-4 text-[14px] leading-snug text-amber-900">Esta reserva não está liberada para pagamento.</p>
@@ -126,8 +129,6 @@ export default function EstacionamentoPagamento() {
             </div>
           </section>
         )}
-
-        <NotaSegura>Pagamento seguro. Você recebe a confirmação após o pagamento.</NotaSegura>
       </main>
     </div>
   )

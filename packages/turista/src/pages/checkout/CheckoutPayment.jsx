@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CarFront, Compass, AlertCircle } from 'lucide-react'
 import { DadosDoServico } from '../../components/ResumoDaReserva'
-import { BOTAO_CLARO, CARTAO, NotaSegura, TopoCheckout } from './pecas'
+import { BOTAO_CLARO, CARTAO, COLUNAS_PC, LATERAL_PC, NotaSegura, TopoCheckout } from './pecas'
 import { api } from '../../lib/api'
 import { waSupportLink } from '../../lib/support'
 import { paymentMethodsDoBrick, formasAtivas } from '../../lib/formasPagamento'
@@ -1160,12 +1160,14 @@ function CheckoutPaymentInterno() {
   const daReserva = groupItems[0] || {}
   const tipo = [service_type === 'tour' ? t('payment.summary.tour') : t('payment.summary.transfer'),
     service_type === 'tour' && (isPrivate ? t('payment.summary.private') : t('payment.summary.shared'))].filter(Boolean).join(' · ')
+  const nota = <div className="order-1"><NotaSegura>{t('payment.secureNote')}</NotaSegura></div>
   return (
     <div className="min-h-screen">
       <TopoCheckout titulo={t('payment.title')} onVoltar={() => navigate(-1)} passo={3} />
 
-      <main className="space-y-3 px-4 pb-10 pt-4">
+      <main className={`${COLUNAS_PC} pb-10`}>
         {itensDoSinal.length <= 1 && (
+          <aside className={`${LATERAL_PC} lg:top-6`}>
           <div className={CARTAO}>
             <DadosDoServico
               foto={cover_image_url || daReserva.cover_image_url}
@@ -1177,19 +1179,19 @@ function CheckoutPaymentInterno() {
               pessoas={people_count}
             />
           </div>
+          {nota}
+          </aside>
         )}
 
         {itensDoSinal.length > 1 ? (
-          <SinalDoPedido itens={itensDoSinal} />
+          <SinalDoPedido itens={itensDoSinal} rodape={nota} />
         ) : !reservaDoSinal ? (
           <section className={`${CARTAO} space-y-3 p-4`} aria-label="Pagamento por sinal">
             <h2 className="text-[16px] font-bold text-gray-900">Pagamento integral não disponível</h2>
             <p className="text-[14px] leading-snug text-gray-700">Abra a reserva aceita em Minhas Reservas para pagar o sinal. Não pague um Pix antigo emitido pelo valor integral.</p>
             <button type="button" className={BOTAO_CLARO} onClick={() => navigate('/minhas-reservas')}>Minhas reservas</button>
           </section>
-        ) : <PixSinal key={reservaDoSinal} reserva={reservaDoSinal} />}
-
-        <NotaSegura>{t('payment.secureNote')}</NotaSegura>
+        ) : <div className="min-w-0 space-y-3"><PixSinal key={reservaDoSinal} reserva={reservaDoSinal} /></div>}
       </main>
     </div>
   )
