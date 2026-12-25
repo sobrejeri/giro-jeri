@@ -2,7 +2,7 @@ const tons = (nome, passos) => Object.fromEntries(passos.map(p => [p, `rgb(var(-
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: ['./index.html', './src/**/*.{js,jsx}', '../shared/*.jsx'],
   theme: {
     extend: {
       colors: {

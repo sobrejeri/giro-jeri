@@ -11,7 +11,7 @@ const feed = ler('../../turista/src/pages/Feed.jsx')
 test('grade separa imagens, vídeos e guia em abas', () => {
   assert.match(grade, /role="tablist"/)
   for (const r of ["rotulo: 'Imagens'", "rotulo: 'Vídeos'", "rotulo: 'Guia'"]) assert.ok(grade.includes(r), r)
-  assert.match(grade, /filter\(\(p\) => !p\.video_url\)/)
+  assert.match(grade, /filter\(\(p\) => !soVideo\(p\)\)/)
   assert.match(grade, /aspect-\[9\/16\]/)
 })
 

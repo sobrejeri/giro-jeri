@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Plus, Pencil, Trash2, Newspaper, Upload, Loader2,
-  Calendar, MapPin, Eye, EyeOff, BadgePercent, ImagePlus, Clock, PartyPopper,
+  Plus, Trash2,
+  MapPin, EyeOff, BadgePercent, ImagePlus, Clock, PartyPopper,
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { api } from '../lib/api'
@@ -11,18 +11,22 @@ import { PageSpinner } from '../components/ui/Spinner'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 import Input, { Textarea, Select } from '../components/ui/Input'
-import Card, { CardBody } from '../components/ui/Card'
-import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
+import EditorMidias, { useMidias } from '../../../shared/EditorMidias.jsx'
+import MarcasDaGrade from '../../../shared/MarcasDaGrade.jsx'
 
 const EMPTY = {
   kind: 'event',
-  title: '', body: '', image_url: '',
+  title: '', body: '',
   event_date: '', event_time: '', location: '', destination_slug: '',
   discount_label: '', valid_until: '',
   is_published: true,
 }
 
-// Redimensiona/comprime imagem no cliente → data URL JPEG
+function EdicaoDeMidias({ post, onMudar }) {
+  const m = useMidias(api, post)
+  useEffect(() => { onMudar({ ocupado: m.ocupado, campos: m.campos() }) }, [m.itens]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <EditorMidias m={m} escuro />
+}
 
 const fmtDate = (d) => {
   try { return d ? format(parseISO(d), 'dd/MM/yyyy') : null } catch { return d }
@@ -31,8 +35,7 @@ const fmtDate = (d) => {
 export default function Feed({ embedded = false, acao = null, onCriar = null }) {
   const [modal, setModal] = useState(null)
   const [form, setForm]   = useState(EMPTY)
-  const [uploading, setUploading] = useState(false)
-  const [imgError, setImgError]   = useState('')
+  const [midias, setMidias] = useState({ ocupado: false, campos: {} })
   const qc = useQueryClient()
   const destinations = useQuery({queryKey:['guide-destinations-public'],queryFn:()=>api.getPublicGuideDestinations(),retry:false})
   const destinationOptions = [...guidePlaces,...(Array.isArray(destinations.data?.data)?destinations.data.data:[])]
@@ -53,7 +56,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['feed-admin'] }),
   })
 
-  function openNew() { setForm(EMPTY); setImgError(''); setModal({ isNew: true }) }
+  function openNew() { setForm(EMPTY); setModal({ isNew: true }) }
   // "Novo post" no topo da página de Publicações.
   useEffect(() => { if (acao?.tipo === 'post') openNew() }, [acao?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   function openEdit(p) {
@@ -61,7 +64,6 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
       kind:           p.kind || 'event',
       title:          p.title || '',
       body:           p.body || '',
-      image_url:      p.image_url || '',
       event_date:     p.event_date?.slice(0, 10) || '',
       event_time:     p.event_time || '',
       location:       p.location || '',
@@ -70,29 +72,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
       valid_until:    p.valid_until?.slice(0, 10) || '',
       is_published:   p.is_published ?? true,
     })
-    setImgError('')
     setModal(p)
-  }
-
-  async function onPickImage(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.type && !file.type.startsWith('image/')) {
-      setImgError('Selecione uma foto válida.'); e.target.value = ''; return
-    }
-    setImgError('')
-    setUploading(true)
-    try {
-      const dataUrl = await resizeMediaImage(file)
-      const { url } = await api.uploadSiteImage(dataUrl, 'feed')
-      if (!url) throw new Error('Falha ao enviar a imagem.')
-      setForm((f) => ({ ...f, image_url: url }))
-    } catch (err) {
-      setImgError(err?.message || 'Falha ao enviar a imagem.')
-    } finally {
-      setUploading(false)
-      e.target.value = ''
-    }
   }
 
   function handleSubmit(e) {
@@ -102,7 +82,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
       kind:           form.kind,
       title:          form.title,
       body:           form.body || null,
-      image_url:      form.image_url || null,
+      ...midias.campos,
       event_date:     isPromo ? null : (form.event_date || null),
       event_time:     form.event_time || null,
       location:       form.location || null,
@@ -146,6 +126,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
                 className="group relative aspect-square overflow-hidden bg-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                 {p.image_url
                   ? <img src={p.image_url} alt={p.title} className={`w-full h-full object-cover ${p.is_published ? '' : 'opacity-45 grayscale'}`} />
+                  : p.video_url ? <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className={`h-full w-full object-cover ${p.is_published ? '' : 'opacity-45 grayscale'}`} />
                   : <div className={`w-full h-full bg-gradient-to-br from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F] flex items-end p-2 sm:p-3 ${p.is_published ? '' : 'opacity-45'}`}>
                       <span className="text-left text-white font-bold text-[12px] sm:text-[15px] leading-tight line-clamp-3">{p.title}</span>
                     </div>}
@@ -153,8 +134,9 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
                 <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]">
                   {promo ? <BadgePercent size={18} /> : <PartyPopper size={18} />}
                 </span>
+                <MarcasDaGrade p={p} />
                 {!p.is_published && (
-                  <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-gray-200"><EyeOff size={10} /> Rascunho</span>
+                  <span className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/70 text-gray-200"><EyeOff size={10} /> Rascunho</span>
                 )}
                 {/* Ao passar o mouse: título e data, como os números do Instagram */}
                 <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 p-3 text-center">
@@ -170,22 +152,10 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
 
       <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.isNew ? 'Criar nova publicação' : 'Editar publicação'} size="xl">
         <form onSubmit={handleSubmit} className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          {/* Esquerda: a imagem quadrada, como no Instagram */}
+          {/* Esquerda: as fotos e os vídeos, como no Instagram */}
           <div className="space-y-2">
-            <label className={`relative block aspect-square rounded-xl overflow-hidden border border-gray-700 bg-gray-900 ${uploading ? '' : 'cursor-pointer group'}`}>
-              {form.image_url
-                ? <img src={form.image_url} alt="" className="w-full h-full object-cover" />
-                : <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-gray-400">
-                    <ImagePlus size={44} strokeWidth={1.4} />
-                    <span className="text-[15px] font-semibold text-gray-200">Arraste ou escolha uma foto</span>
-                    <span className="inline-flex h-9 items-center px-4 rounded-lg bg-brand text-white text-[13px] font-semibold">Selecionar do computador</span>
-                  </span>}
-              {form.image_url && !uploading && <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center"><span className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white"><Upload size={14} /> Trocar foto</span></span>}
-              {uploading && <span className="absolute inset-0 bg-black/50 flex items-center justify-center"><Loader2 size={26} className="text-white animate-spin" /></span>}
-              <input type="file" accept="image/*" className="hidden" onChange={onPickImage} disabled={uploading} />
-            </label>
-            {imgError && <p role="alert" className="text-xs text-red-400">{imgError}</p>}
-            {form.image_url && <button type="button" onClick={() => setForm((f) => ({ ...f, image_url: '' }))} className="text-[13px] text-gray-500 hover:text-red-400">Remover foto</button>}
+            {/* A chave recomeça o editor a cada publicação aberta. */}
+            {modal && <EdicaoDeMidias key={modal.id || 'nova'} post={modal} onMudar={setMidias} />}
           </div>
 
           {/* Direita: tipo, texto e detalhes */}
@@ -257,7 +227,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
                 <Trash2 size={15} /> Excluir
               </button>
             )}
-            <Button type="submit" className="flex-1 h-11" disabled={saveMut.isPending || uploading}>
+            <Button type="submit" className="flex-1 h-11" disabled={saveMut.isPending || midias.ocupado}>
               {saveMut.isPending ? 'Salvando…' : modal?.isNew ? 'Compartilhar' : 'Salvar alterações'}
             </Button>
           </div>

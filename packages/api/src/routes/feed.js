@@ -6,9 +6,11 @@ import { findPlace } from '../../../turista/src/lib/guidePlaces.mjs';
 import { knownSlugFormat, publishedDestinationMap, resolvePublishedDestination } from '../lib/guideDestination.js';
 import { publicPostUrl } from './publicSeo.js';
 import { z }      from 'zod';
+import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyTourists } from '../services/notify.js';
+import { MAX_MIDIAS, midiasSchema, comCapa, fotoDoAviso, semCarrossel } from '../lib/midiasPost.js';
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -21,6 +23,7 @@ const postSchema = z.object({
   body:           z.string().max(5000).optional().nullable(),
   image_url:      z.string().max(3000).optional().nullable(),
   video_url:      z.string().max(3000).optional().nullable(),
+  media:          midiasSchema.nullable().optional(),   // carrossel: a primeira é a capa
   event_date:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   event_time:     z.string().max(30).optional().nullable(),
   location:       z.string().max(200).optional().nullable(),
@@ -30,6 +33,8 @@ const postSchema = z.object({
   discount_label: z.string().max(60).optional().nullable(),
   valid_until:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 });
+
+const SEM_CARROSSEL = 'Várias fotos na mesma publicação ainda não estão liberadas. Publique uma por vez.';
 
 function clean(payload) {
   Object.keys(payload).forEach((k) => { if (payload[k] === '') payload[k] = null; });
@@ -112,8 +117,31 @@ router.get('/:id/comments', requirePublishedPost, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ── POST /api/feed/:id/view ───────────────────────────
+// Público: o app avisa a cada vez que um vídeo tocou por 3 segundos. Só soma;
+// não guarda quem assistiu.
+const limiteVisualizacao = rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false });
+router.post('/:id/view', limiteVisualizacao, async (req, res, next) => {
+  try {
+    if (!z.string().uuid().safeParse(req.params.id).success) return res.status(404).json({ error: 'Post não encontrado' });
+    const { data, error } = await supabase.rpc('turiva_registrar_visualizacao', { p_post: req.params.id });
+    if (error && !semCarrossel(error)) throw error;
+    res.json({ total: data ?? null });
+  } catch (err) { next(err); }
+});
+
 // ── Rotas autenticadas ────────────────────────────────
 router.use(authenticate);
+
+// GET /api/feed/midias — quantas mídias cabem numa publicação. Sem a
+// atualização do banco, uma só: a tela não oferece o que não seria salvo.
+router.get('/midias', requireOperator, async (_req, res, next) => {
+  try {
+    const { error } = await supabase.from('feed_posts').select('id, media').limit(1);
+    if (error && !semCarrossel(error)) throw error;
+    res.json({ max: error ? 1 : MAX_MIDIAS });
+  } catch (err) { next(err); }
+});
 
 // GET /api/feed/my-likes — IDs dos posts curtidos pelo usuário
 router.get('/my-likes', async (req, res, next) => {
@@ -160,11 +188,13 @@ router.post('/', requireOperator, async (req, res, next) => {
     if (body.destination_slug && !(await resolvePublishedDestination(supabase, body.destination_slug))) {
       return res.status(400).json({ error: 'Destino não publicado ou indisponível' });
     }
-    const payload = clean({ ...body, created_by_user_id: req.user.id });
+    const payload = clean({ ...comCapa(body), created_by_user_id: req.user.id });
+    if (!payload.media) delete payload.media;
     // Garante o @ do operador antes de publicar (posts saem com o @).
     try { const { garantirUsername } = await import('../services/usernameService.js'); await garantirUsername(req.user.id); } catch { /* best-effort */ }
     const { data, error } = await supabase
       .from('feed_posts').insert(payload).select().single();
+    if (payload.media && semCarrossel(error)) return res.status(409).json({ error: SEM_CARROSSEL });
     if (error) throw error;
 
     if (!data.is_published) return res.status(201).json(data);
@@ -180,7 +210,7 @@ router.post('/', requireOperator, async (req, res, next) => {
         await notifyTourists({
           title:       data.title || `Novidade de ${nome} 🌴`,
           body:        data.body || `${nome} publicou na Descubra. Confira!`,
-          image:       data.image_url || null,
+          image:       fotoDoAviso(data),
           url:         'eventos',
           templateKey: 'nova_publicacao',
         });
@@ -240,10 +270,24 @@ router.put('/:id', podeMexer, async (req, res, next) => {
     if (body.destination_slug && !(await resolvePublishedDestination(supabase, body.destination_slug))) {
       return res.status(400).json({ error: 'Destino não publicado ou indisponível' });
     }
-    const payload = clean({ ...body, updated_at: new Date().toISOString() });
-    let query = supabase.from('feed_posts').update(payload).eq('id', req.params.id);
-    if (req.user.user_type !== 'admin') query = query.eq('created_by_user_id', req.user.id);
-    const { data, error } = await query.select().maybeSingle();
+    const payload = clean({ ...comCapa(body), updated_at: new Date().toISOString() });
+    // Edição que não fala do carrossel (só texto, ou app ainda não atualizado)
+    // não mexe nas mídias dele: trocar só a capa deixaria a lista desencontrada.
+    if (body.media === undefined && ('image_url' in payload || 'video_url' in payload)) {
+      const { data: atual } = await supabase.from('feed_posts').select('media').eq('id', req.params.id).maybeSingle();
+      if (Array.isArray(atual?.media)) { delete payload.image_url; delete payload.video_url; }
+    }
+    const salvar = (dados) => {
+      let query = supabase.from('feed_posts').update(dados).eq('id', req.params.id);
+      if (req.user.user_type !== 'admin') query = query.eq('created_by_user_id', req.user.id);
+      return query.select().maybeSingle();
+    };
+    let { data, error } = await salvar(payload);
+    if ('media' in payload && semCarrossel(error)) {
+      if (payload.media) return res.status(409).json({ error: SEM_CARROSSEL });
+      const { media, ...semMedia } = payload; // eslint-disable-line no-unused-vars
+      ({ data, error } = await salvar(semMedia));
+    }
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Post não encontrado' });
     res.json(data);

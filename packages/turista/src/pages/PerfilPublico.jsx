@@ -128,7 +128,7 @@ export default function PerfilPublico() {
         />
       )}
 
-      {reelsInicio && <ReelsViewer posts={posts} startId={reelsInicio} onClose={() => setReelsInicio(null)} user={user} />}
+      {reelsInicio && <ReelsViewer posts={posts} startId={reelsInicio} onClose={() => setReelsInicio(null)} user={user} onDeitado={setPostoAberto} />}
 
       {/* Feed do perfil (abre ao tocar numa publicação da grade). */}
       {postoAberto && (

@@ -15,6 +15,10 @@ import LiveStoriesRow from '../components/LiveStoriesRow'
 import { useLiveStories } from '../hooks/useLiveStories'
 import FeedPublisher from '../components/FeedPublisher'
 import ReelsViewer from '../components/ReelsViewer'
+import CarrosselMidias, { Bolinhas, IconeCarrossel } from '../components/CarrosselMidias'
+import { useVisualizacao } from '../hooks/useVisualizacao'
+import { anotarFormato, formatoDe, moldura } from '../lib/formatoVideo'
+import { midiasDoPost, numeroCurto, temVideo } from '../../../shared/midias.mjs'
 import {
   MapPin, Calendar, Clock, Heart, Share2, CalendarDays, PartyPopper,
   BadgePercent, BedDouble, UtensilsCrossed, ShoppingBag, Sparkles,
@@ -391,8 +395,9 @@ let _feedMutedGlobal = true
 const _feedMuteListeners = new Set()
 function setFeedMuted(v) { _feedMutedGlobal = v; _feedMuteListeners.forEach((fn) => fn(v)) }
 
-function FeedVideo({ src, poster }) {
+function FeedVideo({ src, poster, postId, emCarrossel = false, onFormato, onAbrir, titulo }) {
   const ref = useRef(null)
+  useVisualizacao(ref, postId)
   const [muted, setMuted] = useState(_feedMutedGlobal)
 
   // Sincroniza com o mudo global (quando outro vídeo liga/desliga o som).
@@ -446,7 +451,8 @@ function FeedVideo({ src, poster }) {
         poster={poster || undefined}
         muted={muted}
         preload="metadata"
-        autoPlay loop playsInline
+        autoPlay={!emCarrossel} loop playsInline
+        onLoadedMetadata={(e) => { const r = anotarFormato(src, e.currentTarget); if (r) onFormato?.(r) }}
         className="relative z-10 w-full h-full object-cover bg-black"
       />
       <button
@@ -456,8 +462,24 @@ function FeedVideo({ src, poster }) {
       >
         {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
       </button>
+      {/* Em pé, o toque abre a tela cheia. Deitado ou no carrossel, liga o som. */}
+      <button type="button" onClick={onAbrir || toggleMute} tabIndex={onAbrir ? undefined : -1} aria-hidden={onAbrir ? undefined : true}
+        aria-label={onAbrir ? `Assistir ${titulo} em tela cheia` : undefined} className="absolute inset-0 z-20" />
     </>
   )
+}
+
+/** Quantas pessoas assistiram ao vídeo. Aparece a partir da primeira. */
+function Visualizacoes({ post, className }) {
+  const { t } = useTranslation()
+  if (!temVideo(post) || !(post.view_count > 0)) return null
+  return <p className={className}>{t('feedPg.views', { count: post.view_count, n: numeroCurto(post.view_count) })}</p>
+}
+
+function VideoAberto({ post }) {
+  const ref = useRef(null)
+  useVisualizacao(ref, post.id, { comControles: true })
+  return <video ref={ref} src={post.video_url} poster={post.image_url || undefined} controls autoPlay playsInline className="turiva-premium-full-media" />
 }
 
 export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, onDelete, compactDesktop = false, onOpenReels }) {
@@ -470,7 +492,12 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
   const [detailOpen, setDetailOpen] = useState(false)
   // Proporção da foto, como no Instagram: entre 4:5 (em pé) e 1,91:1 (deitada).
   // Assim o cartaz aparece inteiro, sem faixas cinzas nem cortes grandes.
-  const [proporcao, setProporcao] = useState(post.video_url ? 0.8 : 1)
+  const [proporcao, setProporcao] = useState(post.video_url ? moldura(formatoDe(post.video_url) || 0.8) : 1)
+  const [videoDeitado, setVideoDeitado] = useState(formatoDe(post.video_url) >= 1)
+  const midias = midiasDoPost(post)
+  const carrossel = midias.length > 1
+  const [naMidia, setNaMidia] = useState(0)
+  const videoDaVez = (m) => <FeedVideo key={m.url} src={m.url} poster={m.poster} postId={post.id} emCarrossel />
   const detailRef = useRef(null)
   useEffect(() => {
     if (detailOpen && detailRef.current && !detailRef.current.open) detailRef.current.showModal()
@@ -518,7 +545,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
       {compactDesktop ? <div className="turiva-premium-post-inner">
         <button type="button" className="turiva-premium-thumb" onClick={() => setDetailOpen(true)} aria-label={post.video_url ? `Assistir ${post.title}` : `Conhecer ${post.title}`}>
           {post.image_url ? <img src={post.image_url} alt="" loading="lazy" /> : post.video_url ? <video key={post.video_url} src={post.video_url} preload="metadata" muted playsInline onLoadedMetadata={e => { const video = e.currentTarget; if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime === 0) video.currentTime = Math.min(0.5, video.duration / 2) }} /> : <span className="turiva-premium-thumb-fallback"><Globe size={28}/></span>}
-          {post.video_url && <span className="turiva-premium-play"><Play size={18} fill="currentColor"/></span>}
+          {carrossel ? <IconeCarrossel className="absolute right-2 top-2" /> : post.video_url && <span className="turiva-premium-play"><Play size={18} fill="currentColor"/></span>}
         </button>
         <div className="turiva-premium-post-copy">
           <button className="turiva-premium-post-title" onClick={() => setDetailOpen(true)}>{post.title}</button>
@@ -563,16 +590,16 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
       </div>
 
       {/* ── Mídia de ponta a ponta, na proporção da própria foto ── */}
-      <div className="relative w-full overflow-hidden bg-gray-100 turiva-feed-media" style={{ aspectRatio: String(proporcao) }}>
-        {post.video_url ? (
-          <>
-            <FeedVideo src={post.video_url} poster={post.image_url} />
-            {/* Toque no vídeo abre os Reels em tela cheia (o botão de som continua por cima). */}
-            {onOpenReels && <button type="button" onClick={() => onOpenReels(post.id)} aria-label={`Assistir ${post.title} em tela cheia`} className="absolute inset-0 z-20" />}
-          </>
+      <div className="relative w-full overflow-hidden bg-gray-100 turiva-feed-media" style={{ aspectRatio: String(carrossel ? 1 : proporcao) }}>
+        {carrossel ? (
+          <CarrosselMidias itens={midias} titulo={post.title} atual={naMidia} onAtual={setNaMidia} video={videoDaVez} />
+        ) : post.video_url ? (
+          <FeedVideo src={post.video_url} poster={post.image_url} postId={post.id} titulo={post.title}
+            onFormato={(r) => { setVideoDeitado(r >= 1); setProporcao(moldura(r)) }}
+            onAbrir={onOpenReels && !videoDeitado ? () => onOpenReels(post.id) : undefined} />
         ) : post.image_url ? (
           <img src={post.image_url} alt={post.title}
-            onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) setProporcao(Math.min(1.91, Math.max(0.8, w / h))) }}
+            onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) setProporcao(moldura(w / h)) }}
             className="absolute inset-0 w-full h-full object-cover lg:object-contain" draggable={false} />
         ) : (
           <div className={`absolute inset-0 flex items-center justify-center p-6 ${isPromo ? 'bg-gradient-to-br from-emerald-500 to-teal-400' : 'bg-gradient-to-br from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F]'}`}>
@@ -580,6 +607,8 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           </div>
         )}
       </div>
+
+      {carrossel && <Bolinhas total={midias.length} atual={naMidia} className="pt-2.5" />}
 
       {/* ── Ações (curtir · comentar · compartilhar) ── */}
       <div className="flex items-center gap-5 px-4 pt-3">
@@ -609,6 +638,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           {t('feedPg.likesCount', { count: post.like_count })}
         </p>
       )}
+      <Visualizacoes post={post} className="px-4 mt-1 text-[13px] text-gray-500" />
 
       <div className="px-4 py-3 space-y-1.5">
         <p className="text-[14px] text-gray-900">
@@ -654,9 +684,11 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
               <button onClick={openAuthor} className="inline-flex items-center gap-1 text-sm font-semibold text-gray-700">{authorName}<VerifiedBadge tipo={isOperatorPost ? 'agencia' : 'admin'} size={14} /></button>
               <button aria-label="Fechar publicação" onClick={() => detailRef.current?.close()} className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center"><X size={20}/></button>
             </div>
-            {post.video_url ? <video src={post.video_url} poster={post.image_url || undefined} controls autoPlay playsInline className="turiva-premium-full-media"/> : post.image_url && <img src={post.image_url} alt={post.title} className="turiva-premium-full-media"/>}
+            {carrossel ? <><div className="relative mx-auto aspect-square w-full max-w-[60vh] overflow-hidden rounded-[10px]"><CarrosselMidias itens={midias} titulo={post.title} atual={naMidia} onAtual={setNaMidia} video={videoDaVez} /></div><Bolinhas total={midias.length} atual={naMidia} className="mt-3" /></>
+              : post.video_url ? <VideoAberto post={post} /> : post.image_url && <img src={post.image_url} alt={post.title} className="turiva-premium-full-media"/>}
             <h2 className="text-xl font-bold mt-4">{post.title}</h2>
             {post.body && <p className="text-sm text-gray-700 whitespace-pre-line break-words mt-2">{post.body}</p>}
+            <Visualizacoes post={post} className="mt-2 text-xs text-gray-500" />
             <div className="flex flex-wrap gap-3 text-xs text-gray-600 mt-3">{dateLabel && <span>{dateLabel}</span>}{post.event_time && <span>{post.event_time}</span>}{validLabel && isPromo && <span>{t('feedPg.validUntil', { date: validLabel })}</span>}{post.discount_label && <span>{post.discount_label}</span>}{post.location && <span>{post.location}</span>}</div>
             {destination && <a href={destination.url} className="block text-brand font-semibold text-sm mt-3">{destination.name} · {trocarMarca('Guia Turiva')}</a>}
             {publicUrl && <a href={publicUrl} className="block text-brand text-sm mt-2">Abrir publicação</a>}

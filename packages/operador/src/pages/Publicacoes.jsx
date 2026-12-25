@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Grid3x3, Film, PlusSquare, Clock, Play, Trash2, X, ImagePlus } from 'lucide-react'
+import { Grid3x3, Film, PlusSquare, Clock, Trash2, X, ImagePlus } from 'lucide-react'
 import VerifiedBadge, { seloDe } from '../../../turista/src/components/VerifiedBadge.jsx'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import PublicarFeed from '../components/PublicarFeed'
 import StoriesOperador from '../components/StoriesOperador'
+import MarcasDaGrade from '../../../shared/MarcasDaGrade.jsx'
 
 // Publicações do operador organizadas como um perfil do Instagram — o mesmo
 // modelo do Admin (Conteúdo e campanhas › Publicações): cabeçalho com foto,
@@ -83,7 +84,7 @@ export default function Publicacoes() {
               <div key={p.id} className="group relative aspect-square overflow-hidden bg-gray-100">
                 {p.image_url ? <img src={p.image_url} alt={p.title || ''} loading="lazy" className="h-full w-full object-cover" />
                   : <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />}
-                {p.video_url && <span className="absolute left-1.5 top-1.5 text-white drop-shadow"><Play size={14} className="fill-white" /></span>}
+                <MarcasDaGrade p={p} />
                 {p.title && <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-2 pb-1.5 pt-4 text-[11px] font-semibold text-white">{p.title}</span>}
                 <button onClick={() => { if (confirm('Excluir esta publicação?')) del.mutate(p.id) }} disabled={del.isPending} aria-label={'Excluir ' + (p.title || 'publicação')}
                   className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white active:scale-90"><Trash2 size={13} /></button>

@@ -4,6 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Star, MessageCircle, Instagram, Share2, MapPin, Store, Flame, MessagesSquare, CalendarCheck } from 'lucide-react'
 import VerifiedBadge from '../components/VerifiedBadge'
 import { api } from '../lib/api'
+import { NumeroDaGrade } from '../components/GradePublicacoes'
+import { IconeCarrossel } from '../components/CarrosselMidias'
+import { ehCarrossel } from '../../../shared/midias.mjs'
 import { raizDoApp } from '../lib/lojaAtual'
 import { useLoja } from '../loja/LojaContext'
 import { linkCotacao } from '../loja/cotacao'
@@ -114,6 +117,7 @@ export default function LojaAgencia() {
           </> : <section className="pt-1">
             {posts.length ? <div className="-mx-4 grid grid-cols-3 gap-0.5 lg:mx-0 lg:gap-1">{posts.map(p => <Link key={p.id} to={'/eventos/#publicacao-' + p.id} className="relative aspect-square overflow-hidden bg-gray-100">
               {p.image_url ? <img src={p.image_url} alt={p.title || ''} loading="lazy" className="h-full w-full object-cover"/> : <video src={p.video_url + '#t=0.1'} muted playsInline preload="metadata" className="h-full w-full object-cover"/>}
+              {ehCarrossel(p) && <IconeCarrossel/>}<NumeroDaGrade p={p}/>
             </Link>)}</div> : <p className="py-8 text-center text-sm text-gray-500">Ainda não há fotos ou vídeos.</p>}
           </section>}
         </div>

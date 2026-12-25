@@ -3,17 +3,20 @@
 // outro, que toca sozinho. Ícones na lateral: curtir, comentar e
 // compartilhar, com os números reais. Um toque liga/desliga o som e dois
 // toques curtem.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { ChevronLeft, Heart, MessageCircle, Send, Volume2, VolumeX, MapPin } from 'lucide-react'
+import { ChevronLeft, Heart, MessageCircle, Send, Volume2, VolumeX, MapPin, Play } from 'lucide-react'
 import { api } from '../lib/api'
 import { usePostLikes } from '../hooks/usePostLikes'
 import VerifiedBadge from './VerifiedBadge'
+import { useVisualizacao } from '../hooks/useVisualizacao'
+import { anotarFormato, deitado } from '../lib/formatoVideo'
+import { ehCarrossel, numeroCurto as fmt } from '../../../shared/midias.mjs'
 import { CommentsSection } from '../pages/Feed'
 
-const fmt = (n) => new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(Number(n) || 0)
 const logo = `${import.meta.env.BASE_URL}logo-icon.jpeg`
 
 function compartilhar(post) {
@@ -23,7 +26,8 @@ function compartilhar(post) {
   else window.open(`https://wa.me/?text=${encodeURIComponent([texto, url].filter(Boolean).join('\n'))}`, '_blank', 'noopener,noreferrer')
 }
 
-function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) {
+function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor, onDeitado }) {
+  const { t } = useTranslation()
   const video = useRef(null)
   const toques = useRef(null)
   const [coracao, setCoracao] = useState(0)
@@ -31,6 +35,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
   const [comentarios, setComentarios] = useState(false)
   const [legendaAberta, setLegendaAberta] = useState(false)
   const [carregando, setCarregando] = useState(true)
+  useVisualizacao(video, post.id)
 
   useEffect(() => {
     const el = video.current
@@ -76,6 +81,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
     <section className="relative h-[100dvh] w-full snap-start snap-always overflow-hidden bg-black">
       <video ref={video} src={post.image_url ? post.video_url : `${post.video_url}#t=0.1`} poster={post.image_url || undefined}
         loop playsInline muted={mudo} preload="auto" onClick={tocar}
+        onLoadedMetadata={(e) => { if (anotarFormato(post.video_url, e.currentTarget) >= 1) onDeitado(post.id) }}
         onWaiting={() => setCarregando(true)} onPlaying={() => setCarregando(false)} onLoadedData={() => setCarregando(false)}
         className="absolute inset-0 h-full w-full object-cover" />
 
@@ -128,7 +134,10 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
               <span className="line-clamp-1 min-w-0 flex-1">{descricao}</span>
               {longa && <span className="ml-1 shrink-0 font-semibold text-white/70">… mais</span>}
             </button>)}
-        {post.location && <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-white/85"><MapPin size={12} /> {post.location}</p>}
+        {(post.location || post.view_count > 0) && <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-white/85">
+          {post.view_count > 0 && <span className="inline-flex items-center gap-1"><Play size={11} className="fill-white/85" /> {t('feedPg.views', { count: post.view_count, n: fmt(post.view_count) })}</span>}
+          {post.location && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {post.location}</span>}
+        </p>}
       </div>
 
       <CommentsSection postId={post.id} commentCount={post.comment_count || 0} user={user} open={comentarios} setOpen={setComentarios} />
@@ -136,14 +145,16 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor }) 
   )
 }
 
-export default function ReelsViewer({ posts, startId, onClose, user }) {
+// `onDeitado`: vídeo na horizontal não abre aqui; a tela de origem o mostra na publicação.
+export default function ReelsViewer({ posts, startId, onClose, user, onDeitado }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { likedSet, handleLike } = usePostLikes(user)
   // Números sempre atualizados (curtidas e comentários) a partir do feed.
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
   const frescos = useMemo(() => new Map((Array.isArray(feed) ? feed : feed?.data || []).map(p => [p.id, p])), [feed])
-  const lista = useMemo(() => posts.filter(p => p.video_url).map(p => ({ ...p, ...(frescos.get(p.id) || {}) })), [posts, frescos])
+  const [fora, setFora] = useState(0) // vídeos deitados descobertos ao carregar
+  const lista = useMemo(() => posts.filter(p => p.video_url && !ehCarrossel(p)).filter(p => !deitado(p.video_url)).map(p => ({ ...p, ...(frescos.get(p.id) || {}) })), [posts, frescos, fora]) // eslint-disable-line react-hooks/exhaustive-deps
   const [ativo, setAtivo] = useState(startId)
   const [mudo, setMudo] = useState(false)
   const rolagem = useRef(null)
@@ -154,6 +165,18 @@ export default function ReelsViewer({ posts, startId, onClose, user }) {
     if (i > 0 && rolagem.current) rolagem.current.scrollTop = i * rolagem.current.clientHeight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Saiu um vídeo deitado da lista: o que está na tela continua no lugar.
+  useLayoutEffect(() => {
+    const i = lista.findIndex(p => p.id === ativo)
+    if (fora && i >= 0 && rolagem.current) rolagem.current.scrollTop = i * rolagem.current.clientHeight
+  }, [lista.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const naPublicacao = useRef(false)
+  const achouDeitado = (id) => {
+    if (id !== startId) return setFora(n => n + 1)
+    naPublicacao.current = true
+    fechar()
+  }
 
   // Descobre qual vídeo está na tela.
   useEffect(() => {
@@ -170,14 +193,21 @@ export default function ReelsViewer({ posts, startId, onClose, user }) {
   // (arrastar da borda no iPhone, botão voltar no Android) fecha os vídeos e
   // volta para a tela de onde saíram, em vez de sair dela.
   const fecharRef = useRef(onClose)
-  fecharRef.current = onClose
+  fecharRef.current = () => { onClose(); if (naPublicacao.current) onDeitado?.(startId) }
   useEffect(() => {
     window.history.pushState({ ...(window.history.state || {}), turivaVideos: true }, '')
     const voltar = () => fecharRef.current()
     window.addEventListener('popstate', voltar)
     return () => window.removeEventListener('popstate', voltar)
   }, [])
-  const fechar = () => { if (window.history.state?.turivaVideos) window.history.back(); else onClose() }
+  const fechar = () => { if (window.history.state?.turivaVideos) window.history.back(); else fecharRef.current() }
+
+  // O vídeo do feed para enquanto a tela cheia está aberta e volta depois.
+  useEffect(() => {
+    const doFeed = [...document.querySelectorAll('video')].filter(v => !v.paused && !rolagem.current?.contains(v))
+    doFeed.forEach(v => { v.dataset.atras = '1'; v.pause() })
+    return () => doFeed.forEach(v => { delete v.dataset.atras; if (v.isConnected) v.play().catch(() => {}) })
+  }, [])
 
   // Trava a página de trás e fecha com Esc.
   useEffect(() => {
@@ -204,7 +234,7 @@ export default function ReelsViewer({ posts, startId, onClose, user }) {
         {lista.map(p => (
           <div key={p.id} data-id={p.id}>
             <Reel post={p} ativo={ativo === p.id} mudo={mudo} setMudo={setMudo} user={user}
-              curtido={likedSet.has(p.id)} onCurtir={() => user ? handleLike(p.id) : navigate('/login')} onAutor={() => abrirAutor(p)} />
+              curtido={likedSet.has(p.id)} onCurtir={() => user ? handleLike(p.id) : navigate('/login')} onAutor={() => abrirAutor(p)} onDeitado={achouDeitado} />
           </div>
         ))}
       </div>

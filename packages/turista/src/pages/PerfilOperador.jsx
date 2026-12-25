@@ -6,6 +6,10 @@ import { api } from '../lib/api'
 import LiveAvatarStories from '../components/LiveAvatarStories'
 import ProfilePostsFeed from '../components/ProfilePostsFeed'
 import ReelsViewer from '../components/ReelsViewer'
+import { NumeroDaGrade } from '../components/GradePublicacoes'
+import { IconeCarrossel } from '../components/CarrosselMidias'
+import { anotarFormato, deitado } from '../lib/formatoVideo'
+import { ehCarrossel } from '../../../shared/midias.mjs'
 import VerifiedBadge from '../components/VerifiedBadge'
 import TourCard from '../components/tours/TourCard'
 import { setPreferredOp } from '../lib/preferredOp'
@@ -179,12 +183,13 @@ export default function PerfilOperador() {
               <div className="mx-4 mt-4 grid grid-cols-3 gap-1 overflow-hidden rounded-2xl lg:mx-0 lg:grid-cols-5">
                 {posts.map((p) => (
                   <button key={p.id} type="button" aria-label={'Abrir ' + (p.video_url ? 'vídeo' : 'publicação') + (p.title ? ': ' + p.title : '')}
-                    onClick={() => (p.video_url ? setVideoAberto(p.id) : setPostoAberto(p.id))}
+                    onClick={() => (p.video_url && !ehCarrossel(p) && !deitado(p.video_url) ? setVideoAberto(p.id) : setPostoAberto(p.id))}
                     className="relative aspect-[4/5] overflow-hidden bg-black/5 active:opacity-80">
                     {p.image_url
                       ? <img src={p.image_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                      : <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
-                    {p.video_url && <span className="absolute right-1.5 top-1.5 text-white drop-shadow"><Play size={14} className="fill-white" /></span>}
+                      : <video src={`${p.video_url}#t=0.1`} onLoadedMetadata={(e) => anotarFormato(p.video_url, e.currentTarget)} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" />}
+                    {ehCarrossel(p) ? <IconeCarrossel /> : p.video_url && <span className="absolute right-1.5 top-1.5 text-white drop-shadow"><Play size={14} className="fill-white" /></span>}
+                    <NumeroDaGrade p={p} />
                   </button>
                 ))}
               </div>
@@ -193,7 +198,7 @@ export default function PerfilOperador() {
         )}
       </main>
 
-      {videoAberto && <ReelsViewer posts={posts} startId={videoAberto} onClose={() => setVideoAberto(null)} user={user} />}
+      {videoAberto && <ReelsViewer posts={posts} startId={videoAberto} onClose={() => setVideoAberto(null)} user={user} onDeitado={setPostoAberto} />}
       {postoAberto && <ProfilePostsFeed posts={posts} startId={postoAberto} onClose={() => setPostoAberto(null)} user={user} title={op?.full_name} />}
     </div>
   )

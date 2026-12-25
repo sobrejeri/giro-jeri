@@ -7,13 +7,19 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Grid3x3, Clapperboard, BookOpen, Heart, Play } from 'lucide-react'
 import { placeIcon, toneFor } from '../pages/JeriGuide'
+import { IconeCarrossel } from './CarrosselMidias'
+import { anotarFormato, deitado } from '../lib/formatoVideo'
+import { ehCarrossel, numeroCurto, soVideo, temVideo } from '../../../shared/midias.mjs'
 
-function Curtidas({ n }) {
-  const curtidas = Number(n) || 0
-  if (!curtidas) return null
+// Embaixo da miniatura: vídeo mostra as visualizações; foto, as curtidas.
+export function NumeroDaGrade({ p }) {
+  const video = temVideo(p)
+  const n = Number(video ? p.view_count : p.like_count) || 0
+  if (!n) return null
+  const Icone = video ? Play : Heart
   return (
-    <span className="absolute left-1.5 bottom-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]">
-      <Heart size={12} className="fill-white" /> {curtidas}
+    <span aria-label={`${n} ${video ? 'visualizações' : 'curtidas'}`} className="absolute left-1.5 bottom-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]">
+      <Icone size={12} className="fill-white" /> {numeroCurto(n)}
     </span>
   )
 }
@@ -24,8 +30,9 @@ export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, pla
   const [aba, setAba] = useState('imagens')
   const carregando = posts === null
   const lista = (posts || []).filter((p) => p.image_url || p.video_url)
-  const imagens = lista.filter((p) => !p.video_url)
-  const videos = lista.filter((p) => p.video_url)
+  // Carrossel com foto fica em Imagens; só com vídeos, em Vídeos.
+  const imagens = lista.filter((p) => !soVideo(p))
+  const videos = lista.filter(soVideo)
   const destinos = Array.isArray(guia) ? guia : []
 
   const abas = [
@@ -91,20 +98,20 @@ export default function GradePublicacoes({ posts, onOpen, onOpenVideo, guia, pla
       ) : (
         <div className="grid grid-cols-3 gap-[2px] lg:gap-1">
           {itens.map((p) => (
-            <button key={p.id} type="button" onClick={() => (aba === 'videos' && onOpenVideo ? onOpenVideo(p.id) : onOpen?.(p.id))} aria-label={p.title || 'Abrir publicação'}
+            <button key={p.id} type="button" onClick={() => (aba === 'videos' && onOpenVideo && !ehCarrossel(p) && !deitado(p.video_url) ? onOpenVideo(p.id) : onOpen?.(p.id))} aria-label={p.title || 'Abrir publicação'}
               className={`${quadro} ${aba === 'videos' ? 'aspect-[9/16]' : 'aspect-[4/5]'}`}>
               {p.image_url ? (
                 <img src={p.image_url} alt={p.title || ''} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
               ) : (
                 // Vídeo sem capa: o 1º quadro (#t=0.1) no lugar da miniatura.
-                <video src={`${p.video_url}#t=0.1`} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
+                <video src={`${p.video_url}#t=0.1`} onLoadedMetadata={(e) => anotarFormato(p.video_url, e.currentTarget)} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
               )}
-              {p.video_url && (
+              {ehCarrossel(p) ? <IconeCarrossel /> : p.video_url && (
                 <span className="absolute top-1.5 right-1.5 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.6)]">
                   {aba === 'videos' ? <Play size={15} className="fill-white" /> : <Clapperboard size={16} />}
                 </span>
               )}
-              <Curtidas n={p.like_count} />
+              <NumeroDaGrade p={p} />
               <span className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors" />
             </button>
           ))}

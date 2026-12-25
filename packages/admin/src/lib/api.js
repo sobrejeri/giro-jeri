@@ -371,6 +371,7 @@ export const api = {
   updateGuideContent: (id,body) => request(`/api/guide-content/admin/${encodeURIComponent(id)}`, {method:'PUT',body}),
   deleteGuideContent: id => request(`/api/guide-content/admin/${encodeURIComponent(id)}`, {method:'DELETE'}),
   getFeedPosts:   ()         => request('/api/feed/admin'),
+  getFeedMidias:  ()         => request('/api/feed/midias'),
   createFeedPost: (body)     => request('/api/feed', { method: 'POST', body }),
   updateFeedPost: (id, body) => request(`/api/feed/${id}`, { method: 'PUT', body }),
   deleteFeedPost: (id)       => request(`/api/feed/${id}`, { method: 'DELETE' }),

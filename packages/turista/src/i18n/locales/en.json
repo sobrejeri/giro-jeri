@@ -950,6 +950,8 @@
     "edit": "Edit",
     "delete": "Delete",
     "likesCount": "{{count}} likes",
+    "views_one": "{{n}} view",
+    "views_other": "{{n}} views",
     "showMore": "see more",
     "showLess": "see less",
     "validUntil": "Valid until {{date}}",

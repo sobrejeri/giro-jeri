@@ -1,34 +1,11 @@
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { X, ImagePlus, Loader2, CalendarDays, BadgePercent, Film, ChevronLeft } from 'lucide-react'
+import { X, ImagePlus, Loader2, CalendarDays, BadgePercent, ChevronLeft } from 'lucide-react'
 import { api } from '../lib/api'
 import { guidePlaces } from '../lib/guidePlaces.mjs'
-
-const MAX_VIDEO_BYTES = 60 * 1024 * 1024 // 60 MB
-
-// Redimensiona a imagem no cliente e devolve um data URL JPEG (base64).
-function fileToResizedDataUrl(file, max = 1280, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = reject
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onerror = reject
-      img.onload = () => {
-        const scale  = Math.min(1, max / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width  = Math.round(img.width  * scale)
-        canvas.height = Math.round(img.height * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = ev.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
+import EditorMidias, { PreviaMidia, useMidias } from '../../../shared/EditorMidias.jsx'
 
 /**
  * FeedPublisher — compositor/editor de posts do Descubra (admin/operador).
@@ -41,21 +18,14 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
   const editing = !!post?.id
   const destinations = useQuery({queryKey:['guide-destinations'],queryFn:()=>api.getGuideDestinations(),retry:false})
   const destinationOptions=[...guidePlaces,...(Array.isArray(destinations.data?.data)?destinations.data.data:[])]
-  const fileRef = useRef(null)
-  const videoRef = useRef(null)
+  const midias = useMidias(api, post)
 
   const [step, setStep] = useState(editing ? 'details' : 'media')  // 'media' | 'details'
 
   const [kind,     setKind]     = useState(post?.kind || 'event')
   const [title,    setTitle]    = useState(post?.title || '')
   const [body,     setBody]     = useState(post?.body || '')
-  const [imageUrl, setImageUrl] = useState(post?.image_url || '')
-  const [preview,  setPreview]  = useState(post?.image_url || '')
-  const [uploading, setUploading] = useState(false)
   const [error,    setError]    = useState('')
-  const [videoUrl,      setVideoUrl]      = useState(post?.video_url || '')
-  const [uploadingVideo, setUploadingVideo] = useState(false)
-  const [videoPct,       setVideoPct]       = useState(0)
 
   const [eventDate,     setEventDate]     = useState(post?.event_date || '')
   const [eventTime,     setEventTime]     = useState(post?.event_time || '')
@@ -65,65 +35,8 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
   const [validUntil,    setValidUntil]    = useState(post?.valid_until || '')
 
   const isPromo = kind === 'promo'
-  const temMidia = !!(imageUrl || videoUrl || preview)
-  const ocupado  = uploading || uploadingVideo
-
-  async function handleFile(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setError('')
-    setUploading(true)
-    setPreview(URL.createObjectURL(file))
-    try {
-      const dataUrl = await fileToResizedDataUrl(file)
-      const result  = await api.uploadSiteImage(dataUrl, 'feed')
-      const url = result?.url || (typeof result === 'string' ? result : null)
-      if (!url) throw new Error(t('publisherCmp.errors.uploadImage'))
-      setImageUrl(url)
-    } catch (err) {
-      setError(err?.message || t('publisherCmp.errors.sendImage'))
-      setPreview(post?.image_url || '')
-      setImageUrl(post?.image_url || '')
-    } finally {
-      setUploading(false)
-      e.target.value = ''
-    }
-  }
-
-  async function handleVideo(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setError('')
-    if (file.size > MAX_VIDEO_BYTES) {
-      setError('Vídeo muito grande (máx. 60 MB). Use um vídeo mais curto ou de menor resolução.')
-      e.target.value = ''
-      return
-    }
-    setUploadingVideo(true)
-    setVideoPct(0)
-    try {
-      const ct  = (file.type || 'video/mp4').split(';')[0].trim()
-      const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4'
-      const { signed_url, public_url } = await api.getStorageSignedUrl({ filename: `feed-video.${ext}`, content_type: ct })
-      if (!signed_url) throw new Error('Não foi possível gerar URL de upload')
-      await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest()
-        xhr.open('PUT', signed_url)
-        xhr.setRequestHeader('Content-Type', ct)
-        xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setVideoPct(Math.round((ev.loaded / ev.total) * 100)) }
-        xhr.onload  = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Erro ${xhr.status} ao enviar`)))
-        xhr.onerror = () => reject(new Error('Falha de rede'))
-        xhr.send(file)
-      })
-      setVideoUrl(public_url)
-    } catch (err) {
-      setError(err?.message || 'Erro ao enviar o vídeo')
-    } finally {
-      setUploadingVideo(false)
-      setVideoPct(0)
-      e.target.value = ''
-    }
-  }
+  const temMidia = midias.itens.length > 0
+  const ocupado  = midias.ocupado
 
   const save = useMutation({
     mutationFn: () => {
@@ -131,8 +44,7 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
         kind,
         title:          title.trim(),
         body:           body.trim() || null,
-        image_url:      imageUrl || null,
-        video_url:      videoUrl || null,
+        ...midias.campos(),
         location:       location.trim() || null,
         ...(destinationSlug||post?.destination_slug?{destination_slug:destinationSlug||null}:{}),
         is_published:   true,
@@ -148,14 +60,6 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
   })
 
   const canSave = title.trim().length > 0 && !ocupado && !save.isPending
-
-  // Inputs de arquivo (ficam montados nos dois passos).
-  const inputs = (
-    <>
-      <input ref={fileRef}  type="file" accept="image/*" onChange={handleFile}  className="hidden" />
-      <input ref={videoRef} type="file" accept="video/mp4,video/webm,video/quicktime,video/*" onChange={handleVideo} className="hidden" />
-    </>
-  )
 
   // Portal p/ document.body: escapa do wrapper do PullToRefresh (transform),
   // que prenderia o position:fixed e abriria o compositor no fim da página.
@@ -196,41 +100,7 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
         {/* ── PASSO 1: mídia (galeria) ─────────────────────────────────────── */}
         {step === 'media' ? (
           <div className="px-5 py-4 space-y-3 overflow-y-auto">
-            <button onClick={() => fileRef.current?.click()}
-              className="w-full aspect-[4/5] rounded-2xl border-2 border-dashed border-gray-200 overflow-hidden flex items-center justify-center bg-gray-50 relative active:scale-[0.99] transition-transform">
-              {videoUrl ? (
-                <video src={videoUrl} className="w-full h-full object-cover bg-black" muted playsInline />
-              ) : preview ? (
-                <img src={preview} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <div className="text-center text-gray-400">
-                  <ImagePlus size={32} className="mx-auto mb-1.5" />
-                  <p className="text-[13px] font-medium text-gray-500">{t('publisherCmp.pickFromGallery', 'Selecionar da galeria')}</p>
-                  <p className="text-[11px]">{t('publisherCmp.pickHint', 'Toque para escolher uma foto')}</p>
-                </div>
-              )}
-              {uploading && <div className="absolute inset-0 bg-black/40 flex items-center justify-center"><Loader2 size={26} className="text-white animate-spin" /></div>}
-            </button>
-
-            {/* Trocar foto + vídeo (reels) */}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => fileRef.current?.click()} disabled={ocupado}
-                className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-700 active:scale-[0.99] transition-transform disabled:opacity-60">
-                <ImagePlus size={15} className="text-brand" /> {preview ? t('publisherCmp.changePhoto', 'Trocar foto') : t('publisherCmp.photo', 'Foto')}
-              </button>
-              <button type="button" onClick={() => videoRef.current?.click()} disabled={uploadingVideo}
-                className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-700 active:scale-[0.99] transition-transform disabled:opacity-60">
-                {uploadingVideo
-                  ? <><Loader2 size={15} className="animate-spin" /> {videoPct}%</>
-                  : <><Film size={15} className="text-brand" /> {videoUrl ? t('publisherCmp.changeVideo', 'Trocar vídeo') : t('publisherCmp.video', 'Vídeo (reels)')}</>}
-              </button>
-            </div>
-            {videoUrl && (
-              <button type="button" onClick={() => setVideoUrl('')} className="text-[12px] font-semibold text-red-500 active:opacity-70">
-                {t('publisherCmp.removeVideo', 'Remover vídeo')}
-              </button>
-            )}
-            <p className="text-[11px] text-gray-400">{t('publisherCmp.videoNote', 'Opcional: com vídeo, o post vira um reels. Máx. 60 MB.')}</p>
+            <EditorMidias m={midias} />
             {error && <p className="text-[12px] text-red-500">{error}</p>}
           </div>
         ) : (
@@ -241,12 +111,8 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
               <div className="flex gap-3">
                 <button onClick={() => setStep('media')}
                   className="w-[76px] h-[95px] rounded-xl overflow-hidden bg-gray-100 shrink-0 relative">
-                  {videoUrl
-                    ? <video src={videoUrl} className="w-full h-full object-cover bg-black" muted playsInline />
-                    : preview
-                      ? <img src={preview} alt="" className="w-full h-full object-cover" />
-                      : <div className="w-full h-full flex items-center justify-center text-gray-300"><ImagePlus size={22} /></div>}
-                  {videoUrl && <span className="absolute bottom-1 right-1"><Film size={13} className="text-white drop-shadow" /></span>}
+                  {temMidia ? <PreviaMidia m={midias.itens[0]} /> : <span className="flex h-full w-full items-center justify-center text-gray-300"><ImagePlus size={22} /></span>}
+                  {midias.itens.length > 1 && <span className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-[11px] font-semibold text-white">{midias.itens.length}</span>}
                 </button>
                 <textarea value={title} onChange={e => setTitle(e.target.value)} rows={4}
                   placeholder={t('publisherCmp.captionPlaceholder', 'Adicione uma legenda...')}
@@ -318,7 +184,6 @@ export default function FeedPublisher({ post, onClose, onSaved }) {
             </div>
           </>
         )}
-        {inputs}
       </div>
     </>,
     document.body,

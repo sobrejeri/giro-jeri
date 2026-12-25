@@ -42,6 +42,13 @@ export function renderPublicPost(post, destination = null) {
   const json = JSON.stringify(schema || {'@context':'https://schema.org','@type':'Article',headline:title,description,url,publisher:{'@type':'Organization',name:'Turiva Brasil',url:SITE+'/'},...(image?{image:[image]}:{}),...(uploaded?{datePublished:uploaded}:{})}).replace(/</g,'\\u003c');
   // Sem capa, "#t=0.1" faz o iPhone mostrar o primeiro quadro em vez de um quadro preto.
   const media = video ? '<video controls playsinline preload="metadata" src="'+esc(video)+(image?'':'#t=0.1')+'"'+(image?' poster="'+esc(image)+'"':'')+'></video>' : image ? '<img src="'+esc(image)+'" alt="'+esc(title)+'">' : '';
+  // Carrossel: as outras mídias vêm ao lado da capa e passam com o dedo.
+  const outras = (Array.isArray(post.media) && post.media.length > 1 ? post.media.slice(1) : []).map((m, i) => {
+    const src = mediaUrl(m?.url), capa = mediaUrl(m?.poster);
+    if (!src) return '';
+    return m.type === 'video' ? '<video controls playsinline preload="metadata" src="'+esc(src)+(capa?'':'#t=0.1')+'"'+(capa?' poster="'+esc(capa)+'"':'')+'></video>'
+      : '<img loading="lazy" src="'+esc(src)+'" alt="'+esc(title)+' — '+(i+2)+'">';
+  }).filter(Boolean);
   const day = iso => esc(iso.slice(0,10).split('-').reverse().join('/'));
   const sameDay = updated && uploaded && updated.slice(0,10) === uploaded.slice(0,10);
   const dates = uploaded ? '<p class="date">Publicado em <time datetime="'+esc(uploaded)+'">'+day(uploaded)+'</time>'+
@@ -61,6 +68,8 @@ export function renderPublicPost(post, destination = null) {
     '.avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:99px;background:linear-gradient(135deg,#ff8a2a,#e24a00);color:#fff;font-weight:800}'+
     '.author strong{display:block;font-size:14px;line-height:1.2}.author div span{display:block;font-size:12.5px;color:#6b7280}'+
     '.media{background:#000;display:flex;justify-content:center}.media img,.media video{display:block;width:100%;max-height:82vh;object-fit:contain;background:#000}'+
+    '.media.varias{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory}.media.varias>*{flex:0 0 100%;width:100%;aspect-ratio:1;object-fit:cover;max-height:none;scroll-snap-align:center}'+
+    '.dica{margin:0;padding:8px 16px 0;font-size:12.5px;color:#6b7280;text-align:center}'+
     '.text{padding:14px 16px 8px}h1{margin:0 0 6px;font-size:20px;line-height:1.25;letter-spacing:-.01em}'+
     '.body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#374151}.date{margin:10px 0 0;font-size:12.5px;color:#6b7280}'+
     '.dest{display:flex;align-items:center;gap:12px;margin:12px 16px 0;padding:12px;border:1px solid #e5e7eb;border-radius:14px;text-decoration:none}.dest:hover{border-color:#e35400}'+
@@ -72,7 +81,7 @@ export function renderPublicPost(post, destination = null) {
     'footer{margin:28px auto 0;padding:18px 16px 28px;max-width:520px;border-top:1px solid #f0f0f0;font-size:12.5px;color:#6b7280;text-align:center}footer a{color:#6b7280}'+
     'a:focus-visible{outline:2px solid #c24400;outline-offset:2px}'+
     '@media (min-width:900px){body{background:#f4f5f7}.top{padding:0 24px}.post{max-width:1040px;margin:28px auto 0;display:grid;grid-template-columns:minmax(0,1fr) 380px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden}'+
-    '.media{grid-row:1/span 6;grid-column:1;min-height:560px;align-items:center}.media img,.media video{max-height:86vh}.side{grid-column:2;display:flex;flex-direction:column;border-left:1px solid #f0f0f0;padding-bottom:16px}'+
+    '.media{grid-row:1/span 6;grid-column:1;min-height:560px;align-items:center}.media.varias{min-height:0;align-self:start}.media:not(.varias)>*{max-height:86vh}.side{grid-column:2;display:flex;flex-direction:column;border-left:1px solid #f0f0f0;padding-bottom:16px}'+
     '.author{order:0;border-bottom:1px solid #f0f0f0}footer{background:transparent;border:0;max-width:1040px}}';
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
     '<title>'+esc(title)+' | Turiva Brasil</title><meta name="description" content="'+esc(description)+'">'+
@@ -82,8 +91,9 @@ export function renderPublicPost(post, destination = null) {
     (json?'<script type="application/ld+json">'+json+'</script>':'')+
     '<style>'+css+'</style></head><body>'+
     '<header class="top"><a class="back" href="'+SITE+'/eventos/" aria-label="Voltar à Descubra a Vila">'+back+'</a><a class="brand" href="'+SITE+'/"><b>Turiva</b> Brasil</a></header>'+
-    '<main><article class="post">'+(media?'<div class="media">'+media+'</div>':'')+'<div class="side">'+
+    '<main><article class="post">'+(media?'<div class="media'+(outras.length?' varias" tabindex="0" role="group" aria-label="'+(outras.length+1)+' fotos e vídeos':'')+'">'+media+outras.join('')+'</div>':'')+'<div class="side">'+
     '<div class="author"><span class="avatar" aria-hidden="true">T</span><div><strong>Turiva Brasil</strong>'+(location?'<span>'+esc(location)+'</span>':'')+'</div></div>'+
+    (outras.length?'<p class="dica">Arraste para o lado: '+(outras.length+1)+' fotos e vídeos</p>':'')+
     '<div class="text"><h1>'+esc(title)+'</h1>'+(body?'<p class="body">'+esc(body)+'</p>':'')+dates+'</div>'+
     (destination?'<a class="dest" href="'+esc(destination.url)+'"><span class="ic">'+pin+'</span><span class="grow"><small>Conheça o destino</small><strong>'+esc(destination.name)+'</strong></span>'+arrow+'</a>':'')+
     '<section class="plan" aria-labelledby="planeje"><h2 id="planeje">Planeje sua visita</h2><p>Passeios e transfers com reserva e pagamento pela Turiva.</p>'+
@@ -128,7 +138,8 @@ export function createPublicSeoRouter(db) {
     try {
       if(!UUID.test(req.params.id)) return res.status(404).type('text').send('Publicação não encontrada');
       const query = fields => db.from('feed_posts').select(fields).eq('is_published',true).eq('id',req.params.id.toLowerCase()).maybeSingle();
-      let {data,error} = await query(FIELDS + ',destination_slug');
+      let {data,error} = await query(FIELDS + ',destination_slug,media');
+      if (['42703','PGRST204'].includes(error?.code)) ({data,error} = await query(FIELDS + ',destination_slug'));
       if (['42703','PGRST204'].includes(error?.code)) ({data,error} = await query(FIELDS));
       if(error) throw error;
       if(!data||!clean(data.title)) return res.set('X-Robots-Tag','noindex').status(404).type('text').send('Publicação não encontrada');

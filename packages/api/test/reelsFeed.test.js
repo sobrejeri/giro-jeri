@@ -10,7 +10,7 @@ const perfil = ler('../../turista/src/pages/PerfilPublico.jsx')
 
 test('reels deslizam um vídeo por vez e só com vídeos', () => {
   assert.match(reels, /snap-y snap-mandatory/)
-  assert.match(reels, /posts\.filter\(p => p\.video_url\)/)
+  assert.match(reels, /posts\.filter\(p => p\.video_url && !ehCarrossel\(p\)\)/)
   assert.match(reels, /IntersectionObserver/)
 })
 

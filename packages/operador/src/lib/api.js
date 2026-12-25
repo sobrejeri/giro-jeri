@@ -391,6 +391,7 @@ export const api = {
 
   // Feed — publicação do operador (atribuída a ele; some ao ser excluída)
   getFeed:             ()      => request('/api/feed'),
+  getFeedMidias:       ()      => request('/api/feed/midias'),
   createPost:          (body)  => request('/api/feed', { method: 'POST', body }),
   deletePost:          (id)    => request('/api/feed/' + id, { method: 'DELETE' }),
   uploadSiteImage:     (photo_data, name) => request('/api/admin/site-image', { method: 'POST', body: { photo_data, name } }),

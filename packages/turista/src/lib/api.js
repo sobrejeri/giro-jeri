@@ -266,6 +266,8 @@ export const api = {
   addComment:     (postId, body) => request(`/api/feed/${postId}/comments`, { method: 'POST', body: { body } }),
   deleteComment:  (id)         => request(`/api/feed/comments/${id}`, { method: 'DELETE' }),
   // Publicação no feed (admin): criar / editar / excluir posts (evento/promo)
+  getFeedMidias:  ()           => request('/api/feed/midias'),
+  registrarVisualizacao: (id)  => request(`/api/feed/${id}/view`, { method: 'POST' }),
   createPost:     (body)       => request('/api/feed',        { method: 'POST',   body }),
   updatePost:     (id, body)   => request(`/api/feed/${id}`,  { method: 'PUT',    body }),
   deletePost:     (id)         => request(`/api/feed/${id}`,  { method: 'DELETE' }),

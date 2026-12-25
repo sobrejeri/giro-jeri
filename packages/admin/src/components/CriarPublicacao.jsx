@@ -14,6 +14,7 @@ import { IconeDestaque } from './IconesPublicacao'
 import { api } from '../lib/api'
 import { guidePlaces } from '../../../turista/src/lib/guidePlaces.mjs'
 import { fileToResizedDataUrl, trimVideoTo30s, MAX_VIDEO_BYTES } from '../pages/Stories'
+import EditorMidias, { PreviaMidia, useMidias } from '../../../shared/EditorMidias.jsx'
 
 const POST_VAZIO = { kind: 'event', title: '', body: '', event_date: '', event_time: '', location: '', destination_slug: '', discount_label: '', valid_until: '', is_published: true }
 
@@ -57,7 +58,8 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
   const qc = useQueryClient()
   const [modo, setModo] = useState(modoInicial)
   const [etapa, setEtapa] = useState(1)
-  const [midia, setMidia] = useState({ url: '', tipo: 'image', previa: '' })
+  const [midia, setMidia] = useState({ url: '', tipo: 'image', previa: '' }) // do story
+  const midias = useMidias(api)                                             // do post: até 10
   const [enviando, setEnviando] = useState(false)
   const [pct, setPct] = useState(0)
   const [erro, setErro] = useState('')
@@ -67,9 +69,9 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
 
   useEffect(() => {
     if (!aberto) return
-    setModo(modoInicial); setEtapa(1); setMidia({ url: '', tipo: 'image', previa: '' }); setErro(''); setPct(0)
+    setModo(modoInicial); setEtapa(1); setMidia({ url: '', tipo: 'image', previa: '' }); midias.definir([]); setErro(''); setPct(0)
     setPost(POST_VAZIO); setStory({ legenda: '', destaque: '', novoTitulo: '', duracao: 15 }); setAberta('')
-  }, [aberto, modoInicial])
+  }, [aberto, modoInicial]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: highlights = [] } = useQuery({ queryKey: ['stories-admin'], queryFn: () => api.getStories(), enabled: aberto })
   const destinos = useQuery({ queryKey: ['guide-destinations-public'], queryFn: () => api.getPublicGuideDestinations(), retry: false, enabled: aberto })
@@ -87,14 +89,13 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
     e.target.value = ''
     if (!file) return
     const video = file.type.startsWith('video/')
-    if (video && modo !== 'story') { setErro('Para post, use uma foto. Vídeo vai como story.'); return }
     if (!video && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { setErro('Use uma foto JPEG, PNG ou WebP.'); return }
     setErro(''); setEnviando(true); setPct(0)
     setMidia({ url: '', tipo: video ? 'video' : 'image', previa: URL.createObjectURL(file) })
     if (video) setStory((s) => ({ ...s, duracao: 30 }))
     try {
       const url = video ? await enviarVideo(file, setPct)
-        : (await api.uploadSiteImage(await fileToResizedDataUrl(file), modo === 'story' ? 'stories' : 'feed')).url
+        : (await api.uploadSiteImage(await fileToResizedDataUrl(file), 'stories')).url
       setMidia((m) => ({ ...m, url }))
     } catch (err) {
       setErro(err?.message || 'Não foi possível enviar o arquivo.')
@@ -102,12 +103,21 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
     } finally { setEnviando(false) }
   }
 
+  // Trocar entre POST e STORY leva junto a mídia já enviada.
+  function trocarModo(novo) {
+    if (modo === novo) return
+    const primeiraMidia = midias.itens[0]
+    if (novo === 'story' && primeiraMidia) setMidia({ url: primeiraMidia.url, tipo: primeiraMidia.type, previa: primeiraMidia.previa })
+    if (novo === 'post' && midia.url && !midias.itens.length) midias.definir([{ type: midia.tipo, url: midia.url }])
+    setErro(''); setModo(novo)
+  }
+
   const compartilhar = useMutation({
     mutationFn: async () => {
       if (modo === 'post') {
         const promo = post.kind === 'promo'
         return api.createFeedPost({
-          kind: post.kind, title: post.title.trim(), body: post.body.trim() || null, image_url: midia.url || null,
+          kind: post.kind, title: post.title.trim(), body: post.body.trim() || null, ...midias.campos(),
           event_date: promo ? null : (post.event_date || null), event_time: post.event_time || null,
           location: post.location.trim() || null, ...(post.destination_slug ? { destination_slug: post.destination_slug } : {}),
           discount_label: promo ? (post.discount_label || null) : null, valid_until: promo ? (post.valid_until || null) : null,
@@ -128,15 +138,17 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
   })
 
   if (!aberto) return null
-  const podeAvancar = modo === 'post' ? !enviando : (!!midia.url && !enviando)
+  const ocupado = enviando || midias.ocupado
+  const podeAvancar = modo === 'post' ? !ocupado : (!!midia.url && !enviando)
   const podeCompartilhar = modo === 'post'
-    ? post.title.trim().length > 0 && !enviando
+    ? post.title.trim().length > 0 && !ocupado
     : !!midia.url && (story.destaque || story.novoTitulo.trim()) && !enviando
   const destaqueNome = story.destaque ? highlights.find((h) => h.id === story.destaque)?.title : story.novoTitulo ? `Novo: ${story.novoTitulo}` : ''
   const fmtData = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
   const titulo = modo === 'post' ? 'Novo post' : 'Novo story'
 
-  const previa = midia.previa
+  const primeira = midias.itens[0]
+  const previa = modo === 'post' ? (primeira && <PreviaMidia m={primeira} />) : midia.previa
     ? (midia.tipo === 'video' ? <video src={midia.previa} className="w-full h-full object-cover" muted playsInline autoPlay loop /> : <img src={midia.previa} alt="" className="w-full h-full object-cover" />)
     : null
 
@@ -157,13 +169,14 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
         {etapa === 1 ? (
           <>
             {/* Etapa 1: escolher a mídia */}
-            <label className={`relative flex-1 min-h-0 bg-black flex items-center justify-center ${enviando ? '' : 'cursor-pointer'}`}>
+            {modo === 'post' ? (
+              <EditorMidias m={midias} escuro altura="min-h-0" className="min-h-0 flex-1 p-3 sm:p-4" dica="Sem foto? Toque em “Avançar”: o post usa o fundo laranja da Turiva." />
+            ) : <label className={`relative flex-1 min-h-0 bg-black flex items-center justify-center ${enviando ? '' : 'cursor-pointer'}`}>
               {previa || (
                 <span className="flex flex-col items-center gap-4 text-gray-300 px-6 text-center">
                   <ImagePlus size={64} strokeWidth={1.2} />
-                  <span className="text-[19px] font-semibold text-gray-100">{modo === 'post' ? 'Escolha a foto da publicação' : 'Escolha a foto ou o vídeo do story'}</span>
+                  <span className="text-[19px] font-semibold text-gray-100">Escolha a foto ou o vídeo do story</span>
                   <span className="inline-flex h-10 items-center px-5 rounded-lg bg-sky-500 text-white text-[14px] font-semibold">Selecionar do dispositivo</span>
-                  {modo === 'post' && <span className="text-[12px] text-gray-500">Sem foto? Toque em “Avançar”: o post usa o fundo laranja da Turiva.</span>}
                 </span>
               )}
               {enviando && (
@@ -174,15 +187,15 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
               )}
               {midia.url && !enviando && <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[12px] font-semibold text-white">Trocar</span>}
               <input type="file" className="hidden" disabled={enviando}
-                accept={modo === 'story' ? 'image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/*' : 'image/jpeg,image/png,image/webp'} onChange={escolher} />
-            </label>
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/*" onChange={escolher} />
+            </label>}
             {erro && <p className="px-4 py-2 text-[13px] text-red-400 bg-red-950/40">{erro}</p>}
             {/* POST | STORY, como a barra de modos do Instagram */}
             <div className="shrink-0 flex justify-center py-4">
               <div className="inline-flex rounded-full bg-gray-800/90 p-1" role="group" aria-label="Tipo de publicação">
                 {[['post', 'POST'], ['story', 'STORY']].map(([id, rotulo]) => (
-                  <button key={id} type="button" aria-pressed={modo === id} disabled={enviando}
-                    onClick={() => { if (modo !== id) { setModo(id); if (midia.tipo === 'video' && id === 'post') setMidia({ url: '', tipo: 'image', previa: '' }) } }}
+                  <button key={id} type="button" aria-pressed={modo === id} disabled={ocupado}
+                    onClick={() => trocarModo(id)}
                     className={`h-10 px-6 rounded-full text-[14px] font-bold tracking-[.12em] transition-colors ${modo === id ? 'bg-gray-100 text-gray-900' : 'text-gray-400'}`}>
                     {rotulo}
                   </button>
@@ -195,7 +208,8 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
             {/* Etapa 2: legenda e opções */}
             <div className="flex-1 min-h-0 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="p-4 md:p-6 md:border-r md:border-gray-800 flex justify-center md:items-start">
-                <div className="w-[52%] md:w-full max-w-[420px] aspect-[4/5] rounded-xl overflow-hidden bg-gray-900">
+                <div className={`relative w-[52%] md:w-full max-w-[420px] rounded-xl overflow-hidden bg-gray-900 ${modo === 'post' && midias.itens.length > 1 ? 'aspect-square' : 'aspect-[4/5]'}`}>
+                  {modo === 'post' && midias.itens.length > 1 && <span className="absolute right-3 top-3 z-10 rounded-full bg-black/65 px-2.5 py-1 text-[12px] font-semibold text-white">1/{midias.itens.length}</span>}
                   {previa || <div className="w-full h-full bg-gradient-to-br from-[#FF6A00] via-[#FF8A3D] to-[#1A4D5F] flex items-end p-4"><span className="text-white font-bold text-[18px] leading-tight">{post.title || 'Sua publicação'}</span></div>}
                 </div>
               </div>
