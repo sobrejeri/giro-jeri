@@ -2,7 +2,7 @@
 // Nunca imprime dados pessoais e nunca repete um envio: cada etapa pede permissão ao servidor.
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { PORTAL, ErroDoPortal, centavos, abrirPagina, aquecer, baixar, conferir, consultar, criarTrava, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
+import { PORTAL, ErroDoPortal, centavos, abrirPagina, aquecer, baixar, conferir, consultar, criarTrava, diasEntreDatas, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
 const reais = (c) => c == null ? 'sem valor' : 'R$ ' + (c / 100).toFixed(2).replace('.', ',')
@@ -52,7 +52,10 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       if (trava.barrados.length) return await parar('O portal pediu uma etapa que o robô não conhece (' + trava.barrados[0] + '). Nenhuma guia foi gerada.')
       if (!r.pronto && r.queda) return await parar(`A conexão com o portal caiu ao enviar os dados (${r.queda}). Nenhuma guia foi gerada.`)
       if (!r.pronto) return await parar('O portal não abriu o cálculo da taxa.' + (r.recado ? ' Veja o recado na captura protegida.' : '') + ' Nenhuma guia foi gerada.')
-      if (r.qtde !== 1 || r.valor !== dados.valor) return await parar(`O portal calculou ${r.qtde} taxa(s) e ${reais(r.valor)}; o esperado era 1 taxa de ${reais(dados.valor)}. Nenhuma guia foi gerada.`)
+      // vTOTALDIAS mostra o intervalo entre chegada e saída, não o número de guias.
+      // A emissão continua limitada a uma pessoa e ao valor esperado; qualquer divergência bloqueia.
+      const dias = diasEntreDatas(dados.chegada, dados.saida)
+      if (dias === null || r.qtde !== dias || r.valor !== dados.valor) return await parar(`O portal calculou ${r.qtde ?? 'sem quantidade'} dia(s) e ${reais(r.valor)}; o esperado era ${dias ?? 'período válido'} dia(s) e ${reais(dados.valor)}. Nenhuma guia foi gerada.`)
       await progresso(id, 'total', { portal: { qtde: r.qtde, valor: r.valor }, arquivos: { total: await foto(page) } }); diz('esperando permissão para gerar a guia')
 
       await esperar(id, 'guia_liberada'); await aquecer(page, portal)
