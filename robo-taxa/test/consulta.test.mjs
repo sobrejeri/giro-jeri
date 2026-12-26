@@ -29,10 +29,10 @@ const pdf = (r) => Buffer.from(r.pdf, 'base64').toString()
 
 test('situação decide os botões e o nome sai curto', () => {
   const b = (situacao) => { const r = resumir(titulo('1', situacao)); return [r.paga, r.boleto, r.voucher] }
-  assert.deepEqual(b('Aberto'), [false, true, false]); assert.deepEqual(b('Pago'), [true, false, true]); assert.deepEqual(b('Cancelado'), [false, false, false]); assert.deepEqual(b('Outra'), [false, true, true])
+  assert.deepEqual(b('Aberto'), [false, true, false]); assert.deepEqual(b('Pago'), [true, false, true]); assert.deepEqual(b('Cancelado'), [false, false, false]); assert.deepEqual(b('Outra'), [false, false, false]); assert.deepEqual(b('Lançada'), [false, true, false])
   assert.equal(nomeCurto('  CLIENTE  DE TESTE '), 'CLIENTE T.'); assert.equal(nomeCurto('SO'), 'SO'); assert.equal(nomeCurto(''), '')
 })
-test('lista, boleto e voucher na mesma página, sem repetir a consulta', async () => {
+test('lista, boleto e voucher na mesma página, conferindo a situação atual', async () => {
   const { respostas: r, e } = await cena({ titulos: [titulo('900101', 'Pago'), titulo('900102', 'Aberto'), titulo('900103', 'Aberto', '11144477735')] }, [{ tipo: 'lista' }, { tipo: 'boleto', ref: '900102' }, { tipo: 'voucher', ref: '900101' }])
   assert.deepEqual(r[0].itens.map((i) => [i.ref, i.nome, i.valor, i.paga]), [['900102', 'CLIENTE T.', 4150, false], ['900101', 'CLIENTE T.', 4150, true]]); assert.ok(!JSON.stringify(r[0]).includes(CPF))
   assert.match(pdf(r[1]), /BOLETO-900102/); assert.match(pdf(r[2]), /VOUCHER-900101/); assert.ok(e.envios.every((x) => !/CONFIRMAR|GERAR O BOLETO/.test(x)))
@@ -44,4 +44,10 @@ test('documento sem taxa volta vazio; troca de documento na mesma página não m
 test('PDF pedido depois que a página fechou refaz a consulta; guia que sumiu avisa', async () => {
   const { respostas: r } = await cena({ titulos: [titulo('900101', 'Aberto')] }, [{ tipo: 'boleto', ref: '900101' }, { tipo: 'boleto', ref: '777' }])
   assert.match(pdf(r[0]), /BOLETO-900101/); assert.deepEqual(r[1], { erro: 'sumiu' })
+})
+
+test('nunca oferece nem baixa voucher sem confirmação de pagamento', async () => {
+ const {respostas:r,e}=await cena({titulos:[titulo('900101','Lançada'),titulo('900102','Outra'),titulo('900103','Cancelada')]},[{tipo:'lista'},{tipo:'voucher',ref:'900101'},{tipo:'voucher',ref:'900102'},{tipo:'boleto',ref:'900103'}]);
+ assert.deepEqual(r[0].itens.map(i=>[i.ref,i.boleto,i.voucher]),[['900103',false,false],['900102',false,false],['900101',true,false]]);
+ assert.deepEqual(r.slice(1),[{erro:'sumiu'},{erro:'sumiu'},{erro:'sumiu'}]); assert.equal(e.geradas,0)
 })

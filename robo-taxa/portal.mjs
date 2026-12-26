@@ -26,11 +26,30 @@ const IMPRESSOES = {
   boleto: /^(?:E?'IMPRIMIR BOLETO'\.?|EVIMP\.CLICK\.?)$/,
   voucher: /^(?:E?'IMPRIMIR VOUCHER'\.?|EVVOUCHER\.CLICK\.?)$/,
 }
+// Diagnóstico somente de metadados técnicos da ação bloqueada. Não registra o
+// corpo, query string, documento, URL completa ou mensagens do portal.
+function resumirBloqueio(metodo, url, corpo, evento) {
+  const rota = /com\.satweb\.([a-z][a-z0-9_]{0,40})$/i.exec(new URL(url).pathname)?.[1] || 'outra-rota'
+  let formato = metodo === 'GET' ? 'consulta' : 'desconhecido'
+  if (metodo === 'POST') {
+    try {
+      const j = JSON.parse(corpo)
+      if (Array.isArray(j.events)) formato = 'json-events-' + (j.events.every(x => typeof x === 'string') ? 'texto' : 'objeto')
+      else formato = 'json-sem-eventos'
+    } catch {
+      try { const p = new URLSearchParams(corpo); formato = p.has('GXState') ? 'form-GXState' : 'form-sem-GXState' } catch { /* sem metadados */ }
+    }
+  }
+  const e = String(evento || '')
+  const tecnico = /^(?:E[A-Z_][A-Z0-9_.]{0,48}|E?'[A-Z_]{1,40}'\.?|DESCONHECIDO)$/i.test(e) ||
+    /^E?'[A-Z_ ]{1,45}'\.?$/i.test(e) && /\b(?:IMPRIMIR|IMPRIME|REIMPRIMIR|BOLETO|VOUCHER|TAXA|GUIA|TITULO|PAGAMENTO|PRINT)\b/i.test(e)
+  return [metodo, rota, formato, tecnico ? e : 'nome-nao-tecnico'].join('/')
+}
 export function criarTrava() {
   let impressao = null
-  const permitido = new Set(), barrados = [], enviados = []
+  const permitido = new Set(), barrados = [], enviados = [], diagnosticos = []
   return {
-    barrados, enviados,
+    barrados, enviados, diagnosticos,
     permitir(evento) { permitido.add(evento) },
     tem(evento) { return permitido.has(evento) },
     iniciarImpressao(tipo) { if (IMPRESSOES[tipo]) impressao = tipo },
@@ -38,7 +57,7 @@ export function criarTrava() {
     avaliar(metodo, url, corpo) {
       const pagina = /\.(formtaxatur|consultataxa|gerataxatur2|gerataxaturs)\b/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
       const eventos = eventosDoPedido(metodo, url, corpo)
-      const bloquear = evento => { barrados.push(String(evento).slice(0, 60)); return 'barrado' }
+      const bloquear = evento => { barrados.push(String(evento).slice(0, 60)); if (impressao) diagnosticos.push(resumirBloqueio(metodo, url, corpo, evento)); return 'barrado' }
       // Nenhum POST desconhecido ou evento de ação em outra página passa sem revisão.
       if (!pagina && (metodo !== 'GET' || eventos.length)) return bloquear(eventos[0] || metodo)
       if (!['GET', 'POST'].includes(metodo)) return bloquear(metodo)
@@ -263,7 +282,7 @@ export async function baixar(page, linha, coluna) {
   const alvo = linhaExata.locator(seletor)
   if (await alvo.count() !== 1) { page.falhaPdf = 'controle de impressão não encontrado na linha da guia'; return null }
   // A resposta deve pertencer ao mesmo portal e ser um PDF completo; não segue redirecionamento.
-  let pdf = null; const abas = [], antes = page.barrados.length
+  let pdf = null; const abas = [], antes = page.barrados.length, antesDiag = page.trava.diagnosticos.length
   const guardar = (b) => { if (!pdf && b?.length > 100 && b.length < 5e6 && b.subarray(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(b.subarray(-1024).toString('latin1'))) pdf = b }
   const baixou = async (d) => { const c = await d.path().catch(() => null); if (c) guardar(await readFile(c).catch(() => null)) }
   const abriu = (p) => { abas.push(p); p.on('download', baixou) }
@@ -282,10 +301,8 @@ export async function baixar(page, linha, coluna) {
     await alvo.click({ timeout: 8000 })
     await esperarAlgo(page, () => !!pdf || page.barrados.length > antes, 25000)
     if (!pdf) {
-      const e = String(page.barrados[antes] || '')
-      // Só nomes técnicos de impressão, nunca dados, parâmetros ou URLs do portal.
-      const tecnico = /^(?:E?V?(?:IMP|VOUCHER|BOLETO|PRINT|IMPRIMIR|REIMPRIMIR)(?:[._ ](?:CLICK|MPAGE|BOLETO|VOUCHER|IMP|IMPRIMIR|REIMPRIMIR))*(?:\.[0-9]{4})?\.?|E?'(?:IMPRIMIR|REIMPRIMIR|IMP|BOLETO|VOUCHER|PRINT)(?: (?:BOLETO|VOUCHER))?'\.?)$/i.test(e) ? e : ''
-      page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' + (tecnico ? ' (' + tecnico + ')' : '') : 'PDF não recebido'
+      const d = page.trava.diagnosticos[antesDiag] || ''
+      page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' + (d ? ' (' + d + ')' : '') : 'PDF não recebido'
     }
     return pdf
   } catch { page.falhaPdf = 'controle de impressão sem resposta'; return null }

@@ -15,3 +15,13 @@ test('trava não deixa evento financeiro passar por página desconhecida ou cons
  assert.equal(t.avaliar('POST',base+'formtaxatur',p("'GERAR O BOLETO'")),'unico')
  assert.equal(t.avaliar('POST',base+'formtaxatur',p("'GERAR O BOLETO'")),'barrado')
 })
+
+test('diagnóstico não registra corpo, parâmetros nem evento com nome pessoal',()=>{
+ const t=criarTrava(); t.iniciarImpressao('boleto')
+ const url='https://speedgov.com.br/satjij/servlet/com.satweb.consultataxa?cpf=52998224725'
+ assert.equal(t.avaliar('POST',url,JSON.stringify({events:["E'CLIENTE DE TESTE'."],doc:'52998224725'})),'barrado')
+ assert.match(t.diagnosticos[0],/POST\/consultataxa\/json-events-texto\/nome-nao-tecnico/)
+ assert.doesNotMatch(t.diagnosticos[0],/52998224725|CLIENTE/)
+ assert.equal(t.avaliar('POST',url,new URLSearchParams({GXState:JSON.stringify({_EventName:"E'IMPRIMIR TAXA'."})}).toString()),'barrado')
+ assert.match(t.diagnosticos[1],/form-GXState\/E'IMPRIMIR TAXA'/)
+})

@@ -8,8 +8,8 @@ const simples = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]
 export const nomeCurto = (n) => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); return p.length > 1 ? p[0] + ' ' + p.at(-1)[0] + '.' : p[0] || '' }
 // O portal mostra os dois ícones em todas as linhas; a situação diz qual deles vale.
 export function resumir(l) {
-  const s = simples(l.situacao), paga = estaPago(l.situacao), morta = /cancel|isent|estorn/.test(s), aberta = /abert|pendent|venc|a pagar|aguard/.test(s)
-  return { ref: l.ref, nome: nomeCurto(l.nome), valor: centavos(l.valor), situacao: l.situacao, paga, boleto: !paga && !morta, voucher: paga || (!morta && !aberta) }
+  const s = simples(l.situacao), paga = estaPago(l.situacao), morta = /cancel|isent|estorn/.test(s), aberta = /^(?:abert[oa]|lancad[oa]|pendente|vencid[oa]|a pagar|aguardando pagamento)$/.test(s)
+  return { ref: l.ref, nome: nomeCurto(l.nome), valor: centavos(l.valor), situacao: l.situacao, paga, boleto: !paga && !morta && aberta, voucher: paga && !morta }
 }
 
 export function criarConsultas({ api, token, portal, abrirNavegador, diz = () => {}, prazo = 55_000, guarda = 180_000 }) {
@@ -36,8 +36,10 @@ export function criarConsultas({ api, token, portal, abrirNavegador, diz = () =>
     const a = await abrir()
     if (t.tipo === 'lista') return { itens: (await listar(a, t)).map(resumir).sort((x, y) => y.ref - x.ref) }
     for (let vez = 1; ; vez++) {
-      const linhas = a.chave === t.docType + t.docNumber ? a.linhas : await listar(a, t), linha = linhas.find((l) => l.ref === t.ref)
-      if (!linha) return { erro: 'sumiu' }
+      // Confirma a situação na Prefeitura novamente antes de entregar qualquer PDF:
+      // o pagamento pode ter mudado desde a lista mostrada na tela.
+      const linhas = await listar(a, t), linha = linhas.find((l) => l.ref === t.ref)
+      if (!linha || !resumir(linha)[t.tipo]) return { erro: 'sumiu' }
       const pdf = await baixar(a.page, linha, t.tipo)
       if (pdf) return { pdf: Buffer.from(pdf).toString('base64') }
       diz('PDF não veio:', a.page.falhaPdf || 'sem arquivo')
