@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
-import { centavos, criarTrava, estaPago, eventosDoPedido, abrirPagina, preencher } from '../portal.mjs'
+import { centavos, criarTrava, estaPago, eventosDoPedido, abrirPagina, diasEntreDatas, lerDiasPortal, preencher } from '../portal.mjs'
 import { criarRobo } from '../robo.mjs'
 import { portalSimulado } from './portal-simulado.mjs'
 
@@ -56,7 +56,7 @@ test('sem permissão nada é enviado, nem clicando no botão', async () => {
 test('caminho completo: duas permissões, uma guia, boleto salvo', async () => {
   const { g, h, p } = await cena({}, { decide: SIM })
   assert.deepEqual(h, ['revisao', 'admin:dados_liberados', 'permissao:dados', 'total', 'admin:guia_liberada', 'permissao:guia', 'boleto', 'boleto'])
-  assert.equal(p.cadastros, 1); assert.equal(p.geradas, 1); assert.equal(g.portal.ref, '900101'); assert.deepEqual([g.portal.qtde, g.portal.valor], [1, 4150])
+  assert.equal(p.cadastros, 1); assert.equal(p.geradas, 1); assert.equal(g.portal.ref, '900101'); assert.deepEqual([g.portal.qtde, g.portal.valor], [4, 4150])
   assert.ok(g.portal.campos.length >= 18 && g.portal.campos.every((c) => c.ok))
   assert.match(Buffer.from(g.arquivos.boleto, 'base64').toString(), /^%PDF-[\s\S]*BOLETO-900101/); assert.ok(g.arquivos.revisao && g.arquivos.total && g.arquivos.resultado)
   assert.deepEqual(Object.keys(g.visitante), ['docType', 'docNumber'])
@@ -65,7 +65,7 @@ test('Admin cancela na conferência: portal não recebe nada', async () => { con
 test('Admin não responde: para sozinho, sem guia', async () => { const { g, p } = await cena({}); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /Nenhuma guia/) })
 test('campo diferente do pedido: para antes de enviar', async () => { const { g, p } = await cena({ cadastroAntigo: true }, { decide: SIM }); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /Nome/) })
 test('portal recusa os dados: mostra o recado e não gera', async () => { const { g, p } = await cena({ recusa: 'Data inválida para o período' }, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /captura protegida/); assert.ok(g.arquivos.parada); assert.doesNotMatch(g.motivo,/Data inválida/) }, { timeout: 70000 })
-test('valor ou quantidade diferente: não gera', async () => { for (const m of [{ valor: '83,00' }, { qtde: 2 }]) { const { g, p } = await cena(m, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /esperado era 1 taxa de R\$ 41,50/) } })
+test('valor ou quantidade diferente: não gera', async () => { for (const m of [{ valor: '83,00' }, { qtde: 2 }]) { const { g, p } = await cena(m, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /esperado era 4 dia\(s\) e R\$ 41,50/) } })
 test('queda logo depois de gerar: fica para conferir e nunca gera outra', async () => {
   const velho = { doc: visitante.docNumber, nome: 'X', ref: '555', valor: '41,50', situacao: 'Aberto' }, { g, p } = await cena({ caiAoGerar: true, titulos: [velho] }, { decide: SIM })
   assert.equal(p.geradas, 1); assert.equal(g.estado, 'conferir'); assert.deepEqual(g.portal.refs_antes, ['555'])
@@ -103,4 +103,15 @@ test('a trava deixa passar a bandeira e o menu com os nomes do portal oficial, e
 })
 test('se a trava segurar um botão do caminho, o motivo diz isso e não fala em rede', async () => {
   const { g, p } = await cena({ bandeira: "E'OUTRO NOME'." }, { decide: SIM }); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /bloqueou por segurança.*OUTRO NOME/); assert.doesNotMatch(g.motivo, /caiu/)
+})
+
+test('dias do portal não são quantidade de taxas; datas e leitura estritas', () => {
+  assert.equal(diasEntreDatas('2026-12-27', '2026-12-31'), 4)
+  assert.equal(diasEntreDatas('2026-12-30', '2027-01-02'), 3)
+  assert.equal(diasEntreDatas('2026-12-27', '2026-12-27'), 0)
+  assert.equal(diasEntreDatas('2026-12-27', '2026-12-26'), null)
+  assert.equal(diasEntreDatas('2026-12-27', '2027-01-06'), null)
+  for (const valor of ['', '4x', '4,5', '4 dias', '-4']) assert.equal(lerDiasPortal(valor), null)
+  assert.equal(lerDiasPortal(' 4 '), 4)
+  assert.equal(lerDiasPortal('0'), 0)
 })
