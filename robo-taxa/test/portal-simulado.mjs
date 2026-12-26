@@ -22,7 +22,7 @@ export async function portalSimulado(modo = {}) {
       e.envios.push(ev)
       for (const [nome, vezes] of Object.entries(modo.cai || {})) if (vezes > 0 && ev.includes(nome)) { modo.cai[nome]--; e.quedas = (e.quedas || 0) + 1; return q.socket.destroy() }
       if (ev === 'VALIDV_VISITANTEUF') return json({ cidades: f.uf === 'CE' ? ['Acaraú', 'Fortaleza', 'Jijoca de Jericoacoara'] : ['Outra Cidade'] })
-      if (/CONFIRMAR DADOS/.test(ev)) { if (modo.recusa) return json({ erro: modo.recusa }); e.cadastros++; e.dados = f; return json({ qtde: modo.qtde ?? 1, valor: modo.valor ?? '41,50' }) }
+      if (/CONFIRMAR DADOS/.test(ev)) { if (modo.recusa) return json({ erro: modo.recusa }); e.cadastros++; e.dados = f; return json({ qtde: modo.qtde ?? ((Date.parse(f.vTAXATURDATAFIN.split('/').reverse().join('-')) - Date.parse(f.vTAXATURDATAINI.split('/').reverse().join('-'))) / 86400000), valor: modo.valor ?? '41,50' }) }
       if (/GERAR O BOLETO/.test(ev)) {
         if (modo.naoGera) return json({})
         e.geradas++; const ref = String(900100 + e.geradas); e.titulos.push({ doc: f.vVISITANTEDOCNUM, nome: f.vTAXATURNOME, ref, valor: '41,50', situacao: 'Aberto' })
@@ -43,7 +43,7 @@ async function abre(q,ref){await fetch('',{method:'POST',body:JSON.stringify({ev
 ${sel('vVISITANTEDOCTIPO', 'Tipo', [['1', 'CPF'], ['4', 'PASSAPORTE']])}${campo('vVISITANTEDOCNUM', 'Documento')}${sel('vTAXATURSEXO', 'Gênero', [['Masculino', 'Masculino'], ['Feminino', 'Feminino'], ['NaoInfo', 'Não desejo informar']])}${campo('vTAXATURNOME', 'Nome')}${campo('vTAXATURDATANASC', 'Nascimento')}${sel('vVISITANTESIT1', 'Condição', [['1', 'Pessoa Sem Deficiência'], ['2', 'Pessoa Com Deficiência']])}
 ${sel('vPAISID', 'País', [['76', 'Brasil'], ['620', 'Portugal']])}<span id=br>${sel('vVISITANTEUF', 'Estado', [['', 'Selecione'], ['CE', 'CEARÁ'], ['SP', 'SÃO PAULO']])}${sel('vVISITANTECIDADE', 'Cidade', [])}</span><span id=ex hidden>${campo('vVISITANTEUF1', 'Estado')}${campo('vVISITANTECIDADE1', 'Cidade')}</span>
 ${campo('vPRPLGRTIP', 'Tipo de rua')}${campo('vPRPLGRNOM', 'Rua')}${campo('vPRPLGRNUM', 'Número')}${campo('vPRPFONERES', 'Telefone')}${campo('vPRPEMAIL', 'E-mail')}${sel('vHOTELID1', 'Hospedagem', [['0', 'Selecione'], ...(modo.hoteis || [])])}${campo('vVISITANTEHOTELOUT', 'Outra hospedagem')}
-<input type=button id=BUTTON1 value="Confirmar Dados"><div id=p4 hidden><p>4º PASSO</p>Qtde de taxas <input id=vTOTALDIAS value=0> Total <input id=vVALORTOTAL value="0,00"> <input type=button id=BUTTON4 value="Gerar Taxa com esses dados"></div><p id=fim hidden>Seu Boleto foi gerado. Agora Imprima.</p><input id=vTITNUM value=0 style="display:none">
+<input type=button id=BUTTON1 value="Confirmar Dados"><div id=p4 hidden><p>4º PASSO</p>Dias de permanência <input id=vTOTALDIAS value=0> Total <input id=vVALORTOTAL value="0,00"> <input type=button id=BUTTON4 value="Gerar Taxa com esses dados"></div><p id=fim hidden>Seu Boleto foi gerado. Agora Imprima.</p><input id=vTITNUM value=0 style="display:none">
 <script>
 const tudo=()=>Object.fromEntries([...document.querySelectorAll('input[id^=v],select[id^=v]')].map(x=>[x.id,x.value]))
 const antigo=async(ev)=>{const p=new URLSearchParams(tudo());p.set('GXState',JSON.stringify({BUTTON4_Jsonclick:"confirm('AO GERAR O BOLETO A OBRIGAÇÃO TRIBUTÁRIA FICARÁ EM ABERTO')",_EventName:ev}));return (await fetch('',{method:'POST',body:p})).json()}
