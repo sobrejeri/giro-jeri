@@ -1,3 +1,4 @@
+import { semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado } from '../services/arquivoTeste20261226.js';
 import { fechamentosWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
 /**
@@ -1512,9 +1513,9 @@ router.get('/bookings', async (req, res, next) => {
     pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, ...(naLoja.has(b.id) ? { da_loja: true } : { servico_proprio: true, exclusivo: true }) })))
 
     const [pending, mine] = await Promise.all([
-      attachCustomers(pendingRaw).then(attachServiceNames).then(rows => rows.map(b =>
+      attachCustomers(semReservasTeste(pendingRaw)).then(attachServiceNames).then(rows => rows.map(b =>
         canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
-      attachCustomers(mineAll).then(attachServiceNames),
+      attachCustomers(semReservasTeste(mineAll)).then(attachServiceNames),
     ])
 
     // ── Flag OFF: resposta idêntica à de hoje (zero regressão). ───────────
@@ -1528,7 +1529,7 @@ router.get('/bookings', async (req, res, next) => {
     // sem total do pedido, sem pernas irmãs. Pedidos sem pernas (compartilhado
     // /cotação, Onda B) continuam no formato antigo dentro do mesmo array,
     // marcados com kind:'booking' para o frontend discriminar.
-    const legPending = req.mensalidadeVencida ? [] : await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }));
+    const legPending = req.mensalidadeVencida ? [] : (await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }))).filter(l => !reservaTesteArquivada(l.booking_id));
 
     const legacyExclude = new Set(legPending.map((l) => l.booking_id));
     try {
@@ -1792,7 +1793,7 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
+router.post('/bookings/:id/accept', bloquearOperacaoTesteArquivado, createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(404).json({ error: 'Solicitação fora desta sessão.' });
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
@@ -1963,7 +1964,7 @@ router.post('/bookings/:id/recusar', async (req, res, next) => {
 })
 
 // ── POST /api/operator/bookings/:id/start ──────────────
-router.post('/bookings/:id/start', async (req, res, next) => {
+router.post('/bookings/:id/start', bloquearOperacaoTesteArquivado, async (req, res, next) => {
   try {
     if (isPrivateOperatorFixture(req.params.id)) {
       res.set('Cache-Control', 'private, no-store');
@@ -2061,7 +2062,7 @@ router.post('/bookings/:id/start', async (req, res, next) => {
 // ── POST /api/operator/bookings/:id/confirm ───────────
 // Operador confirma com o cliente → booking vai para a fila de despacho.
 // Só é permitido após o pagamento do cliente.
-router.post('/bookings/:id/confirm', async (req, res, next) => {
+router.post('/bookings/:id/confirm', bloquearOperacaoTesteArquivado, async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
     const { data, error } = await supabase
@@ -2203,7 +2204,7 @@ router.get('/executores', async (req, res, next) => {
 // e chave PIX. É o que a tela de repasses mostra para o admin saber a quem
 // pagar. Vem aqui, e não só no despacho, porque quem foi a campo pode não ser
 // quem foi escalado — e o que interessa para o repasse é quem rodou.
-router.post('/bookings/:id/complete', async (req, res, next) => {
+router.post('/bookings/:id/complete', bloquearOperacaoTesteArquivado, async (req, res, next) => {
   try {
     if (isPrivateOperatorFixture(req.params.id)) {
       res.set('Cache-Control', 'private, no-store');

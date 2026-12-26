@@ -1,3 +1,4 @@
+import { ARQUIVO_TESTE_PASSEIOS, filtroArquivoTeste } from '../services/arquivoTeste20261226.js';
 // ── tourQuotes.js — PASSEIO PERSONALIZADO (cotação) ──────────────────────────
 //
 // Mesmo fluxo do translado personalizado (transfers.js → /quotes), mas para
@@ -222,7 +223,7 @@ router.get('/', authenticate, async (req, res, next) => {
 router.get('/pending', authenticate, requireOperator, async (req, res, next) => {
   try {
     const { data, error } = await supabase
-      .from('v_tour_quotes_dashboard').select('*')
+      .from('v_tour_quotes_dashboard').select('*').not('id','in',filtroArquivoTeste(ARQUIVO_TESTE_PASSEIOS))
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
     const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))

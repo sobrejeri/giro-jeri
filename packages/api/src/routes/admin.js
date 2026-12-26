@@ -1,3 +1,4 @@
+import { ARQUIVO_TESTE_RESERVAS, ARQUIVO_TESTE_CODIGOS, filtroArquivoTeste, bloquearOperacaoTesteArquivado } from '../services/arquivoTeste20261226.js';
 import { JIJOCA_FIRST_MATRIX_ROUTE, saveJijocaFirstVehicleMatrix } from '../services/jijocaFirstVehicleMatrix.js';
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
@@ -71,7 +72,7 @@ router.get('/stats', requireAdmin, async (req, res, next) => {
       financeiroMes,
     ] = await Promise.all([
       supabase.from('bookings').select('*', { count: 'exact', head: true })
-        .eq('service_date', today).neq('status_commercial', 'cancelled').neq('id', RESERVA_TESTE_000025),
+        .eq('service_date', today).neq('status_commercial', 'cancelled').neq('id', RESERVA_TESTE_000025).not('id', 'in', filtroArquivoTeste(ARQUIVO_TESTE_RESERVAS)),
 
       supabase.from('bookings').select('*', { count: 'exact', head: true })
         .eq('status_commercial', 'awaiting_payment'),
@@ -1612,7 +1613,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     const montar = (embedAssign) => {
       let q = supabase.from('bookings').select(colunas(embedAssign))
         .neq('status_commercial', 'draft')
-        .neq('id', RESERVA_TESTE_000025)
+        .neq('id', RESERVA_TESTE_000025).not('id', 'in', filtroArquivoTeste(ARQUIVO_TESTE_RESERVAS))
         .order('service_date', { ascending: true });
       if (targetDate)    q = q.eq('service_date', targetDate);
       if (desde)         q = q.gte('service_date', desde);
@@ -1695,10 +1696,10 @@ router.get('/operational', requireOperator, async (req, res, next) => {
 });
 
 router.get('/operational/:id/fleet-dispatch', requireOperator, onlyPrivateTransferFixture, createTransferFleetDispatchOption({ db: supabase }));
-router.post('/operational/:id/fleet-dispatch', requireOperator, onlyPrivateTransferFixture, createTransferFleetDispatch({ db: supabase }));
+router.post('/operational/:id/fleet-dispatch', requireOperator, bloquearOperacaoTesteArquivado, onlyPrivateTransferFixture, createTransferFleetDispatch({ db: supabase }));
 
 // ── POST /api/admin/operational/:id/assign ─────────────
-router.post('/operational/:id/assign', requireOperator, async (req, res, next) => {
+router.post('/operational/:id/assign', requireOperator, bloquearOperacaoTesteArquivado, async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({ error: 'Ação indisponível nesta homologação.' });
   try {
     const {
@@ -1875,7 +1876,7 @@ router.get('/bookings/:id/routing', requireAdmin, async (req, res, next) => {
 // Exceção do PIN (096): quando o cliente está sem acesso ao código, o admin
 // encerra a corrida manualmente. Fica registrado que foi por override e quem
 // fez. O repasse do motorista é gerado a partir do despacho já existente.
-router.post('/bookings/:id/force-complete', requireAdmin, async (req, res, next) => {
+router.post('/bookings/:id/force-complete', requireAdmin, bloquearOperacaoTesteArquivado, async (req, res, next) => {
   try {
     const patch = {
       status_operational: 'completed',
@@ -3959,7 +3960,8 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
     // e para isso a contagem não pode levar o próprio status junto.
     // Limpeza visual solicitada no painel: somente estas onze reservas de teste.
     // O financeiro e as consultas operacionais não usam este filtro.
-    const reservasTesteArquivadas = [
+    const reservasTesteArquivadas = [...new Set([
+      ...ARQUIVO_TESTE_CODIGOS,
       'GJ-2026-000015',
       'GJCOY8UY',
       'QA-3b2d4a80-T',
@@ -3972,9 +3974,12 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       'GJF8ESKP',
       'GJZY3H95',
       'GJ-2026-000025',
-    ];
+    ])];
     const semStatus = (q) => {
-      q = q.not('booking_code', 'in', `(${reservasTesteArquivadas.join(',')})`);
+      // Busca exata do código arquivado mantém o registro localizável no Admin.
+      if (!reservasTesteArquivadas.includes(String(search || '').trim().toUpperCase())) {
+        q = q.not('booking_code', 'in', `(${reservasTesteArquivadas.join(',')})`);
+      }
       if (service_type) q = q.eq('service_type', service_type);
       if (date_from)    q = q.gte('service_date', date_from);
       if (date_to)      q = q.lte('service_date', date_to);

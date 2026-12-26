@@ -1,3 +1,4 @@
+import { ARQUIVO_TESTE_TRANSLADOS, filtroArquivoTeste } from '../services/arquivoTeste20261226.js';
 import { Router } from 'express';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
@@ -720,7 +721,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
   try {
     const { data, error } = await supabase
       .from('v_quotes_dashboard')
-      .select('*')
+      .select('*').not('id','in',filtroArquivoTeste(ARQUIVO_TESTE_TRANSLADOS))
       .order('is_urgent', { ascending: false })
       .order('service_date');
 
