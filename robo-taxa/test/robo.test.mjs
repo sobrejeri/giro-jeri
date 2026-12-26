@@ -9,7 +9,7 @@ import { portalSimulado } from './portal-simulado.mjs'
 const TOKEN = 'chave-de-teste-com-mais-de-32-letras-ok'
 const visitante = { name: 'CLIENTE TESTE', docType: 'CPF', docNumber: '52998224725', gender: 'NaoInfo', birth: '1990-05-20', condition: '1', countryId: '76', state: 'CE', city: 'Fortaleza', streetType: 'RUA', street: 'EXEMPLO', number: '10', phone: '5585900000000', email: 'teste@example.test', hotelId: '0', hotelOther: 'POUSADA EXEMPLO', motive: 'Turismo e Lazer' }
 const dados = { chegada: '2027-01-10', saida: '2027-01-14', visitante, valor: 4150 }
-let nav; before(async () => { nav = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined }) }); after(() => nav.close())
+let nav; before(async () => { nav = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined }) }); after(() => nav.close())
 
 // Servidor de mentira com as mesmas regras de ordem do banco. `decide` faz o papel do Admin.
 async function cena(modo, { decide = {}, tarefa } = {}) {
@@ -64,17 +64,23 @@ test('caminho completo: duas permissões, uma guia, boleto salvo', async () => {
 test('Admin cancela na conferência: portal não recebe nada', async () => { const { h, p } = await cena({}, { decide: { revisao: 'cancelado' } }); semEnvio(p); assert.deepEqual(h, ['revisao', 'admin:cancelado']) })
 test('Admin não responde: para sozinho, sem guia', async () => { const { g, p } = await cena({}); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /Nenhuma guia/) })
 test('campo diferente do pedido: para antes de enviar', async () => { const { g, p } = await cena({ cadastroAntigo: true }, { decide: SIM }); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /Nome/) })
-test('portal recusa os dados: mostra o recado e não gera', async () => { const { g, p } = await cena({ recusa: 'Data inválida para o período' }, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /Data inválida/) }, { timeout: 70000 })
+test('portal recusa os dados: mostra o recado e não gera', async () => { const { g, p } = await cena({ recusa: 'Data inválida para o período' }, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /captura protegida/); assert.ok(g.arquivos.parada); assert.doesNotMatch(g.motivo,/Data inválida/) }, { timeout: 70000 })
 test('valor ou quantidade diferente: não gera', async () => { for (const m of [{ valor: '83,00' }, { qtde: 2 }]) { const { g, p } = await cena(m, { decide: SIM }); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /esperado era 1 taxa de R\$ 41,50/) } })
 test('queda logo depois de gerar: fica para conferir e nunca gera outra', async () => {
   const velho = { doc: visitante.docNumber, nome: 'X', ref: '555', valor: '41,50', situacao: 'Aberto' }, { g, p } = await cena({ caiAoGerar: true, titulos: [velho] }, { decide: SIM })
   assert.equal(p.geradas, 1); assert.equal(g.estado, 'conferir'); assert.deepEqual(g.portal.refs_antes, ['555'])
   const b = await cena({ titulos: p.titulos }, { tarefa: { id: 'g1', etapa: 'acompanhar', estado: 'conferir', dados: { visitante: g.visitante }, portal: g.portal, arquivos: [] } })
-  assert.equal(b.g.portal.ref, '900101'); assert.equal(b.g.estado, 'boleto'); assert.equal(b.p.geradas, 0); assert.ok(b.g.arquivos.boleto)
+  assert.equal(b.g.portal.ref, undefined); assert.equal(b.g.estado, 'conferir'); assert.equal(b.p.geradas, 0); assert.equal(b.g.arquivos.boleto, undefined); assert.match(b.g.motivo,/diretamente no portal/)
 })
 test('acompanhamento: em aberto espera; pago traz o voucher', async () => {
   const t = (situacao) => ({ doc: visitante.docNumber, nome: 'X', ref: '900101', valor: '41,50', situacao }), tarefa = { id: 'g1', etapa: 'acompanhar', estado: 'boleto', dados: { visitante: { docType: 'CPF', docNumber: visitante.docNumber } }, portal: { ref: '900101' }, arquivos: ['boleto'] }
   const a = await cena({ titulos: [t('Aberto')] }, { tarefa }); assert.equal(a.g.estado, 'boleto'); assert.equal(a.g.arquivos.voucher, undefined)
   const s = await cena({ titulos: [t('Pago')], semVoucher: true }, { tarefa }); assert.equal(s.g.estado, 'pago')
   const b = await cena({ titulos: [t('Pago')] }, { tarefa }); assert.equal(b.g.estado, 'concluido'); assert.match(Buffer.from(b.g.arquivos.voucher, 'base64').toString(), /VOUCHER-900101/); semEnvio(b.p)
+})
+
+test('não entrega boleto/voucher com valor divergente', async () => {
+ const tarefa={id:'g1',etapa:'acompanhar',estado:'boleto',dados:{visitante:{docType:'CPF',docNumber:visitante.docNumber},valor:4150},portal:{ref:'900101'},arquivos:[]}
+ const {g,p}=await cena({titulos:[{doc:visitante.docNumber,nome:'X',ref:'900101',valor:'83,00',situacao:'Pago'}]},{tarefa})
+ assert.equal(g.estado,'boleto'); assert.equal(g.arquivos.voucher,undefined); assert.equal(g.arquivos.boleto,undefined); assert.match(g.motivo,/Valor/); semEnvio(p)
 })
