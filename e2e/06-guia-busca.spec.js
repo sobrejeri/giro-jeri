@@ -51,6 +51,8 @@ for (const [name, device] of [['desktop', devices['Desktop Chrome']], ['celular'
       await region.selectOption('destino:' + dynamic.slug)
       await expect(region.getByRole('option', { name: 'Ponto oculto' })).toHaveCount(0)
       const itinerary = page.locator('#meu-roteiro')
+      // Desde 19/12 o roteiro começa recolhido em uma linha.
+      await itinerary.getByRole('button', { name: /Meu roteiro/ }).click()
       await itinerary.getByRole('combobox').selectOption(dynamic.slug)
       await itinerary.getByRole('button', { name: 'Adicionar parada' }).click()
       const servicePath = '/passeios/?passeio=' + tourId
@@ -81,18 +83,16 @@ for (const [name, device] of [['desktop', devices['Desktop Chrome']], ['celular'
       await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(0)
     })
 
-    test('abre o artigo fixo por âncora, filtra o perfil e alcança o post com SEO desligado', async ({ page }) => {
+    test('abre o artigo fixo por âncora e alcança o post com SEO desligado', async ({ page }) => {
       await publicEndpoints(page)
       await page.goto('/destinos/' + fixedSlug + '/#conteudo-' + articleId)
       await expect(page.locator('#conteudo-' + articleId)).toBeInViewport()
       const main = page.getByRole('main')
       await expect(main.getByRole('link', { name: 'Ver publicação' })).toHaveAttribute('href', '/eventos/#publicacao-' + tourId)
-      const query = main.getByRole('searchbox', { name: 'Pesquisar neste destino' })
-      await query.fill('comunidade memoria')
+      // A busca interna saiu da página do destino (19/12): artigo e publicação ficam à vista.
+      await expect(main.getByRole('searchbox', { name: 'Pesquisar neste destino' })).toHaveCount(0)
       await expect(main.getByRole('heading', { name: article.title })).toBeVisible()
-      await expect(main.getByRole('heading', { name: post.title })).toHaveCount(0)
-      await query.fill('xxxxx')
-      await expect(main.getByText('Nenhuma informação encontrada neste destino', { exact: false })).toBeVisible()
+      await expect(main.getByText(post.title).first()).toBeVisible()
       await page.goto('/destinos/ponto-oculto/')
       await expect(main.getByRole('heading', { name: 'Local não encontrado' })).toBeVisible()
       await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1)
