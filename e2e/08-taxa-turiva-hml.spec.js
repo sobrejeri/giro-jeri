@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test'
 import {readFileSync} from 'node:fs'
-const lists=JSON.parse(readFileSync(new URL('../packages/api/src/services/taxaJeri/portal-lists.json',import.meta.url)))
+const lists=JSON.parse(readFileSync('packages/api/src/services/taxaJeri/portal-lists.json'))
 const orderId='10000000-0000-4000-8000-000000000004'
 test.use({serviceWorkers:'block',launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}})
 for(const width of [320,390,430]){

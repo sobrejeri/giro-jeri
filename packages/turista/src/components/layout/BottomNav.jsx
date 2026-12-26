@@ -12,7 +12,7 @@ export default function BottomNav() {
   const { pathname, search } = useLocation()
   // Visual novo da Lojinha (e de Translados e Vagas, abas dela): Descubra em laranja.
   const turivaVisualPreview = (pathname === '/passeios' && readToursVisualPreview(search).isNew)
-    || pathname === '/transfers' || (pathname === '/estacionamento' || pathname === '/taxa-turismo')
+    || pathname === '/transfers' || pathname === '/estacionamento' || pathname === '/taxa-turismo'
   const { t }        = useTranslation()
   const { user }     = useAuth()
 
