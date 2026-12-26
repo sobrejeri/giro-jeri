@@ -19,6 +19,14 @@ código do erro.
 
 A guia gerada é verdadeira e fica em aberto no nome da pessoa até ser paga.
 
+## Busca por documento
+
+Atende a tela **Taxa de Turismo → Minhas taxas** do site (por enquanto, só para o Admin):
+lê a reimpressão do portal pelo CPF ou passaporte e devolve a lista, o boleto ou o voucher.
+Só leitura, sem banco: o pedido vive na memória da API enquanto a tela espera. Corre em
+paralelo com a guia real e usa a mesma chave. Precisa de uma única instância da API, porque
+a fila fica na memória dela.
+
 ## Ligar
 
 1. **Supabase**: rodar `supabase/migrations/20270102100000_turiva_guia_real.sql`.
@@ -32,7 +40,8 @@ No Admin, em Taxa de Turismo → Guia real, deve aparecer **Robô ligado**.
 
 ## Desligar
 
-Suspender o serviço no Render e apagar `TAXA_GUIA_REAL` da API. O limite é de uma guia;
+Para encerrar só o teste com guia real, apagar `TAXA_GUIA_REAL` da API: a busca continua.
+Suspender o serviço no Render desliga as duas coisas. O limite é de uma guia;
 `TAXA_GUIA_REAL_MAX` (até 5) aumenta.
 
 ## Dados

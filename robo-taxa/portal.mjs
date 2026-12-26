@@ -215,15 +215,26 @@ export async function gerarGuia(page) {
 // "Reimprimir Taxa": só leitura. As colunas são achadas pelo título, porque há duas escondidas.
 export const consultar = (page, documento, portal = PORTAL) => insistir(page, () => consultarUmaVez(page, documento, portal))
 async function consultarUmaVez(page, { docType, docNumber }, portal) {
-  await menu(page, portal, '#BUTTON3_MPAGE', /consultataxa/)
+  // Tela de consulta já aberta: recarrega e aproveita. Se a sessão venceu, volta pelo menu.
+  const reusar = page.naConsulta; page.naConsulta = false
+  if (reusar) { await page.reload({ waitUntil: 'load', timeout: 20000 }).catch(() => {}); await calma(page, 200); page.quedas.length = 0 }
+  if (!reusar || !/consultataxa/.test(page.url()) || !(await visivel(page, 'vTAXATURDOCNUM'))) await menu(page, portal, '#BUTTON3_MPAGE', /consultataxa/)
   await lista(page, 'vTAXATURTIPODOC', docType === 'PASSAPORTE' ? '4' : '1')
-  await page.fill('#vTAXATURDOCNUM', docNumber); await page.press('#vTAXATURDOCNUM', 'Tab'); await calma(page, 1500)
+  // Só lê a lista depois que a resposta deste documento chegou.
+  let chegou = false; const ouvir = (r) => { if (/consultataxa\?/.test(r.url())) chegou = true }
+  page.on('response', ouvir)
+  try {
+    await page.fill('#vTAXATURDOCNUM', docNumber); await page.press('#vTAXATURDOCNUM', 'Tab')
+    await esperarAlgo(page, () => chegou || page.quedas.length > 0, 20000)
+  } finally { page.off('response', ouvir) }
+  if (!chegou && !page.quedas.length) throw new ErroDoPortal('O portal demorou demais para responder.')
+  await calma(page, page.consultaRapida ? 500 : 1500)
   return page.$eval('#Grid1ContainerTbl', (t, doc) => {
     const limpo = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const col = {}; [...t.querySelectorAll('thead th')].forEach((h, i) => { col[limpo(h.textContent)] = i })
     return [...t.querySelectorAll('tbody tr')].map((tr, linha) => {
       const td = [...tr.children], ler = (n) => (td[col[n]]?.innerText || td[col[n]]?.textContent || '').trim()
-      return { linha, doc: limpo(ler('NDOCUMENTO') || ler('NODOCUMENTO')), ref: ler('TITULO').replace(/\D/g, ''), valor: ler('VALORDATAXA'), situacao: ler('STATUS'), boleto: col.BOLETO, voucher: col.VOUCHER }
+      return { linha, nome: ler('NOME'), doc: limpo(ler('NDOCUMENTO') || ler('NODOCUMENTO')), ref: ler('TITULO').replace(/\D/g, ''), valor: ler('VALORDATAXA'), situacao: ler('STATUS'), boleto: col.BOLETO, voucher: col.VOUCHER }
     }).filter((l) => l.doc === limpo(doc) && l.ref)
   }, docNumber)
 }

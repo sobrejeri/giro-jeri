@@ -11,6 +11,7 @@ import SeloDaLoja from '../components/SeloDaLoja'
 import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import FalhaAoCarregar from '../components/FalhaAoCarregar'
+import BuscaTaxa from '../components/BuscaTaxa'
 import { BOTAO_CHEIO, BOTAO_CLARO, CARTAO, COLUNAS_PC, moeda } from './checkout/pecas'
 import './ToursVisual2026.css'
 import { TAXA_DRAFT_KEY as key, TAXA_DRAFT_TTL as DRAFT_TTL } from '../lib/taxaJeriFeature'
@@ -171,10 +172,13 @@ export default function TaxaTurismo(){
     <aside className="hidden lg:sticky lg:top-20 lg:block">{resumo('')}</aside>
   </div>
 
-  const pedidos=!token?<section className={`${CARTAO} p-5 text-center`}><Ticket size={30} aria-hidden="true" className="mx-auto text-brand"/><p className="mt-2 text-[15px] text-gray-700">{tr('signInHint')}</p><button type="button" className={`${BOTAO_CHEIO} mx-auto mt-4 lg:max-w-[320px]`} onClick={goLogin}>{tr('signIn')}</button></section>:<div>
-    <div className="flex items-center justify-between gap-3"><h2 className="text-[18px] font-bold text-gray-900">{tr('my')}</h2><button type="button" onClick={()=>{setEnviado(false);refresh()}} className="flex min-h-[44px] items-center gap-1.5 text-[14px] font-bold text-orange-700"><RefreshCw size={16} aria-hidden="true"/>{tr('refresh')}</button></div>
+  const entrar=<section className={`${CARTAO} p-5 text-center`}><Ticket size={30} aria-hidden="true" className="mx-auto text-brand"/><p className="mt-2 text-[15px] text-gray-700">{tr('signInHint')}</p><button type="button" className={`${BOTAO_CHEIO} mx-auto mt-4 lg:max-w-[320px]`} onClick={goLogin}>{tr('signIn')}</button></section>
+  // Só aparece quando existe pedido de demonstração; a busca acima dela é real.
+  const demonstracao=(orders.length>0||enviado)&&<section aria-labelledby="taxa-demo">
+    <div className="flex items-center justify-between gap-3"><h2 id="taxa-demo" className="flex min-w-0 items-center gap-1.5 text-[16px] font-bold text-gray-900"><FlaskConical size={16} aria-hidden="true" className="shrink-0 text-amber-700"/>{tr('demoTitulo')}</h2><button type="button" onClick={()=>{setEnviado(false);refresh()}} className="flex min-h-[44px] shrink-0 items-center gap-1.5 text-[14px] font-bold text-orange-700"><RefreshCw size={16} aria-hidden="true"/>{tr('refresh')}</button></div>
+    <p className="text-[13px] leading-snug text-gray-600">{tr('testDocs')}</p>
     {enviado&&<p role="status" className="mt-2 flex items-start gap-2 rounded-xl bg-emerald-50 px-3.5 py-3 text-[14px] leading-snug text-emerald-900"><CheckCircle2 size={18} aria-hidden="true" className="mt-px shrink-0 text-emerald-700"/><span><b>{tr('sentTitle')}</b> {tr('sentHint')}</span></p>}
-    {orders.length===0?<div className={`${CARTAO} mt-2 p-6 text-center`}><Ticket size={30} aria-hidden="true" className="mx-auto text-gray-400"/><p className="mt-2 text-[15px] text-gray-700">{tr('empty')}</p></div>:<div className="mt-3 grid gap-3 lg:grid-cols-2 lg:items-start">{orders.map(o=>{const etapa=o.jobs[0]?.stage,juntos=o.jobs.every(j=>j.stage===etapa),chip=e=><span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${CHIP[e]||'bg-red-50 text-red-800'}`}>{stages[e]?tr(stages[e]):tr('error')}</span>;return <article key={o.id} className={`${CARTAO} ${o.id===pedidoDoLink?'!border-brand':''}`}>
+    {orders.length>0&&<div className="mt-3 grid gap-3 lg:grid-cols-2 lg:items-start">{orders.map(o=>{const etapa=o.jobs[0]?.stage,juntos=o.jobs.every(j=>j.stage===etapa),chip=e=><span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold ${CHIP[e]||'bg-red-50 text-red-800'}`}>{stages[e]?tr(stages[e]):tr('error')}</span>;return <article key={o.id} className={`${CARTAO} ${o.id===pedidoDoLink?'!border-brand':''}`}>
       <div className="px-4 pt-3.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5"><h3 className="text-[16px] font-bold text-gray-900">{periodo(o.snapshot.arrival,o.snapshot.departure,lang)}</h3>{juntos&&chip(etapa)}</div>
         <p className="mt-0.5 text-[13px] text-gray-600">{tr('orderCode',{code:o.id.slice(0,8).toUpperCase()})} · {tr('slipCount',{count:o.jobs.length})}</p>
@@ -184,7 +188,10 @@ export default function TaxaTurismo(){
         <div className="flex items-center justify-between gap-3"><p className="min-w-0 break-words text-[15px] font-semibold text-gray-900">{j.name}</p>{juntos?<span className="shrink-0 text-[14px] font-semibold text-gray-700">{moeda((o.snapshot.order?.prices?.base||4150)/100)}</span>:chip(j.stage)}</div>
         {(j.hasBoleto||j.hasVoucher)&&<div className={`mt-2.5 grid gap-2 ${j.hasBoleto&&j.hasVoucher?'grid-cols-2':''}`}>{[['boleto','guide','stSlip',j.hasBoleto],['voucher','voucher','stVoucher',j.hasVoucher]].map(([tipo,nome,curto,tem])=>tem&&<button key={tipo} type="button" aria-label={`${tr(nome)} · ${j.name}`} onClick={()=>download(j.id,tipo)} className={`${tipo==='voucher'?BOTAO_CHEIO:BOTAO_CLARO} !min-h-[46px] !px-3 !py-2`}><FileDown size={17} aria-hidden="true"/>{tr(curto)}</button>)}</div>}
       </li>)}</ul></article>})}</div>}
-  </div>
+  </section>
+  // Quem acabou de pedir (ou veio pelo aviso) vê primeiro o próprio pedido.
+  const demoPrimeiro=enviado||!!pedidoDoLink
+  const pedidos=!token?entrar:<div className="space-y-5">{demoPrimeiro&&demonstracao}<BuscaTaxa/>{!demoPrimeiro&&demonstracao}</div>
 
   const abas=[['/passeios',Compass,t('estacionamentoPg.desktop.breadcrumbTours')],['/transfers',Car,t('estacionamentoPg.list.tabTransfers')],['/taxa-turismo',Ticket,tr('title')]]
   return <main className="taxa-shell turiva-tours-visual2026 lg:mx-auto lg:max-w-[1080px] lg:px-6 lg:pb-12 lg:pt-6">
@@ -205,12 +212,12 @@ export default function TaxaTurismo(){
     </div>
     <div ref={topoRef} className="t2026-content scroll-mt-4 px-4 pt-4 pb-10 lg:scroll-mt-20 lg:space-y-5 lg:px-0 lg:pb-0">
       <nav className="t2026-tabs flex rounded-2xl bg-gray-100 p-1 lg:hidden" data-taxa="sim">{abas.map(([to,Icone,nome])=><Link key={to} to={to} aria-current={to==='/taxa-turismo'?'page':undefined} className="flex items-center justify-center text-gray-500"><Icone size={16} className="shrink-0"/>{nome}</Link>)}</nav>
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[13px] leading-snug text-amber-950">
+      {view==='form'&&<div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[13px] leading-snug text-amber-950">
         <p className="flex items-center gap-1.5 text-[14px] font-bold"><FlaskConical size={16} aria-hidden="true" className="shrink-0"/>{tr('testTitle')}</p>
         {/* O aviso inteiro na entrada; nas outras etapas basta a linha curta. */}
-        {view==='orders'?<p className="mt-0.5">{tr('testDocs')}</p>:step>1?<p className="mt-0.5">{tr('testShort')}</p>:<><p className="mt-1">{tr('warning')}</p><p className="mt-1">{tr('retention')} <Link to="/privacidade" className="font-bold underline">{tr('privacyLink')}</Link></p></>}
-      </div>
-      <div className="grid grid-cols-2 gap-2 lg:max-w-[420px]">{[['form','new'],['orders','my']].map(([v,nome])=><button key={v} type="button" aria-pressed={view===v} onClick={()=>{setView(v);setError('');setEnviado(false);if(v==='orders')refresh()}} className={`min-h-[46px] rounded-xl border px-2 text-[14px] font-bold leading-tight transition-colors ${view===v?'border-brand bg-orange-50 text-orange-800':'border-gray-200 bg-white text-gray-700'}`}>{tr(nome)}{v==='orders'&&orders.length>0?` (${orders.length})`:''}</button>)}</div>
+        {step>1?<p className="mt-0.5">{tr('testShort')}</p>:<><p className="mt-1">{tr('warning')}</p><p className="mt-1">{tr('retention')} <Link to="/privacidade" className="font-bold underline">{tr('privacyLink')}</Link></p></>}
+      </div>}
+      <div className="grid grid-cols-2 gap-2 lg:max-w-[420px]">{[['form','new'],['orders','my']].map(([v,nome])=><button key={v} type="button" aria-pressed={view===v} onClick={()=>{setView(v);setError('');setEnviado(false);if(v==='orders')refresh()}} className={`min-h-[46px] rounded-xl border px-2 text-[14px] font-bold leading-tight transition-colors ${view===v?'border-brand bg-orange-50 text-orange-800':'border-gray-200 bg-white text-gray-700'}`}>{tr(nome)}</button>)}</div>
       {error&&(view==='orders'||error==='draftExpired')&&avisoDeErro}
       {view==='orders'?pedidos:formulario}
       <p className="flex items-start gap-2 px-1 text-[12px] leading-snug text-gray-600"><Info size={15} aria-hidden="true" className="mt-px shrink-0"/><span>{tr('footer')}</span></p>

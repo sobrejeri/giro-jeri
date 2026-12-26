@@ -2,6 +2,7 @@
 // Nunca imprime dados pessoais e nunca repete um envio: cada etapa pede permissão ao servidor.
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { criarConsultas } from './consulta.mjs'
 import { PORTAL, ErroDoPortal, centavos, abrirPagina, aquecer, baixar, conferir, consultar, criarTrava, diasEntreDatas, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -116,15 +117,31 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!TURIVA_API.startsWith('https://') && !local(TURIVA_API)) { console.error('TURIVA_API precisa ser https.'); process.exit(1) }
   if (PORTAL_URL !== PORTAL && !local(PORTAL_URL)) { console.error('PORTAL_URL só pode mudar para um portal simulado local.'); process.exit(1) }
   const diz = (...x) => console.log(new Date().toISOString(), ...x)
-  let navegador = null, saindo = false
-  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saindo = true })
-  diz('Robô ligado.')
-  while (!saindo) {
-    try {
-      if (!navegador?.isConnected()) navegador = await chromium.launch({ executablePath: process.env.ROBO_CHROMIUM || undefined, args: ['--disable-dev-shm-usage', '--disable-gpu'] })
-      const robo = criarRobo({ api: TURIVA_API.replace(/\/$/, ''), token, portal: PORTAL_URL, navegador, diz })
-      if (!(await robo.rodada())) await dormir(12000)
-    } catch (e) { diz('Nova tentativa em 30 s:', e.message.slice(0, 120)); await dormir(30000) }
+  const api = TURIVA_API.replace(/\/$/, '')
+  let navegador = null, abrindo = null, saindo = false
+  // Um navegador só para as duas filas; se ele cair, a próxima rodada abre outro.
+  const abrirNavegador = async () => {
+    if (navegador?.isConnected()) return navegador
+    abrindo ||= chromium.launch({ executablePath: process.env.ROBO_CHROMIUM || undefined, args: ['--disable-dev-shm-usage', '--disable-gpu'] }).finally(() => { abrindo = null })
+    return (navegador = await abrindo)
   }
+  const consultas = criarConsultas({ api, token, portal: PORTAL_URL, abrirNavegador, diz })
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saindo = true; consultas.parar() })
+  // Cada fila tem a sua vez: uma guia esperando o Admin não segura as buscas.
+  const fila = async (nome, rodada, folga) => {
+    let desligada = false
+    while (!saindo) {
+      try { const fez = await rodada(); desligada = false; if (!fez) await dormir(folga) } catch (e) {
+        if (saindo) return
+        if (e.status === 404) { if (!desligada) diz(nome + ' desligada no servidor.'); desligada = true; await dormir(60000) }
+        else { diz(nome + ': nova tentativa em 30 s:', e.message.slice(0, 120)); await dormir(30000) }
+      }
+    }
+  }
+  diz('Robô ligado.')
+  await Promise.all([
+    fila('Guia real', async () => criarRobo({ api, token, portal: PORTAL_URL, navegador: await abrirNavegador(), diz }).rodada(), 12000),
+    fila('Busca por documento', () => consultas.rodada(), 50),
+  ])
   await navegador?.close().catch(() => {})
 }
