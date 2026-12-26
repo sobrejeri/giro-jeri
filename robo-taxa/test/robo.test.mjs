@@ -28,7 +28,7 @@ async function cena(modo, { decide = {}, tarefa } = {}) {
   return { g, h, p: portal.estado }
 }
 const SIM = { revisao: 'dados_liberados', total: 'guia_liberada' }
-const semEnvio = (p) => { assert.equal(p.cadastros, 0); assert.equal(p.geradas, 0); assert.ok(!p.envios.some((e) => /CONFIRMAR|GERAR/.test(e))) }
+const semEnvio = (p) => { assert.equal(p.cadastros, 0); assert.equal(p.geradas, 0); assert.ok(!p.envios.some((e) => /CONFIRMAR|GERAR O BOLETO/.test(e))) }
 
 test('a trava olha o nome do evento e cada permissão vale uma vez', () => {
   const u = 'https://speedgov.com.br/satjij/servlet/com.satweb.formtaxatur?x', post = (ev) => new URLSearchParams({ a: '1', GXState: JSON.stringify({ aviso: "confirm('AO GERAR O BOLETO')", _EventName: ev }) }).toString()
@@ -83,4 +83,24 @@ test('não entrega boleto/voucher com valor divergente', async () => {
  const tarefa={id:'g1',etapa:'acompanhar',estado:'boleto',dados:{visitante:{docType:'CPF',docNumber:visitante.docNumber},valor:4150},portal:{ref:'900101'},arquivos:[]}
  const {g,p}=await cena({titulos:[{doc:visitante.docNumber,nome:'X',ref:'900101',valor:'83,00',situacao:'Pago'}]},{tarefa})
  assert.equal(g.estado,'boleto'); assert.equal(g.arquivos.voucher,undefined); assert.equal(g.arquivos.boleto,undefined); assert.match(g.motivo,/Valor/); semEnvio(p)
+})
+test('rede cai ao abrir e ao preencher: insiste e segue sem repetir envio', async () => {
+  const { g, p } = await cena({ cai: { PORTUGU: 2, 'DATAINI.ISVALID': 1, VALIDV_VISITANTEUF: 1 } }, { decide: SIM })
+  assert.equal(p.quedas, 4); assert.equal(g.estado, 'boleto'); assert.equal(p.cadastros, 1); assert.equal(p.geradas, 1); assert.ok(g.portal.campos.every((c) => c.ok))
+})
+test('rede não volta: para, diz o motivo e não envia nada', async () => {
+  const { g, p } = await cena({ cai: { PORTUGU: 99 } }, { decide: SIM }); semEnvio(p); assert.ok(p.quedas >= 4); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /caiu 4 vezes seguidas \(ERR_[A-Z_]+\)\. Nenhuma guia foi gerada/); assert.doesNotMatch(g.motivo, /52998224725|CLIENTE/)
+})
+test('rede cai no envio dos dados: um envio só, sem guia', async () => {
+  const { g, p } = await cena({ cai: { 'CONFIRMAR DADOS': 1 } }, { decide: SIM })
+  assert.equal(p.envios.filter((e) => /CONFIRMAR/.test(e)).length, 1); assert.equal(p.geradas, 0); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /caiu ao enviar os dados/)
+})
+test('a trava deixa passar a bandeira e o menu com os nomes do portal oficial, e só na página certa', () => {
+  const base = 'https://speedgov.com.br/satjij/servlet/com.satweb.', t = criarTrava(), post = (ev) => new URLSearchParams({ GXState: JSON.stringify({ _EventName: ev }) }).toString()
+  assert.equal(t.avaliar('POST', base + 'gerataxaturs?a1', post("E'PORTUGUêS'.")), 'livre')
+  for (const ev of ['EGERAR TAXA_MPAGE.', 'EREIMPRIMIR TAXA_MPAGE.']) { assert.equal(t.avaliar('POST', base + 'gerataxatur2?a1', post(ev)), 'livre'); assert.equal(t.avaliar('POST', base + 'formtaxatur?a1', post(ev)), 'barrado') }
+  for (const ev of ["E'GERAR O BOLETO'.", "E'CONFIRMAR DADOS'.", "E'PAGAMENTO'.", 'EGERAR TAXA COM ESSES DADOS_MPAGE.', 'ESAIR_MPAGE.']) for (const pag of ['gerataxaturs', 'gerataxatur2']) assert.equal(t.avaliar('POST', base + pag, post(ev)), 'barrado')
+})
+test('se a trava segurar um botão do caminho, o motivo diz isso e não fala em rede', async () => {
+  const { g, p } = await cena({ bandeira: "E'OUTRO NOME'." }, { decide: SIM }); semEnvio(p); assert.equal(g.estado, 'parado'); assert.match(g.motivo, /bloqueou por segurança.*OUTRO NOME/); assert.doesNotMatch(g.motivo, /caiu/)
 })

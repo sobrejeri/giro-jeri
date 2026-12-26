@@ -4,7 +4,9 @@ import { createServer } from 'node:http'
 const PDF = (t) => Buffer.from('%PDF-1.4\n% ' + t + ' SIMULADO SEM VALOR\n' + '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
 const base = '/satjij/servlet/com.satweb.'
 const topo = '<style>body{font:14px sans-serif;margin:0}header{background:#024761;color:#fff;padding:18px 30px;font-size:22px}main{padding:16px 30px;max-width:900px}label{display:inline-block;margin:6px 12px 6px 0;font-size:12px;color:#666}label *{display:block;font-size:14px;padding:4px}td,th{border:1px solid #ccc;padding:4px 8px}</style><header>PORTAL SIMULADO, SEM VALOR</header><main>'
-const menu = `<p><input type=button id=BUTTON2_MPAGE value="Gerar Taxa" onclick="location.href='${base}formtaxatur'"> <input type=button id=BUTTON3_MPAGE value="Reimprimir Taxa" onclick="location.href='${base}consultataxa'"></p>`
+// Mesmo formato do oficial: cada botão manda o nome do evento e só depois troca de página.
+const vai = `<p id=erro></p><script>async function vai(ev,p){try{await fetch('',{method:'POST',body:new URLSearchParams({GXState:JSON.stringify({_EventName:ev})})});location.href='${base}'+p}catch{erro.textContent='Um erro ocorreu na rede durante tentativa de acessar o servidor (0).'}}</script>`
+const menu = `<p><input type=button id=BUTTON2_MPAGE value="Gerar Taxa" onclick="vai('EGERAR TAXA_MPAGE.','formtaxatur')"> <input type=button id=BUTTON3_MPAGE value="Reimprimir Taxa" onclick="vai('EREIMPRIMIR TAXA_MPAGE.','consultataxa')"></p>${vai}`
 const campo = (id, r, x = '') => `<label ${x}>${r}<input id=${id} ${/DATA/.test(id) ? 'value="  /  /    "' : ''}></label>`
 const sel = (id, r, ops, x = '') => `<label ${x}>${r}<select id=${id}>${ops.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`
 
@@ -18,6 +20,7 @@ export async function portalSimulado(modo = {}) {
       let ev, f = {}
       try { ev = JSON.parse(corpo).events[0]; f = JSON.parse(corpo) } catch { const p = new URLSearchParams(corpo); ev = JSON.parse(p.get('GXState'))._EventName; f = Object.fromEntries(p) }
       e.envios.push(ev)
+      for (const [nome, vezes] of Object.entries(modo.cai || {})) if (vezes > 0 && ev.includes(nome)) { modo.cai[nome]--; e.quedas = (e.quedas || 0) + 1; return q.socket.destroy() }
       if (ev === 'VALIDV_VISITANTEUF') return json({ cidades: f.uf === 'CE' ? ['Acaraú', 'Fortaleza', 'Jijoca de Jericoacoara'] : ['Outra Cidade'] })
       if (/CONFIRMAR DADOS/.test(ev)) { if (modo.recusa) return json({ erro: modo.recusa }); e.cadastros++; e.dados = f; return json({ qtde: modo.qtde ?? 1, valor: modo.valor ?? '41,50' }) }
       if (/GERAR O BOLETO/.test(ev)) {
@@ -28,7 +31,7 @@ export async function portalSimulado(modo = {}) {
       }
       return json({})
     }
-    if (pag === 'gerataxaturs') return html(`<a id=IMAGE1 href="${base}gerataxatur2">Versão em Português</a>`)
+    if (pag === 'gerataxaturs') return html(`<a id=IMAGE1 href="javascript:void 0" onclick="vai(&quot;${modo.bandeira || "E'PORTUGUêS'."}&quot;,'gerataxatur2')">Versão em Português</a>${vai}`)
     if (pag === 'gerataxatur2') return html(menu + '<p>VAI VISITAR JERICOACOARA?</p>')
     if (pag === 'consultataxa') {
       if (u.searchParams.has('doc')) { const d = u.searchParams.get('doc'); return html(e.titulos.filter((t) => t.doc === d).map((t) => `<!--l--><tr><td style="display:none">1</td><td style="display:none">2</td><td>${t.nome}</td><td>${t.doc}</td><td>${t.ref}</td><td>${t.valor}</td><td>${t.situacao}</td><td><img width=16 height=16 alt=Boleto onclick="abre('BOLETO','${t.ref}')"></td><td>-</td><td>${t.situacao === 'Pago' && !modo.semVoucher ? `<img width=16 height=16 alt=Voucher onclick="abre('VOUCHER','${t.ref}')">` : ''}</td></tr>`).join('')) }

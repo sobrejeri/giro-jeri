@@ -5,5 +5,5 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": { "start": "node robo.mjs", "test": "node --test test/*.test.mjs" },
-  "dependencies": { "playwright": "1.65.1" }
+  "dependencies": { "playwright": "1.65.0" }
 }

@@ -2,7 +2,7 @@
 // Nunca imprime dados pessoais e nunca repete um envio: cada etapa pede permissão ao servidor.
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { PORTAL, ErroDoPortal, centavos, abrirPagina, baixar, conferir, consultar, criarTrava, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
+import { PORTAL, ErroDoPortal, centavos, abrirPagina, aquecer, baixar, conferir, consultar, criarTrava, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
 const reais = (c) => c == null ? 'sem valor' : 'R$ ' + (c / 100).toFixed(2).replace('.', ',')
@@ -39,7 +39,7 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
     const trava = criarTrava(), page = await abrirPagina(navegador, trava, portal), v = dados.visitante
     const pulso = setInterval(() => chamar(`/${id}/pulso`, {}, 1).catch(() => {}), 20000)
     let gerou = false
-    const parar = async (motivo) => { const f = await foto(page); diz('parado'); await progresso(id, 'parado', { motivo, arquivos: f ? { parada: f } : {} }) }
+    const parar = async (motivo) => { const f = await foto(page); diz('parado', page.quedas.join(',') || 'sem queda de rede'); await progresso(id, 'parado', { motivo, arquivos: f ? { parada: f } : {} }) }
     try {
       const antes = await consultar(page, v, portal)
       await preencher(page, dados, portal)
@@ -47,14 +47,15 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       if (errados.length) return await parar('O portal ficou com valor diferente em: ' + errados.join(', ') + '. Nada foi enviado.')
       await progresso(id, 'revisao', { portal: { campos, anteriores: antes.length }, arquivos: { revisao: await foto(page) } }); diz('esperando permissão para enviar os dados')
 
-      await esperar(id, 'dados_liberados'); await chamar(`/${id}/permissao`, { etapa: 'dados' }, 1); trava.permitir('CONFIRMAR DADOS')
+      await esperar(id, 'dados_liberados'); await aquecer(page, portal); await chamar(`/${id}/permissao`, { etapa: 'dados' }, 1); trava.permitir('CONFIRMAR DADOS')
       const r = await enviarDados(page)
       if (trava.barrados.length) return await parar('O portal pediu uma etapa que o robô não conhece (' + trava.barrados[0] + '). Nenhuma guia foi gerada.')
+      if (!r.pronto && r.queda) return await parar(`A conexão com o portal caiu ao enviar os dados (${r.queda}). Nenhuma guia foi gerada.`)
       if (!r.pronto) return await parar('O portal não abriu o cálculo da taxa.' + (r.recado ? ' Veja o recado na captura protegida.' : '') + ' Nenhuma guia foi gerada.')
       if (r.qtde !== 1 || r.valor !== dados.valor) return await parar(`O portal calculou ${r.qtde} taxa(s) e ${reais(r.valor)}; o esperado era 1 taxa de ${reais(dados.valor)}. Nenhuma guia foi gerada.`)
       await progresso(id, 'total', { portal: { qtde: r.qtde, valor: r.valor }, arquivos: { total: await foto(page) } }); diz('esperando permissão para gerar a guia')
 
-      await esperar(id, 'guia_liberada')
+      await esperar(id, 'guia_liberada'); await aquecer(page, portal)
       await chamar(`/${id}/permissao`, { etapa: 'guia', portal: { refs_antes: antes.map((l) => l.ref) } }, 1)
       gerou = true; trava.permitir('GERAR O BOLETO')
       const g = await gerarGuia(page), f = await foto(page), doc = { docType: v.docType, docNumber: v.docNumber }
@@ -64,7 +65,7 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
     } catch (e) {
       if (e instanceof Encerrado) return diz('encerrado pelo Admin')
       if (gerou) return void await progresso(id, 'conferir', { motivo: 'O robô perdeu a tela depois da ordem de gerar. Vai procurar a guia na reimpressão.', visitante: { docType: v.docType, docNumber: v.docNumber } }, 8).catch(() => {})
-      await parar(e instanceof ErroDoPortal ? e.message : 'O portal não respondeu como esperado. Nenhuma guia foi gerada.').catch(() => {})
+      await parar(e instanceof ErroDoPortal ? (/Nenhuma guia/.test(e.message) ? e.message : e.message + ' Nenhuma guia foi gerada.') : 'O portal não respondeu como esperado. Nenhuma guia foi gerada.').catch(() => {})
     } finally { clearInterval(pulso); await page.context().close().catch(() => {}) }
   }
 

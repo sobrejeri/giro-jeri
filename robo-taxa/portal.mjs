@@ -6,6 +6,9 @@ export class ErroDoPortal extends Error {}
 
 const LIVRES = /^(EV[A-Z0-9_]+\.ISVALID\.?|VALIDV?_[A-Z0-9_]+|[A-Z0-9_.]*(REFRESH|LOAD|START)\.?)$/
 
+// Botões que só trocam de página, com os nomes vistos no portal oficial em 26/12/2026.
+const MENU = { gerataxaturs: /^E?'PORTUGU[EÊê]S'\.?$/, gerataxatur2: /^E?'?(GERAR|REIMPRIMIR) TAXA(_MPAGE)?'?\.?$/ }
+
 // Quais eventos o pedido dispara. O corpo de qualquer campo cita "GERAR O BOLETO"
 // no texto do aviso, então vale só o nome do evento, nunca o texto solto.
 export function eventosDoPedido(metodo, url, corpo = '') {
@@ -38,31 +41,38 @@ export function criarTrava() {
         if (nome && pagina === 'formtaxatur' && permitido.has(nome) && !unico) { unico = nome; continue }
         if (!nome && LIVRES.test(evento)) continue
         if (pagina === 'consultataxa' && ['IMPRIMIR BOLETO', 'IMPRIMIR VOUCHER'].includes(nome)) continue
-        if (['gerataxatur2','gerataxaturs'].includes(pagina) && ['GERAR TAXA','REIMPRIMIR TAXA'].includes(nome)) continue
+        if (MENU[pagina]?.test(evento)) continue
         return bloquear(evento)
       }
       if (unico) { permitido.delete(unico); enviados.push(unico); return 'unico' }
-      return 'livre' 
+      return 'livre'
     },
   }
 }
 
+const codigo = (m) => /ERR_[A-Z0-9_]+|\bE[A-Z]{4,}\b/.exec(m || '')?.[0] || (/timeout/i.test(m || '') ? 'demorou demais' : 'sem resposta')
+
 export async function abrirPagina(navegador, trava, portal = PORTAL) {
   const casa = new URL(portal).host
   const ctx = await navegador.newContext({ locale: 'pt-BR', acceptDownloads: true, viewport: { width: 1280, height: 900 } })
+  const nossos = new WeakSet(), quedas = [] // pedidos que a própria trava cortou não contam como queda
   await ctx.route('**/*', async (rota) => {
     const r = rota.request(), u = new URL(r.url())
     if (!/^https?:$/.test(u.protocol)) return rota.continue()
-    if (u.host !== casa) return rota.abort()
+    if (u.host !== casa) { nossos.add(r); return rota.abort() }
     const decisao = trava.avaliar(r.method(), r.url(), r.postData() || '')
-    if (decisao === 'barrado') return rota.abort()
+    if (decisao === 'barrado') { nossos.add(r); return rota.abort() }
     if (decisao === 'livre') return rota.continue()
     // Envio único: se a conexão cai, o navegador reenvia sozinho e sairiam duas guias.
     // Por aqui o pedido sai uma vez só; sem resposta, a guia vai para conferência.
-    try { await rota.fulfill({ response: await rota.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 60000 }) }) } catch { await rota.abort().catch(() => {}) }
+    try { await rota.fulfill({ response: await rota.fetch({ maxRetries: 0, maxRedirects: 0, timeout: 60000 }) }) } catch (e) { nossos.add(r); quedas.push(codigo(e.message)); await rota.abort().catch(() => {}) }
   })
   const page = await ctx.newPage(); page.setDefaultTimeout(25000)
-  page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
+  // Quedas de rede em páginas e envios do portal: só o código do erro, nunca o conteúdo.
+  const vale = (r) => ['document', 'xhr', 'fetch'].includes(r.resourceType()) && r.url().includes(casa) && !nossos.has(r)
+  page.on('requestfailed', (r) => { const e = r.failure()?.errorText || ''; if (vale(r) && !/ERR_ABORTED/.test(e)) quedas.push(codigo(e)) })
+  page.on('response', (r) => { if (r.status() >= 500 && vale(r.request())) quedas.push('HTTP ' + r.status()) })
+  page.quedas = quedas; page.barrados = trava.barrados; page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
   page.on('dialog', (d) => { if (d.type() === 'alert') page.avisos.push(d.message().slice(0, 300)); (d.type() === 'alert' || trava.tem('GERAR O BOLETO') ? d.accept() : d.dismiss()).catch(() => {}) })
   return page
 }
@@ -72,10 +82,41 @@ const calma = async (page, ms = 400) => { if (page.rapido) return page.waitForTi
 const br = (iso) => iso.split('-').reverse().join('/')
 export const centavos = (t) => { const d = String(t ?? '').replace(/[^\d,]/g, ''); if (!d) return null; const [r, c = ''] = d.split(','); return Number(r || 0) * 100 + Number(c.padEnd(2, '0').slice(0, 2)) }
 
+// Repete do zero uma etapa que não grava nada (abrir, preencher, consultar) se a rede cair no meio.
+// Os dois envios que gravam nunca passam por aqui.
+async function insistir(page, etapa, vezes = 4) {
+  for (let i = 1; ; i++) {
+    page.quedas.length = 0; const antes = page.barrados.length; let erro = null
+    try { const r = await etapa(); if (!page.quedas.length && page.barrados.length === antes) return r } catch (e) { erro = e }
+    if (page.barrados.length > antes) throw new ErroDoPortal(`O robô bloqueou por segurança um passo do portal que ele não conhece (${page.barrados[antes]}).`)
+    if (erro instanceof ErroDoPortal && !page.quedas.length) throw erro
+    if (i >= vezes) throw new ErroDoPortal(page.quedas.length ? `A conexão com o portal caiu ${vezes} vezes seguidas (${[...new Set(page.quedas)].slice(0, 3).join(', ')}).` : 'O portal demorou demais para responder.')
+    await page.waitForTimeout(page.rapido ? 50 : 4000 * i)
+  }
+}
+
+// Antes de um envio único: garante que o portal responde e deixa a conexão aberta.
+// Lê só um arquivo público da página, sem tocar no pedido.
+export async function aquecer(page, portal = PORTAL) {
+  const alvo = await page.evaluate(() => [...document.scripts].map((x) => x.src).find((x) => x.startsWith(location.origin))) || portal
+  for (let i = 1; ; i++) {
+    let erro
+    try { const r = await page.context().request.get(alvo, { timeout: 20000, maxRetries: 0 }); if (r.status() < 500) return; erro = 'HTTP ' + r.status() } catch (e) { erro = codigo(e.message) }
+    if (i >= 4) throw new ErroDoPortal(`O portal parou de responder antes do envio (${erro}). Nada foi enviado nesta etapa.`)
+    await page.waitForTimeout(page.rapido ? 50 : 3000 * i)
+  }
+}
+
+async function chegar(page, destino) {
+  const antes = page.barrados.length
+  await esperarAlgo(page, () => destino.test(page.url()) || page.quedas.length > 0 || page.barrados.length > antes, 30000)
+  if (!destino.test(page.url())) throw new Error('não chegou')
+  await page.waitForLoadState('load'); await calma(page)
+}
 async function menu(page, portal, botao, destino) {
-  await page.goto(portal, { waitUntil: 'domcontentloaded', timeout: 60000 })
-  await page.click('#IMAGE1'); await page.waitForURL(/gerataxatur2/); await calma(page)
-  await page.click(botao); await page.waitForURL(destino); await calma(page, 900)
+  await page.goto(portal, { waitUntil: 'load', timeout: 60000 }); await calma(page)
+  await page.click('#IMAGE1'); await chegar(page, /gerataxatur2/)
+  await page.click(botao); await chegar(page, destino); await calma(page, 600)
 }
 
 // Campo travado pelo portal (cadastro antigo) não é forçado: a conferência acusa se o valor for outro.
@@ -96,7 +137,8 @@ async function lista(page, id, valor) {
 }
 
 // Preenche o formulário oficial. Não clica em nenhum botão de envio.
-export async function preencher(page, { chegada, saida, visitante: v }, portal = PORTAL) {
+export const preencher = (page, pedido, portal = PORTAL) => insistir(page, () => preencherUmaVez(page, pedido, portal))
+async function preencherUmaVez(page, { chegada, saida, visitante: v }, portal) {
   await menu(page, portal, '#BUTTON2_MPAGE', /formtaxatur/)
   await data(page, 'vTAXATURDATAINI', chegada); await data(page, 'vTAXATURDATAFIN', saida); await lista(page, 'vTAXATURMOTIVO', v.motive)
   await lista(page, 'vVISITANTEDOCTIPO', v.docType === 'PASSAPORTE' ? '4' : '1'); await texto(page, 'vVISITANTEDOCNUM', v.docNumber); await calma(page, 1200)
@@ -139,11 +181,11 @@ export async function recado(page) {
 
 // 1º envio: "Confirmar Dados". Abre o 3º e o 4º passo, com o total. Ainda não há guia.
 export async function enviarDados(page) {
-  await page.click('#BUTTON1')
-  await esperarAlgo(page, async () => await visivel(page, 'BUTTON4') || !!(await recado(page))); await calma(page, 1200)
+  page.quedas.length = 0; await page.click('#BUTTON1')
+  await esperarAlgo(page, async () => await visivel(page, 'BUTTON4') || page.quedas.length > 0 || !!(await recado(page))); await calma(page, 1200)
   const pronto = await visivel(page, 'BUTTON4')
   const ler = (id) => page.$eval('#' + id, (e) => e.value).catch(() => '')
-  return { pronto, qtde: Number(String(await ler('vTOTALDIAS')).replace(/\D/g, '')) || 0, valor: centavos(await ler('vVALORTOTAL')), recado: await recado(page) }
+  return { pronto, qtde: Number(String(await ler('vTOTALDIAS')).replace(/\D/g, '')) || 0, valor: centavos(await ler('vVALORTOTAL')), queda: page.quedas[0] || null, recado: await recado(page) }
 }
 
 // 2º envio: "Gerar Taxa com esses dados". A partir daqui a guia existe de verdade.
@@ -156,7 +198,8 @@ export async function gerarGuia(page) {
 }
 
 // "Reimprimir Taxa": só leitura. As colunas são achadas pelo título, porque há duas escondidas.
-export async function consultar(page, { docType, docNumber }, portal = PORTAL) {
+export const consultar = (page, documento, portal = PORTAL) => insistir(page, () => consultarUmaVez(page, documento, portal))
+async function consultarUmaVez(page, { docType, docNumber }, portal) {
   await menu(page, portal, '#BUTTON3_MPAGE', /consultataxa/)
   await lista(page, 'vTAXATURTIPODOC', docType === 'PASSAPORTE' ? '4' : '1')
   await page.fill('#vTAXATURDOCNUM', docNumber); await page.press('#vTAXATURDOCNUM', 'Tab'); await calma(page, 1500)

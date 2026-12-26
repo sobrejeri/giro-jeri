@@ -13,6 +13,10 @@ com autorização. Serve para **um teste**, feito pelo Admin. Turista não tem a
 Cada autorização vale uma vez. Se a conexão cair depois da ordem de gerar, ele nunca gera
 de novo: só procura a guia na reimpressão do portal.
 
+Se a rede cair ao abrir ou preencher, ele recomeça até 4 vezes, porque nada foi gravado.
+Os dois envios que gravam saem uma vez só. O motivo da parada aparece no Admin com o
+código do erro.
+
 A guia gerada é verdadeira e fica em aberto no nome da pessoa até ser paga.
 
 ## Ligar
