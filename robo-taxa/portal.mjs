@@ -232,11 +232,25 @@ export const estaPago = (s) => ['pago', 'paga', 'quitado', 'quitada', 'liquidado
 // Baixa o PDF da linha. O navegador pode entregar como download (na página ou em
 // aba nova) ou como resposta; vale o primeiro que chegar inteiro.
 export async function baixar(page, linha, coluna) {
-  const ctx = page.context(), celula = page.locator('#Grid1ContainerTbl tbody tr').nth(linha.linha).locator('td').nth(linha[coluna])
-  // Identificadores observados no portal: vIMP_0001 e vVOUCHER_0001.
-  const oficial = celula.locator(coluna === 'boleto' ? 'img[id^="vIMP_"]' : 'img[id^="vVOUCHER_"]')
-  const alvo = (await oficial.count()) === 1 ? oficial : celula.locator('a,img,input,button').first()
-  if (!(await alvo.count())) { page.falhaPdf = 'controle de impressão não encontrado'; return null }
+  const ctx = page.context()
+  if (!['boleto','voucher'].includes(coluna)) { page.falhaPdf = 'tipo de documento inválido'; return null }
+  // Cabeçalho e linha podem ter estruturas diferentes. Localiza por CPF/passaporte
+  // e título exatos na mesma linha; nunca por índice da coluna de impressão.
+  const linhas = page.locator('#Grid1ContainerTbl tbody tr')
+  const candidatas = await linhas.evaluateAll((rows, l) => {
+    const limpo = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    return rows.flatMap((row, i) => {
+      const td = [...row.children].filter(e => e.tagName === 'TD')
+      const valores = td.map(e => limpo(e.innerText || e.textContent))
+      return valores.includes(l.doc) && valores.includes(l.ref) ? [i] : []
+    })
+  }, { doc: linha.doc, ref: linha.ref })
+  if (candidatas.length !== 1) { page.falhaPdf = 'linha da guia não confirmada'; return null }
+  const linhaExata = linhas.nth(candidatas[0])
+  // Controles observados na reimpressão oficial: vIMP_0001 e vVOUCHER_0001.
+  const seletor = coluna === 'boleto' ? 'img[id^="vIMP_"]' : 'img[id^="vVOUCHER_"]'
+  const alvo = linhaExata.locator(seletor)
+  if (await alvo.count() !== 1) { page.falhaPdf = 'controle de impressão não encontrado na linha da guia'; return null }
   // A resposta deve pertencer ao mesmo portal e ser um PDF completo; não segue redirecionamento.
   let pdf = null; const abas = [], antes = page.barrados.length
   const guardar = (b) => { if (!pdf && b?.length > 100 && b.length < 5e6 && b.subarray(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(b.subarray(-1024).toString('latin1'))) pdf = b }
