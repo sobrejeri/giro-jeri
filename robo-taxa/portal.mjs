@@ -180,12 +180,20 @@ export async function recado(page) {
 }
 
 // 1º envio: "Confirmar Dados". Abre o 3º e o 4º passo, com o total. Ainda não há guia.
+export function diasEntreDatas(chegada, saida) {
+  const dias = (Date.parse(saida) - Date.parse(chegada)) / 86400000
+  return Number.isInteger(dias) && dias >= 0 && dias <= 9 ? dias : null
+}
+export function lerDiasPortal(texto) {
+  const s = String(texto ?? '').trim()
+  return /^\d{1,2}$/.test(s) ? Number(s) : null
+}
 export async function enviarDados(page) {
   page.quedas.length = 0; await page.click('#BUTTON1')
   await esperarAlgo(page, async () => await visivel(page, 'BUTTON4') || page.quedas.length > 0 || !!(await recado(page))); await calma(page, 1200)
   const pronto = await visivel(page, 'BUTTON4')
   const ler = (id) => page.$eval('#' + id, (e) => e.value).catch(() => '')
-  return { pronto, qtde: Number(String(await ler('vTOTALDIAS')).replace(/\D/g, '')) || 0, valor: centavos(await ler('vVALORTOTAL')), queda: page.quedas[0] || null, recado: await recado(page) }
+  return { pronto, qtde: lerDiasPortal(await ler('vTOTALDIAS')), valor: centavos(await ler('vVALORTOTAL')), queda: page.quedas[0] || null, recado: await recado(page) }
 }
 
 // 2º envio: "Gerar Taxa com esses dados". A partir daqui a guia existe de verdade.
