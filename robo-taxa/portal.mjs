@@ -26,18 +26,23 @@ export function criarTrava() {
     permitir(evento) { permitido.add(evento) },
     tem(evento) { return permitido.has(evento) },
     avaliar(metodo, url, corpo) {
-      const pagina = /\.(formtaxatur|consultataxa)\b/.exec(url)?.[1]
-      let resposta = 'livre'
-      if (!pagina) return resposta
-      for (const evento of eventosDoPedido(metodo, url, corpo)) {
+      const pagina = /\.(formtaxatur|consultataxa|gerataxatur2|gerataxaturs)\b/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
+      const eventos = eventosDoPedido(metodo, url, corpo)
+      const bloquear = evento => { barrados.push(String(evento).slice(0, 60)); return 'barrado' }
+      // Nenhum POST desconhecido ou evento de ação em outra página passa sem revisão.
+      if (!pagina && (metodo !== 'GET' || eventos.length)) return bloquear(eventos[0] || metodo)
+      if (!['GET', 'POST'].includes(metodo)) return bloquear(metodo)
+      let unico = null
+      for (const evento of eventos) {
         const nome = /'([^']+)'/.exec(evento)?.[1]
-        // A reimpressão é só leitura; o único botão que não interessa ali é o do cartão.
-        if (pagina === 'consultataxa' && nome !== 'CARTAO') continue
-        if (nome && pagina === 'formtaxatur' && permitido.delete(nome)) { enviados.push(nome); resposta = 'unico'; continue }
+        if (nome && pagina === 'formtaxatur' && permitido.has(nome) && !unico) { unico = nome; continue }
         if (!nome && LIVRES.test(evento)) continue
-        barrados.push(evento.slice(0, 60)); return 'barrado'
+        if (pagina === 'consultataxa' && ['IMPRIMIR BOLETO', 'IMPRIMIR VOUCHER'].includes(nome)) continue
+        if (['gerataxatur2','gerataxaturs'].includes(pagina) && ['GERAR TAXA','REIMPRIMIR TAXA'].includes(nome)) continue
+        return bloquear(evento)
       }
-      return resposta
+      if (unico) { permitido.delete(unico); enviados.push(unico); return 'unico' }
+      return 'livre' 
     },
   }
 }
@@ -178,7 +183,7 @@ export async function baixar(page, linha, coluna) {
     if (!/application\/pdf/i.test(r.headers()['content-type'] || '')) return
     guardar(await r.body().catch(() => null))
     // O visualizador do navegador às vezes troca o arquivo pela página dele: busca o original.
-    if (!pdf && r.request().method() === 'GET') guardar(await ctx.request.get(r.url()).then((x) => x.body()).catch(() => null))
+    if (!pdf && r.request().method() === 'GET' && new URL(r.url()).origin === new URL(page.url()).origin) guardar(await ctx.request.get(r.url(), { maxRedirects: 0 }).then((x) => x.ok() ? x.body() : null).catch(() => null))
   }
   ctx.on('response', veio); ctx.on('page', abriu); page.on('download', baixou)
   try {
