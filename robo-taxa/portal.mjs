@@ -23,8 +23,21 @@ export function eventosDoPedido(metodo, url, corpo = '') {
 
 // Trava de rede: cada envio sensível precisa de uma permissão, e ela vale uma vez só.
 const IMPRESSOES = {
-  boleto: /^(?:E?'IMPRIMIR BOLETO'\.?|EVIMP\.CLICK\.?)$/,
-  voucher: /^(?:E?'IMPRIMIR VOUCHER'\.?|EVVOUCHER\.CLICK\.?)$/,
+  boleto: /^(?:E?'IMPRIMIR[ _]BOLETO'\.?|EVIMP\.CLICK\.?)$/i,
+  voucher: /^(?:E?'IMPRIMIR[ _]VOUCHER'\.?|EVVOUCHER\.CLICK\.?)$/i,
+}
+// GeneXus pode anexar o identificador da linha ao evento de um botão do grid.
+// O sufixo só é aceito se corresponde exatamente ao controle de impressão conferido.
+function separarLinha(evento) {
+  const m = /^(.*?)[._](?:[0-9]{1,4}_)?([0-9]{1,4})\.?$/.exec(String(evento || ''))
+  return m ? { base: m[1], linha: m[2].padStart(4, '0') } : null
+}
+function impressaoPermitida(perm, evento) {
+  if (!perm) return false
+  const regra = IMPRESSOES[perm.tipo]
+  if (regra.test(evento)) return true
+  const e = separarLinha(evento)
+  return !!e && !!perm.linha && e.linha === perm.linha && regra.test(e.base)
 }
 // Diagnóstico somente de metadados técnicos da ação bloqueada. Não registra o
 // corpo, query string, documento, URL completa ou mensagens do portal.
@@ -40,10 +53,12 @@ function resumirBloqueio(metodo, url, corpo, evento) {
       try { const p = new URLSearchParams(corpo); formato = p.has('GXState') ? 'form-GXState' : 'form-sem-GXState' } catch { /* sem metadados */ }
     }
   }
-  const e = String(evento || '')
-  const tecnico = /^(?:E[A-Z_][A-Z0-9_.]{0,48}|E?'[A-Z_]{1,40}'\.?|DESCONHECIDO)$/i.test(e) ||
+  const original = String(evento || ''), parte = separarLinha(original)
+  const e = parte?.base || original
+  const tecnico = /^(?:[EV][A-Z_][A-Z0-9_.]{0,48}|E?'[A-Z_]{1,40}'\.?|DESCONHECIDO)$/i.test(e) ||
     /^E?'[A-Z_ ]{1,45}'\.?$/i.test(e) && /\b(?:IMPRIMIR|IMPRIME|REIMPRIMIR|BOLETO|VOUCHER|TAXA|GUIA|TITULO|PAGAMENTO|PRINT)\b/i.test(e)
-  return [metodo, rota, formato, tecnico ? e : 'nome-nao-tecnico'].join('/')
+  const nome = tecnico ? e + (parte ? '.linha-' + parte.linha : '') : 'nome-nao-tecnico'
+  return [metodo, rota, formato, nome].join('/')
 }
 export function criarTrava() {
   let impressao = null
@@ -52,7 +67,7 @@ export function criarTrava() {
     barrados, enviados, diagnosticos,
     permitir(evento) { permitido.add(evento) },
     tem(evento) { return permitido.has(evento) },
-    iniciarImpressao(tipo) { if (IMPRESSOES[tipo]) impressao = tipo },
+    iniciarImpressao(tipo, linha) { if (IMPRESSOES[tipo]) impressao = { tipo, linha: /^\d{1,4}$/.test(String(linha || '')) ? String(linha).padStart(4, '0') : null } },
     terminarImpressao() { impressao = null },
     avaliar(metodo, url, corpo) {
       const pagina = /\.(formtaxatur|consultataxa|gerataxatur2|gerataxaturs)\b/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
@@ -66,7 +81,7 @@ export function criarTrava() {
         const nome = /'([^']+)'/.exec(evento)?.[1]
         if (nome && pagina === 'formtaxatur' && permitido.has(nome) && !unico) { unico = nome; continue }
         if (!nome && LIVRES.test(evento)) continue
-        if (pagina === 'consultataxa' && impressao && IMPRESSOES[impressao].test(evento)) continue
+        if (pagina === 'consultataxa' && impressaoPermitida(impressao, evento)) continue
         if (MENU[pagina]?.test(evento)) continue
         return bloquear(evento)
       }
@@ -295,7 +310,9 @@ export async function baixar(page, linha, coluna) {
       if (!pdf && r.request().method() === 'GET') guardar(await ctx.request.get(r.url(), { maxRedirects: 0, maxRetries: 0 }).then(x => x.ok() ? x.body() : null).catch(() => null))
     } catch { /* ainda pode chegar pelo evento de download */ }
   }
-  page.falhaPdf = null; page.trava.iniciarImpressao(coluna)
+  const controle = /^(?:vIMP|vVOUCHER)_([0-9]{1,4})$/.exec(await alvo.getAttribute('id') || '')
+  if (!controle) { page.falhaPdf = 'identificador da linha de impressão não reconhecido'; return null }
+  page.falhaPdf = null; page.trava.iniciarImpressao(coluna, controle[1])
   ctx.on('response', veio); ctx.on('page', abriu); page.on('download', baixou)
   try {
     await alvo.click({ timeout: 8000 })
