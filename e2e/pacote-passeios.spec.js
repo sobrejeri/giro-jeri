@@ -61,7 +61,7 @@ test('depois de enviar a cotação de passeio, explica que o operador responde p
  await page.goto('/passeio-personalizado?passeio='+passeio.id)
  await page.getByPlaceholder('Descreva o veículo (ex.: buggy, 4x4)').fill('Buggy fictício')
  await page.getByRole('button',{name:'Pedir cotação do passeio'}).click()
- await expect(page.getByText('O operador vai falar com você pelo WhatsApp.',{exact:true})).toBeVisible()
+ await expect(page.getByText('Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.',{exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:'Ver minhas cotações'})).toBeVisible()
  expect(enviados).toBe(1)
 })

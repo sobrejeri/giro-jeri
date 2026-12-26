@@ -22,6 +22,20 @@ test('cotação que já virou reserva não entra no número da aba', () => {
   assert.deepEqual(['ativos', 'concluidos', 'cancelados', 'todos'].map(total), [2, 4, 3, 9])
 })
 
+test('cotação aceita continua na lista quando a reserva dela não carregou', () => {
+  const aceita = { id: 'q1', status: 'accepted', booking_id: 'b1' }
+  assert.deepEqual(cotacoesSemReserva([aceita], []).map((q) => q.id), ['q1'])
+  assert.deepEqual(cotacoesSemReserva([aceita], [{ id: 'b1', _status: 'waiting_payment' }]), [])
+})
+
+test('sem conexão a tela avisa a falha em vez de dizer que não há reservas', () => {
+  const tela = ler('pages/Bookings.jsx')
+  assert.match(tela, /const falhou = \(isError && !data\)/)
+  assert.match(tela, /listItems\.length === 0 \? \(temVaga \|\| falhou \? null/)
+  assert.match(ler('pages/BookingDetail.jsx'), /if \(!booking && semResposta\) return/)
+  for (const l of ['pt', 'en', 'es']) assert.deepEqual(Object.keys(JSON.parse(ler(`i18n/locales/${l}.json`)).bookings.loadError), ['title', 'hint', 'retry'])
+})
+
 test('proposta com o prazo vencido conta como encerrada, não como ativa', () => {
   const agora = Date.parse('2026-12-25T12:00:00Z')
   const c = cotacoesSemReserva([

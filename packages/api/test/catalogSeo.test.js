@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import {catalogItem,renderCatalogItem,createCatalogSeoRouter} from '../src/routes/catalogSeo.js';
+import {catalogItem,duracaoTexto,renderCatalogItem,createCatalogSeoRouter} from '../src/routes/catalogSeo.js';
 const id1='12345678-1234-4234-8234-123456789abc';
 const id2='12345678-1234-4234-8234-123456789abd';
 const id3='12345678-1234-4234-8234-123456789abe';
@@ -53,6 +53,12 @@ test('catalog only serves active tours and transfers with active parent; sitemap
     tours[0].is_active=true;
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections?.();});
   }
+});
+
+test('duração aparece em horas e minutos, nunca em horas decimais',()=>{
+  assert.deepEqual([0.08,0.17,0.25,0.42,0.5,1.5,4.5,7,'0.17'].map(duracaoTexto),['5min','10min','15min','25min','30min','1h30','4h30','7h','10min']);
+  assert.deepEqual([null,undefined,'',0,-1,'x'].map(duracaoTexto),['','','','','','']);
+  assert.ok(renderCatalogItem(catalogItem('passeios',{...tours[0],name:'Voo de 10 min',duration_hours:0.17})).includes('10min'));
 });
 
 test('transfer metadata prefers route-specific public text and photo',()=>{

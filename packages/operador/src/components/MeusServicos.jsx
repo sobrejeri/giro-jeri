@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Camera, Loader2, Pencil, Trash2, X, Clock, CheckCircle2, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
+import { duracao } from '../lib/duracao'
 import { mascaraDinheiro, dinheiroDe, paraNumero } from './pdv/comum'
 
 // Meus serviços: a agência cadastra serviços exclusivos dela. Cada um passa
@@ -47,7 +48,7 @@ export default function MeusServicos() {
       <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-100">{s.cover_image_url && <img src={s.cover_image_url} alt="" className="h-full w-full object-cover"/>}</div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-gray-900">{s.name}</p>
-        <p className="text-xs text-gray-500">{s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sob cotação'}{s.duration_hours ? ' · ' + String(s.duration_hours).replace('.', ',') + ' h' : ''}</p>
+        <p className="text-xs text-gray-500">{s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sob cotação'}{duracao(s.duration_hours) ? ' · ' + duracao(s.duration_hours) : ''}</p>
         <span className={'mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ' + st.cls}><st.Ic size={12} aria-hidden="true"/>{st.rot}</span>
         {s.status === 'rejected' && s.approval_note && <p className="mt-1 text-xs text-red-700">Motivo: {s.approval_note}</p>}
       </div>

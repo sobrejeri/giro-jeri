@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { useServicosLigados } from '../lib/servicosLigados'
 import { PageSpinner } from '../components/ui/Spinner'
 import Carrossel from '../components/Carrossel'
+import { duracao } from '../lib/duracao'
 
 // Serviços: passeios, rotas de transfer e veículos numa tela só, cada um em
 // carrosséis por categoria. É AQUI que se decide o que aparece na loja e no
@@ -14,12 +15,6 @@ import Carrossel from '../components/Carrossel'
 const TIPO_VEICULO = { buggy: 'Buggy', jardineira: 'Jardineira', hilux_4x4: 'Hilux 4x4', boat: 'Barco', van: 'Van', sedan: 'Sedan', suv: 'SUV', other: 'Outro' }
 const ADMIN_WHATSAPP = import.meta.env.VITE_ADMIN_WHATSAPP
 const brl = (v) => v != null ? Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null
-function duracao(h) {
-  const n = Number(h); if (!Number.isFinite(n) || n <= 0) return null
-  if (n < 1) return `${Math.round(n * 60)}min`
-  const hh = Math.floor(n), m = Math.round((n - hh) * 60)
-  return m === 60 ? `${hh + 1}h` : m ? `${hh}h${String(m).padStart(2, '0')}` : `${hh}h`
-}
 const agrupar = (lista, cat) => {
   const m = new Map()
   for (const x of lista) { const k = cat(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x) }

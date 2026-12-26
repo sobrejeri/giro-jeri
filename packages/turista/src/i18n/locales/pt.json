@@ -265,6 +265,11 @@
   },
   "bookings": {
     "title": "Minhas Reservas",
+    "loadError": {
+      "title": "Não conseguimos carregar suas reservas",
+      "hint": "O que você já reservou continua salvo. Confira sua internet e tente de novo.",
+      "retry": "Tentar de novo"
+    },
     "empty": "Nenhuma reserva encontrada",
     "emptyBtn": "Ver passeios",
     "loading": "Carregando reservas…",

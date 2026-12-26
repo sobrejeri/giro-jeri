@@ -265,6 +265,11 @@
   },
   "bookings": {
     "title": "My Bookings",
+    "loadError": {
+      "title": "We couldn't load your bookings",
+      "hint": "Everything you've booked is still saved. Check your connection and try again.",
+      "retry": "Try again"
+    },
     "empty": "No bookings found",
     "emptyBtn": "Browse tours",
     "loading": "Loading bookings…",
