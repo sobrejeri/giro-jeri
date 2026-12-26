@@ -22,12 +22,19 @@ export function eventosDoPedido(metodo, url, corpo = '') {
 }
 
 // Trava de rede: cada envio sensível precisa de uma permissão, e ela vale uma vez só.
+const IMPRESSOES = {
+  boleto: /^(?:E?'IMPRIMIR BOLETO'\.?|EVIMP\.CLICK\.?)$/,
+  voucher: /^(?:E?'IMPRIMIR VOUCHER'\.?|EVVOUCHER\.CLICK\.?)$/,
+}
 export function criarTrava() {
+  let impressao = null
   const permitido = new Set(), barrados = [], enviados = []
   return {
     barrados, enviados,
     permitir(evento) { permitido.add(evento) },
     tem(evento) { return permitido.has(evento) },
+    iniciarImpressao(tipo) { if (IMPRESSOES[tipo]) impressao = tipo },
+    terminarImpressao() { impressao = null },
     avaliar(metodo, url, corpo) {
       const pagina = /\.(formtaxatur|consultataxa|gerataxatur2|gerataxaturs)\b/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
       const eventos = eventosDoPedido(metodo, url, corpo)
@@ -40,7 +47,7 @@ export function criarTrava() {
         const nome = /'([^']+)'/.exec(evento)?.[1]
         if (nome && pagina === 'formtaxatur' && permitido.has(nome) && !unico) { unico = nome; continue }
         if (!nome && LIVRES.test(evento)) continue
-        if (pagina === 'consultataxa' && ['IMPRIMIR BOLETO', 'IMPRIMIR VOUCHER'].includes(nome)) continue
+        if (pagina === 'consultataxa' && impressao && IMPRESSOES[impressao].test(evento)) continue
         if (MENU[pagina]?.test(evento)) continue
         return bloquear(evento)
       }
@@ -72,7 +79,7 @@ export async function abrirPagina(navegador, trava, portal = PORTAL) {
   const vale = (r) => ['document', 'xhr', 'fetch'].includes(r.resourceType()) && r.url().includes(casa) && !nossos.has(r)
   page.on('requestfailed', (r) => { const e = r.failure()?.errorText || ''; if (vale(r) && !/ERR_ABORTED/.test(e)) quedas.push(codigo(e)) })
   page.on('response', (r) => { if (r.status() >= 500 && vale(r.request())) quedas.push('HTTP ' + r.status()) })
-  page.quedas = quedas; page.barrados = trava.barrados; page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
+  page.quedas = quedas; page.trava = trava; page.barrados = trava.barrados; page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
   page.on('dialog', (d) => { if (d.type() === 'alert') page.avisos.push(d.message().slice(0, 300)); (d.type() === 'alert' || trava.tem('GERAR O BOLETO') ? d.accept() : d.dismiss()).catch(() => {}) })
   return page
 }
@@ -225,20 +232,32 @@ export const estaPago = (s) => ['pago', 'paga', 'quitado', 'quitada', 'liquidado
 // Baixa o PDF da linha. O navegador pode entregar como download (na página ou em
 // aba nova) ou como resposta; vale o primeiro que chegar inteiro.
 export async function baixar(page, linha, coluna) {
-  const ctx = page.context(), alvo = page.locator('#Grid1ContainerTbl tbody tr').nth(linha.linha).locator('td').nth(linha[coluna]).locator('a,img,input,button').first()
-  if (!(await alvo.count())) return null
-  let pdf = null; const abas = [], guardar = (b) => { if (!pdf && b?.subarray(0, 5).toString() === '%PDF-') pdf = b }
-  const baixou = async (d) => { const c = await d.path().catch(() => null); if (c) guardar(await readFile(c)) }
+  const ctx = page.context(), celula = page.locator('#Grid1ContainerTbl tbody tr').nth(linha.linha).locator('td').nth(linha[coluna])
+  // Identificadores observados no portal: vIMP_0001 e vVOUCHER_0001.
+  const oficial = celula.locator(coluna === 'boleto' ? 'img[id^="vIMP_"]' : 'img[id^="vVOUCHER_"]')
+  const alvo = (await oficial.count()) === 1 ? oficial : celula.locator('a,img,input,button').first()
+  if (!(await alvo.count())) { page.falhaPdf = 'controle de impressão não encontrado'; return null }
+  // A resposta deve pertencer ao mesmo portal e ser um PDF completo; não segue redirecionamento.
+  let pdf = null; const abas = [], antes = page.barrados.length
+  const guardar = (b) => { if (!pdf && b?.length > 100 && b.length < 5e6 && b.subarray(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(b.subarray(-1024).toString('latin1'))) pdf = b }
+  const baixou = async (d) => { const c = await d.path().catch(() => null); if (c) guardar(await readFile(c).catch(() => null)) }
   const abriu = (p) => { abas.push(p); p.on('download', baixou) }
   const veio = async (r) => {
-    if (!/application\/pdf/i.test(r.headers()['content-type'] || '')) return
-    guardar(await r.body().catch(() => null))
-    // O visualizador do navegador às vezes troca o arquivo pela página dele: busca o original.
-    if (!pdf && r.request().method() === 'GET' && new URL(r.url()).origin === new URL(page.url()).origin) guardar(await ctx.request.get(r.url(), { maxRedirects: 0 }).then((x) => x.ok() ? x.body() : null).catch(() => null))
+    try {
+      if (new URL(r.url()).origin !== new URL(page.url()).origin) return
+      const h = r.headers(), tipo = h['content-type'] || '', disp = h['content-disposition'] || ''
+      if (!/application\/(?:pdf|octet-stream)/i.test(tipo) && !/\.pdf\b/i.test(disp)) return
+      guardar(await r.body().catch(() => null))
+      if (!pdf && r.request().method() === 'GET') guardar(await ctx.request.get(r.url(), { maxRedirects: 0, maxRetries: 0 }).then(x => x.ok() ? x.body() : null).catch(() => null))
+    } catch { /* ainda pode chegar pelo evento de download */ }
   }
+  page.falhaPdf = null; page.trava.iniciarImpressao(coluna)
   ctx.on('response', veio); ctx.on('page', abriu); page.on('download', baixou)
   try {
-    await alvo.click({ timeout: 8000 }); await esperarAlgo(page, () => !!pdf, 25000)
+    await alvo.click({ timeout: 8000 })
+    await esperarAlgo(page, () => !!pdf || page.barrados.length > antes, 25000)
+    if (!pdf) page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' : 'PDF não recebido'
     return pdf
-  } finally { ctx.off('response', veio); ctx.off('page', abriu); page.off('download', baixou); for (const a of abas) await a.close().catch(() => {}) }
+  } catch { page.falhaPdf = 'controle de impressão sem resposta'; return null }
+  finally { page.trava.terminarImpressao(); ctx.off('response', veio); ctx.off('page', abriu); page.off('download', baixou); for (const a of abas) { a.off('download', baixou); await a.close().catch(() => {}) } }
 }

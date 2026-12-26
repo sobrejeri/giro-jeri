@@ -86,9 +86,12 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       if (linha && centavos(linha.valor) !== (t.dados.valor ?? t.portal.valor ?? 4150)) return await progresso(t.id, t.estado, { portal: { conferido: true }, motivo: 'Valor da guia diferente do teste. Confira manualmente no portal.' })
       if (!linha) return await progresso(t.id, estado, { portal: { conferido: true }, motivo: 'A guia ainda não apareceu na reimpressão do portal.' })
       const base = { ref: linha.ref, situacao: linha.situacao, conferido: true }, arquivos = {}
-      if (!t.arquivos.includes('boleto')) { const p = await baixar(page, linha, 'boleto'); if (p) arquivos.boleto = b64(p) }
+      if (!t.arquivos.includes('boleto')) {
+        const p = await baixar(page, linha, 'boleto')
+        if (p) { arquivos.boleto = b64(p); diz('boleto PDF salvo') } else diz('boleto PDF pendente:', page.falhaPdf || 'sem arquivo')
+      }
       const pago = estaPago(linha.situacao)
-      if (!pago) return await progresso(t.id, estado, { portal: base, visitante: { docType: v.docType, docNumber: v.docNumber }, arquivos })
+      if (!pago) return await progresso(t.id, estado, { portal: base, visitante: { docType: v.docType, docNumber: v.docNumber }, arquivos, motivo: !t.arquivos.includes('boleto') && !arquivos.boleto ? 'Boleto oficial ainda indisponível: ' + (page.falhaPdf || 'PDF não recebido') + '.' : null })
       if (t.estado === 'conferir') await progresso(t.id, 'boleto', { portal: base, visitante: { docType: v.docType, docNumber: v.docNumber } })
       const voucher = await baixar(page, linha, 'voucher')
       if (voucher) arquivos.voucher = b64(voucher)
