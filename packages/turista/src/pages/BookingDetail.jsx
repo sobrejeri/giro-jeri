@@ -1,3 +1,4 @@
+import DevolucaoCliente from '../components/DevolucaoCliente'
 import { createPortal } from 'react-dom'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
@@ -415,6 +416,8 @@ export default function BookingDetail() {
             <p role="status" className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">{t('bookingDetailPg.cancelReview')}</p>
           )}
 
+          {status === 'cancelled' && <DevolucaoCliente devolucao={booking.devolucao} />}
+
           {encerrada && (
             <button type="button" onClick={() => navigate(ehPasseio ? '/passeios' : '/transfers')}
               className="flex h-12 w-full items-center justify-center rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">
@@ -693,3 +696,4 @@ export default function BookingDetail() {
     </div>
   )
 }
+

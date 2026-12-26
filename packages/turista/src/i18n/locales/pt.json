@@ -1383,6 +1383,14 @@
       "nadaAPagar": "Nada a pagar no embarque",
       "receipt": "Enviar comprovante"
     },
+    "refund": {
+      "review": "Devolução em análise",
+      "pending": "Nenhuma devolução registrada até o momento. Nossa equipe vai analisar o pagamento.",
+      "integral": "{{valor}} devolvido",
+      "parcial": "Devolução parcial: {{valor}}",
+      "returnedDate": "{{valor}} devolvido em {{data}}.",
+      "partialHint": "Em caso de dúvidas sobre o restante, fale com nossa equipe."
+    },
     "cancelReview": "Cancelamento em revisão. A reserva continua ativa até a decisão da nossa equipe.",
     "help": "Ajuda",
     "newBooking": {
@@ -1925,3 +1933,4 @@
     "cancel": "Antes de pagar, você cancela sem custo. Depois do sinal pago, peça o cancelamento pelo app: nossa equipe analisa cada caso, e a devolução do sinal não é automática."
   }
 }
+

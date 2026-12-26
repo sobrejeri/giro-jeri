@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { anexarDevolucaoCliente } from '../services/devolucaoCliente.js';
 import { montarRotasReembolsoManual } from '../services/reembolsoManual.js';
 import { fechamentosWhatsapp, saldoPublicoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { instalarSinalExterno } from '../services/sinalExternoWhatsapp.js';
@@ -456,7 +457,7 @@ router.get('/', authenticate, async (req, res, next) => {
       .select(`
         id, booking_code, service_type, service_id, booking_mode, source_channel, operator_id,
         service_date, service_time, people_count,
-        total_amount, payment_model, status_commercial, status_operational,
+        total_amount, payment_model, payment_status, status_commercial, status_operational,
         pickup_place_name, destination_place_name,
         origin_text, destination_text, order_group_id,
         created_at,
@@ -491,6 +492,7 @@ router.get('/', authenticate, async (req, res, next) => {
     await enrichServiceInfo(data || []).catch(() => {});
     await anexarSinal(data || []).catch(() => {});
     await anexarPctDoSinal(data || []).catch(() => {});
+    await anexarDevolucaoCliente(supabase, data || []).catch(e => console.error('[devolução cliente]', e.code || 'indisponível'));
     const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
       .map(b => b.id), 'saldo');
     for (const reserva of data || []) {
@@ -624,6 +626,9 @@ router.get('/:id', authenticate, async (req, res, next) => {
     // O sinal desta reserva: já pago, ou a porcentagem que a loja da agência pede.
     await anexarSinal([data]).catch(() => {});
     await anexarPctDoSinal([data]).catch(() => {});
+    if (data.user_id === req.user.id) {
+      await anexarDevolucaoCliente(supabase, [data]).catch(e => console.error('[devolução cliente]', e.code || 'indisponível'));
+    }
 
     // Sem embed por FK (frágil) — busca cliente/operador à parte e junta em memória.
     const ids = [data.user_id, data.operator_id].filter(Boolean);
@@ -1047,3 +1052,4 @@ router.delete('/:id/conversation', authenticate, async (req, res, next) => {
 });
 
 export default router;
+

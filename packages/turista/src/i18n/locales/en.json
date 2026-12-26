@@ -1382,6 +1382,14 @@
       "nadaAPagar": "Nothing to pay at boarding",
       "receipt": "Send receipt"
     },
+    "refund": {
+      "review": "Refund under review",
+      "pending": "No refund has been recorded yet. Our team will review the payment.",
+      "integral": "{{valor}} refunded",
+      "parcial": "Partial refund: {{valor}}",
+      "returnedDate": "{{valor}} refunded on {{data}}.",
+      "partialHint": "Contact our team if you have questions about the remaining amount."
+    },
     "cancelReview": "Cancellation under review. The booking stays active until our team decides.",
     "help": "Help",
     "newBooking": {
@@ -1924,3 +1932,4 @@
     "cancel": "Before paying, you can cancel at no cost. After the deposit is paid, request the cancellation in the app: our team reviews each case, and the deposit is not refunded automatically."
   }
 }
+

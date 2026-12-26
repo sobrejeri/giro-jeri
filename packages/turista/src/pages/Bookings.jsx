@@ -1,3 +1,4 @@
+import DevolucaoCliente from '../components/DevolucaoCliente'
 import { pilotoEstacionamentoNoHistorico, reservasEstacionamentoDaAba } from '../lib/estacionamentoPilotoHistorico.mjs'
 import { isSinalPixPrivado } from '../lib/sinalPixPrivado.js'
 import { useState, useEffect } from 'react'
@@ -166,6 +167,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
       situacao={mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : t(`bookings.status.${status}`)} codigo={booking.booking_code}
       foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada} tipo={categoria} titulo={serviceName} dados={dadosDe(booking)}
       linhas={linhas} rotuloValor={pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)} valor={fmt(pilotoPix ? 1 : booking.total_amount)} acoes={acoes}>
+      {status === 'cancelled' && <DevolucaoCliente devolucao={booking.devolucao} />}
       {groupSize >= 2 && status === 'waiting_payment' && <p className="flex items-start gap-1.5 text-[13px] leading-snug text-gray-600"><Package size={15} className="mt-px shrink-0 text-brand" /> Faz parte de um pedido com {groupSize} serviços: dá para pagar todos juntos.</p>}
     </CartaoReserva>
   )
@@ -1193,3 +1195,4 @@ export default function Bookings() {
     </div>
   )
 }
+

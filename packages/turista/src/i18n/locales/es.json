@@ -1383,6 +1383,14 @@
       "nadaAPagar": "Nada que pagar al embarcar",
       "receipt": "Enviar comprobante"
     },
+    "refund": {
+      "review": "Reembolso en revisión",
+      "pending": "Aún no hay un reembolso registrado. Nuestro equipo revisará el pago.",
+      "integral": "{{valor}} reembolsado",
+      "parcial": "Reembolso parcial: {{valor}}",
+      "returnedDate": "{{valor}} reembolsado el {{data}}.",
+      "partialHint": "Contacta a nuestro equipo si tienes dudas sobre el resto."
+    },
     "cancelReview": "Cancelación en revisión. La reserva sigue activa hasta la decisión de nuestro equipo.",
     "help": "Ayuda",
     "newBooking": {
@@ -1925,3 +1933,4 @@
     "cancel": "Antes de pagar, puedes cancelar sin costo. Después de pagar la seña, solicita la cancelación en la app: nuestro equipo analiza cada caso y la devolución de la seña no es automática."
   }
 }
+
