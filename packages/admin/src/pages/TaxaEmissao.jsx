@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ExternalLink, FileText, FlaskConical, MessageCircle, RefreshCw, Ticket } from 'lucide-react'
 import { api } from '../lib/api'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import GuiaReal from '../components/GuiaReal'
+import Regua from '../components/ReguaTaxa'
 
 // Fila de demonstração da Taxa de Turismo: nada aqui emite, cobra ou envia de verdade.
 const SITE = (import.meta.env.VITE_TURISTA_URL || 'https://turivabrasil.com').replace(/\/$/, '')
@@ -17,24 +20,6 @@ const data = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x.split('-').reverse()
 const periodo = (s) => s.arrival === s.departure ? data(s.arrival) : `${data(s.arrival)} a ${data(s.departure)}`
 const etapaDe = (o) => o.jobs.length && o.jobs.every((j) => j.stage === o.jobs[0].stage) ? o.jobs[0].stage : null
 
-function Regua({ n }) {
-  return (
-    <ol className="flex gap-2">
-      {['Pedido', 'Guia', 'Pagamento', 'Voucher'].map((nome, i) => {
-        const feito = i + 1 < n, atual = i + 1 === n
-        return (
-          <li key={nome} aria-current={atual ? 'step' : undefined} className="min-w-0 flex-auto">
-            <span className={`block h-1 rounded-full ${feito || atual ? 'bg-brand' : 'bg-gray-700'}`} />
-            <span className={`mt-1.5 flex items-center gap-1 text-xs ${atual ? 'font-bold text-gray-100' : feito ? 'text-gray-300' : 'text-gray-400'}`}>
-              <span className="truncate">{nome}</span>
-            </span>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 function Pedido({ o, ocupado, ultimo, onAcao, onDocumento }) {
   const etapa = ETAPA[etapaDe(o)], chip = (e) => <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${e.cor}`}>{e.nome}</span>
   // O servidor devolve o texto dos avisos; se for a versão anterior dele, vale o da última ação.
@@ -47,7 +32,7 @@ function Pedido({ o, ocupado, ultimo, onAcao, onDocumento }) {
           {chip(etapa || CONFERIR)}
         </div>
         <p className="mt-0.5 text-sm text-gray-400">Pedido {o.id.slice(0, 8).toUpperCase()} · {o.jobs.length === 1 ? '1 guia' : `${o.jobs.length} guias`}</p>
-        {etapa && <div className="mt-4"><Regua n={etapa.n} /></div>}
+        {etapa && <div className="mt-4"><Regua n={etapa.n} etapas={['Pedido', 'Guia', 'Pagamento', 'Voucher']} /></div>}
       </div>
 
       <ul className="divide-y divide-gray-700/70 border-t border-gray-700">
@@ -92,7 +77,7 @@ function Pedido({ o, ocupado, ultimo, onAcao, onDocumento }) {
   )
 }
 
-export default function TaxaEmissao() {
+function Simulacao() {
   const [orders, setOrders] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(''), [avisos, setAvisos] = useState({}), [lendo, setLendo] = useState(false)
   const reload = () => { setLendo(true); return api.taxaAdminPedidos().then((r) => { setOrders(r.orders || []); setError('') }).catch((e) => setError(e.message)).finally(() => setLendo(false)) }
   useEffect(() => { reload() }, [])
@@ -115,12 +100,9 @@ export default function TaxaEmissao() {
   }
   const conta = (e) => (orders || []).filter((o) => etapaDe(o) === e).length
   return (
-    <div className="mx-auto max-w-5xl p-4 lg:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold text-gray-100">Taxa de Turismo</h1>
-          <p className="mt-1 text-sm text-gray-400">Pedidos das últimas 24 horas, da guia ao voucher.</p>
-        </div>
+    <>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className="min-w-0 text-sm text-gray-400">Pedidos das últimas 24 horas, da guia ao voucher.</p>
         <Button variant="secondary" size="lg" className="shrink-0 !px-3 !text-sm" disabled={lendo} onClick={reload}><RefreshCw size={16} aria-hidden="true" className={lendo ? 'animate-spin' : ''} /> Atualizar</Button>
       </div>
 
@@ -151,6 +133,22 @@ export default function TaxaEmissao() {
             </div>
           </>
         )}
+    </>
+  )
+}
+
+export default function TaxaEmissao() {
+  const [busca, setBusca] = useSearchParams(), real = busca.get('aba') === 'real'
+  return (
+    <div className="mx-auto max-w-5xl p-4 lg:p-6">
+      <h1 className="text-xl font-bold text-gray-100">Taxa de Turismo</h1>
+      <div className="mt-4 grid max-w-md grid-cols-2 gap-1 rounded-xl border border-gray-700 bg-gray-800 p-1">
+        {[['Simulação', false], ['Guia real', true]].map(([nome, r]) => (
+          <button key={nome} type="button" aria-pressed={real === r} onClick={() => setBusca(r ? { aba: 'real' } : {}, { replace: true })}
+            className={`h-10 rounded-lg text-sm font-semibold transition-colors ${real === r ? 'bg-brand text-white' : 'text-gray-300 hover:bg-gray-700'}`}>{nome}</button>
+        ))}
+      </div>
+      {real ? <GuiaReal /> : <Simulacao />}
     </div>
   )
 }

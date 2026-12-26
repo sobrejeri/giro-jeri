@@ -41,6 +41,7 @@ import establishmentsRoutes from './routes/establishments.js';
 import exploreRoutes  from './routes/explore.js';
 import notificationsRoutes from './routes/notifications.js';
 import { createTaxaJeriRouter } from './routes/taxaJeri.js';
+import { createGuiaRealRouter } from './routes/taxaGuiaReal.js';
 import parkingRoutes   from './routes/parking.js';
 import marketingRoutes from './routes/marketing.js';
 import { regionsRouter } from './routes/regions.js';
@@ -265,6 +266,7 @@ app.use('/api/establishments', establishmentsRoutes);
 app.use('/api/explore',   exploreRoutes);    // Explorar Turiva (mapa) — só admin por enquanto
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/taxa-jeri', createTaxaJeriRouter({db:supabase,authenticate,requireAdmin}));
+app.use('/api/taxa-real', createGuiaRealRouter({db:supabase,authenticate,requireAdmin})); // guia real: só Admin e robô
 app.use('/api/parking',   parkingRoutes);     // estacionamento (vertical própria)
 app.use('/api/marketing', marketingRoutes);   // feed de catálogo p/ anúncios (público)
 

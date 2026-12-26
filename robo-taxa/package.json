@@ -1,0 +1,9 @@
+{
+  "name": "turiva-robo-taxa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node robo.mjs", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "playwright": "1.65.1" }
+}

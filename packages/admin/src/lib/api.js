@@ -129,6 +129,11 @@ async function request(path, options = {}, isRetry = false) {
 export { request as adminRequest }
 
 export const api = {
+  taxaListas:()=>request('/api/taxa-jeri/config'),
+  guiaReal:()=>request('/api/taxa-real'),
+  guiaRealCriar:(body)=>request('/api/taxa-real',{method:'POST',body}),
+  guiaRealAcao:(id,acao,body={})=>request('/api/taxa-real/'+encodeURIComponent(id)+'/'+acao,{method:'POST',body}),
+  guiaRealArquivo:(id,tipo)=>request('/api/taxa-real/'+encodeURIComponent(id)+'/arquivos/'+tipo),
   taxaAdminPedidos:()=>request('/api/taxa-jeri/admin/pedidos'),
   taxaAdminDocumento:(id,kind)=>request('/api/taxa-jeri/documentos/'+encodeURIComponent(id)+'/'+encodeURIComponent(kind)),
   taxaAdminAcao:(id,action)=>request('/api/taxa-jeri/admin/pedidos/'+encodeURIComponent(id)+'/'+encodeURIComponent(action),{method:'POST',body:{}}),
