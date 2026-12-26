@@ -24,7 +24,7 @@ import vehiclesRoutes from './routes/vehicles.js';
 import catalogRoutes  from './routes/catalog.js';
 import operatorRoutes from './routes/operator.js';
 import { createTurivaTransferHumanReviewRouter } from './routes/turivaTransferHumanReview.js';
-import { authenticate } from './middleware/auth.js';
+import { authenticate, requireAdmin } from './middleware/auth.js';
 import { createTurivaOperatorObserverRouter } from './routes/turivaOperatorObserver.js';
 import companyRoutes from './routes/company.js';
 import mpOauthRoutes  from './routes/mpOauth.js';
@@ -40,6 +40,7 @@ import storiesRoutes  from './routes/stories.js';
 import establishmentsRoutes from './routes/establishments.js';
 import exploreRoutes  from './routes/explore.js';
 import notificationsRoutes from './routes/notifications.js';
+import { createTaxaJeriRouter } from './routes/taxaJeri.js';
 import parkingRoutes   from './routes/parking.js';
 import marketingRoutes from './routes/marketing.js';
 import { regionsRouter } from './routes/regions.js';
@@ -263,6 +264,7 @@ app.use('/api/stories',   storiesRoutes);
 app.use('/api/establishments', establishmentsRoutes);
 app.use('/api/explore',   exploreRoutes);    // Explorar Turiva (mapa) — só admin por enquanto
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/taxa-jeri', createTaxaJeriRouter({db:supabase,authenticate,requireAdmin}));
 app.use('/api/parking',   parkingRoutes);     // estacionamento (vertical própria)
 app.use('/api/marketing', marketingRoutes);   // feed de catálogo p/ anúncios (público)
 

@@ -1,7 +1,9 @@
+import { Ticket as TaxaTicket } from 'lucide-react'
 import { LayoutDashboard, CalendarCheck, Users, BookOpen, Newspaper, BarChart3, Settings } from 'lucide-react'
 
 // Existing URLs remain valid; each screen belongs to one primary area.
 export const AREAS = [
+  ...(import.meta.env.VITE_TAXA_JERI_HOMOLOGACAO === 'true' ? [{label:'Taxa de Turismo',icon:TaxaTicket,links:[{to:'/taxa-turismo',label:'Emissão'}]}] : []),
   { label: 'Visão geral', icon: LayoutDashboard, links: [
     { to: '/dashboard', label: 'Visão geral' },
   ] },

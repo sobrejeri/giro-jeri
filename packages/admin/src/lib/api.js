@@ -129,6 +129,8 @@ async function request(path, options = {}, isRetry = false) {
 export { request as adminRequest }
 
 export const api = {
+  taxaAdminPedidos:()=>request('/api/taxa-jeri/admin/pedidos'),
+  taxaAdminAcao:(id,action)=>request('/api/taxa-jeri/admin/pedidos/'+encodeURIComponent(id)+'/'+encodeURIComponent(action),{method:'POST',body:{}}),
   // Cadastro de agências por link (fila de aprovação)
   getCadastros:      (status)   => request('/api/admin/cadastros?status=' + encodeURIComponent(status)),
   abrirCadastros:    (aberto)   => request('/api/admin/cadastros/aberto', { method: 'PUT', body: { aberto } }),

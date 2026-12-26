@@ -1,3 +1,5 @@
+import { TAXA_JERI_HML, THIRD_SERVICE } from '../lib/taxaJeriFeature'
+import { Ticket as TaxaTicket } from 'lucide-react'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
@@ -1045,10 +1047,10 @@ export default function Transfers() {
             <Car size={15} /> {t('estacionamentoPg.list.tabTransfers')}
           </button>
           <button
-            onClick={() => navigate('/estacionamento')}
+            onClick={() => navigate(THIRD_SERVICE)}
             className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold text-gray-500 active:scale-95 transition-transform"
           >
-            <ParkingSquare size={15} /> {t('estacionamentoPg.desktop.spotsCrumb')}
+            {TAXA_JERI_HML ? <TaxaTicket size={15}/> : <ParkingSquare size={15}/> } {TAXA_JERI_HML ? 'Taxa de Turismo' : t('estacionamentoPg.desktop.spotsCrumb')}
           </button>
         </div>
 

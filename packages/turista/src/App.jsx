@@ -1,3 +1,5 @@
+import TaxaTurismo from './pages/TaxaTurismo'
+import { TAXA_JERI_HML } from './lib/taxaJeriFeature'
 import PixSinal from './pages/checkout/PixSinal'
 import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
@@ -185,9 +187,10 @@ export default function App() {
         <Route path="passeio-personalizado" element={aceitaCotacao() ? <PasseioPersonalizado /> : <Navigate to="/passeios" replace />} />
         <Route path="passeios/:id"        element={<TourDetail />} />
         <Route path="transfers"           element={<Transfers />} />
-        <Route path="estacionamento"      element={<Estacionamento />} />
+        {TAXA_JERI_HML && <Route path="taxa-turismo" element={<TaxaTurismo />} />}
+        <Route path="estacionamento" element={TAXA_JERI_HML ? <Navigate to="/taxa-turismo" replace/> : <Estacionamento />} />
         <Route path="estacionamento/piloto-cartao" element={<PrivateRoute><EstacionamentoPilotoCartao /></PrivateRoute>} />
-        <Route path="estacionamento/:id"  element={<EstacionamentoDetalhe />} />
+        <Route path="estacionamento/:id"  element={TAXA_JERI_HML ? <Navigate to="/taxa-turismo" replace/> : <EstacionamentoDetalhe />} />
         <Route path="estacionamento/:id/pagar" element={<PrivateRoute><EstacionamentoPagamento /></PrivateRoute>} />
         <Route path="estacionamento/:id/estender" element={<PrivateRoute><EstacionamentoEstender /></PrivateRoute>} />
         <Route path="estacionamento/reserva/:id" element={<PrivateRoute><EstacionamentoReserva /></PrivateRoute>} />

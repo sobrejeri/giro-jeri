@@ -1,0 +1,15 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {prepararPedidoTaxa} from '../src/services/taxaJeri/validation.mjs'
+import {taxaJeriHabilitada,avisoTaxaJeri,createTaxaJeriRouter} from '../src/routes/taxaJeri.js'
+import express from 'express'
+const lists=JSON.parse(readFileSync(new URL('../src/services/taxaJeri/portal-lists.json',import.meta.url)))
+const valid={arrival:'2027-01-02',departure:'2027-01-05',consent:true,shared:{countryId:'76',state:'CE',city:lists.cities.CE[0],streetType:'RUA',street:'FICTICIA',number:'1',hotelId:'0',hotelOther:'HOTEL TESTE',phone:'00000000000'},travelers:[{name:'PESSOA TESTE',birth:'1990-01-01',docType:'PASSAPORTE',docNumber:'TESTE1234'}]}
+const prep=(d=valid)=>prepararPedidoTaxa(d,lists,'5588999990000',Date.parse('2026-12-26T15:00:00Z'))
+test('only explicit HML flag activates module',()=>{assert.equal(taxaJeriHabilitada({}),false);assert.equal(taxaJeriHabilitada({TAXA_JERI_HOMOLOGACAO:'true'}),true)})
+test('server decides value and verified WhatsApp',()=>{const r=prep();assert.equal(r.total,4150);assert.equal(r.visitors[0].phone,'5588999990000')})
+test('rejects invalid dates, duplicate docs, no consent and renewal exceeding 10 days',()=>{for(const d of [{...valid,arrival:'2027-02-30'},{...valid,departure:'2027-01-20'},{...valid,consent:false},{...valid,travelers:[valid.travelers[0],valid.travelers[0]]}])assert.ok(prep(d).error)})
+test('possible exemption does not open paid guide',()=>{assert.equal(prep({...valid,travelers:[{...valid.travelers[0],birth:'2020-01-01'}]}).exemptOnly,true)})
+test('notice is explicit simulation',()=>{assert.match(avisoTaxaJeri('voucher','abc'),/TESTE/);assert.match(avisoTaxaJeri('voucher','abc'),/Sem validade fiscal e sem cobrança/)})
+test('disabled endpoint has no access to DB',async()=>{const app=express();app.use('/api/taxa-jeri',createTaxaJeriRouter({db:{rpc(){throw Error('unexpected DB')}},authenticate:()=>{throw Error('unexpected auth')},requireAdmin:()=>{},enabled:false}));const srv=app.listen(0);try{const r=await fetch('http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri/config');assert.equal(r.status,404)}finally{srv.close()}})
