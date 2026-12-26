@@ -33,7 +33,7 @@ async function pdfDemo(job,kind,orderId){
   doc.setFontSize(9);doc.text('QR demonstrativo, sem dados de pagamento.',16,152)
   return Buffer.from(doc.output('arraybuffer')).toString('base64')
 }
-export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJeriHabilitada(),now=()=>Date.now()}){
+export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJeriHabilitada(),now=()=>Date.now(),otpProvider=()=>import('../services/otp.js')}){
   const router=Router()
   router.use((req,res,next)=>{
     res.set('Cache-Control','private, no-store')
@@ -59,21 +59,44 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
   router.get('/config',(_req,res)=>res.json({mode:'homologacao',officialEmission:false,payments:false,prices:officialPrices(lists),lists:{
     countries:lists.countries,states:lists.states,cities:lists.cities,hotels:lists.hotels,motives:lists.motives
   }}))
+  const contact=actor=>rpc('turiva_taxa_hml_contact',{p_actor:actor})
   router.get('/me',async(req,res)=>{
     try{
-      const {data,error}=await db.from('users').select('phone_verified,phone_e164,phone').eq('id',req.user.id).eq('is_active',true).maybeSingle()
-      if(error)throw error
-      const phone=String(data?.phone_e164||data?.phone||'').replace(/\D/g,'')
-      const verified=data?.phone_verified===true&&/^\d{10,15}$/.test(phone)
-      return res.json({verified,phone:verified?'•••• '+phone.slice(-4):null})
+      const c=await contact(req.user.id)
+      return res.json({verified:c.verified===true,phone:c.phone?'•••• '+c.phone.slice(-4):null})
+    }catch(error){return fail(res,error)}
+  })
+  // Único envio real: código solicitado pelo próprio Admin, não avisos de demo.
+  router.post('/me/whatsapp/request',async(req,res)=>{
+    try{
+      const c=await contact(req.user.id)
+      if(!c.phone)return res.status(400).json({error:'Cadastre seu WhatsApp no Perfil.',cliente:true})
+      if(c.verified)return res.json({verified:true})
+      const {requestOtp}=await otpProvider()
+      const r=await requestOtp({userId:req.user.id,channel:'whatsapp',destination:'+'+c.phone})
+      if(!r.delivered)return res.status(503).json({error:'Código não enviado. Tente mais tarde.',cliente:true})
+      return res.json({ok:true,retry_after:r.retry_after})
+    }catch(error){if(error.status===429)return res.status(429).json({error:'Aguarde antes de solicitar outro código.',cliente:true});return fail(res,error)}
+  })
+  router.post('/me/whatsapp/verify',async(req,res)=>{
+    try{
+      const code=String(req.body?.code||'')
+      if(!/^\d{6}$/.test(code))return res.status(400).json({error:'Informe os seis dígitos.',cliente:true})
+      const c=await contact(req.user.id)
+      if(!c.phone)return res.status(400).json({error:'Cadastre seu WhatsApp no Perfil.',cliente:true})
+      const {verifyOtp}=await otpProvider()
+      const r=await verifyOtp({userId:req.user.id,channel:'whatsapp',destination:'+'+c.phone,code,skipProfileVerification:true})
+      if(!r.ok)return res.status(400).json({error:'Código incorreto ou expirado.',cliente:true})
+      const actual=await contact(req.user.id)
+      if(!actual.verified||actual.phone!==c.phone)return res.status(409).json({error:'O número mudou. Solicite outro código.',cliente:true})
+      return res.json({verified:true,phone:'•••• '+actual.phone.slice(-4)})
     }catch(error){return fail(res,error)}
   })
   router.post('/pedidos',async(req,res)=>{
     try{
-      const {data,error}=await db.from('users').select('phone_verified,phone_e164,phone').eq('id',req.user.id).eq('is_active',true).maybeSingle()
-      if(error)throw error
-      if(!data?.phone_verified)return res.status(403).json({error:'Confirme seu WhatsApp no Turiva antes de continuar.',cliente:true,needsWhatsapp:true})
-      const phone=String(data.phone_e164||data.phone||'').replace(/\D/g,'')
+      const c=await contact(req.user.id)
+      if(!c.verified||!c.phone)return res.status(403).json({error:'Confirme seu WhatsApp no Turiva antes de continuar.',cliente:true,needsWhatsapp:true})
+      const phone=c.phone
       const prepared=prepararPedidoTaxa(req.body,lists,phone,now())
       if(prepared.error)return res.status(400).json({error:prepared.error,cliente:true})
       if(prepared.exemptOnly)return res.json({exemptOnly:true,message:'Todos os viajantes indicaram possível isenção. Nenhuma guia foi gerada.'})

@@ -41,6 +41,7 @@ export default function TaxaTurismo(){
   const tr=(k,opts)=>t('taxaJeri.'+k,opts)
   const [draftAt,setDraftAt]=useState(()=>savedDraft()?.at||Date.now())
   const [form,setForm]=useState(restore),[step,setStep]=useState(()=>savedDraft()?.data?.consent?3:1),[config,setConfig]=useState(null),[orders,setOrders]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[me,setMe]=useState(null)
+  const [code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false),[waBusy,setWaBusy]=useState(false)
   const [view,setView]=useState(new URLSearchParams(location.search).has('pedido')?'orders':'form')
   const [falhou,setFalhou]=useState(false),[lendo,setLendo]=useState(false),[aberto,setAberto]=useState(0)
   const lerConfig=()=>{setLendo(true);api.taxaConfig().then(c=>{setConfig(c);setFalhou(false)}).catch(()=>setFalhou(true)).finally(()=>setLendo(false))}
@@ -56,6 +57,9 @@ export default function TaxaTurismo(){
   const exempt=t=>birthOk(t.birth)&&(age(t)<=12||age(t)>60||t.condition==='2')&&!t.include
   const due=form.travelers.filter(t=>!exempt(t)).length
   const goLogin=()=>nav('/login',{state:{from:'/taxa-turismo'}})
+  const waCopy=({pt:{profile:'Cadastre seu WhatsApp no perfil',send:'Enviar código de verificação',verify:'Confirmar código',code:'Código de 6 dígitos',sent:'Código solicitado. Confira seu WhatsApp.'},en:{profile:'Add your WhatsApp in your profile',send:'Send verification code',verify:'Confirm code',code:'6-digit code',sent:'Code requested. Check WhatsApp.'},es:{profile:'Añade tu WhatsApp al perfil',send:'Enviar código de verificación',verify:'Confirmar código',code:'Código de 6 dígitos',sent:'Código solicitado. Revisa WhatsApp.'}})[lang]||{}
+  async function requestCode(){setWaBusy(true);setError('');try{const r=await api.taxaWhatsAppRequest();if(r.verified){refresh();return}setCodeSent(true)}catch(e){setError(e.message)}finally{setWaBusy(false)}}
+  async function confirmCode(){setWaBusy(true);setError('');try{setMe(await api.taxaWhatsAppVerify(code));setCode('');setCodeSent(false)}catch(e){setError(e.message)}finally{setWaBusy(false)}}
   async function submit(){setError('');if(!token){goLogin();return}if(!me?.verified){setError('verifyLogin');return}setBusy(true);try{const r=await api.taxaSubmit({...form,travelers:form.travelers.map(t=>({...t,birth:iso(t.birth)}))});if(r.exemptOnly){setError('onlyExempt');return}setForm(initial());sessionStorage.removeItem(key);setDraftAt(Date.now());setStep(1);setAberto(0);setView('orders');refresh()}catch(e){setError(e.message)}finally{setBusy(false)}}
   async function download(id,kind){try{const r=await api.taxaDocumento(id,kind);const body=Uint8Array.from(atob(r.file.content),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([body],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download='taxa-'+kind+'-DEMONSTRACAO.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){setError(e.message)}}
   const lists=config?.lists
@@ -137,7 +141,7 @@ export default function TaxaTurismo(){
         {step>1&&<button type="button" className={`${BOTAO_CLARO} !w-auto shrink-0 !px-5`} onClick={()=>irPara(step-1)}>{tr('back')}</button>}
         {step===1&&<button type="button" className={BOTAO_CHEIO} disabled={faltas.length>0||days>10} onClick={()=>irPara(2)}>{tr('next')}</button>}
         {step===2&&<button type="button" className={BOTAO_CHEIO} disabled={faltas.length>0} onClick={()=>irPara(3)}>{tr('reviewRequest')}</button>}
-        {step===3&&(token&&me&&!me.verified?<button type="button" className={BOTAO_CHEIO} onClick={goLogin}>{tr('verify')}</button>:<button type="button" className={BOTAO_CHEIO} disabled={busy||!form.consent||(token&&!me?.verified)} onClick={submit}>{busy?tr('sending'):token?tr('submit'):tr('loginContinue')}</button>)}
+        {step===3&&(token&&me&&!me.verified?<div className="space-y-2">{!me.phone?<Link to="/perfil" className="block text-center font-bold text-orange-700 underline">{waCopy.profile}</Link>:<><button type="button" className={BOTAO_CHEIO} disabled={waBusy} onClick={requestCode}>{waCopy.send}</button>{codeSent&&<><p className="text-sm">{waCopy.sent}</p><label className="block text-sm">{waCopy.code}<input className="block w-full rounded-xl border p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))}/></label><button type="button" className={BOTAO_CHEIO} disabled={waBusy||code.length!==6} onClick={confirmCode}>{waCopy.verify}</button></>}</>}</div>:<button type="button" className={BOTAO_CHEIO} disabled={busy||!form.consent||(token&&!me?.verified)} onClick={submit}>{busy?tr('sending'):token?tr('submit'):tr('loginContinue')}</button>)}
       </div>
       <button type="button" className="mt-2 min-h-[44px] w-full text-[13px] font-semibold text-gray-600 underline" onClick={limpar}>{tr('clear')}</button>
       </>}

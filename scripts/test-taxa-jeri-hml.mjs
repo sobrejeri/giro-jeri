@@ -16,11 +16,12 @@ try{
  await db.exec(read('supabase/tests/taxa-hml/schema.sql'))
  const migration=read('supabase/migrations/20261226114500_taxa_jeri_turiva_homologacao.sql')
  await db.exec(migration);await db.exec(migration)
+ await db.exec(read('supabase/migrations/20261226130600_taxa_jeri_confirmacao_admin.sql'))
  for(const [actor,role,phone] of [[u,'admin','5588999990001'],[o,'tourist','5588999990002'],[a,'admin','5588999990003']])await db.query('insert into users values($1,true,$2,true,$3,null)',[actor,role,phone])
  await db.exec("insert into taxa_jeri.emission_orders values('taxa-jeri-piloto','LEGADO','{}')")
  assert.equal((await submit(u,id)).order.payable,1)
  assert.equal((await submit(u,id)).id,id)
- await assert.rejects(submit(o,id2),/TAXA_PHONE_REQUIRED/)
+ await assert.rejects(submit(o,id2),/TAXA_FORBIDDEN/)
  const orders=await result('select public.turiva_taxa_hml_list($1,false) r',[u]),job=orders[0].jobs[0].id
  await assert.rejects(result('select public.turiva_taxa_hml_list($1,false) r',[o]),/TAXA_FORBIDDEN/)
  const stored=await result("select visitor::jsonb r from taxa_jeri.emission_jobs where owner='turiva-taxajeri-hml'")
@@ -50,5 +51,11 @@ try{
  }
  assert.equal(await result("select count(*)::int r from taxa_jeri.emission_orders where owner='taxa-jeri-piloto'"),1)
  assert.equal((await submit(u,id2)).id,id2)
+ await db.query("update users set phone_verified=false,phone_e164=null,phone='+55 88999990001' where id=$1",[u])
+ assert.equal((await result('select public.turiva_taxa_hml_contact($1) r',[u])).verified,false)
+ await db.query("insert into otp_codes values ($1,'whatsapp','+5588999990001',now(),null)",[u])
+ assert.equal((await result('select public.turiva_taxa_hml_contact($1) r',[u])).verified,true)
+ await db.query("update users set phone='+55 88999990009' where id=$1",[u])
+ assert.equal((await result('select public.turiva_taxa_hml_contact($1) r',[u])).verified,false)
  console.log('PASS: banco descartável; minimização, deduplicação, documentos, permissões, expiração, limpeza integral e owner legado preservado.')
 }finally{await db.close()}

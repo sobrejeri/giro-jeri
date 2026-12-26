@@ -34,12 +34,28 @@ test('all demo endpoints reject visitors, tourists and operators before DB acces
  const srv=app.listen(0)
  try{
    const base='http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri'
-   for(const role of [null,'tourist','operator'])for(const [method,path] of [['GET','/config'],['GET','/me'],['GET','/pedidos'],['POST','/pedidos'],['GET','/documentos/id/boleto'],['GET','/admin/pedidos'],['POST','/admin/pedidos/id/simular-boleto']]){
+   for(const role of [null,'tourist','operator'])for(const [method,path] of [['GET','/config'],['GET','/me'],['POST','/me/whatsapp/request'],['POST','/me/whatsapp/verify'],['GET','/pedidos'],['POST','/pedidos'],['GET','/documentos/id/boleto'],['GET','/admin/pedidos'],['POST','/admin/pedidos/id/simular-boleto']]){
      const res=await fetch(base+path,{method,headers:role?{'x-test-role':role}:{}})
      assert.equal(res.status,role?403:401)
    }
    const cfg=await fetch(base+'/config',{headers:{'x-test-role':'admin'}})
    assert.equal(cfg.status,200);assert.equal((await cfg.json()).officialEmission,false)
    assert.equal(queries,0)
+ }finally{srv.close()}
+})
+
+test('Admin OTP explicitly requested and bound to profile number; no automated notice',async()=>{
+ const app=express();app.use(express.json());let verified=false,requests=0
+ app.use('/api/taxa-jeri',createTaxaJeriRouter({
+   db:{async rpc(name){assert.equal(name,'turiva_taxa_hml_contact');return {data:{phone:'5588999990001',verified}}}},
+   authenticate(req,res,next){req.user={id:'admin',user_type:'admin'};next()},requireAdmin(req,res,next){next()},
+   enabled:true,otpProvider:async()=>({requestOtp:async op=>{requests++;assert.equal(op.destination,'+5588999990001');return {delivered:true,retry_after:60}},verifyOtp:async op=>{assert.equal(op.destination,'+5588999990001');assert.equal(op.skipProfileVerification,true);verified=op.code==='123456';return {ok:verified}}})
+ }))
+ const srv=app.listen(0)
+ try{const base='http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri/me';
+   assert.equal((await (await fetch(base)).json()).verified,false);assert.equal(requests,0)
+   assert.equal((await fetch(base+'/whatsapp/request',{method:'POST'})).status,200);assert.equal(requests,1)
+   const r=await fetch(base+'/whatsapp/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:'123456'})})
+   assert.equal(r.status,200);assert.equal((await r.json()).verified,true)
  }finally{srv.close()}
 })
