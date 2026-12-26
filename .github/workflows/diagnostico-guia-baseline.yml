@@ -1,0 +1,24 @@
+name: Diagnóstico Guia baseline (sem deploy)
+on:
+  push:
+    branches: [dot/diagnostico-guia-base-taxajeri-20261226]
+permissions:
+  contents: read
+jobs:
+  guia-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: c6bc2fbe2aa5e3ac6ca89f35866848e20be8443c
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/06-guia-busca.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_API_URL: ''
