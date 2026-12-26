@@ -1,3 +1,4 @@
+import TaxaEmissao from './pages/TaxaEmissao'
 import { useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
@@ -81,6 +82,7 @@ export default function App() {
         <Route path="stories"      element={<Stories />} />
         <Route path="estabelecimentos" element={<Estabelecimentos />} />
         <Route path="estacionamentos" element={<Estacionamentos />} />
+        {import.meta.env.VITE_TAXA_JERI_HOMOLOGACAO === 'true' && <Route path="taxa-turismo" element={<TaxaEmissao />} />}
         <Route path="financeiro"   element={<Financeiro />} />
         <Route path="repasses"     element={<Repasses />} />
         <Route path="auditoria"    element={<Auditoria />} />

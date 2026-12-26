@@ -204,7 +204,11 @@ async function cotarEDisponibilidade({ lot_id, vehicle_type, start_at, end_at })
   return { cot, disp: { disponivel: Math.max(0, disp.disponivel), tem_vaga: disp.cabe } }
 }
 
-router.post('/quote', authenticate, async (req, res, next) => {
+function pausaNovasVagas(req,res,next){
+  if(process.env.TURIVA_PARKING_PAUSED==='true')return res.status(503).json({error:'Novas reservas de estacionamento estão temporariamente indisponíveis.'});
+  next();
+}
+router.post('/quote', authenticate, pausaNovasVagas, async (req, res, next) => {
   try {
     const parsed = quoteSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos para cotação.' })
@@ -233,7 +237,7 @@ const createSchema = quoteSchema.extend({
   batch_ref: z.string().max(64).optional().nullable(),
 })
 
-router.post('/reservations', authenticate, async (req, res, next) => {
+router.post('/reservations', authenticate, pausaNovasVagas, async (req, res, next) => {
   try {
     const parsed = createSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados inválidos para a solicitação.' })
@@ -515,7 +519,7 @@ const walkinSchema = z.object({
   amount:       z.number().min(0),
   payment_status: z.enum(['paid', 'pending']).optional(),
 })
-router.post('/partner/walkin', authenticate, async (req, res, next) => {
+router.post('/partner/walkin', authenticate, pausaNovasVagas, async (req, res, next) => {
   try {
     const parsed = walkinSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: 'Dados da entrada inválidos.' })

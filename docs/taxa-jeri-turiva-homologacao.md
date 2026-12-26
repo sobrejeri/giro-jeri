@@ -1,0 +1,16 @@
+# Taxa de Turismo no Turiva: homologação
+- O módulo usa a autenticação e a API atuais, com o banco Supabase já compartilhado e o esquema privado taxa_jeri. Não há novos serviços pagos ou credenciais.
+- A interface do turista entra na terceira aba, substituindo a vitrine de estacionamento somente para uma conta Admin autenticada quando VITE_TAXA_JERI_HOMOLOGACAO=true. A API só responde quando TAXA_JERI_HOMOLOGACAO=true e a sessão é Admin. Ambos são desligados por padrão.
+- A flag de Taxa não altera o estacionamento. TURIVA_PARKING_PAUSED é independente e permanece desligada na demonstração. Conserve as rotas e dados de reservas antigas.
+- Apenas em banco isolado: antes da migration 20261226114500, confirme que as tabelas do esquema taxa_jeri existentes (emission_orders, emission_jobs, emission_files, customer_orders) foram criadas pelas migrations 001/006/007 do repositório Taxa Jeri. Não execute em produção durante homologação.
+- Use conta Turiva de teste com WhatsApp já verificado. O formulário salva rascunho de sessão temporário, pede identificação ao enviar e permite reabrir pedidos da própria conta. Não digite dados reais.
+- Admin > Taxa de Turismo: simular guia, depois simular baixa; turista baixa PDFs marcados sem validade oficial. Os avisos são registrados e exibidos em simulação, sem disparar o WhatsApp. A fila tem owner próprio, separado do robô legado. Não selecionar este owner em um robô municipal.
+- Nesta fase, não há emissão oficial, gateway, Pix, receita, repasse, mudança de estacionamento em produção ou reconfiguração de WhatsApp. Próximos gates: homologar no iPhone e em ambiente integrado isolado, verificar reuso do remetente WhatsApp do Turiva com número autorizado, aprovar integração municipal, validar eventual custo/recursos, revisar privacidade e formalizar autorização de produção.
+- Teste: npm test no pacote API; cenários SQL/API integrados também executados em PGlite descartável usando estrutura da Taxa Jeri, sem dados reais.
+
+## Privacidade e retenção
+- Somente dados fictícios nesta versão. Formulário em português, inglês e espanhol; aviso e política de privacidade acessíveis na mesma tela.
+- Rascunho em sessionStorage com limite absoluto de 30 minutos (não é renovado a cada digitação); expiração também limpa a sessão ativa. O usuário pode limpar antes.
+- O banco HML não registra CPF/passaporte em claro, nascimento, endereço, deficiência, gênero, hospedagem, e-mail ou telefone duplicado. Mantém somente nome fictício, identificador pseudonimizado SHA-256 com sal privado exclusivo, datas, status, vínculo à conta e arquivos simulados. Acesso expira em 24 horas; limpeza física a cada 15 minutos, inclusive arquivos e avisos. A rotina só alcança o owner de homologação.
+- A migração agenda a limpeza se pg_cron estiver disponível. Antes de habilitar o módulo num ambiente publicado, verifique que o job turiva-taxa-hml-purge está ativo e rodando, mesmo com Render suspenso. Se não estiver, mantenha indisponível; a limpeza por demanda é defesa adicional, não substituto para a recorrência.
+- Não habilitar entrada de dados reais até revisar prazo, tratamento de menores e dados sensíveis, autorizações municipais e política definitiva. Nenhuma promessa de coleta municipal foi feita na versão de teste.

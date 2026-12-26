@@ -35,6 +35,7 @@ export function AuthProvider({ children }) {
       const m = await import('../lib/push')
       await Promise.race([m.disablePush(), new Promise((r) => setTimeout(r, 2500))])
     } catch { /* ignore */ }
+    sessionStorage.removeItem('turiva-taxa-hml-draft')
     setUser(null)
     setToken(null)
     setRefresh(null)

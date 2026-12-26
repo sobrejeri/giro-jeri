@@ -59,6 +59,7 @@ jobs:
         run: npm run build --workspace=packages/turista
         env:
           NODE_ENV: production
+          VITE_TAXA_JERI_HOMOLOGACAO: 'true'
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_MP_PUBLIC_KEY: ${{ secrets.VITE_MP_PUBLIC_KEY }}
           VITE_GOOGLE_MAPS_KEY: ${{ secrets.VITE_GOOGLE_MAPS_KEY }}
@@ -75,6 +76,7 @@ jobs:
         run: npm run build --workspace=packages/admin
         env:
           NODE_ENV: production
+          VITE_TAXA_JERI_HOMOLOGACAO: 'true'
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -157,6 +159,17 @@ jobs:
             sleep 6
           done
           echo "::error::A API compatível ainda não está saudável; a versão atual do site foi mantida."
+          exit 1
+
+      - name: Aguardar acesso privado Taxa Jeri
+        timeout-minutes: 6
+        run: |
+          for tentativa in $(seq 1 30); do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 6 https://conteudo.turivabrasil.com/api/taxa-jeri/config || true)
+            if [ "$code" = "401" ]; then exit 0; fi
+            sleep 6
+          done
+          echo "::error::API de demonstração ainda não ativa e protegida."
           exit 1
 
       - name: Upload Pages artifact

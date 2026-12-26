@@ -195,6 +195,13 @@ async function request(path, options = {}, isRetry = false) {
 }
 
 export const api = {
+  taxaConfig:()=>request('/api/taxa-jeri/config'),
+  taxaMe:()=>request('/api/taxa-jeri/me'),
+  taxaWhatsAppRequest:()=>request('/api/taxa-jeri/me/whatsapp/request',{method:'POST'}),
+  taxaWhatsAppVerify:code=>request('/api/taxa-jeri/me/whatsapp/verify',{method:'POST',body:{code}}),
+  taxaPedidos:()=>request('/api/taxa-jeri/pedidos'),
+  taxaSubmit:body=>request('/api/taxa-jeri/pedidos',{method:'POST',body}),
+  taxaDocumento:(id,kind)=>request('/api/taxa-jeri/documentos/'+encodeURIComponent(id)+'/'+encodeURIComponent(kind)),
   estadoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}`),
   conferirPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}/conferir`, {method:'POST',body:{}}),
   codigoPixPrivado: (id) => request(`/api/payments/sinal-piloto-real/${encodeURIComponent(id)}/codigo`),

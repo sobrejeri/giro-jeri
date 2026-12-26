@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import pt from './locales/pt.json'
 import en from './locales/en.json'
 import es from './locales/es.json'
+import { taxaLocales } from './taxaLocales.js'
 import { trocarMarca } from '../lib/lojaAberta.js'
 
 const STORAGE_KEY = 'giro_lang'
@@ -50,9 +51,9 @@ i18n
   .use(marcaNosTextos)
   .init({
     resources: {
-      pt: { translation: pt },
-      en: { translation: en },
-      es: { translation: es },
+      pt: { translation: {...pt,taxaJeri:taxaLocales.pt} },
+      en: { translation: {...en,taxaJeri:taxaLocales.en} },
+      es: { translation: {...es,taxaJeri:taxaLocales.es} },
     },
     lng:            detectLang(),
     fallbackLng:    'pt',

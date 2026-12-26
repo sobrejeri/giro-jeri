@@ -1,3 +1,5 @@
+import { useTaxaJeriAdmin, terceiraAba } from '../lib/taxaJeriFeature'
+import { Ticket as TaxaTicket } from 'lucide-react'
 import { linkInterno } from '../lib/lojaAtual'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
@@ -273,6 +275,8 @@ const CONFIANCA = [
 // junta as duas: os dois blocos ficam montados ao mesmo tempo (um escondido por
 // CSS) e mesmo assim sai uma requisição só de cada coisa.
 export default function HomeDesktop() {
+  const taxaAdmin = useTaxaJeriAdmin()
+  const thirdService = terceiraAba(taxaAdmin)
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { hash } = useLocation()
@@ -489,8 +493,8 @@ export default function HomeDesktop() {
           {aceitaCotacao() && <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <Route size={17} /> {t('homePg.svcCustomTitle')}
           </Link>}
-          <Link to="/estacionamento" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
-            <ParkingSquare size={17} /> {t('homePg.svcParkingTitle')}
+          <Link to={thirdService} className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+            {taxaAdmin ? <TaxaTicket size={17} className="shrink-0"/> : <ParkingSquare size={17}/>} {taxaAdmin ? t('taxaJeri.title') : t('homePg.svcParkingTitle')}
           </Link>
         </div>
         <div className="bg-white rounded-2xl rounded-tl-none shadow-[0_18px_50px_-12px_rgba(0,0,0,.28)] border border-gray-100 p-2.5 flex items-stretch gap-1">
