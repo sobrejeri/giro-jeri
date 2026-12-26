@@ -4281,7 +4281,7 @@ export function notifyBookingPaid(booking, payment = null) {
       console.error('[whatsapp] aviso admin pagamento falhou:', err.message))
   }
 
-  notifyUser({
+  const avisoClienteInterno = notifyUser({
     userId:      booking.user_id,
     bookingId:   booking.id,
     templateKey: 'payment_confirmed',
@@ -4296,12 +4296,12 @@ export function notifyBookingPaid(booking, payment = null) {
   })
 
   // WhatsApp pro cliente: pagamento confirmado (segurança de que deu certo).
-  if (payment?.whatsappCliente !== false) notifyClientPaymentConfirmed(supabase, booking, sinal).catch((err) =>
+  if (payment?.whatsappCliente !== false) avisoClienteInterno.then(() => notifyClientPaymentConfirmed(supabase, booking, sinal)).catch((err) =>
     console.error('[whatsapp] aviso cliente pagamento falhou:', err.message))
 
   if (booking.operator_id) {
     // Fluxo novo: o operador que aceitou é avisada de que o pagamento entrou.
-    notifyUser({
+    const avisoOperadorInterno = notifyUser({
       userId:      booking.operator_id,
       bookingId:   booking.id,
       templateKey: 'payment_received',
@@ -4311,7 +4311,7 @@ export function notifyBookingPaid(booking, payment = null) {
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
     })
     // WhatsApp pra coop: cliente pagou, hora de confirmar/despachar.
-    notifyOperatorPaymentReceived(supabase, booking, sinal).catch((err) =>
+    avisoOperadorInterno.then(() => notifyOperatorPaymentReceived(supabase, booking, sinal)).catch((err) =>
       console.error('[whatsapp] aviso coop pagamento falhou:', err.message))
   } else {
     // Fluxo antigo: a reserva paga fica disponível para os operadores.

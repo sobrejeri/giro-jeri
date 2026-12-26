@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { telefoneAvisoPagamento, enviarTextoPagamento, registrarAvisoPagamento } from './avisoPagamentoWhatsapp.js'
 import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 // ── whatsapp.js ─────────────────────────────────────────
 // Envio de mensagens via Z-API (https://z-api.io).
@@ -1111,9 +1112,8 @@ async function enviarEmbarquePinCliente(supabase, booking, phone) {
 // Pagamento confirmado → segurança pro cliente de que deu tudo certo.
 export async function notifyClientPaymentConfirmed(supabase, booking, sinal = null) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
-  if (!isWhatsappEnabled() || !booking) return { skipped: true }
-  const phone = await userPhone(supabase, booking.user_id)
-  if (!phone) return { skipped: true }
+  if (!booking) return { skipped: true }
+  const phone = await telefoneAvisoPagamento(supabase, booking.user_id, { normalizar: toZapiPhone })
   const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const parcial = sinal?.saldo > 0
@@ -1127,10 +1127,10 @@ export async function notifyClientPaymentConfirmed(supabase, booking, sinal = nu
     (parcial ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `💰 Valor completo pago: nada a pagar no embarque\n` : '') +
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`
-  // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
-  await sendButtonLink(phone, message, 'Ver reserva', linkBookingPay(booking.id, loja))
-  // Pin do ponto de embarque para o turista (ex.: heliponto do voo). No-op sem coords.
-  await enviarEmbarquePinCliente(supabase, booking, phone)
+  const resultado = await enviarTextoPagamento({ phone, message: message + '\n\n👉 Ver reserva:\n' + linkBookingPay(booking.id, loja), base: ZAPI_BASE, instance: process.env.ZAPI_INSTANCE_ID, token: process.env.ZAPI_INSTANCE_TOKEN, clientToken: process.env.ZAPI_CLIENT_TOKEN })
+  await registrarAvisoPagamento(supabase, { bookingId: booking.id, userId: booking.user_id, templateKey: 'payment_confirmed', resultado })
+  if (resultado.accepted) await enviarEmbarquePinCliente(supabase, booking, phone)
+  return resultado
 }
 
 
@@ -1165,9 +1165,8 @@ export async function avisarSinalExternoConfirmado(db, bid, saldo, { enviar = en
 // em que a coop tem que AGIR, por isso vale o WhatsApp (além da central).
 export async function notifyOperatorPaymentReceived(supabase, booking, sinal = null) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
-  if (!isWhatsappEnabled() || !booking?.operator_id) return { skipped: true }
-  const phone = await userPhone(supabase, booking.operator_id)
-  if (!phone) return { skipped: true }
+  if (!booking?.operator_id) return { skipped: true }
+  const phone = await telefoneAvisoPagamento(supabase, booking.operator_id, { operador: true, normalizar: toZapiPhone })
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const parcial = sinal?.saldo > 0
   const message =
@@ -1182,7 +1181,9 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +
     `👉 Abrir corrida: ${linkCoopRides()}`
-  await sendToMany([phone], message)
+  const resultado = await enviarTextoPagamento({ phone, message, base: ZAPI_BASE, instance: process.env.ZAPI_INSTANCE_ID, token: process.env.ZAPI_INSTANCE_TOKEN, clientToken: process.env.ZAPI_CLIENT_TOKEN })
+  await registrarAvisoPagamento(supabase, { bookingId: booking.id, userId: booking.operator_id, templateKey: 'payment_received', resultado })
+  return resultado
 }
 
 // Venda direta pelo link do operador: a reserva já nasce dela e o cliente vai
