@@ -25,3 +25,11 @@ test('diagnóstico não registra corpo, parâmetros nem evento com nome pessoal'
  assert.equal(t.avaliar('POST',url,new URLSearchParams({GXState:JSON.stringify({_EventName:"E'IMPRIMIR TAXA'."})}).toString()),'barrado')
  assert.match(t.diagnosticos[1],/form-GXState\/E'IMPRIMIR TAXA'/)
 })
+
+test('impressão vale só para a linha escolhida, no formato do portal oficial',()=>{
+ const t=criarTrava(),u='https://speedgov.com.br/satjij/servlet/com.satweb.consultataxa?x',p=e=>new URLSearchParams({GXState:JSON.stringify({_EventName:e})}).toString()
+ t.iniciarImpressao('boleto','0002')
+ assert.equal(t.avaliar('POST',u,p("E'IMPRIMIR BOLETO'.0002")),'livre')
+ for(const e of ["E'IMPRIMIR BOLETO'.0001","E'IMPRIMIR VOUCHER'.0002","E'CARTAO'.0002","E'IMPRIMIR BOLETO'.0002X","E'GERAR O BOLETO'.0002"]) assert.equal(t.avaliar('POST',u,p(e)),'barrado')
+ t.terminarImpressao(); assert.equal(t.avaliar('POST',u,p("E'IMPRIMIR BOLETO'.0002")),'barrado')
+})

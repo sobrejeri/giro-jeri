@@ -22,9 +22,10 @@ export function eventosDoPedido(metodo, url, corpo = '') {
 }
 
 // Trava de rede: cada envio sensível precisa de uma permissão, e ela vale uma vez só.
+// O portal põe no fim do nome o número da linha clicada: E'IMPRIMIR BOLETO'.0001
 const IMPRESSOES = {
-  boleto: /^(?:E?'IMPRIMIR BOLETO'\.?|EVIMP\.CLICK\.?)$/,
-  voucher: /^(?:E?'IMPRIMIR VOUCHER'\.?|EVVOUCHER\.CLICK\.?)$/,
+  boleto: /^(?:E?'IMPRIMIR BOLETO'\.?|EVIMP\.CLICK\.?)(\d{4})?$/,
+  voucher: /^(?:E?'IMPRIMIR VOUCHER'\.?|EVVOUCHER\.CLICK\.?)(\d{4})?$/,
 }
 // Diagnóstico somente de metadados técnicos da ação bloqueada. Não registra o
 // corpo, query string, documento, URL completa ou mensagens do portal.
@@ -46,14 +47,15 @@ function resumirBloqueio(metodo, url, corpo, evento) {
   return [metodo, rota, formato, tecnico ? e : 'nome-nao-tecnico'].join('/')
 }
 export function criarTrava() {
-  let impressao = null
+  let impressao = null, linhaImpressa = null
   const permitido = new Set(), barrados = [], enviados = [], diagnosticos = []
   return {
     barrados, enviados, diagnosticos,
     permitir(evento) { permitido.add(evento) },
     tem(evento) { return permitido.has(evento) },
-    iniciarImpressao(tipo) { if (IMPRESSOES[tipo]) impressao = tipo },
-    terminarImpressao() { impressao = null },
+    // Libera um documento de uma linha: outra linha da lista continua barrada.
+    iniciarImpressao(tipo, linha = null) { if (IMPRESSOES[tipo]) { impressao = tipo; linhaImpressa = linha } },
+    terminarImpressao() { impressao = null; linhaImpressa = null },
     avaliar(metodo, url, corpo) {
       const pagina = /\.(formtaxatur|consultataxa|gerataxatur2|gerataxaturs)\b/i.exec(new URL(url).pathname)?.[1]?.toLowerCase()
       const eventos = eventosDoPedido(metodo, url, corpo)
@@ -66,7 +68,8 @@ export function criarTrava() {
         const nome = /'([^']+)'/.exec(evento)?.[1]
         if (nome && pagina === 'formtaxatur' && permitido.has(nome) && !unico) { unico = nome; continue }
         if (!nome && LIVRES.test(evento)) continue
-        if (pagina === 'consultataxa' && impressao && IMPRESSOES[impressao].test(evento)) continue
+        const daLinha = pagina === 'consultataxa' && impressao && IMPRESSOES[impressao].exec(evento)
+        if (daLinha && (!daLinha[1] || !linhaImpressa || daLinha[1] === linhaImpressa)) continue
         if (MENU[pagina]?.test(evento)) continue
         return bloquear(evento)
       }
@@ -85,7 +88,7 @@ export async function abrirPagina(navegador, trava, portal = PORTAL) {
   await ctx.route('**/*', async (rota) => {
     const r = rota.request(), u = new URL(r.url())
     if (!/^https?:$/.test(u.protocol)) return rota.continue()
-    if (u.host !== casa) { nossos.add(r); return rota.abort() }
+    if (u.host !== casa) { nossos.add(r); if (r.resourceType() === 'document') page.foraDaCasa.push(u.host.slice(0, 60)); return rota.abort() }
     const decisao = trava.avaliar(r.method(), r.url(), r.postData() || '')
     if (decisao === 'barrado') { nossos.add(r); return rota.abort() }
     if (decisao === 'livre') return rota.continue()
@@ -98,7 +101,7 @@ export async function abrirPagina(navegador, trava, portal = PORTAL) {
   const vale = (r) => ['document', 'xhr', 'fetch'].includes(r.resourceType()) && r.url().includes(casa) && !nossos.has(r)
   page.on('requestfailed', (r) => { const e = r.failure()?.errorText || ''; if (vale(r) && !/ERR_ABORTED/.test(e)) quedas.push(codigo(e)) })
   page.on('response', (r) => { if (r.status() >= 500 && vale(r.request())) quedas.push('HTTP ' + r.status()) })
-  page.quedas = quedas; page.trava = trava; page.barrados = trava.barrados; page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
+  page.quedas = quedas; page.trava = trava; page.barrados = trava.barrados; page.foraDaCasa = []; page.avisos = []; page.rapido = new URL(portal).hostname === '127.0.0.1'
   page.on('dialog', (d) => { if (d.type() === 'alert') page.avisos.push(d.message().slice(0, 300)); (d.type() === 'alert' || trava.tem('GERAR O BOLETO') ? d.accept() : d.dismiss()).catch(() => {}) })
   return page
 }
@@ -286,6 +289,12 @@ export async function baixar(page, linha, coluna) {
   const guardar = (b) => { if (!pdf && b?.length > 100 && b.length < 5e6 && b.subarray(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(b.subarray(-1024).toString('latin1'))) pdf = b }
   const baixou = async (d) => { const c = await d.path().catch(() => null); if (c) guardar(await readFile(c).catch(() => null)) }
   const abriu = (p) => { abas.push(p); p.on('download', baixou) }
+  // Só o nome da página ou do endereço que abriu no lugar do PDF, sem parâmetros.
+  const comoVeio = () => {
+    const nome = (u) => { try { return new URL(u).pathname.split('/').pop().replace(/[^a-z._]/gi, '').slice(0, 40) } catch { return '' } }
+    const abertas = [...abas.map((a) => 'aba ' + nome(a.url())), ...page.frames().slice(1).map((f) => 'quadro ' + nome(f.url())), ...page.foraDaCasa.map((h) => 'outro endereço ' + h), ...(page.avisos.length ? ['aviso do portal'] : [])]
+    return abertas.length ? ' (' + [...new Set(abertas)].slice(0, 4).join('; ') + ')' : ''
+  }
   const veio = async (r) => {
     try {
       if (new URL(r.url()).origin !== new URL(page.url()).origin) return
@@ -295,14 +304,14 @@ export async function baixar(page, linha, coluna) {
       if (!pdf && r.request().method() === 'GET') guardar(await ctx.request.get(r.url(), { maxRedirects: 0, maxRetries: 0 }).then(x => x.ok() ? x.body() : null).catch(() => null))
     } catch { /* ainda pode chegar pelo evento de download */ }
   }
-  page.falhaPdf = null; page.trava.iniciarImpressao(coluna)
+  page.falhaPdf = null; page.foraDaCasa.length = 0; page.trava.iniciarImpressao(coluna, /_(\d{4})$/.exec(await alvo.getAttribute('id'))?.[1])
   ctx.on('response', veio); ctx.on('page', abriu); page.on('download', baixou)
   try {
     await alvo.click({ timeout: 8000 })
     await esperarAlgo(page, () => !!pdf || page.barrados.length > antes, 25000)
     if (!pdf) {
       const d = page.trava.diagnosticos[antesDiag] || ''
-      page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' + (d ? ' (' + d + ')' : '') : 'PDF não recebido'
+      page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' + (d ? ' (' + d + ')' : '') : 'PDF não recebido' + comoVeio()
     }
     return pdf
   } catch { page.falhaPdf = 'controle de impressão sem resposta'; return null }

@@ -51,3 +51,8 @@ test('nunca oferece nem baixa voucher sem confirmação de pagamento', async () 
  assert.deepEqual(r[0].itens.map(i=>[i.ref,i.boleto,i.voucher]),[['900103',false,false],['900102',false,false],['900101',true,false]]);
  assert.deepEqual(r.slice(1),[{erro:'sumiu'},{erro:'sumiu'},{erro:'sumiu'}]); assert.equal(e.geradas,0)
 })
+
+test('o PDF chega em aba nova, em quadro ou na própria página; endereço de fora é recusado e identificado', async () => {
+  for (const entrega of ['aba', 'quadro', 'mesma']) { const { respostas: r } = await cena({ entrega, titulos: [titulo('900101', 'Lançada'), titulo('900102', 'Lançada')] }, [{ tipo: 'boleto', ref: '900102' }, { tipo: 'boleto', ref: '900101' }]); assert.match(pdf(r[0]), /BOLETO-900102/, entrega); assert.match(pdf(r[1]), /BOLETO-900101/, entrega) }
+  const { respostas: r, registro } = await cena({ entrega: 'externo', titulos: [titulo('900101', 'Lançada')] }, [{ tipo: 'boleto', ref: '900101' }]); assert.deepEqual(r[0], { erro: 'semPdf' }); assert.match(registro.join(), /outro endereço exemplo\.invalid/)
+})
