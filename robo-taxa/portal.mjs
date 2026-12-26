@@ -270,7 +270,12 @@ export async function baixar(page, linha, coluna) {
   try {
     await alvo.click({ timeout: 8000 })
     await esperarAlgo(page, () => !!pdf || page.barrados.length > antes, 25000)
-    if (!pdf) page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' : 'PDF não recebido'
+    if (!pdf) {
+      const e = String(page.barrados[antes] || '')
+      // Só nomes técnicos de impressão, nunca dados, parâmetros ou URLs do portal.
+      const tecnico = /^(?:E?V?(?:IMP|VOUCHER|BOLETO|PRINT|IMPRIMIR|REIMPRIMIR)(?:[._ ](?:CLICK|MPAGE|BOLETO|VOUCHER|IMP|IMPRIMIR|REIMPRIMIR))*(?:\.[0-9]{4})?\.?|E?'(?:IMPRIMIR|REIMPRIMIR|IMP|BOLETO|VOUCHER|PRINT)(?: (?:BOLETO|VOUCHER))?'\.?)$/i.test(e) ? e : ''
+      page.falhaPdf = page.barrados.length > antes ? 'evento de impressão não reconhecido' + (tecnico ? ' (' + tecnico + ')' : '') : 'PDF não recebido'
+    }
     return pdf
   } catch { page.falhaPdf = 'controle de impressão sem resposta'; return null }
   finally { page.trava.terminarImpressao(); ctx.off('response', veio); ctx.off('page', abriu); page.off('download', baixou); for (const a of abas) { a.off('download', baixou); await a.close().catch(() => {}) } }
