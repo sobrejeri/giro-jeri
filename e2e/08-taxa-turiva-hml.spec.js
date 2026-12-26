@@ -30,6 +30,8 @@ for(const width of [320,390,430]){
    await page.goto('/taxa-turismo')
    const taxa=page.locator('.taxa-shell')
    await expect(taxa.getByRole('heading',{name:'Taxa de Turismo',exact:true})).toBeVisible()
+   const taxTab=taxa.getByRole('link',{name:'Taxa de Turismo',exact:true})
+   expect(await taxTab.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.querySelector('svg').getBoundingClientRect().width>=16)).toBe(true)
    await taxa.getByLabel('Nome da hospedagem').fill('HOTEL DEMO')
    await taxa.getByRole('button',{name:'Continuar',exact:true}).click()
    await taxa.getByLabel('Cidade',{exact:true}).selectOption({index:1})
@@ -65,5 +67,19 @@ for(const width of [320,390,430]){
    expect(await taxa.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
    expect(errors).toEqual([])
   })
+ })
+}
+
+for(const [lang,title,arrival,privacy] of [['en','Tourism Tax','Arrival','Privacy policy'],['es','Tasa Turística','Llegada','Política de privacidad']]){
+ test('traduz formulário e aviso de privacidade '+lang,async({page,context})=>{
+  await page.addInitScript(l=>localStorage.setItem('giro_lang',l),lang)
+  await context.route('https://**',r=>r.abort())
+  await context.route(url=>['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname.startsWith('/api/'),r=>r.fulfill({json:r.request().url().endsWith('/taxa-jeri/config')?{mode:'homologacao',prices:{base:4150},lists}:[]}))
+  await page.goto('/taxa-turismo')
+  const taxa=page.locator('.taxa-shell')
+  await expect(taxa.getByRole('heading',{name:title,exact:true})).toBeVisible()
+  await expect(taxa.getByLabel(arrival,{exact:true})).toBeVisible()
+  await expect(taxa.getByRole('link',{name:privacy})).toBeVisible()
+  expect(await taxa.getByRole('link',{name:title,exact:true}).evaluate(el=>el.scrollWidth<=el.clientWidth&&el.querySelector('svg').getBoundingClientRect().width>=16)).toBe(true)
  })
 }

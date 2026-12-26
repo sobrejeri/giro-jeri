@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { TAXA_JERI_HML, THIRD_SERVICE } from '../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { linkInterno } from '../lib/lojaAtual'
@@ -248,6 +249,7 @@ function HomeSearch({ onClose, value, setValue, navigate }) {
 }
 
 export default function Home() {
+  const {t}=useTranslation()
   const navigate = useNavigate()
   const { region, openPicker, userCoords, getServiceQuery } = useRegion()
   const { user } = useAuth()
@@ -460,8 +462,8 @@ export default function Home() {
                 {TAXA_JERI_HML ? <TaxaTicket size={21} className="text-white" /> : <ParkingSquare size={21} className="text-white" />}
               </div>
               <div>
-                <p className="text-white text-[18px] font-extrabold leading-none">{TAXA_JERI_HML ? 'Taxa de Turismo' : 'Estacionamento'}</p>
-                <p className="text-white/85 text-[11px] mt-1.5 leading-snug">{TAXA_JERI_HML ? 'Organize a taxa da sua viagem' : 'Seu carro seguro enquanto você aproveita Jeri'}</p>
+                <p className="text-white text-[18px] font-extrabold leading-none">{TAXA_JERI_HML ? t('taxaJeri.title') : 'Estacionamento'}</p>
+                <p className="text-white/85 text-[11px] mt-1.5 leading-snug">{TAXA_JERI_HML ? t('taxaJeri.homeSub') : 'Seu carro seguro enquanto você aproveita Jeri'}</p>
               </div>
             </div>
             <span className="absolute bottom-3.5 right-3.5 w-7 h-7 rounded-full bg-white flex items-center justify-center">

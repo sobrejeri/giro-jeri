@@ -492,7 +492,7 @@ export default function HomeDesktop() {
             <Route size={17} /> {t('homePg.svcCustomTitle')}
           </Link>}
           <Link to={THIRD_SERVICE} className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
-            {TAXA_JERI_HML ? <TaxaTicket size={17}/> : <ParkingSquare size={17}/>} {TAXA_JERI_HML ? 'Taxa de Turismo' : t('homePg.svcParkingTitle')}
+            {TAXA_JERI_HML ? <TaxaTicket size={17} className="shrink-0"/> : <ParkingSquare size={17}/>} {TAXA_JERI_HML ? t('taxaJeri.title') : t('homePg.svcParkingTitle')}
           </Link>
         </div>
         <div className="bg-white rounded-2xl rounded-tl-none shadow-[0_18px_50px_-12px_rgba(0,0,0,.28)] border border-gray-100 p-2.5 flex items-stretch gap-1">

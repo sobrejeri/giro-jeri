@@ -1,5 +1,5 @@
 import TaxaTurismo from './pages/TaxaTurismo'
-import { TAXA_JERI_HML } from './lib/taxaJeriFeature'
+import { TAXA_JERI_HML, limparRascunhoTaxaExpirado } from './lib/taxaJeriFeature'
 import PixSinal from './pages/checkout/PixSinal'
 import PixPrivado from './pages/PixPrivado'
 import { useEffect, useRef } from 'react'
@@ -135,6 +135,13 @@ function PasseioDaLojaAntiga() {
 
 // O mesmo app serve o site oficial e a loja da agência (loja/AppDaLoja.jsx).
 export default function App() {
+  useEffect(()=>{
+    limparRascunhoTaxaExpirado();
+    const id=setInterval(limparRascunhoTaxaExpirado,30000);
+    const check=()=>limparRascunhoTaxaExpirado();
+    document.addEventListener('visibilitychange',check);
+    return ()=>{clearInterval(id);document.removeEventListener('visibilitychange',check)};
+  },[])
   const loja = useLoja()
   return (
     <>

@@ -39,7 +39,7 @@ export default function TopNav({ collapsed, onToggle }) {
     { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
     { to: '/passeios', label: t('nav.tours'), icon: Compass },
     { to: '/transfers', label: t('nav.transfers'), icon: Car },
-    { to: THIRD_SERVICE, label: TAXA_JERI_HML?'Taxa de Turismo':'Estacionamento', icon: TAXA_JERI_HML?TaxaTicket:Square },
+    { to: THIRD_SERVICE, label: TAXA_JERI_HML?t('taxaJeri.title'):'Estacionamento', icon: TAXA_JERI_HML?TaxaTicket:Square },
     { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
     ...(token ? [
       { to: '/minhas-reservas', label: t('nav.bookings'), icon: Calendar },
