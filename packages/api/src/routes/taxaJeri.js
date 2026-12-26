@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { jsPDF } from 'jspdf'
 import QRCode from 'qrcode'
+import { simularEnvioTaxa } from '../services/taxaJeri/noticeMock.js'
 import { prepararPedidoTaxa, officialPrices } from '../services/taxaJeri/validation.mjs'
 const lists=JSON.parse(readFileSync(new URL('../services/taxaJeri/portal-lists.json',import.meta.url),'utf8'))
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -105,7 +106,7 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
       if(!order.jobs?.length||order.jobs.some(j=>j.stage!==expected))return res.status(409).json({error:'Esta etapa já foi concluída ou ainda está indisponível.',cliente:true})
       const docs=await Promise.all(order.jobs.map(async j=>({id:j.id,content:await pdfDemo(j,kind,id)})))
       const snapshot=await rpc('turiva_taxa_hml_advance',{p_actor:req.user.id,p_order:id,p_kind:kind,p_documents:docs})
-      return res.json({snapshot,notice:{mode:'simulated',message:avisoTaxaJeri(kind,id)}})
+      return res.json({snapshot,notice:await simularEnvioTaxa(avisoTaxaJeri(kind,id))})
     }catch(error){return fail(res,error)}
   })
   return router

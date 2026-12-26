@@ -38,6 +38,7 @@ export default function BottomNav() {
 
   const Aba = ({ to, icon: Icon, label, exact, badge = 0, tambem = [] }) => {
     const active = (exact ? pathname === to : pathname.startsWith(to)) || tambem.some((p) => pathname.startsWith(p))
+      || (to === '/passeios' && pathname === '/taxa-turismo')
     return (
       <button
         onClick={() => navigate(to)}
@@ -110,7 +111,7 @@ export default function BottomNav() {
     return (
       <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white z-50 border-t border-gray-100 lg:hidden">
         <div className="flex items-end justify-around px-2 pt-1.5 pb-2">
-          <Aba to="/passeios" icon={Store} label="Lojinha" tambem={['/transfers', '/estacionamento', '/taxa-turismo']} />
+          <Aba to="/passeios" icon={Store} label="Lojinha" tambem={['/transfers', '/estacionamento']} />
           <Aba to="/eventos" icon={Sparkles} label={t('nav.events')} />
 
           {FabPublicar}
@@ -127,7 +128,7 @@ export default function BottomNav() {
   // publica — o botão do meio abre a Descubra, não o compositor de "Publicar".
   const LADO_ESQ = [
     // Translados e Vagas são abas DENTRO da Lojinha: a Lojinha continua acesa.
-    { to: '/passeios',  icon: Store,     label: 'Lojinha', tambem: ['/transfers', '/estacionamento', '/taxa-turismo'] },
+    { to: '/passeios',  icon: Store,     label: 'Lojinha', tambem: ['/transfers', '/estacionamento'] },
     { to: '/afiliado',  icon: Megaphone, label: 'Afiliado' },
   ]
   const LADO_DIR = [

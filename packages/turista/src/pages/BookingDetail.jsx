@@ -1,4 +1,5 @@
 import DevolucaoCliente from '../components/DevolucaoCliente'
+import FalhaAoCarregar from '../components/FalhaAoCarregar'
 import { createPortal } from 'react-dom'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
@@ -146,7 +147,7 @@ export default function BookingDetail() {
   }, [])
 
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: erroDaReserva, refetch: relerReserva, isFetching: lendoReserva } = useQuery({
     queryKey:        ['booking', id],
     queryFn:         () => api.getBooking(id),
     enabled:         !!id,
@@ -265,6 +266,15 @@ export default function BookingDetail() {
   if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center">
       <PageSpinner />
+    </div>
+  )
+
+  // Só é "não encontrada" quando o servidor respondeu isso; sem resposta, falhou.
+  const semResposta = erroDaReserva && !(erroDaReserva.status >= 400 && erroDaReserva.status < 500)
+  if (!booking && semResposta) return (
+    <div className="mx-auto flex min-h-screen max-w-[430px] flex-col items-center justify-center gap-4 px-4">
+      <FalhaAoCarregar aoTentar={relerReserva} lendo={lendoReserva} />
+      <button onClick={() => navigate('/minhas-reservas')} className="h-11 px-4 text-sm font-semibold text-brand">{t('bookingDetailPg.actions.back')}</button>
     </div>
   )
 

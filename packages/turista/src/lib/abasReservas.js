@@ -9,10 +9,11 @@ export const COTACAO_ENCERRADA = ['cancelled', 'rejected', 'expired']
 // Sem isto ela ficava em Ativas com um "Aceitar" que era recusado.
 const comPrazo = (q, agora) => (q.status === 'quoted' && q.expires_at && new Date(q.expires_at).getTime() < agora ? { ...q, status: 'expired' } : q)
 
-/** Tira as cotações que já são reserva: quem aparece é a reserva. */
+/** Tira as cotações que já são reserva: quem aparece é a reserva. Só sai a que
+    está mesmo na lista: se as reservas não carregaram, a cotação aceita fica. */
 export function cotacoesSemReserva(cotacoes, reservas, agora = Date.now()) {
-  const servicos = new Set(reservas.map((b) => b.service_id).filter(Boolean))
-  return cotacoes.filter((q) => q.status !== 'paid' && !q.booking_id && !servicos.has(q.id)).map((q) => comPrazo(q, agora))
+  const naLista = new Set(reservas.flatMap((b) => [b.id, b.service_id]).filter(Boolean))
+  return cotacoes.filter((q) => q.status !== 'paid' && !naLista.has(q.booking_id) && !naLista.has(q.id)).map((q) => comPrazo(q, agora))
 }
 
 const RESERVA = { ativos: STATUS_ATIVOS, concluidos: ['completed'], cancelados: ['cancelled', 'expired'] }

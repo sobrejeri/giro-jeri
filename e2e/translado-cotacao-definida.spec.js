@@ -42,7 +42,7 @@ test('rota definida mostra a etiqueta, exige veículo e leva os adicionais na co
   await expect(page.locator('.t2026-quote-tag:visible')).toContainText(/Aeroporto/)
   const inputsRota = page.locator('input[placeholder="Buscar endereço, hotel, ponto..."]:visible')
   expect(await inputsRota.count()).toBe(0)
-  const submit = page.getByRole('button', { name: 'Solicitar cotação', exact: true })
+  const submit = page.getByRole('button', { name: /^(Solicitar cotação|Escolha um veículo ou serviço|Escolha o veículo|Escolha data e horário da volta)$/ })
   await expect(submit).toBeDisabled()
   await page.getByRole('region', {name: 'Veículos desejados'}).locator('summary').click()
   await page.getByRole('button', { name: /Van compatível/ }).click()

@@ -1,0 +1,29 @@
+name: Taxa de Turismo homologação
+on:
+  pull_request:
+    branches: [main, 'claude/giro-jeri-platform-GFBFR']
+    paths:
+      - 'packages/**/src/**'
+      - 'packages/api/test/taxaJeriTuriva.test.js'
+      - 'e2e/08-taxa-turiva-hml.spec.js'
+      - '.github/workflows/taxa-turiva-hml.yml'
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: node --test packages/api/test/taxaJeriTuriva.test.js
+      - run: npm run build --workspace=packages/turista && npm run build --workspace=packages/admin
+        env:
+          VITE_TAXA_JERI_HOMOLOGACAO: 'true'
+          VITE_API_URL: ''
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/08-taxa-turiva-hml.spec.js --reporter=line
+        env:
+          CI: 'true'
+          VITE_TAXA_JERI_HOMOLOGACAO: 'true'
+          VITE_API_URL: ''

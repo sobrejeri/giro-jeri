@@ -22,6 +22,14 @@ function baseQuery(db,kind){
   const c=catalogs[kind];
   return c.filter(db.from(c.table).select(c.fields));
 }
+// A duração é guardada em horas decimais: um voo de 10 min é 0.17. Mostra
+// "10min", "4h30" ou "7h", como no aplicativo.
+export function duracaoTexto(horas){
+  const total=Math.round(Number(horas)*60);
+  if(!Number.isFinite(total)||total<=0)return '';
+  const h=Math.floor(total/60),m=total%60;
+  return h?h+'h'+(m?String(m).padStart(2,'0'):''):m+'min';
+}
 export function catalogItem(kind,row){
   if(!row||typeof row.id!=='string'||!UUID.test(row.id))return null;
   const id=row.id.toLowerCase();
@@ -29,7 +37,7 @@ export function catalogItem(kind,row){
     const name=clean(row.name);
     if(!name)return null;
     return {id,title:name,imageAlt:'Foto de capa do passeio '+name,body:clean(row.short_description),image:imageUrl(row.cover_image_url),
-      detail:Number(row.duration_hours)>0?'Duração estimada: '+Number(row.duration_hours)+' h':'',
+      detail:duracaoTexto(row.duration_hours)?'Duração estimada: '+duracaoTexto(row.duration_hours):'',
       url:ORIGIN+'/passeios/'+id,cta:SITE+'/passeios/?passeio='+id,ctaLabel:'Consultar opções e reservar passeio',kind:'passeios'};
   }
   if(kind==='transfers'){

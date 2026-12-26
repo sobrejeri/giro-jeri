@@ -18,7 +18,7 @@ const done=t=>t.name.trim().length>=3&&birthOk(t.birth)&& (t.docType==='CPF'?t.d
 const stages={generate:'Aguardando guia',payment:'Aguardando baixa simulada',done:'Voucher de demonstração disponível'}
 export default function TaxaTurismo(){
   const {token}=useAuth(),nav=useNavigate()
-  const [form,setForm]=useState(restore),[step,setStep]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key))?.data?.consent?3:1}catch{return 1}}),[config,setConfig]=useState(null),[orders,setOrders]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[me,setMe]=useState(null)
+  const [form,setForm]=useState(restore),[step,setStep]=useState(()=>{try{const d=JSON.parse(sessionStorage.getItem(key));return d&&Date.now()-d.at<1800000&&d.data?.consent?3:1}catch{return 1}}),[config,setConfig]=useState(null),[orders,setOrders]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[me,setMe]=useState(null)
   const [view,setView]=useState(new URLSearchParams(location.search).has('pedido')?'orders':'form')
   useEffect(()=>{api.taxaConfig().then(setConfig).catch(e=>setError(e.message))},[])
   useEffect(()=>{try{sessionStorage.setItem(key,JSON.stringify({at:Date.now(),data:form}))}catch{}},[form])

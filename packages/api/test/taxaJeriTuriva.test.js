@@ -13,3 +13,10 @@ test('rejects invalid dates, duplicate docs, no consent and renewal exceeding 10
 test('possible exemption does not open paid guide',()=>{assert.equal(prep({...valid,travelers:[{...valid.travelers[0],birth:'2020-01-01'}]}).exemptOnly,true)})
 test('notice is explicit simulation',()=>{assert.match(avisoTaxaJeri('voucher','abc'),/TESTE/);assert.match(avisoTaxaJeri('voucher','abc'),/Sem validade fiscal e sem cobrança/)})
 test('disabled endpoint has no access to DB',async()=>{const app=express();app.use('/api/taxa-jeri',createTaxaJeriRouter({db:{rpc(){throw Error('unexpected DB')}},authenticate:()=>{throw Error('unexpected auth')},requireAdmin:()=>{},enabled:false}));const srv=app.listen(0);try{const r=await fetch('http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri/config');assert.equal(r.status,404)}finally{srv.close()}})
+
+import {simularEnvioTaxa} from '../src/services/taxaJeri/noticeMock.js'
+test('uses the Turiva WhatsApp sender contract only with mock transport',async()=>{
+ const result=await simularEnvioTaxa(avisoTaxaJeri('boleto','test'))
+ assert.equal(result.mode,'simulated');assert.equal(result.accepted,true)
+ assert.match(result.message,/TESTE/)
+})

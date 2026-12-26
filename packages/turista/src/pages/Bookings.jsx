@@ -1,4 +1,5 @@
 import DevolucaoCliente from '../components/DevolucaoCliente'
+import FalhaAoCarregar from '../components/FalhaAoCarregar'
 import { pilotoEstacionamentoNoHistorico, reservasEstacionamentoDaAba } from '../lib/estacionamentoPilotoHistorico.mjs'
 import { isSinalPixPrivado } from '../lib/sinalPixPrivado.js'
 import { useState, useEffect } from 'react'
@@ -763,7 +764,7 @@ export default function Bookings() {
   const [quantos,       setQuantos]       = useState(POR_VEZ)
   useEffect(() => { setQuantos(POR_VEZ) }, [tab, searchTerm])
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch: relerReservas, isFetching: lendoReservas } = useQuery({
     queryKey: ['my-bookings'],
     queryFn:  () => api.getMyBookings(),
     // Quem acabou de pedir ou pagar chega aqui em segundos: sempre confere.
@@ -782,14 +783,14 @@ export default function Bookings() {
     const list = Array.isArray(query.state.data) ? query.state.data : []
     return list.some(qq => qq.status === 'pending_quote' || qq.status === 'quoted') ? 12000 : false
   }
-  const { data: quotesData, isLoading: quotesLoading } = useQuery({
+  const { data: quotesData, isLoading: quotesLoading, isError: erroCotacoes, refetch: relerCotacoes } = useQuery({
     queryKey: ['my-quotes'],
     queryFn:  () => api.getMyQuotes(),
     refetchOnMount: 'always',
     refetchInterval: quoteRefetch,
   })
   // Cotações de passeio personalizado — mesmo fluxo, entram na mesma lista.
-  const { data: tourQuotesData } = useQuery({
+  const { data: tourQuotesData, isError: erroPasseios, refetch: relerPasseios } = useQuery({
     queryKey: ['my-tour-quotes'],
     queryFn:  () => api.getMyTourQuotes(),
     refetchOnMount: 'always',
@@ -837,6 +838,9 @@ export default function Bookings() {
   const counts = { ativos: contar('ativos'), concluidos: contar('concluidos'), cancelados: contar('cancelados') }
   const vagas = vagasDaAba(minhasVagas, tab)
   const temVaga = quantasVagas(vagas) > 0
+  // Falha de rede não é lista vazia: quem já pagou não pode ler "nenhuma reserva".
+  const falhou = (isError && !data) || (erroCotacoes && !quotesData) || (erroPasseios && !tourQuotesData)
+  const relerTudo = () => { relerReservas(); relerCotacoes(); relerPasseios() }
   const semNada = all.length === 0 && cotacoes.length === 0 && minhasVagas.length === 0
 
   async function handleCancelConfirm() {
@@ -1052,7 +1056,7 @@ export default function Bookings() {
         <p className="text-[12px] text-gray-400 text-center pb-2">
           {counts.ativos > 0
             ? <><span className="font-semibold text-brand">{counts.ativos}</span> reserva{counts.ativos !== 1 ? 's' : ''} ativa{counts.ativos !== 1 ? 's' : ''}</>
-            : carregando ? 'Carregando…' : 'Nenhuma reserva ativa'}
+            : carregando ? 'Carregando…' : falhou ? '\u00A0' : 'Nenhuma reserva ativa'}
         </p>
 
         {showSearch && (
@@ -1095,10 +1099,11 @@ export default function Bookings() {
 
       {/* List */}
       <main className="px-4 lg:pt-4 lg:space-y-4 lg:max-w-[2000px] lg:mx-auto">
+        {falhou && !carregando && <FalhaAoCarregar className="mt-4 mb-4 lg:mt-0" aoTentar={relerTudo} lendo={lendoReservas} />}
         {mostraVagas && temVaga && <ParkingReservas {...vagas} />}
         {carregando ? (
           <div className="py-16"><PageSpinner /></div>
-        ) : listItems.length === 0 ? (temVaga ? null :
+        ) : listItems.length === 0 ? (temVaga || falhou ? null :
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <div className="w-16 h-16 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-4">
               <CalendarCheck size={28} className="text-gray-300" />
