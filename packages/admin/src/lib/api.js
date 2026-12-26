@@ -130,6 +130,7 @@ export { request as adminRequest }
 
 export const api = {
   taxaAdminPedidos:()=>request('/api/taxa-jeri/admin/pedidos'),
+  taxaAdminDocumento:(id,kind)=>request('/api/taxa-jeri/documentos/'+encodeURIComponent(id)+'/'+encodeURIComponent(kind)),
   taxaAdminAcao:(id,action)=>request('/api/taxa-jeri/admin/pedidos/'+encodeURIComponent(id)+'/'+encodeURIComponent(action),{method:'POST',body:{}}),
   // Cadastro de agências por link (fila de aprovação)
   getCadastros:      (status)   => request('/api/admin/cadastros?status=' + encodeURIComponent(status)),

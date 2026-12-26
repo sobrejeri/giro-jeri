@@ -59,3 +59,26 @@ test('Admin OTP explicitly requested and bound to profile number; no automated n
    assert.equal(r.status,200);assert.equal((await r.json()).verified,true)
  }finally{srv.close()}
 })
+
+test('documentos em português claro, sempre como demonstração, e avisos disponíveis para conferência',async()=>{
+ const pedido='96179946-38c6-42fe-bd77-953e9c6d03a1',job={id:'10000000-0000-4000-8000-000000000001',name:'CLIENTE TESTE',start:'2026-12-26',end:'2026-12-30',stage:'generate'}
+ const app=express();app.use(express.json());let notices=[],docs
+ app.use('/api/taxa-jeri',createTaxaJeriRouter({
+   db:{async rpc(name,args){if(name==='turiva_taxa_hml_list')return {data:[{id:pedido,snapshot:{},jobs:[job],notices}]};docs=args.p_documents;notices=[...notices,args.p_kind];job.stage=args.p_kind==='boleto'?'payment':'done';return {data:{}}}},
+   authenticate(req,res,next){req.user={id:'admin',user_type:'admin'};next()},requireAdmin(req,res,next){next()},enabled:true,
+   otpProvider:async()=>({requestOtp:async()=>{throw Object.assign(new Error('x'),{status:429,retry_after:41})}})
+ }))
+ const srv=app.listen(0)
+ try{const base='http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri/admin/pedidos'
+   assert.deepEqual((await (await fetch(base)).json()).orders[0].mensagens,[])
+   for(const [acao,titulo,alerta] of [['simular-boleto','GUIA','PAGAR'],['simular-baixa','VOUCHER','APRESENTAR']]){
+     assert.equal((await fetch(base+'/'+pedido+'/'+acao,{method:'POST'})).status,200)
+     const pdf=Buffer.from(docs[0].content,'base64').toString('latin1')
+     for(const texto of ['SEM VALIDADE OFICIAL',titulo,alerta,'CLIENTE TESTE','26/12/2026','30/12/2026','5 dias','R$ 41,50','comprovante municipal'])assert.ok(pdf.includes(texto),acao+': '+texto)
+     assert.ok(!pdf.includes('2026-12-26'),'data no formato brasileiro');assert.ok(docs[0].content.length<=300000,'cabe no limite do banco')
+     assert.equal((await fetch(base+'/'+pedido+'/'+acao,{method:'POST'})).status,409)
+   }
+   const {mensagens}=(await (await fetch(base)).json()).orders[0]
+   assert.deepEqual(mensagens.map(m=>m.tipo),['boleto','voucher']);assert.match(mensagens[1].texto,/TESTE\nSeu voucher de demonstração está pronto/)
+ }finally{srv.close()}
+})

@@ -13,24 +13,40 @@ export function avisoTaxaJeri(kind,orderId,origin='https://turivabrasil.com'){
   const assunto=kind==='boleto'?'Sua guia de demonstração está pronta.':'Seu voucher de demonstração está pronto.'
   return 'TURIVA · Taxa de Turismo — TESTE\n'+assunto+'\nSem validade fiscal e sem cobrança.\n'+origin+'/taxa-turismo?pedido='+encodeURIComponent(orderId)
 }
-// PDF claramente fictício. O QR é texto de demonstração, jamais Pix.
+const dataBr=iso=>String(iso||'').split('-').reverse().join('/')
+// PDF claramente fictício, com a marca do Turiva e nunca da Prefeitura. O QR é
+// texto de demonstração, jamais Pix.
 async function pdfDemo(job,kind,orderId){
-  const doc=new jsPDF({unit:'mm',format:'a4'})
-  doc.setFillColor(255,113,0);doc.rect(0,0,210,6,'F')
-  doc.setFontSize(19);doc.text('TURIVA · Taxa de Turismo',16,23)
-  doc.setTextColor(160,30,20);doc.setFontSize(16);doc.text('DEMONSTRAÇÃO — SEM VALIDADE OFICIAL',16,38)
-  doc.setTextColor(30,30,30);doc.setFontSize(13)
-  doc.text(kind==='boleto'?'Boleto demonstrativo — NÃO PAGAR':'Voucher demonstrativo — NÃO APRESENTAR',16,53)
-  doc.setFontSize(11);doc.text([
-    'Pedido: '+orderId,'Viajante: '+String(job.name||'TESTE').slice(0,50),
-    'Período: '+job.start+' a '+job.end,
-    kind==='boleto'?'Taxa estimada: R$ 41,50 (sem cobrança)':'Baixa municipal simulada no ambiente de homologação.',
-    'Nenhuma taxa foi gerada no site da Prefeitura.',
-    'Este documento não é boleto bancário nem comprovante municipal.'
-  ],16,68)
+  const guia=kind==='boleto',doc=new jsPDF({unit:'mm',format:'a4'}),X=16,DIR=194
+  const texto=(t,x,y,{tam=11,cor=[33,37,41],negrito=false,...op}={})=>{doc.setFont('helvetica',negrito?'bold':'normal');doc.setFontSize(tam);doc.setTextColor(...cor);doc.text(t,x,y,op)}
+  const CINZA=[95,103,112]
+  for(const y of [150,215,280])texto('DEMONSTRAÇÃO',38,y,{tam:58,cor:[247,240,234],negrito:true,angle:24})
+  doc.setFillColor(255,98,0);doc.rect(0,0,210,32,'F')
+  texto('TURIVA',X,16,{tam:22,cor:[255,255,255],negrito:true});texto('Taxa de Turismo',X,24,{tam:12,cor:[255,255,255]})
+  texto(guia?'GUIA':'VOUCHER',DIR,16,{tam:18,cor:[255,255,255],negrito:true,align:'right'});texto('Pedido '+orderId.slice(0,8).toUpperCase(),DIR,24,{tam:11,cor:[255,255,255],align:'right'})
+  doc.setFillColor(253,236,234);doc.setDrawColor(190,40,30);doc.setLineWidth(.5);doc.roundedRect(X,40,DIR-X,21,3,3,'FD')
+  texto('DEMONSTRAÇÃO — SEM VALIDADE OFICIAL',105,49,{tam:14,cor:[165,30,20],negrito:true,align:'center'})
+  texto(guia?'NÃO PAGAR. Esta guia não é boleto e não gera cobrança.':'NÃO APRESENTAR. Este voucher não comprova o pagamento da taxa.',105,56,{tam:10.5,cor:[165,30,20],align:'center'})
+  // Régua com as quatro etapas, igual à da tela.
+  ;['Pedido','Guia','Pagamento','Voucher'].forEach((nome,i)=>{const feito=i<(guia?2:4),x=X+i*45
+    if(feito)doc.setFillColor(255,98,0);else doc.setFillColor(222,226,230)
+    doc.roundedRect(x,69,43,1.6,.8,.8,'F');texto(nome,x,75.5,{tam:9.5,cor:feito?[33,37,41]:CINZA,negrito:feito})})
+  const nome=doc.setFont('helvetica','bold').setFontSize(15).splitTextToSize(String(job.name||'TESTE').slice(0,50),DIR-X)
+  texto('Viajante',X,88,{tam:9.5,cor:CINZA});texto(nome,X,95,{tam:15,negrito:true})
+  const y=95+(nome.length-1)*6.5,dias=Math.round((Date.parse(job.end)-Date.parse(job.start))/86400000)+1
+  const campo=(rotulo,valor,x,yy)=>{texto(rotulo,x,yy,{tam:9.5,cor:CINZA});texto(valor,x,yy+6,{tam:12.5,negrito:true})}
+  doc.setDrawColor(222,226,230);doc.setLineWidth(.3);doc.line(X,y+6,DIR,y+6)
+  campo('Chegada',dataBr(job.start),X,y+14);campo('Saída',dataBr(job.end),X+60,y+14);campo('Estadia',dias===1?'1 dia':dias+' dias',X+120,y+14)
+  doc.line(X,y+27,DIR,y+27)
+  campo('Situação',guia?'Aguardando pagamento simulado':'Pagamento simulado',X,y+35);campo('Taxa estimada',(officialPrices(lists).base/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' ')+' (sem cobrança)',X+90,y+35)
+  doc.line(X,y+48,DIR,y+48)
   const qr=await QRCode.toDataURL('TURIVA HOMOLOGACAO SEM VALOR OFICIAL '+orderId,{width:160,margin:1})
-  doc.addImage(qr,'PNG',16,111,35,35)
-  doc.setFontSize(9);doc.text('QR demonstrativo, sem dados de pagamento.',16,152)
+  doc.addImage(qr,'PNG',X,y+55,36,36)
+  texto('QR de demonstração',X+43,y+63,{tam:12,negrito:true})
+  texto(['Não contém dados de pagamento.','Nenhuma taxa foi gerada no site da Prefeitura.','Este documento não é boleto bancário nem comprovante municipal.'],X+43,y+70,{tam:10.5,lineHeightFactor:1.45})
+  doc.line(X,277,DIR,277)
+  texto('Turiva não é um canal oficial da Prefeitura. A taxa real deve ser paga no canal municipal autorizado.',X,283,{tam:9,cor:CINZA})
+  texto('Gerado no ambiente de testes em '+new Date().toLocaleString('pt-BR',{timeZone:'America/Fortaleza',dateStyle:'short',timeStyle:'short'})+' · Pedido '+orderId,X,288,{tam:9,cor:CINZA})
   return Buffer.from(doc.output('arraybuffer')).toString('base64')
 }
 export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJeriHabilitada(),now=()=>Date.now(),otpProvider=()=>import('../services/otp.js')}){
@@ -76,7 +92,7 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
       const r=await requestOtp({userId:req.user.id,channel:'whatsapp',destination:'+'+c.phone})
       if(!r.delivered)return res.status(503).json({error:'Código não enviado. Tente mais tarde.',cliente:true})
       return res.json({ok:true,retry_after:r.retry_after})
-    }catch(error){if(error.status===429)return res.status(429).json({error:'Aguarde antes de solicitar outro código.',cliente:true});return fail(res,error)}
+    }catch(error){if(error.status===429)return res.status(429).json({error:'Aguarde antes de solicitar outro código.',retry_after:error.retry_after,cliente:true});return fail(res,error)}
   })
   router.post('/me/whatsapp/verify',async(req,res)=>{
     try{
@@ -117,7 +133,11 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
     }catch(error){return fail(res,error)}
   })
   router.get('/admin/pedidos',async(req,res)=>{
-    try{return res.json({orders:await rpc('turiva_taxa_hml_list',{p_actor:req.user.id,p_admin:true})})}catch(error){return fail(res,error)}
+    try{
+      const orders=await rpc('turiva_taxa_hml_list',{p_actor:req.user.id,p_admin:true})
+      // Texto de cada aviso simulado, para conferir a qualquer momento e não só ao clicar.
+      return res.json({orders:(orders||[]).map(o=>({...o,mensagens:(o.notices||[]).map(tipo=>({tipo,texto:avisoTaxaJeri(tipo,o.id)}))}))})
+    }catch(error){return fail(res,error)}
   })
   router.post('/admin/pedidos/:id/:action',async(req,res)=>{
     const id=cleanId(req.params.id)
