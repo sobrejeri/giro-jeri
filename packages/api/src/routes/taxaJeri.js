@@ -40,6 +40,8 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
     if(!enabled)return res.status(404).json({error:'Taxa de Turismo ainda não disponível.'})
     next()
   })
+  // Toda rota, inclusive config e documentos, exige autenticação e papel admin.
+  router.use(authenticate,requireAdmin)
   const rpc=async(name,args)=>{
     const {data,error}=await db.rpc(name,args)
     if(error)throw error
@@ -57,7 +59,7 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
   router.get('/config',(_req,res)=>res.json({mode:'homologacao',officialEmission:false,payments:false,prices:officialPrices(lists),lists:{
     countries:lists.countries,states:lists.states,cities:lists.cities,hotels:lists.hotels,motives:lists.motives
   }}))
-  router.get('/me',authenticate,async(req,res)=>{
+  router.get('/me',async(req,res)=>{
     try{
       const {data,error}=await db.from('users').select('phone_verified,phone_e164,phone').eq('id',req.user.id).eq('is_active',true).maybeSingle()
       if(error)throw error
@@ -66,7 +68,7 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
       return res.json({verified,phone:verified?'•••• '+phone.slice(-4):null})
     }catch(error){return fail(res,error)}
   })
-  router.post('/pedidos',authenticate,async(req,res)=>{
+  router.post('/pedidos',async(req,res)=>{
     try{
       const {data,error}=await db.from('users').select('phone_verified,phone_e164,phone').eq('id',req.user.id).eq('is_active',true).maybeSingle()
       if(error)throw error
@@ -80,10 +82,10 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
       res.status(201).json({snapshot})
     }catch(error){return fail(res,error)}
   })
-  router.get('/pedidos',authenticate,async(req,res)=>{
+  router.get('/pedidos',async(req,res)=>{
     try{return res.json({orders:await rpc('turiva_taxa_hml_list',{p_actor:req.user.id,p_admin:false})})}catch(error){return fail(res,error)}
   })
-  router.get('/documentos/:id/:kind',authenticate,async(req,res)=>{
+  router.get('/documentos/:id/:kind',async(req,res)=>{
     if(!cleanId(req.params.id)||!['boleto','voucher'].includes(req.params.kind))return res.status(404).json({error:'Documento indisponível.'})
     try{
       const file=await rpc('turiva_taxa_hml_document',{p_actor:req.user.id,p_job:req.params.id,p_kind:req.params.kind})
@@ -91,10 +93,10 @@ export function createTaxaJeriRouter({db,authenticate,requireAdmin,enabled=taxaJ
       return res.json({file,mock:true})
     }catch(error){return fail(res,error)}
   })
-  router.get('/admin/pedidos',authenticate,requireAdmin,async(req,res)=>{
+  router.get('/admin/pedidos',async(req,res)=>{
     try{return res.json({orders:await rpc('turiva_taxa_hml_list',{p_actor:req.user.id,p_admin:true})})}catch(error){return fail(res,error)}
   })
-  router.post('/admin/pedidos/:id/:action',authenticate,requireAdmin,async(req,res)=>{
+  router.post('/admin/pedidos/:id/:action',async(req,res)=>{
     const id=cleanId(req.params.id)
     const kind={ 'simular-boleto':'boleto','simular-baixa':'voucher' }[req.params.action]
     if(!id||!kind)return res.status(404).json({error:'Ação indisponível.'})

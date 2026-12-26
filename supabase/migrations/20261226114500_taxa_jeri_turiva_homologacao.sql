@@ -77,7 +77,7 @@ CREATE OR REPLACE FUNCTION public.turiva_taxa_hml_list(p_actor uuid, p_admin boo
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE autorizado boolean;
 BEGIN
-  SELECT EXISTS(SELECT 1 FROM public.users WHERE id=p_actor AND is_active=true AND (NOT p_admin OR user_type::text='admin')) INTO autorizado;
+  SELECT EXISTS(SELECT 1 FROM public.users WHERE id=p_actor AND is_active=true AND user_type::text='admin') INTO autorizado;
   IF NOT autorizado THEN RAISE EXCEPTION 'TAXA_FORBIDDEN' USING ERRCODE='42501'; END IF;
   PERFORM public.turiva_taxa_hml_purge();
   RETURN COALESCE((
@@ -104,7 +104,7 @@ DECLARE
   n_guide integer := 0; snap jsonb; existing uuid; pepper text; fingerprint text;
 BEGIN
   SELECT regexp_replace(coalesce(u.phone_e164,u.phone,''),'[^0-9]','','g') INTO phone
-    FROM public.users u WHERE u.id=p_actor AND u.is_active=true AND u.phone_verified=true;
+    FROM public.users u WHERE u.id=p_actor AND u.is_active=true AND u.phone_verified=true AND u.user_type::text='admin';
   IF phone IS NULL OR phone !~ '^[0-9]{10,15}$' THEN RAISE EXCEPTION 'TAXA_PHONE_REQUIRED' USING ERRCODE='42501'; END IF;
   IF p_order IS NULL OR NOT coalesce(p_consent,false) OR p_arrival IS NULL OR p_departure IS NULL
     OR p_arrival < (now() AT TIME ZONE 'America/Fortaleza')::date OR p_departure-p_arrival NOT BETWEEN 0 AND 9
@@ -198,7 +198,7 @@ BEGIN
   FROM taxa_jeri.emission_files f
   JOIN taxa_jeri.emission_jobs j ON j.owner=f.owner AND j.id=f.job_id
   JOIN taxa_jeri.turiva_hml_owners a ON a.owner=j.owner AND a.order_id=j.order_id
-  JOIN public.users u ON u.id=p_actor AND u.is_active=true
+  JOIN public.users u ON u.id=p_actor AND u.is_active=true AND u.user_type::text='admin'
   WHERE f.owner='turiva-taxajeri-hml' AND f.job_id=p_job::text AND f.kind=p_kind
     AND a.created_at>((extract(epoch from clock_timestamp())*1000)::bigint-86400000) AND (a.user_id=p_actor OR u.user_type::text='admin')
     AND (p_kind='boleto' OR j.stage='done');

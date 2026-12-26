@@ -1,4 +1,4 @@
-import { TAXA_JERI_HML, THIRD_SERVICE } from '../../lib/taxaJeriFeature'
+import { useTaxaJeriAdmin, terceiraAba } from '../../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { linkInterno } from '../../lib/lojaAtual'
 import { logoDaMarca, nomeDaMarca } from '../../lib/lojaAberta'
@@ -13,6 +13,8 @@ import SeloDaLoja from '../SeloDaLoja'
 import NotificationBell from '../NotificationBell'
 
 export default function TopNav({ collapsed, onToggle }) {
+  const taxaAdmin = useTaxaJeriAdmin()
+  const thirdService = terceiraAba(taxaAdmin)
   const { user, token, logout } = useAuth()
   const { region, openPicker } = useRegion()
   const { t } = useTranslation()
@@ -39,7 +41,7 @@ export default function TopNav({ collapsed, onToggle }) {
     { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
     { to: '/passeios', label: t('nav.tours'), icon: Compass },
     { to: '/transfers', label: t('nav.transfers'), icon: Car },
-    { to: THIRD_SERVICE, label: TAXA_JERI_HML?t('taxaJeri.title'):'Estacionamento', icon: TAXA_JERI_HML?TaxaTicket:Square },
+    { to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:Square },
     { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
     ...(token ? [
       { to: '/minhas-reservas', label: t('nav.bookings'), icon: Calendar },

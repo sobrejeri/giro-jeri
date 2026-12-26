@@ -205,7 +205,7 @@ async function cotarEDisponibilidade({ lot_id, vehicle_type, start_at, end_at })
 }
 
 function pausaNovasVagas(req,res,next){
-  if(process.env.TAXA_JERI_HOMOLOGACAO==='true'||process.env.TURIVA_PARKING_PAUSED==='true')return res.status(503).json({error:'Novas reservas de estacionamento estão temporariamente indisponíveis.'});
+  if(process.env.TURIVA_PARKING_PAUSED==='true')return res.status(503).json({error:'Novas reservas de estacionamento estão temporariamente indisponíveis.'});
   next();
 }
 router.post('/quote', authenticate, pausaNovasVagas, async (req, res, next) => {

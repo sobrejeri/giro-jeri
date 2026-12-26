@@ -16,13 +16,13 @@ try{
  await db.exec(read('supabase/tests/taxa-hml/schema.sql'))
  const migration=read('supabase/migrations/20261226114500_taxa_jeri_turiva_homologacao.sql')
  await db.exec(migration);await db.exec(migration)
- for(const [actor,role,phone] of [[u,'tourist','5588999990001'],[o,'tourist','5588999990002'],[a,'admin','5588999990003']])await db.query('insert into users values($1,true,$2,true,$3,null)',[actor,role,phone])
+ for(const [actor,role,phone] of [[u,'admin','5588999990001'],[o,'tourist','5588999990002'],[a,'admin','5588999990003']])await db.query('insert into users values($1,true,$2,true,$3,null)',[actor,role,phone])
  await db.exec("insert into taxa_jeri.emission_orders values('taxa-jeri-piloto','LEGADO','{}')")
  assert.equal((await submit(u,id)).order.payable,1)
  assert.equal((await submit(u,id)).id,id)
- await assert.rejects(submit(o,id2),/TAXA_DUPLICATE_DOC/)
+ await assert.rejects(submit(o,id2),/TAXA_PHONE_REQUIRED/)
  const orders=await result('select public.turiva_taxa_hml_list($1,false) r',[u]),job=orders[0].jobs[0].id
- assert.equal((await result('select public.turiva_taxa_hml_list($1,false) r',[o])).length,0)
+ await assert.rejects(result('select public.turiva_taxa_hml_list($1,false) r',[o]),/TAXA_FORBIDDEN/)
  const stored=await result("select visitor::jsonb r from taxa_jeri.emission_jobs where owner='turiva-taxajeri-hml'")
  assert.deepEqual(Object.keys(stored).sort(),['docFingerprint','name'])
  assert.match(stored.docFingerprint,/^[a-f0-9]{64}$/)
@@ -31,7 +31,7 @@ try{
  const docs=JSON.stringify([{id:job,content:pdf}])
  const doc=(actor,kind)=>result('select public.turiva_taxa_hml_document($1,$2,$3) r',[actor,job,kind])
  const advance=(actor,kind)=>result('select public.turiva_taxa_hml_advance($1,$2,$3,$4::jsonb) r',[actor,id,kind,docs])
- await assert.rejects(advance(u,'boleto'),/TAXA_FORBIDDEN/)
+ await assert.rejects(advance(o,'boleto'),/TAXA_FORBIDDEN/)
  assert.equal(await doc(u,'voucher'),null)
  await advance(a,'boleto')
  assert.ok((await doc(u,'boleto')).content)
@@ -49,6 +49,6 @@ try{
   assert.equal(await result("select count(*)::int r from taxa_jeri."+table+" where owner='turiva-taxajeri-hml'"),0,table)
  }
  assert.equal(await result("select count(*)::int r from taxa_jeri.emission_orders where owner='taxa-jeri-piloto'"),1)
- assert.equal((await submit(o,id2)).id,id2)
+ assert.equal((await submit(u,id2)).id,id2)
  console.log('PASS: banco descartável; minimização, deduplicação, documentos, permissões, expiração, limpeza integral e owner legado preservado.')
 }finally{await db.close()}

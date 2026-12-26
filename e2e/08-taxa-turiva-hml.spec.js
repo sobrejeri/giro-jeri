@@ -27,6 +27,7 @@ for(const width of [320,390,430]){
     if(pathname.startsWith('/api/taxa-jeri/documentos/'))return json({file:{content:'JVBERi0xLjQKJUVPRg=='},mock:true})
     return json([])
    })
+   await page.addInitScript(()=>{localStorage.setItem('giro_token','fixture-token');localStorage.setItem('giro_user',JSON.stringify({id:'10000000-0000-4000-8000-000000000001',user_type:'admin',full_name:'Teste',phone_verified:true}))})
    await page.goto('/taxa-turismo')
    const taxa=page.locator('.taxa-shell')
    await expect(taxa.getByRole('heading',{name:'Taxa de Turismo',exact:true})).toBeVisible()
@@ -46,10 +47,6 @@ for(const width of [320,390,430]){
    await taxa.getByRole('button',{name:'Remover viajante',exact:true}).last().click()
    await taxa.getByRole('button',{name:'Revisar solicitação'}).click()
    await taxa.getByLabel('Confirmo que usei dados fictícios').check()
-   await taxa.getByRole('button',{name:'Entrar com WhatsApp para continuar'}).click()
-   await expect(page).toHaveURL(/\/login/)
-   await page.evaluate(()=>{localStorage.setItem('giro_token','fixture-token');localStorage.setItem('giro_user',JSON.stringify({id:'10000000-0000-4000-8000-000000000001',user_type:'tourist',full_name:'Teste',phone_verified:true}))})
-   await page.goto('/taxa-turismo')
    await expect(taxa.getByRole('heading',{name:'Revise antes de solicitar'})).toBeVisible()
    await taxa.getByRole('button',{name:'Solicitar demonstração'}).click()
    await expect(taxa.getByText('Aguardando guia',{exact:true})).toBeVisible()
@@ -72,7 +69,7 @@ for(const width of [320,390,430]){
 
 for(const [lang,title,arrival,privacy] of [['en','Tourism Tax','Arrival','Privacy policy'],['es','Tasa Turística','Llegada','Política de privacidad']]){
  test('traduz formulário e aviso de privacidade '+lang,async({page,context})=>{
-  await page.addInitScript(l=>localStorage.setItem('giro_lang',l),lang)
+  await page.addInitScript(l=>{localStorage.setItem('giro_lang',l);localStorage.setItem('giro_token','fixture-token');localStorage.setItem('giro_user',JSON.stringify({id:'10000000-0000-4000-8000-000000000001',user_type:'admin'}))},lang)
   await context.route('https://**',r=>r.abort())
   await context.route(url=>['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname.startsWith('/api/'),r=>r.fulfill({json:r.request().url().endsWith('/taxa-jeri/config')?{mode:'homologacao',prices:{base:4150},lists}:[]}))
   await page.goto('/taxa-turismo')
@@ -81,5 +78,18 @@ for(const [lang,title,arrival,privacy] of [['en','Tourism Tax','Arrival','Privac
   await expect(taxa.getByLabel(arrival,{exact:true})).toBeVisible()
   await expect(taxa.getByRole('link',{name:privacy})).toBeVisible()
   expect(await taxa.getByRole('link',{name:title,exact:true}).evaluate(el=>el.scrollWidth<=el.clientWidth&&el.querySelector('svg').getBoundingClientRect().width>=16)).toBe(true)
+ })
+}
+
+for(const role of [null,'tourist','operator']){
+ test('bloqueia acesso direto à Taxa para '+(role||'visitante'),async({page,context})=>{
+  await page.addInitScript(role=>{if(role){localStorage.setItem('giro_token','fixture-token');localStorage.setItem('giro_user',JSON.stringify({id:'10000000-0000-4000-8000-000000000001',user_type:role}))}},role)
+  let calls=0
+  await context.route('https://**',r=>r.abort())
+  await context.route(url=>['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname.startsWith('/api/'),r=>{if(r.request().url().includes('/api/taxa-jeri/'))calls++;return r.fulfill({json:[]})})
+  await page.goto('/taxa-turismo')
+  await expect(page).toHaveURL(/\/passeios/)
+  await expect(page.locator('.taxa-shell')).toHaveCount(0)
+  expect(calls).toBe(0)
  })
 }

@@ -1,4 +1,4 @@
-import { TAXA_JERI_HML, THIRD_SERVICE } from '../lib/taxaJeriFeature'
+import { useTaxaJeriAdmin, terceiraAba } from '../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { logoDaMarca, nomeDaMarca, aceitaCotacao, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
@@ -438,6 +438,8 @@ function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeaso
 
 /* ── Main ───────────────────────────────────────────────────── */
 export default function Tours({ visual2026 = false }) {
+  const taxaAdmin = useTaxaJeriAdmin()
+  const thirdService = terceiraAba(taxaAdmin)
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { state: locationState, search: urlSearch } = useLocation()
@@ -940,7 +942,7 @@ export default function Tours({ visual2026 = false }) {
       <div className="t2026-content px-4 pt-4 space-y-4 lg:max-w-6xl lg:mx-auto">
 
         {/* ── Alternador Passeios | Translados (mesma lojinha) ───────── */}
-        <div className="t2026-tabs flex bg-gray-100 rounded-2xl p-1" data-taxa={TAXA_JERI_HML ? 'sim' : undefined}>
+        <div className={`t2026-tabs flex bg-gray-100 rounded-2xl p-1 ${taxaAdmin ? "taxa-integrated-tabs" : ""}`}>
           <button
             className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold bg-white text-brand shadow-sm"
             aria-current="page"
@@ -954,10 +956,10 @@ export default function Tours({ visual2026 = false }) {
             <Car size={15} /> {t('estacionamentoPg.list.tabTransfers')}
           </button>
           <button
-            onClick={() => navigate(THIRD_SERVICE)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold text-gray-500 active:scale-95 transition-transform"
+            onClick={() => navigate(thirdService)}
+            className="flex-1 min-w-0 flex items-center justify-center gap-1 py-2 px-1 rounded-xl text-[12px] font-bold text-gray-500 active:scale-95 transition-transform"
           >
-            {TAXA_JERI_HML ? <TaxaTicket size={15} className="shrink-0"/> : <ParkingSquare size={15}/>} {TAXA_JERI_HML ? t('taxaJeri.title') : t('estacionamentoPg.desktop.spotsCrumb')}
+            {taxaAdmin ? <TaxaTicket size={15} className="shrink-0"/> : <ParkingSquare size={15}/> } <span className="min-w-0 whitespace-normal text-center leading-tight">{taxaAdmin ? t('taxaJeri.title') : t('estacionamentoPg.desktop.spotsCrumb')}</span>
           </button>
         </div>
 

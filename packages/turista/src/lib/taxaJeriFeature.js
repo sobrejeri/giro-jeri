@@ -1,5 +1,11 @@
+import { useAuth } from '../contexts/AuthContext'
 export const TAXA_JERI_HML = import.meta.env.VITE_TAXA_JERI_HOMOLOGACAO === 'true'
-export const THIRD_SERVICE = TAXA_JERI_HML ? '/taxa-turismo' : '/estacionamento'
+export const taxaJeriVisivel = (user, token) => TAXA_JERI_HML && !!token && user?.user_type === 'admin'
+export function useTaxaJeriAdmin(){
+  const {user,token}=useAuth()
+  return taxaJeriVisivel(user,token)
+}
+export const terceiraAba = visible => visible ? '/taxa-turismo' : '/estacionamento'
 export const TAXA_DRAFT_KEY = 'turiva-taxa-hml-draft'
 export const TAXA_DRAFT_TTL = 30*60*1000
 export function limparRascunhoTaxaExpirado(now=Date.now()){

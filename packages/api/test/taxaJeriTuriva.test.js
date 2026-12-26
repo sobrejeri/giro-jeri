@@ -20,3 +20,26 @@ test('uses the Turiva WhatsApp sender contract only with mock transport',async()
  assert.equal(result.mode,'simulated');assert.equal(result.accepted,true)
  assert.match(result.message,/TESTE/)
 })
+
+test('all demo endpoints reject visitors, tourists and operators before DB access',async()=>{
+ let queries=0
+ const app=express()
+ app.use(express.json())
+ app.use('/api/taxa-jeri',createTaxaJeriRouter({
+   db:{rpc(){queries++;throw Error('unexpected DB')},from(){queries++;throw Error('unexpected DB')}},
+   authenticate(req,res,next){const type=req.get('x-test-role');if(!type)return res.status(401).end();req.user={user_type:type};next()},
+   requireAdmin(req,res,next){if(req.user.user_type!=='admin')return res.status(403).end();next()},
+   enabled:true
+ }))
+ const srv=app.listen(0)
+ try{
+   const base='http://127.0.0.1:'+srv.address().port+'/api/taxa-jeri'
+   for(const role of [null,'tourist','operator'])for(const [method,path] of [['GET','/config'],['GET','/me'],['GET','/pedidos'],['POST','/pedidos'],['GET','/documentos/id/boleto'],['GET','/admin/pedidos'],['POST','/admin/pedidos/id/simular-boleto']]){
+     const res=await fetch(base+path,{method,headers:role?{'x-test-role':role}:{}})
+     assert.equal(res.status,role?403:401)
+   }
+   const cfg=await fetch(base+'/config',{headers:{'x-test-role':'admin'}})
+   assert.equal(cfg.status,200);assert.equal((await cfg.json()).officialEmission,false)
+   assert.equal(queries,0)
+ }finally{srv.close()}
+})
