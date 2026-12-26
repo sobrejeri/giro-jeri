@@ -115,3 +115,20 @@ test('dias do portal não são quantidade de taxas; datas e leitura estritas', (
   assert.equal(lerDiasPortal(' 4 '), 4)
   assert.equal(lerDiasPortal('0'), 0)
 })
+
+test('impressão só aceita controle conhecido no contexto da consulta e do tipo correto', () => {
+ const t=criarTrava(), base='https://speedgov.com.br/satjij/servlet/com.satweb.', post=ev=>JSON.stringify({events:[ev]});
+ const check=(pagina,ev)=>t.avaliar('POST',base+pagina,post(ev));
+ assert.equal(check('consultataxa','EVIMP.CLICK.'),'barrado');
+ t.iniciarImpressao('boleto');
+ assert.equal(check('consultataxa','EVIMP.CLICK.'),'livre');
+ assert.equal(check('consultataxa','EVVOUCHER.CLICK.'),'barrado');
+ assert.equal(check('formtaxatur','EVIMP.CLICK.'),'barrado');
+ assert.equal(check('consultataxa',"E'GERAR O BOLETO'."),'barrado');
+ assert.equal(check('consultataxa',"E'PAGAMENTO'."),'barrado');
+ t.terminarImpressao();
+ assert.equal(check('consultataxa','EVIMP.CLICK.'),'barrado');
+ t.iniciarImpressao('voucher');
+ assert.equal(check('consultataxa','EVVOUCHER.CLICK.'),'livre');
+ assert.equal(check('consultataxa','EVIMP.CLICK.'),'barrado');
+})
