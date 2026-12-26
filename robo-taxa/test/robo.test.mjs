@@ -132,3 +132,13 @@ test('impressão só aceita controle conhecido no contexto da consulta e do tipo
  assert.equal(check('consultataxa','EVVOUCHER.CLICK.'),'livre');
  assert.equal(check('consultataxa','EVIMP.CLICK.'),'barrado');
 })
+
+test('reimpressão localiza os controles por título e documento mesmo com cabeçalho desalinhado', async () => {
+ const outra = {doc:visitante.docNumber,nome:'OUTRO TÍTULO',ref:'900102',valor:'41,50',situacao:'Pago'}
+ const correta = {doc:visitante.docNumber,nome:'CLIENTE TESTE',ref:'900101',valor:'41,50',situacao:'Pago'}
+ const tarefa = {id:'g1',etapa:'acompanhar',estado:'boleto',dados:{visitante:{docType:visitante.docType,docNumber:visitante.docNumber},valor:4150},portal:{ref:'900101'},arquivos:[]}
+ const {g,p} = await cena({titulos:[outra,correta],cabecalhoDesalinhado:true},{tarefa})
+ assert.equal(g.estado,'concluido'); assert.equal(p.geradas,0)
+ assert.match(Buffer.from(g.arquivos.boleto,'base64').toString(),/BOLETO-900101/)
+ assert.match(Buffer.from(g.arquivos.voucher,'base64').toString(),/VOUCHER-900101/)
+})
