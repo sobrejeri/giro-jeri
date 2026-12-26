@@ -1,3 +1,4 @@
+import { semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado } from '../src/services/arquivoTeste20261226.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -31,7 +32,7 @@ const priceEngine = section(prices, 'export async function calculateSharedTour',
 // These route-handler tests are deliberately offline. Auth, DB, and notifications
 // use fixtures; there are no real requests, payments, or WhatsApp calls.
 const fixtures = `const routes={};
-const router={post:(p,a,f)=>routes[p]=f,get:(p,f)=>routes[p]=f},authenticate=()=>{};
+const router={post:(p,...handlers)=>routes[p] = handlers.length===3 ? (req,res,next)=>handlers[0](req,res,()=>handlers[2](req,res,next)) : handlers.at(-1),get:(p,f)=>routes[p]=f},authenticate=()=>{};
 const customer='5cda97f5-37ed-4dc7-97bb-61ea26bcce0a',service='dd768bf0-f40b-4c6e-a680-ad804928d0f8',region='00a56484-aa4c-4fa8-a45a-5c18869914a7',other='05bc648b-566f-4029-a953-32d5de3a4f34';
 let rows=[], notifications=[], id=0, markNext=false;
 const source={
@@ -158,6 +159,6 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit',
+Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
-)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit);
+)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado);
