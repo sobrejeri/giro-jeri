@@ -2,7 +2,7 @@
 // Nunca imprime dados pessoais e nunca repete um envio: cada etapa pede permissão ao servidor.
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { PORTAL, ErroDoPortal, abrirPagina, baixar, conferir, consultar, criarTrava, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
+import { PORTAL, ErroDoPortal, centavos, abrirPagina, baixar, conferir, consultar, criarTrava, enviarDados, estaPago, gerarGuia, preencher, recado } from './portal.mjs'
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
 const reais = (c) => c == null ? 'sem valor' : 'R$ ' + (c / 100).toFixed(2).replace('.', ',')
@@ -50,7 +50,7 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       await esperar(id, 'dados_liberados'); await chamar(`/${id}/permissao`, { etapa: 'dados' }, 1); trava.permitir('CONFIRMAR DADOS')
       const r = await enviarDados(page)
       if (trava.barrados.length) return await parar('O portal pediu uma etapa que o robô não conhece (' + trava.barrados[0] + '). Nenhuma guia foi gerada.')
-      if (!r.pronto) return await parar('O portal não abriu o cálculo da taxa.' + (r.recado ? ' Recado: ' + r.recado : '') + ' Nenhuma guia foi gerada.')
+      if (!r.pronto) return await parar('O portal não abriu o cálculo da taxa.' + (r.recado ? ' Veja o recado na captura protegida.' : '') + ' Nenhuma guia foi gerada.')
       if (r.qtde !== 1 || r.valor !== dados.valor) return await parar(`O portal calculou ${r.qtde} taxa(s) e ${reais(r.valor)}; o esperado era 1 taxa de ${reais(dados.valor)}. Nenhuma guia foi gerada.`)
       await progresso(id, 'total', { portal: { qtde: r.qtde, valor: r.valor }, arquivos: { total: await foto(page) } }); diz('esperando permissão para gerar a guia')
 
@@ -58,7 +58,7 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       await chamar(`/${id}/permissao`, { etapa: 'guia', portal: { refs_antes: antes.map((l) => l.ref) } }, 1)
       gerou = true; trava.permitir('GERAR O BOLETO')
       const g = await gerarGuia(page), f = await foto(page), doc = { docType: v.docType, docNumber: v.docNumber }
-      if (!g.ref) { diz('guia incerta'); return await progresso(id, 'conferir', { motivo: 'O portal não mostrou o número da guia.' + (g.recado ? ' Recado: ' + g.recado : '') + ' O robô vai procurá-la na reimpressão.', visitante: doc, arquivos: f ? { resultado: f } : {} }, 8) }
+      if (!g.ref || antes.some(l => l.ref === g.ref)) { diz('guia incerta'); return await progresso(id, 'conferir', { motivo: 'O portal não confirmou um número novo de guia.' + (g.recado ? ' Veja o recado na captura protegida.' : '') + ' Confira na reimpressão; o robô não associa automaticamente sem número confirmado.', visitante: doc, arquivos: f ? { resultado: f } : {} }, 8) }
       await progresso(id, 'boleto', { portal: { ref: g.ref, valor: dados.valor }, visitante: doc, arquivos: f ? { resultado: f } : {} }, 8); diz('guia gerada')
       await acompanhar({ id, dados: { visitante: doc }, estado: 'boleto', portal: { ref: g.ref }, arquivos: [] }, page).catch(() => diz('boleto fica para a próxima conferência'))
     } catch (e) {
@@ -76,9 +76,10 @@ export function criarRobo({ api, token, portal = PORTAL, navegador, espera = 15 
       if (t.estado === 'conferir') {
         const novas = linhas.filter((l) => !antes.includes(l.ref))
         if (novas.length !== 1) return await progresso(t.id, 'conferir', { portal: { conferido: true }, motivo: novas.length ? 'Há mais de uma guia nova neste documento. Confira direto no portal.' : 'Nenhuma guia nova apareceu no portal até agora.' })
-        t.portal.ref = novas[0].ref
+        return await progresso(t.id, 'conferir', { portal: { conferido: true }, motivo: 'Uma nova guia apareceu, mas o número não foi confirmado na emissão. Confira diretamente no portal antes de associar o boleto.' })
       }
       const linha = linhas.find((l) => l.ref === t.portal.ref), estado = t.estado === 'pago' ? 'pago' : 'boleto'
+      if (linha && centavos(linha.valor) !== (t.dados.valor ?? t.portal.valor ?? 4150)) return await progresso(t.id, t.estado, { portal: { conferido: true }, motivo: 'Valor da guia diferente do teste. Confira manualmente no portal.' })
       if (!linha) return await progresso(t.id, estado, { portal: { conferido: true }, motivo: 'A guia ainda não apareceu na reimpressão do portal.' })
       const base = { ref: linha.ref, situacao: linha.situacao, conferido: true }, arquivos = {}
       if (!t.arquivos.includes('boleto')) { const p = await baixar(page, linha, 'boleto'); if (p) arquivos.boleto = b64(p) }

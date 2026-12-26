@@ -1,0 +1,21 @@
+name: Taxa robô piloto
+on:
+  pull_request:
+    paths: ['robo-taxa/**', '.github/workflows/taxa-robo-piloto.yml']
+permissions:
+  contents: read
+jobs:
+  robo-simulado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: robo-taxa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
