@@ -14,6 +14,7 @@ import { prioridade } from '../lib/servicoProprio'
 import { pessoas as nPessoas } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
 import { Setas } from './Carrossel'
+import { Avatar } from './vendedores/pecas'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
@@ -82,7 +83,8 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     setIndice(Math.max(0, Math.min(cartoes.length - 1, Math.round(el.scrollLeft / passo))))
   }
 
-  if (!cartoes.length) return aviso ? <p role="status" className={`rounded-2xl px-4 py-3 text-sm font-semibold ${aviso.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{aviso.texto}</p> : null
+  const colegas = <Colegas lista={ob?.colegas} />
+  if (!cartoes.length) return <>{aviso ? <p role="status" className={`rounded-2xl px-4 py-3 text-sm font-semibold ${aviso.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{aviso.texto}</p> : null}{colegas}</>
 
   return (
     <section aria-label="Novas solicitações" className="min-w-0">
@@ -121,8 +123,19 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
         ))}
       </div>
       {aviso && <p role="status" className={`mt-2 rounded-xl px-3 py-2 text-[13px] font-semibold ${aviso.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{aviso.texto}</p>}
+      {colegas}
     </section>
   )
+}
+
+// Vendedor: o que os colegas acabaram de pegar, para ninguém atender dobrado.
+function Colegas({ lista }) {
+  if (!lista?.length) return null
+  return <ul aria-label="Pedidos com colegas" className="mt-2 space-y-2">{lista.slice(0, 3).map((b) => <li key={b.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-gray-100">
+    <Avatar pessoa={b.vendedor} tam="h-9 w-9 text-xs" />
+    <div className="min-w-0"><p className="truncate text-[13px] font-semibold text-gray-900">{b.vendedor.nome} está atendendo</p>
+      <p className="truncate text-[12px] text-gray-500">{[b.service_name || (b.service_type === 'transfer' ? 'Translado' : 'Passeio'), quando(b.service_date, b.service_time), b.people_count && nPessoas(b.people_count)].filter(Boolean).join(' · ')}</p></div>
+  </li>)}</ul>
 }
 
 function Reserva({ b, agora }) {

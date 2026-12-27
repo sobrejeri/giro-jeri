@@ -7,6 +7,7 @@ import { ptBR } from 'date-fns/locale'
 import { api } from '../lib/api'
 import { enablePush, pushSupported, pushPermission } from '../lib/push'
 import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 
 function timeAgo(iso) {
   try { return formatDistanceToNow(new Date(iso), { addSuffix: true, locale: ptBR }) }
@@ -16,7 +17,7 @@ function timeAgo(iso) {
 // Sininho de notificações: contador de não lidas + painel com a lista.
 // `dark` adapta a cor do ícone para fundos escuros.
 export default function NotificationBell({ bookingsPath = '/reservas', dark = false }) {
-  const { token }  = useAuth()
+  const { token, user } = useAuth()
   const [open, setOpen] = useState(false)
   const ref      = useRef(null)
   const qc       = useQueryClient()
@@ -84,7 +85,7 @@ export default function NotificationBell({ bookingsPath = '/reservas', dark = fa
     }))
     api.deleteNotification(n.id).catch(() => {})
     // Vai para a lista de reservas/cotações (sem rota de detalhe por id aqui)
-    navigate(bookingsPath)
+    navigate(n.template_key !== 'vendedor_cancelamento' ? bookingsPath : ehVendedor(user) ? '/caixa?aba=extrato' : '/vendedores')
   }
 
   return (

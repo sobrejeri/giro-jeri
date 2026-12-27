@@ -1,6 +1,8 @@
 import ControleSinaisExternos from '../components/ControleSinaisExternos'
 import AgendaOperacao, { ALERTAS } from '../components/AgendaOperacao'
 import { antesDaData, resumoAlertas } from '../lib/agendaOperacao'
+import AtendidaPor from '../components/vendedores/AtendidaPor'
+import { ehVendedor } from '../lib/vendedores'
 import NovasSolicitacoes from '../components/NovasSolicitacoes'
 import ResumoHoje from '../components/ResumoHoje'
 import { useState, useMemo, useEffect } from 'react'
@@ -209,6 +211,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-gray-900 truncate">{name}</p>
             <p className="text-[11px] text-gray-400 font-mono">{b.booking_code}</p>
+            <AtendidaPor b={b} className="mt-1" />
             {comboSize >= 2 && (
               <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-violet-600 bg-violet-50 w-fit">
                 <Package size={10} /> Combo #{comboShort(b.order_group_id)} · {comboSize}
@@ -391,6 +394,8 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
         )}
       </div>
 
+      <AtendidaPor b={b} />
+
       {/* Quanto falta até a execução (Hoje / Em breve / Atrasado) */}
       {pago && (
         <TempoServico date={b.service_date} time={b.service_time}
@@ -469,7 +474,9 @@ export default function Dashboard() {
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
   // Mensalidade vencida: só o que já foi assumido, sem solicitações novas.
-  const vencida = !!useMensalidade().data?.bloqueada
+  // Vendedor desativado também não recebe solicitação nova.
+  const vendedor = ehVendedor(user)
+  const vencida = !!useMensalidade().data?.bloqueada || !!user?.vendedor?.pausado
   const alvoOrdemHml=import.meta.env.DEV&&import.meta.env.VITE_TURIVA_ORDEM_SINAL_HML==='1'&&
     user?.user_type==='admin'?searchParams.get('verOrdemHml'):null
   const verOrdemHml=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(alvoOrdemHml??'')
@@ -533,12 +540,14 @@ export default function Dashboard() {
   const { data: profile } = useQuery({
     queryKey: ['operator-profile'],
     queryFn:  () => api.getProfile(),
+    enabled:  !vendedor,
     staleTime: 5 * 60_000,
   })
 
   const { data: reputation } = useQuery({
     queryKey: ['operator-reviews'],
     queryFn:  () => api.getReviews(),
+    enabled:  !vendedor,
     staleTime: 5 * 60_000,
   })
   const repSummary = reputation?.summary
@@ -580,7 +589,7 @@ export default function Dashboard() {
     address:           profile.address,
     cep:               profile.cep,
     profile_photo_url: profile.profile_photo_url,
-  } : null
+  } : vendedor && user.agencia ? { user_type: 'operator', full_name: user.agencia.nome, profile_photo_url: user.agencia.foto } : null
 
   const [toast, setToast] = useState(null)
   const [confirmStart, setConfirmStart]       = useState(null) // reserva aguardando confirmação de início
@@ -771,7 +780,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
-      {['admin','operator'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type==='operator'}/>} 
+      {['admin','operator','seller'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type!=='admin'}/>} 
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
       {podeMostrarPrevia &&

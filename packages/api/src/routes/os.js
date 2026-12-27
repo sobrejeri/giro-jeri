@@ -12,6 +12,7 @@ import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../servi
 import { saldosDasReservas } from '../services/saldoReserva.js';
 import { trechosDasReservas } from '../services/idaVolta.js';
 import { verifyOsToken } from '../lib/osToken.js';
+import { vendedorDoAtendimento } from '../services/vendedorDoAtendimento.js';
 
 /** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
 export const osLiberadaAoCliente = (b) => b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
@@ -138,10 +139,13 @@ export function createOsHandler({
       const saldo = dadosOrdem ? null : (await saldosDasReservas(db, [booking.id])).get(booking.id);
       // Ida e volta: a OS diz qual trecho é este e cita o outro.
       const trecho = booking.service_type === 'transfer' ? (await trechosDasReservas(db, [booking.id])).get(booking.id) : null;
+      // Atendida por um vendedor da agência: a OS diz quem é e o contato.
+      const quem = await vendedorDoAtendimento(db, { bookingId: booking.id }).catch(() => null);
+      const vendedor = quem && { nome: quem.nome, phone: quem.phone };
       const dados = {
         ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
         ...(fechamento && externo ? { pdf_no_servidor: true } : {}),
-        booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}), ...(trecho ? { trecho } : {}) },
+        booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}), ...(trecho ? { trecho } : {}), ...(vendedor ? { vendedor } : {}) },
         assignment: assignment || null,
         operador,
         vehicles: veiculos || [],

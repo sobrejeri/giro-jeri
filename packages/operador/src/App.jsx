@@ -14,6 +14,11 @@ import MeuCatalogo from './pages/MeuCatalogo'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
 import ClienteFicha from './pages/ClienteFicha'
+import Vendedores from './pages/Vendedores'
+import VendedorFicha from './pages/VendedorFicha'
+import MinhasVendas from './pages/MinhasVendas'
+import PerfilVendedor from './pages/PerfilVendedor'
+import { ehVendedor } from './lib/vendedores'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
 import Publicacoes from './pages/Publicacoes'
@@ -50,6 +55,16 @@ function HomeRedirect() {
     ? adminPanel === 'parking'
     : user?.operator_segment === 'parking'
   return <Navigate to={ehParking ? '/estacionamento' : '/dashboard'} replace />
+}
+
+// Agência e vendedor usam o mesmo endereço, cada um com a sua tela.
+function PorConta({ agencia: Agencia, vendedor: Vendedor }) {
+  return ehVendedor(useAuth().user) ? <Vendedor /> : <Agencia />
+}
+// A equipe é da agência de passeios. Admin e estacionamento voltam para o painel.
+function SoAgencia({ children }) {
+  const { user } = useAuth()
+  return user?.user_type === 'operator' && user.operator_segment !== 'parking' ? children : <HomeRedirect />
 }
 
 // Deep link direto (WhatsApp): 404.html salva o caminho em sessionStorage e
@@ -110,7 +125,7 @@ export default function App() {
         <Route path="servicos"   element={<Servicos />} />
         <Route path="catalogo"   element={<MeuCatalogo />} />
         <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
-        <Route path="financeiro" element={<Financeiro />} />
+        <Route path="financeiro" element={<PorConta agencia={Financeiro} vendedor={MinhasVendas} />} />
         <Route path="passeios"   element={<Navigate to="/servicos#passeios" replace />} />
         <Route path="rotas"      element={<Navigate to="/servicos#rotas" replace />} />
         {/* Admin: painel da empresa dentro do menu de sempre. */}
@@ -118,7 +133,7 @@ export default function App() {
         <Route path="reputacao"  element={<Reputacao />} />
         <Route path="publicacoes" element={<Publicacoes />} />
         <Route path="vendas-externas" element={<VendasExternas />} />
-        <Route path="perfil"     element={<Perfil />} />
+        <Route path="perfil"     element={<PorConta agencia={Perfil} vendedor={PerfilVendedor} />} />
         <Route path="loja"       element={<MinhaLoja />} />
         <Route path="plano"      element={<MeuPlano />} />
         <Route path="manual"     element={<Manual />} />
@@ -129,6 +144,8 @@ export default function App() {
         <Route path="balanco"    element={<Navigate to="/caixa?aba=extrato" replace />} />
         <Route path="clientes"   element={<PdvClientes />} />
         <Route path="clientes/:id" element={<ClienteFicha />} />
+        <Route path="vendedores" element={<SoAgencia><Vendedores /></SoAgencia>} />
+        <Route path="vendedores/:id" element={<SoAgencia><VendedorFicha /></SoAgencia>} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />
     </Routes>

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { vendedorDoAtendimento } from './vendedorDoAtendimento.js'
 import { telefoneAvisoPagamento, enviarTextoPagamento, registrarAvisoPagamento } from './avisoPagamentoWhatsapp.js'
 import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 // ── whatsapp.js ─────────────────────────────────────────
@@ -33,6 +34,26 @@ const daLoja = async (db, booking) => {
   return (await lojaDaCotacao(servico, db)) || lojaDaCotacao(booking?.id, db);
 };
 const marca = (loja) => (loja ? loja.nome : 'TURIVA');
+// ── VENDEDOR DA AGÊNCIA nas mensagens ──
+// O vendedor recebe o pedido no WhatsApp do cadastro dele, e quem fala com ele
+// (cliente, motorista, agência) sabe o nome e de qual agência. Uma falha aqui
+// nunca segura o aviso principal.
+const assinatura = async (db, onde) => {
+  try { return await vendedorDoAtendimento(db, onde); }
+  catch (e) { console.error('[whatsapp] vendedor do atendimento:', e.message); return null; }
+};
+export const linhaVendedor = (v, { contato = false } = {}) => (v
+  ? `👤 Vendedor: *${v.nome}*, da *${v.agencia}*\n` + (contato && toZapiPhone(v.phone) ? `💬 Falar com ${String(v.nome).split(' ')[0]}: https://wa.me/${toZapiPhone(v.phone)}\n` : '') : '');
+// Avisa os vendedores ativos destas agências de um pedido que ainda não tem dono.
+// Um texto por agência: cada um lê em nome de quem está atendendo.
+async function avisarVendedores(db, operatorIds, message) {
+  try {
+    const { zapsDosVendedores } = await import('./vendedores.js');
+    for (const v of await zapsDosVendedores([...new Set(operatorIds.filter(Boolean))], db)) {
+      await sendToMany([v.phone], `${message}\n\n👤 Você recebeu como vendedor da *${v.agencia}*. Quem responder primeiro atende.`);
+    }
+  } catch (e) { console.error('[whatsapp] aviso aos vendedores:', e.message); }
+}
 const linkCoopRides   = ()   => `${COOP_APP}/reservas`;
 // Link público da Ordem de Serviço (token assinado) — abre sem login e tem
 // botão de baixar. Substitui o envio do PDF como anexo, que esbarrava em
@@ -395,6 +416,7 @@ export async function notifyOperatorsNewBooking(supabase, booking, { exceto = nu
     `👉 Aceitar agora: ${linkCoopRides()}`
 
   await sendToMany(operators.map((op) => op.phone), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message)
 }
 
 // Modal de um translado PERSONALIZADO. É de rua por natureza: os translados
@@ -564,7 +586,9 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
       'Nenhum trecho foi confirmado ou pago.',
       '👉 Responder cotação: ' + linkCoopRides(),
     ].join('\n')
-    return sendToMany(operators.map((op) => op.phone), msg)
+    const enviado = await sendToMany(operators.map((op) => op.phone), msg)
+    await avisarVendedores(supabase, operators.map((op) => op.id), msg)
+    return enviado
   }
 
   const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
@@ -585,6 +609,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
     `👉 Responder cotação: ${linkCoopRides()}`
 
   await sendToMany(operators.map((op) => op.phone), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message)
 }
 
 // Roteiro em texto (ponto de partida + paradas) para as mensagens de passeio.
@@ -623,23 +648,27 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
     `Defina o valor para enviar ao cliente.\n` +
     `👉 Responder cotação: ${linkCoopRides()}`
   await sendToMany(operators.map((op) => op.phone), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message)
 }
 
 // Texto escrito pelo cliente: uma linha, sem link nem formatação.
 const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`\s]+/g, ' ').trim().slice(0, 300)
 // Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
-export async function notifyAgenciaPedidoLoja(_supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar }) {
-  const phone = agencia?.loja?.whatsapp
-  if (!isWhatsappEnabled() || !phone) return { skipped: true }
-  await sendToMany([phone],
-    `*Pedido na sua loja* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
-    `Só você recebeu este pedido. ${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`)
+export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar }) {
+  if (!isWhatsappEnabled() || !agencia) return { skipped: true }
+  const phone = agencia.loja?.whatsapp
+  const texto = (de, so) => `*Pedido na ${de}* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
+    `${so}${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`
+  if (phone) await sendToMany([phone], texto('sua loja', 'Só a sua agência recebeu este pedido. '))
+  await avisarVendedores(supabase, [agencia.id], texto('loja da agência', ''))
+  return phone ? undefined : { skipped: true }
 }
 
 // Pedido do site oficial para um serviço que a agência criou: ela sabe primeiro.
 export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
+  await avisarVendedores(supabase, [donoId], `*TURIVA* · Pediram um serviço da agência 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 Aceitar: ${linkCoopRides()}`)
   if (!phone) return { skipped: true }
   await sendToMany([phone],
     `*TURIVA* · Pediram o seu serviço 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
@@ -658,6 +687,7 @@ export async function notifyClientTourQuoteReady(supabase, quote, loja = null) {
     `Seu passeio personalizado foi precificado!\n` +
     `${rota ? `${rota}\n` : ''}` +
     `💰 *${fmtBRL(quote.quoted_price)}*\n` +
+    (loja ? linhaVendedor(await assinatura(supabase, { tipo: 'passeio', quoteId: quote.id })) : '') +
     `\n` +
     `Aceite e pague para confirmar (válido por tempo limitado).`
   await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings(loja))
@@ -859,6 +889,9 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const destino    = booking.destination_text || booking.destination_place_name || ''
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
 
+  // Venda atendida por um vendedor: as duas vias dizem quem é e como falar.
+  const vendedor   = await assinatura(supabase, { bookingId: booking.id })
+
   // Cliente
   const clienteOriginal = await userPhone(supabase, booking.user_id)
   const clientePhone = foneDespachoWhatsapp(clienteOriginal) || clienteOriginal
@@ -871,6 +904,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `👤 ${papel.nome}: ${motorista}${motoFone ? ` — ${foneLegivel(motoFone)}` : ''}\n` +
       (falta ? `💰 Saldo a pagar no embarque: *${falta}* (o sinal já está pago)\n` : '') +
+      linhaVendedor(vendedor, { contato: true }) +
       `🔖 ${booking.booking_code}` +
       `\n\n📄 Ordem de Serviço: ${osUrlCliente}` +
       `\n\nQualquer dúvida, é só chamar. Boa viagem! 🌴`
@@ -891,6 +925,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${foneLegivel(cli.phone)}` : ''}\n` +
       (falta ? `💰 *Receber do cliente no embarque: ${falta}*\n` : pagouTudo ? `✅ Já está tudo pago: não cobre nada no embarque\n` : '') +
+      linhaVendedor(vendedor, { contato: true }) +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '')
     executorAceito = await sendToMany([motoFone], msg)
@@ -1000,6 +1035,14 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
   return { sent: ok }
 }
 
+// ── VENDEDOR DA AGÊNCIA ────────────────────────────────
+// Primeiro acesso: o vendedor cria a senha pelo link, como a agência.
+export async function avisarAcessoVendedor({ nome, phone, agencia, token, dias }) {
+  if (!isWhatsappEnabled() || !phone) return { sent: false }
+  const sent = await sendButtonLink(phone, `*TURIVA* · Painel do vendedor\n\nOlá, *${nome}*! A *${agencia}* cadastrou você como vendedor.\n\nToque no botão para criar a sua senha. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, entre com o seu CPF ou com o código por WhatsApp.`, 'Criar minha senha', linkSenhaPainel(token))
+  return { sent }
+}
+
 // ── CLIENTE ────────────────────────────────────────────
 // Operador aceitou → cliente precisa PAGAR pra confirmar. Gatilho de
 // conversão mais crítico: sem isso o cliente não sabe que pode pagar.
@@ -1018,6 +1061,7 @@ export async function notifyClientBookingAccepted(supabase, booking) {
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
+    (loja ? linhaVendedor(await assinatura(supabase, { bookingId: booking.id })) : '') +
     `\n` +
     `Falta só o pagamento para confirmar.`
   // Item 1: botão de pagamento no WhatsApp (cai para link em texto se preciso).
@@ -1083,6 +1127,7 @@ export async function notifyClientQuoteReady(supabase, quote, loja = null) {
     `Seu translado personalizado foi precificado!\n` +
     `${rota ? `${rota}\n` : ''}` +
     `💰 *${fmtBRL(quote.quoted_price)}*\n` +
+    (loja ? linhaVendedor(await assinatura(supabase, { tipo: 'translado', quoteId: quote.id })) : '') +
     `\n` +
     (volta
       ? 'Você também solicitou a volta. O aceite desta cotação reserva apenas a ida. Combine a volta separadamente antes de pagar.'
@@ -1125,6 +1170,7 @@ export async function notifyClientPaymentConfirmed(supabase, booking, sinal = nu
     `🗓 ${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
     (parcial ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `💰 Valor completo pago: nada a pagar no embarque\n` : '') +
+    linhaVendedor(await assinatura(supabase, { bookingId: booking.id }), { contato: true }) +
     `\n` +
     `O operador já vai cuidar do seu atendimento. Boa viagem! 🚗`
   const resultado = await enviarTextoPagamento({ phone, message: message + '\n\n👉 Ver reserva:\n' + linkBookingPay(booking.id, loja), base: ZAPI_BASE, instance: process.env.ZAPI_INSTANCE_ID, token: process.env.ZAPI_INSTANCE_TOKEN, clientToken: process.env.ZAPI_CLIENT_TOKEN })
@@ -1169,18 +1215,22 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
   const phone = await telefoneAvisoPagamento(supabase, booking.operator_id, { operador: true, normalizar: toZapiPhone })
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const parcial = sinal?.saldo > 0
-  const message =
+  const vendedor = await assinatura(supabase, { bookingId: booking.id })
+  const texto = (paraVendedor) =>
     `*TURIVA* · ${parcial ? 'Cliente pagou o sinal' : sinal ? 'Cliente pagou o valor completo' : 'Cliente pagou'} 💰\n` +
     `\n` +
     `${tipo}${rota ? `\n${rota}` : ''}\n` +
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
     (parcial ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `✅ Nada a receber no embarque\n` : '') +
-    (sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n` : '') +
+    (!paraVendedor && sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n` : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
+    (paraVendedor ? `👤 Você está atendendo como vendedor da *${vendedor.agencia}*\n` : vendedor ? `👤 Vendedor: *${vendedor.nome}*\n` : '') +
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +
     `👉 Abrir corrida: ${linkCoopRides()}`
+  const message = texto(false)
+  if (vendedor?.phone && isWhatsappEnabled()) await sendToMany([vendedor.phone], texto(true))
   const resultado = await enviarTextoPagamento({ phone, message, base: ZAPI_BASE, instance: process.env.ZAPI_INSTANCE_ID, token: process.env.ZAPI_INSTANCE_TOKEN, clientToken: process.env.ZAPI_CLIENT_TOKEN })
   await registrarAvisoPagamento(supabase, { bookingId: booking.id, userId: booking.operator_id, templateKey: 'payment_received', resultado })
   return resultado

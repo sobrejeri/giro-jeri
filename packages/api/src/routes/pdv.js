@@ -16,12 +16,20 @@
 //   GET   /clientes/:id             ficha: dados, totais e histórico de compras
 //   PATCH /clientes/:id             corrige nome, WhatsApp e observações
 //
+//   POST  /caixas/:id/conferir      agência recebe o caixa do vendedor: { valor, nota }
+//   POST  /movimentos/:id/manter    agência recusa o cancelamento pedido pelo vendedor
+//
+// Vendedor: tem o próprio caixa e só alcança o que lançou e os clientes que
+// atendeu. A agência vê tudo, com o nome de quem lançou (?vendedor=id|agencia).
 // Sem a migração 20261222140000 responde 503 com aviso claro.
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
+import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vendedores.js';
+import { notifyUser } from '../services/notify.js';
+import { precoMinimo } from '../lib/vendedores.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
   periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe, diaDoTurno, ultimoCorte, corteDoCaixa, repassesDe, precisaFecharAuto, NOTA_FECHAMENTO_AUTO,
@@ -46,15 +54,43 @@ async function cols() {
     temDetalhes = !(error && (error.code === '42703' || /detalhes/.test(error.message || '')));
     conferidoEm = Date.now();
   }
-  return temDetalhes ? MOV_BASE + ', detalhes' : MOV_BASE;
+  return (temDetalhes ? MOV_BASE + ', detalhes' : MOV_BASE) + (await vendedoresProntos() ? ', seller_id, comissao_pct' : '');
 }
 
-async function caixaAberto(opId) {
-  const { data, error } = await supabase.from('pdv_caixas').select('*').eq('operator_id', opId).is('closed_at', null).maybeSingle();
+// ── De quem é ──────────────────────────────────────────────────────────────
+// Vendedor alcança só o que é dele. A agência vê tudo ou filtra por pessoa.
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const donoDe = (req) => req.vendedor?.id || null;
+const soMeu = (req, q) => (req.vendedor ? q.eq('seller_id', req.vendedor.id) : q);
+async function filtroPessoa(req) {
+  if (req.vendedor) return (q) => q.eq('seller_id', req.vendedor.id);
+  const quem = String(req.query.vendedor || '');
+  if (!quem || !(await vendedoresProntos())) return (q) => q;
+  return quem === 'agencia' ? (q) => q.is('seller_id', null) : (q) => q.eq('seller_id', ID.test(quem) ? quem : '00000000-0000-0000-0000-000000000000');
+}
+// Para a agência, cada linha diz quem lançou.
+async function comNomes(req, linhas) {
+  if (req.vendedor || !linhas.some((l) => l.seller_id)) return linhas;
+  const nomes = await nomesDe(linhas.map((l) => l.seller_id));
+  return linhas.map((l) => (nomes.has(l.seller_id) ? { ...l, vendedor: nomes.get(l.seller_id) } : l));
+}
+
+// Caixa aberto da pessoa: do vendedor, ou o da própria agência.
+async function caixaAberto(req) {
+  let q = supabase.from('pdv_caixas').select('*').eq('operator_id', req.user.id).is('closed_at', null);
+  if (await vendedoresProntos()) q = donoDe(req) ? q.eq('seller_id', donoDe(req)) : q.is('seller_id', null);
+  const { data, error } = await q.maybeSingle();
   if (error) throw error;
   // Passou das 00:59 desde que abriu: fecha sozinho (fim do turno).
   if (precisaFecharAuto(data)) { await fecharCaixaAutomatico(data); return null; }
   return data;
+}
+
+// Fecha tudo o que passou das 00:59 na agência (o dela e o dos vendedores).
+export async function fecharVencidos(opId) {
+  const { data, error } = await supabase.from('pdv_caixas').select('*').eq('operator_id', opId).is('closed_at', null);
+  if (error) throw error;
+  for (const c of data || []) if (precisaFecharAuto(c)) await fecharCaixaAutomatico(c);
 }
 
 // O banco devolve no máximo 1000 linhas por consulta: busca em páginas para os
@@ -79,15 +115,39 @@ async function contaDoCaixa(caixa) {
   return { movs, esperado: esperadoNoCaixa(caixa, movs, comRepasse) };
 }
 
+const comConta = (c, movs) => ({ ...c, automatico: String(c.notes || '').startsWith(NOTA_FECHAMENTO_AUTO), lancamentos: movs.length, resumo: resumo(movs) });
+/** Caixa aberto com o que deve ter na gaveta agora. */
+export async function caixaAgora(caixa) {
+  const { movs, esperado } = await contaDoCaixa(caixa);
+  return { ...comConta(caixa, movs), expected_amount: esperado };
+}
+/** Turnos fechados com vendas por forma, gastos, repasses e líquido. */
+export async function turnosComResumo(opId, caixas) {
+  const c = await cols(), por = new Map();
+  for (let i = 0; i < caixas.length; i += 100) {
+    const ids = caixas.slice(i, i + 100).map((x) => x.id);
+    for (const m of await todos(() => supabase.from('pdv_movimentos').select(c).eq('operator_id', opId).in('caixa_id', ids))) por.set(m.caixa_id, [...(por.get(m.caixa_id) || []), m]);
+  }
+  return caixas.map((x) => comConta(x, por.get(x.id) || []));
+}
+
 // Fecha um caixa esquecido aberto: horário = as 00:59 do turno em que foi usado,
 // sem valor contado (ninguém contou a gaveta), com o esperado e uma nota.
-export async function fecharCaixaAutomatico(caixa, agora = new Date()) {
+export async function fecharCaixaAutomatico(caixa, agora = new Date(), nota = null) {
   const { movs, esperado } = await contaDoCaixa(caixa);
   const { error } = await supabase.from('pdv_caixas').update({
-    closed_at: corteDoCaixa(caixa, movs, agora).toISOString(), counted_amount: null,
-    expected_amount: esperado, notes: NOTA_FECHAMENTO_AUTO,
+    closed_at: (nota ? agora : corteDoCaixa(caixa, movs, agora)).toISOString(), counted_amount: null,
+    expected_amount: esperado, notes: nota || NOTA_FECHAMENTO_AUTO,
   }).eq('id', caixa.id).is('closed_at', null);
   if (error) throw error;
+}
+
+// Vendedor bloqueado ou excluído: o caixa dele fecha e fica para a agência conferir.
+export async function fecharCaixaDoVendedor(opId, sellerId, nota) {
+  const { data, error } = await supabase.from('pdv_caixas').select('*').eq('operator_id', opId).eq('seller_id', sellerId).is('closed_at', null).maybeSingle();
+  if (error) throw error;
+  if (data) await fecharCaixaAutomatico(data, new Date(), precisaFecharAuto(data) ? null : nota);
+  return !!data;
 }
 
 // Varredura: fecha todos os caixas abertos antes do último corte das 00:59.
@@ -129,29 +189,82 @@ async function vincularVendas(opId, cliente) {
   }
 }
 
+// Clientes do vendedor: os que ele cadastrou ou atendeu.
+async function lembrarCliente(req, clienteId) {
+  if (!req.vendedor || !clienteId) return;
+  const { error } = await supabase.from('pdv_cliente_vendedor').upsert({ cliente_id: clienteId, seller_id: req.vendedor.id }, { onConflict: 'cliente_id,seller_id', ignoreDuplicates: true });
+  if (error) console.error('[pdv] cliente não ligado ao vendedor:', error.message);
+}
+async function atendeCliente(req, clienteId) {
+  if (!req.vendedor) return true;
+  const { data, error } = await supabase.from('pdv_cliente_vendedor').select('cliente_id').eq('cliente_id', clienteId).eq('seller_id', req.vendedor.id).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+// Desconto máximo do vendedor: confere cada serviço do catálogo que tem preço.
+const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
+async function descontoDemais(req, linha) {
+  const max = req.vendedor?.desconto_max_pct;
+  if (max === null || max === undefined || linha.kind === 'despesa') return null;
+  const itens = linha.items?.length ? linha.items.map((i) => ({ id: i.service_id, nome: i.name, preco: i.unit_price })) : [{ id: linha.detalhes?.service_id, nome: linha.description, preco: linha.total }];
+  const ids = [...new Set(itens.map((i) => i.id).filter(Boolean))];
+  if (!ids.length) return null;
+  const [t, r] = await Promise.all([supabase.from('tours').select('id, price_from_hint, shared_price_per_person, owner_operator_id').in('id', ids), supabase.from('transfer_routes').select('id, default_price').in('id', ids)]);
+  if (t.error || r.error) throw t.error || r.error;
+  const precos = new Map([...t.data.map((x) => [x.id, x.owner_operator_id ? x.price_from_hint : x.shared_price_per_person]), ...r.data.map((x) => [x.id, x.default_price])]);
+  for (const i of itens) {
+    const min = precoMinimo(precos.get(i.id), max);
+    if (min !== null && Number(i.preco) < min) return `Seu desconto máximo é ${String(max).replace('.', ',')}%. ${i.nome}: a partir de ${brl(min)}.`;
+  }
+  return null;
+}
+
+// A chave Pix de quem executa é da agência: no lançamento do vendedor vale a que
+// ela já usou com a mesma pessoa. Repasse em Pix também é ela quem paga. Devolve
+// true quando o vendedor marcou um repasse em Pix como pago.
+const PIX_DA_AGENCIA = 'O repasse em Pix é pago pela agência. Com você, só em dinheiro da gaveta.';
+async function pixDoExecutor(req, linha) {
+  if (!req.vendedor || linha.kind === 'despesa') return false;
+  const partes = [linha.detalhes, ...(linha.items || [])].filter(Boolean);
+  for (const x of partes) {
+    if (x.repasse?.pago && x.repasse.forma !== 'dinheiro') return true;
+    if (!x.executor) continue;
+    const { pix: _p, ...ex } = x.executor;
+    const { driver_pix_key: pix } = await executorDaAgencia(req.user.id, { driver_name: ex.nome, driver_phone: ex.telefone });
+    x.executor = pix ? { ...ex, pix } : ex;
+  }
+  return false;
+}
+
 const registroRepasse = (r, forma, caixaId) => ({ indice: r.indice, valor: r.valor, forma, caixa_id: caixaId, em: new Date().toISOString() });
 
 async function registrar(req, res, linha) {
   try {
-    const caixa = await caixaAberto(req.user.id);
+    const caixa = await caixaAberto(req);
     // Dinheiro vivo só com o caixa aberto: é ele que confere a gaveta no fechamento.
     // Lançamento só com o caixa aberto (pedido do dono: o caixa organiza o dia).
     if (!caixa) return res.status(409).json({ error: MSG_CAIXA, code: 'caixa_fechado' });
     await cols(); if (linha.detalhes && !temDetalhes) delete linha.detalhes;
     if (linha.cliente_id) {
       const { data: c } = await supabase.from('pdv_clientes').select('id, name, phone').eq('id', linha.cliente_id).eq('operator_id', req.user.id).maybeSingle();
-      if (!c) return res.status(400).json({ error: 'Cliente não encontrado' });
+      if (!c || !(await atendeCliente(req, c.id))) return res.status(400).json({ error: 'Cliente não encontrado' });
       linha.customer_name = linha.customer_name || c.name; linha.customer_phone = linha.customer_phone || c.phone;
     } else if (linha.kind !== 'despesa') linha.cliente_id = await clienteDaVenda(req.user.id, linha);
+    const barrado = await descontoDemais(req, linha);
+    if (barrado) return res.status(403).json({ error: barrado, code: 'desconto' });
+    if (await pixDoExecutor(req, linha)) return res.status(403).json({ error: PIX_DA_AGENCIA });
     // Repasse já pago no ato: guarda de qual caixa saiu (em dinheiro, desconta da gaveta).
     const pagos = repassesDe(linha).filter(r => r.pago);
     if (temDetalhes && pagos.length) linha.detalhes = { ...(linha.detalhes || {}), repasses_pagos: pagos.map(r => registroRepasse(r, r.forma || 'pix', caixa.id)) };
     const { data, error } = await supabase.from('pdv_movimentos').insert({
       ...linha, operator_id: req.user.id, caixa_id: caixa?.id || null, code: codigoRecibo(),
+      ...(req.vendedor ? { seller_id: req.vendedor.id, comissao_pct: linha.kind === 'despesa' ? null : req.vendedor.comissao_pct } : {}),
       paid_at: linha.status === 'paid' ? new Date().toISOString() : null,
     }).select(await cols()).single();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
+    await lembrarCliente(req, data.cliente_id);
     res.status(201).json(data);
   } catch (e) {
     if (semTabela(e)) return res.status(503).json({ error: AVISO });
@@ -222,8 +335,8 @@ router.get('/movimentos', async (req, res, next) => {
     // Lançamentos de um turno (caixa) específico.
     if (/^[0-9a-f-]{36}$/i.test(req.query.caixa_id || '')) {
       const c = await cols();
-      const movs = await todos(() => supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id).eq('caixa_id', req.query.caixa_id));
-      return res.json({ available: true, movimentos: movs.sort(recentes), resumo: resumo(movs) });
+      const movs = await todos(() => soMeu(req, supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id).eq('caixa_id', req.query.caixa_id)));
+      return res.json({ available: true, movimentos: (await comNomes(req, movs)).sort(recentes), resumo: resumo(movs) });
     }
     const tipo = ['diario', 'semanal', 'mensal'].includes(req.query.periodo) ? req.query.periodo : 'diario';
     const hoje = diaDoTurno();
@@ -231,8 +344,8 @@ router.get('/movimentos', async (req, res, next) => {
     const { inicio, fim } = periodo(tipo, data);
     // O que foi pago conta no dia em que o dinheiro entrou/saiu (igual ao turno);
     // o pendente ou cancelado, no dia em que foi lançado.
-    const c = await cols();
-    const base = () => supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id);
+    const c = await cols(), pessoa = await filtroPessoa(req);
+    const base = () => pessoa(supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id));
     const pagos = await todos(() => base().eq('status', 'paid').gte('paid_at', inicio).lt('paid_at', fim));
     const outros = await todos(() => base().neq('status', 'paid').gte('created_at', inicio).lt('created_at', fim));
     const movs = [...pagos, ...outros];
@@ -247,7 +360,7 @@ router.get('/movimentos', async (req, res, next) => {
     const repassesPendentes = comPendente.sort(recentes).flatMap(m => repassesDe(m).filter(r => !r.pago).map(r => ({ ...r, movimento_id: m.id, code: m.code, criado_em: m.created_at, cliente_pagou: m.status === 'paid' })));
     const busca = String(req.query.q || '').trim().toLowerCase();
     const filtro = m => !busca || [m.customer_name, m.description, m.code, ...(m.items || []).map(i => i.name)].some(v => String(v || '').toLowerCase().includes(busca));
-    const lista = [...movs, ...pend].filter(filtro).sort(recentes);
+    const lista = (await comNomes(req, [...movs, ...pend].filter(filtro))).sort(recentes);
     res.json({ available: true, periodo: tipo, data, movimentos: lista, resumo: resumo(movs), pendentes_anteriores: pend.length, repasses_pendentes: repassesPendentes });
   } catch (err) {
     if (semTabela(err)) return res.json({ available: false, movimentos: [], resumo: resumo([]) });
@@ -265,15 +378,16 @@ router.post('/vendas-livres', async (req, res, next) => {
   registrar(req, res, { ...p.data, kind: 'venda_livre' }).catch(next);
 });
 router.post('/despesas', async (req, res, next) => {
+  if (req.vendedor && !req.vendedor.pode_despesas) return res.status(403).json({ error: 'A agência não liberou despesas para você.' });
   const p = despesaSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
   registrar(req, res, { ...p.data, kind: 'despesa' }).catch(next);
 });
 
 router.patch('/movimentos/:id', async (req, res, next) => {
   try {
-    const p = z.object({ status: z.enum(['paid', 'cancelled']), payment_method: z.enum(['pix', 'cartao', 'dinheiro', 'outro']).optional() }).strict().safeParse(req.body || {});
+    const p = z.object({ status: z.enum(['paid', 'cancelled']), payment_method: z.enum(['pix', 'cartao', 'dinheiro', 'outro']).optional(), motivo: z.string().trim().max(300).optional() }).strict().safeParse(req.body || {});
     if (!p.success) return erroZod(res, p);
-    const { data: atual, error } = await supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
+    const { data: atual, error } = await soMeu(req, supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id)).maybeSingle();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
     if (!atual) return res.status(404).json({ error: 'Movimento não encontrado' });
@@ -285,21 +399,48 @@ router.patch('/movimentos/:id', async (req, res, next) => {
       if (p.data.payment_method) mudancas.payment_method = p.data.payment_method;
       // Recebido agora: entra no caixa aberto de agora.
       // Sem caixa aberto não registra: o valor ficaria fora de todos os turnos.
-      const caixa = await caixaAberto(req.user.id);
+      const caixa = await caixaAberto(req);
       if (!caixa) return res.status(409).json({ error: MSG_CAIXA, code: 'caixa_fechado' });
       mudancas.caixa_id = caixa.id;
     } else {
       // Turno fechado não muda mais: cancelar alteraria um caixa já conferido.
       const caixas = [atual.status === 'paid' ? atual.caixa_id : null, ...(atual.detalhes?.repasses_pagos || []).map(r => r.caixa_id)].filter(Boolean);
       if (caixas.length) {
-        await caixaAberto(req.user.id); // fecha antes o que já venceu
+        await fecharVencidos(req.user.id); // fecha antes o que já venceu
         const { data: fechados, error: cErr } = await supabase.from('pdv_caixas').select('id').in('id', caixas).not('closed_at', 'is', null);
         if (cErr) throw cErr;
         if (fechados?.length) return res.status(409).json({ error: 'O turno deste lançamento já foi fechado e não pode mudar. Se devolveu o dinheiro, registre uma despesa de devolução no turno atual.', code: 'turno_fechado' });
       }
+      // Vendedor sem permissão pede; quem cancela é a agência.
+      if (req.vendedor && !req.vendedor.pode_cancelar) {
+        if (!temDetalhes) return res.status(403).json({ error: 'Peça para a agência cancelar.' });
+        if (atual.detalhes?.cancelamento_pedido) return res.status(409).json({ error: 'O cancelamento já foi pedido. Aguarde a agência.' });
+        const pedido = { em: new Date().toISOString(), motivo: p.data.motivo || null };
+        const { data, error: ePed } = await soMeu(req, supabase.from('pdv_movimentos').update({ detalhes: { ...(atual.detalhes || {}), cancelamento_pedido: pedido } }).eq('id', atual.id).eq('operator_id', req.user.id)).select(await cols()).single();
+        if (ePed) throw ePed;
+        notifyUser({ userId: req.user.id, templateKey: 'vendedor_cancelamento', title: 'Pedido de cancelamento', body: `${req.vendedor.nome} pediu para cancelar ${data.code} (${brl(data.total)})${pedido.motivo ? `: ${pedido.motivo}` : ''}. Decida em Vendedores.`, onlyApps: ['operador'] });
+        return res.status(202).json({ ...data, pedido: true });
+      }
     }
     const { data, error: upErr } = await supabase.from('pdv_movimentos').update(mudancas).eq('id', atual.id).eq('operator_id', req.user.id).select(await cols()).single();
     if (upErr) throw upErr;
+    if (data.status === 'cancelled' && data.seller_id && !req.vendedor) avisarVendedor(data, 'Venda cancelada', `A agência cancelou ${data.code} (${brl(data.total)}).`);
+    res.json(data);
+  } catch (err) { next(err); }
+});
+const avisarVendedor = (m, title, body) => notifyUser({ userId: m.seller_id, templateKey: 'vendedor_cancelamento', title, body, onlyApps: ['operador'] });
+
+// A agência não aceitou o cancelamento: a venda continua valendo.
+router.post('/movimentos/:id/manter', async (req, res, next) => {
+  try {
+    if (!ID.test(req.params.id)) return res.status(404).json({ error: 'Movimento não encontrado' });
+    const { data: m, error } = await supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
+    if (error) throw error;
+    if (!m?.detalhes?.cancelamento_pedido || m.status === 'cancelled') return res.status(409).json({ error: 'Este pedido já foi resolvido.' });
+    const { cancelamento_pedido: _p, ...detalhes } = m.detalhes;
+    const { data, error: e2 } = await supabase.from('pdv_movimentos').update({ detalhes }).eq('id', m.id).eq('operator_id', req.user.id).select(await cols()).single();
+    if (e2) throw e2;
+    if (m.seller_id) avisarVendedor(m, 'Venda mantida', `A agência manteve ${m.code} (${brl(m.total)}).`);
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -310,9 +451,10 @@ router.post('/movimentos/:id/repasse-pago', async (req, res, next) => {
   try {
     const p = z.object({ indice: z.number().int().min(0).nullable(), forma: z.enum(['pix', 'dinheiro']) }).strict().safeParse(req.body || {});
     if (!p.success) return erroZod(res, p);
-    const caixa = await caixaAberto(req.user.id);
+    if (req.vendedor && p.data.forma === 'pix') return res.status(403).json({ error: PIX_DA_AGENCIA });
+    const caixa = await caixaAberto(req);
     if (!caixa) return res.status(409).json({ error: MSG_CAIXA, code: 'caixa_fechado' });
-    const { data: m, error } = await supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
+    const { data: m, error } = await soMeu(req, supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id)).maybeSingle();
     if (error) throw error;
     if (!temDetalhes) return res.status(503).json({ error: AVISO });
     const r = m && m.status !== 'cancelled' && repassesDe(m).find(x => x.indice === p.data.indice);
@@ -333,10 +475,13 @@ router.post('/movimentos/:id/repasse-pago', async (req, res, next) => {
 
 router.get('/movimentos/:id/recibo', async (req, res, next) => {
   try {
-    const { data, error } = await supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
+    const { data: mov, error } = await soMeu(req, supabase.from('pdv_movimentos').select(await cols()).eq('id', req.params.id).eq('operator_id', req.user.id)).maybeSingle();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
-    if (!data || data.kind === 'despesa') return res.status(404).json({ error: 'Recibo não encontrado' });
+    if (!mov || mov.kind === 'despesa') return res.status(404).json({ error: 'Recibo não encontrado' });
+    // Venda de um vendedor: o recibo e a OS dizem quem atendeu.
+    const { data: quem } = mov.seller_id ? await supabase.from('users').select('id, full_name, phone').eq('id', mov.seller_id).maybeSingle() : {};
+    const data = quem ? { ...mov, vendedor: { id: quem.id, nome: quem.full_name, phone: quem.phone } } : mov;
     const ag = req.user.full_name || 'Agência';
     const execs = executoresDe(data).map(({ nome, telefone, indices }) => ({ nome, telefone, texto: textoOS(data, ag, 'executor', indices) }));
     res.json({ movimento: data, repasses: repassesDe(data), texto: textoRecibo(data, ag), os_executor: textoOS(data, ag, 'executor'), os_cliente: textoOS(data, ag, 'cliente'), os_impressa: textoOS(data, ag, 'impressa'), executores: execs });
@@ -345,10 +490,9 @@ router.get('/movimentos/:id/recibo', async (req, res, next) => {
 
 router.get('/caixa', async (req, res, next) => {
   try {
-    const caixa = await caixaAberto(req.user.id);
+    const caixa = await caixaAberto(req);
     if (!caixa) return res.json({ available: true, caixa: null });
-    const { movs, esperado } = await contaDoCaixa(caixa);
-    res.json({ available: true, caixa: { ...caixa, expected_amount: esperado, lancamentos: movs.length, resumo: resumo(movs) } });
+    res.json({ available: true, caixa: await caixaAgora(caixa) });
   } catch (err) {
     if (semTabela(err)) return res.json({ available: false, caixa: null });
     next(err);
@@ -359,8 +503,8 @@ router.post('/caixa/abrir', async (req, res, next) => {
   try {
     const p = z.object({ opening_amount: z.coerce.number().min(0).max(1_000_000) }).strict().safeParse(req.body || {});
     if (!p.success) return erroZod(res, p);
-    await caixaAberto(req.user.id); // fecha o de ontem, se ficou aberto, antes de abrir o novo
-    const { data, error } = await supabase.from('pdv_caixas').insert({ operator_id: req.user.id, opening_amount: Math.round(p.data.opening_amount * 100) / 100 }).select('*').single();
+    await caixaAberto(req); // fecha o de ontem, se ficou aberto, antes de abrir o novo
+    const { data, error } = await supabase.from('pdv_caixas').insert({ operator_id: req.user.id, ...(req.vendedor ? { seller_id: req.vendedor.id } : {}), opening_amount: Math.round(p.data.opening_amount * 100) / 100 }).select('*').single();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error?.code === '23505') return res.status(409).json({ error: 'Já existe um caixa aberto.' });
     if (error) throw error;
@@ -375,7 +519,7 @@ router.post('/caixa/fechar', async (req, res, next) => {
   try {
     const p = z.object({ counted_amount: z.coerce.number().min(0).max(1_000_000), notes: z.string().trim().max(500).optional() }).strict().safeParse(req.body || {});
     if (!p.success) return erroZod(res, p);
-    const caixa = await caixaAberto(req.user.id);
+    const caixa = await caixaAberto(req);
     if (!caixa) return res.status(409).json({ error: 'Nenhum caixa aberto. Se passou das 00:59, ele fechou sozinho: informe a contagem em Extrato › Turnos.' });
     const { movs, esperado } = await contaDoCaixa(caixa);
     const { data, error } = await supabase.from('pdv_caixas').update({
@@ -392,17 +536,14 @@ router.post('/caixa/fechar', async (req, res, next) => {
 
 router.get('/caixas', async (req, res, next) => {
   try {
-    await caixaAberto(req.user.id); // fecha o vencido (00:59) antes de listar
-    const { data, error } = await supabase.from('pdv_caixas').select('*').eq('operator_id', req.user.id).not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(60);
+    await fecharVencidos(req.user.id); // fecha os vencidos (00:59) antes de listar
+    const pessoa = await filtroPessoa(req);
+    const { data, error } = await pessoa(supabase.from('pdv_caixas').select('*').eq('operator_id', req.user.id)).not('closed_at', 'is', null).order('closed_at', { ascending: false }).limit(60);
     if (semTabela(error)) return res.json([]);
     if (error) throw error;
     // Relatório de turnos: o resumo de cada caixa (vendas por forma, gastos,
     // repasses, líquido) e se fechou sozinho às 00:59.
-    const ids = (data || []).map(c => c.id);
-    const c = await cols();
-    const movs = ids.length ? await todos(() => supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id).in('caixa_id', ids)) : [];
-    const por = new Map(); for (const m of movs) { if (!por.has(m.caixa_id)) por.set(m.caixa_id, []); por.get(m.caixa_id).push(m); }
-    res.json((data || []).map(c => ({ ...c, automatico: String(c.notes || '').startsWith(NOTA_FECHAMENTO_AUTO), lancamentos: (por.get(c.id) || []).length, resumo: resumo(por.get(c.id) || []) })));
+    res.json(await turnosComResumo(req.user.id, await comNomes(req, data || [])));
   } catch (err) {
     if (semTabela(err)) return res.json([]);
     next(err);
@@ -414,8 +555,8 @@ router.post('/caixas/:id/contagem', async (req, res, next) => {
   try {
     const p = z.object({ counted_amount: z.coerce.number().min(0).max(1_000_000) }).strict().safeParse(req.body || {});
     if (!p.success) return erroZod(res, p);
-    const { data, error } = await supabase.from('pdv_caixas').update({ counted_amount: Math.round(p.data.counted_amount * 100) / 100 })
-      .eq('id', req.params.id).eq('operator_id', req.user.id).not('closed_at', 'is', null).is('counted_amount', null).select('*').maybeSingle();
+    const { data, error } = await soMeu(req, supabase.from('pdv_caixas').update({ counted_amount: Math.round(p.data.counted_amount * 100) / 100 })
+      .eq('id', req.params.id).eq('operator_id', req.user.id)).not('closed_at', 'is', null).is('counted_amount', null).select('*').maybeSingle();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
     if (!data) return res.status(409).json({ error: 'Este turno já tem contagem ou não foi encontrado.' });
@@ -423,9 +564,25 @@ router.post('/caixas/:id/contagem', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Acerto: a agência recebe o dinheiro do turno do vendedor e confirma o valor.
+router.post('/caixas/:id/conferir', async (req, res, next) => {
+  try {
+    const p = z.object({ valor: z.number().min(0, 'Informe o valor recebido').max(1_000_000), nota: z.string().trim().max(300).nullable().optional() }).strict().safeParse(req.body || {});
+    if (!p.success) return erroZod(res, p);
+    if (!ID.test(req.params.id) || !(await vendedoresProntos())) return res.status(404).json({ error: 'Turno não encontrado.' });
+    const { data, error } = await supabase.from('pdv_caixas').update({ conferido_em: new Date().toISOString(), conferido_valor: Math.round(p.data.valor * 100) / 100, conferido_nota: p.data.nota || null })
+      .eq('id', req.params.id).eq('operator_id', req.user.id).not('seller_id', 'is', null).not('closed_at', 'is', null).select('*').maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(409).json({ error: 'Só dá para conferir um turno já fechado.' });
+    res.json(data);
+  } catch (err) { next(err); }
+});
+
 router.get('/clientes', async (req, res, next) => {
   try {
-    let q = supabase.from('pdv_clientes').select(CAMPOS_CLIENTE).eq('operator_id', req.user.id).order('name').limit(500);
+    // Vendedor: só os clientes que ele cadastrou ou atendeu.
+    let q = supabase.from('pdv_clientes').select(CAMPOS_CLIENTE + (req.vendedor ? ', pdv_cliente_vendedor!inner(seller_id)' : '')).eq('operator_id', req.user.id).order('name').limit(500);
+    if (req.vendedor) q = q.eq('pdv_cliente_vendedor.seller_id', req.vendedor.id);
     const busca = String(req.query.q || '').trim().slice(0, 80);
     if (busca) {
       const nome = busca.replace(/[%,()*]/g, ''), digitos = busca.replace(/\D/g, '');
@@ -437,9 +594,9 @@ router.get('/clientes', async (req, res, next) => {
     // Em blocos: muitos clientes numa consulta só estouram o tamanho do endereço.
     const ids = (data || []).map(c => c.id), blocos = [];
     for (let i = 0; i < ids.length; i += 100) blocos.push(ids.slice(i, i + 100));
-    const movs = (await Promise.all(blocos.map(b => todos(() => supabase.from('pdv_movimentos').select('id, cliente_id, total, status, kind, created_at').eq('operator_id', req.user.id).in('cliente_id', b).neq('kind', 'despesa'))))).flat();
+    const movs = (await Promise.all(blocos.map(b => todos(() => soMeu(req, supabase.from('pdv_movimentos').select('id, cliente_id, total, status, kind, created_at').eq('operator_id', req.user.id).in('cliente_id', b).neq('kind', 'despesa')))))).flat();
     const por = new Map(); for (const m of movs) { if (!por.has(m.cliente_id)) por.set(m.cliente_id, []); por.get(m.cliente_id).push(m); }
-    const clientes = (data || []).map(c => ({ ...c, ...resumoCliente(por.get(c.id) || []) }));
+    const clientes = (data || []).map(({ pdv_cliente_vendedor: _v, ...c }) => ({ ...c, ...resumoCliente(por.get(c.id) || []) }));
     res.json({ available: true, clientes, total_a_receber: Math.round(clientes.reduce((s, c) => s + c.a_receber, 0) * 100) / 100 });
   } catch (err) { next(err); }
 });
@@ -447,9 +604,17 @@ router.get('/clientes', async (req, res, next) => {
 router.post('/clientes', async (req, res, next) => {
   try {
     const p = clienteSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
+    // A agência já tem este cliente: o vendedor passa a atender o mesmo cadastro.
+    if (req.vendedor && p.data.phone) {
+      const { data: iguais, error: eI } = await supabase.from('pdv_clientes').select(CAMPOS_CLIENTE).eq('operator_id', req.user.id).in('phone', variantesTelefone(p.data.phone)).limit(50);
+      if (eI) throw eI;
+      const achado = (iguais || []).find(c => mesmaPessoa(c.name, p.data.name));
+      if (achado) { await lembrarCliente(req, achado.id); return res.status(201).json({ ...achado, comprado: 0, a_receber: 0, compras: 0 }); }
+    }
     const { data, error } = await supabase.from('pdv_clientes').insert({ ...p.data, operator_id: req.user.id }).select(CAMPOS_CLIENTE).single();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
+    await lembrarCliente(req, data.id);
     // Já cadastrado: se o vínculo falhar, a próxima edição tenta de novo.
     await vincularVendas(req.user.id, data).catch(e => console.error('[pdv] vendas antigas não vinculadas:', e.message));
     res.status(201).json({ ...data, comprado: 0, a_receber: 0, compras: 0 });
@@ -457,29 +622,29 @@ router.post('/clientes', async (req, res, next) => {
 });
 
 const NAO_ACHOU = 'Cliente não encontrado';
-const ehId = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const ehId = (v) => ID.test(v);
 
-async function ficha(opId, cliente) {
+async function ficha(req, cliente) {
   const c = await cols();
-  const movs = (await todos(() => supabase.from('pdv_movimentos').select(c).eq('operator_id', opId).eq('cliente_id', cliente.id).neq('kind', 'despesa')))
+  const movs = (await todos(() => soMeu(req, supabase.from('pdv_movimentos').select(c).eq('operator_id', req.user.id).eq('cliente_id', cliente.id).neq('kind', 'despesa'))))
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return { cliente, resumo: resumoCliente(movs), cpf: movs.find(m => m.status !== 'cancelled' && m.detalhes?.cliente_cpf)?.detalhes.cliente_cpf || null, compras: movs.map(compraDaFicha) };
 }
 
 router.get('/clientes/:id', async (req, res, next) => {
   try {
-    if (!ehId(req.params.id)) return res.status(404).json({ error: NAO_ACHOU });
+    if (!ehId(req.params.id) || !(await atendeCliente(req, req.params.id))) return res.status(404).json({ error: NAO_ACHOU });
     const { data, error } = await supabase.from('pdv_clientes').select(CAMPOS_CLIENTE).eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
     if (error) throw error;
     if (!data) return res.status(404).json({ error: NAO_ACHOU });
-    res.json(await ficha(req.user.id, data));
+    res.json(await ficha(req, data));
   } catch (err) { next(err); }
 });
 
 router.patch('/clientes/:id', async (req, res, next) => {
   try {
-    if (!ehId(req.params.id)) return res.status(404).json({ error: NAO_ACHOU });
+    if (!ehId(req.params.id) || !(await atendeCliente(req, req.params.id))) return res.status(404).json({ error: NAO_ACHOU });
     const p = clienteSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
     const { data, error } = await supabase.from('pdv_clientes').update({ ...p.data, updated_at: new Date().toISOString() }).eq('id', req.params.id).eq('operator_id', req.user.id).select(CAMPOS_CLIENTE).maybeSingle();
     if (semTabela(error)) return res.status(503).json({ error: AVISO });
@@ -489,7 +654,7 @@ router.patch('/clientes/:id', async (req, res, next) => {
     // Recibo, OS e extrato usam o nome e o WhatsApp corrigidos. Valores não mudam.
     const { error: eMov } = await supabase.from('pdv_movimentos').update({ customer_name: data.name, customer_phone: data.phone }).eq('operator_id', req.user.id).eq('cliente_id', data.id);
     if (eMov) throw eMov;
-    res.json(await ficha(req.user.id, data));
+    res.json(await ficha(req, data));
   } catch (err) { next(err); }
 });
 

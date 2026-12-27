@@ -23,6 +23,7 @@ import { jaCreditado } from '../services/settlement.js';
 import { iniciosDoPeriodo, intervalo, diaDoLancamento } from '../services/periodos.js';
 import { afiliadosDoPeriodo, lerRazao, mensalidadesDoPeriodo, repassesDasReservas, sinaisCancelados, situacaoDasMensalidades } from '../services/financeiroMes.js';
 import { vendasDaLoja } from '../services/lojaPedidos.js';
+import { comVendedor, executorDaAgencia } from '../services/vendedores.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
 import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
@@ -1633,6 +1634,9 @@ router.get('/operational', requireOperator, async (req, res, next) => {
       ({ data, error } = await montar(EMBED_BASE));
     }
     if (error) throw error;
+    // Vendedor: só as reservas que ele atende, sem documento nem Pix de quem executa.
+    data = await comVendedor(req, data || []);
+    if (req.vendedor) for (const b of data) for (const a of b.operational_assignments || []) { delete a.driver_document; delete a.driver_pix_key; delete a.driver_pix_key_type; }
 
     // Sem embed por FK (frágil) — busca clientes e operadores à parte e junta em memória.
     const userIds = [...new Set((data || []).flatMap((b) => [b.user_id, b.operator_id]).filter(Boolean))];
@@ -1765,9 +1769,11 @@ router.post('/operational/:id/assign', requireOperator, bloquearOperacaoTesteArq
     // quando veio no corpo, senão um redespacho que não mexeu na chave PIX a
     // apagaria — e o repasse ficaria sem destino sem ninguém perceber.
     for (const campo of ['driver_document', 'driver_pix_key', 'driver_pix_key_type']) {
-      const v = diretoWhatsapp ? null : req.body?.[campo];
+      const v = diretoWhatsapp ? null : req.vendedor ? undefined : req.body?.[campo];
       if (v !== undefined) payload[campo] = (typeof v === 'string' ? v.trim() : v) || null;
     }
+    // Vendedor não informa documento nem Pix: valem os que a agência já usou com essa pessoa.
+    if (req.vendedor && !diretoWhatsapp) Object.assign(payload, await executorDaAgencia(req.user.id, payload));
     // O tipo da chave PIX tem CHECK em minúsculas ('cpf','cnpj','email','phone',
     // 'random_key'). Normaliza para não quebrar o despacho se vier 'CPF' (ou de
     // um executor salvo numa versão antiga): maiúsculo violava o CHECK → 500.

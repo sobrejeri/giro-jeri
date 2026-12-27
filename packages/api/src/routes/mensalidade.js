@@ -48,6 +48,8 @@ operatorMensalidade.get('/mensalidade', async (req, res, next) => {
     let linha;
     try { linha = await lerMensalidade(req.user.id); } catch (e) { if (semTabela(e)) return res.json({ controlada: false, bloqueada: false }); throw e; }
     const s = situacao(linha);
+    // Vendedor só precisa saber se a agência está bloqueada e o que o plano libera.
+    if (req.vendedor) return res.json({ vendedor: true, controlada: s.controlada, bloqueada: s.bloqueada, pacote: s.pacote || null });
     const a = await ajustes(['whatsapp_support_number']);
     // Sem cobrança: só o contato, para quem quiser a loja personalizada.
     if (!s.controlada) return res.json({ ...s, whatsapp: a.whatsapp_support_number || null });

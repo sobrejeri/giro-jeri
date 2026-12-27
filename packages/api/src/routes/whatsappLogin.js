@@ -28,6 +28,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase }          from '../supabase.js';
 import { normalizeToE164 }   from '../lib/phone.js';
 import { secretFor }         from '../lib/tokenSecret.js';
+import { VENDEDOR_BLOQUEADO } from '../lib/vendedores.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { requestOtp, verifyOtp, maskDestination } from '../services/otp.js';
 import { EM_ANALISE, cadastroEmAnalise, contasDoNumero, contatoSolto } from '../services/numeroEmUso.js';
@@ -39,6 +40,9 @@ const router = Router();
 // então nenhum e-mail é enviado para ele.
 export const DOMINIO_WHATSAPP = 'wa.girojeri.app';
 export const emailTecnico = (e164) => `${String(e164).replace(/\D/g, '')}@${DOMINIO_WHATSAPP}`;
+
+// Quem entra no painel com o código: a agência e os vendedores dela.
+const PAINEL = ['operator', 'seller'];
 
 const PERFIL = 'id, auth_id, full_name, email, phone, phone_e164, user_type, profile_photo_url, document_number, is_active, email_verified, phone_verified, lang:language';
 const PERFIL_SAIDA = ({ auth_id: _a, phone_e164: _p, lang: _l, ...resto }) => resto;
@@ -143,11 +147,11 @@ async function mandarCodigo(res, conta, e164, { lang, ...claims }) {
 
 // Login do painel: só conta de agência, ativa e com este número confirmado.
 async function comecarNoPainel(res, e164, lang) {
-  const contas = (await contasDoNumero(e164, { colunas: PERFIL })).filter((u) => !contatoSolto(u)), agencias = contas.filter((u) => u.user_type === 'operator');
+  const contas = (await contasDoNumero(e164, { colunas: PERFIL })).filter((u) => !contatoSolto(u)), agencias = contas.filter((u) => PAINEL.includes(u.user_type));
   const conta = agencias.find((u) => u.auth_id && telefonePodeEntrar(u, e164)) || agencias[0];
   if (!conta && contas.some((u) => u.user_type === 'tourist')) return res.status(403).json({ error: 'Este WhatsApp é de uma conta de cliente.', code: 'conta_cliente' });
   if (!conta && !contas.length) return res.status(404).json({ error: 'Não encontramos uma agência com este WhatsApp.', code: 'sem_conta' });
-  if (conta && !perfilAtivoParaLogin(conta)) return res.status(403).json({ error: 'Conta suspensa ou inativa. Fale com a Turiva.' });
+  if (conta && !perfilAtivoParaLogin(conta)) return res.status(403).json({ error: conta.user_type === 'seller' ? VENDEDOR_BLOQUEADO : 'Conta suspensa ou inativa. Fale com a Turiva.' });
   if (!conta?.auth_id || !telefonePodeEntrar(conta, e164)) return usarOutroLogin(res);
   return mandarCodigo(res, conta, e164, { lang, painel: true });
 }
@@ -162,7 +166,7 @@ router.post('/start', async (req, res, next) => {
 
     let conta = await contaPeloTelefone(e164);
     if (conta && conta.user_type !== 'tourist') {
-      return res.status(403).json(conta.user_type === 'operator' ? { error: 'Este WhatsApp é de uma agência. Entre pelo painel.', code: 'conta_painel' }
+      return res.status(403).json(PAINEL.includes(conta.user_type) ? { error: 'Este WhatsApp é de uma agência. Entre pelo painel.', code: 'conta_painel' }
         : { error: 'Este número é de uma conta de parceiro. Entre pelo login com senha.' });
     }
     if (conta && !perfilAtivoParaLogin(conta)) {
@@ -209,8 +213,9 @@ router.post('/verify', async (req, res, next) => {
 
     const { data: conta, error: contaErr } = await supabase.from('users').select(PERFIL).eq('id', claims.user_id).single();
     if (contaErr || !conta) return res.status(404).json({ error: 'Conta não encontrada. Peça um novo código.' });
-    const tipo = claims.painel === true ? 'operator' : 'tourist', agencia = tipo === 'operator';
-    if (conta.user_type !== tipo || !perfilAtivoParaLogin(conta) || !telefonePodeEntrar(conta, claims.e164) || (agencia && !conta.auth_id)) {
+    // `agencia`: conta do painel (a agência ou um vendedor dela).
+    const agencia = claims.painel === true, tipo = conta.user_type;
+    if (!(agencia ? PAINEL : ['tourist']).includes(tipo) || !perfilAtivoParaLogin(conta) || !telefonePodeEntrar(conta, claims.e164) || (agencia && !conta.auth_id)) {
       return usarOutroLogin(res);
     }
     const r = await verifyOtp({ userId: claims.user_id, channel: 'whatsapp', code: body.code,

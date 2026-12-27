@@ -15,6 +15,8 @@ import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_S
 import { operatorMensalidade } from './mensalidade.js';
 import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
+import { comColegas, comVendedor, executorDaAgencia, quemChegouAntes, registrarAtendimento } from '../services/vendedores.js';
+import vendedoresRouter from './vendedores.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
@@ -332,6 +334,7 @@ router.get('/loja/resultados', async (req, res, next) => {
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
 router.use('/catalogo', catalogoDaAgencia);
+router.use(vendedoresRouter); // /vendedores — equipe, comissão e relatórios; /minhas-vendas — o do vendedor
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)
 
 // ── GET /api/operator/reviews ──────────────────────────
@@ -1463,8 +1466,10 @@ router.get('/bookings', async (req, res, next) => {
     // oficial também não chega. Mesma regra dos avisos (fleet.js) e do aceite.
     const daFila = [...acceptanceRows, ...dispFiltrado];
     const desligadas = isAdmin ? new Set() : await reservasDesligadas(daFila, req.user.id);
-    // Mensalidade vencida: solicitação nova não aparece; as já aceitas seguem em `mine`.
-    const pendingRaw = (req.mensalidadeVencida ? [] : [...daFila.filter((b) => !desligadas.has(b.id)), ...agendaPending])
+    // Mensalidade vencida ou vendedor desativado: solicitação nova não aparece; as
+    // já aceitas seguem em `mine`.
+    const semNovos = req.mensalidadeVencida || req.vendedor?.pausado;
+    const pendingRaw = (semNovos ? [] : [...daFila.filter((b) => !desligadas.has(b.id)), ...agendaPending])
       .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
@@ -1498,7 +1503,7 @@ router.get('/bookings', async (req, res, next) => {
     // Pedidos que já nasceram no nome desta agência e esperam o aceite: feitos na
     // loja dela, ou no site oficial com veículo ou opcional dela. Não passam pelos
     // filtros da fila geral: só ela atende.
-    const { data: daLoja, error: eLoja } = req.mensalidadeVencida ? { data: [] } : await supabase
+    const { data: daLoja, error: eLoja } = semNovos ? { data: [] } : await supabase
       .from('bookings').select(BOOKING_COLUMNS)
       .eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance')
       .order('created_at', { ascending: true })
@@ -1512,6 +1517,10 @@ router.get('/bookings', async (req, res, next) => {
     }
     pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, ...(naLoja.has(b.id) ? { da_loja: true } : { servico_proprio: true, exclusivo: true }) })))
 
+    // Vendedor vê em andamento só o que ele atende; a agência vê tudo, com o nome de quem atende.
+    mineAll = await comVendedor(req, mineAll);
+    const colegas = req.vendedor && !semNovos ? await attachServiceNames(await comColegas(req)) : undefined;
+
     const [pending, mine] = await Promise.all([
       attachCustomers(semReservasTeste(pendingRaw)).then(attachServiceNames).then(rows => rows.map(b =>
         canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
@@ -1521,7 +1530,7 @@ router.get('/bookings', async (req, res, next) => {
     // ── Flag OFF: resposta idêntica à de hoje (zero regressão). ───────────
     const legsEngineOn = await isBookingLegsEngineEnabled();
     if (!legsEngineOn) {
-      return res.json({ pending, mine });
+      return res.json({ pending, mine, colegas });
     }
 
     // ── Flag ON: pedidos com pernas (privativo/transfer de rota, Onda A)
@@ -1529,7 +1538,7 @@ router.get('/bookings', async (req, res, next) => {
     // sem total do pedido, sem pernas irmãs. Pedidos sem pernas (compartilhado
     // /cotação, Onda B) continuam no formato antigo dentro do mesmo array,
     // marcados com kind:'booking' para o frontend discriminar.
-    const legPending = req.mensalidadeVencida ? [] : (await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }))).filter(l => !reservaTesteArquivada(l.booking_id));
+    const legPending = semNovos ? [] : (await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }))).filter(l => !reservaTesteArquivada(l.booking_id));
 
     const legacyExclude = new Set(legPending.map((l) => l.booking_id));
     try {
@@ -1552,6 +1561,7 @@ router.get('/bookings', async (req, res, next) => {
       engine:  'legs',
       pending: [...legPending.map((l) => ({ kind: 'leg', ...l })), ...legacyPending],
       mine:    mine.map((b) => ({ kind: 'booking', ...b })),
+      colegas,
     });
   } catch (err) { next(err) }
 })
@@ -1653,6 +1663,7 @@ router.post('/legs/:legId/accept', async (req, res, next) => {
     }
 
     const leg = data[0];
+    await registrarAtendimento(req, [leg.booking_id], { primeiro: true });
 
     // Fecha o combo? Se todas as pernas não-canceladas já estão aceitas, avança
     // para awaiting_payment. Em qualquer caso (parcial OU completo), grava o
@@ -1765,6 +1776,11 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
     const accepted    = resAccept.data || []
     const mineAlready = alive.filter((b) => b.operator_id === req.user.id).length
 
+    // O pedido já é da agência, mas quem aceitou foi outra pessoa da equipe.
+    if (accepted.length === 0 && req.vendedor && alive.length) {
+      return res.status(409).json({ error: await quemChegouAntes(req, alive[0].id) || 'Este pedido já foi aceito por outro operador.' })
+    }
+    if (accepted.length) await registrarAtendimento(req, alive.map((b) => b.id))
     if (accepted.length === 0 && mineAlready === 0) {
       return res.status(409).json({
         error: 'Nenhum serviço do pedido está disponível para aceite (pode ter expirado).',
@@ -1909,10 +1925,11 @@ router.post('/bookings/:id/accept', bloquearOperacaoTesteArquivado, createPrivat
 
     // Array vazio = outro operador aceitou primeiro (condição de corrida)
     if (!data || data.length === 0) {
-      return res.status(409).json({ error: 'Reserva já foi aceita por outro operador' })
+      return res.status(409).json({ error: await quemChegouAntes(req, req.params.id) || 'Reserva já foi aceita por outro operador' })
     }
 
     const b = data[0]
+    await registrarAtendimento(req, [b.id])
     if (agenda) return res.json({ ok: true, booking: b });
     notifyUser({
       userId:      b.user_id,
@@ -2107,9 +2124,11 @@ async function registrarExecutor(req, bookingId) {
   // Nada informado: a conclusão continua valendo, só não confirma executor.
   // Não é erro — o operador pode concluir e acertar o repasse depois.
   if (Object.keys(patch).length === 0) return
+  // Vendedor não informa documento nem Pix: valem os que a agência já usou.
+  if (req.vendedor) Object.assign(patch, await executorDaAgencia(req.user.id, patch))
 
   patch.executed_confirmed_at = new Date().toISOString()
-  patch.executed_confirmed_by = req.user.id
+  patch.executed_confirmed_by = req.vendedor?.id || req.user.id
   patch.updated_at            = new Date().toISOString()
 
   // Pega o despacho mais recente da reserva. Nada impede duas linhas para a
@@ -2195,7 +2214,8 @@ router.get('/executores', async (req, res, next) => {
         pix_key_type: a.driver_pix_key_type || '',
       })
     }
-    res.json([...porNome.values()].slice(0, 30))
+    // Documento e chave Pix do executor são da agência.
+    res.json([...porNome.values()].slice(0, 30).map((x) => (req.vendedor ? { name: x.name, phone: x.phone } : x)))
   } catch (err) { next(err) }
 })
 
@@ -2262,7 +2282,7 @@ router.post('/bookings/:id/complete', bloquearOperacaoTesteArquivado, async (req
     // não existirem, o update abaixo reexecuta sem elas).
     const concluir = supabase
       .from('bookings')
-      .update({ ...patch, completion_confirmed_via: diretoWhatsapp ? 'admin_override' : 'pin', completion_confirmed_by: req.user.id })
+      .update({ ...patch, completion_confirmed_via: diretoWhatsapp ? 'admin_override' : 'pin', completion_confirmed_by: req.vendedor?.id || req.user.id })
       .eq('id', req.params.id)
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')

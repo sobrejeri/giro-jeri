@@ -13,10 +13,16 @@ import { sendPasswordReset }                 from '../services/email.js';
 import { requestOtp, maskDestination }       from '../services/otp.js';
 import { notifyUser, getTemplate, notifyAdmins } from '../services/notify.js';
 import { buildChannels }                     from './otp.js';
+import { VENDEDOR_BLOQUEADO } from '../lib/vendedores.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { contaDoOperador, entraPeloDocumento } from '../services/acessoOperador.js';
 
 const router = Router();
+
+// Contas que entram no painel (/operador e /admin). Conferido aqui, e não na
+// consulta: antes da migração dos vendedores o banco não conhece 'seller'.
+const PAINEL = ['operator', 'seller', 'admin'];
+const doPainel = (u) => PAINEL.includes(u.user_type);
 
 // Cria client scoped ao token do usuário (necessário quando SUPABASE_SERVICE_ROLE_KEY é anon key)
 function userScopedClient(token) {
@@ -349,11 +355,11 @@ router.post('/login', async (req, res, next) => {
       const { data: candidates, error: lookupErr } = await supabase
         .from('users')
         .select('email, document_number, document_type, user_type')
-        .in('user_type', ['operator', 'admin'])
+        .neq('user_type', 'tourist')
         .not('document_number', 'is', null);
 
       const opUser = (candidates || []).find(
-        (u) => String(u.document_number || '').replace(/\D/g, '') === docDigits,
+        (u) => doPainel(u) && String(u.document_number || '').replace(/\D/g, '') === docDigits,
       );
 
       // Log sem PII: nunca registrar e-mail nem o documento completo.
@@ -373,7 +379,7 @@ router.post('/login', async (req, res, next) => {
       // (<documento>@op.girojeri.app), reconstruído aqui — assim o e-mail do
       // PERFIL (users.email) pode ficar em branco ou ser o real, sem afetar o
       // acesso. Admin (login por documento, caso raro) usa o e-mail dele.
-      authEmail = opUser.user_type === 'operator'
+      authEmail = opUser.user_type !== 'admin'
         ? `${docDigits}@op.girojeri.app`
         : opUser.email;
       authPhone = undefined;
@@ -413,10 +419,10 @@ router.post('/login', async (req, res, next) => {
       const { data: cands } = await supabase
         .from('users')
         .select(`${PROFILE_COLS}, auth_id, email_verified, phone_verified`)
-        .in('user_type', ['operator', 'admin'])
+        .neq('user_type', 'tourist')
         .not('document_number', 'is', null);
       const match = (cands || []).find(
-        (u) => String(u.document_number || '').replace(/\D/g, '') === docDigits,
+        (u) => doPainel(u) && String(u.document_number || '').replace(/\D/g, '') === docDigits,
       );
       if (match) {
         profile = match;
@@ -461,6 +467,7 @@ router.post('/login', async (req, res, next) => {
     // public.users. Sem checar aqui, um operador bloqueado recebe token e o
     // frontend abre uma sessão que a próxima chamada /me imediatamente recusa.
     if (!perfilAtivoParaLogin(profile)) {
+      if (profile.user_type === 'seller') return res.status(403).json({ error: VENDEDOR_BLOQUEADO });
       return res.status(403).json({ error: 'Conta suspensa ou inativa' });
     }
 
@@ -554,6 +561,16 @@ router.get('/me', authenticate, async (req, res, next) => {
     const { data: cover } = await supabase
       .from('users').select('cover_photo_url').eq('id', req.user.id).maybeSingle();
     if (cover && 'cover_photo_url' in cover) profile.cover_photo_url = cover.cover_photo_url;
+
+    // Vendedor: em nome de qual agência ele trabalha e o que pode fazer.
+    if (req.vendedor) {
+      const { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado } = req.vendedor;
+      const { data: ag } = await supabase.from('users').select('id, full_name, profile_photo_url, operator_segment').eq('id', req.vendedor.operator_id).maybeSingle();
+      Object.assign(profile, { agencia: ag ? { id: ag.id, nome: ag.full_name, foto: ag.profile_photo_url || null } : null, operator_segment: ag?.operator_segment || null,
+        vendedor: { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado } });
+      // A agência vê na ficha quando a pessoa abriu o painel pela última vez.
+      await supabase.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', req.vendedor.id);
+    }
 
     res.json({ user: profile });
   } catch (err) { next(err); }

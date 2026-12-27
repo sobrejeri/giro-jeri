@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOf
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
-import { api } from '../lib/api'
+import { api, AVISO_LOGIN } from '../lib/api'
 import { formatDoc } from '../lib/documento'
 import { emMeses } from '../lib/mensalidade'
 import EntrarZap from '../components/EntrarZap'
@@ -27,7 +27,8 @@ export default function Login() {
   const [form, setForm]       = useState({ cnpj: '', password: '' })
   const [companyLogin, setCompanyLogin] = useState(false)
   const [companyEmail, setCompanyEmail] = useState('')
-  const [error, setError]     = useState('')
+  const [error, setError]     = useState(() => { try { return sessionStorage.getItem(AVISO_LOGIN) || '' } catch { return '' } })
+  useEffect(() => { try { sessionStorage.removeItem(AVISO_LOGIN) } catch { /* sem storage */ } }, [])
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
@@ -78,7 +79,7 @@ export default function Login() {
       if (!user) {
         throw new Error('Perfil não encontrado. Contate o administrador.')
       }
-      if (!(companyLogin ? user.user_type === 'company' : ['operator', 'admin'].includes(user.user_type))) {
+      if (!(companyLogin ? user.user_type === 'company' : ['operator', 'seller', 'admin'].includes(user.user_type))) {
         throw new Error('Esta conta não tem acesso ao painel. Fale com a Turiva.')
       }
 

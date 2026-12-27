@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Tag, Receipt } from 'lucide-react'
 import PdvVender from './PdvVender'
 import PdvBalanco from './PdvBalanco'
+import { useAuth } from '../contexts/AuthContext'
 import { useMensalidade } from '../components/Mensalidade'
 
 // Caixa: a tela única do PDV. Aba "Vender" é onde se LANÇA tudo (cesta,
@@ -14,7 +15,9 @@ export default function PdvCaixa() {
   const [params, setParams] = useSearchParams()
   const aba = params.get('aba') === 'extrato' ? 'extrato' : 'vender'
   // Mensalidade vencida: sem venda nova; o extrato serve para receber, pagar e ver a OS.
-  const vencida = !!useMensalidade().data?.bloqueada
+  // Vendedor desativado também só consulta e fecha o que ficou aberto.
+  const { user } = useAuth()
+  const vencida = !!useMensalidade().data?.bloqueada || !!user?.vendedor?.pausado
   if (vencida) return <PdvBalanco />
   const ir = (id) => setParams(id === 'vender' ? {} : { aba: id }, { replace: true })
   // No PC as abas dividem a linha com os botões de cada tela (abas à esquerda).

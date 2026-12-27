@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS, MANUAL_EM_TEXTO, TELAS } from '../src/lib/manualAgencia.js'
+import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS, manualDe, MANUAL_EM_TEXTO, TELAS } from '../src/lib/manualAgencia.js'
 
 const SRC = fileURLToPath(new URL('../../operador/src/', import.meta.url))
 const arquivos = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? arquivos(d + e.name + '/') : /\.(jsx?|mjs)$/.test(e.name) ? [d + e.name] : [])
@@ -33,13 +33,23 @@ test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereç
 })
 test('assuntos: endereço único, ícone, foto e passos', () => {
   const pagina = readFileSync(SRC + 'pages/Manual.jsx', 'utf8')
-  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 15); assert.equal(GRUPOS.length, 4)
+  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 17); assert.equal(GRUPOS.length, 5)
   for (const a of ASSUNTOS) {
     assert.match(a.id, /^[a-z]+$/); assert.match(pagina, new RegExp(`[{ ]${a.icone}: [A-Z]`), a.icone)
     assert.ok(a.passos?.length >= 3 || a.areas?.length, a.id); assert.equal(a.aviso.length, 2)
     if (a.foto) assert.ok(existsSync(SRC + `../public/manual/${a.foto}.webp`), a.foto)
   }
   assert.ok(existsSync(SRC + '../public/manual/capa.webp')); assert.equal(CHECKLIST.reduce((s, [, l]) => s + l.length, 0), 12)
+})
+test('agência e vendedor leem cada um o seu manual', () => {
+  const ag = manualDe(), v = manualDe(true), ids = (m) => m.assuntos.map((a) => a.id)
+  assert.ok(ids(ag).includes('vendedores') && !ids(ag).includes('vendedor')); assert.equal(ag.assuntos.length, 16); assert.deepEqual(ag.duvidas, DUVIDAS)
+  assert.deepEqual(ids(v), ['painel', 'vendedor', 'solicitacao', 'cotacao', 'pagamento', 'despacho', 'execucao', 'caixa', 'imprevistos', 'exemplo'])
+  // Nenhum atalho do vendedor leva a uma tela que é só da agência.
+  const abre = [...v.assuntos.flatMap((a) => [a.abrir?.[0], ...(a.areas || []).map((x) => x[0])]), ...v.duvidas.map((d) => d[2])].filter(Boolean)
+  for (const t of abre) assert.match(t, /^\/(dashboard|caixa|clientes|financeiro|manual|perfil)\b/, t)
+  assert.deepEqual(v.assuntos[0].areas.map((x) => x[1]), ['Operações', 'Caixa', 'Clientes', 'Financeiro', 'Meu perfil'])
+  assert.equal(buscarNoManual('comissao meta', v).assuntos.length, 0); assert.equal(buscarNoManual('comissao meta', ag).assuntos[0].id, 'vendedores')
 })
 test('o menu mostra o Manual e quem está concluindo serviços com a mensalidade vencida também lê', () => {
   assert.match(readFileSync(SRC + 'components/layout/Sidebar.jsx', 'utf8'), /to: '\/manual',[^\n]*label: 'Manual'/)

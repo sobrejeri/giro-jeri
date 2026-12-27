@@ -15,6 +15,7 @@ import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/pr
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
+import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
@@ -728,7 +729,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await pedidosVisiveis('translado', data, req.user))), req.user), { admin: req.user.user_type === 'admin' }));
+    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', data, req.user)))), req.user), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -745,7 +746,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
       .order('created_at', { ascending: false })
       .limit(200);
     if (error) throw error;
-    const quotes = await pedidosVisiveis('translado', todas, req.user);
+    const quotes = await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', todas, req.user));
 
     const userIds = [...new Set((quotes || []).map((q) => q.user_id).filter(Boolean))];
     let byId = new Map();
@@ -838,6 +839,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     if (error?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' });
     if (error) { console.error('[quote] update falhou:', error); return res.status(500).json({ error: error.message }); }
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' });
+    await registrarCotacao(req, 'translado', data.id);
 
     // Notifica o cliente na central do app (best-effort)
     if (!propostaManual) {

@@ -16,6 +16,7 @@ import { rotuloServicoProprio } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { pessoas, quandoBR } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
+import { assinaturaZap, ehVendedor } from '../lib/vendedores'
 import ChatReserva from '../components/ChatReserva'
 import Modal from '../components/ui/Modal'
 import InputDinheiro from '../components/ui/InputDinheiro'
@@ -47,7 +48,8 @@ function WhatsAppIcon() {
   )
 }
 
-function buildConfirmMsg(b) {
+// `assina`: quando quem escreve é o vendedor, a mensagem diz quem é e de qual agência.
+function buildConfirmMsg(b, assina) {
   const name = b.users?.full_name?.split(' ')[0] || 'Cliente'
   const type = b.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode = b.booking_mode === 'private' ? 'Privativo' : 'Compartilhado'
@@ -60,6 +62,7 @@ function buildConfirmMsg(b) {
 
   const lines = [
     `🌴 *Olá, ${name}! Sua reserva foi confirmada!*`,
+    assina ? `Aqui é ${assina}.` : null,
     ``,
     `📋 *Código:* ${b.booking_code}`,
     `🚗 *Serviço:* ${type} ${mode}`,
@@ -82,11 +85,11 @@ function buildWhatsAppMsg(b) {
 
 // Mensagem de "Solicitar informações" (item 8): a coop pede ao cliente os
 // dados que faltam para organizar o despacho — sem mudar o status da reserva.
-function buildRequestInfoMsg(b) {
+function buildRequestInfoMsg(b, assina) {
   const name = b.users?.full_name?.split(' ')[0] || 'Cliente'
   const type = b.service_type === 'tour' ? 'passeio' : 'transfer'
   return encodeURIComponent([
-    `🌴 *Olá, ${name}!* Aqui é do operador que vai realizar o seu ${type} (${b.booking_code}).`,
+    `🌴 *Olá, ${name}!* ${assina ? `Aqui é ${assina}. Vou cuidar do seu` : 'Aqui é do operador que vai realizar o seu'} ${type} (${b.booking_code}).`,
     ``,
     `Para deixar tudo certo, você poderia confirmar:`,
     `📍 Local de embarque (hotel/pousada + ponto de referência)`,
@@ -123,6 +126,7 @@ function Toast({ message, type = 'info', onClose }) {
 // atende: ninguém mais recebeu, então ela pode recusar. Serviço dela na fila de
 // todos: mostra até quando ela tem prioridade.
 function PedidoDaLoja({ booking, onRecusar, ocupado }) {
+  const vendedor = ehVendedor(useAuth().user) // recusar é decisão da agência
   const [certeza, setCerteza] = useState(false)
   if (booking?.servico_proprio && !booking.exclusivo) {
     return <p className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-600"><Store size={13} className="shrink-0 text-brand" /> {rotuloServicoProprio(booking)}</p>
@@ -130,9 +134,9 @@ function PedidoDaLoja({ booking, onRecusar, ocupado }) {
   if (!booking?.da_loja && !booking?.exclusivo) return null
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-1.5 text-[12px] text-gray-600">
-      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> {booking.da_loja ? 'Pedido da sua loja' : rotuloServicoProprio(booking)}</span>
-      <button type="button" disabled={ocupado} onBlur={() => setCerteza(false)} onClick={() => (certeza ? onRecusar(booking) : setCerteza(true))}
-        className={'min-h-9 px-2 font-bold ' + (certeza ? 'text-red-600' : 'text-gray-500')}>{certeza ? 'Confirmar recusa' : 'Não posso atender'}</button>
+      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> {booking.da_loja ? (vendedor ? 'Pedido da loja da agência' : 'Pedido da sua loja') : rotuloServicoProprio(booking)}</span>
+      {!vendedor && <button type="button" disabled={ocupado} onBlur={() => setCerteza(false)} onClick={() => (certeza ? onRecusar(booking) : setCerteza(true))}
+        className={'min-h-9 px-2 font-bold ' + (certeza ? 'text-red-600' : 'text-gray-500')}>{certeza ? 'Confirmar recusa' : 'Não posso atender'}</button>}
     </div>
   )
 }
@@ -1098,7 +1102,7 @@ export default function Reservas({ soNovas = false }) {
     if (!phone) { setToast({ message: 'Cliente sem WhatsApp cadastrado.', type: 'error' }); return }
     const d = phone.replace(/\D/g, '')
     const intl = d.length <= 11 ? `55${d}` : d
-    window.open(`https://wa.me/${intl}?text=${buildRequestInfoMsg(booking)}`, '_blank')
+    window.open(`https://wa.me/${intl}?text=${buildRequestInfoMsg(booking, assinaturaZap(user))}`, '_blank')
   }
 
   async function handleConfirm(booking) {
@@ -1114,7 +1118,7 @@ export default function Reservas({ soNovas = false }) {
       if (phone) {
         const d = phone.replace(/\D/g, '')
         const intl = d.length <= 11 ? `55${d}` : d
-        window.open(`https://wa.me/${intl}?text=${buildConfirmMsg(booking)}`, '_blank')
+        window.open(`https://wa.me/${intl}?text=${buildConfirmMsg(booking, assinaturaZap(user))}`, '_blank')
       }
 
       setToast({ message: 'Reserva enviada para despacho! WhatsApp aberto.', type: 'success' })

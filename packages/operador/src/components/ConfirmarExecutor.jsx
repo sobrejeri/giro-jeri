@@ -1,3 +1,5 @@
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import { saldoDireto } from '../lib/saldoDireto'
 // ── ConfirmarExecutor ───────────────────────────────────
 // Ao concluir a corrida, o operador confirma QUEM de fato executou — com
@@ -68,7 +70,8 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
     })
   }
 
-  const direto = saldoDireto(booking)
+  const vendedor = ehVendedor(useAuth().user)
+  const direto = vendedor || saldoDireto(booking)
   const temNome = !!form.name.trim()
   const semPix  = temNome && !form.pix_key.trim()
   const whatsapp = booking?.fechamento_whatsapp === true
@@ -147,7 +150,7 @@ export default function ConfirmarExecutor({ booking, executores = [], onCancel, 
         {erroSaldo && <p role="alert" className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{erroSaldo}</p>}
 
         {direto ? (
-          <p className="text-[13px] text-gray-600">Prestador do despacho · {booking.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
+          <p className="text-[13px] text-gray-600">Prestador do despacho · {booking?.operational_assignments?.[0]?.driver_name || 'Identificado no despacho'}</p>
         ) : <>
         <p className="text-[13px] text-gray-600">
           Confira quem foi a campo. É por aqui que o pagamento chega até a pessoa.

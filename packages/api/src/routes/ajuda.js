@@ -92,12 +92,12 @@ export function createAjudaRouter({ authenticate, env = process.env, cliente, li
   const router = Router(), ligada = () => ajudaLigada(env);
   router.use(authenticate, requireRole('operator', 'admin'));
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
-  router.get('/', (req, res) => res.json({ ligado: ligada(), restantes: ligada() ? limites.restantes(req.user.id) : 0 }));
+  router.get('/', (req, res) => res.json({ ligado: ligada(), restantes: ligada() ? limites.restantes(req.vendedor?.id || req.user.id) : 0 }));
   router.post('/', criarConversa({
-    ligada, limites, cliente, env, orcamento, faq: (req, pergunta) => responderFAQ(perfilPainelFAQ(req.user), pergunta), nome: 'ajuda', avisos: AVISOS, falhas: FALHAS, quem: (req) => req.user.id,
+    ligada, limites, cliente, env, orcamento, faq: (req, pergunta) => responderFAQ(perfilPainelFAQ(req.user), pergunta, !!req.vendedor), nome: 'ajuda', avisos: AVISOS, falhas: FALHAS, quem: (req) => req.vendedor?.id || req.user.id,
     montar: async (req, p, mensagens) => {
       const admin = req.user.user_type === 'admin';
-      return montarPedido({ mensagens, dados: { admin, plano: admin ? null : await plano(req.user.id), tela: p.tela } });
+      return montarPedido({ mensagens, dados: { admin, vendedor: !!req.vendedor, plano: admin || req.vendedor ? null : await plano(req.user.id), tela: p.tela } });
     },
   }));
   return router;

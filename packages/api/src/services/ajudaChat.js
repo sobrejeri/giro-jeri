@@ -50,9 +50,10 @@ export function montarMensagens(lista) {
 const reais = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (v) => `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 /** Só o que a própria agência já vê em Meu plano, e a tela em que ela está. */
-export function textoDosDados({ admin, plano, tela }) {
+export function textoDosDados({ admin, vendedor, plano, tela }) {
   const l = ['Dados desta agência'];
   if (admin) l.push('- Quem pergunta é da administração da Turiva, não de uma agência.');
+  if (vendedor) l.push('- Quem pergunta é um vendedor da agência. Ele usa só Operações, Caixa, Clientes, Financeiro (o dele) e Manual. Tudo o mais é com a agência: diga para falar com ela, sem dar valores de plano.');
   if (plano && !plano.controlada) l.push('- Esta agência não tem mensalidade.');
   if (plano?.controlada) {
     l.push(`- Plano atual: ${plano.nome || (plano.plano === 'cortesia' ? 'acesso liberado pela Turiva, sem mensalidade' : 'nenhum escolhido')}${plano.plano === 'teste' ? ' (teste grátis)' : ''}.`);

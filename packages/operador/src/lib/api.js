@@ -61,6 +61,9 @@ async function beaconUnsubscribePush() {
   } catch { /* ignore */ }
 }
 
+// Vendedor bloqueado, excluído ou fora do plano: sai do painel e o login diz por quê.
+export const AVISO_LOGIN = 'giro_coop_aviso_login'
+
 async function clearSession() {
   await beaconUnsubscribePush()
   Object.values(STORAGE).forEach((k) => localStorage.removeItem(k))
@@ -145,6 +148,10 @@ async function request(path, options = {}, isRetry = false) {
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
+    if (res.status === 403 && data?.code === 'vendedor_sem_acesso' && !isAuthEndpoint) {
+      try { sessionStorage.setItem(AVISO_LOGIN, data.error) } catch { /* sem storage */ }
+      clearSession()
+    }
     if (res.status === 402 && data?.code === 'mensalidade_vencida') window.dispatchEvent(new Event('mensalidade-vencida'))
     const e = new Error(data?.error || `Erro ${res.status}`)
     e.status = res.status          // quem chama precisa distinguir 413 (corpo grande)
@@ -298,11 +305,24 @@ export const api = {
   pdvCaixa:        ()        => request('/api/operator/pdv/caixa'),
   pdvAbrirCaixa:   (body)    => request('/api/operator/pdv/caixa/abrir', { method: 'POST', body }),
   pdvFecharCaixa:  (body)    => request('/api/operator/pdv/caixa/fechar', { method: 'POST', body }),
-  pdvCaixas:       ()        => request('/api/operator/pdv/caixas'),
+  pdvCaixas:       (p = {})  => request('/api/operator/pdv/caixas?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v))),
+  pdvConferirCaixa: (id, body) => request('/api/operator/pdv/caixas/' + id + '/conferir', { method: 'POST', body }),
+  pdvManterMovimento: (id)   => request('/api/operator/pdv/movimentos/' + id + '/manter', { method: 'POST', body: {} }),
   pdvClientes:     (q = '')  => request('/api/operator/pdv/clientes' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')),
   pdvCriarCliente: (body)    => request('/api/operator/pdv/clientes', { method: 'POST', body }),
   pdvCliente:      (id)      => request('/api/operator/pdv/clientes/' + id),
   pdvEditarCliente: (id, body) => request('/api/operator/pdv/clientes/' + id, { method: 'PATCH', body }),
+  // Vendedores da agência
+  vendedores:      (p)        => request('/api/operator/vendedores' + (p ? '?' + new URLSearchParams(p) : '')),
+  vendedor:        (id, p)    => request(`/api/operator/vendedores/${id}?` + new URLSearchParams(p)),
+  criarVendedor:   (body)     => request('/api/operator/vendedores', { method: 'POST', body }),
+  editarVendedor:  (id, body) => request('/api/operator/vendedores/' + id, { method: 'PATCH', body }),
+  acessoVendedor:  (id)       => request(`/api/operator/vendedores/${id}/acesso`, { method: 'POST', body: {} }),
+  excluirVendedor: (id)       => request('/api/operator/vendedores/' + id, { method: 'DELETE' }),
+  pagarComissao:   (id, body) => request(`/api/operator/vendedores/${id}/comissoes`, { method: 'POST', body }),
+  desfazerComissao: (id, pag) => request(`/api/operator/vendedores/${id}/comissoes/${pag}`, { method: 'DELETE' }),
+  passarReserva:   (bookingId, vendedor_id) => request('/api/operator/vendedores/reservas/' + bookingId, { method: 'POST', body: { vendedor_id } }),
+  minhasVendas:    (p)        => request('/api/operator/minhas-vendas?' + new URLSearchParams(p)),
   // Serviços próprios da agência (aprovação do admin)
   getMyServices:   ()         => request('/api/operator/services'),
   createMyService: (body)     => request('/api/operator/services', { method: 'POST', body }),

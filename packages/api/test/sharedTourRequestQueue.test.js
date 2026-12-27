@@ -159,6 +159,8 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado',
+Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','quemChegouAntes','registrarAtendimento',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
-)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado);
+)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado,
+  // Agência sem vendedores: nada muda na fila.
+  async () => [], async (_req, linhas) => linhas, async () => null, async () => {});

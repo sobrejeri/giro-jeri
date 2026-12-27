@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Truck, MapPin, Users, UserCheck, Play, Clock, ChevronRight, Eye, EyeOff, Tag, Receipt, Star, Store, ImagePlus, CheckCircle2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { proximasSaidas, resumoDoDia, quandoSai, emAndamento } from '../lib/agendaOperacao'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import Modal from './ui/Modal'
 import { nomeServico as servico, pessoas, plural } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
@@ -18,6 +20,7 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
   const [aberta, setAberta] = useState(null)
   const trilho = useRef(null)
   const navigate = useNavigate()
+  const vendedor = ehVendedor(useAuth().user) // loja e publicações são da agência
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
@@ -68,9 +71,9 @@ export default function ResumoHoje({ reservas = [], reservasDaFila = reservas, o
             <span className="text-[12px] text-white/60">{plural(reputacao.rating_count, 'avaliação', 'avaliações')}</span>
           </Link>}
         </div>
-        <div className={'mt-2 grid gap-2 lg:mt-0 lg:flex-[2] ' + (soConcluir ? 'grid-cols-1' : 'grid-cols-4')}>
-          {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].filter(([, rot]) => !soConcluir || rot === 'Extrato').map(([Ic, rot, to]) => (
-            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className={'flex items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 hover:bg-white/15 active:bg-white/15 ' + (soConcluir ? 'h-12 lg:h-auto' : 'aspect-square flex-col sm:aspect-auto sm:h-16 lg:h-auto')}>
+        <div className={'mt-2 grid gap-2 lg:mt-0 lg:flex-[2] ' + (soConcluir ? 'grid-cols-1' : vendedor ? 'grid-cols-2' : 'grid-cols-4')}>
+          {[[Tag, 'Vender', '/caixa'], [Receipt, 'Extrato', '/caixa?aba=extrato'], [Store, 'Minha loja', '/loja'], [ImagePlus, 'Publicar', '/publicacoes']].filter(([, rot, to]) => (!soConcluir || rot === 'Extrato') && (!vendedor || to.startsWith('/caixa'))).map(([Ic, rot, to]) => (
+            <button key={to} type="button" onClick={() => navigate(to, { replace: true })} className={'flex items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[12px] font-semibold text-white/90 hover:bg-white/15 active:bg-white/15 ' + (soConcluir || vendedor ? 'h-12 lg:h-auto' : 'aspect-square flex-col sm:aspect-auto sm:h-16 lg:h-auto')}>
               <Ic size={20} aria-hidden="true" />{rot}
             </button>
           ))}

@@ -76,8 +76,27 @@ async function firePush(userId, payload) {
   }
 }
 
-// Notifica UM usuário (turista, em geral).
-export async function notifyUser({ userId, bookingId = null, templateKey = null, title, body, onlyApps = null, image = null, url = null }) {
+// Os vendedores da agência avisada também recebem: pedido novo vai para todos,
+// o resto só para quem atende a reserva.
+async function avisarVendedores(destinos, { bookingId, templateKey, title, body }) {
+  try {
+    const { vendedoresParaAvisar } = await import('./vendedores.js')
+    const ids = await vendedoresParaAvisar(destinos, { templateKey, bookingId })
+    if (!ids.length) return
+    const agora = new Date().toISOString()
+    const { error } = await supabase.from('notifications').insert(ids.map((user_id) => ({
+      user_id, booking_id: bookingId, channel: 'internal', template_key: templateKey, title: title || 'Turiva', message_body: body, send_status: 'sent', sent_at: agora,
+    })))
+    if (error) throw error
+    for (const id of ids) firePush(id, { title: title || 'Turiva', body, bookingId, templateKey, onlyApps: ['operador'] })
+  } catch (err) {
+    console.error('[notify] vendedores falhou:', err.message)
+  }
+}
+
+// Notifica UM usuário (turista, em geral). `corpoVendedor`: texto para o vendedor
+// da agência, quando o da agência traz algo que é só dela.
+export async function notifyUser({ userId, bookingId = null, templateKey = null, title, body, corpoVendedor = null, onlyApps = null, image = null, url = null }) {
   if (!userId || !body || isPrivateOperatorFixture(bookingId)) return
   try {
     await supabase.from('notifications').insert({
@@ -94,6 +113,7 @@ export async function notifyUser({ userId, bookingId = null, templateKey = null,
     console.error('[notify] insert (user) falhou:', err.message)
   }
   firePush(userId, { title: title || 'Turiva', body, bookingId, templateKey, onlyApps, image, url })
+  await avisarVendedores([userId], { bookingId, templateKey, title, body: corpoVendedor || body })
 }
 
 // Notifica TODOS os turistas (ex.: nova publicação/story). Fire-and-forget;
@@ -266,6 +286,7 @@ export async function notifyOperatorsAndAdmin({ bookingId = null, templateKey = 
 
     await supabase.from('notifications').insert(rows)
     for (const r of recipients) firePush(r.id, { title: title || 'Turiva', body: texto, bookingId, templateKey })
+    if (!soAdmin) await avisarVendedores(recipients.map((r) => r.id), { bookingId, templateKey, title, body })
   } catch (err) {
     console.error('[notify] insert (operators/admin) falhou:', err.message)
   }

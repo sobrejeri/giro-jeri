@@ -4,9 +4,11 @@
 // quando um botão citado aqui em **negrito** muda de nome).
 // Valores (plano, comissão, sinal) NÃO entram no texto: vêm do servidor na hora.
 
+// `de: 'agencia'` = só a agência faz; `de: 'vendedor'` = página do vendedor.
+// Sem `de`, serve aos dois. O chat lê tudo e sabe quem está perguntando.
 export const GRUPOS = [
   { titulo: 'Primeiro acesso', assuntos: [
-    { id: 'acesso', icone: 'chave', titulo: 'Entre com a conta da agência', caminho: 'turivabrasil.com/operador', passos: [
+    { id: 'acesso', de: 'agencia', icone: 'chave', titulo: 'Entre com a conta da agência', caminho: 'turivabrasil.com/operador', passos: [
       ['Confirme o WhatsApp', 'Abra o painel e escolha **Cadastrar minha agência**. Informe o WhatsApp com DDD, toque em **Receber código** e digite os seis números recebidos.'],
       ['Identifique a agência', 'Preencha nome, CNPJ ou CPF, @ da agência, nome do responsável e e-mail. Selecione os locais onde atende. O @ faz parte do endereço da loja.'],
       ['Envie o cadastro', 'Compare os planos e indique o desejado, se a escolha aparecer. Leia os termos e a política de privacidade, marque o aceite e toque em **Enviar para análise**.'],
@@ -22,30 +24,41 @@ export const GRUPOS = [
       ['/reputacao', 'Reputação', 'Leia as avaliações dos clientes.'],
       ['/publicacoes', 'Publicações', 'Publique fotos e vídeos na Descubra.'],
       ['/loja', 'Minha loja', 'Ajuste a vitrine e compartilhe o link da agência.'],
+      ['/vendedores', 'Vendedores', 'Cadastre quem vende pela agência e acompanhe caixa, vendas e comissões.'],
       ['/plano', 'Meu plano', 'Veja os recursos, o vencimento e o pagamento.'],
       ['/perfil', 'Meu perfil', 'Toque no nome ou na foto, no fim do menu, para conferir os dados e o recebimento.'],
     ], aviso: ['Antes de operar', 'Confira o perfil e os dados de recebimento. As opções do menu variam conforme o plano e o acesso.'] },
   ] },
+  { titulo: 'Para quem vende', assuntos: [
+    { id: 'vendedor', de: 'vendedor', icone: 'equipe', titulo: 'Venda em nome da agência', caminho: 'Operações, Caixa, Clientes, Financeiro e Manual', abrir: ['/dashboard?tab=novas', 'Abrir Novas'], passos: [
+      ['Entre com o seu acesso', 'Abra o link que a agência enviou, crie a senha e entre com o seu CPF. Se preferir, use **Entrar com código no WhatsApp**. O número é o que a agência cadastrou.'],
+      ['Aceite o pedido', 'Os pedidos novos chegam no painel e no seu WhatsApp, e também para a agência e para os outros vendedores. Quem tocar em **Aceitar** primeiro atende. Depois disso, a reserva fica só com você e com a agência. Se não puder atender, deixe para um colega ou avise a agência: só ela recusa.'],
+      ['Responda a cotação pelo painel', 'O aviso da cotação chega no seu WhatsApp com o link. Abra, informe o valor e toque em **Enviar cotação ao cliente**. O cliente recebe a proposta pelo número da Turiva.'],
+      ['Diga quem você é', 'As mensagens da plataforma mostram o seu nome e o da agência. No pedido feito pelo site oficial, eles aparecem depois do pagamento. Quando você escrever do seu próprio WhatsApp, comece com o seu nome e o nome da agência.'],
+      ['Trabalhe com o seu caixa', 'Toque em **Abrir caixa** antes de vender e em **Fechar caixa** no fim do turno. O caixa é só seu, e a agência confere depois. Repasse em Pix é pago pela agência: com você, só em dinheiro da gaveta.'],
+      ['Acompanhe a sua comissão', 'Em **Financeiro**, escolha **Hoje**, **7 dias**, **15 dias**, **30 dias** ou **Período**. A comissão conta quando a venda é paga. Na reserva do site com sinal, conta quando o serviço é concluído.'],
+    ], aviso: ['O que fica com a agência', 'Serviços, preços, frota, loja, plano e conta de recebimento. Todo pagamento do cliente vai para a agência. Se você não puder cancelar direto, o pedido vai para ela decidir.'] },
+  ] },
   { titulo: 'Serviços e loja', assuntos: [
-    { id: 'servicos', icone: 'servicos', titulo: 'Ative os serviços e a frota', caminho: 'Menu › Serviços', foto: 'servicos', abrir: ['/servicos', 'Abrir Serviços'], passos: [
+    { id: 'servicos', de: 'agencia', icone: 'servicos', titulo: 'Ative os serviços e a frota', caminho: 'Menu › Serviços', foto: 'servicos', abrir: ['/servicos', 'Abrir Serviços'], passos: [
       ['Ligue os passeios que atende', 'Na aba **Passeios**, procure o roteiro e deixe a chave em **Ligado**. Um exemplo é o passeio pelo Lado Leste.'],
       ['Confira as rotas de transfer', 'Abra **Rotas**. Leia origem, destino, preço e eventuais adicionais. Confira cada sentido que sua agência oferece.'],
       ['Informe a frota disponível', 'Em **Veículos**, marque **Trabalho** nos tipos atendidos. Se aparecer **Não liberado**, use **Solicitar mudança** ou fale com a Turiva.'],
       ['Revise antes de sair', 'Volte às abas e confira se as opções ficaram ativas. Para criar um serviço com preço próprio, use **Meu catálogo**.'],
     ], aviso: ['Quando desligar', 'A oferta desligada sai da loja e os novos pedidos dela param de chegar. O que você já aceitou continua sob responsabilidade da agência.'] },
-    { id: 'passeio', icone: 'passeio', titulo: 'Cadastre um passeio', caminho: 'Menu › Meu catálogo', foto: 'passeio', abrir: ['/catalogo#passeios', 'Abrir Meu catálogo'], passos: [
+    { id: 'passeio', de: 'agencia', icone: 'passeio', titulo: 'Cadastre um passeio', caminho: 'Menu › Meu catálogo', foto: 'passeio', abrir: ['/catalogo#passeios', 'Abrir Meu catálogo'], passos: [
       ['Comece pelo veículo', 'Se precisar de um veículo próprio, vá a **Veículos › Novo veículo**. Informe nome, tipo, capacidade de passageiros e malas. Toque em **Enviar para aprovação**. O preço é definido em cada serviço.'],
       ['Apresente o passeio', 'Abra **Passeios › Novo passeio**. Escolha a categoria, escreva o nome e um resumo claro. Inclua uma foto que represente o roteiro.'],
       ['Escolha a forma de venda', 'Em **Privativo**, escolha o veículo e informe o preço do grupo. Em **Compartilhado**, informe o preço por pessoa. Use **Sob cotação**, quando disponível, para responder com o valor depois.'],
       ['Descreva o que está incluído', 'Em **Detalhes e horários**, preencha roteiro, duração, limite de pessoas, inclusões, exclusões e regra de cancelamento. Ajuste os horários e toque em **Enviar para aprovação**.'],
     ], aviso: ['Como saber se está visível', 'Procure **No ar**. Se estiver **Recusado**, leia o motivo, edite e reenvie. No privativo, confirme que ao menos um veículo com preço também está ativo e aprovado.'] },
-    { id: 'translado', icone: 'translado', titulo: 'Configure um transfer', caminho: 'Meu catálogo › Translados › Novo translado', destaque: { tipo: 'trecho', de: 'Fortaleza', para: 'Jericoacoara' }, abrir: ['/catalogo#rotas', 'Abrir Translados'], passos: [
+    { id: 'translado', de: 'agencia', icone: 'translado', titulo: 'Configure um transfer', caminho: 'Meu catálogo › Translados › Novo translado', destaque: { tipo: 'trecho', de: 'Fortaleza', para: 'Jericoacoara' }, abrir: ['/catalogo#rotas', 'Abrir Translados'], passos: [
       ['Cadastre o trecho', 'Use pontos diferentes para origem e destino. Um exemplo é Aeroporto de Fortaleza → Vila de Jericoacoara. Inclua observações sobre paradas e bagagem.'],
       ['Confira o sentido contrário', 'Marque **Criar também a volta** para oferecer o trecho inverso com os mesmos preços. Se os valores forem diferentes, cadastre o retorno separadamente.'],
       ['Informe valor e horário', 'Em **Preço por veículo**, associe ao menos um veículo com valor ou use **Sob cotação**, se liberado. Ajuste **Antecedência mínima**, **Saídas a partir de** e **Última saída**. Envie para aprovação.'],
       ['Feche uma data sem disponibilidade', 'Abra **Meu catálogo › Agenda** e toque no dia. Confira se ficou riscado. Toque de novo para reabrir. A mudança vale para novos pedidos da loja e preserva os já reservados.'],
     ], aviso: ['Atenção à volta', 'Cadastrar duas rotas não reserva os dois trechos. Confira se há pedido, data, horário e confirmação para cada sentido antes de programar a equipe.'] },
-    { id: 'loja', icone: 'loja', titulo: 'Coloque a loja no ar', caminho: 'Menu › Minha loja', foto: 'loja', abrir: ['/loja', 'Abrir Minha loja'], precos: true, passos: [
+    { id: 'loja', de: 'agencia', icone: 'loja', titulo: 'Coloque a loja no ar', caminho: 'Menu › Minha loja', foto: 'loja', abrir: ['/loja', 'Abrir Minha loja'], precos: true, passos: [
       ['Complete a identidade da loja', 'Siga as etapas disponíveis. Confirme o WhatsApp com DDD, envie o logo e a foto de capa, escolha a cor e descreva os serviços. Se faltar o endereço, ajuste o @ no perfil.'],
       ['Escolha o que aparece', 'Em **Serviços** ou **Passeios**, selecione o que a agência vende. Se o painel pedir, ligue pelo menos um passeio. Confira as pendências em **Complete a sua loja**.'],
       ['Revise e publique', 'Use **Prévia**, confira textos e preços e toque em **Salvar alterações**. Escolha **Ligar loja**. Verifique se aparece **Sua loja está no ar**.'],
@@ -84,7 +97,7 @@ export const GRUPOS = [
     ], aviso: ['Se faltar o PIN ou o pagamento', 'Peça ao cliente que abra a reserva. Se ele não conseguir ver o código, fale com a Turiva. Nunca invente um PIN nem marque um saldo que o prestador não recebeu.'] },
   ] },
   { titulo: 'Gestão e rotina', assuntos: [
-    { id: 'financeiro', icone: 'financeiro', titulo: 'Confira as vendas online', caminho: 'Menu › Financeiro', abrir: ['/financeiro', 'Abrir Financeiro'], passos: [
+    { id: 'financeiro', de: 'agencia', icone: 'financeiro', titulo: 'Confira as vendas online', caminho: 'Menu › Financeiro', abrir: ['/financeiro', 'Abrir Financeiro'], passos: [
       ['Escolha o período', 'Use **Hoje**, **Semana**, **Mês** ou **Este ano**. Compare os totais do mesmo período com as reservas em **Operações**.'],
       ['Confira cada parcela', 'Separe o total vendido, o que entrou pela plataforma e o saldo pago diretamente ao prestador. Confira comissões e taxas da sua conta. O total da reserva nem sempre é o valor a receber pela agência.'],
       ['Investigue diferenças', 'Em **Operações**, saia de **Novas**, limpe a busca e pesquise o código. Confira o dia, o pagamento, o registro do saldo e as abas **Concluídas** e **Canceladas** em **Mais filtros**.'],
@@ -97,6 +110,13 @@ export const GRUPOS = [
       ['Confira o movimento', 'Em **Caixa › Extrato**, consulte **Entradas**, **Saídas**, **A receber** ou **A pagar**. Só use **Recebi** ou **Paguei** depois de conferir o valor. Para recuperar o comprovante, use **Ver recibo**.'],
       ['Feche no fim do turno', 'Toque em **Fechar caixa** e conte o dinheiro da gaveta. Se você não fechar, o caixa fecha sozinho às 00:59, sem a contagem.'],
     ], aviso: ['Venda local ou reserva da Turiva?', 'Use o Caixa para o que foi vendido no balcão. Para atender um pedido que apareceu em **Operações**, trabalhe na própria reserva.'] },
+    { id: 'vendedores', de: 'agencia', icone: 'equipe', titulo: 'Monte sua equipe de vendas', caminho: 'Menu › Vendedores', abrir: ['/vendedores', 'Abrir Vendedores'], passos: [
+      ['Cadastre o vendedor', 'Toque em **Novo vendedor**. Informe nome, CPF, WhatsApp e comissão. Se quiser, defina desconto máximo e meta. Toque em **Enviar acesso pelo WhatsApp**: a pessoa recebe um link para criar a senha.'],
+      ['Entenda quem atende', 'Pedidos e cotações chegam para a agência e para os vendedores ativos, no painel e no WhatsApp. Quem aceitar primeiro atende. Para trocar, toque no nome de quem atende na reserva, ou em **Passar para vendedor**.'],
+      ['Acompanhe as vendas', 'Escolha **Hoje**, **7 dias**, **15 dias**, **30 dias** ou **Período**, com início e fim. Toque na pessoa para ver vendas, formas de pagamento, despesas, repasses e o que está pendente.'],
+      ['Confira o caixa de cada um', 'Na ficha da pessoa, abra **Caixas do período** e toque em **Conferir**. Informe o dinheiro que você recebeu. Se faltar ou sobrar, a diferença fica registrada.'],
+      ['Pague a comissão', 'Na ficha, veja **Comissão a pagar** e toque em **Pagar**. O pagamento é feito por você, fora do painel: aqui fica o registro. Venda cancelada não gera comissão.'],
+    ], aviso: ['Desativar, bloquear ou excluir', '**Desativar**: ainda entra para consultar e fechar o caixa. **Bloquear**: não entra mais. **Excluir**: sai da equipe, e o histórico fica. Nos três casos, a agência assume e conclui os serviços pendentes.'] },
     { id: 'imprevistos', icone: 'imprevistos', titulo: 'Resolva imprevistos', caminho: 'Use o código da reserva para localizar o pedido', suporte: true, passos: [
       ['A solicitação sumiu', 'Verifique **Novas** e **Ativas**. Limpe os filtros, confira a data e pesquise o código fora de Novas. O prazo pode ter acabado ou outra agência pode ter aceitado.'],
       ['Não chegam pedidos', 'Confira a região cadastrada, os serviços ligados, a frota liberada, a agenda e os avisos de **Meu plano**. Se precisar, peça à Turiva para verificar o acesso.'],
@@ -123,6 +143,8 @@ export const CHECKLIST = [
 
 // Dúvidas que o manual em PDF não cobre. Cada resposta foi conferida no painel.
 export const DUVIDAS = [
+  ['Quantos vendedores posso ter?', 'No plano Essencial, um vendedor ativo. No Completo, quantos quiser. Vendedor desativado, bloqueado ou excluído não conta. Cadastre em **Vendedores › Novo vendedor**.', '/vendedores', 'Abrir Vendedores'],
+  ['Para onde vai o dinheiro da venda do vendedor?', 'Para a agência. O vendedor não tem conta de recebimento no painel: o Pix do site e os dados de pagamento são sempre os da agência. O dinheiro que ele recebe na mão entra no caixa dele e é conferido por você em **Vendedores**.', '/vendedores', 'Abrir Vendedores'],
   ['Qual a diferença entre o plano Essencial e o Completo?', 'Os dois têm loja com a sua marca, reserva e pagamento na loja, catálogo, caixa, clientes e agenda. O Essencial trabalha só com valor fixo. O Completo também recebe pedidos de cotação, deixa você escolher o sinal da sua loja e não tem comissão da Turiva no que você vende na sua loja. No site oficial, a comissão é a mesma nos dois.', '/plano', 'Ver Meu plano'],
   ['Como dou baixa em uma reserva?', 'Dar baixa é concluir o serviço. Em **Operações › Em andamento**, toque em **Concluir**, digite o PIN de quatro dígitos do cliente e toque em **Confirmar e concluir**. Se a reserva ainda não estiver em andamento, toque antes em **Iniciar**. Para dar baixa só no saldo pago no embarque, use **Confirmar saldo recebido** em **Saldos presenciais**. Nas vendas do Caixa, abra **Extrato › A receber** e toque em **Recebi**.', '/dashboard', 'Abrir Operações'],
   ['Posso escolher quanto o cliente paga de sinal?', 'Sim, no plano Completo. Em **Minha loja**, abra **Pagamento** e escolha 15%, 30%, 50% ou 100%. Vale para os próximos pedidos da sua loja. O que já foi pedido não muda, e no site da Turiva continua 15%.', '/loja', 'Abrir Minha loja'],
@@ -141,15 +163,26 @@ const semMarca = (t) => t.replace(/\*\*/g, '')
 export const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const palheiro = (partes) => semAcento(semMarca(partes.flat(2).filter(Boolean).join(' ')))
 
+// O vendedor só abre as telas dele: dúvida que leva a uma tela da agência não aparece.
+const TELAS_DO_VENDEDOR = ['/dashboard', '/caixa', '/clientes', '/financeiro', '/manual', '/perfil'];
+const abreParaVendedor = (to) => TELAS_DO_VENDEDOR.includes(String(to).split(/[?#]/)[0]);
+/** O manual de quem está lendo: a agência não vê a página do vendedor, e vice-versa. */
+export function manualDe(vendedor = false) {
+  const serve = (a) => !a.de || a.de === (vendedor ? 'vendedor' : 'agencia')
+  const ajuste = (a) => (vendedor && a.areas ? { ...a, areas: a.areas.filter(([to]) => abreParaVendedor(to)).map((x) => (x[0] === '/financeiro' ? [x[0], x[1], 'Veja suas vendas, seus caixas e sua comissão.'] : x[0] === '/perfil' ? [x[0], x[1], 'Toque no nome ou na foto, no fim do menu, para trocar a foto.'] : x)) } : a)
+  const grupos = GRUPOS.map((g) => ({ ...g, assuntos: g.assuntos.filter(serve).map(ajuste) })).filter((g) => g.assuntos.length)
+  return { grupos, assuntos: grupos.flatMap((g) => g.assuntos.map((a) => ({ ...a, grupo: g.titulo }))), duvidas: vendedor ? DUVIDAS.filter((d) => !d[2] || abreParaVendedor(d[2])) : DUVIDAS }
+}
+
 /** Busca simples: todas as palavras precisam aparecer. Diz em qual passo achou. */
-export function buscarNoManual(termo) {
+export function buscarNoManual(termo, manual = manualDe()) {
   const palavras = semAcento(termo).split(/[^a-z0-9@]+/).filter((p) => p.length > 1)
   if (!palavras.length) return null
   const tem = (t) => palavras.every((p) => t.includes(p))
   return {
-    assuntos: ASSUNTOS.filter((a) => tem(palheiro([a.titulo, a.caminho, a.intro, a.passos || [], (a.areas || []).map((x) => x.slice(1)), a.aviso])))
+    assuntos: manual.assuntos.filter((a) => tem(palheiro([a.titulo, a.caminho, a.intro, a.passos || [], (a.areas || []).map((x) => x.slice(1)), a.aviso])))
       .map((a) => ({ ...a, achou: [...(a.passos || []), a.aviso].find((p) => p && tem(palheiro(p)))?.[0] || null })),
-    duvidas: DUVIDAS.filter((d) => tem(palheiro(d.slice(0, 2)))),
+    duvidas: manual.duvidas.filter((d) => tem(palheiro(d.slice(0, 2)))),
   }
 }
 
@@ -159,7 +192,7 @@ export const TELAS = [...new Set([...GRUPOS[0].assuntos[1].areas.map((a) => a[0]
 /** O manual inteiro em texto, para o chat. Sempre igual byte a byte (cache). */
 export const MANUAL_EM_TEXTO = [
   ...GRUPOS.map((g) => [`# ${g.titulo}`, ...g.assuntos.map((a) => [
-    `## ${a.titulo} [página do manual: /manual/${a.id}]`, `Caminho: ${a.caminho}${a.abrir ? ` [tela: ${a.abrir[0]}]` : ''}`, a.intro,
+    `## ${a.titulo}${a.de === 'vendedor' ? ' (só para o vendedor da agência)' : a.de ? ' (só a agência)' : ''} [página do manual: /manual/${a.id}]`, `Caminho: ${a.caminho}${a.abrir ? ` [tela: ${a.abrir[0]}]` : ''}`, a.intro,
     ...(a.areas || []).map(([to, nome, t]) => `- ${nome} [tela: ${to}]: ${t}`),
     ...(a.passos || []).map(([t, x], i) => `${i + 1}. ${t}: ${semMarca(x)}`),
     a.destaque?.tipo === 'conta' && `${a.destaque.titulo}: total ${a.destaque.total}, sinal ${a.destaque.sinal}, saldo ${a.destaque.saldo}. Valores ilustrativos.`,

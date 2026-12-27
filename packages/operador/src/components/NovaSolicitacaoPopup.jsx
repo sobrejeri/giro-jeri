@@ -316,7 +316,7 @@ export default function NovaSolicitacaoPopup() {
               {daLoja ? 'Ver depois' : 'Recusar'}
             </button>
             <p className="text-[11px] text-gray-400 text-center leading-snug">
-              O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só você recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Novas.'}
+              O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só a sua agência recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Novas.'}
             </p>
           </div>
         </div>
@@ -435,7 +435,7 @@ export default function NovaSolicitacaoPopup() {
           <p className="text-[11px] text-gray-400 text-center leading-snug">
             {item.shared_tour_agenda_only
               ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
-              : daLoja ? 'Só você recebeu este pedido. Ele continua em Novas até você responder.'
+              : daLoja ? 'Só a sua agência recebeu este pedido. Ele continua em Novas até você responder.'
               : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores, na aba Novas.'}
           </p>

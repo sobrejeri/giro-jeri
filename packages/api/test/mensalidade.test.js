@@ -55,7 +55,8 @@ test('vencida: conclui tudo que está em aberto e não pega nada novo; admin nun
     assert.equal((await chamar('tourist', 'GET', `${O}/mensalidade`))[0], 403)
   } finally { supabase.from = original }
   const op = ler('../src/routes/operator.js')
-  assert.match(op, /const pendingRaw = \(req\.mensalidadeVencida \? \[\] :/); assert.match(op, /const legPending = req\.mensalidadeVencida \? \[\] :/)
+  assert.match(op, /const semNovos = req\.mensalidadeVencida \|\| req\.vendedor\?\.pausado;/)
+  assert.match(op, /const pendingRaw = \(semNovos \? \[\] :/); assert.match(op, /const legPending = semNovos \? \[\] :/)
 })
 
 test('venda do Caixa em aberto: serviço futuro, a receber ou repasse a pagar', () => {
@@ -82,7 +83,7 @@ test('loja sai do ar sem esconder a reserva do cliente; admin protegido', () => 
   assert.match(ler('../../turista/src/loja/AppDaLoja.jsx'), /Ver minha reserva/)
   assert.match(ler('../src/routes/admin.js'), /router\.use\('\/mensalidades', requireAdmin, adminMensalidades\)/)
   const layout = ler('../../operador/src/components/layout/Layout.jsx')
-  assert.match(layout, /podeConcluir = restrito && concluindo && textoAbertos\(m\.abertos\)/); assert.match(layout, /if \(restrito && !podeConcluir\) \{\s+return <BloqueioMensalidade/)
+  assert.match(layout, /podeConcluir = cobrir && concluindo && textoAbertos\(m\.abertos\)/); assert.match(layout, /cobrir = restrito && !vendedor/); assert.match(layout, /if \(cobrir && !podeConcluir\) \{\s+return <BloqueioMensalidade/)
   for (const f of ['../src/routes/mensalidade.js', '../src/routes/agencyStores.js']) assert.match(ler(f), /action_type: 'update'/, 'tipo aceito pelo banco')
   assert.doesNotMatch(ler('../src/routes/settings.js'), /mensalidade_pix/, 'chave Pix não é pública')
   assert.equal(linkZap('(88) 99999-0002'), 'https://wa.me/5588999990002')

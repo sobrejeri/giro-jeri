@@ -2,11 +2,12 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
+import { NAV_VENDEDOR } from '../vendedores/NavVendedor'
 import { AREA_EMPRESA } from '../../../../api/src/lib/areaEmpresa.js'
 
 // Menu do operador de ESTACIONAMENTO (segmento parking) — espelha o mockup.
@@ -28,6 +29,7 @@ const NAV = [
   // PDV da agência
   { to: '/caixa',      icon: Tag,             label: 'Caixa',        seg: 'tours'   }, // vender + extrato
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
+  { to: '/vendedores', icon: Users,           label: 'Vendedores',   seg: 'tours', equipe: true },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
   { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // passeios, rotas e veículos
   { to: '/catalogo',   icon: PackagePlus,     label: 'Meu catálogo', seg: 'tours'   }, // o que a própria agência cria
@@ -68,11 +70,13 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   })
   const mensalidade = useMensalidade().data, vencida = !!mensalidade?.bloqueada
   const daEmpresa = !!perfil?.company_id
+  const vendedor = user?.user_type === 'seller'
   // Admin no painel Empresa: o menu mostra só o painel da empresa (antes
   // continuava mostrando o menu de Passeios, o que confundia).
   const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
+    : vendedor ? NAV_VENDEDOR
     : ehParking ? NAV_PARKING
-    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.plano || temPlanos(mensalidade)))
+    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade)))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
   const pendencias = usePendencias({ ativo: isAdmin })
@@ -172,7 +176,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
             </div>
             <div className="min-w-0">
               <p className="flex items-center gap-1 text-sm font-medium text-gray-900"><span className="truncate">{name || 'Operador'}</span><VerifiedBadge tipo={seloDe(user?.user_type)} size={14} /></p>
-              <p className="text-xs text-gray-400 truncate">{profile?.email || user?.email || ''}</p>
+              <p className="text-xs text-gray-400 truncate">{vendedor ? `Vendas · ${profile?.agencia?.nome || user?.agencia?.nome || 'agência'}` : profile?.email || user?.email || ''}</p>
             </div>
           </NavLink>
           <button

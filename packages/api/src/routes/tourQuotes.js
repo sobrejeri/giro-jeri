@@ -22,6 +22,7 @@ import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, 
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
+import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js'
 
 const router = Router()
 
@@ -227,7 +228,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
     const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
-    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(visiveis, req.user), { admin: req.user.user_type === 'admin' }))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await cotacoesDoVendedor(req, 'passeio', visiveis), req.user), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 
@@ -272,6 +273,7 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
     if (error?.message === 'turiva_cotacao_horario_passado') return res.status(409).json({ error: 'O horário do serviço já passou ou está indisponível. Solicite uma nova cotação.' })
     if (error) return res.status(500).json({ error: error.message })
     if (!data)  return res.status(409).json({ error: 'Cotação já respondida por outro operador.' })
+    await registrarCotacao(req, 'passeio', data.id)
 
     if (!propostaManual) {
       const loja = await lojaDaCotacao(data.id)

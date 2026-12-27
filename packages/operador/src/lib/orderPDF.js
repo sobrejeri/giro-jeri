@@ -172,6 +172,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   const contato = [documento, operador?.phone && `Tel: ${foneLegivel(operador.phone)}`].filter(Boolean).join('  ·  ')
   if (contato) yc = escrever(quebrar(contato, 98, 8), xNome, yc, 8, MUTED) + 0.6
   yc = escrever(quebrar([operador?.address, operador?.cep && `CEP: ${operador.cep}`, 'Jericoacoara — CE'].filter(Boolean).join(' · '), 98, 8), xNome, yc, 8, MUTED)
+  if (booking.vendedor?.nome) yc = escrever(quebrar(`Vendedor: ${booking.vendedor.nome}${booking.vendedor.phone ? `  ·  Tel: ${foneLegivel(booking.vendedor.phone)}` : ''}`, 98, 8), xNome, yc + 0.6, 8, INK, 'bold')
   rotulo('Ordem de serviço', W - M, 12, MUTED, { align: 'right' })
   escrever(limpo(booking.booking_code), W - M, 16, 15, INK, 'bold', { align: 'right' })
   escrever(`Emitida em ${emitida}`, W - M, 23.4, 7.5, MUTED, 'normal', { align: 'right' })

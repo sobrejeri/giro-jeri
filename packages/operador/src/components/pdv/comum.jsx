@@ -4,6 +4,8 @@ import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff, Pencil, Check } from 'lucide-react'
 import { api } from '../../lib/api'
+import { useAuth } from '../../contexts/AuthContext'
+import { ehVendedor } from '../../lib/vendedores'
 
 // Peças comuns do PDV da agência (Vender, Balanço, Clientes).
 export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -118,11 +120,11 @@ export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = t
 }
 export const Rotulo = ({ t, children, className = '' }) => <label className={'block min-w-0 text-[13px] font-semibold text-gray-600 ' + className}>{t}{children}</label>
 export function RodapeValor({ total, repasse = 0, children, pronto = true }) {
-  const liquido = Math.round((total - repasse) * 100) / 100
+  const liquido = Math.round((total - repasse) * 100) / 100, vendedor = ehVendedor(useAuth().user)
   return <div className="sticky -bottom-5 -mx-5 mt-4 border-t border-gray-100 bg-white px-5 pb-5 pt-3">
     {total > 0 && <div className="mb-3 flex items-end justify-between gap-3">
       <div className="text-[12px] leading-tight text-gray-500"><p>Total {brl(total)}</p>{repasse > 0 && <p>Repasses − {brl(repasse)}</p>}</div>
-      <div className="text-right"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Você recebe</p>
+      <div className="text-right"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{vendedor ? 'A agência recebe' : 'Você recebe'}</p>
         <p className={'text-xl font-bold tabular-nums ' + (liquido < 0 ? 'text-red-600' : 'text-emerald-600')}>{brl(liquido)}</p></div>
     </div>}
     {pronto ? children : <p className="rounded-xl bg-gray-100 py-3 text-center text-[13px] font-semibold text-gray-500">Preencha as etapas para concluir</p>}
@@ -133,7 +135,7 @@ const dataCurta = (d) => d ? d.split('-').reverse().slice(0, 2).join('/') : ''
 
 export function MovimentoModal({ tipo, onClose, onFeito }) {
   const qc = useQueryClient()
-  const despesa = tipo === 'despesa'
+  const despesa = tipo === 'despesa', vendedor = ehVendedor(useAuth().user)
   const [f, setF] = useState({ description: '', total: '', payment_method: 'pix', status: 'paid', customer_name: '', customer_phone: '', cpf: '',
     service_id: '', outro: false, data: hojeISO(), hora: '', embarque: '', veiculo: '', opcional: '', exNome: '', exTel: '', exPix: '', repasse: '', repassePago: false, repasseForma: 'pix', passageiros: [] })
   const [erro, setErro] = useState(null)
@@ -159,7 +161,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
         detalhes: { service_id: f.service_id || null, cliente_cpf: cpfDig || undefined, ...(f.passageiros.length ? { passageiros: passageirosParaEnvio(f.passageiros) } : {}),
           data_hora: f.data ? f.data + (f.hora ? 'T' + f.hora : '') : null, embarque: f.embarque || undefined, veiculo: f.veiculo || undefined, opcional: f.opcional || undefined,
           ...(temEx ? { executor: { nome: f.exNome || undefined, telefone: f.exTel || undefined, pix: f.exPix || undefined } } : {}),
-          ...(f.repasse ? { repasse: repasseParaEnvio(repasse, f.repassePago, f.repasseForma) } : {}) } })
+          ...(f.repasse ? { repasse: repasseParaEnvio(repasse, f.repassePago, vendedor ? 'dinheiro' : f.repasseForma) } : {}) } })
     },
     onSuccess: mov => { qc.invalidateQueries({ queryKey: ['pdv'] }); onFeito ? onFeito(mov) : onClose() }, onError: e => setErro(e.message),
   })
@@ -226,7 +228,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
             <Rotulo t="Motorista/executor *"><input value={f.exNome} onChange={e => set('exNome', e.target.value)} maxLength={120} placeholder="Nome" className={campo}/></Rotulo>
             <Rotulo t="WhatsApp"><input value={f.exTel} onChange={e => set('exTel', e.target.value)} inputMode="tel" placeholder="(88) 9…" className={campo}/></Rotulo>
           </div>
-          <Rotulo t="Chave Pix"><input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" className={campo}/></Rotulo>
+          {!vendedor && <Rotulo t="Chave Pix"><input value={f.exPix} onChange={e => set('exPix', e.target.value)} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" className={campo}/></Rotulo>}
           <div className="grid grid-cols-2 items-end gap-2">
             <Rotulo t="Repasse *"><input value={f.repasse} onChange={e => set('repasse', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo>
             <label className="flex h-[46px] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700"><input type="checkbox" checked={f.repassePago} onChange={e => set('repassePago', e.target.checked)} className="h-4 w-4"/>Já paguei</label>
@@ -247,6 +249,8 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
 // Só envia a forma quando muda a conta da gaveta.
 export const repasseParaEnvio = (valor, pago, forma) => ({ valor, pago: !!pago, ...(pago && forma === 'dinheiro' ? { forma } : {}) })
 export function FormaRepasse({ valor, onChange }) {
+  // Vendedor só paga repasse com o dinheiro da gaveta; em Pix, quem paga é a agência.
+  if (ehVendedor(useAuth().user)) return <p className="rounded-lg bg-white p-2.5 text-[12px] text-gray-600 ring-1 ring-gray-200">Pago com o dinheiro da sua gaveta. Repasse em Pix é com a agência.</p>
   return <div><p className="mb-1 text-[12px] font-semibold text-gray-600">Como você pagou o repasse?</p>
     <div className="grid grid-cols-2 gap-1.5">{[['pix', 'Pix'], ['dinheiro', 'Dinheiro da gaveta']].map(([k, rot]) =>
       <button key={k} type="button" aria-pressed={(valor || 'pix') === k} onClick={() => onChange(k)} className={'h-10 rounded-lg border text-[12px] font-semibold ' + ((valor || 'pix') === k ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700')}>{rot}</button>)}</div></div>
@@ -257,7 +261,8 @@ export function FormaRepasse({ valor, onChange }) {
 export function BaixaModal({ baixa, onClose }) {
   const qc = useQueryClient()
   const rep = baixa.tipo === 'repasse'
-  const [forma, setForma] = useState(rep ? 'pix' : (baixa.mov.payment_method || 'pix'))
+  const vendedor = ehVendedor(useAuth().user)
+  const [forma, setForma] = useState(rep ? (vendedor ? 'dinheiro' : 'pix') : (baixa.mov.payment_method || 'pix'))
   const { travado } = useCaixaParaDinheiro()
   const m = useMutation({
     mutationFn: () => rep ? api.pdvPagarRepasse(baixa.movimento_id, { indice: baixa.indice, forma }) : api.pdvAtualizarMovimento(baixa.mov.id, { status: 'paid', payment_method: forma }),
@@ -267,7 +272,7 @@ export function BaixaModal({ baixa, onClose }) {
   return <Modal titulo={titulo} onClose={onClose}>
     <div className="mb-4 rounded-xl bg-gray-50 p-3"><p className="text-sm text-gray-600">{rep ? [baixa.executor, baixa.servico].filter(Boolean).join(' · ') : baixa.mov.description}</p>
       <p className="text-xl font-bold tabular-nums text-gray-900">{brl(rep ? baixa.valor : baixa.mov.total)}</p>
-      {rep && baixa.pix && <p className="mt-1 break-all text-[13px] text-gray-600">Chave Pix: <strong>{baixa.pix}</strong></p>}</div>
+      {rep && baixa.pix && !vendedor && <p className="mt-1 break-all text-[13px] text-gray-600">Chave Pix: <strong>{baixa.pix}</strong></p>}</div>
     {travado ? <AvisoCaixaDinheiro/> : <>
       {rep ? <FormaRepasse valor={forma} onChange={setForma}/> : <EscolhaForma valor={forma} onChange={setForma}/>}
       {m.isError && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{m.error.message}</p>}
@@ -278,6 +283,7 @@ export function BaixaModal({ baixa, onClose }) {
 // Recibo: mostra, envia no WhatsApp do cliente e imprime. `consulta` = aberto
 // pelo Extrato, e não logo depois de registrar.
 export function ReciboModal({ movimentoId, onClose, consulta = false }) {
+  const { user } = useAuth()
   const [baixa, setBaixa] = useState(null)
   const { data, isLoading } = useQuery({ queryKey: ['pdv', 'recibo', movimentoId], queryFn: () => api.pdvRecibo(movimentoId) })
   const mov = data?.movimento
@@ -300,7 +306,7 @@ export function ReciboModal({ movimentoId, onClose, consulta = false }) {
       </div>}
       {mov.status !== 'cancelled' && data.os_executor && ((data.executores || []).length > 0 || mov.detalhes?.veiculo || mov.detalhes?.data_hora || mov.detalhes?.horario || (mov.items || []).some(i => i.veiculo || i.opcional)) && <div className="mt-4 rounded-xl bg-gray-50 p-3">
         <p className="text-sm font-bold text-gray-900">Ordem de serviço (OS)</p>
-        <p className="text-xs text-gray-500">Para o executor vai o repasse e a chave Pix; para o cliente, só o serviço e o valor.</p>
+        <p className="text-xs text-gray-500">Para o executor vai o repasse{ehVendedor(user) ? '' : ' e a chave Pix'}; para o cliente, só o serviço e o valor.</p>
         <div className="mt-2 grid gap-2">
           {(data.executores?.length ? data.executores : [{ nome: null, telefone: null, texto: data.os_executor }]).map((e, k) =>
             <a key={k} href={linkZap(e.telefone, e.texto)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 rounded-xl bg-gray-900 py-2.5 text-[13px] font-bold text-white"><MessageCircle size={15} aria-hidden="true"/>OS para {e.nome || 'o executor'}</a>)}
@@ -328,9 +334,10 @@ function imprimir(texto) {
 // Barra do caixa: situação + abrir/fechar.
 export function BotaoCaixa({ compacto }) {
   const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa() })
-  const [aberto, setAberto] = useState(false)
+  const [aberto, setAberto] = useState(false), { user } = useAuth()
   if (data?.available === false) return null
   const caixa = data?.caixa
+  if (!caixa && user?.vendedor?.pausado) return null // desativado só fecha o que ficou aberto
   return <>
     <button type="button" onClick={() => setAberto(true)} className={'inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold ' + (caixa ? 'border border-emerald-300 bg-emerald-50 text-emerald-800' : 'bg-gray-900 text-white')}>
       <Wallet size={16} aria-hidden="true"/>{caixa ? (compacto ? <><span className="lg:hidden">Fechar caixa</span><span className="hidden lg:inline">Caixa aberto · Fechar</span></> : 'Caixa aberto · Fechar') : 'Abrir caixa'}
@@ -352,23 +359,23 @@ export function TopoPdv({ atalhos = [] }) {
   const v = n => oculto ? 'R$ ••••' : brl(n)
   const alternar = () => { setOculto(o => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem storage */ } return !o }) }
   return <div className="rounded-3xl bg-[#121214] p-3 text-white">
-    <div className="grid grid-cols-[1.4fr_1fr] gap-2">
-      <div className="rounded-2xl bg-white/[0.07] p-3.5">
+    <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
+      <div className="rounded-2xl bg-white/[0.07] p-3.5 max-[359px]:p-2.5">
         <p className="flex items-center gap-1.5 text-[12px] text-white/60"><span className={'h-2 w-2 rounded-full ' + (caixa ? 'bg-emerald-400' : 'bg-white/30')} aria-hidden="true"/>{caixa ? 'Caixa aberto' : 'Caixa fechado'}</p>
         <p className="mt-1 text-[11px] uppercase tracking-wide text-white/50">{caixa ? 'Saldo do turno' : 'Saldo de hoje'}</p>
-        <p className="text-[22px] font-bold leading-tight">{v(r.balanco)}</p>
+        <p className="text-[22px] font-bold leading-tight max-[359px]:text-[18px]">{v(r.balanco)}</p>
         {(r.repasses > 0 || r.repasses_pendentes > 0) && <p className="text-[12px] text-white/60">Líquido <strong className="text-emerald-400">{v(r.liquido)}</strong></p>}
         <button type="button" onClick={() => setCaixaModal(true)} className="mt-2 text-[13px] font-semibold text-sky-400">{caixa ? 'Fechar caixa' : 'Abrir caixa'}</button>
       </div>
-      <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5">
+      <div className="flex flex-col justify-between rounded-2xl bg-white/[0.07] p-3.5 max-[359px]:p-2.5">
         <div className="flex items-start justify-between"><p className="text-[12px] text-white/60">Vendas</p>
           <button type="button" onClick={alternar} aria-label={oculto ? 'Mostrar valores' : 'Esconder valores'} className="-m-1 p-1 text-white/70">{oculto ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div>
-        <p className="text-[15px] font-bold">{v(r.vendas)}</p>
+        <p className="text-[15px] font-bold max-[359px]:text-[13px]">{v(r.vendas)}</p>
         <p className="text-[12px] text-white/60">A receber</p><p className="text-[14px] font-semibold text-amber-300">{v(r.a_receber)}</p>
       </div>
     </div>
-    {atalhos.length > 0 && <div className="mt-2 grid grid-cols-4 gap-2">{atalhos.map(([Ic, rot, acao]) =>
-      <button key={rot} type="button" onClick={acao} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[11px] font-semibold tracking-tight text-white/90 active:bg-white/15">
+    {atalhos.length > 0 && <div className={'mt-2 grid gap-2 ' + (atalhos.length === 3 ? 'grid-cols-3' : 'grid-cols-4')}>{atalhos.map(([Ic, rot, acao]) =>
+      <button key={rot} type="button" onClick={acao} className={(atalhos.length === 3 ? 'h-20' : 'aspect-square') + ' flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-white/[0.07] text-[11px] font-semibold tracking-tight text-white/90 active:bg-white/15 max-[359px]:text-[10px]'}>
         <Ic size={20} aria-hidden="true"/>{rot}</button>)}</div>}
     {caixaModal && <CaixaModal caixa={caixa} onClose={() => setCaixaModal(false)}/>}
   </div>

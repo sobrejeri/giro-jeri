@@ -11,6 +11,7 @@ import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSi
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
 import { anexarPctDoSinal } from '../services/lojaPedidos.js';
+import { comVendedor } from '../services/vendedores.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
 import {
   calculatePrivateTour,
@@ -97,8 +98,9 @@ router.get('/conversations', authenticate, async (req, res, next) => {
     if (ehOperador)     bq = bq.eq('operator_id', u.id);
     else if (ehTurista) bq = bq.eq('user_id', u.id);
     else if (ehAdmin)   bq = bq.in('id', adminBookingIds);
-    const { data: bookings, error: be } = await bq;
+    const { data: todas, error: be } = await bq;
     if (be) throw be;
+    const bookings = req.vendedor ? await comVendedor(req, todas || []) : todas;
     const ids = (bookings || []).map((b) => b.id);
     if (!ids.length) return res.json([]);
 
@@ -526,8 +528,9 @@ async function controleSinal(req,acao,centavos=null){
 }
 router.get('/controle/sinais',authenticate,requireOperator,async(req,res,next)=>{
   try {
-    const lista=await controleSinal(req,'listar');
+    let lista=await controleSinal(req,'listar');
     if(!Array.isArray(lista))return res.sendStatus(403);
+    if(req.vendedor)lista=await comVendedor(req,lista);
     res.set('Cache-Control','no-store').json({lista});
   }catch(e){next(e)}
 });

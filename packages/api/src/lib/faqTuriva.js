@@ -25,9 +25,14 @@ for (const item of FAQ_TURIVA) {
 
 export const encontrarFAQ = (perfil, pergunta) => indices.get(perfil)?.get(normalizarPergunta(pergunta)) || null;
 
-export function responderFAQ(perfil, pergunta) {
+// Vendedor da agência: vale só o que é igual para os dois (pedidos e caixa). O
+// resto (plano, loja, repasse, financeiro, recusa) muda para ele: quem responde
+// é a IA, que sabe com quem fala.
+export const serveAoVendedor = (item) => /^\/(dashboard|caixa)\b/.test(item.link?.[1] || '') && !/recusar/.test(normalizarPergunta(item.perguntas.join(' ')));
+
+export function responderFAQ(perfil, pergunta, vendedor = false) {
   const item = encontrarFAQ(perfil, pergunta);
-  if (!item) return null;
+  if (!item || (vendedor && !serveAoVendedor(item))) return null;
   return item.resposta + (item.link ? '\n\n[' + item.link[0] + '](' + item.link[1] + ')' : '');
 }
 

@@ -4309,6 +4309,9 @@ export function notifyBookingPaid(booking, payment = null) {
       body:        sinal
         ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ''}`
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
+      // O que a Turiva repassa é assunto da agência.
+      corpoVendedor: sinal?.repasse > 0
+        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.` : null,
     })
     // WhatsApp pra coop: cliente pagou, hora de confirmar/despachar.
     avisoOperadorInterno.then(() => notifyOperatorPaymentReceived(supabase, booking, sinal)).catch((err) =>

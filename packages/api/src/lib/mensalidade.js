@@ -70,7 +70,13 @@ const CONCLUIR = [
   `PATCH /api/operator/pdv/movimentos/${ID}`,
   `POST /api/operator/pdv/movimentos/${ID}/repasse-pago`,
   `POST /api/operator/pdv/caixa/(abrir|fechar)`,
-  `POST /api/operator/pdv/caixas/${ID}/contagem`,
+  `POST /api/operator/pdv/caixas/${ID}/(contagem|conferir)`,
+  `POST /api/operator/pdv/movimentos/${ID}/manter`,
+  // Equipe: bloquear, remover e acertar comissão. Cadastrar vendedor novo, não.
+  `(PATCH|DELETE) /api/operator/vendedores/${ID}`,
+  `POST /api/operator/vendedores/${ID}/comissoes`,
+  `DELETE /api/operator/vendedores/${ID}/comissoes/${ID}`,
+  `POST /api/operator/vendedores/reservas/${ID}`,
   'POST /api/operator/pdv/despesas',
   'POST /api/operator/mensalidade/(ja-paguei|pix)',
 ].map((r) => new RegExp(`^${r}/?$`));

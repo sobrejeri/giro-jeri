@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Minus, Trash2, ShoppingBasket, Loader2, Store, UserPlus, ChevronRight, X, PlusCircle, MinusCircle, Receipt, Users } from 'lucide-react'
 import Carrossel from '../components/Carrossel'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import { useNavigate } from 'react-router-dom'
 import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, repasseParaEnvio } from '../components/pdv/comum'
 
@@ -15,7 +17,8 @@ export default function PdvVender({ abas, onExtrato }) {
   const [cesta, setCesta] = useState([]) // { key, service_id, name, qty, unit_price, cover }
   const [modal, setModal] = useState(null) // 'checkout' | 'livre' | 'despesa' | { recibo }
   const [cestaAberta, setCestaAberta] = useState(false)
-  const navigate = useNavigate()
+  const navigate = useNavigate(), { user } = useAuth()
+  const semDespesa = ehVendedor(user) && !user.vendedor?.pode_despesas // a agência libera por pessoa
   const { data: catalogo = [], isLoading } = useQuery({ queryKey: ['pdv', 'catalogo'], queryFn: () => api.pdvCatalogo() })
   const termo = busca.trim().toLowerCase()
   const achados = useMemo(() => termo ? catalogo.filter(s => s.name.toLowerCase().includes(termo)) : [], [catalogo, termo])
@@ -90,10 +93,10 @@ export default function PdvVender({ abas, onExtrato }) {
       <div className="hidden items-center gap-2 lg:flex">
         <BotaoCaixa/>
         <button type="button" onClick={() => setModal('livre')} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-4 text-sm font-bold text-emerald-700 hover:bg-emerald-50"><PlusCircle size={16} aria-hidden="true"/>Lançamento</button>
-        <button type="button" onClick={() => setModal('despesa')} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-red-300 bg-white px-4 text-sm font-bold text-red-600 hover:bg-red-50"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>
+        {semDespesa ? null : <button type="button" onClick={() => setModal('despesa')} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-red-300 bg-white px-4 text-sm font-bold text-red-600 hover:bg-red-50"><MinusCircle size={16} aria-hidden="true"/>Nova despesa</button>}
       </div>
       {/* Celular: cartão escuro com o saldo do dia e atalhos quadrados (referência: apps de banco) */}
-      <div className="px-4 pt-3 lg:hidden"><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], [MinusCircle, 'Despesa', () => setModal('despesa')], [Receipt, 'Extrato', () => (onExtrato ? onExtrato() : navigate('/caixa?aba=extrato', { replace: true }))], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
+      <div className="px-4 pt-3 lg:hidden"><TopoPdv atalhos={[[PlusCircle, 'Lançamento', () => setModal('livre')], ...(semDespesa ? [] : [[MinusCircle, 'Despesa', () => setModal('despesa')]]), [Receipt, 'Extrato', () => (onExtrato ? onExtrato() : navigate('/caixa?aba=extrato', { replace: true }))], [Users, 'Clientes', () => navigate('/clientes', { replace: true })]]}/></div>
     </div>
     <div className="flex min-h-0 flex-1 lg:mt-4 lg:gap-5">
       <section className="min-w-0 flex-1 py-4 pb-28 lg:py-0">
@@ -132,6 +135,7 @@ export default function PdvVender({ abas, onExtrato }) {
 }
 
 function Checkout({ cesta, total, onClose, onFeito }) {
+  const vendedor = ehVendedor(useAuth().user)
   const qc = useQueryClient()
   const [forma, setForma] = useState('pix')
   const [pendente, setPendente] = useState(false)
@@ -160,7 +164,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
         items: cesta.map(i => ({ service_id: i.service_id, name: i.name, qty: i.qty, unit_price: paraNumero(i.unit_price),
           ...(i.veiculo ? { veiculo: i.veiculo } : {}), ...(i.opcional ? { opcional: i.opcional } : {}),
           ...(i.exNome || i.exTel || i.exPix ? { executor: { nome: i.exNome || undefined, telefone: i.exTel || undefined, pix: i.exPix || undefined } } : {}),
-          ...(i.repasse ? { repasse: repasseParaEnvio(paraNumero(i.repasse), i.repassePago, i.repasseForma) } : {}) })),
+          ...(i.repasse ? { repasse: repasseParaEnvio(paraNumero(i.repasse), i.repassePago, vendedor ? 'dinheiro' : i.repasseForma) } : {}) })),
         payment_method: forma, status: pendente ? 'pending' : 'paid', service_date: data || null, cliente_id: c?.id || null,
         detalhes: { horario: horario || null, embarque: embarque || undefined, cliente_cpf: cpfDig || undefined, ...(passageiros.length ? { passageiros: passageirosParaEnvio(passageiros) } : {}) },
       })
@@ -236,6 +240,7 @@ const listaE = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.len
 // Detalhes da OS de cada serviço da cesta: veículo/opcional, executor, Pix e
 // repasse. Abre sozinho enquanto faltar algo obrigatório.
 function DetalhesItem({ item: i, opcoes, onChange }) {
+  const vendedor = ehVendedor(useAuth().user)
   const falta = faltaOS(i)
   const [aberto, setAberto] = useState(falta.length > 0)
   const [digitar, setDigitar] = useState(false)
@@ -264,7 +269,7 @@ function DetalhesItem({ item: i, opcoes, onChange }) {
         <label className={rot}>Motorista/executor *<input value={i.exNome || ''} onChange={e => onChange({ exNome: e.target.value })} maxLength={120} placeholder="Nome" aria-label={'Executor de ' + i.name} className={campoP + borda(String(i.exNome || '').trim()) + ' mt-0.5'}/></label>
         <label className={rot}>WhatsApp<input value={i.exTel || ''} onChange={e => onChange({ exTel: e.target.value })} inputMode="tel" placeholder="(88) 9…" aria-label={'WhatsApp do executor de ' + i.name} className={campoP + borda(true) + ' mt-0.5'}/></label>
       </div>
-      <label className={rot}>Chave Pix<input value={i.exPix || ''} onChange={e => onChange({ exPix: e.target.value })} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" aria-label={'Chave Pix do executor de ' + i.name} className={campoP + borda(true) + ' mt-0.5'}/></label>
+      {!vendedor && <label className={rot}>Chave Pix<input value={i.exPix || ''} onChange={e => onChange({ exPix: e.target.value })} maxLength={140} placeholder="CPF, telefone, e-mail ou aleatória" aria-label={'Chave Pix do executor de ' + i.name} className={campoP + borda(true) + ' mt-0.5'}/></label>}
       <div className="grid grid-cols-2 items-end gap-2">
         <label className={rot}>Repasse *<input value={i.repasse || ''} onChange={e => onChange({ repasse: mascaraDinheiro(e.target.value) })} inputMode="numeric" placeholder="R$ 0,00" aria-label={'Repasse de ' + i.name} className={campoP + borda(String(i.repasse || '').trim() && !falta.includes('repasse menor que o valor')) + ' mt-0.5'}/></label>
         <label className="flex h-9 items-center gap-1.5 text-[12px] text-gray-700"><input type="checkbox" checked={!!i.repassePago} onChange={e => onChange({ repassePago: e.target.checked })} className="h-4 w-4"/>Repasse pago</label>

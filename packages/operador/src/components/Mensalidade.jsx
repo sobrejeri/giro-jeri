@@ -19,7 +19,7 @@ export function useMensalidade() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const q = useQuery({
-    queryKey: ['mensalidade', user?.id], queryFn: () => api.getMensalidade(), enabled: user?.user_type === 'operator',
+    queryKey: ['mensalidade', user?.id], queryFn: () => api.getMensalidade(), enabled: ['operator', 'seller'].includes(user?.user_type),
     refetchInterval: (x) => (x.state.data?.bloqueada ? 20_000 : 10 * 60_000), refetchOnWindowFocus: 'always', retry: 1,
   })
   useEffect(() => {

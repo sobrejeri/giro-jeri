@@ -32,6 +32,7 @@ export const comparacao = (comissao, sinal = false, valor = textoComissao(comiss
   ['Loja com a sua marca', true, true],
   ['Cliente reserva e paga na sua loja', true, true],
   ['Meu catálogo, caixa, clientes e agenda', true, true],
+  ['Vendedores ativos', '1', 'Sem limite'],
   ['Serviços com valor fixo', true, true],
   ['Pedidos de cotação, da sua loja e do site da Turiva', false, true],
   ...(sinal ? [['Sinal que o cliente paga na sua loja', '15%', 'Você escolhe']] : []),

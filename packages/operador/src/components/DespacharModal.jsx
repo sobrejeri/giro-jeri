@@ -12,6 +12,8 @@ import Button from './ui/Button'
 import { orderPDFBase64 } from '../lib/orderPDF'
 import { TIPOS_PIX } from './ConfirmarExecutor'
 import { nomeServico, pessoas } from '../lib/textos'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import { PAPEIS, papelExecutor, papelSugerido } from '../lib/papelExecutor'
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -111,6 +113,8 @@ function TransferDispatchModal(props) {
 }
 
 function ManualDispatchModal({ booking, operador, onClose, onDone }) {
+  // CPF, Pix e repasse de quem executa são da agência: o vendedor só escala.
+  const vendedor = ehVendedor(useAuth().user)
   const [form, setForm]     = useState(FORM_VAZIO)
   const [errMsg, setErrMsg] = useState('')
   // Confirmação ao tentar fechar (X, backdrop ou Esc): abrir o despacho já
@@ -150,7 +154,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
       // OS em PDF sai em segundo plano — falha aqui não desfaz o despacho.
       const snapshot = booking
       const formSnap = { ...vars }
-      if (!booking.fechamento_whatsapp) (async () => {
+      if (!booking.fechamento_whatsapp && !vendedor) (async () => {
         try {
           const pdf = await orderPDFBase64(snapshot, formSnap, operador)
           if (pdf) await api.sendOsPdf(vars.id, pdf)
@@ -192,7 +196,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
     assignMut.mutate({ id: booking.id, ...dados, real_vehicle_text })
   }
 
-  const direto = saldoDireto(booking, form.executor_role)
+  const direto = vendedor || saldoDireto(booking, form.executor_role)
   const canDispatch = podeDespachar(form, direto)
   const papel = papelExecutor(form.executor_role)
   const quem = papel.nome.toLowerCase()
@@ -338,7 +342,9 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         </div>
 
-        {direto ? (
+        {vendedor ? (
+          <p className="rounded-xl bg-gray-50 p-3 text-[13px] text-gray-600">CPF, chave Pix e repasse de quem executa ficam com a agência.</p>
+        ) : direto ? (
           <p className="text-sm text-gray-600">{booking.saldo?.saldo_centavos === 0 ? 'O cliente já pagou o valor completo pela sua loja: não há nada a cobrar no embarque. Acerte o pagamento do motorista direto com ele.' : 'O cliente paga o saldo diretamente ao motorista. Após o embarque, registre o recebimento em Saldos presenciais.'}</p>
         ) : (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">

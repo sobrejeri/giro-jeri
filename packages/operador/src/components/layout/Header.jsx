@@ -3,6 +3,7 @@ import { Menu } from 'lucide-react'
 import NotificationBell from '../NotificationBell'
 import InboxChat from '../InboxChat'
 import { useAuth } from '../../contexts/AuthContext'
+import { Avatar } from '../vendedores/pecas'
 import { usePendencias } from '../../lib/pendencias'
 
 const TITLES = {
@@ -25,6 +26,7 @@ const TITLES = {
   '/caixa':      'Caixa',
   '/clientes':   'Clientes',
   '/loja':       'Minha loja',
+  '/vendedores': 'Vendedores',
   '/plano':      'Meu plano',
   '/manual':     'Manual',
   '/reputacao':  'Reputação',
@@ -35,13 +37,21 @@ const TITLES = {
 
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
-  const title = TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : pathname.startsWith('/manual/') ? 'Manual' : 'Painel Operacional')
+  const title = TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : pathname.startsWith('/manual/') ? 'Manual' : pathname.startsWith('/vendedores/') ? 'Vendedor' : 'Painel Operacional')
   // No celular o seletor de painel fica dentro do menu fechado: a bolinha
   // aparece também no botão do menu quando algum painel tem pendência.
   const { user } = useAuth()
   const isAdmin = user?.user_type === 'admin'
   const pendencias = usePendencias({ ativo: isAdmin })
   const temPendencia = isAdmin && (pendencias.tours > 0 || pendencias.parking > 0)
+
+  // Vendedor: no celular, o rosto abre o menu e o nome diz de qual agência é.
+  if (user?.user_type === 'seller') return <header className="flex h-16 shrink-0 items-center gap-2 bg-white px-4 sm:px-6 lg:border-b lg:border-gray-100">
+    <button type="button" onClick={onMenu} aria-label="Abrir menu" className="flex min-w-0 items-center gap-2.5 rounded-full text-left lg:hidden"><Avatar pessoa={{ id: user.id, nome: user.full_name, foto: user.profile_photo_url }}/>
+      <span className="min-w-0"><span className="block truncate text-[15px] font-bold leading-tight text-gray-900">{user.full_name}</span><span className="block truncate text-[12px] text-gray-500">Vendas · {user.agencia?.nome || 'agência'}</span></span></button>
+    <h1 className="hidden truncate text-lg font-semibold text-gray-900 lg:block">{pathname === '/financeiro' ? 'Minhas vendas' : title}</h1>
+    <div className="ml-auto flex shrink-0 items-center gap-1"><InboxChat/><NotificationBell bookingsPath="/reservas"/></div>
+  </header>
 
   return (
     <header className="h-16 flex items-center gap-2 px-4 sm:px-6 bg-white border-b border-gray-100 flex-shrink-0">

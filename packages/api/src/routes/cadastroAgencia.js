@@ -21,7 +21,7 @@ import { linkSenhaPainel } from '../services/whatsapp.js';
 import { iniciarMensalidade } from './mensalidade.js';
 
 const CHAVE_ABERTO = 'cadastro_agencias_aberto';
-const TIPOS_PAINEL = ['operator', 'agency', 'admin', 'finance', 'company'];
+const TIPOS_PAINEL = ['operator', 'seller', 'agency', 'admin', 'finance', 'company'];
 const EM_ABERTO = ['pendente', 'correcao'];
 const INDISPONIVEL = { error: 'O cadastro de agências ainda não foi liberado no banco. Rode o comando no Supabase.' };
 const digitos = (v) => String(v || '').replace(/\D/g, '');
@@ -116,7 +116,7 @@ cadastroPublico.post('/enviar', comToken(async (req, res, phone) => {
   if (eR) throw eR;
   if ((regioes || []).length !== d.region_ids.length) return recusa(res, 400, 'Escolha as cidades da lista.', 'region_ids');
   const [docs, email, arroba] = await Promise.all([
-    supabase.from('users').select('document_number').in('user_type', TIPOS_PAINEL).not('document_number', 'is', null),
+    supabase.from('users').select('document_number, user_type').neq('user_type', 'tourist').not('document_number', 'is', null),
     supabase.from('users').select('id').ilike('email', d.email.replace(/[\\%_]/g, '\\$&')).limit(1),
     supabase.from('users').select('id').eq('username', d.username).limit(1),
   ]);
@@ -193,7 +193,7 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
   const avisos = [];
   try {
     const livreEm = async (coluna, valor) => { const r = await supabase.from('users').select('id').eq(coluna, valor).limit(1); if (r.error) throw r.error; return !r.data.length; };
-    const { data: docs, error: eD } = await supabase.from('users').select('document_number').in('user_type', TIPOS_PAINEL).not('document_number', 'is', null);
+    const { data: docs, error: eD } = await supabase.from('users').select('document_number, user_type').neq('user_type', 'tourist').not('document_number', 'is', null);
     if (eD) throw eD;
     if (docs.some((u) => digitos(u.document_number) === c.document_number)) throw Object.assign(new Error('Já existe uma conta do painel com este CNPJ/CPF.'), { status: 409 });
     if (!(await livreEm('email', c.email))) throw Object.assign(new Error('O e-mail do cadastro já está em outra conta. Peça correção para a agência trocar.'), { status: 409 });

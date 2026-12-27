@@ -241,6 +241,7 @@ export function textoRecibo(mov, agencia) {
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
   const linhas = [`*${agencia}* — Recibo ${mov.code}`, new Date(mov.created_at).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })];
   if (mov.customer_name) linhas.push('Cliente: ' + mov.customer_name);
+  if (mov.vendedor?.nome) linhas.push('Vendedor: ' + mov.vendedor.nome);
   const quando = quandoServico(mov);
   if (quando) linhas.push('Data do serviço: ' + quando);
   linhas.push('');
@@ -259,6 +260,7 @@ export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
   const quando = quandoServico(mov);
   const l = [`*ORDEM DE SERVIÇO* ${mov.code}`, `*${agencia}*`, ''];
+  if (mov.vendedor?.nome) l.push('Vendedor: ' + mov.vendedor.nome + (mov.vendedor.phone ? ' · ' + mov.vendedor.phone : ''));
   if (quando) l.push('Data: ' + quando);
   if (d.embarque) l.push('Embarque: ' + d.embarque);
   if (mov.customer_name) l.push('Cliente: ' + mov.customer_name + (para === 'executor' && mov.customer_phone ? ' · ' + mov.customer_phone : ''));

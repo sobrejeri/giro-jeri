@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Calculator, Check, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, Compass, FileText, Inbox, KeyRound, LayoutGrid,
-  Lightbulb, MapPin, MessageCircle, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Wallet, X,
+  Lightbulb, MapPin, MessageCircle, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Users, Wallet, X,
 } from 'lucide-react'
-import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS } from '../../../api/src/lib/manualAgencia.js'
+import { buscarNoManual, CHECKLIST, manualDe } from '../../../api/src/lib/manualAgencia.js'
 import { linkZap, temPlanos } from '../lib/mensalidade'
 import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import { useMensalidade } from '../components/Mensalidade'
 import { diaTurnoISO } from '../components/pdv/comum'
 import Texto from '../components/manual/Texto'
@@ -15,7 +16,7 @@ import { FotoTuriva, NomeTuriva, SUGESTOES } from '../components/manual/ChatAjud
 
 // Aba Manual: ensina a agência a usar o painel. O texto mora em
 // packages/api/src/lib/manualAgencia.js, a mesma fonte que o chat consulta.
-const ICONES = { chave: KeyRound, painel: LayoutGrid, servicos: Compass, passeio: Tag, translado: RouteIcon, loja: Store, solicitacao: Inbox, cotacao: Send, pagamento: Wallet, despacho: FileText, execucao: Play, financeiro: CheckCheck, caixa: Calculator, imprevistos: AlertTriangle, exemplo: Lightbulb }
+const ICONES = { equipe: Users, chave: KeyRound, painel: LayoutGrid, servicos: Compass, passeio: Tag, translado: RouteIcon, loja: Store, solicitacao: Inbox, cotacao: Send, pagamento: Wallet, despacho: FileText, execucao: Play, financeiro: CheckCheck, caixa: Calculator, imprevistos: AlertTriangle, exemplo: Lightbulb }
 const foto = (nome) => `${import.meta.env.BASE_URL}manual/${nome}.webp`
 const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -42,12 +43,12 @@ const Duvida = ({ d: [p, r, para, nome], aberta }) => <details open={aberta} cla
 </details>
 const lista = 'divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white'
 
-function Inicio({ lidos, feitos, itens, chat, onPerguntar, rota }) {
+function Inicio({ manual, lidos, feitos, itens, chat, onPerguntar, rota }) {
   const [termo, setTermo] = useState('')
-  const achados = useMemo(() => buscarNoManual(termo), [termo])
+  const achados = useMemo(() => buscarNoManual(termo, manual), [termo, manual])
   // Quem está lendo já entrou no painel: "Entre com a conta" fica fora da trilha.
-  const trilha = ASSUNTOS.filter((a) => a.id !== 'acesso'), proximo = trilha.find((a) => !lidos.includes(a.id)), n = trilha.filter((a) => lidos.includes(a.id)).length
-  const duvidas = rota ? DUVIDAS : DUVIDAS.filter((d) => d[2] !== '/plano')
+  const trilha = manual.assuntos.filter((a) => a.id !== 'acesso'), proximo = trilha.find((a) => !lidos.includes(a.id)), n = trilha.filter((a) => lidos.includes(a.id)).length
+  const duvidas = rota ? manual.duvidas : manual.duvidas.filter((d) => d[2] !== '/plano')
   return <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-5 lg:space-y-0">
     <div className="space-y-4 lg:col-start-2 lg:row-start-1">
       <section className="overflow-hidden rounded-3xl bg-[#121214] text-white">
@@ -76,7 +77,7 @@ function Inicio({ lidos, feitos, itens, chat, onPerguntar, rota }) {
           : <div className={lista}>{achados.assuntos.map((a) => <Assunto key={a.id} a={a} lido={lidos.includes(a.id)} detalhe={a.achou || a.grupo}/>)}{achados.duvidas.map((d) => <Duvida key={d[0]} d={d}/>)}</div>}
       </section> : <>
         <Link to="/manual/checklist" className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 hover:bg-gray-50"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gray-100 text-gray-700"><ClipboardCheck size={19} aria-hidden="true"/></span><span className="min-w-0 flex-1"><span className="block text-[15px] font-bold text-gray-900">Checklist do turno</span><span className="block text-[13px] text-gray-500">{feitos ? `${feitos} de ${itens} conferidos hoje` : `${itens} conferências para o seu dia`}</span></span><Seta/></Link>
-        {GRUPOS.map((g) => <section key={g.titulo} aria-label={g.titulo}><h2 className="mb-2 px-1 text-[17px] font-bold text-gray-900">{g.titulo}</h2><div className={lista}>{g.assuntos.map((a) => <Assunto key={a.id} a={a} lido={lidos.includes(a.id)}/>)}</div></section>)}
+        {manual.grupos.map((g) => <section key={g.titulo} aria-label={g.titulo}><h2 className="mb-2 px-1 text-[17px] font-bold text-gray-900">{g.titulo}</h2><div className={lista}>{g.assuntos.map((a) => <Assunto key={a.id} a={a} lido={lidos.includes(a.id)}/>)}</div></section>)}
         <section aria-label="Dúvidas frequentes"><h2 className="mb-2 px-1 text-[17px] font-bold text-gray-900">Dúvidas frequentes</h2><div className={lista}>{duvidas.map((d) => <Duvida key={d[0]} d={d}/>)}</div></section>
       </>}
     </div>
@@ -90,8 +91,8 @@ function Destaque({ d }) {
   return <div className="rounded-2xl bg-[#121214] p-4 text-white"><p className="text-[13px] text-white/60">{d.titulo}</p><dl className="mt-2 space-y-1.5 text-[15px]">{[['Total da reserva', d.total], ['Sinal pago no Pix', '− ' + d.sinal], ['Saldo no embarque', d.saldo]].map(([t, v], i) => <div key={t} className={'flex justify-between gap-3 ' + (i === 2 ? 'border-t border-white/15 pt-1.5 text-[17px] font-bold' : 'text-white/80')}><dt>{t}</dt><dd className="tabular-nums">{v}</dd></div>)}</dl><p className="mt-2 text-[12px] text-white/50">Valores ilustrativos.</p></div>
 }
 
-function Capitulo({ a, m, zap, lidos, onLido }) {
-  const i = ASSUNTOS.indexOf(a), antes = ASSUNTOS[i - 1], depois = ASSUNTOS[i + 1], fim = useRef(null)
+function Capitulo({ assuntos, a, m, zap, lidos, onLido }) {
+  const i = assuntos.indexOf(a), antes = assuntos[i - 1], depois = assuntos[i + 1], fim = useRef(null)
   // Chegou ao fim da página = lido.
   useEffect(() => {
     if (!fim.current || lidos.includes(a.id)) return undefined
@@ -135,27 +136,27 @@ function Checklist({ marcados, onMudar, feitos, itens }) {
 
 export default function Manual() {
   const { capitulo } = useParams(), { user } = useAuth(), topo = useRef(null)
-  const m = useMensalidade().data
+  const m = useMensalidade().data, vendedor = ehVendedor(user), manual = useMemo(() => manualDe(vendedor), [vendedor])
   // Sem o chat ligado, a aba funciona igual, só sem o cartão de perguntas.
   const { ligado: chat, abrir } = useAjuda()
   const [lidos, setLidos] = useGuardado('manual_lidos_' + user?.id, [])
   const dia = diaTurnoISO(), [marcas, setMarcas] = useGuardado('manual_checklist_' + user?.id, {})
   const marcados = marcas.dia === dia ? marcas.itens : [], itens = CHECKLIST.reduce((s, [, l]) => s + l.length, 0)
   const zap = linkZap(m?.whatsapp || import.meta.env.VITE_ADMIN_WHATSAPP, 'Olá! Preciso de ajuda com o painel da agência.')
-  const a = ASSUNTOS.find((x) => x.id === capitulo), check = capitulo === 'checklist'
+  const a = manual.assuntos.find((x) => x.id === capitulo), check = capitulo === 'checklist'
   useEffect(() => { topo.current?.closest('main')?.scrollTo(0, 0) }, [capitulo])
 
   if (capitulo && !a && !check) return <Navigate to="/manual" replace/>
 
   const pagina = check ? <Checklist marcados={marcados} feitos={marcados.length} itens={itens} onMudar={(l) => setMarcas({ dia, itens: l })}/>
-    : a ? <Capitulo key={a.id} a={a} m={m} zap={zap} lidos={lidos} onLido={(id) => setLidos([...new Set([...lidos, id])])}/>
-      : <Inicio lidos={lidos} feitos={marcados.length} itens={itens} chat={chat} onPerguntar={abrir} rota={temPlanos(m)}/>
+    : a ? <Capitulo key={a.id} assuntos={manual.assuntos} a={a} m={m} zap={zap} lidos={lidos} onLido={(id) => setLidos([...new Set([...lidos, id])])}/>
+      : <Inicio manual={manual} lidos={lidos} feitos={marcados.length} itens={itens} chat={chat} onPerguntar={abrir} rota={temPlanos(m)}/>
   return <div ref={topo} className={capitulo ? 'mx-auto max-w-6xl' : 'mx-auto max-w-2xl lg:max-w-6xl'}>
     {capitulo ? <div className="lg:grid lg:grid-cols-[270px_minmax(0,1fr)] lg:items-start lg:gap-8">
       <Link to="/manual" replace className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-semibold text-gray-700 lg:hidden"><ArrowLeft size={17} aria-hidden="true"/>Todos os assuntos</Link>
       <nav aria-label="Assuntos do manual" className="sticky top-0 hidden max-h-[calc(100vh-112px)] space-y-4 overflow-y-auto pb-4 scrollbar-thin lg:block">
         <Link to="/manual" replace className="flex min-h-[40px] items-center gap-2 px-3 text-[14px] font-semibold text-gray-700 hover:text-gray-900"><ArrowLeft size={16} aria-hidden="true"/>Todos os assuntos</Link>
-        {[...GRUPOS, { titulo: 'No dia a dia', assuntos: [{ id: 'checklist', titulo: 'Checklist do turno' }] }].map((g) => <div key={g.titulo}><p className="px-3 pb-1 text-[12px] font-semibold text-gray-500">{g.titulo}</p>{g.assuntos.map((x) => <Link key={x.id} to={'/manual/' + x.id} replace aria-current={x.id === capitulo ? 'page' : undefined} className={'flex min-h-[36px] items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[14px] leading-snug ' + (x.id === capitulo ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700 hover:bg-gray-100')}>{x.titulo}{lidos.includes(x.id) && <Check size={14} className={'shrink-0 ' + (x.id === capitulo ? 'text-white' : 'text-emerald-600')} aria-label="lido"/>}</Link>)}</div>)}
+        {[...manual.grupos, { titulo: 'No dia a dia', assuntos: [{ id: 'checklist', titulo: 'Checklist do turno' }] }].map((g) => <div key={g.titulo}><p className="px-3 pb-1 text-[12px] font-semibold text-gray-500">{g.titulo}</p>{g.assuntos.map((x) => <Link key={x.id} to={'/manual/' + x.id} replace aria-current={x.id === capitulo ? 'page' : undefined} className={'flex min-h-[36px] items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[14px] leading-snug ' + (x.id === capitulo ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700 hover:bg-gray-100')}>{x.titulo}{lidos.includes(x.id) && <Check size={14} className={'shrink-0 ' + (x.id === capitulo ? 'text-white' : 'text-emerald-600')} aria-label="lido"/>}</Link>)}</div>)}
       </nav>
       <div>{pagina}</div>
     </div> : pagina}

@@ -8,7 +8,7 @@ const { supabase } = await import('../src/supabase.js')
 const { default: pdv, fecharCaixasVencidos } = await import('../src/routes/pdv.js')
 const { ultimoCorte, corteDoCaixa, periodo, diaDoTurno } = await import('../src/lib/pdv.js')
 
-const db = { pdv_caixas: [], pdv_movimentos: [], pdv_clientes: [] }
+const db = { pdv_caixas: [], pdv_movimentos: [], pdv_clientes: [], agencia_vendedores: [] }
 let falhar = null
 const contem = (a, b) => Array.isArray(b) ? Array.isArray(a) && b.every(x => a.some(y => contem(y, x)))
   : b && typeof b === 'object' ? !!a && typeof a === 'object' && Object.entries(b).every(([k, v]) => contem(a[k], v)) : a === b

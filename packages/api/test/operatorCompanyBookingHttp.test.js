@@ -84,6 +84,7 @@ async function setup(t) {
     transfer_routes: [],
     system_settings: [{ setting_key: 'booking_legs_engine_enabled', setting_value: 'false' }],
     notifications: [],
+    agencia_vendedores: [], reserva_vendedor: [],
   }
   const credentials = new Map([
     ['empresa-a', ID.companyA], ['empresa-b', ID.companyB], ['operador-a', ID.opA],
@@ -112,6 +113,7 @@ async function setup(t) {
       single: () => { single = true; return query },
       update: body => { operation = 'update'; payload = body; return query },
       insert: body => { operation = 'insert'; payload = body; return query },
+      delete: () => { assert.equal(table, 'reserva_vendedor'); return query },
       then(ok, fail) {
         const execute = () => {
           let rows = tables[table].filter(x => filters.every(fn => fn(x)))

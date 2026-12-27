@@ -24,9 +24,10 @@ import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 const USER_TYPES = ['tourist', 'operator', 'agency', 'admin', 'finance', 'affiliate', 'company']
 // Com a área da empresa em pausa, não se cria empresa nem se vincula operador
 // novo. Quem já é empresa ou já está vinculado continua podendo ser editado.
-const funcoes = (atual) => USER_TYPES.filter((t) => AREA_EMPRESA || t !== 'company' || t === atual)
+// Vendedor é criado e gerido pela agência dele: aqui só aparece, sem trocar a função.
+const funcoes = (atual) => atual === 'seller' ? ['seller'] : USER_TYPES.filter((t) => AREA_EMPRESA || t !== 'company' || t === atual)
 
-// Só os três que existem de verdade na operação. Os outros papéis do enum
+// Só os que existem de verdade na operação. Os outros papéis do enum
 // (agency, finance, affiliate) continuam válidos no cadastro, mas dar uma aba a
 // cada um encheria a barra de abas vazias.
 const ABAS = [
@@ -34,6 +35,7 @@ const ABAS = [
   { id: 'operator', label: 'Operadores' },
   { id: 'tourist',  label: 'Turistas'   },
   { id: 'admin',    label: 'Admins'     },
+  { id: 'seller',   label: 'Vendedores' },
 ]
 
 const VEHICLE_TYPE_LABEL = {
@@ -55,6 +57,7 @@ const USER_TYPE_LABELS = {
   finance:   'Financeiro',
   affiliate: 'Afiliado',
   company:   'Empresa',
+  seller:    'Vendedor',
 }
 
 const CREATE_EMPTY = { full_name: '', email: '', phone: '', cnpj: '', password: '', user_type: 'tourist', region_ids: [], company_id: '' }
@@ -306,6 +309,7 @@ export default function Usuarios() {
   function handleSubmit(e) {
     e.preventDefault()
     const { company_id, ...profile } = form
+    if (modal.user.user_type === 'seller') delete profile.user_type // a função dele não muda por aqui
     const link = company_id !== (modal.user.company_id || '') || (modal.user.company_id && form.user_type !== 'operator')
       ? { company_id: form.user_type === 'operator' ? company_id || null : null }
       : {}

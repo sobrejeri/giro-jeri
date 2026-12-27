@@ -25,8 +25,8 @@ test('criar operador: e-mail obrigatório no perfil, login sintético', () => {
 })
 
 test('login do operador reconstrói o e-mail sintético pelo documento', () => {
-  assert.match(auth, /authEmail = opUser\.user_type === 'operator'\s*\n\s*\? `\$\{docDigits\}@op\.girojeri\.app`\s*\n\s*: opUser\.email/,
-    'operador autentica pelo documento; o e-mail do perfil não afeta o login')
+  assert.match(auth, /authEmail = opUser\.user_type !== 'admin'\s*\n\s*\? `\$\{docDigits\}@op\.girojeri\.app`\s*\n\s*: opUser\.email/,
+    'operador e vendedor autenticam pelo documento; o e-mail do perfil não afeta o login')
 })
 
 test('o admin informa o e-mail do operador na criação (obrigatório)', () => {

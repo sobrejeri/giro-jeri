@@ -9,6 +9,8 @@ import { LembreteCaixa } from '../pdv/comum'
 import { BloqueioMensalidade, CartaoMensalidade, FaixaConcluir, FaixaMensalidade, textoAbertos, useMensalidade } from '../Mensalidade'
 import BolinhaAjuda, { useAjuda } from '../manual/BolinhaAjuda'
 import { TELAS_CONCLUIR } from '../../lib/mensalidade'
+import { ehVendedor, telaDoVendedor } from '../../lib/vendedores'
+import BarraVendedor from '../vendedores/NavVendedor'
 import { useAuth } from '../../contexts/AuthContext'
 
 // O Safari pode iniciar o gesto nativo de voltar antes do touchend. Um
@@ -82,7 +84,8 @@ export default function Layout() {
   const painel = useRef(null)
   const { user } = useAuth()
   // Lembrete de abrir o caixa: só para a agência (operador de passeios), 1x por dia.
-  const lembrarCaixa = user?.user_type === 'operator' && user?.operator_segment !== 'parking'
+  const vendedor = ehVendedor(user), pausado = vendedor && !!user.vendedor?.pausado
+  const lembrarCaixa = (user?.user_type === 'operator' && user?.operator_segment !== 'parking') || (vendedor && !pausado)
 
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -93,27 +96,32 @@ export default function Layout() {
   // só para concluir; terminou o último, a cobertura volta sozinha.
   const [concluindo, setConcluindo] = useState(false)
   const restrito = !!m?.bloqueada
-  const podeConcluir = restrito && concluindo && textoAbertos(m.abertos)
+  // Plano da agência é assunto dela: o vendedor não vê cobrança, só o aviso.
+  const cobrir = restrito && !vendedor
+  const podeConcluir = cobrir && concluindo && textoAbertos(m.abertos)
   useEffect(() => {
     if (!painel.current) return undefined
     return instalarGestosMenu(painel.current, navOpen, setNavOpen)
   }, [navOpen, restrito, podeConcluir, pathname])
-  if (restrito && !podeConcluir) {
+  if (cobrir && !podeConcluir) {
     return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()}
       onConcluir={() => { setConcluindo(true); navigate(m.abertos.reservas ? '/dashboard' : '/caixa?aba=extrato', { replace: true }) }} />
   }
-  if (restrito && !TELAS_CONCLUIR.includes(pathname) && !pathname.startsWith('/manual/')) return <Navigate to="/dashboard" replace />
+  if (vendedor && !telaDoVendedor(pathname)) return <Navigate to="/dashboard" replace />
+  if (cobrir && !TELAS_CONCLUIR.includes(pathname) && !pathname.startsWith('/manual/')) return <Navigate to="/dashboard" replace />
 
   return (
     <div ref={painel} className="flex h-screen bg-gray-50 overflow-hidden overscroll-x-none lg:overscroll-x-auto">
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenu={() => setNavOpen(true)} />
-        {restrito && <FaixaConcluir m={m} onPagar={() => setConcluindo(false)} />}
+        {vendedor && <BarraVendedor />}
+        {cobrir && <FaixaConcluir m={m} onPagar={() => setConcluindo(false)} />}
         <main className={`flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none lg:overscroll-x-auto p-4 sm:p-6 scrollbar-thin${ajuda.ligado ? ' com-bolinha' : ''}`}>
           {/* Em monitor grande o conteúdo para em 1400px e fica no centro. */}
           <div className="mx-auto w-full max-w-[1400px]">
-            {m?.controlada && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
+            {(pausado || (vendedor && restrito)) && <p role="status" className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950 ring-1 ring-amber-200">{pausado ? 'A agência desativou o seu acesso para vender. Você ainda consulta suas vendas e fecha o seu caixa.' : 'Os pedidos e as vendas novas da agência estão pausados. Conclua o que está em aberto.'}</p>}
+            {m?.controlada && !vendedor && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
               ? <CartaoMensalidade m={m} />
               : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}
             <Outlet />
@@ -121,7 +129,7 @@ export default function Layout() {
         </main>
       </div>
       {/* Aviso flutuante de nova solicitação — em qualquer tela do operador. */}
-      {!restrito && <NovaSolicitacaoPopup />}
+      {!restrito && !pausado && <NovaSolicitacaoPopup />}
       {/* Chat "turivabrasil", em todas as telas. */}
       <BolinhaAjuda />
       {/* Convite para ativar notificações no celular. */}

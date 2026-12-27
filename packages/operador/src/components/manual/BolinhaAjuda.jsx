@@ -11,7 +11,7 @@ import ChatAjuda from './ChatAjuda'
 export function useAjuda() {
   const { user, adminPanel } = useAuth(), navigate = useNavigate(), local = useLocation()
   // O manual é da agência de passeios: estacionamento e painel da empresa ficam fora.
-  const daAgencia = user?.user_type === 'admin' ? adminPanel === 'tours' : user?.user_type === 'operator' && user.operator_segment !== 'parking'
+  const daAgencia = user?.user_type === 'admin' ? adminPanel === 'tours' : ['operator', 'seller'].includes(user?.user_type) && user.operator_segment !== 'parking'
   // Servidor antigo, sem a chave ou ainda não liberado: a bolinha não aparece.
   const { data } = useQuery({ queryKey: ['ajuda', user?.id], queryFn: () => api.getAjuda(), enabled: daAgencia, retry: false, staleTime: 10 * 60_000 })
   const ligado = daAgencia && !!data?.ligado
