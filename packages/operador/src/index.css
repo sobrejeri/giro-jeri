@@ -40,6 +40,17 @@
    no topo da tela. */
 .fixed.inset-0 { margin: 0 !important; }
 
+/* Chat de ajuda: sobe do rodapé no celular e aparece ao lado da bolinha no PC. */
+@keyframes chatSobe { from { transform: translateY(100%); } }
+@keyframes chatFundo { from { opacity: 0; } }
+@keyframes chatSurge { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-janela { animation: chatSobe .3s cubic-bezier(.22,.8,.3,1); }
+  .chat-fundo { animation: chatFundo .2s ease-out; }
+  .chat-entra { animation: chatSurge .24s ease-out; }
+  @media (min-width: 1024px) { .chat-janela { animation-name: chatSurge; } }
+}
+
 /* Bolinha do chat de ajuda. Onde a tela já tem uma barra no rodapé (data-rodape:
    cesta do Caixa e Salvar da Minha loja), ela sobe para não cobrir o botão. */
 .bolinha-ajuda { bottom: max(1rem, env(safe-area-inset-bottom)); }

@@ -60,8 +60,8 @@ function Inicio({ lidos, feitos, itens, chat, onPerguntar, rota }) {
         </div>
       </section>
       {chat && <section className="rounded-3xl border border-gray-200 bg-white p-4" aria-labelledby="titulo-chat">
-        <div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white"><MessageCircleQuestion size={21} aria-hidden="true"/></span><div><h2 id="titulo-chat" className="text-[17px] font-bold leading-tight text-gray-900">Pergunte à Turiva</h2><p className="text-[13px] leading-snug text-gray-600">Escreva a dúvida e receba o passo a passo.</p></div></div>
-        <button type="button" onClick={() => onPerguntar()} className="mt-3 flex h-12 w-full items-center rounded-2xl border border-gray-300 px-4 text-left text-[15px] text-gray-500 hover:border-gray-500">Ex.: {SUGESTOES[0].toLowerCase()}</button>
+        <div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white"><MessageCircleQuestion size={21} aria-hidden="true"/></span><div><h2 id="titulo-chat" className="text-[17px] font-bold leading-tight text-gray-900">Pergunte à Turiva</h2><p className="text-[13px] leading-snug text-gray-600">Escreva a dúvida e receba o passo a passo.</p></div></div>
+        <button type="button" onClick={() => onPerguntar()} className="mt-3 flex h-12 w-full items-center rounded-2xl border border-gray-300 px-4 text-left text-[15px] text-gray-500 hover:border-gray-500">Ex.: {SUGESTOES[0].pergunta.toLowerCase()}</button>
       </section>}
     </div>
 
