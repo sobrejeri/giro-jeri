@@ -162,3 +162,20 @@ test('documento some antes do envio; falha do provedor não gasta a pergunta e v
   })
   const res = new Response('{"t":"a"}\n{"erro":"x","code":"cheio"}\n'); await assert.rejects(lerFluxo(res, () => {}), (e) => e.dados.code === 'cheio')
 })
+
+
+test('rota pública devolve cartões e quatro passos sem gastar cota nem chamar Groq', async () => {
+  const n = pedidos.length;
+  await com({ env: { ...ENV, ASSISTENTE_CLIENTE: 'true' } }, async (ir) => {
+    const antes = (await ir()).l[0].restantes;
+    const r = await ir('Tem transfer Fortaleza para Jericoacoara?');
+    assert.equal(r.s, 200); assert.equal(r.l.at(-1).fonte,'faq');
+    assert.deepEqual(r.l.at(-1).cartoes.map(c=>[c.id,c.preco]),[['r1',700]]);
+    assert.equal(r.l.at(-1).restantes, antes);
+    const passos = await ir('Como funciona a reserva e o pagamento do sinal?');
+    assert.equal(passos.l[0].t.match(/^\d\./gm).length,4);
+    assert.equal(passos.l.at(-1).fonte,'faq');
+    assert.equal((await ir()).l[0].restantes,antes);
+  });
+  assert.equal(pedidos.length,n);
+});
