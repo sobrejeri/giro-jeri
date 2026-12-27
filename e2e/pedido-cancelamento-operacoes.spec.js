@@ -10,7 +10,7 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
    localStorage.setItem('giro_coop_token','sessao-ficticia');
    localStorage.setItem('giro_coop_user',JSON.stringify(user));
  },u);
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname;
   if(path.endsWith('/sinal-hml/pedido-cancelamento/encaminhar')){
     gravacoes++;expect(r.request().method()).toBe('POST');
@@ -121,7 +121,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    localStorage.setItem('giro_coop_user',JSON.stringify(u));
   },user);
   await p.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
-  await p.route('**/api/**',async r=>{
+  await p.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
    const path=new URL(r.request().url()).pathname;
    if(path.endsWith('/auth/me'))return r.fulfill({json:user});
    if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
@@ -256,7 +256,7 @@ test('botão Admin revalida o sinal e emite ordem com agenda real de teste',asyn
     localStorage.setItem('giro_coop_user',JSON.stringify(u));
   },user);
   await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
-  await page.route('**/api/**',async r=>{
+  await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
     const p=new URL(r.request().url()).pathname;
     if(p.endsWith('/auth/me'))return r.fulfill({json:user});
     if(p.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
@@ -298,7 +298,7 @@ test('Operador registra o saldo sem conta do motorista nem decisão de cancelame
   localStorage.setItem('giro_coop_user',JSON.stringify(user))
  },u)
  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname
   if(path.endsWith('/auth/me'))return r.fulfill({json:u})
   if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}})
@@ -328,7 +328,7 @@ for (const modelo of ['deposit','full']) test('Despacho de motorista e conclusã
   localStorage.setItem('giro_coop_user',JSON.stringify(user))
  },u)
  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname
   if(path.endsWith('/auth/me'))return r.fulfill({json:u})
   if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{assigned:[b]},cancelled:[]}})
