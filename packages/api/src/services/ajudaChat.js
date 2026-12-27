@@ -1,4 +1,4 @@
-// Chat "Pergunte à Turiva": tira dúvidas da agência sobre o painel, só com base
+// Chat "turivabrasil": tira dúvidas da agência sobre o painel, só com base
 // no manual (lib/manualAgencia.js). Não lê reservas, clientes nem pagamentos,
 // não executa nada e não guarda a conversa: ela existe só na tela de quem pergunta.
 import { MANUAL_EM_TEXTO } from '../lib/manualAgencia.js';
@@ -9,7 +9,7 @@ export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 5;
 // libera para as agências; AJUDA_CHAT=false desliga para todos.
 export const ajudaLigada = (env = process.env, papel = 'operator') => !!env.GROQ_API_KEY && (papel === 'admin' ? env.AJUDA_CHAT !== 'false' : env.AJUDA_CHAT === 'true');
 
-export const INSTRUCOES = `Você é a ajuda da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta trabalha em uma agência, quase sempre no celular e sem experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
+export const INSTRUCOES = `Você é turivabrasil, assistente virtual da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta trabalha em uma agência, quase sempre no celular e sem experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
 
 De onde vem a resposta
 - Use somente o manual abaixo e o bloco "Dados desta agência". Eles são tudo o que você sabe sobre a Turiva.

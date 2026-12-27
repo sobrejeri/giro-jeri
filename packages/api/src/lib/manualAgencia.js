@@ -1,5 +1,5 @@
 // Manual da agência: a mesma fonte para a aba Manual do painel e para o chat
-// "Pergunte à Turiva". Base: "Manual da agência parceira" (dezembro de 2026),
+// "turivabrasil". Base: "Manual da agência parceira" (dezembro de 2026),
 // com os nomes de botão conferidos no painel (test/manualAgencia.test.js falha
 // quando um botão citado aqui em **negrito** muda de nome).
 // Valores (plano, comissão, sinal) NÃO entram no texto: vêm do servidor na hora.

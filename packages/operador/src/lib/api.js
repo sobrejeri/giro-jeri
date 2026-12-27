@@ -159,7 +159,7 @@ let empresaDoAdmin = null
 export function setEmpresaDoAdmin(id) { empresaDoAdmin = id || null }
 
 export const api = {
-  // Chat "Pergunte à Turiva" (aba Manual)
+  // Chat "turivabrasil" (aba Manual)
   getAjuda: () => request('/api/ajuda'),
   perguntarAjuda: (body, signal) => request('/api/ajuda', { method: 'POST', body, signal, responseType: 'fluxo' }),
   sinaisAdmin:()=>request('/api/bookings/controle/sinais'),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Calculator, Check, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, Compass, FileText, Inbox, KeyRound, LayoutGrid,
-  Lightbulb, MapPin, MessageCircle, MessageCircleQuestion, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Wallet, X,
+  Lightbulb, MapPin, MessageCircle, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Wallet, X,
 } from 'lucide-react'
 import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS } from '../../../api/src/lib/manualAgencia.js'
 import { linkZap, temPlanos } from '../lib/mensalidade'
@@ -11,7 +11,7 @@ import { useMensalidade } from '../components/Mensalidade'
 import { diaTurnoISO } from '../components/pdv/comum'
 import Texto from '../components/manual/Texto'
 import { useAjuda } from '../components/manual/BolinhaAjuda'
-import { SUGESTOES } from '../components/manual/ChatAjuda'
+import { FotoTuriva, NomeTuriva, SUGESTOES } from '../components/manual/ChatAjuda'
 
 // Aba Manual: ensina a agência a usar o painel. O texto mora em
 // packages/api/src/lib/manualAgencia.js, a mesma fonte que o chat consulta.
@@ -60,7 +60,7 @@ function Inicio({ lidos, feitos, itens, chat, onPerguntar, rota }) {
         </div>
       </section>
       {chat && <section className="rounded-3xl border border-gray-200 bg-white p-4" aria-labelledby="titulo-chat">
-        <div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white"><MessageCircleQuestion size={21} aria-hidden="true"/></span><div><h2 id="titulo-chat" className="text-[17px] font-bold leading-tight text-gray-900">Pergunte à Turiva</h2><p className="text-[13px] leading-snug text-gray-600">Escreva a dúvida e receba o passo a passo.</p></div></div>
+        <div className="flex items-center gap-3"><FotoTuriva className="h-11 w-11"/><div><h2 id="titulo-chat" className="text-[17px] font-bold leading-tight text-gray-900"><NomeTuriva/></h2><p className="text-[13px] leading-snug text-gray-600">Escreva a dúvida e receba o passo a passo.</p></div></div>
         <button type="button" onClick={() => onPerguntar()} className="mt-3 flex h-12 w-full items-center rounded-2xl border border-gray-300 px-4 text-left text-[15px] text-gray-500 hover:border-gray-500">Ex.: {SUGESTOES[0].pergunta.toLowerCase()}</button>
       </section>}
     </div>

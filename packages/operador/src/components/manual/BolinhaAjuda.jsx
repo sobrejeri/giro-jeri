@@ -25,6 +25,6 @@ export default function BolinhaAjuda() {
   const { user } = useAuth(), { pathname } = useLocation(), { ligado, aberto, abrir, fechar } = useAjuda(), m = useMensalidade().data
   if (!ligado) return null
   if (aberto) return <ChatAjuda usuario={user?.id} tela={pathname} zap={linkZap(m?.whatsapp || import.meta.env.VITE_ADMIN_WHATSAPP, 'Olá! Preciso de ajuda com o painel da agência.')} onFechar={(saindo) => { if (saindo !== true) fechar() }}/>
-  return <button type="button" onClick={abrir} aria-label="Pergunte à Turiva: abrir o chat de ajuda" title="Pergunte à Turiva"
+  return <button type="button" onClick={abrir} aria-label="Tirar dúvidas com turivabrasil" title="Tirar dúvidas com turivabrasil"
     className="bolinha-ajuda fixed right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-brand text-white shadow-[0_6px_20px_rgba(18,18,20,0.28)] ring-2 ring-white transition-[transform,opacity] hover:bg-brand-600 active:scale-95 lg:right-6"><MessageCircleQuestion size={26} aria-hidden="true"/></button>
 }

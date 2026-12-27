@@ -122,7 +122,7 @@ export default function Layout() {
       </div>
       {/* Aviso flutuante de nova solicitação — em qualquer tela do operador. */}
       {!restrito && <NovaSolicitacaoPopup />}
-      {/* Chat "Pergunte à Turiva", em todas as telas. */}
+      {/* Chat "turivabrasil", em todas as telas. */}
       <BolinhaAjuda />
       {/* Convite para ativar notificações no celular. */}
       <PushPrompt />

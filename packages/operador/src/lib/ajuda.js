@@ -1,4 +1,4 @@
-// Conversa com o chat "Pergunte à Turiva": lê a resposta que chega aos poucos e
+// Conversa com o chat "turivabrasil": lê a resposta que chega aos poucos e
 // entende só o formato simples que o chat usa (parágrafo, lista, negrito, link).
 import { TELAS } from '../../../api/src/lib/manualAgencia.js'
 

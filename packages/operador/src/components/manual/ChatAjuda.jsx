@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowUp, CalendarX2, CarFront, MessageCircle, MessageCircleQuestion, Send, Square, SquarePen, Undo2, X } from 'lucide-react'
+import { ArrowRight, ArrowUp, CalendarX2, CarFront, MessageCircle, Send, Square, SquarePen, Undo2, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { lerFluxo, lerResposta } from '../../lib/ajuda'
+import VerifiedBadge from '../../../../turista/src/components/VerifiedBadge.jsx'
 import Texto from './Texto'
 
 // O cartão mostra o assunto curto; o toque envia a pergunta inteira.
@@ -22,7 +23,10 @@ const noPc = () => window.matchMedia('(min-width: 1024px)').matches
 // da conta. Guardar aqui deixa abrir uma tela pelo chat e voltar sem perder nada.
 const guarda = { de: null, mensagens: [] }
 
-const Marca = ({ grande }) => <span className={`grid shrink-0 place-items-center rounded-full bg-brand text-white ${grande ? 'h-10 w-10' : 'h-6 w-6'}`}><MessageCircleQuestion size={grande ? 21 : 14} aria-hidden="true"/></span>
+/** O chat fala como o perfil oficial: mesma foto, @ e selo dourado do Descubra. */
+export const FotoTuriva = ({ className }) => <img src={import.meta.env.BASE_URL + 'turivabrasil.webp'} alt="" className={'shrink-0 rounded-full bg-black object-cover ' + className}/>
+export const NomeTuriva = ({ selo = 17 }) => <span className="inline-flex items-center gap-1 whitespace-nowrap">turivabrasil <VerifiedBadge tipo="admin" size={selo}/></span>
+const Quem = () => <p className="mb-2.5 flex items-center gap-2 text-[14px] font-semibold leading-none text-gray-900"><FotoTuriva className="h-7 w-7"/><NomeTuriva selo={15}/></p>
 
 function Resposta({ m, chegando, zap, aoSair }) {
   const { blocos, links } = lerResposta(m.texto, chegando)
@@ -139,13 +143,13 @@ export default function ChatAjuda({ usuario, tela, zap, onFechar }) {
   return createPortal(<div className="fixed inset-0 z-[70] lg:pointer-events-none">
     <div onClick={sair} aria-hidden="true" className="chat-fundo absolute inset-0 touch-none bg-black/45 lg:hidden"/>
     <div ref={janela} className="group pointer-events-none absolute inset-x-0 top-0 flex h-full items-end justify-center lg:inset-auto lg:bottom-6 lg:right-6 lg:h-[calc(100%-3rem)]">
-      <section ref={caixa} tabIndex={-1} role="dialog" aria-label="Pergunte à Turiva"
+      <section ref={caixa} tabIndex={-1} role="dialog" aria-label="Conversa com turivabrasil"
         className={`chat-janela pointer-events-auto flex w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl outline-none lg:w-[400px] lg:rounded-[28px] lg:shadow-[0_24px_64px_rgba(18,18,20,0.24)] lg:ring-1 lg:ring-black/5 ${conversando ? 'h-[calc(100%-2.5rem)] group-data-[teclado]:h-[calc(100%-0.5rem)] lg:h-full lg:max-h-[720px]' : 'max-h-[calc(100%-2.5rem)] group-data-[teclado]:max-h-[calc(100%-0.5rem)] lg:max-h-full'}`}>
         <header {...arrastar} className="shrink-0 touch-none pt-2 lg:pt-3">
           <span aria-hidden="true" className="mx-auto block h-1 w-9 rounded-full bg-gray-300 lg:hidden"/>
           <div className="flex items-center gap-3 py-2 pl-5 pr-3">
-            <Marca grande/>
-            <h2 className="min-w-0 flex-1 text-[17px] max-[359px]:text-[15px] font-bold leading-tight text-gray-900">Pergunte à Turiva</h2>
+            <FotoTuriva className="h-11 w-11"/>
+            <div className="min-w-0 flex-1"><h2 className="text-[17px] font-bold leading-tight text-gray-900 max-[359px]:text-[15px]"><NomeTuriva/></h2><p className="mt-0.5 text-[13px] leading-tight text-gray-600">Assistente virtual</p></div>
             <div className="flex">
               {conversando && <button type="button" onClick={limpar} aria-label="Começar outra conversa" title="Começar outra conversa" className={redondo}><SquarePen size={19}/></button>}
               <button type="button" onClick={sair} aria-label="Fechar o chat" className={redondo}><X size={21}/></button>
@@ -163,8 +167,8 @@ export default function ChatAjuda({ usuario, tela, zap, onFechar }) {
           <ol className="space-y-6" aria-live="polite" aria-busy={ocupado}>
             {mensagens.map((m, i) => <li key={i} className="chat-entra">{m.de === 'eu'
               ? <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-[22px] rounded-br-lg bg-[#121214] px-4 py-2.5 text-[15px] leading-snug text-white [overflow-wrap:anywhere]"><span className="sr-only">Você: </span>{m.texto}</p>
-              : <><Resposta m={m} zap={zap} aoSair={onFechar.bind(null, true)}/>{m.cortou && <p className="mt-2 text-[13px] text-gray-500">A resposta parou aqui. Peça “continue” se precisar do resto.</p>}</>}</li>)}
-            {ocupado && <li>{chegando.trim() ? <Resposta m={{ texto: chegando }} chegando/> : <p className="flex items-center gap-2.5 text-[15px] text-gray-600"><span className="animate-pulse motion-reduce:animate-none"><Marca/></span>Procurando no manual</p>}</li>}
+              : <><Quem/><Resposta m={m} zap={zap} aoSair={onFechar.bind(null, true)}/>{m.cortou && <p className="mt-2 text-[13px] text-gray-500">A resposta parou aqui. Peça “continue” se precisar do resto.</p>}</>}</li>)}
+            {ocupado && <li><Quem/>{chegando.trim() ? <Resposta m={{ texto: chegando }} chegando/> : <p className="animate-pulse text-[15px] text-gray-600 motion-reduce:animate-none">Procurando no manual…</p>}</li>}
           </ol>
           {erro && <div role="alert" className="chat-entra mt-6 rounded-[20px] bg-[#F5F5F7] p-4 text-[15px] leading-relaxed text-gray-800">{erro.texto}
             <div className="mt-3 flex flex-wrap gap-2 empty:hidden">{erro.repetir && <button type="button" onClick={repetir} className="min-h-[44px] rounded-full bg-[#121214] px-5 text-[14.5px] font-semibold text-white">Tentar de novo</button>}
