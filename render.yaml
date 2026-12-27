@@ -63,9 +63,8 @@ services:
         sync: false
       # Chat "turivabrasil" no painel da agência. Chave em
       # console.groq.com > API Keys (conta Free). Sem ela, o painel mostra só o manual.
-      # Com a chave, só o Admin vê o chat; AJUDA_CHAT=true libera para as agências
-      # e AJUDA_CHAT=false desliga. Opcionais: AJUDA_POR_PESSOA (10) e
-      # AJUDA_POR_DIA (20), limitados no servidor; sem fallback pago.
+      # Com a chave, o Admin e as agências veem o chat; AJUDA_CHAT=false desliga
+      # para todos. Opcionais: AJUDA_POR_PESSOA (10) e AJUDA_POR_DIA (100), limitados no servidor; sem fallback pago.
       - key: GROQ_API_KEY
         sync: false
       # ── E-mails transacionais ──

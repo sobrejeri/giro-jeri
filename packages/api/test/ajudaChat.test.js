@@ -45,10 +45,11 @@ test('sem a chave o chat fica desligado e a tela só esconde o botão', async ()
   assert.equal(ajudaLigada({}), false); assert.equal(ajudaLigada({ ...ENV, AJUDA_CHAT: 'false' }), false); assert.equal(ajudaLigada(ENV), true)
   await com({ env: {} }, async (ir) => { assert.deepEqual((await ir()).l, [{ ligado: false, restantes: 0 }]); assert.equal((await ir('oi')).s, 404) })
 })
-test('com a chave, começa só para o Admin; a agência entra quando ele liberar', async () => {
-  const so = { ...ENV, AJUDA_CHAT: undefined }
-  assert.equal(ajudaLigada(so), false); assert.equal(ajudaLigada(so, 'admin'), true); assert.equal(ajudaLigada({ ...ENV, AJUDA_CHAT: 'false' }, 'admin'), false)
-  await com({ env: so }, async (ir) => { assert.equal((await ir()).l[0].ligado, false); assert.equal((await ir('oi')).s, 404); assert.equal((await ir(null, { papel: 'admin' })).l[0].ligado, true); assert.equal((await ir('oi', { papel: 'admin' })).s, 200) })
+test('com a chave, o chat vale para o Admin e as agências; AJUDA_CHAT=false desliga para todos', async () => {
+  for (const papel of ['admin', 'operator']) {
+    await com({ env: { ...ENV, AJUDA_CHAT: undefined } }, async (ir) => { assert.equal((await ir(null, { papel })).l[0].ligado, true); assert.equal((await ir('oi', { papel })).s, 200) })
+    await com({ env: { ...ENV, AJUDA_CHAT: 'false' } }, async (ir) => { assert.equal((await ir(null, { papel })).l[0].ligado, false); assert.equal((await ir('oi', { papel })).s, 404) })
+  }
 })
 test('só agência e administração usam', async () => {
   await com({}, async (ir) => { for (const [papel, s] of [[null, 401], ['tourist', 403], ['operator', 200], ['admin', 200]]) assert.equal((await ir('oi', { papel, id: 'p' + papel })).s, s) })
@@ -72,7 +73,7 @@ test('pedido ao modelo: manual e dados da agência, somente Groq e sem fallback 
   assert.match(b.messages[0].content, /Plano atual: Completo/); assert.match(b.messages[0].content, /R\$\s?299,00/); assert.match(b.messages[0].content, /de 10% a 15%/); assert.match(b.messages[0].content, /\/manual\/caixa/)
   assert.deepEqual(b.messages.slice(1), [{ role: 'user', content: 'Meu CPF é [documento], e aí?' }])
   assert.equal(montarPedido({ mensagens: [], dados: {}, modelo: 'pago' }).model, MODELO_PADRAO)
-  assert.equal(ajudaLigada({ ANTHROPIC_API_KEY: 'antiga' }, 'admin'), false)
+  assert.equal(ajudaLigada({ ANTHROPIC_API_KEY: 'antiga' }), false)
 
 })
 test('falha do modelo vira aviso simples, sem detalhe técnico, e a pergunta não conta', async () => {
@@ -135,6 +136,6 @@ test('tela: lê o fluxo mesmo com acento ou linha cortada no meio', async () => 
 test('limite gratuito é limitado mesmo quando env pede mais', () => {
   const l = criarLimites({ env: { AJUDA_POR_PESSOA: '999', AJUDA_POR_DIA: '999' } });
   assert.equal(l.restantes('a'), 10);
-  for (const id of ['a','b']) for (let i=0; i<10; i++) { assert.equal(l.entrar(id), null); l.sair(id); }
-  assert.equal(l.entrar('c'), 'dia');
+  for (let p=0; p<10; p++) for (let i=0; i<10; i++) { assert.equal(l.entrar('p'+p), null); l.sair('p'+p); }
+  assert.equal(l.entrar('outra'), 'dia');
 })

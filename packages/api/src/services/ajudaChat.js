@@ -5,9 +5,8 @@ import { MANUAL_EM_TEXTO } from '../lib/manualAgencia.js';
 
 export const MODELO_PADRAO = 'openai/gpt-oss-20b';
 export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 5;
-// Com a chave, só o Admin vê o chat, para conferir as respostas. AJUDA_CHAT=true
-// libera para as agências; AJUDA_CHAT=false desliga para todos.
-export const ajudaLigada = (env = process.env, papel = 'operator') => !!env.GROQ_API_KEY && (papel === 'admin' ? env.AJUDA_CHAT !== 'false' : env.AJUDA_CHAT === 'true');
+// Liberado para o Admin e as agências. Sem a chave ou com AJUDA_CHAT=false, desliga.
+export const ajudaLigada = (env = process.env) => !!env.GROQ_API_KEY && env.AJUDA_CHAT !== 'false';
 
 export const INSTRUCOES = `Você é turivabrasil, assistente virtual da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta trabalha em uma agência, quase sempre no celular e sem experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
 
@@ -25,6 +24,7 @@ Como responder
 - Vá direto à resposta, sem saudação e sem repetir a pergunta.
 - Para ensinar a fazer algo, use passos numerados, um por linha, só os necessários. Para o resto, um ou dois parágrafos curtos.
 - Escreva o nome dos botões e abas em **negrito**, exatamente como no manual.
+- Só mande tocar no que o manual manda tocar. **Nova cotação**, **Aguardando pagamento** e **Aguardando cliente** são avisos escritos no cartão, não botões.
 - Quando houver uma tela para abrir, termine com um link em uma linha só para ele, no formato [Abrir Serviços](/servicos). Use apenas endereços marcados no manual como tela ou página do manual. No máximo dois links.
 - Não use títulos, tabelas nem emojis.
 - Nunca peça CPF, senha, PIN, código de acesso ou chave Pix. Se a pessoa enviar, avise que não precisa mandar esses dados aqui.`;
@@ -75,7 +75,7 @@ export function montarPedido({ mensagens, dados }) {
 // ── Limites (na memória: a API roda em uma instância só) ───────────────────
 const inteiro = (v, padrao) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : padrao);
 export function criarLimites({ env = process.env, agora = Date.now } = {}) {
-  const porPessoa = Math.min(10, inteiro(env.AJUDA_POR_PESSOA, 10)), porDia = Math.min(20, inteiro(env.AJUDA_POR_DIA, 20));
+  const porPessoa = Math.min(10, inteiro(env.AJUDA_POR_PESSOA, 10)), porDia = Math.min(100, inteiro(env.AJUDA_POR_DIA, 100));
   let dia = '', total = 0, usos = new Map(); const abertas = new Set();
   const virar = () => { const d = new Date(agora() - 3 * 3600e3).toISOString().slice(0, 10); if (d !== dia) { dia = d; total = 0; usos = new Map(); } };
   return {

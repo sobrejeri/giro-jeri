@@ -37,14 +37,14 @@ export async function dadosDoPlano(id, db = supabase) {
 }
 
 export function createAjudaRouter({ authenticate, env = process.env, cliente, limites = criarLimites({ env }), plano = dadosDoPlano }) {
-  const router = Router(), ligada = (req) => ajudaLigada(env, req.user.user_type);
+  const router = Router(), ligada = () => ajudaLigada(env);
   let conta = cliente;
   router.use(authenticate, requireRole('operator', 'admin'));
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
-  router.get('/', (req, res) => res.json({ ligado: ligada(req), restantes: ligada(req) ? limites.restantes(req.user.id) : 0 }));
+  router.get('/', (req, res) => res.json({ ligado: ligada(), restantes: ligada() ? limites.restantes(req.user.id) : 0 }));
 
   router.post('/', async (req, res) => {
-    if (!ligada(req)) return res.status(404).json({ error: 'O chat ainda não está disponível.', code: 'desligado' });
+    if (!ligada()) return res.status(404).json({ error: 'O chat ainda não está disponível.', code: 'desligado' });
     const p = corpo.safeParse(req.body), mensagens = p.success && montarMensagens(p.data.mensagens);
     if (!mensagens) return res.status(400).json({ error: 'Escreva a sua pergunta.' });
     if (p.data.mensagens.at(-1).texto.length > LIMITE_TEXTO) return res.status(400).json({ error: `Pergunta muito longa. Use até ${LIMITE_TEXTO} letras.` });

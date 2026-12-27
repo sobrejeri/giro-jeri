@@ -64,3 +64,6 @@ test('bolinha do chat: em todas as telas e sem cobrir as barras do rodapé', () 
   assert.match(ler('components/layout/Layout.jsx'), /<BolinhaAjuda \/>/); assert.match(ler('pages/PdvVender.jsx'), /data-rodape="celular" className="fixed inset-x-0 bottom-0/); assert.match(ler('pages/MinhaLoja.jsx'), /data-rodape="sempre" className="sticky/)
   const css = ler('index.css'); for (const x of ['celular', 'sempre']) assert.ok(css.includes(`[data-rodape=${x}]) .bolinha-ajuda`))
 })
+test('caminho das telas só tem o que se toca: aviso do cartão não vira botão no chat', () => {
+  for (const a of ASSUNTOS) assert.doesNotMatch(a.caminho, /Nova cotação|Aguardando/)
+})
