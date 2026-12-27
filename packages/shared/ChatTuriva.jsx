@@ -188,7 +188,7 @@ export default function ChatTuriva({ usuario, textos: T, sugestoes, perguntar, d
             {ocupado ? <button type="button" onClick={() => parar.current?.abort()} aria-label={T.parar} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#121214] text-white"><Square size={14} fill="currentColor"/></button>
               : <button type="submit" disabled={!texto.trim()} aria-label={T.enviar} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-white transition-colors disabled:bg-gray-100 disabled:text-gray-500"><ArrowUp size={20}/></button>}
           </div>
-          <p className="mx-auto mt-2 max-w-[340px] text-balance text-center text-[12px] leading-snug text-gray-500">{conversando ? T.avisoCurto : T.aviso}</p>
+          <p className="mx-auto mt-2 max-w-[340px] text-balance text-center text-[12px] leading-snug text-gray-500">{conversando ? T.avisoCurto : T.aviso}{' '}<a className="underline text-gray-600" href="https://turivabrasil.com/privacidade" target="_blank" rel="noreferrer">{T.privacidade || 'Privacidade'}</a></p>
         </form>
       </section>
     </div>

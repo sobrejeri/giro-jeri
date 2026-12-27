@@ -100,7 +100,7 @@ export function montarCatalogo(passeios, rotas, codigo = criarCodigos(), descric
     if (descricao && t.short_description) partes.push(limpo(t.short_description, descricao));
     const regiao = t.regions?.name || 'Outras regiões';
     regioes.set(regiao, [...(regioes.get(regiao) || []), partes.join(' | ')]);
-    cartoes.set(c, { codigo: c, tipo: 'passeio', id: t.id, nome: t.name, foto: t.cover_image_url || null, preco: preco?.valor ?? null, por_pessoa: !!preco?.porPessoa });
+    cartoes.set(c, { codigo: c, tipo: 'passeio', id: t.id, nome: t.name, foto: t.cover_image_url || null, preco: t.quote_only ? null : (preco?.valor ?? null), por_pessoa: !t.quote_only && !!preco?.porPessoa });
   }
   const trechos = [];
   for (const r of rotas || []) {

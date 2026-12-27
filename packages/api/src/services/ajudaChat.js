@@ -100,14 +100,15 @@ export function criarLimites({ env = process.env, agora = Date.now, chave = 'AJU
 export function criarOrcamentoGroq({ env = process.env, agora = Date.now } = {}) {
   const minuto = Math.min(10, inteiro(env.GROQ_LIMITE_MINUTO, 10));
   const dia = Math.min(100, inteiro(env.GROQ_LIMITE_DIA, 100));
+  const tetoTurista = Math.floor(dia * 0.6), minutoTurista = Math.max(1, Math.floor(minuto * 0.6));
   let usos = [];
   return {
-    reservar() {
-      const t = agora();
-      usos = usos.filter((x) => x > t - 86400e3);
-      if (usos.length >= dia) return 'dia';
-      if (usos.filter((x) => x > t - 60000).length >= minuto) return 'cheio';
-      usos.push(t); return null;
+    reservar(origem) {
+      const t = agora(), turista = origem === 'assistente';
+      usos = usos.filter((x) => x.t > t - 86400e3);
+      if (usos.length >= dia || (turista && usos.filter(x => x.turista).length >= tetoTurista)) return 'dia';
+      if (usos.filter(x => x.t > t - 60000).length >= minuto || (turista && usos.filter(x => x.turista && x.t > t - 60000).length >= minutoTurista)) return 'cheio';
+      usos.push({t,turista}); return null;
     },
   };
 }

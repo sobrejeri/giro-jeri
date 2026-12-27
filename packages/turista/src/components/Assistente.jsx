@@ -3,6 +3,7 @@ import { CalendarCheck, CarFront, ChevronRight, Compass, MessageCircle, Palmtree
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ChatTuriva, { FotoTuriva } from '../../../shared/ChatTuriva.jsx'
+import { privacidadeChat } from '../../../shared/chatPrivacidade.js'
 import { ehCodigo } from '../../../shared/chat.js'
 import { useAuth } from '../contexts/AuthContext'
 import { useCart } from '../contexts/CartContext'
@@ -50,7 +51,8 @@ export default function Assistente() {
   // O chat aberto fica no histórico da própria tela: o "voltar" do celular fecha a conversa.
   if (local.state?.assistente) {
     const T = t('assistentePg', { returnObjects: true }), idioma = (i18n.resolvedLanguage || i18n.language || 'pt').slice(0, 2)
-    return <ChatTuriva usuario={user?.id || 'visitante'} textos={T} zap={waSupportLink(T.zap)} destino={destino} Extra={Cartoes}
+    const politica = privacidadeChat(idioma)
+    return <ChatTuriva usuario={user?.id || 'visitante'} textos={{ ...T, aviso: politica.aviso, avisoCurto: politica.avisoCurto, privacidade: politica.link }} zap={waSupportLink(T.zap)} destino={destino} Extra={Cartoes}
       sugestoes={Object.entries(ICONES).map(([k, Icone]) => ({ ...T.sugestoes[k], Icone }))}
       perguntar={(mensagens, sinal) => api.perguntarAssistente({ mensagens, idioma }, sinal)}
       onFechar={(saindo) => { if (saindo !== true) navigate(-1) }}/>

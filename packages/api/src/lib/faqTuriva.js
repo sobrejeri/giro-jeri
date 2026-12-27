@@ -23,8 +23,10 @@ for (const item of FAQ_TURIVA) {
   }
 }
 
+export const encontrarFAQ = (perfil, pergunta) => indices.get(perfil)?.get(normalizarPergunta(pergunta)) || null;
+
 export function responderFAQ(perfil, pergunta) {
-  const item = indices.get(perfil)?.get(normalizarPergunta(pergunta));
+  const item = encontrarFAQ(perfil, pergunta);
   if (!item) return null;
   return item.resposta + (item.link ? '\n\n[' + item.link[0] + '](' + item.link[1] + ')' : '');
 }

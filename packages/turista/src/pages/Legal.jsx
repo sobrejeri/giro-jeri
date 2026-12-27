@@ -3,6 +3,7 @@ import { ArrowLeft, FileText, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useTaxaJeriAdmin } from '../lib/taxaJeriFeature'
 import { AnalyticsPreferences } from '../components/AnalyticsConsent'
+import { privacidadeChat } from '../../../shared/chatPrivacidade.js'
 
 function Section({ title, children }) {
   return (
@@ -51,7 +52,8 @@ function Termos() {
 
 function Privacidade() {
   const taxaAdmin = useTaxaJeriAdmin()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const chat = privacidadeChat(i18n.resolvedLanguage || i18n.language)
 
   return (
     <div className="space-y-6">
@@ -80,6 +82,10 @@ function Privacidade() {
 
       <Section title={t('legalPg.privacy.section6.title')}>
         <p>{t('legalPg.privacy.section6.body')}</p>
+      </Section>
+      <Section title={chat.titulo}>
+        {chat.corpo.map((texto, i) => <p key={i}>{texto}</p>)}
+        <a className="underline text-brand" href="https://console.groq.com/docs/your-data" target="_blank" rel="noreferrer">Groq — Your Data</a>
       </Section>
       {taxaAdmin && <Section title={t('taxaJeri.privacyTitle')}><p>{t('taxaJeri.privacyBody')}</p></Section>}
       <AnalyticsPreferences />
@@ -133,7 +139,7 @@ function Cancelamento() {
 }
 
 export default function Legal() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { pathname } = useLocation()
   const isPrivacidade  = pathname.includes('privacidade')
   const isCancelamento = pathname.includes('cancelamento')
@@ -156,7 +162,7 @@ export default function Legal() {
                 {isCancelamento ? 'Política de Cancelamento'
                   : isPrivacidade ? t('legalPg.privacyTitle') : t('legalPg.termsTitle')}
               </h1>
-              <p className="text-[12px] text-gray-400">{t('legalPg.updatedAt', { date: t(isPrivacidade ? 'legalPg.updatedDatePrivacy' : 'legalPg.updatedDate') })}</p>
+              <p className="text-[12px] text-gray-400">{t('legalPg.updatedAt', { date: isPrivacidade ? privacidadeChat(i18n.resolvedLanguage || i18n.language).data : t('legalPg.updatedDate') })}</p>
             </div>
           </div>
 

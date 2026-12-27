@@ -49,15 +49,15 @@ export function criarConversa({ ligada, limites, cliente, env, avisos, falhas, q
     const p = corpo.safeParse(req.body), mensagens = p.success && montarMensagens(p.data.mensagens);
     if (!mensagens) return res.status(400).json({ error: 'Escreva a sua pergunta.', code: 'vazia' });
     if (p.data.mensagens.at(-1).texto.length > LIMITE_TEXTO) return res.status(400).json({ error: `Pergunta muito longa. Use até ${LIMITE_TEXTO} letras.`, code: 'longa' });
-    // Pergunta conhecida: resposta do servidor, sem consultar plano/catálogo,
-    // sem reservar cota e sem enviar conversa ao provedor. A trava de acesso
+    // Pergunta conhecida: resposta do servidor (catálogo público quando útil),
+    // sem consultar plano nem reservar cota e sem enviar conversa ao provedor. A trava de acesso
     // e a validação do corpo acima também valem para o FAQ.
     const id = quem(req);
-    const respostaLocal = faq?.(req, mensagens.at(-1).content);
+    const respostaLocal = await faq?.(req, mensagens.at(-1).content);
     if (respostaLocal) {
-      const fim = { fim: true, cortou: false, restantes: limites.restantes(id), fonte: 'faq', ...extrasFAQ };
+      const fim = { fim: true, cortou: false, restantes: limites.restantes(id), fonte: 'faq', ...extrasFAQ, ...respostaLocal?.extras };
       return res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' })
-        .end(JSON.stringify({ t: respostaLocal }) + '\n' + JSON.stringify(fim) + '\n');
+        .end(JSON.stringify({ t: typeof respostaLocal === 'string' ? respostaLocal : respostaLocal.texto }) + '\n' + JSON.stringify(fim) + '\n');
     }
     const barrou = limites.entrar(id);
     if (barrou) return res.status(429).json({ error: avisos[barrou], code: barrou });
@@ -68,7 +68,7 @@ export function criarConversa({ ligada, limites, cliente, env, avisos, falhas, q
     try {
       const pedido = await montar(req, p.data, mensagens);
       if (parar.signal.aborted) { devolver = true; return; }
-      const semCota = orcamento?.reservar();
+      const semCota = orcamento?.reservar(nome);
       if (semCota) {
         devolver = true;
         return res.status(429).json({ error: avisos[semCota] || falhas[semCota], code: semCota });
