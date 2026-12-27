@@ -119,7 +119,7 @@ export default function ChatAjuda({ usuario, tela, zap, onFechar }) {
           {ocupado ? <button type="button" onClick={() => parar.current?.abort()} aria-label="Parar a resposta" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#121214] text-white"><Square size={15} fill="currentColor"/></button>
             : <button type="submit" disabled={!texto.trim()} aria-label="Enviar pergunta" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand text-white disabled:bg-gray-200 disabled:text-gray-500"><ArrowUp size={20}/></button>}
         </div>
-        <p className="mt-1.5 px-1 text-[11.5px] leading-snug text-gray-500">Respostas de inteligência artificial, que pode errar. Não envie senhas nem dados de clientes.</p>
+        <p className="mt-1.5 px-1 text-[11.5px] leading-snug text-gray-500">Respostas de IA via Groq, que pode errar. Não envie nomes, documentos, senhas nem dados de clientes.</p>
       </form>
     </section>
   </div>, document.body)

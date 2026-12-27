@@ -1,4 +1,4 @@
-// Chat de ajuda da agência (/api/ajuda). Sem ANTHROPIC_API_KEY, fica desligado e
+// Chat de ajuda da agência (/api/ajuda). Sem GROQ_API_KEY, fica desligado e
 // a tela mostra só o manual.
 import { Router } from 'express';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { requireRole } from '../middleware/auth.js';
 import { PACOTES, precoDoPacote, situacao } from '../lib/mensalidade.js';
 import { lerMensalidade } from '../services/mensalidade.js';
 import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
-import { ajudaLigada, criarCliente, criarLimites, LIMITE_TEXTO, MODELO_PADRAO, montarMensagens, montarPedido, motivoDaFalha, perguntar } from '../services/ajudaChat.js';
+import { ajudaLigada, criarCliente, criarLimites, LIMITE_TEXTO, montarMensagens, montarPedido, motivoDaFalha, perguntar } from '../services/ajudaChat.js';
 
 const corpo = z.object({
   mensagens: z.array(z.object({ de: z.enum(['eu', 'ajuda']), texto: z.string().max(8000) })).min(1).max(60),
@@ -20,7 +20,7 @@ const AVISOS = {
 };
 const FALHAS = {
   conta: 'O chat está fora do ar agora. Use o manual ou fale com a Turiva.', pedido: 'O chat está fora do ar agora. Use o manual ou fale com a Turiva.',
-  cheio: 'Muita gente perguntando agora. Tente de novo em um minuto.', falhou: 'Não consegui responder agora. Tente de novo.',
+  cheio: 'Limite gratuito atingido ou serviço ocupado. Tente mais tarde ou consulte o manual.', falhou: 'Não consegui responder agora. Tente de novo.',
   recusou: 'Não posso responder essa pergunta aqui. Tente perguntar de outro jeito ou fale com a Turiva.', vazio: 'Não consegui responder agora. Tente de novo.',
 };
 
@@ -37,7 +37,7 @@ export async function dadosDoPlano(id, db = supabase) {
 }
 
 export function createAjudaRouter({ authenticate, env = process.env, cliente, limites = criarLimites({ env }), plano = dadosDoPlano }) {
-  const router = Router(), ligada = (req) => ajudaLigada(env, req.user.user_type), modelo = env.AJUDA_MODELO || MODELO_PADRAO;
+  const router = Router(), ligada = (req) => ajudaLigada(env, req.user.user_type);
   let conta = cliente;
   router.use(authenticate, requireRole('operator', 'admin'));
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
@@ -56,7 +56,7 @@ export function createAjudaRouter({ authenticate, env = process.env, cliente, li
     const linha = (o) => { if (!res.destroyed) res.write(JSON.stringify(o) + '\n'); };
     try {
       const admin = req.user.user_type === 'admin';
-      const pedido = montarPedido({ mensagens, modelo, dados: { admin, plano: admin ? null : await plano(id), tela: p.data.tela } });
+      const pedido = montarPedido({ mensagens, dados: { admin, plano: admin ? null : await plano(id), tela: p.data.tela } });
       if (parar.signal.aborted) { devolver = true; return; }
       res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' }); res.flushHeaders();
       conta ||= criarCliente(env);
@@ -65,7 +65,7 @@ export function createAjudaRouter({ authenticate, env = process.env, cliente, li
     } catch (e) {
       if (!parar.signal.aborted) {
         const m = motivoDaFalha(e); devolver = !respondeu;
-        console.error('[ajuda] falhou (%s) %s %s', m, e?.status || '', String(e?.message || '').slice(0, 200));
+        console.error('[ajuda] falhou (%s) %s', m, e?.status || '');
         linha({ erro: FALHAS[m] });
       }
     } finally { limites.sair(id, devolver); if (!res.destroyed) res.end(); }

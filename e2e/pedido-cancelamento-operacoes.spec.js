@@ -10,8 +10,9 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
    localStorage.setItem('giro_coop_token','sessao-ficticia');
    localStorage.setItem('giro_coop_user',JSON.stringify(user));
  },u);
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname;
+  if(path==='/api/operator/pdv/caixa')return r.fulfill({json:{available:false}});
   if(path.endsWith('/sinal-hml/pedido-cancelamento/encaminhar')){
     gravacoes++;expect(r.request().method()).toBe('POST');
     expect(r.request().postDataJSON()).toEqual({motivo:'conferir_pagamento'});
@@ -27,7 +28,7 @@ for(const role of ['admin','operator'])test('tela Operações lê revisão exclu
   return r.fulfill({json:[]});
  });
  await page.goto('/dashboard?verCancelamentoHml='+id);
- try { await expect(page.getByRole('button',{name:'Hoje',exact:true})).toBeVisible(); }
+ try { await expect(page.getByRole('heading',{name:/^Reservas/})).toBeVisible(); }
  catch(e){ console.error('URL e texto renderizado:',page.url(),(await page.locator('body').innerText()).slice(0,600)); throw e; }
  const cartao=page.getByRole('region',{name:'Pedido de cancelamento'});
  if(role==='admin'){
@@ -121,8 +122,9 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    localStorage.setItem('giro_coop_user',JSON.stringify(u));
   },user);
   await p.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
-  await p.route('**/api/**',async r=>{
+  await p.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
    const path=new URL(r.request().url()).pathname;
+  if(path==='/api/operator/pdv/caixa')return r.fulfill({json:{available:false}});
    if(path.endsWith('/auth/me'))return r.fulfill({json:user});
    if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
    if(path===alvo||ids.some(id=>path==='/api/bookings/'+id+'/sinal-hml/ordem'||path==='/api/bookings/'+id+'/sinal-hml/ordem/execucao')){
@@ -134,7 +136,7 @@ test('Operações móvel emite ordem persistida e bloqueia outro transfer na mes
    return r.fulfill({json:[]});
   });
   await p.goto('http://127.0.0.1:5174/dashboard?verOrdemHml='+ids[idx]);
-  await expect(p.getByRole('button',{name:'Hoje',exact:true})).toBeVisible();
+  await expect(p.getByRole('heading',{name:/^Reservas/})).toBeVisible();
  };
  await abrir(page,'admin',0);
  const cartao=page.getByRole('region',{name:'Ordem de serviço de teste'});
@@ -256,7 +258,7 @@ test('botão Admin revalida o sinal e emite ordem com agenda real de teste',asyn
     localStorage.setItem('giro_coop_user',JSON.stringify(u));
   },user);
   await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort());
-  await page.route('**/api/**',async r=>{
+  await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
     const p=new URL(r.request().url()).pathname;
     if(p.endsWith('/auth/me'))return r.fulfill({json:user});
     if(p.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}});
@@ -298,8 +300,9 @@ test('Operador registra o saldo sem conta do motorista nem decisão de cancelame
   localStorage.setItem('giro_coop_user',JSON.stringify(user))
  },u)
  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname
+  if(path==='/api/operator/pdv/caixa')return r.fulfill({json:{available:false}})
   if(path.endsWith('/auth/me'))return r.fulfill({json:u})
   if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{},cancelled:[]}})
   if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:[item]}})
@@ -328,8 +331,9 @@ for (const modelo of ['deposit','full']) test('Despacho de motorista e conclusã
   localStorage.setItem('giro_coop_user',JSON.stringify(user))
  },u)
  await page.route(url=>url.hostname!=='127.0.0.1',r=>r.abort())
- await page.route('**/api/**',async r=>{
+ await page.route(url=>url.hostname==='127.0.0.1'&&url.pathname.startsWith('/api/'),async r=>{
   const path=new URL(r.request().url()).pathname
+  if(path==='/api/operator/pdv/caixa')return r.fulfill({json:{available:false}})
   if(path.endsWith('/auth/me'))return r.fulfill({json:u})
   if(path.endsWith('/admin/operational'))return r.fulfill({json:{columns:{assigned:[b]},cancelled:[]}})
   if(path.endsWith('/controle/sinais'))return r.fulfill({json:{lista:[]}})
@@ -347,6 +351,8 @@ for (const modelo of ['deposit','full']) test('Despacho de motorista e conclusã
   return r.fulfill({json:[]})
  })
  await page.goto('/dashboard')
+ // O calendário é a visualização padrão atual; a lista mostra a ação de cada reserva.
+ await page.getByRole('button',{name:'Lista',exact:true}).click()
  const button=name=>page.getByRole('button',{name,exact:true}).filter({visible:true}).first()
  await button('Despachar').click()
  await page.getByPlaceholder('Ex: GKR-1234').fill('TESTE05')

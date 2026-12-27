@@ -62,11 +62,11 @@ services:
       - key: MP_OAUTH_RETURN_URL
         sync: false
       # Chat "Pergunte à Turiva" no painel da agência. Chave em
-      # platform.claude.com > API Keys. Sem ela, o painel mostra só o manual.
+      # console.groq.com > API Keys (conta Free). Sem ela, o painel mostra só o manual.
       # Com a chave, só o Admin vê o chat; AJUDA_CHAT=true libera para as agências
-      # e AJUDA_CHAT=false desliga. Opcionais: AJUDA_POR_PESSOA (30) e
-      # AJUDA_POR_DIA (100) perguntas por dia, e AJUDA_MODELO.
-      - key: ANTHROPIC_API_KEY
+      # e AJUDA_CHAT=false desliga. Opcionais: AJUDA_POR_PESSOA (10) e
+      # AJUDA_POR_DIA (20), limitados no servidor; sem fallback pago.
+      - key: GROQ_API_KEY
         sync: false
       # ── E-mails transacionais ──
       # Dois provedores possíveis. Com as DUAS definidas, o Brevo ganha — é o
