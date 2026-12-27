@@ -1,0 +1,66 @@
+// O manual precisa acompanhar o painel: se um botão mudar de nome ou uma tela
+// mudar de endereço, estes testes falham e apontam o trecho para corrigir.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS, MANUAL_EM_TEXTO, TELAS } from '../src/lib/manualAgencia.js'
+
+const SRC = fileURLToPath(new URL('../../operador/src/', import.meta.url))
+const arquivos = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? arquivos(d + e.name + '/') : /\.(jsx?|mjs)$/.test(e.name) ? [d + e.name] : [])
+const codigo = arquivos(SRC).filter((f) => !/Manual\.jsx|components\/manual\/|lib\/ajuda\.js/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n')
+const textos = [...ASSUNTOS.flatMap((a) => [...(a.passos || []).map((p) => p[1]), a.aviso?.[1], a.intro]), ...DUVIDAS.map((d) => d[1])].filter(Boolean)
+
+test('todo botão ou aba citado em negrito existe no painel', () => {
+  const nomes = [...new Set(textos.flatMap((t) => [...t.matchAll(/\*\*(.+?)\*\*/g)].flatMap((m) => m[1].split(' › '))))]
+  assert.ok(nomes.length > 70)
+  // Uma frase dividida em duas etiquetas no código, conferida à parte.
+  const faltam = nomes.filter((n) => !codigo.includes(n))
+  assert.deepEqual(faltam, [])
+})
+test('negrito sempre fechado e sem resto de formatação', () => {
+  for (const t of textos) assert.equal((t.match(/\*\*/g) || []).length % 2, 0, t)
+  assert.doesNotMatch(MANUAL_EM_TEXTO, /\*\*|undefined|null|\[object/)
+})
+test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereço', () => {
+  const app = readFileSync(SRC + 'App.jsx', 'utf8'), cat = readFileSync(SRC + 'pages/MeuCatalogo.jsx', 'utf8')
+  for (const t of TELAS) {
+    const [, rota, resto = ''] = t.match(/^\/([a-z-]+)(.*)$/)
+    assert.match(app, new RegExp(`<Route path="${rota}"\\s+element=\\{<(?!Navigate)`), t)
+    if (rota === 'catalogo' && resto) assert.ok(cat.includes(`['${resto.slice(1)}',`), t)
+    if (rota === 'manual' && resto) assert.ok(resto === '/checklist' || ASSUNTOS.some((a) => '/' + a.id === resto), t)
+  }
+})
+test('assuntos: endereço único, ícone, foto e passos', () => {
+  const pagina = readFileSync(SRC + 'pages/Manual.jsx', 'utf8')
+  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 15); assert.equal(GRUPOS.length, 4)
+  for (const a of ASSUNTOS) {
+    assert.match(a.id, /^[a-z]+$/); assert.match(pagina, new RegExp(`[{ ]${a.icone}: [A-Z]`), a.icone)
+    assert.ok(a.passos?.length >= 3 || a.areas?.length, a.id); assert.equal(a.aviso.length, 2)
+    if (a.foto) assert.ok(existsSync(SRC + `../public/manual/${a.foto}.webp`), a.foto)
+  }
+  assert.ok(existsSync(SRC + '../public/manual/capa.webp')); assert.equal(CHECKLIST.reduce((s, [, l]) => s + l.length, 0), 12)
+})
+test('o menu mostra o Manual e quem está concluindo serviços com a mensalidade vencida também lê', () => {
+  assert.match(readFileSync(SRC + 'components/layout/Sidebar.jsx', 'utf8'), /to: '\/manual',[^\n]*label: 'Manual'/)
+  assert.match(codigo, /TELAS_CONCLUIR = \[[^\]]*'\/manual'\]/)
+})
+test('preço de plano e comissão não ficam escritos no manual: vêm do servidor', () => {
+  assert.doesNotMatch(MANUAL_EM_TEXTO, /49,90|299,00|comissão de \d/i)
+})
+test('a conta do exemplo fecha', () => {
+  const d = ASSUNTOS.find((a) => a.id === 'pagamento').destaque, n = (x) => Number(x.replace(/[^\d,]/g, '').replace(',', '.'))
+  assert.equal(n(d.total) - n(d.sinal), n(d.saldo))
+})
+test('busca: ignora acento, exige todas as palavras e diz em que passo achou', () => {
+  const ids = (t) => buscarNoManual(t).assuntos.map((a) => a.id)
+  assert.equal(buscarNoManual('  '), null); assert.equal(buscarNoManual('a'), null)
+  assert.ok(ids('cotacao').includes('cotacao')); assert.deepEqual(ids('COTAÇÃO'), ids('cotacao'))
+  assert.equal(buscarNoManual('pin').assuntos[0].achou, 'Encerre no fim do serviço')
+  assert.equal(buscarNoManual('cupom').duvidas.length, 1); assert.deepEqual(ids('cotacao xyzw'), [])
+})
+test('bolinha do chat: em todas as telas e sem cobrir as barras do rodapé', () => {
+  const ler = (f) => readFileSync(SRC + f, 'utf8')
+  assert.match(ler('components/layout/Layout.jsx'), /<BolinhaAjuda \/>/); assert.match(ler('pages/PdvVender.jsx'), /data-rodape="celular" className="fixed inset-x-0 bottom-0/); assert.match(ler('pages/MinhaLoja.jsx'), /data-rodape="sempre" className="sticky/)
+  const css = ler('index.css'); for (const x of ['celular', 'sempre']) assert.ok(css.includes(`[data-rodape=${x}]) .bolinha-ajuda`))
+})

@@ -26,6 +26,7 @@ const TITLES = {
   '/clientes':   'Clientes',
   '/loja':       'Minha loja',
   '/plano':      'Meu plano',
+  '/manual':     'Manual',
   '/reputacao':  'Reputação',
   '/vendas-externas': 'Vendas externas',
   '/empresa-painel': 'Empresa',
@@ -34,7 +35,7 @@ const TITLES = {
 
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
-  const title = TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : 'Painel Operacional')
+  const title = TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : pathname.startsWith('/manual/') ? 'Manual' : 'Painel Operacional')
   // No celular o seletor de painel fica dentro do menu fechado: a bolinha
   // aparece também no botão do menu quando algum painel tem pendência.
   const { user } = useAuth()

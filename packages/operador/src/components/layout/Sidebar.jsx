@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
@@ -39,6 +39,7 @@ const NAV = [
   { to: '/loja',       icon: Store,           label: 'Minha loja',   seg: 'tours'   },
   // Só para quem tem mensalidade, com os planos já oferecidos (`temPlanos`).
   { to: '/plano',      icon: BadgeCheck,      label: 'Meu plano',    seg: 'tours', plano: true },
+  { to: '/manual',     icon: BookOpen,        label: 'Manual',       seg: 'tours'   }, // como usar o painel + chat de dúvidas
 ]
 
 export default function Sidebar({ open = false, onClose = () => {} }) {

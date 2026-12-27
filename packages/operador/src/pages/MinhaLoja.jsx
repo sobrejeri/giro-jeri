@@ -330,7 +330,7 @@ export default function MinhaLoja() {
         {!personalizada && form.active && aba === 'visual' && <ConvitePersonalizada/>}
 
         {/* Barra de salvar no rodapé, como nos outros formulários do painel. */}
-        {pendente && <div className="sticky -bottom-4 z-20 -mx-4 flex gap-2 border-t border-gray-100 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-t-2xl lg:border lg:px-4">
+        {pendente && <div data-rodape="sempre" className="sticky -bottom-4 z-20 -mx-4 flex gap-2 border-t border-gray-100 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-t-2xl lg:border lg:px-4">
           {!pc && previa && <button type="button" onClick={() => setVerPrevia(true)} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-gray-200 text-sm font-bold text-gray-800"><Eye size={17} aria-hidden="true"/>Prévia</button>}
           <button type="button" onClick={enviarForm} disabled={salvar.isPending} className="h-12 flex-[2] rounded-xl bg-brand px-4 text-sm font-bold text-white disabled:opacity-60">{salvar.isPending ? 'Salvando…' : 'Salvar alterações'}</button>
         </div>}

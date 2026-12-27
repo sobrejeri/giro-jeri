@@ -7,6 +7,7 @@ import PushPrompt from '../PushPrompt'
 import SeloDoApp from '../SeloDoApp'
 import { LembreteCaixa } from '../pdv/comum'
 import { BloqueioMensalidade, CartaoMensalidade, FaixaConcluir, FaixaMensalidade, textoAbertos, useMensalidade } from '../Mensalidade'
+import BolinhaAjuda, { useAjuda } from '../manual/BolinhaAjuda'
 import { TELAS_CONCLUIR } from '../../lib/mensalidade'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -86,6 +87,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const mensalidade = useMensalidade()
+  const ajuda = useAjuda()
   const m = mensalidade.data
   // Vencida: a tela de pagamento cobre tudo. Quem tem serviço em aberto entra
   // só para concluir; terminou o último, a cobertura volta sozinha.
@@ -100,7 +102,7 @@ export default function Layout() {
     return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()}
       onConcluir={() => { setConcluindo(true); navigate(m.abertos.reservas ? '/dashboard' : '/caixa?aba=extrato', { replace: true }) }} />
   }
-  if (restrito && !TELAS_CONCLUIR.includes(pathname)) return <Navigate to="/dashboard" replace />
+  if (restrito && !TELAS_CONCLUIR.includes(pathname) && !pathname.startsWith('/manual/')) return <Navigate to="/dashboard" replace />
 
   return (
     <div ref={painel} className="flex h-screen bg-gray-50 overflow-hidden overscroll-x-none lg:overscroll-x-auto">
@@ -108,7 +110,7 @@ export default function Layout() {
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenu={() => setNavOpen(true)} />
         {restrito && <FaixaConcluir m={m} onPagar={() => setConcluindo(false)} />}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none lg:overscroll-x-auto p-4 sm:p-6 scrollbar-thin">
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none lg:overscroll-x-auto p-4 sm:p-6 scrollbar-thin${ajuda.ligado ? ' com-bolinha' : ''}`}>
           {/* Em monitor grande o conteúdo para em 1400px e fica no centro. */}
           <div className="mx-auto w-full max-w-[1400px]">
             {m?.controlada && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
@@ -120,6 +122,8 @@ export default function Layout() {
       </div>
       {/* Aviso flutuante de nova solicitação — em qualquer tela do operador. */}
       {!restrito && <NovaSolicitacaoPopup />}
+      {/* Chat "Pergunte à Turiva", em todas as telas. */}
+      <BolinhaAjuda />
       {/* Convite para ativar notificações no celular. */}
       <PushPrompt />
       {/* Número de não lidas no ícone do app instalado. */}

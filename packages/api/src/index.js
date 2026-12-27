@@ -43,6 +43,7 @@ import notificationsRoutes from './routes/notifications.js';
 import { createTaxaJeriRouter } from './routes/taxaJeri.js';
 import { createGuiaRealRouter } from './routes/taxaGuiaReal.js';
 import { createTaxaConsultaRouter } from './routes/taxaConsulta.js';
+import { createAjudaRouter } from './routes/ajuda.js';
 import parkingRoutes   from './routes/parking.js';
 import marketingRoutes from './routes/marketing.js';
 import { regionsRouter } from './routes/regions.js';
@@ -269,6 +270,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/taxa-jeri', createTaxaJeriRouter({db:supabase,authenticate,requireAdmin}));
 app.use('/api/taxa-real', createGuiaRealRouter({db:supabase,authenticate,requireAdmin})); // guia real: só Admin e robô
 app.use('/api/taxa-consulta', createTaxaConsultaRouter({authenticate,requireAdmin})); // busca por documento: lê o portal na hora, sem banco
+app.use('/api/ajuda', createAjudaRouter({ authenticate })); // chat da agência sobre o painel; desligado sem ANTHROPIC_API_KEY
 app.use('/api/parking',   parkingRoutes);     // estacionamento (vertical própria)
 app.use('/api/marketing', marketingRoutes);   // feed de catálogo p/ anúncios (público)
 

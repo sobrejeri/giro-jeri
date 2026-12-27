@@ -115,7 +115,7 @@ export default function PdvVender({ abas, onExtrato }) {
     </div>
 
     {/* Celular: barra da cesta */}
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white p-3 lg:hidden">
+    <div data-rodape="celular" className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white p-3 lg:hidden">
       <button type="button" onClick={() => setCestaAberta(true)} className={'flex h-12 w-full items-center gap-2 rounded-xl px-4 font-bold ' + (cesta.length ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500')}>
         <ShoppingBasket size={18} aria-hidden="true"/><span className="flex-1 text-left text-[15px]">{resumoCesta}</span>
         {cesta.length > 0 && (travaCesta ? <span className="rounded-full bg-white/25 px-2 py-0.5 text-xs">{semValor ? 'Falta valor' : 'Falta dados da OS'}</span> : <span>{brl(total)}</span>)}</button>

@@ -61,6 +61,13 @@ services:
       # URL da cooperativa para onde redirecionar após o OAuth do MP
       - key: MP_OAUTH_RETURN_URL
         sync: false
+      # Chat "Pergunte à Turiva" no painel da agência. Chave em
+      # platform.claude.com > API Keys. Sem ela, o painel mostra só o manual.
+      # Com a chave, só o Admin vê o chat; AJUDA_CHAT=true libera para as agências
+      # e AJUDA_CHAT=false desliga. Opcionais: AJUDA_POR_PESSOA (30) e
+      # AJUDA_POR_DIA (100) perguntas por dia, e AJUDA_MODELO.
+      - key: ANTHROPIC_API_KEY
+        sync: false
       # ── E-mails transacionais ──
       # Dois provedores possíveis. Com as DUAS definidas, o Brevo ganha — é o
       # que permite migrar ligando uma variável, sem janela sem e-mail. Para

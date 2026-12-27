@@ -138,6 +138,7 @@ async function request(path, options = {}, isRetry = false) {
   }
 
   if (res.status === 204) return null
+  if (res.ok && options.responseType === 'fluxo') return res   // resposta que chega aos poucos (chat de ajuda)
   if (res.ok && options.responseType === 'pdf') {
     if (!res.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('O servidor não devolveu um PDF.')
     return res.blob()
@@ -158,6 +159,9 @@ let empresaDoAdmin = null
 export function setEmpresaDoAdmin(id) { empresaDoAdmin = id || null }
 
 export const api = {
+  // Chat "Pergunte à Turiva" (aba Manual)
+  getAjuda: () => request('/api/ajuda'),
+  perguntarAjuda: (body, signal) => request('/api/ajuda', { method: 'POST', body, signal, responseType: 'fluxo' }),
   sinaisAdmin:()=>request('/api/bookings/controle/sinais'),
   sinaisExternosAdmin:()=>request('/api/bookings/controle/sinais-externos'),
   registrarSinalExterno:(id,body)=>request(`/api/bookings/${encodeURIComponent(id)}/sinal-externo`,{method:'POST',body}),
