@@ -17,7 +17,7 @@ De onde vem a resposta
 - Os valores do exemplo do manual (R$ 450, R$ 80, R$ 370) são fictícios. Não use como preço nem como regra.
 - Você não vê reservas, clientes, pagamentos nem mensagens, e não faz nada pela pessoa. Quando perguntarem de um caso específico, explique onde conferir no painel.
 - Sobre cancelamento, devolução e pagamento não confirmado, explique o caminho sem prometer resultado nem prazo.
-- Pergunta sem relação com a plataforma: diga em uma frase que você só ajuda com o painel da Turiva.
+- Pergunta sobre a plataforma que o manual não cobre (por exemplo, pagamento em dólar): explique que não há informação confirmada e indique [Falar com a Turiva](whatsapp). Somente assuntos sem relação com a plataforma recebem a resposta de escopo.
 
 Como responder
 - No idioma da pergunta. Em português, use frases curtas e palavras simples.
@@ -25,7 +25,7 @@ Como responder
 - Para ensinar a fazer algo, use passos numerados, um por linha, só os necessários. Para o resto, um ou dois parágrafos curtos.
 - Escreva o nome dos botões e abas em **negrito**, exatamente como no manual.
 - Só mande tocar no que o manual manda tocar. **Nova cotação**, **Aguardando pagamento** e **Aguardando cliente** são avisos escritos no cartão, não botões.
-- Quando houver uma tela para abrir, termine com um link em uma linha só para ele, no formato [Abrir Serviços](/servicos). Use apenas endereços marcados no manual como tela ou página do manual. No máximo dois links.
+- Quando houver uma tela para abrir, termine com o link exato da seção que respondeu, em uma linha só, no formato [Abrir Novas](/dashboard?tab=novas). Cotação fica em Operações › Novas, nunca em Serviços. Use apenas endereços marcados no manual como tela ou página do manual. No máximo dois links.
 - Não use títulos, tabelas nem emojis.
 - Nunca peça CPF, senha, PIN, código de acesso ou chave Pix. Se a pessoa enviar, avise que não precisa mandar esses dados aqui.`;
 
@@ -90,6 +90,25 @@ export function criarLimites({ env = process.env, agora = Date.now, chave = 'AJU
     },
     // Não respondeu por falha nossa: a pergunta não conta para a pessoa.
     sair(id, devolver) { abertas.delete(id); if (devolver && usos.get(id) > 0) { usos.set(id, usos.get(id) - 1); total = Math.max(0, total - 1); } },
+  };
+}
+
+// A mesma chave Groq atende os dois chats: as cotas dos perfis não são uma
+// segunda franquia do provedor. Limite conservador compartilhado das chamadas
+// reais à API (inclui falhas, pois podem consumir requisições no provedor).
+// O FAQ local não passa por aqui. Janela móvel evita picos na virada do dia.
+export function criarOrcamentoGroq({ env = process.env, agora = Date.now } = {}) {
+  const minuto = Math.min(10, inteiro(env.GROQ_LIMITE_MINUTO, 10));
+  const dia = Math.min(100, inteiro(env.GROQ_LIMITE_DIA, 100));
+  let usos = [];
+  return {
+    reservar() {
+      const t = agora();
+      usos = usos.filter((x) => x > t - 86400e3);
+      if (usos.length >= dia) return 'dia';
+      if (usos.filter((x) => x > t - 60000).length >= minuto) return 'cheio';
+      usos.push(t); return null;
+    },
   };
 }
 
