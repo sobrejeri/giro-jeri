@@ -1,6 +1,7 @@
 // Assistente do cliente no site oficial (/api/assistente). Enquanto não for
 // liberado, só responde ao Admin. Funciona sem login depois de liberado.
 import { Router } from 'express';
+import { responderFAQ } from '../lib/faqTuriva.js';
 import { criarLimites } from '../services/ajudaChat.js';
 import { assistenteLigado, criarCatalogo, lerFim, montarPedidoDoCliente } from '../services/assistenteCliente.js';
 import { criarConversa } from './ajuda.js';
@@ -20,7 +21,7 @@ const FALHAS = {
   recusou: 'Não posso responder essa pergunta aqui. Tente perguntar de outro jeito.',
 };
 
-export function createAssistenteRouter({ authenticate, env = process.env, cliente, catalogo = criarCatalogo({ passeios: listarPasseios, rotas: listarRotas }),
+export function createAssistenteRouter({ authenticate, env = process.env, cliente, orcamento, catalogo = criarCatalogo({ passeios: listarPasseios, rotas: listarRotas }),
   limites = criarLimites({ env, chave: 'ASSISTENTE', pessoa: 20, geral: 100 }) }) {
   const router = Router(), ligada = (req) => assistenteLigado(req.user, env);
   const quem = (req) => req.user?.id || `ip:${req.ip}`;
@@ -29,7 +30,7 @@ export function createAssistenteRouter({ authenticate, env = process.env, client
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.get('/', (req, res) => res.json({ ligado: ligada(req), restantes: ligada(req) ? limites.restantes(quem(req)) : 0 }));
   router.post('/', criarConversa({
-    ligada, limites, cliente, env, nome: 'assistente', avisos: AVISOS, falhas: FALHAS, quem,
+    ligada, limites, cliente, env, orcamento, faq: (_req, pergunta) => responderFAQ('turista', pergunta), extrasFAQ: { cartoes: [], conferir: false }, nome: 'assistente', avisos: AVISOS, falhas: FALHAS, quem,
     montar: async (req, p, mensagens) => {
       req.catalogo = await catalogo();
       return montarPedidoDoCliente({ mensagens, catalogo: req.catalogo, idioma: p.idioma });
