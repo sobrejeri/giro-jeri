@@ -8,6 +8,7 @@ import BottomNav from './BottomNav'
 import SwipeTabs from './SwipeTabs'
 import RegionPicker from '../RegionPicker'
 import CartFab from '../CartFab'
+import Assistente from '../Assistente'
 import PushPrompt from '../PushPrompt'
 import InstallBar from '../InstallBar'
 import RegionBar from '../RegionBar'
@@ -102,6 +103,7 @@ export default function Layout() {
       </div>
 
       <CartFab />
+      <Assistente />
       <BottomNav />
       {/* Caixa de conversas global para admin/operador — aberta pela aba Bate-papo. */}
       {isCreator && <InboxChat variant="listener" />}

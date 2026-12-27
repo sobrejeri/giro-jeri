@@ -1936,6 +1936,57 @@
   },
   "policy": {
     "cancel": "Antes de pagar, puedes cancelar sin costo. Después de pagar la seña, solicita la cancelación en la app: nuestro equipo analiza cada caso y la devolución de la seña no es automática."
+  },
+  "assistentePg": {
+    "abrir": "Preguntar a turivabrasil",
+    "janela": "Chat con turivabrasil",
+    "papel": "Asistente virtual",
+    "titulo": "¿Cómo puedo ayudarte con tu viaje?",
+    "subtitulo": "Pregunta con tus palabras o empieza por uno de estos temas.",
+    "outra": "Empezar otra conversación",
+    "fechar": "Cerrar el chat",
+    "voce": "Tú",
+    "pensando": "Buscando para ti…",
+    "parou": "La respuesta se detuvo aquí. Escribe “continúa” si necesitas el resto.",
+    "falhou": "No pude responder ahora. Inténtalo de nuevo.",
+    "repetir": "Intentar de nuevo",
+    "falar": "Hablar con Turiva",
+    "campo": "Tu pregunta",
+    "exemplo": "Escribe tu pregunta",
+    "parar": "Detener la respuesta",
+    "enviar": "Enviar pregunta",
+    "avisoCurto": "La IA puede equivocarse. Confirma los datos en la página del servicio.",
+    "aviso": "Respuestas de IA vía Groq, que puede equivocarse. No envíes documentos, contraseñas ni datos de tarjeta.",
+    "conferir": "Vale el precio que aparece en la página del servicio y en el carrito.",
+    "zap": "¡Hola! Necesito ayuda con mi viaje.",
+    "sugestoes": {
+      "passeio": {
+        "nome": "Elegir un paseo",
+        "pergunta": "Es mi primera vez en Jericoacoara. ¿Qué paseo recomiendan?"
+      },
+      "translado": {
+        "nome": "Llegar a Jericoacoara",
+        "pergunta": "¿Cómo llego a Jericoacoara? ¿Qué traslados tienen?"
+      },
+      "reserva": {
+        "nome": "Cómo funciona la reserva",
+        "pergunta": "¿Cómo funcionan la reserva y el pago de la seña?"
+      },
+      "guia": {
+        "nome": "Qué conocer en la zona",
+        "pergunta": "¿Qué vale la pena conocer en Jericoacoara y alrededores?"
+      }
+    },
+    "erros": {
+      "andamento": "Espera a que termine la respuesta anterior.",
+      "pessoa": "Llegaste al límite de preguntas de hoy. Habla con Turiva por WhatsApp.",
+      "dia": "El asistente llegó al límite de hoy. Habla con Turiva por WhatsApp.",
+      "conta": "El asistente no está disponible ahora. Habla con Turiva por WhatsApp.",
+      "pedido": "El asistente no está disponible ahora. Habla con Turiva por WhatsApp.",
+      "desligado": "El asistente no está disponible ahora. Habla con Turiva por WhatsApp.",
+      "cheio": "El asistente está ocupado ahora. Inténtalo de nuevo en un minuto.",
+      "recusou": "No puedo responder eso aquí. Prueba a preguntarlo de otra forma.",
+      "longa": "La pregunta es muy larga. Prueba con una más corta."
+    }
   }
 }
-

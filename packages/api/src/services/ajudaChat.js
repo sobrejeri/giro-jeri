@@ -64,18 +64,19 @@ export function textoDosDados({ admin, plano, tela }) {
   return l.join('\n');
 }
 
-export function montarPedido({ mensagens, dados }) {
-  return {
-    model: MODELO_PADRAO, max_completion_tokens: 1024,
-    reasoning_effort: 'low', include_reasoning: false, stream: true,
-    messages: [{ role: 'system', content: `${INSTRUCOES}\n\n<manual>\n${MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}` }, ...mensagens],
-  };
-}
+/** Formato único do pedido. O texto fixo vem primeiro: repetido, não gasta o limite da conta. */
+export const pedidoDe = (sistema, mensagens) => ({
+  model: MODELO_PADRAO, max_completion_tokens: 1024,
+  reasoning_effort: 'low', include_reasoning: false, stream: true,
+  messages: [{ role: 'system', content: sistema }, ...mensagens],
+});
+export const montarPedido = ({ mensagens, dados }) => pedidoDe(`${INSTRUCOES}\n\n<manual>\n${MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}`, mensagens);
 
 // ── Limites (na memória: a API roda em uma instância só) ───────────────────
 const inteiro = (v, padrao) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : padrao);
-export function criarLimites({ env = process.env, agora = Date.now } = {}) {
-  const porPessoa = Math.min(10, inteiro(env.AJUDA_POR_PESSOA, 10)), porDia = Math.min(100, inteiro(env.AJUDA_POR_DIA, 100));
+// Cada chat cria o seu: as perguntas dos clientes não gastam as das agências.
+export function criarLimites({ env = process.env, agora = Date.now, chave = 'AJUDA', pessoa = 10, geral = 100 } = {}) {
+  const porPessoa = Math.min(pessoa, inteiro(env[`${chave}_POR_PESSOA`], pessoa)), porDia = Math.min(geral, inteiro(env[`${chave}_POR_DIA`], geral));
   let dia = '', total = 0, usos = new Map(); const abertas = new Set();
   const virar = () => { const d = new Date(agora() - 3 * 3600e3).toISOString().slice(0, 10); if (d !== dia) { dia = d; total = 0; usos = new Map(); } };
   return {

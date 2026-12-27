@@ -155,6 +155,7 @@ async function request(path, options = {}, isRetry = false) {
   }
 
   if (res.status === 204) return null
+  if (res.ok && options.responseType === 'fluxo') return res // resposta que chega aos poucos (assistente)
 
   // Resposta que não é JSON é FALHA DE SERVIDOR, não dado.
   //
@@ -195,6 +196,9 @@ async function request(path, options = {}, isRetry = false) {
 }
 
 export const api = {
+  // Assistente turivabrasil (site oficial)
+  getAssistente: () => request('/api/assistente'),
+  perguntarAssistente: (body, signal) => request('/api/assistente', { method: 'POST', body, signal, responseType: 'fluxo' }),
   taxaConfig:()=>request('/api/taxa-jeri/config'),
   taxaMe:()=>request('/api/taxa-jeri/me'),
   taxaWhatsAppRequest:()=>request('/api/taxa-jeri/me/whatsapp/request',{method:'POST'}),

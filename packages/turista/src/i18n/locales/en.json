@@ -1935,6 +1935,57 @@
   },
   "policy": {
     "cancel": "Before paying, you can cancel at no cost. After the deposit is paid, request the cancellation in the app: our team reviews each case, and the deposit is not refunded automatically."
+  },
+  "assistentePg": {
+    "abrir": "Ask turivabrasil",
+    "janela": "Chat with turivabrasil",
+    "papel": "Virtual assistant",
+    "titulo": "How can I help with your trip?",
+    "subtitulo": "Ask in your own words or start with one of these topics.",
+    "outra": "Start a new chat",
+    "fechar": "Close chat",
+    "voce": "You",
+    "pensando": "Looking that up…",
+    "parou": "The answer stopped here. Say “continue” if you need the rest.",
+    "falhou": "I couldn't answer right now. Please try again.",
+    "repetir": "Try again",
+    "falar": "Message Turiva",
+    "campo": "Your question",
+    "exemplo": "Type your question",
+    "parar": "Stop the answer",
+    "enviar": "Send question",
+    "avisoCurto": "AI can make mistakes. Check the details on the service page.",
+    "aviso": "AI answers via Groq, which can make mistakes. Don't send documents, passwords or card details.",
+    "conferir": "The price on the service page and in the cart is the one that applies.",
+    "zap": "Hi! I need help with my trip.",
+    "sugestoes": {
+      "passeio": {
+        "nome": "Choose a tour",
+        "pergunta": "It's my first time in Jericoacoara. Which tour do you recommend?"
+      },
+      "translado": {
+        "nome": "Getting to Jericoacoara",
+        "pergunta": "How do I get to Jericoacoara? Which transfers do you offer?"
+      },
+      "reserva": {
+        "nome": "How booking works",
+        "pergunta": "How do booking and the deposit work?"
+      },
+      "guia": {
+        "nome": "What to see in the area",
+        "pergunta": "What is worth seeing in Jericoacoara and the surrounding area?"
+      }
+    },
+    "erros": {
+      "andamento": "Please wait for the previous answer to finish.",
+      "pessoa": "You've reached today's question limit. Message Turiva on WhatsApp.",
+      "dia": "The assistant has reached today's limit. Message Turiva on WhatsApp.",
+      "conta": "The assistant is offline right now. Message Turiva on WhatsApp.",
+      "pedido": "The assistant is offline right now. Message Turiva on WhatsApp.",
+      "desligado": "The assistant is offline right now. Message Turiva on WhatsApp.",
+      "cheio": "The assistant is busy right now. Please try again in a minute.",
+      "recusou": "I can't answer that here. Try asking in another way.",
+      "longa": "That question is too long. Try a shorter one."
+    }
   }
 }
-

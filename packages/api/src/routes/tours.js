@@ -15,185 +15,187 @@ import { semCotacao } from '../services/mensalidade.js';
 const router = Router();
 
 // ── GET /api/tours ─────────────────────────────────────
-router.get('/', async (req, res, next) => {
-  try {
-    const { region_id, category_id, mode, featured, search, lat, lon, radius, loja } = req.query;
-    // Dentro da loja de uma agência entram os passeios que ela criou; no site
-    // oficial, os de todas, no meio dos outros.
-    const agencia = loja ? await agenciaDaLoja(loja) : null;
-    // Agência no plano Essencial: a loja dela só tem passeio de valor fixo.
-    const soFixos = !!agencia && await semCotacao(agencia.id);
-    const { passeiosDaTuriva } = await filtrosDaTuriva();
-    const { doSite, dono: colunaDono } = loja ? { dono: '' } : await filtroDoSite();
+/** O que a vitrine mostra. Usada pela tela e pelo assistente do cliente. */
+export async function listarPasseios(query = {}) {
+  const { region_id, category_id, mode, featured, search, lat, lon, radius, loja } = query;
+  // Dentro da loja de uma agência entram os passeios que ela criou; no site
+  // oficial, os de todas, no meio dos outros.
+  const agencia = loja ? await agenciaDaLoja(loja) : null;
+  // Agência no plano Essencial: a loja dela só tem passeio de valor fixo.
+  const soFixos = !!agencia && await semCotacao(agencia.id);
+  const { passeiosDaTuriva } = await filtrosDaTuriva();
+  const { doSite, dono: colunaDono } = loja ? { dono: '' } : await filtroDoSite();
 
-    // A localização agora vive na CATEGORIA (migration 103): o passeio aparece
-    // nos municípios das categorias em que está. Resolvemos aqui QUAIS categorias
-    // atuam no município pedido e depois filtramos os passeios por elas. Sem a
-    // migration aplicada (coluna region_ids ausente em categories), caímos no
-    // filtro legado por tours.region_ids — o app não quebra na janela do deploy.
-    let categoriaIds = null;   // null = usar filtro legado por tours.region_ids
-    if (region_id) {
-      const { data: cats, error: catErr } = await supabase
-        .from('categories').select('id').contains('region_ids', [region_id]);
-      if (catErr?.code === '42703') {
-        console.warn('[tours] categories.region_ids ausente (migration 103); município no filtro legado tours.region_ids:', catErr.message);
-      } else if (catErr) {
-        throw catErr;
+  // A localização agora vive na CATEGORIA (migration 103): o passeio aparece
+  // nos municípios das categorias em que está. Resolvemos aqui QUAIS categorias
+  // atuam no município pedido e depois filtramos os passeios por elas. Sem a
+  // migration aplicada (coluna region_ids ausente em categories), caímos no
+  // filtro legado por tours.region_ids — o app não quebra na janela do deploy.
+  let categoriaIds = null;   // null = usar filtro legado por tours.region_ids
+  if (region_id) {
+    const { data: cats, error: catErr } = await supabase
+      .from('categories').select('id').contains('region_ids', [region_id]);
+    if (catErr?.code === '42703') {
+      console.warn('[tours] categories.region_ids ausente (migration 103); município no filtro legado tours.region_ids:', catErr.message);
+    } else if (catErr) {
+      throw catErr;
+    } else {
+      categoriaIds = (cats || []).map((c) => c.id);
+    }
+  }
+
+  // Colunas de apresentação do cartão (duração/dificuldade/capacidade/selo).
+  // Ficam separadas porque são OPCIONAIS: se alguma faltar no banco, a lista
+  // inteira de passeios cairia — e esta é a consulta que sustenta a home e a
+  // tela de Passeios. O front já trata a ausência de cada uma (some do
+  // cartão), então vale mais devolver a lista sem elas do que devolver 500.
+  // A janela de saída vai junto: sem ela o carrinho oferecia horário que o
+  // servidor recusa no fim da compra.
+  const COLUNAS_APRESENTACAO = 'difficulty_level, max_people, highlight_badge, service_window_start, service_window_end,';
+  // `is_exclusive`/`sort_order` da CATEGORIA (migration 071) definem os
+  // carrosséis por categoria no app. Entram no mesmo caminho tolerante: sem a
+  // migration aplicada, a lista sai com a categoria básica em vez de 500.
+  const COLUNAS_CATEGORIA = 'id, name, slug, is_exclusive, sort_order';
+
+  const montar = (apresentacao, colunasCategoria, dona = null) => {
+    let q = supabase
+      .from('tours')
+      .select(`
+        id, name, slug, short_description, duration_hours, ${colunaDono}
+        is_private_enabled, is_shared_enabled, shared_price_per_person,
+        cover_image_url, tags, rating_average, rating_count,
+        is_featured, display_order, booking_cutoff_time, min_advance_hours, is_exclusive,
+        ${apresentacao}
+        latitude, longitude, service_radius_km,
+        regions ( id, name, center_latitude, center_longitude, service_radius_km ),
+        categories ( ${colunasCategoria} )
+      `)
+      .eq('is_active', true)
+      .order('display_order');
+
+    // A agência atende onde criou: o município só filtra o catálogo da Turiva.
+    if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
+    else q = loja ? passeiosDaTuriva(q) : doSite(q);
+    if (region_id && !dona) {
+      if (categoriaIds === null) {
+        // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
+        q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
       } else {
-        categoriaIds = (cats || []).map((c) => c.id);
+        // Novo: passeio aparece se alguma categoria dele atua no município.
+        // Inclui category_id escalar para passeios antigos sem category_ids.
+        const lista = categoriaIds.length ? categoriaIds.join(',') : '00000000-0000-0000-0000-000000000000';
+        // O que a agência criou vale no município dela, em qualquer categoria:
+        // ela escolhe entre todas, e várias não têm município marcado.
+        const daAgencia = colunaDono ? `,and(owner_operator_id.not.is.null,region_id.eq.${region_id})` : '';
+        q = q.or(`category_ids.ov.{${lista}},category_id.in.(${lista})${daAgencia}`);
       }
     }
+    if (category_id) q = q.eq('category_id', category_id);
+    if (featured)    q = q.eq('is_featured', true);
+    if (mode === 'private')  q = q.eq('is_private_enabled', true);
+    if (mode === 'shared')   q = q.eq('is_shared_enabled', true);
+    if (search) q = q.ilike('name', `%${search}%`);
+    return q;
+  };
 
-    // Colunas de apresentação do cartão (duração/dificuldade/capacidade/selo).
-    // Ficam separadas porque são OPCIONAIS: se alguma faltar no banco, a lista
-    // inteira de passeios cairia — e esta é a consulta que sustenta a home e a
-    // tela de Passeios. O front já trata a ausência de cada uma (some do
-    // cartão), então vale mais devolver a lista sem elas do que devolver 500.
-    // A janela de saída vai junto: sem ela o carrinho oferecia horário que o
-    // servidor recusa no fim da compra.
-    const COLUNAS_APRESENTACAO = 'difficulty_level, max_people, highlight_badge, service_window_start, service_window_end,';
-    // `is_exclusive`/`sort_order` da CATEGORIA (migration 071) definem os
-    // carrosséis por categoria no app. Entram no mesmo caminho tolerante: sem a
-    // migration aplicada, a lista sai com a categoria básica em vez de 500.
-    const COLUNAS_CATEGORIA = 'id, name, slug, is_exclusive, sort_order';
+  let { data, error } = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA);
+  if (error?.code === '42703') {   // coluna inexistente
+    console.warn('[tours] colunas opcionais ausentes; tentando sem as da categoria:', error.message);
+    ({ data, error } = await montar(COLUNAS_APRESENTACAO, 'id, name, slug'));
+  }
+  if (error?.code === '42703') {
+    console.warn('[tours] colunas de apresentação ausentes; seguindo sem elas:', error.message);
+    ({ data, error } = await montar('', 'id, name, slug'));
+  }
+  if (error) throw error;
+  data = (data || []).map(marcarAgencia);
+  if (agencia) {
+    const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
+    if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
+    const ids = new Set((proprios.data || []).map((t) => t.id));
+    data = [...(proprios.data || []).map((t) => ({ ...t, own: true })), ...data.filter((t) => !ids.has(t.id))];
+  }
 
-    const montar = (apresentacao, colunasCategoria, dona = null) => {
-      let q = supabase
-        .from('tours')
-        .select(`
-          id, name, slug, short_description, duration_hours, ${colunaDono}
-          is_private_enabled, is_shared_enabled, shared_price_per_person,
-          cover_image_url, tags, rating_average, rating_count,
-          is_featured, display_order, booking_cutoff_time, min_advance_hours, is_exclusive,
-          ${apresentacao}
-          latitude, longitude, service_radius_km,
-          regions ( id, name, center_latitude, center_longitude, service_radius_km ),
-          categories ( ${colunasCategoria} )
-        `)
-        .eq('is_active', true)
-        .order('display_order');
+  let filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
+  let semVeiculo = new Set();   // passeio de agência sem nenhum veículo no ar
 
-      // A agência atende onde criou: o município só filtra o catálogo da Turiva.
-      if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
-      else q = loja ? passeiosDaTuriva(q) : doSite(q);
-      if (region_id && !dona) {
-        if (categoriaIds === null) {
-          // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
-          q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
-        } else {
-          // Novo: passeio aparece se alguma categoria dele atua no município.
-          // Inclui category_id escalar para passeios antigos sem category_ids.
-          const lista = categoriaIds.length ? categoriaIds.join(',') : '00000000-0000-0000-0000-000000000000';
-          // O que a agência criou vale no município dela, em qualquer categoria:
-          // ela escolhe entre todas, e várias não têm município marcado.
-          const daAgencia = colunaDono ? `,and(owner_operator_id.not.is.null,region_id.eq.${region_id})` : '';
-          q = q.or(`category_ids.ov.{${lista}},category_id.in.(${lista})${daAgencia}`);
-        }
+  // Preço "a partir de" do PRIVATIVO: menor base_price entre as regras ativas
+  // do passeio. A lista não trazia isso, então a home só conseguia mostrar
+  // preço de passeio compartilhado — e preço é a principal dúvida antes do
+  // clique. Best-effort: se falhar, a lista sai sem o campo.
+  try {
+    const ids = (filtered || []).map((t) => t.id).filter(Boolean);
+    if (ids.length) {
+      const minimo = await menoresPrecos('tour', ids);
+      filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
+      semVeiculo = new Set(filtered.filter((t) => (t.agencia || t.own) && !t.is_shared_enabled && t.from_price == null).map((t) => t.id));
+    }
+  } catch (e) {
+    console.error('[tours] preço "a partir de" falhou:', e.message);
+  }
+
+  // Todas as categorias do passeio (migration 083). O join `categories` só
+  // traz a principal (`category_id`); um passeio que é "Voos Panorâmicos" e
+  // também "Compartilhado" precisa aparecer nas duas vitrines.
+  // Best-effort e em duas consultas: sem a migration, `category_ids` não
+  // existe e a lista sai como sempre, com uma categoria só.
+  try {
+    const ids = (filtered || []).map((t) => t.id).filter(Boolean);
+    if (ids.length) {
+      const { data: vinculos, error: eVinc } = await supabase
+        .from('tours').select('id, category_ids').in('id', ids);
+      if (eVinc?.code === '42703') throw new Error('category_ids ausente (083 pendente)');
+      if (eVinc) throw eVinc;
+
+      const todosIds = [...new Set((vinculos || []).flatMap((v) => v.category_ids || []))];
+      const porId = new Map();
+      if (todosIds.length) {
+        const { data: cats } = await supabase
+          .from('categories')
+          .select('id, name, slug, sort_order, is_exclusive')
+          .in('id', todosIds);
+        for (const c of cats || []) porId.set(c.id, c);
       }
-      if (category_id) q = q.eq('category_id', category_id);
-      if (featured)    q = q.eq('is_featured', true);
-      if (mode === 'private')  q = q.eq('is_private_enabled', true);
-      if (mode === 'shared')   q = q.eq('is_shared_enabled', true);
-      if (search) q = q.ilike('name', `%${search}%`);
-      return q;
-    };
-
-    let { data, error } = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA);
-    if (error?.code === '42703') {   // coluna inexistente
-      console.warn('[tours] colunas opcionais ausentes; tentando sem as da categoria:', error.message);
-      ({ data, error } = await montar(COLUNAS_APRESENTACAO, 'id, name, slug'));
+      const porPasseio = new Map((vinculos || []).map((v) => [v.id, v.category_ids || []]));
+      filtered = filtered.map((t) => {
+        const lista = (porPasseio.get(t.id) || []).map((cid) => porId.get(cid)).filter(Boolean);
+        // Sem vínculo no array, a categoria única continua valendo.
+        return { ...t, categorias: lista.length ? lista : (t.categories ? [t.categories] : []) };
+      });
     }
-    if (error?.code === '42703') {
-      console.warn('[tours] colunas de apresentação ausentes; seguindo sem elas:', error.message);
-      ({ data, error } = await montar('', 'id, name, slug'));
+  } catch (e) {
+    console.warn('[tours] categorias múltiplas indisponíveis:', e.message);
+    filtered = (filtered || []).map((t) => ({ ...t, categorias: t.categories ? [t.categories] : [] }));
+  }
+
+  // Passeio SOB COTAÇÃO (migration 128): o cartão mostra "Sob cotação" e
+  // leva ao "Montar meu passeio" com as paradas do roteiro. Consulta à parte
+  // e tolerante, como as categorias: sem a migration a lista sai como sempre.
+  try {
+    const ids = (filtered || []).map((t) => t.id).filter(Boolean);
+    if (ids.length) {
+      const { data: cot, error: eCot } = await supabase
+        .from('tours').select('id, quote_only, quote_stops').in('id', ids);
+      if (eCot) throw eCot;
+      const porId = new Map((cot || []).map((c) => [c.id, c]));
+      filtered = filtered.map((t) => {
+        const c = porId.get(t.id);
+        // O valor vai sempre: a loja trata como cotação o passeio próprio sem ele.
+        if (!c?.quote_only) return { ...t, quote_only: c?.quote_only ?? null };
+        return { ...t, quote_only: true, quote_stops: Array.isArray(c.quote_stops) ? c.quote_stops : [] };
+      });
     }
-    if (error) throw error;
-    data = (data || []).map(marcarAgencia);
-    if (agencia) {
-      const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
-      if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
-      const ids = new Set((proprios.data || []).map((t) => t.id));
-      data = [...(proprios.data || []).map((t) => ({ ...t, own: true })), ...data.filter((t) => !ids.has(t.id))];
-    }
+  } catch (e) {
+    console.warn('[tours] sob cotação indisponível (128 pendente?):', e.message);
+  }
+  if (soFixos) filtered = (filtered || []).filter((t) => !t.quote_only);
+  // Sem veículo para escolher não há o que reservar: fica fora até ter um.
+  if (semVeiculo.size) filtered = filtered.filter((t) => t.quote_only || !semVeiculo.has(t.id));
 
-    let filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
-    let semVeiculo = new Set();   // passeio de agência sem nenhum veículo no ar
-
-    // Preço "a partir de" do PRIVATIVO: menor base_price entre as regras ativas
-    // do passeio. A lista não trazia isso, então a home só conseguia mostrar
-    // preço de passeio compartilhado — e preço é a principal dúvida antes do
-    // clique. Best-effort: se falhar, a lista sai sem o campo.
-    try {
-      const ids = (filtered || []).map((t) => t.id).filter(Boolean);
-      if (ids.length) {
-        const minimo = await menoresPrecos('tour', ids);
-        filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
-        semVeiculo = new Set(filtered.filter((t) => (t.agencia || t.own) && !t.is_shared_enabled && t.from_price == null).map((t) => t.id));
-      }
-    } catch (e) {
-      console.error('[tours] preço "a partir de" falhou:', e.message);
-    }
-
-    // Todas as categorias do passeio (migration 083). O join `categories` só
-    // traz a principal (`category_id`); um passeio que é "Voos Panorâmicos" e
-    // também "Compartilhado" precisa aparecer nas duas vitrines.
-    // Best-effort e em duas consultas: sem a migration, `category_ids` não
-    // existe e a lista sai como sempre, com uma categoria só.
-    try {
-      const ids = (filtered || []).map((t) => t.id).filter(Boolean);
-      if (ids.length) {
-        const { data: vinculos, error: eVinc } = await supabase
-          .from('tours').select('id, category_ids').in('id', ids);
-        if (eVinc?.code === '42703') throw new Error('category_ids ausente (083 pendente)');
-        if (eVinc) throw eVinc;
-
-        const todosIds = [...new Set((vinculos || []).flatMap((v) => v.category_ids || []))];
-        const porId = new Map();
-        if (todosIds.length) {
-          const { data: cats } = await supabase
-            .from('categories')
-            .select('id, name, slug, sort_order, is_exclusive')
-            .in('id', todosIds);
-          for (const c of cats || []) porId.set(c.id, c);
-        }
-        const porPasseio = new Map((vinculos || []).map((v) => [v.id, v.category_ids || []]));
-        filtered = filtered.map((t) => {
-          const lista = (porPasseio.get(t.id) || []).map((cid) => porId.get(cid)).filter(Boolean);
-          // Sem vínculo no array, a categoria única continua valendo.
-          return { ...t, categorias: lista.length ? lista : (t.categories ? [t.categories] : []) };
-        });
-      }
-    } catch (e) {
-      console.warn('[tours] categorias múltiplas indisponíveis:', e.message);
-      filtered = (filtered || []).map((t) => ({ ...t, categorias: t.categories ? [t.categories] : [] }));
-    }
-
-    // Passeio SOB COTAÇÃO (migration 128): o cartão mostra "Sob cotação" e
-    // leva ao "Montar meu passeio" com as paradas do roteiro. Consulta à parte
-    // e tolerante, como as categorias: sem a migration a lista sai como sempre.
-    try {
-      const ids = (filtered || []).map((t) => t.id).filter(Boolean);
-      if (ids.length) {
-        const { data: cot, error: eCot } = await supabase
-          .from('tours').select('id, quote_only, quote_stops').in('id', ids);
-        if (eCot) throw eCot;
-        const porId = new Map((cot || []).map((c) => [c.id, c]));
-        filtered = filtered.map((t) => {
-          const c = porId.get(t.id);
-          // O valor vai sempre: a loja trata como cotação o passeio próprio sem ele.
-          if (!c?.quote_only) return { ...t, quote_only: c?.quote_only ?? null };
-          return { ...t, quote_only: true, quote_stops: Array.isArray(c.quote_stops) ? c.quote_stops : [] };
-        });
-      }
-    } catch (e) {
-      console.warn('[tours] sob cotação indisponível (128 pendente?):', e.message);
-    }
-    if (soFixos) filtered = (filtered || []).filter((t) => !t.quote_only);
-    // Sem veículo para escolher não há o que reservar: fica fora até ter um.
-    if (semVeiculo.size) filtered = filtered.filter((t) => t.quote_only || !semVeiculo.has(t.id));
-
-    res.json(filtered);
-  } catch (err) { next(err); }
+  return filtered;
+}
+router.get('/', async (req, res, next) => {
+  try { res.json(await listarPasseios(req.query)); } catch (err) { next(err); }
 });
 
 // ── GET /api/tours/:id ─────────────────────────────────

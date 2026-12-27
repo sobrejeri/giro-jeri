@@ -65,6 +65,8 @@ services:
       # console.groq.com > API Keys (conta Free). Sem ela, o painel mostra só o manual.
       # Com a chave, o Admin e as agências veem o chat; AJUDA_CHAT=false desliga
       # para todos. Opcionais: AJUDA_POR_PESSOA (10) e AJUDA_POR_DIA (100), limitados no servidor; sem fallback pago.
+      # Assistente do cliente no site (mesma chave): só o Admin vê. ASSISTENTE_CLIENTE=true libera para todos os
+      # visitantes; false desliga. Limites próprios: ASSISTENTE_POR_PESSOA (20) e ASSISTENTE_POR_DIA (100).
       - key: GROQ_API_KEY
         sync: false
       # ── E-mails transacionais ──

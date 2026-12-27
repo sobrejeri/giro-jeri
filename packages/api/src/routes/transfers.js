@@ -224,51 +224,53 @@ router.get('/', async (req, res, next) => {
 });
 
 // ── GET /api/transfers/routes ──────────────────────────
+/** As rotas que a vitrine mostra. Usada pela tela e pelo assistente do cliente. */
+export async function listarRotas(query = {}) {
+  const { transfer_id, loja } = query;
+
+  // A janela de saída (069) é opcional: sem a coluna, a lista sai sem ela.
+  const montar = (janela = true) => supabase
+    .from('transfer_routes')
+    // is_exclusive/name do serviço-pai: o app separa os translados exclusivos
+    // (ex.: helicóptero) num carrossel próprio, para não misturar com os
+    // translados comuns — a diferença de preço confunde o cliente.
+    .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours' + (janela ? ', service_window_start, service_window_end' : '') + ' )')
+    .eq('is_active', true)
+    .order('default_price');
+
+  // Site oficial: as rotas criadas pelas agências entram no meio das outras.
+  const { doSite } = await filtroDoSite();
+  const { soDaTuriva } = await filtrosDaTuriva();
+  const buscar = (janela) => {
+    let query = montar(janela);
+    if (transfer_id) query = query.eq('transfer_id', transfer_id);
+    return loja ? soDaTuriva(query) : doSite(query);
+  };
+  let { data, error } = await buscar(true);
+  if (error?.code === '42703') ({ data, error } = await buscar(false));
+  if (error) throw error;
+  if (!loja) data = rotasDoSite(data);
+  // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
+  const agencia = loja ? await agenciaDaLoja(loja) : null;
+  if (agencia) {
+    const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
+    if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
+    data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
+    if (await semCotacao(agencia.id)) data = data.filter((r) => !r.quote_only); // plano Essencial
+  }
+  data = (data || []).map(marcarAgencia);
+  const ids = data.map((r) => r.id).filter(Boolean)
+  if (!ids.length) return data || []
+  const menores = await menoresPrecos('transfer', ids)
+  // Rota de agência sem veículo no ar não tem como ser reservada: fica fora.
+  const vendaveis = (data || []).filter((r) => !(r.agencia || r.own) || r.quote_only || menores.has(r.id))
+  return vendaveis.map((r) => ({
+    ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
+    has_vehicle_prices: menores.has(r.id),
+  }))
+}
 router.get('/routes', async (req, res, next) => {
-  try {
-    const { transfer_id, loja } = req.query;
-
-    // A janela de saída (069) é opcional: sem a coluna, a lista sai sem ela.
-    const montar = (janela = true) => supabase
-      .from('transfer_routes')
-      // is_exclusive/name do serviço-pai: o app separa os translados exclusivos
-      // (ex.: helicóptero) num carrossel próprio, para não misturar com os
-      // translados comuns — a diferença de preço confunde o cliente.
-      .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours' + (janela ? ', service_window_start, service_window_end' : '') + ' )')
-      .eq('is_active', true)
-      .order('default_price');
-
-    // Site oficial: as rotas criadas pelas agências entram no meio das outras.
-    const { doSite } = await filtroDoSite();
-    const { soDaTuriva } = await filtrosDaTuriva();
-    const buscar = (janela) => {
-      let query = montar(janela);
-      if (transfer_id) query = query.eq('transfer_id', transfer_id);
-      return loja ? soDaTuriva(query) : doSite(query);
-    };
-    let { data, error } = await buscar(true);
-    if (error?.code === '42703') ({ data, error } = await buscar(false));
-    if (error) throw error;
-    if (!loja) data = rotasDoSite(data);
-    // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
-    const agencia = loja ? await agenciaDaLoja(loja) : null;
-    if (agencia) {
-      const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
-      if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
-      data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
-      if (await semCotacao(agencia.id)) data = data.filter((r) => !r.quote_only); // plano Essencial
-    }
-    data = (data || []).map(marcarAgencia);
-    const ids = data.map((r) => r.id).filter(Boolean)
-    if (!ids.length) return res.json(data)
-    const menores = await menoresPrecos('transfer', ids)
-    // Rota de agência sem veículo no ar não tem como ser reservada: fica fora.
-    const vendaveis = (data || []).filter((r) => !(r.agencia || r.own) || r.quote_only || menores.has(r.id))
-    res.json(vendaveis.map((r) => ({
-      ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
-      has_vehicle_prices: menores.has(r.id),
-    })))
-  } catch (err) { next(err); }
+  try { res.json(await listarRotas(req.query)); } catch (err) { next(err); }
 });
 
 // ── POST /api/transfers/calculate ─────────────────────
