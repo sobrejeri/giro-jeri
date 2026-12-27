@@ -1,14 +1,13 @@
 // Chat "Pergunte à Turiva": tira dúvidas da agência sobre o painel, só com base
 // no manual (lib/manualAgencia.js). Não lê reservas, clientes nem pagamentos,
 // não executa nada e não guarda a conversa: ela existe só na tela de quem pergunta.
-import Anthropic from '@anthropic-ai/sdk';
 import { MANUAL_EM_TEXTO } from '../lib/manualAgencia.js';
 
-export const MODELO_PADRAO = 'claude-opus-5-6';
-export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 12;
+export const MODELO_PADRAO = 'openai/gpt-oss-20b';
+export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 5;
 // Com a chave, só o Admin vê o chat, para conferir as respostas. AJUDA_CHAT=true
 // libera para as agências; AJUDA_CHAT=false desliga para todos.
-export const ajudaLigada = (env = process.env, papel = 'operator') => !!env.ANTHROPIC_API_KEY && (papel === 'admin' ? env.AJUDA_CHAT !== 'false' : env.AJUDA_CHAT === 'true');
+export const ajudaLigada = (env = process.env, papel = 'operator') => !!env.GROQ_API_KEY && (papel === 'admin' ? env.AJUDA_CHAT !== 'false' : env.AJUDA_CHAT === 'true');
 
 export const INSTRUCOES = `Você é a ajuda da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta trabalha em uma agência, quase sempre no celular e sem experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
 
@@ -43,7 +42,7 @@ export function ocultarDados(texto) {
 
 /** Conversa que veio da tela → mensagens do modelo. Começa e termina em quem pergunta. */
 export function montarMensagens(lista) {
-  const m = lista.slice(-LIMITE_MENSAGENS).map((x) => ({ role: x.de === 'ajuda' ? 'assistant' : 'user', content: ocultarDados(x.texto).trim() })).filter((x) => x.content);
+  const m = lista.slice(-LIMITE_MENSAGENS).map((x) => ({ role: x.de === 'ajuda' ? 'assistant' : 'user', content: ocultarDados(x.texto).trim().slice(0, LIMITE_TEXTO) })).filter((x) => x.content);
   while (m.length && m[0].role !== 'user') m.shift();
   return m.length && m.at(-1).role === 'user' ? m : null;
 }
@@ -65,21 +64,18 @@ export function textoDosDados({ admin, plano, tela }) {
   return l.join('\n');
 }
 
-export function montarPedido({ mensagens, dados, modelo = MODELO_PADRAO }) {
+export function montarPedido({ mensagens, dados }) {
   return {
-    model: modelo, max_tokens: 4000, output_config: { effort: 'low' },
-    // O manual vem primeiro e nunca muda: é reaproveitado entre perguntas e agências.
-    system: [{ type: 'text', text: `${INSTRUCOES}\n\n<manual>\n${MANUAL_EM_TEXTO}\n</manual>`, cache_control: { type: 'ephemeral' } }, { type: 'text', text: textoDosDados(dados) }],
-    messages: mensagens,
-    // Se o filtro de segurança recusar por engano, outro modelo tenta no mesmo pedido (o Haiku não oferece isso).
-    ...(/haiku/.test(modelo) ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+    model: MODELO_PADRAO, max_completion_tokens: 1024,
+    reasoning_effort: 'low', include_reasoning: false, stream: true,
+    messages: [{ role: 'system', content: `${INSTRUCOES}\n\n<manual>\n${MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}` }, ...mensagens],
   };
 }
 
 // ── Limites (na memória: a API roda em uma instância só) ───────────────────
 const inteiro = (v, padrao) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : padrao);
 export function criarLimites({ env = process.env, agora = Date.now } = {}) {
-  const porPessoa = inteiro(env.AJUDA_POR_PESSOA, 30), porDia = inteiro(env.AJUDA_POR_DIA, 100);
+  const porPessoa = Math.min(10, inteiro(env.AJUDA_POR_PESSOA, 10)), porDia = Math.min(20, inteiro(env.AJUDA_POR_DIA, 20));
   let dia = '', total = 0, usos = new Map(); const abertas = new Set();
   const virar = () => { const d = new Date(agora() - 3 * 3600e3).toISOString().slice(0, 10); if (d !== dia) { dia = d; total = 0; usos = new Map(); } };
   return {
@@ -96,25 +92,52 @@ export function criarLimites({ env = process.env, agora = Date.now } = {}) {
   };
 }
 
-/** Pergunta ao modelo e entrega o texto aos poucos. Devolve o motivo do fim. */
+/** Groq é o único provedor. Não há fallback pago nem retry automático. */
+export const criarCliente = (env = process.env, fetcher = fetch) => ({
+  enviar: (pedido, sinal) => fetcher('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST', redirect: 'error',
+    headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(pedido), signal: AbortSignal.any([sinal, AbortSignal.timeout(60_000)]),
+  }),
+});
+
 export async function perguntar({ cliente, pedido, aoTexto, sinal }) {
-  const fluxo = cliente.beta.messages.stream(pedido, { signal: sinal });
-  let texto = '';
-  fluxo.on('text', (t) => { texto += t; aoTexto(t); });
-  const fim = await fluxo.finalMessage();
-  const u = fim.usage || {};
-  // Só números: nem a pergunta nem quem perguntou vão para o registro.
-  console.info('[ajuda] %s entrada=%d cache=%d gravou=%d saida=%d fim=%s', fim.model, u.input_tokens || 0, u.cache_read_input_tokens || 0, u.cache_creation_input_tokens || 0, u.output_tokens || 0, fim.stop_reason);
-  if (fim.stop_reason === 'refusal') return 'recusou';
+  const resposta = await cliente.enviar(pedido, sinal);
+  if (!resposta.ok) {
+    await resposta.body?.cancel();
+    throw Object.assign(new Error('Falha do provedor'), { status: resposta.status });
+  }
+  if (!resposta.body || !resposta.headers.get('content-type')?.includes('text/event-stream')) throw new Error('Fluxo inválido');
+  const dec = new TextDecoder(); let buffer = '', texto = '', motivo, completo = false;
+  for await (const bytes of resposta.body) {
+    buffer += dec.decode(bytes, { stream: true });
+    let i;
+    while ((i = buffer.indexOf('\n')) >= 0) {
+      const linha = buffer.slice(0, i).trim(); buffer = buffer.slice(i + 1);
+      if (!linha.startsWith('data:')) continue;
+      const data = linha.slice(5).trim();
+      if (data === '[DONE]') { completo = true; break; }
+      const evento = JSON.parse(data);
+      if (evento.error) throw new Error('Fluxo interrompido');
+      const c = evento.choices?.[0];
+      if (!c) continue;
+      if (c.finish_reason) motivo = c.finish_reason;
+      // Não repassar raciocínio, metadados ou mensagens de erro ao navegador.
+      const t = c.delta?.content;
+      if (typeof t === 'string' && t) { texto += t; aoTexto(t); }
+    }
+    if (completo) break;
+    if (buffer.length > 65536) throw new Error('Fluxo inválido');
+  }
+  if (!completo || !motivo) throw new Error('Fluxo interrompido');
+  if (motivo === 'content_filter') return 'recusou';
   if (!texto.trim()) return 'vazio';
-  return fim.stop_reason === 'max_tokens' ? 'cortou' : 'ok';
+  return motivo === 'length' ? 'cortou' : 'ok';
 }
 
-export const criarCliente = (env = process.env) => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}), timeout: 60_000, maxRetries: 1 });
-
 export function motivoDaFalha(e) {
-  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e?.status === 402) return 'conta';
-  if (e instanceof Anthropic.RateLimitError || e?.status === 529) return 'cheio';
-  if (e instanceof Anthropic.BadRequestError || e instanceof Anthropic.NotFoundError) return 'pedido';
+  if ([401, 402, 403].includes(e?.status)) return 'conta';
+  if ([429, 529].includes(e?.status)) return 'cheio';
+  if ([400, 404].includes(e?.status)) return 'pedido';
   return 'falhou';
 }
