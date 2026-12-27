@@ -5,7 +5,7 @@
    REDE-PRIMEIRO (sempre pega o deploy novo quando online) e os assets são
    cache-primeiro (abre offline). Junto com a auto-atualização no main.jsx,
    novos deploys aplicam sozinhos. */
-const VERSION     = 'adm-v2'
+const VERSION     = 'adm-v3'
 const SHELL_CACHE = `turiva-adm-shell-${VERSION}`
 const ASSET_CACHE = `turiva-adm-assets-${VERSION}`
 const KEEP        = [SHELL_CACHE, ASSET_CACHE]
@@ -82,10 +82,14 @@ self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch (_) {}
   const title = data.title || 'Giro Jeri'
+  const cadastro = data.templateKey === 'admin_new_user' || data.templateKey === 'admin_nova_agencia'
+  const destino = data.templateKey === 'admin_new_user' ? 'usuarios'
+    : data.templateKey === 'admin_nova_agencia' ? 'cadastros' : 'reservas'
   const options = {
     body:    data.body || '',
-    tag:     data.templateKey || 'giro-jeri',
-    data:    { url: self.registration.scope + 'reservas' },
+    // Sem tag compartilhada nos cadastros: cada novo evento merece seu alerta.
+    ...(cadastro ? {} : { tag: data.templateKey || 'giro-jeri' }),
+    data:    { url: self.registration.scope + destino },
     vibrate: [80, 40, 80],
   }
   event.waitUntil(Promise.all([
