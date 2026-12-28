@@ -10,6 +10,37 @@ export async function regioesDaAgencia(db, user) {
   if (error) throw error;
   return new Set(Array.isArray(data?.region_ids) ? data.region_ids : []);
 }
+// A tela Serviços é um catálogo estadual. A fila, PDV, cotação e venda
+// continuam usando regioesDaAgencia: descobrir um serviço no mesmo estado
+// não concede autorização para atender um município não selecionado.
+const estadoDe=r=>String(r.state||(['cruz','jijoca-de-jericoacoara','jericoacoara','bela-cruz','acarau','camocim','granja'].includes(r.slug)?'Ceará':'')).trim()
+const nomesUF={ac:'acre',al:'alagoas',ap:'amapa',am:'amazonas',ba:'bahia',ce:'ceara',df:'distrito federal',es:'espirito santo',go:'goias',ma:'maranhao',mt:'mato grosso',ms:'mato grosso do sul',mg:'minas gerais',pa:'para',pb:'paraiba',pr:'parana',pe:'pernambuco',pi:'piaui',rj:'rio de janeiro',rn:'rio grande do norte',rs:'rio grande do sul',ro:'rondonia',rr:'roraima',sc:'santa catarina',sp:'sao paulo',se:'sergipe',to:'tocantins'};
+const chaveEstado=s=>{const chave=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return nomesUF[chave]||chave}
+export async function regioesDosEstadosAgencia(db,user){
+ const selecionadas=await regioesDaAgencia(db,user);
+ if(selecionadas===null)return {ids:null,estados:[]};
+ if(!selecionadas.size)return {ids:new Set(),estados:[]};
+ const {data,error}=await db.from('regions').select('id,state,slug,is_active').eq('is_active',true);
+ if(error)throw error;
+ const todas=data||[];
+ const nomes=new Map(todas.filter(r=>selecionadas.has(r.id)&&estadoDe(r)).map(r=>[chaveEstado(estadoDe(r)),estadoDe(r)]));
+ return {ids:new Set(todas.filter(r=>selecionadas.has(r.id)||nomes.has(chaveEstado(estadoDe(r)))).map(r=>r.id)),estados:[...nomes.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
+}
+export function filtrarVeiculosDoEstado(user,rows,scope){
+ return scope===null?(rows||[]):(rows||[]).filter(r=>(!r.owner_operator_id||r.owner_operator_id===user.id)&&contemRegiao(scope,regiaoDaLinha(r)));
+}
+export const ESTADO_FORA='Este serviço está fora dos estados de atendimento da agência.';
+export async function servicoNoEstado(db,user,tipo,id){
+ if(user?.user_type==='admin')return true;
+ const {ids}=await regioesDosEstadosAgencia(db,user);
+ const table=tipo==='tour'?'tours':tipo==='vehicle'?'vehicles':'transfer_routes';
+ const {data,error}=await db.from(table).select('*').eq('id',id).maybeSingle();
+ if(error)throw error;
+ if(!data||data.is_active===false)return false;
+ if(tipo==='vehicle')return filtrarVeiculosDoEstado(user,[data],ids).length>0;
+ if(tipo==='tour')return (await filtrarPasseiosDaRegiao(db,user,[data],ids)).length>0;
+ return (await filtrarRotasDaRegiao(db,user,[data],ids)).length>0;
+}
 export function podeAtenderRegiao(set, regionId) {
   return set === null || (!!regionId && set.has(regionId));
 }

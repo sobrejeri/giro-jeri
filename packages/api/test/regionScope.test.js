@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { regioesDaAgencia, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, filtrarCotacoesDaRegiao, cotacoesNaRegiao, servicosVendaNaRegiao, servicoNaRegiao, filtrarDonosVitrine } from '../src/services/regionScope.js';
+import { regioesDaAgencia, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, filtrarCotacoesDaRegiao, cotacoesNaRegiao, servicosVendaNaRegiao, servicoNaRegiao, filtrarDonosVitrine, regioesDosEstadosAgencia, servicoNoEstado, filtrarVeiculosDoEstado } from '../src/services/regionScope.js';
 
 const user = {id:'agencia',user_type:'operator'};
 const admin = {id:'admin',user_type:'admin'};
@@ -97,3 +97,25 @@ test('desmarcar região não apaga serviço antigo, mas o retira da vitrine púb
   assert.deepEqual(rows[1].region_ids,['J','F']);
 });
 
+
+test('catálogo estadual inclui cidades do mesmo estado, exclui outros estados e não amplia fila/PDV',async()=>{
+ const regions=[{id:'J',state:null,slug:'jericoacoara',is_active:true},{id:'F',state:'CE',is_active:true},{id:'BA',state:'Bahia',is_active:true},{id:'inativa',state:'Ceará',is_active:false}];
+ const tp={id:'ba-tour',category_id:'CBA',region_id:'BA',is_active:true};
+ const vs=[{id:'veic-ce',region_id:'F',is_active:true},{id:'veic-ba',region_id:'BA',is_active:true},{id:'veic-outra',region_id:'J',owner_operator_id:'outra',is_active:true}];
+ const db=dbFor({regions,tours:[...tours,tp],categories:[...base.categories,{id:'CBA',region_ids:['BA']}],vehicles:vs});
+ const scope=await regioesDosEstadosAgencia(db,user);
+ assert.deepEqual([...scope.ids],['J','F']);assert.deepEqual(scope.estados,['Ceará']);
+ assert.deepEqual(ids(await filtrarPasseiosDaRegiao(db,user,[...tours,tp],scope.ids)),['oficial-j','oficial-f','proprio']);
+ assert.deepEqual(ids(await filtrarRotasDaRegiao(db,user,routes,scope.ids)),['rota-j','rota-f']);
+ assert.deepEqual(ids(filtrarVeiculosDoEstado(user,vs,scope.ids)),['veic-ce']);
+ assert.equal(await servicoNoEstado(db,user,'tour','oficial-f'),true);
+ assert.equal(await servicoNoEstado(db,user,'tour','ba-tour'),false);
+ assert.equal(await servicoNoEstado(db,user,'vehicle','veic-ba'),false);
+ assert.equal(await servicoNaRegiao(db,user,'tour','oficial-f'),false);
+ assert.equal(await cotacoesNaRegiao(db,user,[{region_id:'F'}]),false);
+ assert.equal(await servicosVendaNaRegiao(db,user,['oficial-f']),false);
+ const multi=dbFor({regions,users:[{id:'agencia',region_ids:['J','BA']}]});
+ assert.deepEqual((await regioesDosEstadosAgencia(multi,user)).estados,['Bahia','Ceará']);
+ assert.equal((await regioesDosEstadosAgencia(db,admin)).ids,null);
+ assert.equal((await regioesDosEstadosAgencia(dbFor({regions,users:[{id:'agencia',region_ids:[]}]}),user)).ids.size,0);
+})

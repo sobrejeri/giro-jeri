@@ -271,6 +271,7 @@ export const api = {
 
   // Catálogo — Passeios
   getCategories:     ()         => request('/api/catalog/categories'),
+  getStateServices: () => request('/api/catalog/state-services'),
   getCatalogTours:   ()         => request('/api/catalog/tours'),
   createCatalogTour: (body)     => request('/api/catalog/tours', { method: 'POST', body }),
   updateCatalogTour: (id, body) => request(`/api/catalog/tours/${id}`, { method: 'PUT', body }),

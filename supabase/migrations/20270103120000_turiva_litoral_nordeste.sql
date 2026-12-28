@@ -181,6 +181,9 @@ BEGIN
   END IF;
  END LOOP;
 END $$;
+-- Regiões legadas já verificadas no Ceará; preserva nomes, IDs e coordenadas.
+UPDATE public.regions SET state='Ceará'
+WHERE state IS NULL AND slug IN ('cruz','jijoca-de-jericoacoara','bela-cruz') AND center_latitude BETWEEN -3.3 AND -2.6 AND center_longitude BETWEEN -41 AND -39.8;
 -- Catálogo sem prestador é invisível ao turista. Apenas a API consulta este
 -- conjunto; uma região antiga permanece visível independente do catálogo.
 CREATE OR REPLACE FUNCTION public.turiva_regioes_litoral_vitrine()

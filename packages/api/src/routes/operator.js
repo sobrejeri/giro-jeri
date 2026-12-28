@@ -42,7 +42,7 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
-import { servicoNaRegiao, REGIAO_FORA } from '../services/regionScope.js';
+import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, ESTADO_FORA } from '../services/regionScope.js';
 import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
@@ -954,15 +954,13 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
     // e, DENTRO do que está liberado, a agência escolhe com quais trabalha.
     // A escolha da agência fica marcada em notes ('__agencia'), para ela poder
     // religar só o que ELA desligou — o bloqueio do admin continua valendo.
+    if (req.user.user_type === 'operator' && is_active !== false && !(await servicoNoEstado(supabase, req.user, type, entityId))) return res.status(403).json({error:ESTADO_FORA});
+
     if (type === 'vehicle' && req.user.user_type === 'operator') {
       const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false);
       return res.status(r.status).json(r.body);
     }
 
-    if (req.user.user_type === 'operator' && type !== 'vehicle' && is_active !== false &&
-        !(await servicoNaRegiao(supabase, req.user, type, entityId))) {
-      return res.status(403).json({ error: REGIAO_FORA });
-    }
 
     const { data, error } = await supabase
       .from('operator_service_preferences')
@@ -1000,6 +998,7 @@ router.put('/preferences/:type/:entityId/featured', async (req, res, next) => {
     }
 
     if (featured) {
+      if(req.user.user_type==='operator'&&!(await servicoNaRegiao(supabase,req.user,type,entityId)))return res.status(403).json({error:REGIAO_FORA});
       // Trava de 5: conta destaques atuais (ignora o próprio, se já marcado).
       const { data: atuais, error: cErr } = await supabase
         .from('operator_service_preferences')

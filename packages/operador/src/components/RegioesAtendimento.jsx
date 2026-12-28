@@ -32,7 +32,7 @@ export default function RegioesAtendimento(){
    qc.invalidateQueries({queryKey:['minhas-regioes']});qc.invalidateQueries({queryKey:['regions']})
    qc.invalidateQueries({queryKey:['operator-bookings']});qc.invalidateQueries({queryKey:['quotes-pending']})
    qc.invalidateQueries({queryKey:['tour-quotes-pending']})
-   for(const k of ['catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
+   for(const k of ['catalog-estado','catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
   },onError:e=>setErro(e.message||'Não foi possível adicionar a região.')})
  const idsAtivos=new Set((data?.regioes||[]).filter(r=>r.is_active).map(r=>r.id))
  const base=(data?.minhas||[]).filter(id=>idsAtivos.has(id)),minhas=new Set(base)
@@ -46,7 +46,7 @@ export default function RegioesAtendimento(){
  const marcar=(id)=>setRascunho(idsSelecionados.includes(id)?idsSelecionados.filter(i=>i!==id):[...idsSelecionados,id])
  const salvar=useMutation({mutationFn:()=>api.setMyRegions(idsSelecionados),onSuccess:()=>{
   setRascunho(null);setAviso('Locais de atendimento atualizados.');setErro('')
-  for(const k of ['minhas-regioes','regions','operator-bookings','quotes-pending','tour-quotes-pending','catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
+  for(const k of ['minhas-regioes','regions','operator-bookings','quotes-pending','tour-quotes-pending','catalog-estado','catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
  },onError:e=>setErro(e.message||'Não foi possível salvar a seleção.')})
  return <section className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 lg:col-span-full" aria-label="Regiões de atendimento">
   <div className="flex items-center justify-between gap-3">
