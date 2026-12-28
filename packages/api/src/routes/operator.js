@@ -13,7 +13,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, passeiosDaLoja, contarRotasLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
@@ -480,7 +480,7 @@ router.get('/store', async (req, res, next) => {
     // `sinal`: a escolha da porcentagem. Sem o SQL, não aparece no painel.
     const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id),
       taxa_pix: fracaoDoPix((await supabase.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value) } : null;
-    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, por_servicos: true });
+    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: store.personalizada ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true });
   } catch (err) { next(err); }
 });
 
@@ -512,7 +512,7 @@ router.put('/store', async (req, res, next) => {
       const { count } = await supabase.from('tours').select('id', { count: 'exact', head: true })
         .eq('owner_operator_id', req.user.id).eq('approval_status', 'approved').eq('is_active', true);
       const falta = faltaNaLoja(proxima, { foto: atual.profile_photo_url, capa: atual.cover_photo_url,
-        passeios: (count || 0) + (await passeiosDaLoja(req.user.id)).filter((t) => t.na_loja).length });
+        passeios: (count || 0) + (await passeiosDaLoja(req.user.id)).filter((t) => t.na_loja).length, rotas: proxima.personalizada ? await contarRotasLoja(req.user.id) : 0 });
       if (falta.length) return res.status(400).json({ error: `Para ligar a loja, falta: ${falta.join(', ')}.` });
     }
     const { error: upErr } = await supabase.from('users').update({ store_settings: proxima, updated_at: new Date().toISOString() }).eq('id', req.user.id);
