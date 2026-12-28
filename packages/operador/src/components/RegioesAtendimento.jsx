@@ -1,91 +1,99 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MapPin, Plus, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, Loader2, Plus, Search, X } from 'lucide-react'
 import { api } from '../lib/api'
 
-export default function RegioesAtendimento(){
- const qc=useQueryClient()
- const {data,isLoading,isError}=useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
- const [aberto,setAberto]=useState(false),[q,setQ]=useState(''),[resultados,setResultados]=useState([]),[loading,setLoading]=useState(false)
- const [erro,setErro]=useState(''),[aviso,setAviso]=useState(''),[selecionado,setSelecionado]=useState(null),[raio,setRaio]=useState(50)
- const [rascunho,setRascunho]=useState(null),[filtro,setFiltro]=useState(''),[estado,setEstado]=useState('')
- const seq=useRef(0)
- useEffect(()=>{
-  const vez=++seq.current
-  setResultados([]);setErro('');setLoading(false)
-  if(!aberto||q.trim().length<2)return
-  setLoading(true)
-  const t=setTimeout(async()=>{
-   try{
-    const data=await api.searchRegionLocations(q.trim())
-    if(vez===seq.current)setResultados(Array.isArray(data?.results)?data.results:[])
-   }catch(e){if(vez===seq.current)setErro(e.message||'Não foi possível buscar municípios.')}
-   finally{if(vez===seq.current)setLoading(false)}
-  },250)
-  return()=>{clearTimeout(t);seq.current++}
- },[q,aberto])
- const mut=useMutation({mutationFn:()=>api.addMyRegion(selecionado.source==='regiao'?{region_id:selecionado.region_id}:{municipio_id:selecionado.code,raio_km:raio}),
-  onSuccess:r=>{
-   setAviso(r.novo?'Nova região cadastrada e ativada.':'Região adicionada ao seu atendimento.');setSelecionado(null);setAberto(false);setQ('')
-   // Não reconsulta o formulário do perfil e não apaga dados que a agência
-   // ainda esteja preenchendo. As consultas operacionais são atualizadas.
-   qc.invalidateQueries({queryKey:['minhas-regioes']});qc.invalidateQueries({queryKey:['regions']})
-   qc.invalidateQueries({queryKey:['operator-bookings']});qc.invalidateQueries({queryKey:['quotes-pending']})
-   qc.invalidateQueries({queryKey:['tour-quotes-pending']})
-   for(const k of ['catalog-estado','catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
-  },onError:e=>setErro(e.message||'Não foi possível adicionar a região.')})
- const idsAtivos=new Set((data?.regioes||[]).filter(r=>r.is_active).map(r=>r.id))
- const base=(data?.minhas||[]).filter(id=>idsAtivos.has(id)),minhas=new Set(base)
- const idsSelecionados=rascunho||base, selecionados=new Set(idsSelecionados)
- const alterou=idsSelecionados.length!==minhas.size||idsSelecionados.some(id=>!minhas.has(id))
- const estadoDe=r=>r.state||'Outras regiões'
- const estados=[...new Set((data?.regioes||[]).map(estadoDe))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
- const normal=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
- const catalogo=(data?.regioes||[]).filter(r=>(!estado||estadoDe(r)===estado)&&normal([r.name,r.city,r.state].join(' ')).includes(normal(filtro)))
- const grupos=estados.map(uf=>[uf,catalogo.filter(r=>estadoDe(r)===uf)]).filter(([,rs])=>rs.length)
- const marcar=(id)=>setRascunho(idsSelecionados.includes(id)?idsSelecionados.filter(i=>i!==id):[...idsSelecionados,id])
- const salvar=useMutation({mutationFn:()=>api.setMyRegions(idsSelecionados),onSuccess:()=>{
-  setRascunho(null);setAviso('Locais de atendimento atualizados.');setErro('')
-  for(const k of ['minhas-regioes','regions','operator-bookings','quotes-pending','tour-quotes-pending','catalog-estado','catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
- },onError:e=>setErro(e.message||'Não foi possível salvar a seleção.')})
- return <section className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 lg:col-span-full" aria-label="Regiões de atendimento">
-  <div className="flex items-center justify-between gap-3">
-   <h2 className="flex items-center gap-2 text-sm font-bold text-gray-800"><MapPin size={17} className="text-brand"/>Regiões de atendimento</h2>
-   <button type="button" disabled={alterou||salvar.isPending} onClick={()=>{setAberto(v=>!v);setSelecionado(null);setErro('');setAviso('')}} className="flex items-center gap-1 text-sm font-bold text-brand"><Plus size={16}/>Nova região</button>
+// O que depende das regiões escolhidas. Não inclui o perfil: assim nada que a
+// agência esteja preenchendo é apagado.
+const DEPENDEM = ['minhas-regioes', 'regions', 'operator-bookings', 'quotes-pending', 'tour-quotes-pending', 'catalog-estado', 'catalog-tours', 'catalog-routes', 'catalog-transfers', 'vehicles', 'operator-prefs', 'pdv', 'meu-catalogo', 'minha-loja']
+const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const estadoDe = (r) => r.state || 'Outras regiões'
+const campo = 'block h-12 w-full rounded-xl border border-gray-300 bg-white px-3.5 text-[16px] text-gray-900 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none'
+
+// Onde a agência trabalha: escolhidas no topo, estados fechados e a busca abre
+// direto no lugar. `onSujo` avisa a janela que há escolha sem salvar.
+export default function RegioesAtendimento({ onSujo, onSalvo }) {
+  const qc = useQueryClient()
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['minhas-regioes'], queryFn: () => api.getMyRegions() })
+  const [nova, setNova] = useState(false), [q, setQ] = useState(''), [resultados, setResultados] = useState([]), [buscando, setBuscando] = useState(false)
+  const [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [selecionado, setSelecionado] = useState(null), [raio, setRaio] = useState(50)
+  const [rascunho, setRascunho] = useState(null), [filtro, setFiltro] = useState(''), [estado, setEstado] = useState(null)
+  const seq = useRef(0)
+  useEffect(() => {
+    const vez = ++seq.current
+    setResultados([]); setErro(''); setBuscando(false)
+    if (!nova || q.trim().length < 2) return
+    setBuscando(true)
+    const t = setTimeout(async () => {
+      try { const d = await api.searchRegionLocations(q.trim()); if (vez === seq.current) setResultados(Array.isArray(d?.results) ? d.results : []) }
+      catch (e) { if (vez === seq.current) setErro(e.message || 'Não foi possível buscar municípios.') }
+      finally { if (vez === seq.current) setBuscando(false) }
+    }, 250)
+    return () => { clearTimeout(t); seq.current++ }
+  }, [q, nova])
+
+  const regioes = data?.regioes || [], porId = new Map(regioes.map((r) => [r.id, r]))
+  const base = (data?.minhas || []).filter((id) => porId.get(id)?.is_active), minhas = new Set(base)
+  const ids = rascunho || base, marcadas = new Set(ids)
+  const alterou = ids.length !== minhas.size || ids.some((id) => !minhas.has(id))
+  useEffect(() => { onSujo?.(alterou) }, [alterou]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const recarregar = () => DEPENDEM.forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+  const adicionar = useMutation({
+    mutationFn: () => api.addMyRegion(selecionado.source === 'regiao' ? { region_id: selecionado.region_id } : { municipio_id: selecionado.code, raio_km: raio }),
+    onSuccess: (r) => { setAviso(r.novo ? 'Nova região cadastrada e ativada.' : 'Região adicionada ao seu atendimento.'); setSelecionado(null); setNova(false); setQ(''); recarregar() },
+    onError: (e) => setErro(e.message || 'Não foi possível adicionar a região.'),
+  })
+  const salvar = useMutation({
+    mutationFn: () => api.setMyRegions(ids),
+    onSuccess: () => { setRascunho(null); setErro(''); recarregar(); if (onSalvo) onSalvo(); else setAviso('Regiões atualizadas.') },
+    onError: (e) => setErro(e.message || 'Não foi possível salvar a seleção.'),
+  })
+  const ocupado = adicionar.isPending || salvar.isPending
+  const marcar = (id) => { setAviso(''); setErro(''); setRascunho(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]) }
+
+  if (isLoading) return <p className="py-6 text-center text-[15px] text-gray-500">Carregando…</p>
+  if (isError) return <div className="py-4"><p role="alert" className="text-[15px] text-gray-700">Não foi possível carregar as regiões.</p><button type="button" onClick={() => refetch()} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white">Tentar de novo</button></div>
+
+  const estados = [...new Set(regioes.map(estadoDe))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const achados = filtro.trim() ? regioes.filter((r) => normal([r.name, r.city, r.state].join(' ')).includes(normal(filtro.trim()))) : null
+  const opcao = (r) => { const on = marcadas.has(r.id), sub = !r.ativavel ? 'Fuso indisponível' : achados ? [r.city !== r.name && r.city, r.state].filter(Boolean).join(', ') : r.city && r.city !== r.name ? r.city : ''
+    return <li key={r.id}><button type="button" role="checkbox" aria-checked={on} disabled={ocupado || (!r.ativavel && !on)} onClick={() => marcar(r.id)} className="flex min-h-[48px] w-full items-center gap-3 py-2 text-left disabled:opacity-50">
+      <span className={'grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ' + (on ? 'border-brand bg-brand text-white' : 'border-gray-300')}>{on && <Check size={15} strokeWidth={3} aria-hidden="true"/>}</span>
+      <span className="min-w-0 flex-1"><span className="block break-words text-[15px] font-medium leading-snug text-gray-900">{r.name}</span>{sub && <span className="block text-[13px] text-gray-500">{sub}</span>}</span></button></li> }
+
+  if (nova) return <div>
+    <p className="text-[15px] leading-relaxed text-gray-600">Procure a cidade. Se ela ainda não existir na Turiva, é criada e entra no seu atendimento.</p>
+    <input value={q} autoComplete="off" aria-label="Buscar cidade no Brasil" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} onChange={(e) => { setQ(e.target.value); setSelecionado(null); setAviso('') }} placeholder="Ex.: Salvador, Bahia" className={campo + ' mt-3'}/>
+    {buscando && <p className="mt-3 flex items-center gap-2 text-[14px] text-gray-500"><Loader2 size={15} className="animate-spin" aria-hidden="true"/>Buscando…</p>}
+    {!buscando && q.trim().length >= 2 && !resultados.length && !erro && <p className="mt-3 text-[14px] text-gray-600">Não encontramos essa cidade. Tente o nome completo e o estado.</p>}
+    {!selecionado && resultados.length > 0 && <ul className="mt-2 max-h-72 divide-y divide-gray-100 overflow-auto">{resultados.map((r) => { const ja = r.source === 'regiao' && minhas.has(r.region_id)
+      return <li key={r.place_id}><button type="button" disabled={!r.ativavel || ja} onClick={() => { setSelecionado(r); setRaio(50); setErro('') }} className="w-full py-3 text-left disabled:opacity-50">
+        <span className="block text-[15px] font-semibold text-gray-900">{r.display_name}</span><span className="text-[13px] text-gray-500">{!r.ativavel ? 'Fuso diferente da agenda atual' : ja ? 'Você já atende aqui' : r.source === 'regiao' ? 'Já existe na Turiva' : 'Cidade nova'}</span></button></li> })}</ul>}
+    {selecionado && <div className="mt-3 rounded-2xl bg-gray-100 p-4"><p className="text-[15px] font-bold text-gray-900">{selecionado.display_name}</p>
+      {selecionado.source !== 'regiao' && <><label className="mt-3 flex justify-between text-[14px] font-semibold text-gray-900" htmlFor="raio"><span>Atendo até</span><span>{raio} km do centro</span></label>
+        <input id="raio" type="range" min={5} max={250} step={5} value={raio} onChange={(e) => setRaio(Number(e.target.value))} className="mt-2 w-full accent-brand"/></>}</div>}
+    {erro && <p role="alert" className="mt-3 text-[14px] font-semibold text-red-600">{erro}</p>}
+    <div className="mt-5 grid grid-cols-[auto_1fr] gap-2"><button type="button" disabled={ocupado} onClick={() => { setNova(false); setSelecionado(null); setErro(''); setQ('') }} className="h-12 rounded-xl border border-gray-300 px-5 text-[15px] font-bold text-gray-900">Voltar</button>
+      <button type="button" disabled={!selecionado || ocupado} onClick={() => adicionar.mutate()} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-bold text-white disabled:opacity-50">{adicionar.isPending && <Loader2 size={17} className="animate-spin" aria-hidden="true"/>}{adicionar.isPending ? 'Adicionando…' : 'Adicionar região'}</button></div>
   </div>
-  <p className="text-xs text-gray-500">Selecione onde trabalha. Isso filtra o catálogo e o atendimento da equipe. Novos serviços herdam todos os locais salvos. Novas regiões são ativadas automaticamente.</p>
-  {isLoading?<p className="text-xs text-gray-500">Carregando…</p>:isError?<p role="alert" className="text-xs text-red-600">Não foi possível carregar as regiões.</p>:<>
-   <p className="text-xs font-semibold text-gray-700">{selecionados.size} local(is) selecionado(s)</p>
-   {(data?.regioes||[]).length>8&&<div className="grid gap-2"><select aria-label="Filtrar por estado" value={estado} onChange={e=>setEstado(e.target.value)} className="rounded-lg border p-2.5 text-base"><option value="">Todos os estados</option>{estados.map(uf=><option key={uf} value={uf}>{uf}</option>)}</select><input value={filtro} onChange={e=>setFiltro(e.target.value)} placeholder="Buscar cidade ou praia" className="w-full rounded-lg border p-2.5 text-base"/></div>}
-   <div className="max-h-80 overflow-auto space-y-3" aria-label="Catálogo de locais">{grupos.map(([uf,rs])=><div key={uf}><h3 className="font-semibold text-xs text-gray-600 mb-2">{uf}</h3><div className="grid grid-cols-2 gap-2">{rs.map(r=><label key={r.id} className="flex gap-2 items-center rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm">
-     <input type="checkbox" checked={selecionados.has(r.id)} disabled={mut.isPending||salvar.isPending||(!r.ativavel&&!selecionados.has(r.id))} onChange={()=>marcar(r.id)} className="accent-brand"/>
-     <span className="min-w-0 break-words">{r.name}{r.city&&r.city!==r.name&&<span className="block text-[10px] text-gray-500">{r.city}</span>}{!r.ativavel&&<span className="block text-[10px] text-gray-500">Fuso indisponível</span>}</span>
-   </label>)}</div></div>)}</div>
-   {!selecionados.size&&<p className="text-xs text-amber-800">Sem regiões selecionadas, a agência não recebe novas solicitações da fila regional nem cadastra novos serviços.</p>}
-   {alterou&&<div className="flex gap-2"><button type="button" disabled={salvar.isPending} onClick={()=>salvar.mutate()} className="flex-1 rounded-xl bg-brand p-3 text-sm font-bold text-white disabled:opacity-50">{salvar.isPending?'Salvando…':'Salvar seleção'}</button><button type="button" disabled={salvar.isPending} onClick={()=>setRascunho(null)} className="rounded-xl border px-4 text-sm font-semibold">Cancelar</button></div>}
-  </>}
-  {aberto&&<div className="space-y-3 rounded-xl border p-3">
-   <label className="block text-xs font-bold text-gray-600">Buscar município ou região</label>
-   <input value={q} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} onChange={e=>{setQ(e.target.value);setSelecionado(null);setAviso('')}} placeholder="Ex.: Salvador, Bahia" className="w-full rounded-lg border border-gray-300 p-3 text-base"/>
-   {loading&&<p className="flex items-center gap-2 text-xs text-gray-500"><Loader2 size={14} className="animate-spin"/>Buscando…</p>}
-   {!loading&&q.trim().length>=2&&!resultados.length&&!erro&&<p className="text-xs text-gray-500">Não encontramos esse município. Tente o nome completo e o estado.</p>}
-   {!selecionado&&<ul className="max-h-64 overflow-auto divide-y divide-gray-100">{resultados.map(r=><li key={r.place_id}>
-    <button type="button" disabled={!r.ativavel||(r.source==='regiao'&&minhas.has(r.region_id))} onClick={()=>{setSelecionado(r);setRaio(50);setErro('')}} className="w-full text-left px-2 py-3 disabled:opacity-50">
-     <span className="block font-semibold text-sm">{r.display_name}</span><span className="text-xs text-gray-500">{!r.ativavel?'Fuso diferente da agenda atual':r.source==='regiao'?(minhas.has(r.region_id)?'Já atende nesta região':'Região já cadastrada'):'Novo município'}</span>
-    </button>
-   </li>)}</ul>}
-   {selecionado&&<div className="rounded-xl bg-gray-50 p-3 space-y-3">
-    <p className="text-sm font-bold">{selecionado.display_name}</p>
-    {selecionado.lat!=null&&selecionado.lon!=null&&<p className="text-xs text-gray-500">Centro: {Number(selecionado.lat).toFixed(4)}, {Number(selecionado.lon).toFixed(4)}</p>}
-    {selecionado.source==='regiao'?<p className="text-xs text-gray-500">A região será vinculada sem alterar os dados de outras agências.</p>:<>
-     <label className="flex justify-between text-sm font-semibold"><span>Raio de cobertura</span><span>{raio} km</span></label>
-     <input type="range" min={5} max={250} step={5} value={raio} onChange={e=>setRaio(Number(e.target.value))} className="w-full accent-brand"/>
-     <p className="text-xs text-gray-500">Um município novo será criado na plataforma e vinculado à sua agência. Se já existir, ele será reutilizado.</p>
-    </>}
-    <button type="button" disabled={mut.isPending||alterou||salvar.isPending} onClick={()=>mut.mutate()} className="w-full rounded-xl bg-brand py-3 font-bold text-white disabled:opacity-50">{mut.isPending?'Ativando…':'Ativar região de atendimento'}</button>
-   </div>}
-  </div>}
-  {erro&&<p role="alert" className="text-sm text-red-600">{erro}</p>}
-  {aviso&&<p role="status" className="text-sm font-semibold text-green-700">{aviso}</p>}
- </section>
+
+  return <div>
+    <p className="text-[15px] leading-relaxed text-gray-600">Sua equipe recebe pedidos e vende serviços só nos lugares marcados.</p>
+    {aviso && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-[14px] font-semibold text-emerald-800">{aviso}</p>}
+    {ids.length ? <ul className="mt-3 flex flex-wrap gap-2" aria-label="Regiões escolhidas">{ids.map((id) => <li key={id}><button type="button" disabled={ocupado} onClick={() => marcar(id)} aria-label={`Tirar ${porId.get(id)?.name}`} className="flex h-10 items-center gap-1.5 rounded-full bg-gray-900 pl-4 pr-3 text-[14px] font-semibold text-white">{porId.get(id)?.name}<X size={15} className="text-white/60" aria-hidden="true"/></button></li>)}</ul>
+      : <p className="mt-3 rounded-xl bg-amber-50 p-3 text-[14px] font-semibold text-amber-900">Sem nenhuma região, a agência não recebe pedidos novos nem cadastra serviços.</p>}
+    <div className="relative mt-4"><Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true"/>
+      <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar cidade ou praia" aria-label="Buscar cidade ou praia" autoComplete="off" className={campo + ' pl-10'}/></div>
+    {achados ? (achados.length ? <ul className="mt-2 divide-y divide-gray-100">{achados.slice(0, 40).map(opcao)}</ul> : <p className="mt-3 text-[14px] text-gray-600">Nenhum lugar com esse nome na lista.</p>)
+      : <ul className="mt-2 divide-y divide-gray-100">{estados.map((uf) => { const daqui = regioes.filter((r) => estadoDe(r) === uf), n = daqui.filter((r) => marcadas.has(r.id)).length, on = estado === uf
+        return <li key={uf}><button type="button" aria-expanded={on} onClick={() => setEstado(on ? null : uf)} className="flex min-h-[52px] w-full items-center gap-3 text-left"><span className="flex-1 text-[15px] font-semibold text-gray-900">{uf}</span>
+          <span className={'text-[13px] ' + (n ? 'font-bold text-brand' : 'text-gray-500')}>{n ? `${n} de ${daqui.length}` : `${daqui.length} ${daqui.length === 1 ? 'lugar' : 'lugares'}`}</span><ChevronDown size={18} className={'text-gray-400 transition-transform ' + (on ? 'rotate-180' : '')} aria-hidden="true"/></button>
+          {on && <ul className="grid pb-2 sm:grid-cols-2 sm:gap-x-4">{daqui.map(opcao)}</ul>}</li> })}</ul>}
+    <button type="button" disabled={alterou || ocupado} onClick={() => { setNova(true); setQ(achados && !achados.length ? filtro.trim() : ''); setErro(''); setAviso('') }} className="mt-3 flex h-11 items-center gap-1.5 text-[14px] font-bold text-brand disabled:text-gray-400"><Plus size={17} aria-hidden="true"/>{alterou ? 'Salve para adicionar outra cidade' : 'Adicionar outra cidade'}</button>
+    {erro && <p role="alert" className="mt-2 text-[14px] font-semibold text-red-600">{erro}</p>}
+    {alterou && <div className="sticky -bottom-4 -mx-4 -mb-4 mt-3 grid grid-cols-[auto_1fr] gap-2 border-t border-gray-100 bg-white p-4 sm:-bottom-5 sm:-mx-5 sm:-mb-5">
+      <button type="button" disabled={salvar.isPending} onClick={() => setRascunho(null)} className="h-12 rounded-xl border border-gray-300 px-5 text-[15px] font-bold text-gray-900">Desfazer</button>
+      <button type="button" disabled={salvar.isPending} onClick={() => salvar.mutate()} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-bold text-white disabled:opacity-60">{salvar.isPending && <Loader2 size={17} className="animate-spin" aria-hidden="true"/>}{salvar.isPending ? 'Salvando…' : 'Salvar regiões'}</button></div>}
+  </div>
 }
