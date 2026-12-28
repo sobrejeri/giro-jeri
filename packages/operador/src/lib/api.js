@@ -263,6 +263,10 @@ export const api = {
   updateDriverPayout: (id, body)    => request(`/api/operator/driver-payouts/${id}`, { method: 'PATCH', body }),
 
   // Regiões
+  searchRegionLocations: (q) => request(`/api/regions/locations?q=${encodeURIComponent(q)}`),
+  getMyRegions: () => request('/api/regions/mine'),
+  setMyRegions: (region_ids) => request('/api/regions/mine',{method:'PUT',body:{region_ids}}),
+  addMyRegion: (body) => request('/api/regions/mine',{method:'POST',body}),
   getRegions: () => request('/api/regions'),
 
   // Catálogo — Passeios
@@ -430,4 +434,5 @@ export const api = {
   deleteStoryItem: (id)        => request('/api/stories/items/' + id, { method: 'DELETE' }),
   createLiveStory: (body)      => request('/api/stories/live', { method: 'POST', body }),
 }
+
 

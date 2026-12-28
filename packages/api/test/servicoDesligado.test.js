@@ -30,7 +30,7 @@ function banco(tabelas, erros = {}) {
 const A = 'ag-a', B = 'ag-b', C = 'ag-c'
 const desligou = (operator_id, entity_type, entity_id) => ({ operator_id, entity_type, entity_id, is_active: false })
 const reserva = (id, service_id, extra = {}) => ({ id, service_type: 'tour', service_id, operator_id: null, status_commercial: 'awaiting_acceptance', status_operational: 'new', ...extra })
-const agencias = [A, B, C].map((id) => ({ id, full_name: id, phone: '1', user_type: 'operator', is_active: true, operator_segment: 'fleet' }))
+const agencias = [A, B, C].map((id) => ({ id, full_name: id, phone: '1', user_type: 'operator', is_active: true, operator_segment: 'fleet', region_ids:['regiao'] }))
 const op = (id) => ({ id, user_type: 'operator' })
 
 test('reserva de passeio desligado sai da lista só de quem desligou', async () => {
@@ -73,9 +73,9 @@ test('falha de leitura nunca esconde pedido nem cala aviso', async () => {
 })
 
 test('cotações: some a do serviço desligado; sob medida, da loja dela e já respondida ficam', async () => {
-  const tour_quotes = [{ id: 'q1', tour_id: 't1' }, { id: 'q2', tour_id: 't2' }, { id: 'q3' }, { id: 'q4', tour_id: 't1', quoted_by_user_id: A }, { id: 'q5', tour_id: 't1' }]
-  const db = banco({ operator_service_preferences: [desligou(A, 'tour', 't1')], tour_quotes, loja_pedidos: [{ tipo: 'passeio', cotacao_id: 'q5', operator_id: A }] })
-  const ids = async (u) => (await pedidosVisiveis('passeio', tour_quotes.map(({ id }) => ({ id })), u, db)).map((q) => q.id)
+  const tour_quotes = [{ id: 'q1', tour_id: 't1' }, { id: 'q2', tour_id: 't2' }, { id: 'q3' }, { id: 'q4', tour_id: 't1', quoted_by_user_id: A, status:'quoted' }, { id: 'q5', tour_id: 't1' }].map(q=>({ region_id:'regiao', status:'pending_quote', ...q }))
+  const db = banco({ users:agencias, operator_service_preferences: [desligou(A, 'tour', 't1')], tour_quotes, loja_pedidos: [{ tipo: 'passeio', cotacao_id: 'q5', operator_id: A }] })
+  const ids = async (u) => (await pedidosVisiveis('passeio', tour_quotes.map(({ id,status }) => ({ id,status })), u, db)).map((q) => q.id)
   assert.deepEqual(await ids(op(A)), ['q2', 'q3', 'q4', 'q5'])
   assert.deepEqual(await ids(op(B)), ['q1', 'q2', 'q3', 'q4'])
   assert.deepEqual(await ids({ id: 'adm', user_type: 'admin' }), ['q1', 'q2', 'q3', 'q4', 'q5'])
@@ -94,9 +94,10 @@ test('avisos: quem desligou não recebe, nem quando ninguém mais atende', async
   assert.deepEqual(await quem([desligou(A, 'tour', 't1')]), [B, C])
   assert.deepEqual(await quem([A, B, C].map((a) => desligou(a, 'tour', 't1'))), [])
   const db = banco({ ...base, operator_service_preferences: [desligou(B, 'transfer', 'x')] })
-  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre', { service_type: 'transfer', service_id: 'x' })).map((o) => o.id), [A, C])
-  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre', { service_type: 'transfer', service_id: undefined })).map((o) => o.id), [A, B, C], 'sob medida vai para todas')
-  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre')).map((o) => o.id), [A, B, C])
+  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre', { service_type: 'transfer', service_id: 'x', region_id:'regiao' })).map((o) => o.id), [A, C])
+  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre', { service_type: 'transfer', service_id: undefined, region_id:'regiao' })).map((o) => o.id), [A, B, C], 'sob medida vai para todas as agências da região')
+  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre')).map((o) => o.id), [], 'sem região não notifica agência')
+  assert.deepEqual((await operadoresDaCotacao(db, 'terrestre',{region_id:'outra'})).map((o) => o.id), [])
 })
 test('a explicação do admin diz a mesma coisa que os avisos', async () => {
   const r = await explicarRoteamento(banco({ users: agencias, bookings: [reserva('r1', 't1')], operator_service_preferences: [desligou(A, 'tour', 't1')] }), 'r1')
@@ -118,3 +119,4 @@ test('regras aplicadas nas rotas, nos avisos e na tela', () => {
   assert.match(ler('../src/services/notify.js'), /nenhuma agência foi avisada/)
   assert.match(ler('../../operador/src/pages/Servicos.jsx'), /você recebe os pedidos do site da Turiva/)
 })
+

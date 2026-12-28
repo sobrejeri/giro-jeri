@@ -4,6 +4,8 @@
  * POST/PUT/DELETE: somente admin
  */
 import { Router } from 'express';
+import { supabase } from '../supabase.js';
+import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao } from '../services/regionScope.js';
 import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
@@ -415,7 +417,7 @@ router.get('/tours', async (req, res, next) => {
       .order('display_order', { ascending: true })
       .order('name');
     if (error) throw error;
-    res.json(data);
+    res.json(await filtrarPasseiosDaRegiao(supabase, req.user, data));
   } catch (err) { next(err); }
 });
 
@@ -639,7 +641,7 @@ router.get('/transfers', async (req, res, next) => {
       .select('id, name, is_active, short_description, pricing_mode, display_order, booking_cutoff_time, min_advance_hours, region_id, region_ids'))
       .order('name');
     if (error) throw error;
-    res.json(data);
+    res.json(await filtrarCategoriasTransladoDaRegiao(supabase, req.user, data));
   } catch (err) { next(err); }
 });
 
@@ -728,7 +730,7 @@ router.get('/transfer-routes', async (req, res, next) => {
     const { soDaTuriva } = await filtrosDaTuriva();
     const { data, error } = await soDaTuriva(query);
     if (error) throw error;
-    res.json(data);
+    res.json(await filtrarRotasDaRegiao(supabase, req.user, data));
   } catch (err) { next(err); }
 });
 
@@ -818,3 +820,4 @@ router.delete('/transfer-routes/:id', requireAdmin, async (req, res, next) => {
 });
 
 export default router;
+

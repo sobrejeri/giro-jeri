@@ -42,6 +42,7 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
+import { servicoNaRegiao, REGIAO_FORA } from '../services/regionScope.js';
 import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
@@ -958,6 +959,11 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
       return res.status(r.status).json(r.body);
     }
 
+    if (req.user.user_type === 'operator' && type !== 'vehicle' && is_active !== false &&
+        !(await servicoNaRegiao(supabase, req.user, type, entityId))) {
+      return res.status(403).json({ error: REGIAO_FORA });
+    }
+
     const { data, error } = await supabase
       .from('operator_service_preferences')
       .upsert(
@@ -1385,8 +1391,8 @@ router.get('/bookings', async (req, res, next) => {
       });
     }
 
-    // Serviço que este operador criou: ele sempre vê, mesmo sem ter marcado o
-    // município ou o veículo nas preferências.
+    // Serviço que este operador criou conserva prioridade e regras de veículo,
+    // mas novos pedidos só aparecem nas regiões marcadas.
     const meus = isAdmin || !acceptanceRows.length ? new Set() : await servicosDoOperador(req.user.id, acceptanceRows);
     acceptanceRows = acceptanceRows.map((b) => (meus.has(b.service_id)
       ? { ...b, servico_proprio: true, prioridade_ate: b.priority_until && new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
@@ -1407,8 +1413,8 @@ router.get('/bookings', async (req, res, next) => {
 
     // Filtro por MUNICÍPIO de atuação (migration 106): escala multi-estado — a
     // coop só vê solicitação cujo booking.region_id está entre os municípios que
-    // ela atende. OPT-IN ESTRITO: sem município marcado, não vê nada. Tolerante:
-    // sem a coluna (migração pendente) → mapa null → não filtra. Admin vê tudo.
+    // ela atende. OPT-IN ESTRITO: sem município marcado, não vê novos pedidos.
+    // Admin vê tudo. Reservas já atribuídas seguem no atendimento.
     // Guardo o meu conjunto para reusar no filtro do dispRes mais abaixo.
     let meusMunicipios; // undefined = ainda não buscado; null = coluna ausente
     // Fallback (reservas sem region_id): municípios do serviço. Reusado no dispRes.
@@ -1421,17 +1427,18 @@ router.get('/bookings', async (req, res, next) => {
       try {
         const { operatorRegionSets, serviceRegionIdsBatch } = await import('../services/fleet.js');
         const mapa = await operatorRegionSets(supabase, [req.user.id]);
-        meusMunicipios = mapa ? (mapa.get(req.user.id) || new Set()) : null;
+        meusMunicipios = mapa?.get(req.user.id) || new Set();
         if (meusMunicipios) {
           // Só reservas SEM region_id caem no fallback pelos municípios do serviço.
           const semRegiao = acceptanceRows.filter((b) => !b.region_id);
           const fb = semRegiao.length ? await serviceRegionIdsBatch(supabase, semRegiao) : new Map();
-          acceptanceRows = acceptanceRows.filter((b) => meus.has(b.service_id) || serveMunicipio(b, fb));
+          acceptanceRows = acceptanceRows.filter((b) => serveMunicipio(b, fb));
         }
       } catch (err) {
-        console.error('[operator/bookings] filtro por município falhou op=%s err=%s — sem filtrar',
+        console.error('[operator/bookings] filtro por município falhou op=%s err=%s — fila geral indisponível',
           req.user.id, err?.message);
-        meusMunicipios = null; // fail-open: erro transitório não esconde pedido
+        meusMunicipios = new Set();
+        acceptanceRows = []; // Não ampliar acesso em falha de leitura.
       }
     }
 
@@ -1738,7 +1745,7 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
     // Pedido feito na loja desta agência já nasce no nome dela: só falta o aceite.
     const daLoja = alive.some((b) => b.operator_id === req.user.id && b.status_commercial === 'awaiting_acceptance')
     if (!isAdmin && !daLoja && alive.length > 0) {
-      const meus = await servicosDoOperador(req.user.id, alive), deFora = alive.filter((b) => !meus.has(b.service_id));
+      const meus = await servicosDoOperador(req.user.id, alive), deFora = alive.filter((b) => b.operator_id !== req.user.id);
       if (deFora.length && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, deFora))) {
         return res.status(403).json({ error: 'O pedido possui serviço fora dos seus municípios de atuação.' });
       }
@@ -1837,7 +1844,7 @@ router.post('/bookings/:id/accept', bloquearOperacaoTesteArquivado, createPrivat
       if (bookingRegiaoErr) throw bookingRegiaoErr;
       if (!bookingRegiao) return res.status(404).json({ error: 'Reserva não encontrada.' });
       const minhas = await servicosDoOperador(req.user.id, [bookingRegiao]);
-      if (!minhas.size && !(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
+      if (!(await operatorMayAcceptBookingsInRegions(supabase, req.user.id, [bookingRegiao]))) {
         return res.status(403).json({ error: 'Este serviço está fora dos seus municípios de atuação.' });
       }
 
@@ -2840,3 +2847,4 @@ router.patch('/driver-payouts/:id', async (req, res, next) => {
 });
 
 export default router;
+

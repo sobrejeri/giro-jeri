@@ -25,6 +25,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
+import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, regioesDaAgencia, servicosVendaNaRegiao, REGIAO_FORA } from '../services/regionScope.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
 import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vendedores.js';
@@ -275,14 +276,16 @@ async function registrar(req, res, linha) {
 router.get('/catalogo', async (req, res, next) => {
   try {
     const itens = [];
-    const { data: proprios, error: pErr } = await supabase.from('tours').select('id, name, cover_image_url, price_from_hint')
+    const scope = await regioesDaAgencia(supabase, req.user);
+    const { data: proprios, error: pErr } = await supabase.from('tours').select('id, name, cover_image_url, price_from_hint, region_id, region_ids, owner_operator_id')
       .eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
-    if (!pErr) for (const t of proprios || []) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.price_from_hint != null ? Number(t.price_from_hint) : null, origem: 'proprio' });
+    if (!pErr) for (const t of await filtrarPasseiosDaRegiao(supabase, req.user, proprios, scope)) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.price_from_hint != null ? Number(t.price_from_hint) : null, origem: 'proprio' });
     const fora = new Set((await foraDaLoja(req.user.id))?.passeios);
     // Catálogo da Turiva com a categoria de cada passeio (carrosséis por categoria no PDV).
-    const COLS = 'id, name, cover_image_url, shared_price_per_person, category_id';
+    const COLS = 'id, name, cover_image_url, shared_price_per_person, category_id, category_ids, region_id, region_ids, owner_operator_id';
     const { data: tours, error } = await supabase.from('tours').select(COLS).eq('is_active', true).is('owner_operator_id', null).order('display_order');
-    const lista = error ? (await supabase.from('tours').select(COLS).eq('is_active', true).order('display_order')).data : tours;
+    if (error) throw error;
+    const lista = await filtrarPasseiosDaRegiao(supabase, req.user, tours, scope);
     const catIds = [...new Set((lista || []).map(t => t.category_id).filter(Boolean))];
     const { data: cats } = catIds.length ? await supabase.from('categories').select('id, name, sort_order').in('id', catIds) : { data: [] };
     const cat = new Map((cats || []).map(c => [c.id, c]));
@@ -290,6 +293,15 @@ router.get('/catalogo', async (req, res, next) => {
       const c = cat.get(t.category_id);
       itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null,
         origem: fora.has(t.id) ? 'turiva' : 'loja', categoria: c?.name || 'Outros passeios', categoria_ordem: c?.sort_order ?? 999 });
+    }
+    const { data: rotas, error: rErr } = await supabase.from('transfer_routes').select('id, origin_name, destination_name, default_price, cover_image_url, transfer_id, owner_operator_id')
+      .eq('is_active', true).or(`owner_operator_id.is.null,owner_operator_id.eq.${req.user.id}`);
+    if (rErr) throw rErr;
+    const foraRotas = new Set((await foraDaLoja(req.user.id))?.rotas);
+    for (const r of await filtrarRotasDaRegiao(supabase, req.user, rotas, scope)) {
+      itens.push({ id: r.id, name: `Transfer ${r.origin_name} → ${r.destination_name}`, cover_image_url: r.cover_image_url,
+        price: r.default_price != null ? Number(r.default_price) : null,
+        origem: r.owner_operator_id ? 'proprio' : foraRotas.has(r.id) ? 'turiva' : 'loja', categoria: 'Transfers', categoria_ordem: 1000 });
     }
     for (const i of itens) if (i.origem === 'proprio') Object.assign(i, { categoria: 'Meus serviços', categoria_ordem: -1 });
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
@@ -305,15 +317,18 @@ router.get('/opcoes', async (req, res, next) => {
     const off = new Set((prefs || []).filter(p => p.is_active === false).map(p => p.entity_type + ':' + p.entity_id));
     const on = new Set((prefs || []).filter(p => p.is_active === true).map(p => p.entity_type + ':' + p.entity_id));
     const servicos = [];
-    const { data: proprios } = await supabase.from('tours').select('id, name, price_from_hint').eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
-    for (const t of proprios || []) servicos.push({ id: t.id, nome: t.name, preco: t.price_from_hint != null ? Number(t.price_from_hint) : null, grupo: 'Meus serviços' });
-    let { data: tours, error: tErr } = await supabase.from('tours').select('id, name, shared_price_per_person').eq('is_active', true).is('owner_operator_id', null).order('display_order');
-    if (tErr) ({ data: tours } = await supabase.from('tours').select('id, name, shared_price_per_person').eq('is_active', true).order('display_order'));
-    for (const t of tours || []) if (!off.has('tour:' + t.id)) servicos.push({ id: t.id, nome: t.name, preco: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, grupo: 'Passeios' });
+    const scope = await regioesDaAgencia(supabase, req.user);
+    const { data: proprios } = await supabase.from('tours').select('id, name, price_from_hint, region_id, region_ids, owner_operator_id').eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
+    for (const t of await filtrarPasseiosDaRegiao(supabase, req.user, proprios, scope)) servicos.push({ id: t.id, nome: t.name, preco: t.price_from_hint != null ? Number(t.price_from_hint) : null, grupo: 'Meus serviços' });
+    const { data: tours, error: tErr } = await supabase.from('tours').select('id, name, shared_price_per_person, category_id, category_ids, region_id, region_ids, owner_operator_id').eq('is_active', true).is('owner_operator_id', null).order('display_order');
+    if (tErr) throw tErr;
+    for (const t of await filtrarPasseiosDaRegiao(supabase, req.user, tours, scope)) if (!off.has('tour:' + t.id)) servicos.push({ id: t.id, nome: t.name, preco: t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, grupo: 'Passeios' });
     // Rotas e veículos: catálogo da Turiva + o que esta agência criou (nunca o de outra).
     const meu = (q) => (temCatalogo ? q.or(`owner_operator_id.is.null,owner_operator_id.eq.${req.user.id}`) : q);
     const temCatalogo = await catalogoPronto();
-    const { data: rotas } = await meu(supabase.from('transfer_routes').select('*').eq('is_active', true));
+    const { data: rotasBrutas, error: rErr } = await meu(supabase.from('transfer_routes').select('*').eq('is_active', true));
+    if (rErr) throw rErr;
+    const rotas = await filtrarRotasDaRegiao(supabase, req.user, rotasBrutas, scope);
     for (const r of (rotas || []).filter((x) => x.owner_operator_id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: Number(r.default_price) || null, grupo: 'Meus serviços' });
     for (const r of (rotas || []).filter((x) => !x.owner_operator_id)) if (!off.has('transfer:' + r.id)) servicos.push({ id: r.id, nome: `Transfer ${r.origin_name} → ${r.destination_name}`, preco: r.default_price != null ? Number(r.default_price) : null, grupo: 'Transfers' });
     // is_transport (089): false = serviço opcional (ex.: guia), não veículo.
@@ -371,10 +386,16 @@ router.get('/movimentos', async (req, res, next) => {
 router.post('/vendas', async (req, res, next) => {
   const p = vendaSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
   const { items, ...resto } = p.data;
+  try {
+    if (!(await servicosVendaNaRegiao(supabase, req.user, items.map(i => i.service_id)))) return res.status(403).json({ error: REGIAO_FORA });
+  } catch (err) { return next(err); }
   registrar(req, res, { ...resto, kind: 'venda', items, total: totalItens(items), description: items.map(i => `${i.qty}x ${i.name}`).join(', ').slice(0, 300) }).catch(next);
 });
 router.post('/vendas-livres', async (req, res, next) => {
   const p = vendaLivreSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
+  try {
+    if (!(await servicosVendaNaRegiao(supabase, req.user, [p.data.detalhes?.service_id]))) return res.status(403).json({ error: REGIAO_FORA });
+  } catch (err) { return next(err); }
   registrar(req, res, { ...p.data, kind: 'venda_livre' }).catch(next);
 });
 router.post('/despesas', async (req, res, next) => {
@@ -659,4 +680,5 @@ router.patch('/clientes/:id', async (req, res, next) => {
 });
 
 export default router;
+
 

@@ -8,6 +8,7 @@ import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
 import { cotacoesDesligadas } from './servicoDesligado.js';
+import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, REGIAO_FORA } from './regionScope.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 export const SLUG_LOJA = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
@@ -28,11 +29,12 @@ export async function agenciaDaLoja(slug, db = supabase) {
 
 // Reserva o pedido para a agência ANTES de a cotação existir e devolve o id que
 // ela vai usar: assim nunca há um instante em que as outras agências a vejam.
-export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(), dia = null) {
+export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(), dia = null, regionId = null) {
   const a = await agenciaDaLoja(slug, db);
   if (!a || !a.loja.active || !a.loja.personalizada || await agenciaBloqueada(a.id, db)) {
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
+  if (regionId && !podeAtenderRegiao(await regioesDaAgencia(db, { id: a.id, user_type: 'operator' }), regionId)) throw erro(409, REGIAO_FORA);
   if (await semCotacao(a.id, db)) throw erro(409, 'Esta agência trabalha com valores fixos. Escolha um dos serviços da loja ou fale com ela pelo WhatsApp.');
   await conferirDia(a.id, dia, db);
   const cotacao_id = id;
@@ -69,7 +71,7 @@ export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } 
   if (error) throw error;
   const off = new Set(desligado?.passeios), lugar = new Map((ordem || []).map((id, i) => [id, i]));
   const pos = (t) => lugar.get(t.id) ?? Infinity;
-  return (data || []).map((t) => ({ ...t, na_loja: !off.has(t.id) && !(soFixos && t.quote_only) }))
+  return (await filtrarPasseiosDaRegiao(db, { id: operatorId, user_type: 'operator' }, data)).map((t) => ({ ...t, na_loja: !off.has(t.id) && !(soFixos && t.quote_only) }))
     .sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b)));
 }
 
@@ -83,7 +85,9 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
   const fora = await foraDaLoja(a.id, db);
   // O que a própria agência criou não passa pela tela Serviços.
   const proprios = await conferirCompra(itens, a.id, db);
+  const regioes = await regioesDaAgencia(db, { id: a.id, user_type: 'operator' });
   for (const it of itens || []) {
+    if (it.region_id && !podeAtenderRegiao(regioes, it.region_id)) throw erro(409, REGIAO_FORA);
     if ((it.service_type === 'tour' && !proprios.has(it.service_id) && fora?.passeios.includes(it.service_id))
       || (it.service_type === 'transfer' && fora?.rotas.includes(it.service_id))
       || (it.vehicles || []).some((v) => v.qty > 0 && fora?.veiculos.includes(v.vehicle_id))) {
@@ -235,10 +239,10 @@ export async function pedidosVisiveis(tipo, linhas, user, db = supabase) {
     ficam = ficam.filter((q) => donos.has(q.id) || dela.has(q.id));
   }
   if (user.user_type === 'operator') {
-    const fora = await cotacoesDesligadas(tipo, ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), user.id, db);
+    const fora = await cotacoesDesligadas(tipo, ficam.filter((q) => !donos.has(q.id) && q.status === 'pending_quote').map((q) => q.id), user.id, db);
     if (fora.size) ficam = ficam.filter((q) => !fora.has(q.id));
   }
-  return ficam.map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q));
+  return filtrarCotacoesDaRegiao(db, tipo, user, ficam.map((q) => (donos.has(q.id) ? { ...q, da_loja: true } : q)));
 }
 export const donoDoPedido = async (tipo, id, db = supabase) => (await donosDosPedidos(tipo, [id], db)).get(id) || null;
 
@@ -296,3 +300,4 @@ export async function resultadosDaLoja(operatorId, { db = supabase, agora = Date
   delete atual.ids; delete antes.ids;
   return { available: true, inicio, ate: hoje, atual: { ...atual, reservas, valor: valor / 100 }, anterior: antes };
 }
+

@@ -87,3 +87,4 @@ export const cupomSchema = z.object({
   if (v.discount_type === 'percentage' && v.discount_value > 90) ctx.addIssue({ code: 'custom', message: 'O desconto vai até 90%' });
 });
 export const diasSchema = z.object({ dias: z.array(dia).max(400) }).strict();
+

@@ -11,6 +11,7 @@ import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '.
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
+import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine } from '../services/regionScope.js';
 
 const router = Router();
 
@@ -24,7 +25,10 @@ export async function listarPasseios(query = {}) {
   // Agência no plano Essencial: a loja dela só tem passeio de valor fixo.
   const soFixos = !!agencia && await semCotacao(agencia.id);
   const { passeiosDaTuriva } = await filtrosDaTuriva();
-  const { doSite, dono: colunaDono } = loja ? { dono: '' } : await filtroDoSite();
+  const { doSite, dono: colunaDono } = await filtroDoSite();
+  const userLoja = agencia ? { id:agencia.id, user_type:'operator' } : null;
+  const regioesLoja = userLoja ? await regioesDaAgencia(supabase,userLoja) : null;
+  if (userLoja && region_id && !podeAtenderRegiao(regioesLoja,region_id)) return [];
 
   // A localização agora vive na CATEGORIA (migration 103): o passeio aparece
   // nos municípios das categorias em que está. Resolvemos aqui QUAIS categorias
@@ -61,7 +65,7 @@ export async function listarPasseios(query = {}) {
     let q = supabase
       .from('tours')
       .select(`
-        id, name, slug, short_description, duration_hours, ${colunaDono}
+        id, name, slug, short_description, duration_hours, region_id, region_ids, category_id, category_ids, ${colunaDono}
         is_private_enabled, is_shared_enabled, shared_price_per_person,
         cover_image_url, tags, rating_average, rating_count,
         is_featured, display_order, booking_cutoff_time, min_advance_hours, is_exclusive,
@@ -73,10 +77,12 @@ export async function listarPasseios(query = {}) {
       .eq('is_active', true)
       .order('display_order');
 
-    // A agência atende onde criou: o município só filtra o catálogo da Turiva.
+    // Serviços próprios seguem os municípios do serviço; oficiais, das categorias.
     if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
     else q = loja ? passeiosDaTuriva(q) : doSite(q);
-    if (region_id && !dona) {
+    if (region_id && dona) {
+      q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
+    } else if (region_id) {
       if (categoriaIds === null) {
         // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
         q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
@@ -86,8 +92,11 @@ export async function listarPasseios(query = {}) {
         const lista = categoriaIds.length ? categoriaIds.join(',') : '00000000-0000-0000-0000-000000000000';
         // O que a agência criou vale no município dela, em qualquer categoria:
         // ela escolhe entre todas, e várias não têm município marcado.
-        const daAgencia = colunaDono ? `,and(owner_operator_id.not.is.null,region_id.eq.${region_id})` : '';
-        q = q.or(`category_ids.ov.{${lista}},category_id.in.(${lista})${daAgencia}`);
+        const daCategoria = `category_ids.ov.{${lista}},category_id.in.(${lista})`;
+        const daAgencia = `and(owner_operator_id.not.is.null,or(region_ids.cs.{${region_id}},region_id.eq.${region_id}))`;
+        q = colunaDono
+          ? q.or(`and(owner_operator_id.is.null,or(${daCategoria})),${daAgencia}`)
+          : q.or(daCategoria);
       }
     }
     if (category_id) q = q.eq('category_id', category_id);
@@ -108,14 +117,17 @@ export async function listarPasseios(query = {}) {
     ({ data, error } = await montar('', 'id, name, slug'));
   }
   if (error) throw error;
-  data = (data || []).map(marcarAgencia);
+  data = await filtrarDonosVitrine(supabase,data,region_id);
   if (agencia) {
     const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
     if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
-    const ids = new Set((proprios.data || []).map((t) => t.id));
-    data = [...(proprios.data || []).map((t) => ({ ...t, own: true })), ...data.filter((t) => !ids.has(t.id))];
+    const meus = await filtrarPasseiosDaRegiao(supabase,userLoja,proprios.data,regioesLoja);
+    const ids = new Set(meus.map(t=>t.id));
+    const oficiais = await filtrarPasseiosDaRegiao(supabase,userLoja,data.filter(t=>!t.owner_operator_id && !ids.has(t.id)),regioesLoja);
+    data = [...meus.map(t=>({...t, own:true})), ...oficiais];
   }
 
+  data = (data || []).map(marcarAgencia);
   let filtered = lat && lon ? filterByRadius(data, lat, lon, radius) : data;
   let semVeiculo = new Set();   // passeio de agência sem nenhum veículo no ar
 
@@ -442,3 +454,4 @@ router.put('/:id', authenticate, requireAdmin, async (req, res, next) => {
 });
 
 export default router;
+

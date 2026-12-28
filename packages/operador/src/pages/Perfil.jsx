@@ -8,6 +8,7 @@ import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Input, { Select } from '../components/ui/Input'
 import Button from '../components/ui/Button'
 import UserIdentity from '../components/UserIdentity'
+import RegioesAtendimento from '../components/RegioesAtendimento'
 
 // ── Recebimento automático via Pagar.me (recebedor do split) ───
 // O operador vira recebedor no Pagar.me a partir dos dados que já preencheu
@@ -863,6 +864,7 @@ export default function Perfil() {
         </Card>
       )}
 
+      {user?.user_type==='operator' && user?.operator_segment!=='parking' && <RegioesAtendimento/>}
       {/* Ações */}
       <div className="flex items-center gap-3 lg:col-span-full lg:row-start-6 lg:flex-row-reverse lg:border-t lg:border-gray-200 lg:pt-5">
         <Button type="submit" disabled={saveMut.isPending}>
@@ -885,3 +887,4 @@ export default function Perfil() {
     </form>
   )
 }
+

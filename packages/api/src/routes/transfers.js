@@ -20,128 +20,33 @@ import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSit
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
+import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
 
+import { procurarLugares, centroDaBusca, municipioPorCoordenadas } from '../services/placeSearch.js';
+
 const router = Router();
 
 // ── GET /api/transfers/places/autocomplete ───────────────
-// Proxy para Google Places Autocomplete usando a chave do servidor — evita
-// depender de VITE_GOOGLE_MAPS_KEY no cliente (e expor a chave pública).
-// Enviesado para Jericoacoara/Ceará, com fallback Nominatim se não houver chave.
-const JERI_LL = { lat: -2.7976, lng: -40.5147 };
 router.get('/places/autocomplete', async (req, res) => {
-  // Nunca devolve 500 — em qualquer falha (Google off, Nominatim rate-limited,
-  // rede instável) responde 200 com predictions: []. Assim o cliente cai no
-  // próprio fallback (Nominatim direto do browser) sem ficar esperando.
   try {
-    const q = String(req.query.q || '').trim();
-    if (q.length < 1) return res.json({ predictions: [] });
-
-    const key = process.env.GOOGLE_MAPS_API_KEY;
-    if (key) {
-      // 1) Places API (New) — obrigatória para chaves criadas após mar/2025
-      //    (a legada devolve REQUEST_DENIED/ApiTargetBlocked para chaves novas)
-      try {
-        const gRes = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
-          body: JSON.stringify({
-            input:               q,
-            languageCode:        'pt-BR',
-            regionCode:          'BR',
-            includedRegionCodes: ['br'],
-            locationBias: {
-              circle: { center: { latitude: JERI_LL.lat, longitude: JERI_LL.lng }, radius: 50000 },
-            },
-          }),
-        });
-        const gJson = await gRes.json();
-        if (gRes.ok) {
-          return res.json({
-            predictions: (gJson.suggestions || [])
-              .map((s) => s.placePrediction)
-              .filter(Boolean)
-              .map((p) => ({
-                id:       p.placeId,
-                label:    p.structuredFormat?.mainText?.text || p.text?.text || '',
-                sublabel: p.structuredFormat?.secondaryText?.text || '',
-                full:     p.text?.text || '',
-                source:   'google',
-              })),
-          });
-        }
-        console.warn('[places/autocomplete] Places New status=%d %s', gRes.status, gJson.error?.message || '');
-      } catch (gErr) {
-        console.warn('[places/autocomplete] Places New falhou:', gErr.message);
-      }
-
-      // 2) API legada — ainda funciona para chaves antigas
-      try {
-        const url = new URL('https://maps.googleapis.com/maps/api/place/autocomplete/json');
-        url.searchParams.set('input',     q);
-        url.searchParams.set('components','country:br');
-        url.searchParams.set('location',  `${JERI_LL.lat},${JERI_LL.lng}`);
-        url.searchParams.set('radius',    '150000');
-        url.searchParams.set('language',  'pt-BR');
-        url.searchParams.set('key',       key);
-        const gRes = await fetch(url);
-        const gJson = await gRes.json();
-        if (gJson.status === 'OK' || gJson.status === 'ZERO_RESULTS') {
-          return res.json({
-            predictions: (gJson.predictions || []).map((p) => ({
-              id:       p.place_id,
-              label:    p.structured_formatting?.main_text || p.description,
-              sublabel: p.structured_formatting?.secondary_text || '',
-              full:     p.description,
-              source:   'google',
-            })),
-          });
-        }
-        console.warn('[places/autocomplete] Google legado status=%s', gJson.status, gJson.error_message);
-      } catch (gErr) {
-        console.warn('[places/autocomplete] Google legado falhou:', gErr.message);
-      }
-    }
-
-    // Fallback Nominatim
-    try {
-      const params = new URLSearchParams({
-        q, format: 'json', limit: '6', addressdetails: '1',
-        countrycodes: 'br', 'accept-language': 'pt-BR',
-        viewbox: '-41.5,-3.8,-39.5,-2.0', bounded: '0',
-      });
-      const nRes = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
-        headers: {
-          'User-Agent': 'Turiva/1.0 (contato@girojeri.com)',
-          'Accept-Language': 'pt-BR',
-        },
-      });
-      if (!nRes.ok) {
-        console.warn('[places/autocomplete] Nominatim status=%d', nRes.status);
-        return res.json({ predictions: [] });
-      }
-      const nJson = await nRes.json();
-      return res.json({
-        predictions: (Array.isArray(nJson) ? nJson : []).map((p) => ({
-          id:       String(p.place_id),
-          label:    p.display_name.split(',').slice(0, 2).join(', '),
-          sublabel: p.display_name.split(',').slice(2, 4).join(',').trim(),
-          full:     p.display_name,
-          lat:      parseFloat(p.lat),
-          lon:      parseFloat(p.lon),
-          source:   'nominatim',
-        })),
-      });
-    } catch (nErr) {
-      console.warn('[places/autocomplete] Nominatim falhou:', nErr.message);
-      return res.json({ predictions: [] });
-    }
+    const predictions = await procurarLugares(req.query.q, {
+      center: centroDaBusca(req.query.lat, req.query.lon)
+    });
+    return res.json({ predictions });
   } catch (err) {
-    console.error('[places/autocomplete] erro inesperado:', err.message);
-    res.json({ predictions: [] });
+    console.warn('[places/autocomplete] busca indisponível:', err.message);
+    return res.json({ predictions: [] });
   }
+});
+
+router.get('/places/reverse', async (req, res) => {
+  const { lat, lon } = req.query;
+  if (lat == null || lon == null || lat === '' || lon === '') return res.json({ details: null });
+  const details = await municipioPorCoordenadas(Number(lat), Number(lon));
+  return res.json({ details });
 });
 
 // ── GET /api/transfers/places/details ────────────────────
@@ -157,7 +62,7 @@ router.get('/places/details', async (req, res, next) => {
     try {
       const gRes = await fetch(
         `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=pt-BR`,
-        { headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,formattedAddress,displayName' } }
+        { headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'location,formattedAddress,displayName' }, signal: AbortSignal.timeout(6000) }
       );
       if (gRes.ok) {
         const g = await gRes.json();
@@ -179,7 +84,7 @@ router.get('/places/details', async (req, res, next) => {
     url.searchParams.set('fields',   'geometry,formatted_address,name');
     url.searchParams.set('language', 'pt-BR');
     url.searchParams.set('key',      key);
-    const gRes = await fetch(url);
+    const gRes = await fetch(url, { signal: AbortSignal.timeout(6000) });
     const gJson = await gRes.json();
     if (gJson.status !== 'OK' || !gJson.result?.geometry?.location) {
       return res.json({ details: null });
@@ -227,7 +132,7 @@ router.get('/', async (req, res, next) => {
 // ── GET /api/transfers/routes ──────────────────────────
 /** As rotas que a vitrine mostra. Usada pela tela e pelo assistente do cliente. */
 export async function listarRotas(query = {}) {
-  const { transfer_id, loja } = query;
+  const { transfer_id, loja, region_id } = query;
 
   // A janela de saída (069) é opcional: sem a coluna, a lista sai sem ela.
   const montar = (janela = true) => supabase
@@ -235,7 +140,7 @@ export async function listarRotas(query = {}) {
     // is_exclusive/name do serviço-pai: o app separa os translados exclusivos
     // (ex.: helicóptero) num carrossel próprio, para não misturar com os
     // translados comuns — a diferença de preço confunde o cliente.
-    .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours' + (janela ? ', service_window_start, service_window_end' : '') + ' )')
+    .select('*, transfers ( name, is_exclusive, short_description, full_description, booking_cutoff_time, min_advance_hours, region_id, region_ids' + (janela ? ', service_window_start, service_window_end' : '') + ' )')
     .eq('is_active', true)
     .order('default_price');
 
@@ -250,13 +155,18 @@ export async function listarRotas(query = {}) {
   let { data, error } = await buscar(true);
   if (error?.code === '42703') ({ data, error } = await buscar(false));
   if (error) throw error;
+  const atende = r => !region_id || [r.transfers?.region_id, ...(r.transfers?.region_ids || [])].includes(region_id);
+  data = await filtrarDonosVitrine(supabase,(data || []).filter(atende),region_id,r=>regiaoDaLinha(r.transfers));
   if (!loja) data = rotasDoSite(data);
   // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
   const agencia = loja ? await agenciaDaLoja(loja) : null;
   if (agencia) {
     const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
     if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
-    data = [...(proprias.data || []).map((r) => ({ ...r, own: true })), ...(data || [])];
+    const scope = await regioesDaAgencia(supabase,{id:agencia.id,user_type:'operator'});
+    if (region_id && !podeAtenderRegiao(scope,region_id)) return [];
+    const naRegiao = r => atende(r) && contemRegiao(scope,regiaoDaLinha(r.transfers));
+    data = [...(proprias.data || []).filter(naRegiao).map((r) => ({ ...r, own: true })), ...(data || []).filter(naRegiao)];
     if (await semCotacao(agencia.id)) data = data.filter((r) => !r.quote_only); // plano Essencial
   }
   data = (data || []).map(marcarAgencia);
@@ -546,7 +456,7 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const feitos = [];
   let agencia;
   try {
-    for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id, l.service_date)); feitos.push(l.id); }
+    for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id, l.service_date, l.region_id)); feitos.push(l.id); }
     // Um insert só: entram os dois trechos ou nenhum.
     let { error } = await supabase.from('transfer_quotes').insert(linhas.map((l, i) => i === 0 ? ({ ...l, route_id: rota.id }) : l));
     if (error && colunaFaltante(error) === 'route_id') ({ error } = await supabase.from('transfer_quotes').insert(linhas));
@@ -606,7 +516,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       const group = roundTripQuoteResult(data);
       if (group.novo) {
         notifyClientQuoteReceived(supabase, req.user.id, true);
-        void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id},
+        void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id,region_id:selected.transfers.region_id},
           templateKey:'new_transfer_quote',title:'Nova cotação de ida e volta',
           body:`Ida: ${selected.origin_name} → ${selected.destination_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Volta: ${selected.destination_name} → ${selected.origin_name} em ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}. Defina os dois valores.`
         }).catch(()=>console.error('[push] aviso de ida e volta falhou'));
@@ -637,7 +547,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
-    const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date) : null;
+    const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date, body.region_id) : null;
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 
     let { data, error } = await supabase
@@ -674,7 +584,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     await notifyOperatorsAndAdmin({
       // Mesmo corte do WhatsApp logo abaixo: translado personalizado é de rua.
       fleetModalSlug: 'terrestre',
-      servico:        { service_type: 'transfer', service_id: rota?.id },
+      servico:        { service_type: 'transfer', service_id: rota?.id, region_id: data.region_id },
       templateKey: 'new_transfer_quote',
       title:       'Nova cotação de translado',
       body:        `${req.user.full_name} pediu ${rota ? 'o translado da vitrine (sob cotação)' : 'um translado personalizado'}: ${body.origin_place_name} → ${body.destination_place_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
@@ -803,10 +713,13 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, async (re
         return res.status(409).json({error:SERVICO_DESLIGADO});
     }
     const {data:linhas,error:el}=await supabase.from('transfer_quotes')
-      .select('id,user_id,origin_place_name,destination_place_name,service_date,service_time,status,booking_id,people_count').in('id',ids);
+      .select('id,user_id,region_id,origin_place_name,destination_place_name,service_date,service_time,status,booking_id,people_count').in('id',ids);
     if(el) throw el;
     if(linhas?.length!==2 || linhas.some(q=>q.user_id!==refs[0].user_id || q.status!=='pending_quote' || q.booking_id))
       return res.status(409).json({error:'Um dos trechos já foi respondido. Atualize o painel.'});
+    const semLoja = [];
+    for (const q of linhas) if (!(await donoDoPedido('translado', q.id))) semLoja.push(q);
+    if (semLoja.length && !(await cotacoesNaRegiao(supabase, req.user, semLoja))) return res.status(403).json({error:REGIAO_FORA});
     const legs=linhas.map(q=>({...q,direction:refs.find(r=>r.quote_id===q.id).direction}));
     const mensagem=groupedQuoteReadyMessage(legs,input,req.params.id);
     if(!mensagem) return res.status(400).json({error:'Confira os trechos e os valores.'});
@@ -852,7 +765,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
     // Confirma existência e estado da cotação — erros claros em vez de genérico
     const { data: existing, error: findErr } = await supabase
       .from('transfer_quotes')
-      .select('id, status')
+      .select('id, status, region_id')
       .eq('id', req.params.id)
       .maybeSingle();
     if (findErr) { console.error('[quote] busca falhou:', findErr); return res.status(500).json({ error: findErr.message }); }
@@ -864,6 +777,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res
       return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' });
     }
 
+    if (!(await donoDoPedido('translado', existing.id)) && !(await cotacoesNaRegiao(supabase, req.user, [existing]))) return res.status(403).json({error:REGIAO_FORA});
     if (!podeVerCotacao(await donoDoPedido('translado', existing.id), req.user)) {
       return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' });
     }
@@ -1074,4 +988,5 @@ router.post('/quotes/:id/cancel', authenticate, async (req, res, next) => {
 });
 
 export default router;
+
 

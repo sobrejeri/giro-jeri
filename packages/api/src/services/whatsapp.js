@@ -567,7 +567,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   // translado personalizado é de rua, e o operador que só voa não deve
   // receber pedido de buggy. Fail-open dentro do helper.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id })
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id, region_id: quote.region_id })
 
   if (!operators?.length) return { skipped: true }
 
@@ -629,7 +629,7 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
   // Passeio personalizado é de rua (buggy/4x4) — mesmo corte do translado livre.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id })
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, region_id: quote.region_id })
   if (!operators?.length) return { skipped: true }
   const rota = roteiroTexto(quote, { marcarOutro: true })
   const data = quote.service_date
@@ -1521,4 +1521,5 @@ export async function sendWhatsappOtp({ phone, code, lang = 'pt' }) {
     return { error: true };
   }
 }
+
 

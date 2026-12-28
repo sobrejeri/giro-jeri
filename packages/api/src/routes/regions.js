@@ -1,7 +1,9 @@
 // ── regions.js ─────────────────────────────────────────
 import { Router as R } from 'express';
+import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
-import { authenticate, requireAdmin } from '../middleware/auth.js';
+import { buscarMunicipios, buscarLocalOnline, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
+import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 
 export const regionsRouter = R();
 
@@ -15,6 +17,73 @@ regionsRouter.get('/', async (req, res, next) => {
     if (error) throw error;
     res.json(data);
   } catch (err) { next(err); }
+});
+
+const novaRegiaoLimit=rateLimit({windowMs:15*60*1000,max:20,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false,message:{error:'Aguarde alguns minutos para cadastrar mais regiões.'}});
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const campos='id,name,slug,city,state,center_latitude,center_longitude,timezone,service_radius_km,ibge_code';
+const podeGerirRegioes=(req,res,next)=>req.user.user_type==='operator'&&!req.vendedor?next():res.status(403).json({error:'Somente a agência pode gerenciar suas regiões.'});
+// Consulta local de municípios e regiões existentes. Nenhum provider externo
+// recebe a digitação do usuário. Por botão explícito, Admin pode buscar endereço.
+regionsRouter.get('/locations',authenticate,requireOperator,async(req,res,next)=>{
+ try{
+  const q=typeof req.query.q==='string'?req.query.q.trim():'';
+  if(q.length<2||q.length>150)return res.status(400).json({error:'Informe de 2 a 150 caracteres.'});
+  if(req.query.online==='1'){
+   if(req.user.user_type!=='admin'||req.vendedor)return res.status(403).json({error:'Busque pelo município.'});
+   return res.json(await buscarLocalOnline(q));
+  }
+  const {data,error}=await supabase.from('regions').select(campos).eq('is_active',true);
+  if(error)throw error;
+  const palavras=normalizarLocal(q).split(' ').filter(Boolean);
+  const existentes=(data||[]).filter(r=>palavras.every(p=>normalizarLocal([r.name,r.city,r.state,r.slug].filter(Boolean).join(' ')).includes(p)))
+    .map(r=>({source:'regiao',place_id:'regiao:'+r.id,region_id:r.id,name:r.name,display_name:[r.name,r.state].filter(Boolean).join(' – '),
+      lat:r.center_latitude==null?null:Number(r.center_latitude),lon:r.center_longitude==null?null:Number(r.center_longitude),city:r.city,state:r.state,timezone:r.timezone,raio:r.service_radius_km,ativavel:fusoCompativel(r.timezone||'America/Fortaleza')}));
+  const municipios=buscarMunicipios(q).filter(c=>!(data||[]).some(r=>
+    r.ibge_code===c.code || (slugLocal(r.slug)===slugLocal(c.name) && (normalizarLocal(r.state)===normalizarLocal(c.state)||
+      (r.center_latitude!=null&&r.center_longitude!=null&&Math.abs(Number(r.center_latitude)-c.lat)<=0.20&&Math.abs(Number(r.center_longitude)-c.lon)<=0.20)))));
+  return res.json({results:[...existentes,...municipios].slice(0,15)});
+ }catch(e){next(e)}
+});
+regionsRouter.get('/mine',authenticate,requireOperator,podeGerirRegioes,async(req,res,next)=>{
+ try{
+  const {data:perfil,error}=await supabase.from('users').select('region_ids').eq('id',req.user.id).single();
+  if(error)throw error;
+  const {data:regioes,error:e}=await supabase.from('regions').select(campos).eq('is_active',true).order('name');
+  if(e)throw e;
+  return res.json({regioes:(regioes||[]).map(r=>({...r,ativavel:fusoCompativel(r.timezone||'America/Fortaleza')})),minhas:perfil?.region_ids||[]});
+ }catch(e){next(e)}
+});
+regionsRouter.put('/mine',authenticate,requireOperator,podeGerirRegioes,async(req,res,next)=>{
+ try{
+  const ids=req.body?.region_ids;
+  if(!Array.isArray(ids)||ids.length>500||ids.some(id=>typeof id!=='string'||!uuid.test(id)))return res.status(400).json({error:'Selecione regiões válidas.'});
+  const {data,error}=await supabase.rpc('turiva_definir_regioes_agencia',{p_agencia:req.user.id,p_regioes:[...new Set(ids)]});
+  if(error)throw error;
+  if(data?.estado!=='ok')return res.status(409).json({error:'Uma ou mais regiões não estão disponíveis. Atualize a seleção.'});
+  res.json(data);
+ }catch(e){next(e)}
+});
+regionsRouter.post('/mine',authenticate,requireOperator,podeGerirRegioes,novaRegiaoLimit,async(req,res,next)=>{
+ try{
+  const {region_id,municipio_id,raio_km}=req.body||{};
+  if((!region_id&&!municipio_id)||(region_id&&municipio_id))return res.status(400).json({error:'Selecione uma região ou um município da lista.'});
+  let cidade=null;
+  if(region_id&&!uuid.test(region_id))return res.status(400).json({error:'Região inválida.'});
+  if(municipio_id){
+   if(typeof municipio_id!=='string'||!/^\d{7}$/.test(municipio_id)||(cidade=municipioPorCodigo(municipio_id))===null)
+    return res.status(400).json({error:'Selecione um município da lista.'});
+   if(!Number.isInteger(raio_km)||raio_km<5||raio_km>250)return res.status(400).json({error:'O raio deve estar entre 5 e 250 km.'});
+   if(!fusoCompativel(cidade.timezone))return res.status(409).json({error:'Esta região tem outro fuso horário. A agenda ainda precisa ser adaptada para ativá-la.'});
+  }
+  const {data,error}=await supabase.rpc('turiva_regiao_agencia',{
+   p_agencia:req.user.id,p_regiao:region_id||null,p_ibge:cidade?.code||null,p_nome:cidade?.name||null,p_estado:cidade?.state||null,p_uf:cidade?.uf||null,
+   p_slug_base:cidade?slugLocal(cidade.name):null,p_lat:cidade?.lat??null,p_lon:cidade?.lon??null,p_raio:cidade?raio_km:null,p_timezone:cidade?.timezone||null,
+  });
+  if(error)throw error;
+  if(data?.estado!=='ok')return res.status(409).json({error:data?.estado==='inativa'?'Esta região foi desativada pelo Admin.':data?.estado==='fuso'?'O fuso desta região ainda não está disponível na agenda.':'Não foi possível ativar esta região.'});
+  return res.json(data);
+ }catch(e){next(e)}
 });
 
 regionsRouter.post('/', authenticate, requireAdmin, async (req, res, next) => {
@@ -34,3 +103,4 @@ regionsRouter.put('/:id', authenticate, requireAdmin, async (req, res, next) => 
     res.json(data);
   } catch (err) { next(err); }
 });
+

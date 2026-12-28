@@ -5,7 +5,7 @@ const HAS_KEY  = !!import.meta.env.VITE_GOOGLE_MAPS_KEY
 const API_BASE = import.meta.env.VITE_API_URL || ''
 
 // ---------------------------------------------------------------------------
-// Internal helpers — Google (throws on failure) + Nominatim/Overpass fallbacks
+// Internal helpers — Google + server geocoding + Overpass nearby fallback
 // ---------------------------------------------------------------------------
 
 async function googleSuggestions(input, center) {
@@ -36,45 +36,14 @@ async function googleSuggestions(input, center) {
     }))
 }
 
-async function nominatimSearch(input, center) {
-  const lng = center?.lng ?? center?.lon ?? JERI.lng
-  const lat = center?.lat ?? JERI.lat
-  const viewbox = `${lng - 1.5},${lat + 1.5},${lng + 1.5},${lat - 1.5}`
-  const params = new URLSearchParams({
-    q:                 input,
-    format:            'json',
-    limit:             '6',
-    countrycodes:      'br',
-    viewbox,
-    bounded:           '0',
-    'accept-language': 'pt-BR',
-  })
-  const res = await fetch(
-    `https://nominatim.openstreetmap.org/search?${params}`,
-    { headers: { 'User-Agent': 'Turiva/1.0' } }
-  )
-  if (!res.ok) return []
-  const data = await res.json()
-  return data.map((item) => ({
-    place_id:       item.place_id,
-    display_name:   item.display_name,
-    main_text:      item.display_name.split(',')[0],
-    secondary_text: item.display_name.split(',').slice(1).join(',').trim(),
-    lat:            item.lat,
-    lon:            item.lon,
-    _source:        'nominatim',
-  }))
-}
-
 // ---------------------------------------------------------------------------
 // getPlaceSuggestions
 // ---------------------------------------------------------------------------
 
-// Último recurso: proxy no servidor (Google→Nominatim do lado do servidor).
-// Salva o dia quando a chave do Google está restrita no cliente E o Nominatim
-// recusa a origem por CORS/rate-limit (visto em produção).
-async function serverSuggestions(input) {
-  const res = await fetch(`${API_BASE}/api/transfers/places/autocomplete?q=${encodeURIComponent(input)}`)
+// Proxy uses Google, configured Geoapify, and a local municipality dataset.
+async function serverSuggestions(input, center, signal) {
+  const params = new URLSearchParams({ q: input, lat: center?.lat ?? JERI.lat, lon: center?.lng ?? center?.lon ?? JERI.lng })
+  const res = await fetch(`${API_BASE}/api/transfers/places/autocomplete?${params}`, { signal })
   if (!res.ok) return []
   const data = await res.json()
   return (data?.predictions || []).map((p) => ({
@@ -84,36 +53,23 @@ async function serverSuggestions(input) {
     secondary_text: p.sublabel || '',
     lat:            p.lat ?? null,
     lon:            p.lon ?? null,
-    _source:        p.source === 'google' ? 'google' : 'nominatim',
+    _source:        p.source,
+    city:           p.city || null,
   }))
 }
 
-/**
- * Sugestões de autocomplete para endereços.
- * Google Maps → Nominatim direto → proxy do servidor.
- */
-export async function getPlaceSuggestions(input, center = JERI) {
+/** Sugestões de endereços: servidor primeiro; SDK Google como alternativa. */
+export async function getPlaceSuggestions(input, center = JERI, signal) {
+  if (String(input || '').trim().length < 2) return []
+  try {
+    const results = await serverSuggestions(input, center, signal)
+    if (results.length) return results
+  } catch {}
+  if (signal?.aborted) return []
   if (HAS_KEY) {
-    try {
-      const results = await googleSuggestions(input, center)
-      if (results.length > 0) return results
-    } catch {
-      // fall through to server proxy
-    }
+    try { return await googleSuggestions(input, center) } catch {}
   }
-  // Proxy do servidor primeiro: usa a chave do servidor no Places (New),
-  // então devolve resultado Google mesmo quando a chave do cliente falha.
-  try {
-    const results = await serverSuggestions(input)
-    if (results.length > 0) return results
-  } catch {
-    // fall through to Nominatim
-  }
-  try {
-    return await nominatimSearch(input, center)
-  } catch {
-    return []
-  }
+  return []
 }
 
 // ---------------------------------------------------------------------------
@@ -230,7 +186,7 @@ export async function getNearbyLodging(lat, lon, radiusKm = 10) {
 
 /**
  * Geocodificação reversa — retorna "Cidade, UF" ou null.
- * Tenta Google Geocoder; se falhar, usa Nominatim.
+ * Tenta Google Geocoder; se falhar, usa geocodificação do servidor.
  */
 export async function reverseGeocode(lat, lon) {
   if (HAS_KEY) {
@@ -268,23 +224,21 @@ export async function reverseGeocode(lat, lon) {
       })
       return label
     } catch {
-      // fall through to Nominatim
+      // fall through to server geocoder
     }
   }
 
-  // Fallback: Nominatim
+  return (await municipioServidor(lat, lon))?.label || null
+}
+
+async function municipioServidor(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=14&accept-language=pt-BR`
-    const res = await fetch(url, { headers: { 'User-Agent': 'Turiva/1.0' } })
+    const params = new URLSearchParams({ lat, lon })
+    const res = await fetch(`${API_BASE}/api/transfers/places/reverse?${params}`, { signal: AbortSignal.timeout(15000) })
     if (!res.ok) return null
-    const data = await res.json()
-    const a    = data.address ?? {}
-    const locality = a.village || a.town || a.suburb || a.neighbourhood || a.city || a.municipality
-    const state    = a.state_code || a.state
-    return [locality, state].filter(Boolean).join(', ') || null
-  } catch {
-    return null
-  }
+    return (await res.json()).details || null
+  } catch { return null }
 }
 
 // ---------------------------------------------------------------------------
@@ -295,7 +249,7 @@ export async function reverseGeocode(lat, lon) {
  * Geocodificação reversa focada no MUNICÍPIO (cidade) — para casar com as
  * regiões cadastradas pelo nome do município, sem depender de raio.
  * Retorna { city, label } ou null. `city` é o município
- * (administrative_area_level_2 no Google / municipality no Nominatim);
+ * (administrative_area_level_2 no Google / city ou county na Geoapify);
  * `label` é "Município, UF" para exibição.
  */
 export async function reverseGeocodeMunicipality(lat, lon) {
@@ -330,22 +284,10 @@ export async function reverseGeocodeMunicipality(lat, lon) {
         })
       })
     } catch {
-      // fall through to Nominatim
+      // fall through to server geocoder
     }
   }
 
-  try {
-    // zoom=10 → nível de município no Nominatim
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&accept-language=pt-BR`
-    const res = await fetch(url, { headers: { 'User-Agent': 'Turiva/1.0' } })
-    if (!res.ok) return null
-    const data = await res.json()
-    const a    = data.address ?? {}
-    const city = a.municipality || a.city || a.town || a.village || null
-    if (!city) return null
-    const state = a.state_code || a.state || null
-    return { city, label: [city, state].filter(Boolean).join(', ') }
-  } catch {
-    return null
-  }
+  return municipioServidor(lat, lon)
 }
+

@@ -19,7 +19,7 @@ import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, ve
 import { catalogoPronto, cupomDeLojaLiberado, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
 import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
-import { avisarAdmins, enviarFoto, regiaoDaAgencia } from './agencyServices.js';
+import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
 
 export const catalogoDaAgencia = Router();
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -43,7 +43,7 @@ catalogoDaAgencia.use(async (req, res, next) => { try {
 } catch (e) { next(e); } });
 
 // Colunas que podem faltar num banco atrasado; qualquer outra falta é erro.
-const OPCIONAIS = new Set(['category_ids', 'region_ids', 'min_advance_hours', 'service_window_start', 'service_window_end', 'cover_image_url', 'description']);
+const OPCIONAIS = new Set(['category_ids', 'min_advance_hours', 'service_window_start', 'service_window_end', 'cover_image_url', 'description']);
 async function gravar(montar, linha) {
   let l = { ...linha };
   for (let i = 0; i < 8; i++) {
@@ -206,10 +206,10 @@ async function linhaDoPasseio(req, f) {
 catalogoDaAgencia.post('/passeios', rota(async (req, res) => {
   const { foto, ...f } = ler(passeioSchema, req.body);
   const { linha, precos, usaveis } = await linhaDoPasseio(req, f);
-  const id = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
-  if (!region_id) throw erro(409, 'Nenhum município ativo para o passeio.');
+  const id = randomUUID(), region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
+  if (!region_id) throw erro(409, 'Escolha uma região ativa de atendimento para o passeio.');
   const capa = await comFoto(req.user.id, id, foto);
-  const t = await criar('tours', { id, region_id, slug: slugServico(f.name, id), ...linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
+  const t = await criar('tours', { id, region_id, region_ids, slug: slugServico(f.name, id), ...linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
   await salvarPrecos('tour', id, precos, usaveis);
   avisarAdmins('Novo passeio para aprovar', `${nomeDe(req)} cadastrou "${t.name}".`);
   res.status(201).json(passeioPainel(t, precos));
@@ -242,10 +242,10 @@ async function linhaDaRota(req, f) {
     linha: { origin_name: f.origin_name, destination_name: f.destination_name, description: f.description ?? null, quote_only: f.sob_cotacao, default_price: menorPreco(precos, usaveis) || 0 } };
 }
 async function criarRota(req, f, base, capa) {
-  const id = randomUUID(), idPai = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
-  if (!region_id) throw erro(409, 'Nenhum município ativo para o translado.');
+  const id = randomUUID(), idPai = randomUUID(), region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
+  if (!region_id) throw erro(409, 'Escolha uma região ativa de atendimento para o translado.');
   const { booking_cutoff_time, min_advance_hours, service_window_start, service_window_end } = operacao(f);
-  await criar('transfers', { id: idPai, region_id, region_ids: [region_id], name: 'Translado', slug: slugServico('translado-agencia', idPai), base_price: base.linha.default_price, pricing_mode: base.linha.quote_only ? 'manual_quote' : 'fixed_route',
+  await criar('transfers', { id: idPai, region_id, region_ids, name: 'Translado', slug: slugServico('translado-agencia', idPai), base_price: base.linha.default_price, pricing_mode: base.linha.quote_only ? 'manual_quote' : 'fixed_route',
     modal: base.modal, booking_cutoff_time, min_advance_hours, service_window_start, service_window_end, is_active: true, owner_operator_id: req.user.id, display_order: 900 });
   const r = await criar('transfer_routes', { id, transfer_id: idPai, ...base.linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending' });
   await salvarPrecos('transfer', id, base.precos, base.usaveis);
@@ -284,10 +284,10 @@ async function conferirModal(modal) {
 catalogoDaAgencia.post('/veiculos', rota(async (req, res) => {
   const { foto, ...f } = ler(veiculoSchema, req.body);
   await conferirModal(f.modal);
-  const id = randomUUID(), region_id = await regiaoDaAgencia(req.user.id);
-  if (!region_id) throw erro(409, 'Nenhum município ativo para o veículo.');
+  const id = randomUUID(), region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
+  if (!region_id) throw erro(409, 'Escolha uma região ativa de atendimento para o veículo.');
   const image_url = await comFoto(req.user.id, id, foto);
-  const v = await criar('vehicles', { id, region_id, region_ids: [region_id], slug: slugServico(f.name, id), ...linhaDoVeiculo(f), image_url: image_url || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
+  const v = await criar('vehicles', { id, region_id, region_ids, slug: slugServico(f.name, id), ...linhaDoVeiculo(f), image_url: image_url || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
   avisarAdmins('Novo veículo para aprovar', `${nomeDe(req)} cadastrou "${v.name}".`);
   res.status(201).json(veiculoPainel(v));
 }));
@@ -395,3 +395,4 @@ catalogoDaAgencia.put('/dias-fechados', rota(async (req, res) => {
   }
   res.json({ dias_fechados: dias.sort() });
 }));
+

@@ -58,17 +58,29 @@ export async function serviceRegionIdsBatch(supabase, bookings) {
 
     if (transferBk.length) {
       const ids = [...new Set(transferBk.map((b) => b.service_id))];
-      const { data } = await supabase.from('transfers').select('id, region_ids').in('id', ids);
-      const byService = new Map((data || []).map((t) => [t.id, new Set(t.region_ids || [])]));
+      const { data } = await supabase.from('transfers').select('id, region_id, region_ids').in('id', ids);
+      const byService = new Map((data || []).map((t) => [t.id, new Set([t.region_id, ...(t.region_ids || [])].filter(Boolean))]));
+      const restantes = ids.filter(id => !byService.has(id));
+      if (restantes.length) {
+        const { data: rotas } = await supabase.from('transfer_routes').select('id, transfer_id').in('id', restantes);
+        const pais = [...new Set((rotas || []).map(r=>r.transfer_id).filter(Boolean))];
+        if (pais.length) {
+          const { data: transfers } = await supabase.from('transfers').select('id,region_id,region_ids').in('id', pais);
+          const byParent = new Map((transfers || []).map(t=>[t.id,new Set([t.region_id,...(t.region_ids||[])].filter(Boolean))]));
+          for (const r of rotas || []) byService.set(r.id, byParent.get(r.transfer_id) || new Set());
+        }
+      }
       for (const b of transferBk) out.set(b.id, byService.get(b.service_id) || new Set());
     }
 
     if (tourBk.length) {
       const ids = [...new Set(tourBk.map((b) => b.service_id))];
-      const { data: tours } = await supabase.from('tours').select('id, category_id, category_ids').in('id', ids);
+      const { data: tours } = await supabase.from('tours').select('id, category_id, category_ids, owner_operator_id, region_id, region_ids').in('id', ids);
       const tourCats = new Map();
+      const regioesProprias = new Map();
       const catIds = new Set();
       for (const t of tours || []) {
+        if (t.owner_operator_id) { regioesProprias.set(t.id,new Set([t.region_id,...(t.region_ids||[])].filter(Boolean))); continue; }
         const cs = [...new Set([t.category_id, ...(t.category_ids || [])].filter(Boolean))];
         tourCats.set(t.id, cs);
         cs.forEach((c) => catIds.add(c));
@@ -79,6 +91,7 @@ export async function serviceRegionIdsBatch(supabase, bookings) {
         catRegions = new Map((cats || []).map((c) => [c.id, c.region_ids || []]));
       }
       for (const b of tourBk) {
+        if (regioesProprias.has(b.service_id)) { out.set(b.id, regioesProprias.get(b.service_id)); continue; }
         const s = new Set();
         for (const c of (tourCats.get(b.service_id) || [])) for (const r of (catRegions.get(c) || [])) s.add(r);
         out.set(b.id, s);
@@ -503,8 +516,17 @@ export async function eligibleOperatorsForModal(supabase, modalSlug) {
 // Quem recebe pedido de cotação do site oficial: os do modal, menos quem está no
 // plano Essencial (trabalha só com valores fixos) e quem desligou o passeio ou a
 // rota em Serviços. `servico`: { service_type, service_id }; sob medida não tem.
-export const operadoresDaCotacao = async (supabase, modalSlug, servico = null) =>
-  menos(await comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase), await quemDesligou([servico], supabase));
+export async function operadoresDaCotacao(supabase, modalSlug, servico = null) {
+  // Cotações não têm booking ainda: region_id vem do registro já persistido.
+  // Se não há região, não disparar os dados para uma agência arbitrária; o
+  // Admin continua recebendo o alerta pelo notifyOperatorsAndAdmin.
+  if (!servico?.region_id) return [];
+  const ops = menos(await comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase), await quemDesligou([servico], supabase));
+  try {
+    const mapa = await operatorRegionSets(supabase, ops.map(o => o.id));
+    return ops.filter(o => operatorServesRegion(mapa?.get(o.id), servico.region_id));
+  } catch { return []; }
+}
 const menos = (operadores, fora) => (fora.size ? operadores.filter((o) => !fora.has(o.id)) : operadores);
 
 // Operadores ativos ELEGÍVEIS para uma reserva. Retorna [{ id, phone }].
@@ -640,3 +662,4 @@ export async function explicarRoteamento(supabase, bookingId) {
       : operadores),
   };
 }
+
