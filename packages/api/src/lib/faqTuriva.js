@@ -47,6 +47,13 @@ const faqVendedor = [
     resposta: 'Não. O pagamento do cliente vai para a agência. O seu caixa é individual; a agência confere o dinheiro da gaveta e registra os repasses e comissões.',
     link: ['Abrir Caixa', '/caixa'],
   },
+  {"perguntas":["Sou vendedor. Como funciona a minha comissão?"],"resposta":"Confira a comissão em **Financeiro**. Ela é contabilizada quando a venda é paga; na reserva do site com sinal, só ao concluir o serviço. O pagamento da comissão é feito pela agência.","link":["Abrir Financeiro","/financeiro"]},
+  {"perguntas":["Como entro como vendedor pelo WhatsApp?","Posso entrar no painel do vendedor pelo site?","Por que pediram meu CPF no login?"],"resposta":"Use o WhatsApp cadastrado pela agência na entrada do site ou do painel e confirme o código. Se o número ainda não foi confirmado para o painel, a própria tela pede o CPF do cadastro uma vez. Nunca compartilhe o código ou seu documento aqui."},
+  {"perguntas":["Já sou cliente e vendedor, posso usar o mesmo WhatsApp?","Como alternar entre cliente e vendedor?"],"resposta":"A conta de cliente e a de vendedor são separadas, mesmo com o mesmo WhatsApp. Use o login do site para acessar o painel e a opção Entrar na conta de cliente, quando aparecer, para acompanhar pedidos pessoais."},
+  {"perguntas":["Quais cidades eu posso atender?","Posso vender em outra cidade?","Por que não vejo serviços de outra cidade?"],"resposta":"A sua cobertura vem da agência. Você recebe e atende os pedidos das cidades selecionadas por ela, conforme serviços e regras da conta. Para alterar a cobertura, fale com a agência; não há seleção própria de cidades para o vendedor."},
+  {"perguntas":["Como responder ida e volta como vendedor?","Tem dois valores na cotação, como envio?"],"resposta":"Em **Operações › Novas**, abra o cartão agrupado de ida e volta, informe o preço de cada trecho, confira o total e envie ao cliente pelo painel. Confirme e execute cada serviço conforme a situação dele.","link":["Abrir Novas","/dashboard?tab=novas"]},
+  {"perguntas":["Por que o vendedor não pode cadastrar regiões?","O vendedor pode alterar a região da agência?"],"resposta":"A gestão das regiões, dos serviços, preços, frota e loja é da agência. Se precisar atender um novo município, combine com ela."},
+  {"perguntas":["O cliente já tem cadastro, posso vender para ele?","Minha conta de cliente fica com a agência?"],"resposta":"O seu acesso de cliente continua separado do acesso de vendedor. No Caixa, identifique o cliente da venda pelo fluxo disponível; nunca use a própria conta do cliente ou peça seu código de login."},
 ];
 const indiceVendedor = new Map();
 for (const item of faqVendedor) for (const pergunta of item.perguntas) {
