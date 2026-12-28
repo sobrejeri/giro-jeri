@@ -32,7 +32,7 @@ test('WhatsApp privado distingue ida e volta sob cotação e mantém cada parada
  assert.match(mensagens[2],/Referência: grupo-fixture/)
  assert.match(mensagens[2],/Ida solicitada: Jeri → Cruz/)
  assert.match(mensagens[2],/Volta solicitada: Cruz → Jeri, 18\/12\/2026 às 14:00/)
- assert.match(mensagens[2],/Cote cada trecho separadamente.*não confirma serviço nem pagamento/)
+ assert.match(mensagens[2],/Defina os dois valores no mesmo pedido.*não confirma serviço nem pagamento/)
 
 })
 
@@ -58,3 +58,4 @@ test('aviso de sinal externo confirmado é curto e só usa o trecho reservado',a
  assert.match(m,/170,00/)
  assert.doesNotMatch(m,/Volta|17\/12|Pagamento integral/)
 })
+

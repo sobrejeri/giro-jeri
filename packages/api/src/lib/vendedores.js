@@ -21,6 +21,7 @@ const REGRAS = [
     'GET /api/admin/operational',
     'GET /api/(transfers/quotes|tour-quotes)/pending', 'GET /api/transfers/quotes/history',
     `PATCH /api/(transfers/quotes|tour-quotes)/${ID}/quote`,
+    `PATCH /api/transfers/quotes/group/${ID}/quote`,
     'GET /api/bookings/(conversations|controle/sinais)',
     'GET /api/ajuda', 'POST /api/ajuda',
     'GET /api/operator/pdv/(catalogo|opcoes|movimentos|caixa|caixas|clientes)',
@@ -142,3 +143,4 @@ export function diferencaCaixa(c) {
   const contado = c.conferido_valor ?? c.counted_amount;
   return contado === null || contado === undefined || c.expected_amount === null || c.expected_amount === undefined ? null : reais(cent(contado) - cent(c.expected_amount));
 }
+

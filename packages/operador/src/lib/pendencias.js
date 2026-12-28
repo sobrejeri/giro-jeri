@@ -10,15 +10,16 @@
 // Mesmas chaves de cache (e mesmas funções) das telas: com a tela aberta, as
 // consultas são as dela, sem chamada a mais.
 import { useQuery } from '@tanstack/react-query'
+import { operatorQuoteRows } from './operatorQuoteGroups.mjs'
 import { api } from './api'
 import { horarioCotacao } from './cotacaoHorario.mjs'
 import { useAgoraCotacoes } from './useAgoraCotacoes'
 
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
-const aguardandoValor = (raw, agora) => lista(raw).filter((q) => q.status === 'pending_quote' && !q.proposta_whatsapp && horarioCotacao(q, agora) === 'futuro').length
+const aguardandoValor = (raw, agora, kind) => operatorQuoteRows(lista(raw).filter((q) => q.status === 'pending_quote' && !q.proposta_whatsapp && horarioCotacao(q, agora) === 'futuro').map(q => ({ ...q, _kind: kind }))).length
 
 export function pendenciasPasseios({ bookings, transferQuotes, tourQuotes, agora = new Date() } = {}) {
-  return (bookings?.pending?.length || 0) + aguardandoValor(transferQuotes, agora) + aguardandoValor(tourQuotes, agora)
+  return (bookings?.pending?.length || 0) + aguardandoValor(transferQuotes, agora, 'transfer') + aguardandoValor(tourQuotes, agora, 'tour')
 }
 
 export function pendenciasEstacionamento({ reservas, alteracoes } = {}) {
@@ -40,3 +41,4 @@ export function usePendencias({ ativo = true } = {}) {
     parking: pendenciasEstacionamento({ reservas, alteracoes }),
   }
 }
+

@@ -3,7 +3,7 @@ import { normalizeToE164 } from '../lib/phone.js'
 export const mensagemCotacaoRecebida = 'Recebemos seu pedido de cotação! Nossa equipe vai te chamar por aqui com a proposta. A reserva ainda não está confirmada.'
 
 // Somente o telefone verificado da conta que criou o pedido pode receber o aviso.
-export async function enviarAvisoCotacaoRecebida(db, userId, { enviar, ativo }) {
+export async function enviarAvisoCotacaoRecebida(db, userId, { enviar, ativo, idaVolta = false }) {
   if (!ativo || !userId) return { skipped: true }
   const { data, error } = await db.from('users').select('phone_e164, phone')
     .eq('id', userId).eq('is_active', true).eq('phone_verified', true).maybeSingle()
@@ -13,6 +13,7 @@ export async function enviarAvisoCotacaoRecebida(db, userId, { enviar, ativo }) 
   if (canonico && cadastrado && canonico !== cadastrado) return { skipped: true }
   const destino = (canonico || cadastrado)?.slice(1)
   if (!destino) return { skipped: true }
-  await enviar([destino], mensagemCotacaoRecebida)
+  await enviar([destino], idaVolta ? 'Recebemos seu pedido de ida e volta! Nossa equipe vai enviar os valores dos dois trechos por aqui. Nenhuma reserva está confirmada ainda.' : mensagemCotacaoRecebida)
   return { skipped: false }
 }
+

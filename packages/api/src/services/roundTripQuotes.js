@@ -46,3 +46,29 @@ export async function tryGroupedQuoteNotification(group, payload, send, onError)
   try { await send(payload); }
   catch { onError?.(); }
 }
+
+
+export function groupedQuotePriceInput(body) {
+  const { ida_centavos: ida, volta_centavos: volta, entrega_whatsapp_manual: manual = false,
+    taxa_bps: bps = null, envio_confirmado, quote_notes: notes = null } = body || {};
+  if (![ida,volta].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=999999999) ||
+    typeof manual !== 'boolean' || (notes !== null && (typeof notes !== 'string' || notes.length > 2000)) ||
+    (manual && envio_confirmado !== true) || (!manual && bps !== null) ||
+    (bps !== null && (!Number.isInteger(bps) || bps<0 || bps>10000 ||
+      (bps>0&&bps<10000&&[ida,volta].some(v=>Math.floor((v*bps+5000)/10000)<=0||Math.floor((v*bps+5000)/10000)>=v))))) return null;
+  return { ida, volta, manual, bps, notes };
+}
+
+export function groupedQuoteReadyMessage(legs, prices, groupId) {
+  const limpar = s => String(s||'').replace(/\b(?:https?:\/\/|www\.)\S+/gi,'[link removido]').replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,150);
+  const brl = n => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
+  const linhas = ['ida','volta'].map(direction=>{
+    const q=legs.find(x=>x.direction===direction);
+    if(!q || !Number.isSafeInteger(prices[direction]) || !validDate(q.service_date) || !validHour(String(q.service_time).slice(0,5))) return null;
+    return (direction==='ida'?'Ida':'Volta')+': '+limpar(q.origin_place_name)+' → '+limpar(q.destination_place_name)+
+      ', '+q.service_date.split('-').reverse().join('/')+' às '+q.service_time.slice(0,5)+' · '+brl(prices[direction]);
+  });
+  if(linhas.some(x=>!x)) return '';
+  return ['Sua cotação de ida e volta está pronta! 💸', ...linhas, legs[0]?.people_count ? 'Passageiros: '+Number(legs[0].people_count) : '', 'Total dos dois serviços: '+brl(prices.ida+prices.volta),
+    prices.notes ? 'Observações: '+limpar(prices.notes) : '', 'Confira os dois trechos no app. O aceite e o pagamento continuam por trecho.', 'Referência: '+limpar(groupId)].filter(Boolean).join('\n');
+}
