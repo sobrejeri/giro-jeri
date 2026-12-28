@@ -91,10 +91,12 @@ export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } 
 // Somente loja personalizada exibe rotas e pode ser lançada sem passeios.
 export function rotasElegiveisLoja(rotas, veiculos, regras, fora, soFixos){
   const off=new Set(fora.rotas||[]), frotaOff=new Set(fora.veiculos||[]);
-  const permitidos=new Set(veiculos.filter(v=>v.is_active!==false&&v.is_transport!==false&&v.is_transfer_allowed!==false&&!frotaOff.has(v.id)).map(v=>v.id));
-  if(!permitidos.size)return [];
+  const frota=veiculos.filter(v=>v.is_active!==false&&v.is_transport!==false&&v.is_transfer_allowed!==false&&!frotaOff.has(v.id));
+  if(!frota.length)return [];
   return rotas.filter(r=>{
     if(r.is_active===false||off.has(r.id)||(soFixos&&r.quote_only))return false;
+    const permitidos=new Set(frota.filter(v=>!r.modal||v.modal===r.modal).map(v=>v.id));
+    if(!permitidos.size)return false;
     const precos=regras.filter(p=>p.service_id===r.id);
     return precos.length ? precos.some(p=>permitidos.has(p.vehicle_id)) : !!r.quote_only || Number(r.default_price)>0;
   });
@@ -103,15 +105,15 @@ export async function contarRotasLoja(operatorId, db=supabase){
   const user={id:operatorId,user_type:'operator'};
   const [fora,soFixos,rotas,veics]=await Promise.all([
     foraDaLoja(operatorId,db),semCotacao(operatorId,db),
-    db.from('transfer_routes').select('*').eq('is_active',true),
+    db.from('transfer_routes').select('*,transfers(id,modal,region_id,region_ids)').eq('is_active',true),
     db.from('vehicles').select('*').eq('is_active',true),
   ]);
   if(!fora||rotas.error||veics.error)throw rotas.error||veics.error||new Error('Não foi possível verificar a frota da loja.');
   const disponiveis=await filtrarRotasDaRegiao(db,user,(rotas.data||[]).filter(r=>!r.owner_operator_id||(r.owner_operator_id===operatorId&&r.approval_status==='approved')));
   if(!disponiveis.length)return 0;
-  const {data:regras,error}=await db.from('vehicle_pricing_rules').select('service_id,vehicle_id').eq('is_active',true).in('service_id',disponiveis.map(r=>r.id));
+  const {data:regras,error}=await db.from('vehicle_pricing_rules').select('service_id,vehicle_id').eq('is_active',true).eq('service_type','transfer').in('service_id',disponiveis.map(r=>r.id));
   if(error)throw error;
-  return rotasElegiveisLoja(disponiveis,(veics.data||[]).filter(v=>!v.owner_operator_id||(v.owner_operator_id===operatorId&&v.approval_status==='approved')),regras||[],fora,soFixos).length;
+  return rotasElegiveisLoja(disponiveis.map(r=>({...r,modal:r.transfers?.modal||r.modal})),(veics.data||[]).filter(v=>!v.owner_operator_id||(v.owner_operator_id===operatorId&&v.approval_status==='approved')),regras||[],fora,soFixos).length;
 }
 
 // Compra direta feita DENTRO da loja: a reserva nasce com a agência ou não nasce.
