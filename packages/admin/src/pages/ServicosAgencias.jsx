@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, X, Store, Clock } from 'lucide-react'
+import { Check, X, Store, Clock, Pencil } from 'lucide-react'
 import { api } from '../lib/api'
+import EditarServicoAgencia from '../components/catalogo/EditarServicoAgencia'
 import { agenciasCriadoras, filtrarPorAgencia } from '../lib/filtroServicosAgencias'
 
 // Serviços de agências: fila de aprovação. Aprovado, o serviço aparece no app
@@ -15,6 +16,8 @@ export default function ServicosAgencias() {
   const [aba, setAba] = useState('pending')
   const [agencia, setAgencia] = useState({ id: '', rotulo: '' })
   const [recusando, setRecusando] = useState(null)
+  const [editando,setEditando]=useState(null)
+  const [salvo,setSalvo]=useState(false)
   const [motivo, setMotivo] = useState('')
   const [erro, setErro] = useState(null)
   // As opções de agência permanecem disponíveis nas três abas, mesmo quando
@@ -53,6 +56,7 @@ export default function ServicosAgencias() {
       {!isLoading && !isError && data?.available !== false && <p className="pb-2 text-xs text-gray-500" aria-live="polite">{lista.length} de {total.length} {total.length === 1 ? 'serviço' : 'serviços'}</p>}
     </div>
     {consultas.some(q => q.isError) && !isError && <p className="mt-2 text-xs text-amber-300">Algumas agências podem não aparecer no filtro. Na aba com erro, tente carregar novamente.</p>}
+    {salvo&&<p role="status" className="mt-3 rounded-lg bg-emerald-900/30 p-3 text-sm text-emerald-200">Alterações salvas. O serviço continua pertencendo à agência.</p>}
     {data?.available === false && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">A migração dos serviços de agência ainda não foi aplicada no banco.</p>}
     {isLoading ? <p className="mt-6 text-sm text-gray-500">Carregando…</p> : isError ? <div role="alert" className="mt-6 rounded-lg border border-gray-800 p-4 text-sm text-gray-300">Não foi possível carregar os serviços. <button type="button" className="font-semibold text-brand underline" onClick={() => refetch()}>Tentar novamente</button></div> : !lista.length ? <div className="mt-10 text-center text-gray-500"><Store className="mx-auto mb-2 text-gray-600" size={36}/>{agencia.id ? 'Nenhum serviço desta agência nesta situação.' : 'Nada por aqui.'}</div> :
       <ul className="mt-4 grid gap-3 lg:grid-cols-2">{lista.map(s => <li key={s.id} className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
@@ -78,10 +82,12 @@ export default function ServicosAgencias() {
             <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={2} maxLength={300} className="mt-1 block w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-gray-100"/></label>
           <div className="mt-2 flex gap-2"><button type="button" onClick={() => setRecusando(null)} className="flex-1 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300">Cancelar</button>
             <button type="button" disabled={recusar.isPending} onClick={() => recusar.mutate({ id: s.id, tipo: s.tipo, note: motivo })} className="flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white">Recusar</button></div>
-        </div> : <div className="flex gap-2 border-t border-gray-800 p-3">
+        </div> : <div className="flex flex-wrap gap-2 border-t border-gray-800 p-3">
+          <button type="button" onClick={()=>{setSalvo(false);setEditando(s)}} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-700 py-2 text-sm font-bold text-gray-200"><Pencil size={15} aria-hidden="true"/>Editar</button>
           {s.status !== 'rejected' && <button type="button" onClick={() => { setRecusando(s.id); setMotivo('') }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300"><X size={15} aria-hidden="true"/>{s.status === 'approved' ? 'Tirar do ar' : 'Recusar'}</button>}
           {s.status !== 'approved' && <button type="button" disabled={aprovar.isPending} onClick={() => aprovar.mutate({ id: s.id, tipo: s.tipo })} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white"><Check size={15} aria-hidden="true"/>Aprovar</button>}
         </div>}
       </li>)}</ul>}
+    {editando&&<EditarServicoAgencia key={editando.tipo+editando.id} servico={editando} onClose={()=>setEditando(null)} onSaved={()=>{setEditando(null);setSalvo(true);pronto();qc.invalidateQueries({queryKey:['agency-service-edit']})}}/>}
   </div>
 }
