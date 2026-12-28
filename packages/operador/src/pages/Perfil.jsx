@@ -8,6 +8,9 @@ import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Input, { Select } from '../components/ui/Input'
 import Button from '../components/ui/Button'
 import UserIdentity from '../components/UserIdentity'
+
+// Pausa temporária no perfil; não altera o gateway nem recebimentos existentes.
+const PAGARME_PROFILE_ENABLED = false
 import RegioesAtendimento from '../components/RegioesAtendimento'
 
 // ── Recebimento automático via Pagar.me (recebedor do split) ───
@@ -426,7 +429,9 @@ export default function Perfil() {
   const { data: recipientStatus } = useQuery({
     queryKey: ['pagarme-recipient-status'],
     queryFn:  () => api.getRecipientStatus(),
+    enabled: PAGARME_PROFILE_ENABLED,
   })
+  const showPagarme = PAGARME_PROFILE_ENABLED && !profile?.company_id && recipientStatus?.configured
 
   useEffect(() => {
     if (!profile) return
@@ -457,7 +462,7 @@ export default function Perfil() {
       qc.invalidateQueries({ queryKey: ['operator-profile'] })
       // Documento ou PIX podem ter mudado — o card do Pagar.me recalcula se já
       // dá para ativar (missing → can_register).
-      qc.invalidateQueries({ queryKey: ['pagarme-recipient-status'] })
+      if (PAGARME_PROFILE_ENABLED) qc.invalidateQueries({ queryKey: ['pagarme-recipient-status'] })
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     },
@@ -521,11 +526,13 @@ export default function Perfil() {
         ? { ...form.recipient_kyc, kind: form.document_type === 'cnpj' ? 'company' : 'individual' }
         : undefined,
     }
+    // Não altere os dados financeiros de uma seção que não está visível.
+    if (!showPagarme) {
+      for (const field of ['bank_name', 'bank_agency', 'bank_account_number',
+        'bank_account_type', 'bank_document', 'recipient_kyc']) delete payload[field]
+    }
     if (profile?.company_id) {
-      for (const field of ['pix_key_type', 'pix_key', 'bank_name', 'bank_agency',
-        'bank_account_number', 'bank_account_type', 'bank_document', 'recipient_kyc']) {
-        delete payload[field]
-      }
+      for (const field of ['pix_key_type', 'pix_key']) delete payload[field]
     }
     // Só envia o username se REALMENTE mudou — evita reprocessar a unicidade.
     if ((form.username || '') !== (profile?.username || '')) {
@@ -749,7 +756,7 @@ export default function Perfil() {
       {/* Recebimento automático via Pagar.me (split) — só quando a plataforma
           habilitou a chave. Coleta o KYC completo (PF/PJ) que o Pagar.me exige
           para VALIDAR o recebedor e, num clique, salva e envia para validação. */}
-      {!profile?.company_id && recipientStatus?.configured && (
+      {showPagarme && (
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
