@@ -104,7 +104,8 @@ export function rotasElegiveisLoja(rotas, veiculos, regras, fora, soFixos){
     return precos.length ? precos.some(p=>permitidos.has(p.vehicle_id)) : !!r.quote_only || Number(r.default_price)>0;
   });
 }
-export async function contarRotasLoja(operatorId, db=supabase){
+/** Rotas que a agência atende hoje: as da Turiva nas cidades dela e as que ela criou. */
+export async function rotasDaAgencia(operatorId, db=supabase){
   const user={id:operatorId,user_type:'operator'};
   const [fora,soFixos,rotas,veics]=await Promise.all([
     foraDaLoja(operatorId,db),semCotacao(operatorId,db),
@@ -113,11 +114,12 @@ export async function contarRotasLoja(operatorId, db=supabase){
   ]);
   if(!fora||rotas.error||veics.error)throw rotas.error||veics.error||new Error('Não foi possível verificar a frota da loja.');
   const disponiveis=await filtrarRotasDaRegiao(db,user,(rotas.data||[]).filter(r=>!r.owner_operator_id||(r.owner_operator_id===operatorId&&r.approval_status==='approved')));
-  if(!disponiveis.length)return 0;
+  if(!disponiveis.length)return [];
   const {data:regras,error}=await db.from('vehicle_pricing_rules').select('service_id,vehicle_id').eq('is_active',true).eq('service_type','transfer').in('service_id',disponiveis.map(r=>r.id));
   if(error)throw error;
-  return rotasElegiveisLoja(disponiveis.map(r=>({...r,modal:r.transfers?.modal||r.modal})),(veics.data||[]).filter(v=>!v.owner_operator_id||(v.owner_operator_id===operatorId&&v.approval_status==='approved')),regras||[],fora,soFixos).length;
+  return rotasElegiveisLoja(disponiveis.map(r=>({...r,modal:r.transfers?.modal||r.modal})),(veics.data||[]).filter(v=>!v.owner_operator_id||(v.owner_operator_id===operatorId&&v.approval_status==='approved')),regras||[],fora,soFixos);
 }
+export const contarRotasLoja=async(operatorId, db=supabase)=>(await rotasDaAgencia(operatorId,db)).length;
 
 // Compra direta feita DENTRO da loja: a reserva nasce com a agência ou não nasce.
 // Nunca cai na fila das outras, mesmo com a mensalidade vencida no meio da compra.

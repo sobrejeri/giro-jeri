@@ -223,11 +223,11 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
                       placeholder="Adicione uma legenda…" aria-label="Legenda"
                       className="w-full bg-transparent text-[15px] text-gray-100 placeholder-gray-500 outline-none resize-none py-1" />
                     <div className="flex gap-2 py-3">
-                      <button type="button" onClick={() => setPost({ ...post, kind: 'event' })} className={chip(post.kind === 'event')}><PartyPopper size={16} /> Evento</button>
+                      <button type="button" onClick={() => setPost({ ...post, kind: 'event' })} className={chip(post.kind === 'event')}><PartyPopper size={16} /> Publicação ou evento</button>
                       <button type="button" onClick={() => setPost({ ...post, kind: 'promo' })} className={chip(post.kind === 'promo')}><BadgePercent size={16} /> Promoção</button>
                     </div>
                     {post.kind === 'event' ? (
-                      <Linha Icone={CalendarClock} titulo="Data e horário" valor={[fmtData(post.event_date), post.event_time].filter(Boolean).join(' · ')} aberta={aberta === 'data'} onToggle={() => setAberta(aberta === 'data' ? '' : 'data')}>
+                      <Linha Icone={CalendarClock} titulo="Data e horário (só se for evento)" valor={[fmtData(post.event_date), post.event_time].filter(Boolean).join(' · ')} aberta={aberta === 'data'} onToggle={() => setAberta(aberta === 'data' ? '' : 'data')}>
                         <div className="grid grid-cols-2 gap-2">
                           <input type="date" value={post.event_date} onChange={(e) => setPost({ ...post, event_date: e.target.value })} className={campo} aria-label="Data do evento" />
                           <input value={post.event_time} onChange={(e) => setPost({ ...post, event_time: e.target.value })} placeholder="Horário (ex.: 21h)" className={campo} aria-label="Horário" />

@@ -424,7 +424,7 @@ export const api = {
   getStorageSignedUrl: (body)     => request('/api/admin/storage-sign', { method: 'POST', body }),
 
   // Perfil público do operador
-  getOperatorPublic: (id) => request('/api/operator/' + id + '/public'),
+  getOperatorPublic: (id, comRotas = false) => request('/api/operator/' + id + '/public' + (comRotas ? '?rotas=1' : '')),
 
   // Operador: marca/desmarca um serviço como "mais buscado" (máx 5, destaque no
   // perfil público). type é sempre 'tour' hoje (a lojinha é de passeios).

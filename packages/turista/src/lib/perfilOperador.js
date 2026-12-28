@@ -9,6 +9,22 @@ export function comCadastro(services, catalogo) {
   return (services || []).map((s) => (porId.has(s.id) ? { ...porId.get(s.id), featured: s.featured, completo: true } : { ...s, completo: false }))
 }
 
+/** Translados que a agência faz e estão à venda: a API do perfil diz quais (e em
+    que cidades ela atende cada um); preço e foto vêm da lista de rotas do app. */
+export function rotasDoPerfil(translados, catalogo) {
+  const lista = Array.isArray(catalogo) ? catalogo : (catalogo?.routes || [])
+  const regioes = new Map((translados || []).map((r) => [r.id, r.regioes || []]))
+  return lista.filter((r) => regioes.has(r.id)).map((r) => ({ ...r, regioes: regioes.get(r.id) }))
+}
+
+/** A tela de translados lista por cidade: fica a escolhida, se a rota sai dela;
+    senão, a primeira em que a agência atende a rota. */
+export function cidadeDaRota(rota, atual, cidades) {
+  const dela = rota?.regioes || []
+  if (!dela.length || dela.includes(atual?.id)) return null
+  return (cidades || []).find((c) => dela.includes(c.id)) || null
+}
+
 /** Seções da vitrine: destaques, os criados pela agência e um carrossel por
     categoria. Cada serviço aparece uma vez só. */
 export function secoesDoPerfil(servicos, nome) {

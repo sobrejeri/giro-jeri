@@ -317,7 +317,8 @@ export default function TransfersDesktop() {
   useEffect(() => {
     if (origin || !rotasDoSeletor.length) return
     const opts = [...new Set(rotasDoSeletor.map(r => r.origin_name))]
-    setOrigin(opts.find(o => /jeri/i.test(o)) || opts[0] || '')
+    // `atual`: quem chegou pelo link de uma rota já tem a origem dela.
+    setOrigin(atual => atual || opts.find(o => /jeri/i.test(o)) || opts[0] || '')
   }, [rotasDoSeletor, origin])
 
   const origins = useMemo(() => {

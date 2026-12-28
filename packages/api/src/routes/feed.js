@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { notifyTourists } from '../services/notify.js';
+import { cidadesDasAgencias } from '../services/cidadeDaAgencia.js';
 import { MAX_MIDIAS, midiasSchema, comCapa, fotoDoAviso, semCarrossel } from '../lib/midiasPost.js';
 
 const router = Router();
@@ -69,6 +70,9 @@ router.get('/', async (_req, res, next) => {
     (comments || []).forEach((c) => { commentMap[c.post_id] = (commentMap[c.post_id] || 0) + 1; });
     const authorMap = {};
     (authors || []).forEach((u) => { authorMap[u.id] = u; });
+    // Publicação de agência sem local informado mostra a cidade da agência.
+    const cidades = await cidadesDasAgencias((authors || []).filter((u) => u.user_type === 'operator').map((u) => u.id), supabase)
+      .catch((e) => { console.warn('[feed] cidade das agências:', e.message); return new Map(); });
 
     const slugs = posts.map(p => p.destination_slug);
     let destinations;
@@ -90,6 +94,7 @@ router.get('/', async (_req, res, next) => {
       author_name:   authorMap[p.created_by_user_id]?.full_name || null,
       author_username: authorMap[p.created_by_user_id]?.username || null,
       author_type:   authorMap[p.created_by_user_id]?.user_type || null,
+      author_city:   cidades.get(p.created_by_user_id) || null,
     })));
   } catch (err) { next(err); }
 });

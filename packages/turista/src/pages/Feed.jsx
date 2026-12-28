@@ -13,6 +13,7 @@ import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import LiveStoriesRow from '../components/LiveStoriesRow'
 import { useLiveStories } from '../hooks/useLiveStories'
+import { deAgencia, ehEvento, ehPromo, legendaDoPost } from '../lib/publicacao'
 import FeedPublisher from '../components/FeedPublisher'
 import ReelsViewer from '../components/ReelsViewer'
 import CarrosselMidias, { Bolinhas, IconeCarrossel } from '../components/CarrosselMidias'
@@ -504,11 +505,12 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
   }, [detailOpen])
   // Legenda longa fica recolhida (estilo Instagram) com "ver mais".
   const legendaLonga = (post.body || '').length > 120 || (post.body || '').split('\n').length > 3
-  const isPromo  = post.kind === 'promo'
+  const isPromo  = ehPromo(post)
+  const legenda  = legendaDoPost(post, t)
   const dateLabel = fmtDate(post.event_date)
   const validLabel = fmtDate(post.valid_until)
   // Autor do post: operador (@username, com fallback no nome) ou Turiva (admin).
-  const isOperatorPost = post.author_type === 'operator'
+  const isOperatorPost = deAgencia(post)
   const authorName = isOperatorPost
     ? (post.author_username ? `@${post.author_username}` : (post.author_name || 'Operador'))
     : 'Turiva'
@@ -573,9 +575,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
           <p className="text-[14px] font-semibold text-gray-900 leading-tight flex items-center gap-1">
             <span className="truncate">{authorName}</span> <VerifiedBadge tipo={isOperatorPost ? 'agencia' : 'admin'} size={14} />
           </p>
-          <p className="text-[12px] text-gray-500 leading-tight truncate">
-            {isPromo ? t('feedPg.promoLabel') : t('feedPg.eventLabel')} · {post.location || 'Jericoacoara'}
-          </p>
+          {legenda && <p className="text-[12px] text-gray-500 leading-tight truncate">{legenda}</p>}
         </button>
         {dateLabel && !isPromo && (
           <span className="shrink-0 inline-flex items-center gap-1 bg-orange-50 text-brand text-[11px] font-bold px-2.5 py-1 rounded-full">
@@ -1048,8 +1048,8 @@ export default function Feed() {
     return out
   }, [searchQuery, allPlaces, allPosts, cats])
 
-  const events   = posts.filter((p) => p.kind !== 'promo')
-  const promos   = posts.filter((p) => p.kind === 'promo')
+  const events   = posts.filter(ehEvento)
+  const promos   = posts.filter(ehPromo)
 
   const Loader = (
     <div className="h-40 flex items-center justify-center">

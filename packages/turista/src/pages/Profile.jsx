@@ -11,6 +11,7 @@ import { setLang, LANGS } from '../i18n/index.js'
 import { validateBrDoc } from '../lib/document'
 import ProfileDesktop from './ProfileDesktop'
 import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
+import { postsDaTuriva } from '../lib/publicacao'
 import Stories from '../components/Stories'
 import LiveAvatarStories from '../components/LiveAvatarStories'
 import ProfilePostsFeed from '../components/ProfilePostsFeed'
@@ -289,7 +290,7 @@ export default function Profile() {
   const isAdmin = user?.user_type === 'admin'
   const isOperator = user?.user_type === 'operator'
   // "Criador": tem perfil social estilo Instagram (foto + publicações + grade).
-  // Admin é dona do feed (vê todas); operador vê SÓ as publicações dele.
+  // Admin vê as da Turiva; operador vê SÓ as publicações dele.
   const isCreator = isAdmin || isOperator
   const [meusPosts, setMeusPosts] = useState(null)
   useEffect(() => {
@@ -298,7 +299,7 @@ export default function Profile() {
     api.getFeed()
       .then((d) => {
         const arr = Array.isArray(d) ? d : (d?.data || [])
-        if (vivo) setMeusPosts(isAdmin ? arr : arr.filter((p) => p.created_by_user_id === user.id))
+        if (vivo) setMeusPosts(isAdmin ? postsDaTuriva(arr) : arr.filter((p) => p.created_by_user_id === user.id))
       })
       .catch(() => { if (vivo) setMeusPosts([]) })
     return () => { vivo = false }
@@ -314,7 +315,7 @@ export default function Profile() {
     let vivo = true
     // Admin: destaques globais (Turiva). Operador: só os dele (owner).
     api.getStories(isOperator ? user.id : undefined)
-      .then((d) => { if (vivo) setHighlightCount(Array.isArray(d) ? d.length : 0) })
+      .then((d) => { if (vivo) setHighlightCount(Array.isArray(d) ? d.filter((h) => isOperator || h.da_turiva !== false).length : 0) })
       .catch(() => { if (vivo) setHighlightCount(0) })
     return () => { vivo = false }
   }, [isCreator, isOperator, user?.id])
@@ -946,7 +947,7 @@ export default function Profile() {
             {/* Destaques (stories) — admin (Turiva) e operador (os próprios) */}
             {isCreator && (
               <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
-                <Stories owner={isOperator ? user.id : undefined} canManage />
+                <Stories owner={isOperator ? user.id : undefined} soTuriva={isAdmin} canManage />
               </div>
             )}
 

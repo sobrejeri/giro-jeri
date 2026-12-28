@@ -132,7 +132,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
                     </div>}
                 {/* Tipo no canto, como o ícone de carrossel/vídeo do Instagram */}
                 <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]">
-                  {promo ? <BadgePercent size={18} /> : <PartyPopper size={18} />}
+                  {promo ? <BadgePercent size={18} /> : quando && <PartyPopper size={18} />}
                 </span>
                 <MarcasDaGrade p={p} />
                 {!p.is_published && (
@@ -165,7 +165,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
               <span className="text-[14px] font-semibold text-gray-100">turivabrasil</span>
             </div>
             <div role="group" aria-label="Tipo de publicação" className="grid grid-cols-2 rounded-xl bg-gray-900 border border-gray-700 p-1">
-              {[['event', 'Evento', PartyPopper], ['promo', 'Promoção', BadgePercent]].map(([id, rotulo, Icone]) => (
+              {[['event', 'Publicação ou evento', PartyPopper], ['promo', 'Promoção', BadgePercent]].map(([id, rotulo, Icone]) => (
                 <button key={id} type="button" aria-pressed={form.kind === id} onClick={() => setForm({ ...form, kind: id })}
                   className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-lg text-[13px] font-semibold transition-colors ${form.kind === id ? 'bg-gray-100 text-gray-900' : 'text-gray-400 hover:text-gray-200'}`}>
                   <Icone size={15} /> {rotulo}
@@ -196,7 +196,7 @@ export default function Feed({ embedded = false, acao = null, onCriar = null }) 
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input label="Data do evento" type="date" value={form.event_date} onChange={(e) => setForm({ ...form, event_date: e.target.value })} />
+              <Input label="Data (só se for evento)" type="date" value={form.event_date} onChange={(e) => setForm({ ...form, event_date: e.target.value })} />
               <Input label="Horário" value={form.event_time} onChange={(e) => setForm({ ...form, event_time: e.target.value })} placeholder="Ex: 20h" />
             </div>
           )}

@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { ChevronLeft, Heart, MessageCircle, Send, Volume2, VolumeX, MapPin, Play } from 'lucide-react'
 import { api } from '../lib/api'
+import { deAgencia } from '../lib/publicacao'
 import { usePostLikes } from '../hooks/usePostLikes'
 import VerifiedBadge from './VerifiedBadge'
 import { useVisualizacao } from '../hooks/useVisualizacao'
@@ -68,7 +69,7 @@ function Reel({ post, ativo, mudo, setMudo, curtido, onCurtir, user, onAutor, on
     }, 260)
   }
 
-  const operador = post.author_type === 'operator'
+  const operador = deAgencia(post)
   const nome = operador ? (post.author_username || post.author_name || 'Operador') : 'turiva'
   const avatar = post.author_avatar || (operador ? null : logo)
   const titulo = (post.title || '').trim()
@@ -222,7 +223,7 @@ export default function ReelsViewer({ posts, startId, onClose, user, onDeitado }
   // Abrir o perfil troca a entrada dos vídeos pela do perfil: o "voltar" de lá
   // volta para a Descubra.
   const abrirAutor = (p) => {
-    const destino = p.author_type === 'operator' ? `/op/${p.created_by_user_id}` : '/turiva'
+    const destino = deAgencia(p) ? `/op/${p.created_by_user_id}` : '/turiva'
     if (location.pathname === destino) return fechar()   // já está no perfil: só fecha
     navigate(destino, { replace: true })
   }

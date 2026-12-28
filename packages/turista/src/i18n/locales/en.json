@@ -1890,7 +1890,7 @@
       "publishStory": "Publish highlight"
     },
     "kind": {
-      "event": "Event",
+      "event": "Post or event",
       "promo": "Promotion"
     },
     "errors": {
@@ -1909,7 +1909,7 @@
     "field": {
       "titlePlaceholder": "Title*",
       "descriptionPlaceholder": "Description (optional)",
-      "eventDate": "Event date",
+      "eventDate": "Date (events only)",
       "eventTime": "Time",
       "eventTimePlaceholder": "e.g.: 8pm",
       "discountLabel": "Discount badge",

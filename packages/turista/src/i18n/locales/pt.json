@@ -1891,7 +1891,7 @@
       "publishStory": "Publicar destaque"
     },
     "kind": {
-      "event": "Evento",
+      "event": "Publicação ou evento",
       "promo": "Promoção"
     },
     "errors": {
@@ -1910,7 +1910,7 @@
     "field": {
       "titlePlaceholder": "Título*",
       "descriptionPlaceholder": "Descrição (opcional)",
-      "eventDate": "Data do evento",
+      "eventDate": "Data (só se for evento)",
       "eventTime": "Horário",
       "eventTimePlaceholder": "ex: 20h",
       "discountLabel": "Selo do desconto",

@@ -19,9 +19,10 @@ import { useFavorites } from '../contexts/FavoritesContext'
 import { useRegion } from '../contexts/RegionContext'
 import { draftFromTour } from '../lib/cartDraft'
 import { vendePasseio } from '../lib/lojaAberta'
-import { comCadastro, secoesDoPerfil } from '../lib/perfilOperador'
+import { cidadeDaRota, comCadastro, rotasDoPerfil, secoesDoPerfil } from '../lib/perfilOperador'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useLoja } from '../loja/LojaContext'
+import { ExclusiveCard, PresetCard } from './Transfers'
 
 // Perfil público da agência (aberto pelo nome/foto nas publicações do feed):
 // quem é, os serviços que atende e o que publicou. A compra acontece aqui no
@@ -35,14 +36,19 @@ export default function PerfilOperador() {
   const [videoAberto, setVideoAberto] = useState(null)
 
   const { data: op, isLoading, isError } = useQuery({
-    queryKey: ['operatorPublic', id],
-    queryFn:  () => api.getOperatorPublic(id),
+    queryKey: ['operatorPublic', id, 'perfil'],
+    queryFn:  () => api.getOperatorPublic(id, true),
     enabled:  !!id,
     retry: false,
   })
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
   const { data: catalogo, isPending: lendoCatalogo } = useQuery({
     queryKey: ['tours', 'perfil-operador'], queryFn: () => api.getTours(), staleTime: 60_000, retry: 1,
+  })
+
+  const { data: catalogoRotas, isPending: rotasPendentes } = useQuery({
+    queryKey: ['transfer-routes', 'perfil-operador'], queryFn: () => api.getTransferRoutes(),
+    enabled: !!op?.translados?.length, staleTime: 60_000, retry: 1,
   })
 
   const posts = (Array.isArray(feed) ? feed : (feed?.data || []))
@@ -57,11 +63,14 @@ export default function PerfilOperador() {
     () => comCadastro((op?.services || []).filter((s) => !lojaVisitada || vendePasseio(s.id)), catalogo),
     [op, catalogo, lojaVisitada],
   )
+  const rotas = useMemo(() => rotasDoPerfil(op?.translados, catalogoRotas), [op, catalogoRotas])
+  const totalServicos = services.length + rotas.length
+  const lendoRotas = !!op?.translados?.length && rotasPendentes
   const secoes = useMemo(() => secoesDoPerfil(services, op?.full_name || ''), [services, op])
 
   const { items: cartItems, upsertItem, removeItem } = useCart()
   const { favs, toggleFav } = useFavorites()
-  const { region } = useRegion()
+  const { region, regions, selectRegion } = useRegion()
   const cartIds = new Set((cartItems || []).map((i) => i.id))
 
   // Quem escolhe por aqui quer ser atendido por esta agência: ela tem
@@ -72,6 +81,14 @@ export default function PerfilOperador() {
     if (ehSobCotacao(s)) { navigate(linkCotacaoDoPasseio(s)); return }
     preferir()
     navigate('/passeios/' + s.id)
+  }
+
+  // A tela de translados mostra uma cidade por vez: vai na cidade da rota.
+  function abrirRota(r) {
+    if (!ehSobCotacao(r)) preferir()
+    const cidade = cidadeDaRota(r, region, regions)
+    if (cidade) selectRegion(cidade)
+    navigate('/transfers?rota=' + r.id)
   }
 
   // Joga no carrinho como rascunho: data, pessoas e veículos são pedidos lá.
@@ -85,16 +102,19 @@ export default function PerfilOperador() {
 
   if (lojaVisitada && lojaVisitada.id === id) return <Navigate to="/" replace />
 
-  const atual = aba || (services.length || !posts.length ? 'servicos' : 'posts')
+  // Dentro da loja de outra agência, sem nada em comum com ela, o perfil é só de
+  // publicações: dizer "nenhum serviço" seria falso, porque esta agência tem os dela.
+  const semServicos = !totalServicos && !lendoRotas && !!lojaVisitada
+  const atual = semServicos ? 'posts' : aba || (totalServicos || lendoRotas || !posts.length ? 'servicos' : 'posts')
   const capa  = op?.store?.cover_url
-  const cidade = op?.store?.city || 'Jericoacoara'
+  const cidade = op?.cidade || op?.store?.city
   const abas = [
-    { id: 'servicos', rotulo: 'Serviços', Icone: Store, total: services.length },
+    !semServicos && { id: 'servicos', rotulo: 'Serviços', Icone: Store, total: totalServicos },
     { id: 'posts', rotulo: 'Publicações', Icone: Grid3x3, total: posts.length },
-  ]
+  ].filter(Boolean)
 
   return (
-    <div className="min-h-full pb-8 bg-[#f3efe9]">
+    <div className="fundo-cheio min-h-[calc(100dvh-68px)] bg-[#f3efe9] pb-8 [--fundo:#f3efe9] lg:min-h-[calc(100dvh-64px)]">
       <main className="mx-auto max-w-lg lg:max-w-6xl lg:px-6 lg:pt-6">
         {isLoading ? (
           <div className="flex justify-center py-24"><Loader2 size={26} className="animate-spin text-brand" /></div>
@@ -124,7 +144,7 @@ export default function PerfilOperador() {
                     <h1 className="text-[21px] font-extrabold leading-tight line-clamp-3 lg:text-[28px]">{op.full_name}{!op.username && <VerifiedBadge tipo="agencia" size={18} className="ml-1.5 -mt-1" />}</h1>
                     {op.username && <p className="mt-1 flex items-center gap-1 text-[13.5px] font-semibold text-white/90"><span className="truncate">@{op.username}</span><VerifiedBadge tipo="agencia" size={17} /></p>}
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-white/75">
-                      <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden="true" />{cidade}</span>
+                      {cidade && <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden="true" />{cidade}</span>}
                       {op.rating_count > 0 ? (
                         <span className="inline-flex items-center gap-1">
                           <Star size={13} aria-hidden="true" className="fill-amber-400 text-amber-400" />
@@ -139,7 +159,11 @@ export default function PerfilOperador() {
               </div>
             </header>
 
-            <div role="tablist" aria-label="Conteúdo do perfil" className="mx-4 mt-4 flex gap-1 rounded-full bg-white p-1 shadow-sm lg:mx-0 lg:max-w-md">
+            {abas.length === 1 ? (
+              <h2 className="mx-4 mt-5 flex items-baseline gap-2 text-[17px] font-extrabold leading-tight text-gray-900 lg:mx-0">
+                {abas[0].rotulo}{abas[0].total > 0 && <span className="text-[12.5px] font-semibold text-gray-400">{abas[0].total}</span>}
+              </h2>
+            ) : <div role="tablist" aria-label="Conteúdo do perfil" className="mx-4 mt-4 flex gap-1 rounded-full bg-white p-1 shadow-sm lg:mx-0 lg:max-w-md">
               {abas.map(({ id: chave, rotulo, Icone, total }) => (
                 <button key={chave} type="button" role="tab" aria-selected={atual === chave} onClick={() => setAba(chave)}
                   className={'inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[13.5px] font-bold transition-colors ' + (atual === chave ? 'bg-gray-900 text-white' : 'text-gray-500')}>
@@ -147,10 +171,10 @@ export default function PerfilOperador() {
                   {total > 0 && <span className={'text-[12px] font-semibold ' + (atual === chave ? 'text-white/60' : 'text-gray-400')}>{total}</span>}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {atual === 'servicos' ? (
-              services.length === 0 ? <Vazio>Nenhum serviço disponível agora.</Vazio> : (
+              totalServicos === 0 && !lendoRotas ? <Vazio>Nenhum serviço disponível agora.</Vazio> : (
                 <>
                   {!lojaVisitada && (
                     <p className="mx-4 mt-3 flex items-start gap-2 text-[12.5px] leading-snug text-gray-600 lg:mx-0">
@@ -158,25 +182,27 @@ export default function PerfilOperador() {
                       <span>Reservando por aqui, <strong className="font-semibold text-gray-800">{op.full_name}</strong> tem prioridade no atendimento.</span>
                     </p>
                   )}
-                  {lendoCatalogo ? (
+                  {lendoCatalogo || (lendoRotas && !services.length) ? (
                     <div className="mt-5 flex gap-3 overflow-hidden px-4 lg:px-0" role="status" aria-label="Carregando serviços">
                       {[0, 1, 2, 3].map((n) => <div key={n} className="h-64 w-[44%] min-w-[166px] max-w-[230px] shrink-0 animate-pulse rounded-[22px] bg-white" />)}
                     </div>
                   ) : secoes.map((sec) => (
-                    <section key={sec.id} className="mt-6" aria-label={sec.titulo}>
-                      <h2 className="flex items-baseline gap-2 px-4 text-[17px] font-extrabold leading-tight text-gray-900 lg:px-0">
-                        {sec.titulo}<span className="text-[12.5px] font-semibold text-gray-400">{sec.itens.length}</span>
-                      </h2>
-                      <div className="mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 xl:grid-cols-5 lg:[&>*]:w-full lg:[&>*]:max-w-none">
-                        {sec.itens.map((s) => (
-                          <TourCard key={s.id} tour={s} onSelect={() => abrirServico(s)}
-                            isFav={favs.has(s.id)} onFav={() => toggleFav(s.id)}
-                            inCart={cartIds.has(s.id)}
-                            onToggleCart={s.completo && !ehSobCotacao(s) ? () => alternarCarrinho(s) : undefined} />
-                        ))}
-                      </div>
-                    </section>
+                    <Secao key={sec.id} titulo={sec.titulo} total={sec.itens.length}>
+                      {sec.itens.map((s) => (
+                        <TourCard key={s.id} tour={s} onSelect={() => abrirServico(s)}
+                          isFav={favs.has(s.id)} onFav={() => toggleFav(s.id)}
+                          inCart={cartIds.has(s.id)}
+                          onToggleCart={s.completo && !ehSobCotacao(s) ? () => alternarCarrinho(s) : undefined} />
+                      ))}
+                    </Secao>
                   ))}
+                  {rotas.length > 0 && (
+                    <Secao titulo="Translados" total={rotas.length}>
+                      {rotas.map((r) => (r.transfers?.is_exclusive
+                        ? <ExclusiveCard key={r.id} route={r} onSelect={() => abrirRota(r)} />
+                        : <PresetCard key={r.id} route={r} bg="from-gray-300 to-gray-200" onSelect={() => abrirRota(r)} />))}
+                    </Secao>
+                  )}
                 </>
               )
             ) : posts.length === 0 ? <Vazio>Nenhuma publicação ainda.</Vazio> : (
@@ -201,6 +227,20 @@ export default function PerfilOperador() {
       {videoAberto && <ReelsViewer posts={posts} startId={videoAberto} onClose={() => setVideoAberto(null)} user={user} onDeitado={setPostoAberto} />}
       {postoAberto && <ProfilePostsFeed posts={posts} startId={postoAberto} onClose={() => setPostoAberto(null)} user={user} title={op?.full_name} />}
     </div>
+  )
+}
+
+// Carrossel no celular, grade no computador.
+function Secao({ titulo, total, children }) {
+  return (
+    <section className="mt-6" aria-label={titulo}>
+      <h2 className="flex items-baseline gap-2 px-4 text-[17px] font-extrabold leading-tight text-gray-900 lg:px-0">
+        {titulo}<span className="text-[12.5px] font-semibold text-gray-400">{total}</span>
+      </h2>
+      <div className="mt-3 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 xl:grid-cols-5 lg:[&>*]:w-full lg:[&>*]:max-w-none">
+        {children}
+      </div>
+    </section>
   )
 }
 

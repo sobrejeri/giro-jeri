@@ -13,7 +13,7 @@ import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
 import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, passeiosDaLoja, contarRotasLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, passeiosDaLoja, contarRotasLoja, rotasDaAgencia, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
@@ -44,7 +44,8 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
-import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, ESTADO_FORA } from '../services/regionScope.js';
+import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, ESTADO_FORA, regiaoDaLinha } from '../services/regionScope.js';
+import { cidadesDasAgencias } from '../services/cidadeDaAgencia.js';
 import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { validateUsername } from '../lib/username.js'; // eslint-disable-line no-unused-vars
@@ -316,9 +317,18 @@ router.get('/:id/public', async (req, res, next) => {
     const services = [...(vencida ? [] : dela), ...outros].map((t) => ({ ...cartao(t, t.price_from), featured: destacados.has(t.id) }))
       .sort((a, b) => b.featured - a.featured);
 
+    // Perfil no app (`?rotas=1`): também os translados que ela faz. A loja não
+    // pede: lá a lista de rotas já vem recortada.
+    const rotas = req.query.rotas === '1'
+      ? await rotasDaAgencia(data.id).catch((e) => { console.error('[perfil] translados:', e.message); return []; }) : null;
+    const cidade = (await cidadesDasAgencias([data.id], supabase).catch(() => new Map())).get(data.id) || null;
+
     res.json({
       id:                data.id,
       full_name:         data.full_name,
+      cidade,
+      ...(rotas ? { translados: rotas.filter((r) => !vencida || !r.owner_operator_id).map((r) => ({
+        id: r.id, regioes: regiaoDaLinha(r.transfers).filter((c) => ondeAtende?.region_ids?.includes(c)) })) } : {}),
       username:          data.username || null,
       profile_photo_url: data.profile_photo_url || null,
       partner_slug:      data.partner_slug || null,

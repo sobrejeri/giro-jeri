@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -9,18 +9,21 @@ import StoryPublisher from './StoryPublisher'
 // ── Destaques (stories) ────────────────────────────────
 // Autocontido: busca, estado, visualizador e publicação (admin) ficam aqui,
 // para poder ser exibido tanto na Home quanto na Descubra.
-export default function Stories({ className = '', owner = null, canManage = null }) {
+// `owner`: só os da agência; `soTuriva`: só os da Turiva.
+export default function Stories({ className = '', owner = null, soTuriva = false, canManage = null }) {
   const { user } = useAuth()
   // Gerenciar (publicar/excluir): admin sempre; ou o dono do perfil (operador
   // vendo os próprios destaques). `canManage` sobrescreve quando informado.
   const isManager = canManage != null ? canManage : (user?.user_type === 'admin')
   const qc = useQueryClient()
 
-  const { data: stories = [] } = useQuery({
+  const { data: todos = [] } = useQuery({
     queryKey:  ['stories', owner || 'all'],
     queryFn:   () => api.getStories(owner),
     staleTime: 60_000,
   })
+
+  const stories = useMemo(() => (soTuriva ? todos.filter((h) => h.da_turiva !== false) : todos), [todos, soTuriva])
 
   const [viewerGroup, setViewerGroup]     = useState(null)
   const [showPublisher, setShowPublisher] = useState(false)

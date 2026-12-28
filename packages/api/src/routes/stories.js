@@ -70,9 +70,17 @@ router.get('/', async (req, res, next) => {
       ...(h.stories || []).map((s) => new Date(s.created_at).getTime())
     );
 
+    // `da_turiva`: a página da Turiva mostra só os destaques dela; os de cada
+    // agência ficam no perfil da agência.
+    const donos = [...new Set((data || []).map((h) => h.created_by_user_id).filter(Boolean))];
+    const { data: agencias } = donos.length
+      ? await supabase.from('users').select('id').in('id', donos).eq('user_type', 'operator') : { data: [] };
+    const deAgencia = new Set((agencias || []).map((u) => u.id));
+
     const result = (data || [])
       .map((h) => ({
         ...h,
+        da_turiva: !deAgencia.has(h.created_by_user_id),
         stories: (h.stories || []).sort((a, b) => a.sort_order - b.sort_order),
       }))
       .sort((a, b) => (lastActivity(b) - lastActivity(a)) || (a.sort_order - b.sort_order));

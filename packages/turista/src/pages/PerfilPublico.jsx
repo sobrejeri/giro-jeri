@@ -6,6 +6,7 @@ import { ChevronLeft, Play } from 'lucide-react'
 import { api } from '../lib/api'
 import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
 import { useAuth } from '../contexts/AuthContext'
+import { postsDaTuriva } from '../lib/publicacao'
 import { useLiveStories } from '../hooks/useLiveStories'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import VerifiedBadge from '../components/VerifiedBadge'
@@ -38,10 +39,11 @@ export default function PerfilPublico() {
   const { data: destinosGuia } = useQuery({ queryKey: ['guide-destinations'], queryFn: () => api.getGuideDestinations(), retry: 1 })
   const guia = useMemo(() => directoryPlaces(destinosGuia), [destinosGuia])
 
-  const posts = (Array.isArray(feed) ? feed : (feed?.data || [])).filter((p) => p.image_url || p.video_url)
+  // Só o que a Turiva publicou: o de cada agência fica no perfil da agência.
+  const posts = postsDaTuriva(Array.isArray(feed) ? feed : feed?.data).filter((p) => p.image_url || p.video_url)
   // Sem foto do autor nas publicações, usa a logo da Turiva (antes era só um "T").
   const avatarUrl = posts.find((p) => p.author_avatar)?.author_avatar || `${import.meta.env.BASE_URL}logo-icon.jpeg`
-  const highlightCount = Array.isArray(highlights) ? highlights.length : 0
+  const highlightCount = Array.isArray(highlights) ? highlights.filter((h) => h.da_turiva !== false).length : 0
   // Curtidas somadas de todas as publicações (o feed já traz like_count por post).
   const totalCurtidas = posts.reduce((s, p) => s + (Number(p.like_count) || 0), 0)
 
@@ -112,7 +114,7 @@ export default function PerfilPublico() {
         </div>
 
         {/* Destaques */}
-        <Stories className="!bg-transparent !border-0" />
+        <Stories soTuriva className="!bg-transparent !border-0" />
 
         {/* Grade em abas: Imagens · Vídeos · Guia (estilo perfil do Instagram) */}
         <GradePublicacoes posts={posts} onOpen={setPostoAberto} guia={guia} plano onOpenVideo={setReelsInicio} />

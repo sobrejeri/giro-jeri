@@ -4,6 +4,7 @@ import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
+import { useTelaPc } from '../lib/telaPc'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery }    from '@tanstack/react-query'
@@ -276,7 +277,8 @@ function FavToggle({ isFav, onFav }) {
 
 // `full` = ocupa a largura da célula (grade "todas as rotas"); sem ele mantém
 // a largura fixa do carrossel horizontal.
-function PresetCard({ route, bg, active, onSelect, full = false, inCart, onToggleCart, isFav, onFav }) {
+// Os dois cartões de rota aparecem também no perfil da agência.
+export function PresetCard({ route, bg, active, onSelect, full = false, inCart, onToggleCart, isFav, onFav }) {
   const { t } = useTranslation()
   const img = route.cover_image_url
   // Rota sob cotação (128): sem preço e sem carrinho — o toque abre o
@@ -334,7 +336,7 @@ const precoDoVoo = (route) => (route.has_vehicle_prices ? 'A partir de · por vo
  * do "a partir de". Sem foto cadastrada, cai num gradiente de céu com o ícone
  * do avião, para não virar um cartão vazio no meio dos que têm imagem.
  */
-function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, isFav, onFav }) {
+export function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, isFav, onFav }) {
   const { t } = useTranslation()
   const img = route.cover_image_url
   const sobCotacao = ehSobCotacao(route)
@@ -541,6 +543,7 @@ export default function Transfers() {
   const navigate  = useNavigate()
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
   const { state: navState, search: urlSearch } = useLocation()
+  const telaPc = useTelaPc()
   const { upsertItem: saveCartItem, items: savedCartItems, removeItem: dropCartItem, count: cartCount } = useCart()
   const { token } = useAuth()
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
@@ -721,8 +724,8 @@ export default function Transfers() {
     if (!r) return
     rotaSeoAberta.current = id
     if (ehSobCotacao(r)) abrirCotacaoDaRota(r)
-    else setSheetRoute(r)
-  }, [urlSearch, todasRotas, abrirCotacaoDaRota])
+    else if (!telaPc) setSheetRoute(r) // no computador, a rota abre no painel ao lado
+  }, [urlSearch, todasRotas, abrirCotacaoDaRota, telaPc])
 
   // Translado EXCLUSIVO (ex.: helicóptero) sai da lista comum e ganha carrossel
   // próprio: misturar um trecho de R$ 3.000 com um de R$ 200 na mesma lista

@@ -119,7 +119,7 @@
 
 /* Página ou cabeçalho branco limitado a 1440px: a cor vai até as pontas da
    tela, senão sobrava uma faixa cinza de cada lado em monitor grande. */
-@media (min-width: 1024px) { .fundo-cheio { border-image: conic-gradient(#fff 0 0) fill 0 / / 0 100vw; } }
+@media (min-width: 1024px) { .fundo-cheio { border-image: conic-gradient(var(--fundo, #fff) 0 0) fill 0 / / 0 100vw; } }
 
 /* Vitrines do PC: as colunas seguem a largura que sobra (com o painel de
    detalhes aberto cabem menos) e o convite completa a última fileira. */
