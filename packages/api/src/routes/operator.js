@@ -925,7 +925,7 @@ router.get('/preferences', async (req, res) => {
 export const MARCA_AGENCIA = '__agencia';
 export function decidirVeiculoAgencia({ ligar, restrito, pref }) {
   const operaHoje = restrito ? pref?.is_active === true : (pref ? pref.is_active !== false : true);
-  const desligadoPelaAgencia = typeof pref?.notes === 'string' && pref.notes.startsWith(MARCA_AGENCIA);
+  const desligadoPelaAgencia = pref?.notes === MARCA_AGENCIA + (restrito ? ':lib' : '') || (!restrito && pref?.notes === MARCA_AGENCIA + ':lib');
   if (!ligar) {
     if (!operaHoje) return { acao: 'nada' };
     // ':lib' lembra que era um veículo restrito liberado pelo admin.
@@ -936,22 +936,43 @@ export function decidirVeiculoAgencia({ ligar, restrito, pref }) {
   return { acao: 'gravar', linha: { is_active: true, notes: null } };
 }
 
-async function escolhaDeVeiculoDaAgencia(operatorId, vehicleId, ligar) {
-  let { data: v, error } = await supabase.from('vehicles').select('id, requires_opt_in').eq('id', vehicleId).maybeSingle();
-  if (error?.code === '42703') ({ data: v, error } = await supabase.from('vehicles').select('id').eq('id', vehicleId).maybeSingle());
-  if (error) throw error;
-  if (!v) return { status: 404, body: { error: 'Veículo não encontrado' } };
-  const { data: pref } = await supabase.from('operator_service_preferences').select('is_active, notes')
-    .eq('operator_id', operatorId).eq('entity_type', 'vehicle').eq('entity_id', vehicleId).maybeSingle();
-  const d = decidirVeiculoAgencia({ ligar, restrito: !!v.requires_opt_in, pref });
-  if (d.acao === 'negar') return { status: 403, body: { error: d.erro } };
-  if (d.acao === 'nada') return { status: 200, body: { entity_type: 'vehicle', entity_id: vehicleId, is_active: ligar, notes: pref?.notes ?? null } };
-  const { data, error: upErr } = await supabase.from('operator_service_preferences').upsert({
-    operator_id: operatorId, entity_type: 'vehicle', entity_id: vehicleId, ...d.linha, updated_at: new Date().toISOString(),
-  }, { onConflict: 'operator_id,entity_type,entity_id' }).select().single();
-  if (upErr) throw upErr;
-  return { status: 200, body: data };
+export function decidirModalAgencia({ ligar, pref }) {
+  return decidirVeiculoAgencia({ ligar, restrito: false, pref });
 }
+
+async function gravarEscolhaAgencia(operatorId, type, entityId, pref, d, ligar) {
+  if (d.acao === 'negar') return { status: 403, body: { error: type === 'modal' ? 'Modalidade bloqueada pela administração.' : d.erro } };
+  if (d.acao === 'nada') return { status: 200, body: { entity_type: type, entity_id: entityId, is_active: ligar, notes: pref?.notes ?? null } };
+  const tabela = supabase.from('operator_service_preferences');
+  const linha = {...d.linha, updated_at: new Date().toISOString()};
+  // Compare-and-set: uma mudança da administração entre leitura e gravação não pode ser sobrescrita.
+  const base = pref ? tabela.update(linha).eq('operator_id',operatorId).eq('entity_type',type).eq('entity_id',entityId).eq('is_active',pref.is_active) : tabela.insert({operator_id:operatorId,entity_type:type,entity_id:entityId,...linha});
+  const consulta = pref ? (pref.notes == null ? base.is('notes',null) : base.eq('notes',pref.notes)) : base;
+  const { data, error } = await consulta.select().maybeSingle();
+  if (error?.code === '23505' || (!error && !data)) return {status:409,body:{error:'A liberação mudou. Atualize e tente novamente.'}};
+  if (error) throw error;
+  return {status:200,body:data};
+}
+async function escolhaDeVeiculoDaAgencia(operatorId, vehicleId, ligar, type='vehicle') {
+  let { data: v, error } = await supabase.from(type==='modal'?'service_modals':'vehicles').select(type==='modal'?'id,is_active':'id, requires_opt_in').eq('id', vehicleId).maybeSingle();
+  if (type==='vehicle' && error?.code === '42703') ({ data: v, error } = await supabase.from('vehicles').select('id').eq('id', vehicleId).maybeSingle());
+  if (error) throw error;
+  if (!v || v.is_active===false) return { status: 404, body: { error: 'Item não encontrado' } };
+  const { data: pref, error: prefErr } = await supabase.from('operator_service_preferences').select('is_active, notes')
+    .eq('operator_id', operatorId).eq('entity_type', type).eq('entity_id', vehicleId).maybeSingle();
+  if (prefErr) throw prefErr;
+  const d = type==='modal' ? decidirModalAgencia({ligar,pref}) : decidirVeiculoAgencia({ ligar, restrito: !!v.requires_opt_in, pref });
+  return gravarEscolhaAgencia(operatorId,type,vehicleId,pref,d,ligar);
+}
+router.get('/fleet-config', async (req,res,next)=>{
+  try {
+    if(req.vendedor) return res.status(403).json({error:'Apenas a agência configura a frota.'});
+    const [modais,perfil]=await Promise.all([supabase.from('service_modals').select('id,slug,name,description').eq('is_active',true).order('sort_order'),supabase.from('users').select('accepts_combos').eq('id',req.user.id).maybeSingle()]);
+    if(modais.error)throw modais.error;
+    if(perfil.error)throw perfil.error;
+    res.json({modais:modais.data||[],aceita_combos:perfil.data?.accepts_combos!==false,editavel:req.user.user_type==='operator'});
+  }catch(err){next(err)}
+});
 
 // PUT /api/operator/preferences/:type/:id
 // body: { is_active: boolean, notes?: string }
@@ -960,7 +981,7 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
     const { type, entityId } = req.params;
     const { is_active, notes } = req.body;
 
-    if (!['tour', 'vehicle', 'transfer'].includes(type)) {
+    if (!['tour', 'vehicle', 'transfer', 'modal'].includes(type)) {
       return res.status(400).json({ error: 'entity_type inválido' });
     }
 
@@ -968,10 +989,12 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
     // e, DENTRO do que está liberado, a agência escolhe com quais trabalha.
     // A escolha da agência fica marcada em notes ('__agencia'), para ela poder
     // religar só o que ELA desligou — o bloqueio do admin continua valendo.
-    if (req.user.user_type === 'operator' && is_active !== false && !(await servicoNoEstado(supabase, req.user, type, entityId))) return res.status(403).json({error:ESTADO_FORA});
+    if (req.vendedor) return res.status(403).json({error:'Apenas a agência configura o catálogo.'});
+    if (type==='modal' && req.user.user_type!=='operator') return res.status(403).json({error:'Use o painel administrativo.'});
+    if (req.user.user_type === 'operator' && type!=='modal' && (type==='vehicle'||is_active !== false) && !(await servicoNoEstado(supabase, req.user, type, entityId))) return res.status(403).json({error:type==='vehicle'?'Veículo indisponível para esta agência.':ESTADO_FORA});
 
-    if (type === 'vehicle' && req.user.user_type === 'operator') {
-      const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false);
+    if (['vehicle','modal'].includes(type) && req.user.user_type === 'operator') {
+      const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false, type);
       return res.status(r.status).json(r.body);
     }
 
