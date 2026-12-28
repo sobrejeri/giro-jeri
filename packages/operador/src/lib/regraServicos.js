@@ -10,9 +10,9 @@ export function servicosLigados({ passeios, rotas, veiculos, prefs, soFixos }) {
   // Mesma regra do roteamento: veículo restrito (ex.: helicóptero) só com liberação explícita.
   const opera = (v) => (v.requires_opt_in ? pref.get('vehicle:' + v.id)?.is_active === true : pref.get('vehicle:' + v.id)?.is_active !== false)
   // Veículo desligado pela própria agência (pode religar) × bloqueado pela administração.
-  const daAgencia = (v) => String(pref.get('vehicle:' + v.id)?.notes || '').startsWith('__agencia')
-  const listas = { passeios: daTuriva(passeios), rotas: daTuriva(rotas), veiculos: veiculos || [] }
+  const daAgencia = (v) => (pref.get('vehicle:' + v.id)?.notes === (v.requires_opt_in?'__agencia:lib':'__agencia') || (!v.requires_opt_in && pref.get('vehicle:' + v.id)?.notes === '__agencia:lib'))
+  const listas = { passeios: daTuriva(passeios), rotas: daTuriva(rotas), veiculos: daTuriva(veiculos) }
   const conta = (l, fn) => [l.filter(fn).length, l.length]
-  return { ...listas, ligado, bloqueado, opera, daAgencia, contagem: {
+  return { ...listas, preferencias: prefs || [], ligado, bloqueado, opera, daAgencia, contagem: {
     passeios: conta(listas.passeios, (t) => ligado('tour', t)), rotas: conta(listas.rotas, (r) => ligado('transfer', r)), veiculos: conta(listas.veiculos, opera) } }
 }
