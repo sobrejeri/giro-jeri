@@ -136,7 +136,7 @@ function Checklist({ marcados, onMudar, feitos, itens }) {
 
 export default function Manual() {
   const { capitulo } = useParams(), { user } = useAuth(), topo = useRef(null)
-  const m = useMensalidade().data, vendedor = ehVendedor(user), manual = useMemo(() => manualDe(vendedor), [vendedor])
+  const m = useMensalidade().data, vendedor = ehVendedor(user), admin = user?.user_type === 'admin', manual = useMemo(() => manualDe(vendedor, admin), [vendedor, admin])
   // Sem o chat ligado, a aba funciona igual, só sem o cartão de perguntas.
   const { ligado: chat, abrir } = useAjuda()
   const [lidos, setLidos] = useGuardado('manual_lidos_' + user?.id, [])
