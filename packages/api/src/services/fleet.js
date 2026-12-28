@@ -498,7 +498,7 @@ async function agenciasDosModais(supabase, meios) {
   const operators = await activeFleetOperators(supabase);
   if (!meios.length || !operators.length) return operators;
   try {
-    const fora = await modaisDesligados(operators.map((o) => o.id), supabase);
+    const fora = await modaisDesligados(operators.map((o) => o.id), supabase, { exclusivos: meios.length < 2 });
     return operators.filter((o) => !meios.some((m) => fora.get(o.id)?.has(m)));
   } catch (err) {
     console.error('[fleet] elegibilidade por modal falhou, notificando todas:', err?.message);

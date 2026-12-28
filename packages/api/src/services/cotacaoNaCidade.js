@@ -3,6 +3,7 @@
 import { supabase } from '../supabase.js';
 import { agenciasParadas } from './catalogoAgencia.js';
 import { agenciasSemCotacao } from './mensalidade.js';
+import { donosDosServicos } from './escolhas.js';
 import { exigirQuemFaca, modaisDasCotacoes } from './modalidades.js';
 import { exigirAgencia, temAgencia } from './regionScope.js';
 
@@ -12,7 +13,9 @@ export const exigirQuemCote = (cidade) => exigirAgencia(supabase, cidade, naoRes
 /** O meio pedido (voo, buggy…) precisa ter quem faça na cidade e responda cotação. */
 export async function exigirQuemFacaCotacao(cidade, servico) {
   const meios = await modaisDasCotacoes([{ ...servico, id: 'pedido' }], supabase).then((m) => m.get('pedido'), () => new Set());
-  await exigirQuemFaca([{ cidade, meios }], naoRespondem);
+  // Serviço criado por agência vai para quem criou: não depende das outras.
+  const dono = servico?.service_id ? await donosDosServicos([servico]).catch(() => new Map([[1, 1]])) : new Map();
+  await exigirQuemFaca([{ cidade, meios, servico: dono.size ? null : servico }], naoRespondem);
 }
 
 /** Tira da vitrine da cidade o serviço sob cotação que ninguém responderia. */

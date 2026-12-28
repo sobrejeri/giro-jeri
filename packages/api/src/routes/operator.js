@@ -11,9 +11,9 @@ import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTou
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
-import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
+import { lojaSchema, lerLoja, lojaPublica, emMontagem, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, passeiosDaLoja, contarRotasLoja, rotasDaAgencia, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, nadaNaLoja, passeiosDaLoja, contarRotasLoja, rotasDaAgencia, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
@@ -21,6 +21,8 @@ import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
 import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
+import { agenciasPorEscolha, comecarPelaEscolha, nuncaTrabalhou, preferenciasDa } from '../services/escolhas.js';
+import { esquecerExclusivos, meiosExclusivos, modaisDesligados } from '../services/modalidades.js';
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA } from '../services/numeroEmUso.js';
@@ -44,7 +46,7 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
-import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, ESTADO_FORA, regiaoDaLinha } from '../services/regionScope.js';
+import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, servicosNoEstado, ESTADO_FORA, regiaoDaLinha } from '../services/regionScope.js';
 import { cidadesDasAgencias } from '../services/cidadeDaAgencia.js';
 import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
@@ -274,6 +276,8 @@ router.get('/:id/public', async (req, res, next) => {
         .eq('operator_id', data.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true),
     ]);
     const daTuriva = await passeiosDaLoja(data.id, { ordem, fora }).then((l) => l.filter((t) => t.na_loja), () => null);
+    // Loja sendo montada pela primeira vez: a prévia só mostra serviço depois da frota.
+    const semFrotaAinda = emMontagem(lerLoja(lojaRaw));
     const destacados = new Set((marcados || []).map((p) => p.entity_id));
 
     // Mensalidade vencida: a loja não recebe pedido novo até o admin registrar o pagamento.
@@ -311,7 +315,7 @@ router.get('/:id/public', async (req, res, next) => {
       .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
     const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
     const destaque = destaques ? new Set(destaques) : destacados;
-    const store_services = [...dela, ...outros].map((t) => ({ ...t, price_from: comPreco ? t.price_from : null, featured: destaque.has(t.id) }));
+    const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? t.price_from : null, featured: destaque.has(t.id) }));
     // No perfil, os destacados ("mais buscados") vêm antes. Com a mensalidade
     // vencida, o que é dela sai do ar.
     const services = [...(vencida ? [] : dela), ...outros].map((t) => ({ ...cartao(t, t.price_from), featured: destacados.has(t.id) }))
@@ -477,9 +481,11 @@ router.get('/store', async (req, res, next) => {
       const { garantirUsername } = await import('../services/usernameService.js');
       data.username = await garantirUsername(req.user.id);
     }
-    const store = lerLoja(data.store_settings);
+    const store = lerLoja(data.store_settings), montando = emMontagem(store);
     // Catálogo da Turiva; `na_loja` vem da tela Serviços (`por_servicos` avisa o painel).
-    const catalog = (await passeiosDaLoja(req.user.id, { ordem: store.tour_ids })).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null,
+    // Na primeira montagem nada está na loja antes da etapa da frota.
+    const fora = montando ? await nadaNaLoja() : await foraDaLoja(req.user.id);
+    const catalog = (await passeiosDaLoja(req.user.id, { ordem: store.tour_ids, fora })).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null,
       price_from: t.quote_only ? null : t.shared_price_per_person || null, na_loja: t.na_loja }));
     // Enquanto a agência não escolhe os destaques aqui, valem os do perfil.
     if (!store.destaque_ids) {
@@ -490,7 +496,22 @@ router.get('/store', async (req, res, next) => {
     // `sinal`: a escolha da porcentagem. Sem o SQL, não aparece no painel.
     const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id),
       taxa_pix: fracaoDoPix((await supabase.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value) } : null;
-    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: store.personalizada ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true });
+    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: store.personalizada && !montando ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true,
+      // Etapas em ordem: a dos serviços só fica pronta quando a agência a salva.
+      em_ordem: true, comeca_do_zero: montando && req.user.user_type === 'operator' && await nuncaTrabalhou(req.user.id),
+      // O recorte que a prévia usa (a loja no ar recebe o mesmo de GET /operator/:id).
+      previa: { vitrine_escolhida: true, veiculos_fora: fora?.veiculos || [], rotas_fora: fora?.rotas || [] } });
+  } catch (err) { next(err); }
+});
+
+// A agência chegou à etapa da frota sem nunca ter trabalhado: tudo começa desligado
+// e ela liga o que faz. Quem já atende fica como está.
+router.post('/store/comecar', async (req, res, next) => {
+  try {
+    if (req.vendedor || req.user.user_type !== 'operator') return res.status(403).json({ error: 'Apenas a agência monta a loja.' });
+    const novo = await nuncaTrabalhou(req.user.id);
+    if (novo) await comecarPelaEscolha(req.user.id);
+    res.json({ ok: true, novo });
   } catch (err) { next(err); }
 });
 
@@ -908,23 +929,15 @@ router.post('/recipient/anticipation', requireIndependentReceiving, async (req, 
 })
 
 // GET /api/operator/preferences
-// Preferências são opcionais (opt-in de quais serviços o operador executa).
+// O que a agência ligou e desligou (a regra de cada uma: services/escolhas.js).
 // Qualquer falha aqui — tabela faltando, RLS, coluna divergente — NÃO deve
 // quebrar as telas de Veículos/Passeios/Rotas: devolvemos lista vazia e o
 // frontend trata todos os serviços como "disponíveis" por padrão. O erro
 // real fica nos logs do Render pra investigação posterior.
 router.get('/preferences', async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('operator_service_preferences')
-      .select('entity_type, entity_id, is_active, notes')
-      .eq('operator_id', req.user.id);
-    if (error) {
-      console.error('[operator/preferences] supabase falhou op=%s code=%s msg=%s details=%s hint=%s',
-        req.user.id, error.code, error.message, error.details, error.hint);
-      return res.json([]);
-    }
-    res.json(data || []);
+    // Agência que começa pela escolha: o que ela não ligou já vem como desligado.
+    res.json(await preferenciasDa(req.user.id));
   } catch (err) {
     console.error('[operator/preferences] exception op=%s err=%s', req.user.id, err?.message);
     res.json([]);
@@ -946,12 +959,25 @@ export function decidirVeiculoAgencia({ ligar, restrito, pref }) {
   return { acao: 'gravar', linha: { is_active: true, notes: null } };
 }
 
-export function decidirModalAgencia({ ligar, pref }) {
+export const MEIO_EXCLUSIVO = 'Esta modalidade depende de liberação da Turiva. Fale com a administração.';
+// `naoLiberado`: meio exclusivo (helicóptero) que a Turiva não liberou para ela.
+export function decidirModalAgencia({ ligar, pref, naoLiberado = false }) {
+  if (ligar && naoLiberado) return { acao: 'negar', erro: MEIO_EXCLUSIVO };
   return decidirVeiculoAgencia({ ligar, restrito: false, pref });
+}
+const naoLiberada = (meios, slug, operatorId) => meios.exclusivos.some((m) => m.slug === slug && !m.liberadas.has(operatorId));
+// Quem desliga um meio não passa a fazer o exclusivo que nunca teve: os que estavam
+// fechados por falta de liberação ficam desligados de vez.
+async function fecharExclusivos(operatorId, antes) {
+  const { exclusivos } = await meiosExclusivos(), fechados = exclusivos.filter((m) => antes?.has(m.slug)).map((m) => m.slug);
+  if (!fechados.length) return;
+  const { data } = await supabase.from('service_modals').select('id').in('slug', fechados);
+  const { error } = await supabase.from('operator_service_preferences').upsert((data || []).map((m) => ({ operator_id: operatorId, entity_type: 'modal', entity_id: m.id, is_active: false, notes: MARCA_AGENCIA })), { onConflict: 'operator_id,entity_type,entity_id', ignoreDuplicates: true });
+  if (error) throw error;
 }
 
 async function gravarEscolhaAgencia(operatorId, type, entityId, pref, d, ligar) {
-  if (d.acao === 'negar') return { status: 403, body: { error: type === 'modal' ? 'Modalidade bloqueada pela administração.' : d.erro } };
+  if (d.acao === 'negar') return { status: 403, body: { error: type === 'modal' && d.erro !== MEIO_EXCLUSIVO ? 'Modalidade bloqueada pela administração.' : d.erro } };
   if (d.acao === 'nada') return { status: 200, body: { entity_type: type, entity_id: entityId, is_active: ligar, notes: pref?.notes ?? null } };
   const tabela = supabase.from('operator_service_preferences');
   const linha = {...d.linha, updated_at: new Date().toISOString()};
@@ -964,24 +990,58 @@ async function gravarEscolhaAgencia(operatorId, type, entityId, pref, d, ligar) 
   return {status:200,body:data};
 }
 async function escolhaDeVeiculoDaAgencia(operatorId, vehicleId, ligar, type='vehicle') {
-  let { data: v, error } = await supabase.from(type==='modal'?'service_modals':'vehicles').select(type==='modal'?'id,is_active':'id, requires_opt_in').eq('id', vehicleId).maybeSingle();
+  let { data: v, error } = await supabase.from(type==='modal'?'service_modals':'vehicles').select(type==='modal'?'id,slug,is_active':'id, requires_opt_in').eq('id', vehicleId).maybeSingle();
   if (type==='vehicle' && error?.code === '42703') ({ data: v, error } = await supabase.from('vehicles').select('id').eq('id', vehicleId).maybeSingle());
   if (error) throw error;
   if (!v || v.is_active===false) return { status: 404, body: { error: 'Item não encontrado' } };
   const { data: pref, error: prefErr } = await supabase.from('operator_service_preferences').select('is_active, notes')
     .eq('operator_id', operatorId).eq('entity_type', type).eq('entity_id', vehicleId).maybeSingle();
   if (prefErr) throw prefErr;
-  const d = type==='modal' ? decidirModalAgencia({ligar,pref}) : decidirVeiculoAgencia({ ligar, restrito: !!v.requires_opt_in, pref });
-  return gravarEscolhaAgencia(operatorId,type,vehicleId,pref,d,ligar);
+  if (type==='vehicle') return gravarEscolhaAgencia(operatorId,type,vehicleId,pref,decidirVeiculoAgencia({ ligar, restrito: !!v.requires_opt_in, pref }),ligar);
+  const antes = ligar ? null : (await modaisDesligados([operatorId])).get(operatorId);
+  const r = await gravarEscolhaAgencia(operatorId,type,vehicleId,pref,decidirModalAgencia({ligar,pref,naoLiberado:naoLiberada(await meiosExclusivos(),v.slug,operatorId)}),ligar);
+  if (r.status === 200 && !ligar) await fecharExclusivos(operatorId, antes);
+  return r;
+}
+// Agência nova que ainda não ligou nenhum passeio ou rota: não recebe pedido, e o
+// painel avisa (Operações).
+async function semServicoLigado(operatorId) {
+  if (!(await agenciasPorEscolha([operatorId])).size) return false;
+  const [ligou, dela] = await Promise.all([
+    supabase.from('operator_service_preferences').select('id').eq('operator_id', operatorId).in('entity_type', ['tour', 'transfer']).eq('is_active', true).limit(1),
+    supabase.from('tours').select('id').eq('owner_operator_id', operatorId).eq('is_active', true).limit(1),
+  ]);
+  return !ligou.error && !ligou.data?.length && !dela.data?.length;
 }
 router.get('/fleet-config', async (req,res,next)=>{
   try {
     if(req.vendedor) return res.status(403).json({error:'Apenas a agência configura a frota.'});
-    const [modais,perfil]=await Promise.all([supabase.from('service_modals').select('id,slug,name,description').eq('is_active',true).order('sort_order'),supabase.from('users').select('accepts_combos').eq('id',req.user.id).maybeSingle()]);
+    const [modais,perfil,exclusivos,naoFaz]=await Promise.all([supabase.from('service_modals').select('id,slug,name,description').eq('is_active',true).order('sort_order'),supabase.from('users').select('accepts_combos').eq('id',req.user.id).maybeSingle(),meiosExclusivos(),modaisDesligados([req.user.id])]);
     if(modais.error)throw modais.error;
     if(perfil.error)throw perfil.error;
-    res.json({modais:modais.data||[],aceita_combos:perfil.data?.accepts_combos!==false,editavel:req.user.user_type==='operator'});
+    // `liberado: false`: a agência não opera e só a Turiva libera (helicóptero).
+    const fechado=m=>naoLiberada(exclusivos,m.slug,req.user.id)&&!!naoFaz.get(req.user.id)?.has(m.slug);
+    res.json({modais:(modais.data||[]).map(m=>fechado(m)?{...m,liberado:false}:m),aceita_combos:perfil.data?.accepts_combos!==false,editavel:req.user.user_type==='operator',
+      ...(await semServicoLigado(req.user.id)?{sem_servico:true}:{})});
   }catch(err){next(err)}
+});
+
+// PUT /api/operator/preferences  { type: 'tour'|'transfer', ids, is_active }
+// "Ligar todos" de uma categoria: uma gravação só.
+const loteSchema = z.object({ type: z.enum(['tour', 'transfer']), ids: z.array(z.string().uuid()).min(1).max(200), is_active: z.boolean() }).strict();
+router.put('/preferences', async (req, res, next) => {
+  try {
+    if (req.vendedor) return res.status(403).json({ error: 'Apenas a agência configura o catálogo.' });
+    const p = loteSchema.safeParse(req.body || {});
+    if (!p.success) return res.status(400).json({ error: 'Lista de serviços inválida.' });
+    const { type, is_active } = p.data, ids = [...new Set(p.data.ids)];
+    if (is_active && !(await servicosNoEstado(supabase, req.user, type, ids))) return res.status(403).json({ error: ESTADO_FORA });
+    const { data, error } = await supabase.from('operator_service_preferences')
+      .upsert(ids.map((entity_id) => ({ operator_id: req.user.id, entity_type: type, entity_id, is_active, updated_at: new Date().toISOString() })), { onConflict: 'operator_id,entity_type,entity_id' })
+      .select('entity_type, entity_id, is_active, notes');
+    if (error) throw error;
+    res.json(data || []);
+  } catch (err) { next(err); }
 });
 
 // PUT /api/operator/preferences/:type/:id
@@ -1005,6 +1065,7 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
 
     if (['vehicle','modal'].includes(type) && req.user.user_type === 'operator') {
       const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false, type);
+      if (type === 'vehicle') esquecerExclusivos();
       return res.status(r.status).json(r.body);
     }
 

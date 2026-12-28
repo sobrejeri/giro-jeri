@@ -14,7 +14,7 @@ import {
   AlertTriangle, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal,
   Clock, Users, MapPin, Car, Phone, UserCheck, Pencil, FileText,
   MessageCircle, Send, Download, ShoppingBag, Hourglass, Loader2,
-  CheckCircle2, TrendingUp, TrendingDown, Star, AlertCircle, XCircle, Package, Play,
+  CheckCircle2, TrendingUp, TrendingDown, Star, Store, AlertCircle, XCircle, Package, Play,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { pendenciasPasseios } from '../lib/pendencias'
@@ -544,6 +544,9 @@ export default function Dashboard() {
     staleTime: 5 * 60_000,
   })
 
+  // Agência nova: diz se ela ainda não ligou nenhum serviço.
+  const { data: frota } = useQuery({ queryKey: ['fleet-config'], queryFn: () => api.getFleetConfig(), enabled: user?.user_type === 'operator', staleTime: 60_000 })
+
   const { data: reputation } = useQuery({
     queryKey: ['operator-reviews'],
     queryFn:  () => api.getReviews(),
@@ -788,6 +791,11 @@ export default function Dashboard() {
 
       {/* ── Hoje + próxima saída (no lugar dos 4 cartões de contagem) ── */}
       {/* Novas solicitações em destaque no topo (aceitar sem precisar abrir a aba "Novas"). */}
+      {frota?.sem_servico && <Link to="/loja" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><Store size={19} className="text-brand" aria-hidden="true"/></span>
+        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Escolha com o que a sua agência trabalha</span><span className="block text-[13px] text-white/65">Marque a frota e ligue os passeios e translados: só chegam pedidos do que você faz.</span></span>
+        <ChevronRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
+      </Link>}
       {!vencida && <NovasSolicitacoes onAbrirNovas={() => { abrirNovas(); setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }} />}
       <ResumoHoje reservas={listaFiltrada && agendaInteira ? filaSaidas : allBooks} reservasDaFila={listaFiltrada && agendaInteira ? filaSaidas : allBooks} onDespachar={setAssign} onIniciar={(bk) => setConfirmStart(bk)} onConcluir={(bk) => setConfirmComplete(bk)} soConcluir={vencida} reputacao={repSummary?.rating_count > 0 ? repSummary : null} />
 

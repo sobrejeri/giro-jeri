@@ -4,6 +4,7 @@
 // e fecha sozinha conforme esses cadastros mudam. Veículo não entra: ele é da
 // agência, que o leva a qualquer cidade que atende.
 import { supabase } from '../supabase.js';
+import { leitorDeEscolhas } from './escolhas.js';
 import { modaisDesligados } from './modalidades.js';
 import { regiaoDaLinha } from './regionScope.js';
 
@@ -14,26 +15,30 @@ let guardado = null;   // { em, promessa }
  * Conta pura. `agencias`: só as que podem aceitar pedidos hoje, com as cidades
  * delas; `semCotacao`: as que não respondem cotação; `sobCotacao`: os serviços
  * sem preço fixo, que só valem onde há quem responda; `semMeio`: as modalidades
- * que cada agência desligou (passeio de buggy não abre a cidade de quem só voa).
+ * que cada agência não faz (passeio de buggy não abre a cidade de quem só voa);
+ * `desligado`: (agência, tipo, serviço) → ela não escolheu ou desligou o serviço.
  */
-export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, rotas, categorias, agencias, vagas, semCotacao = [], sobCotacao = new Set(), semMeio = new Map() }) {
+export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, rotas, categorias, agencias, vagas, semCotacao = [], sobCotacao = new Set(), semMeio = new Map(), desligado = () => false }) {
   const caladas = new Set(semCotacao), lista = (agencias || []).map((u) => ({ id: u.id, cidades: new Set(u.region_ids || []) }));
-  const comCotacao = new Set(lista.filter((u) => !caladas.has(u.id)).flatMap((u) => [...u.cidades]));
+  // Agência que não trabalha com meio nenhum (acabou de entrar) não responde cotação.
+  const meios = [...new Set([...(categorias || []).map((c) => c.modal), ...(rotas || []).map((r) => r.transfers?.modal)].filter(Boolean))];
+  const semTrabalho = (u) => meios.length > 0 && meios.every((m) => semMeio.get(u.id)?.has(m));
+  const comCotacao = new Set(lista.filter((u) => !caladas.has(u.id) && !semTrabalho(u)).flatMap((u) => [...u.cidades]));
   const categoria = new Map((categorias || []).map((c) => [c.id, c]));
   // Estacionamento: quem atende é o dono da vaga, então não depende de agência.
   const atendidas = new Set((vagas || []).map((v) => v.region_id).filter(Boolean));
   // Serviço de agência vale onde ele foi cadastrado E a agência ainda atende.
-  const somar = (s, dono, ids, meio) => {
-    const quem = lista.filter((u) => (!dono || u.id === dono) && !(sobCotacao.has(s.id) && caladas.has(u.id)) && !semMeio.get(u.id)?.has(meio));
+  const somar = (tipo, s, dono, ids, meio) => {
+    const quem = lista.filter((u) => (dono ? u.id === dono : !desligado(u.id, tipo, s.id)) && !(sobCotacao.has(s.id) && caladas.has(u.id)) && !semMeio.get(u.id)?.has(meio));
     for (const id of ids) if (quem.some((u) => u.cidades.has(id))) atendidas.add(id);
   };
   for (const p of passeios || []) {
     if (!passeiosVisiveis.has(p.id)) continue;
     const cats = [p.category_id, ...(p.category_ids || [])].filter(Boolean);
     // Passeio da Turiva segue os municípios das categorias (migration 103).
-    somar(p, p.owner_operator_id, p.owner_operator_id ? regiaoDaLinha(p) : cats.flatMap((c) => categoria.get(c)?.region_ids || []), categoria.get(p.category_id)?.modal);
+    somar('tour', p, p.owner_operator_id, p.owner_operator_id ? regiaoDaLinha(p) : cats.flatMap((c) => categoria.get(c)?.region_ids || []), categoria.get(p.category_id)?.modal);
   }
-  for (const r of rotas || []) if (rotasVisiveis.has(r.id)) somar(r, r.owner_operator_id, regiaoDaLinha(r.transfers), r.transfers?.modal);
+  for (const r of rotas || []) if (rotasVisiveis.has(r.id)) somar('transfer', r, r.owner_operator_id, regiaoDaLinha(r.transfers), r.transfers?.modal);
   return { atendidas, comCotacao };
 }
 
@@ -41,19 +46,19 @@ async function calcular(db) {
   // Importadas aqui: as rotas usam serviços, e não o contrário.
   const [{ listarPasseios }, { listarRotas }, { agenciasParadas }, { agenciasSemCotacao }] = await Promise.all([import('../routes/tours.js'), import('../routes/transfers.js'), import('./catalogoAgencia.js'), import('./mensalidade.js')]);
   const ler = async (consulta) => { const { data, error } = await consulta; if (error) throw error; return data || []; };
-  const [vp, vr, passeios, rotas, categorias, vagas, ativas, paradas, semCotacao, semMeio] = await Promise.all([
+  const [vp, vr, passeios, rotas, categorias, vagas, ativas, paradas, semCotacao, semMeio, desligado] = await Promise.all([
     listarPasseios({}), listarRotas({}, { repetidas: true }),
     ler(db.from('tours').select('id, owner_operator_id, region_id, region_ids, category_id, category_ids').eq('is_active', true)),
     ler(db.from('transfer_routes').select('id, owner_operator_id, transfers ( region_id, region_ids, modal )').eq('is_active', true)),
     ler(db.from('categories').select('id, region_ids, modal')),
     ler(db.from('parking_lots').select('region_id').eq('is_active', true)),
     ler(db.from('users').select('id, region_ids').eq('user_type', 'operator').eq('is_active', true)),
-    agenciasParadas(), agenciasSemCotacao(), modaisDesligados(null, db),
+    agenciasParadas(), agenciasSemCotacao(), modaisDesligados(null, db), leitorDeEscolhas(null, db),
   ]);
   const fora = new Set(paradas), agencias = ativas.filter((u) => !fora.has(u.id));
   const ids = (l) => new Set((l || []).map((x) => x.id));
   return regioesAtendidas({ passeiosVisiveis: ids(vp), rotasVisiveis: ids(vr), passeios, rotas, categorias, agencias, vagas,
-    semCotacao, semMeio, sobCotacao: ids([...(vp || []), ...(vr || [])].filter((x) => x.quote_only)) });
+    semCotacao, semMeio, desligado, sobCotacao: ids([...(vp || []), ...(vr || [])].filter((x) => x.quote_only)) });
 }
 
 /** { atendidas, comCotacao }, guardado por 1 minuto. */

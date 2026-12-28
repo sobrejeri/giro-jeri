@@ -33,6 +33,7 @@ const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || '') })
 // novos ficam escondidos e não são enviados).
 const corpoDe = (f, completo, sinal) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
   ...(completo ? { nome: f.nome || '' } : {}), ...(sinal?.completo ? { sinal_pct: f.sinal_pct } : {}) })
+const FROTA = 6 // posição da etapa "Frota e serviços opcionais" na montagem
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
 export default function MinhaLoja() {
@@ -57,7 +58,7 @@ export default function MinhaLoja() {
   useEffect(() => {
     if (data?.store && !form) setForm(paraForm(data.store))
   }, [data, form])
-  const campoZap = useRef(null)
+  const campoZap = useRef(null), vitrineAntes = useRef(null)
   const [erroZap, setErroZap] = useState(false)
   // O aviso aparece flutuando: antes ficava no fim do formulário, fora da tela.
   useEffect(() => {
@@ -86,6 +87,16 @@ export default function MinhaLoja() {
     onError: falhou('Não foi possível salvar.'),
   })
   const regioes = useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
+  // Agência que nunca trabalhou: ao chegar na etapa da frota, o servidor deixa tudo
+  // desligado para ela escolher. Enquanto isso, a etapa espera.
+  const zerar = useMutation({ mutationFn: () => api.comecarLoja(), onSuccess: async () => {
+    qc.setQueryData(['minha-loja'], old => old && { ...old, comeca_do_zero: false })
+    await Promise.all(['operator-prefs', 'fleet-config', 'minha-loja'].map(k => qc.invalidateQueries({ queryKey: [k] }))) } })
+  const naFrota = montando && etapa === FROTA && data?.comeca_do_zero === true
+  useEffect(() => { if (naFrota && zerar.isIdle) zerar.mutate() }, [naFrota, zerar])
+  // Ligou ou desligou serviço: a prévia busca de novo.
+  const naVitrine = (data?.catalog || []).filter(t => t.na_loja).map(t => t.id).join()
+  useEffect(() => { if (naVitrine !== vitrineAntes.current) { if (vitrineAntes.current !== null) setVersao(v => v + 1); vitrineAntes.current = data ? naVitrine : null } }, [naVitrine, data])
   const [frotaPronta,setFrotaPronta]=useState(false),[regioesSujas,setRegioesSujas]=useState(false)
   const locais=regioesDoCatalogo(regioes.data)
   const regioesOk=regioes.isSuccess&&!regioes.isFetching&&!regioesSujas&&locais.cidades.length>0
@@ -188,7 +199,9 @@ export default function MinhaLoja() {
   const faltam = passos.filter(([ok]) => !ok)
   // O que a prévia mostra agora: o salvo mais o que está sendo editado.
   const { tour_ids, destaque_ids, ...salvo } = data.store // eslint-disable-line no-unused-vars
-  const rascunho = { ...salvo, ...corpo(), sinal_pct: data.sinal?.completo ? form.sinal_pct : 15, instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
+  // `previa` (servidor novo): o que ficou de fora em Serviços, para a prévia não
+  // mostrar o que a agência ainda não ligou.
+  const rascunho = { ...salvo, ...data.previa, ...corpo(), sinal_pct: data.sinal?.completo ? form.sinal_pct : 15, instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
   const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ...(data.sinal && personalizada ? [['pagamento', 'Pagamento']] : []), ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
@@ -242,14 +255,19 @@ export default function MinhaLoja() {
   // Montagem em etapas: só conta o que já está salvo.
   const plural = passeiosNaLoja === 1 ? '1 passeio' : `${passeiosNaLoja} passeios`
   const logoOk = !!perfil?.profile_photo_url || semPerfil
+  const frotaOk = data.store.frota_conferida === true
+  // Servidor sem `em_ordem` ainda não guarda a confirmação dos serviços.
+  const servicosOk = frotaOk && temServico && (data.em_ordem ? data.store.servicos_conferidos === true : true)
   const etapas = [
     { titulo: 'Contato', feita: !!data.store.whatsapp, ok: zapOk, falta: 'Informe o WhatsApp da agência com DDD.', resumo: mascara(data.store.whatsapp || ''), conteudo: camposContato },
     { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
     { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.estados.join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
-    { titulo: 'Frota e serviços opcionais', feita: data.store.frota_conferida===true, ok: frotaPronta, falta: 'Confira as modalidades e os veículos liberados.', resumo: 'Frota conferida', conteudo: <Servicos embutido somenteFrota onPronto={setFrotaPronta}/> },
-    { titulo: personalizada?'Passeios e translados':'Passeios', feita: temServico, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: <>{regioesOk&&porServicos&&<Servicos embutido/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+    { titulo: 'Frota e serviços opcionais', feita: frotaOk, ok: frotaPronta && !naFrota, falta: 'Ligue uma modalidade e marque pelo menos um veículo para continuar.', resumo: 'Frota conferida',
+      conteudo: zerar.isError ? <div className="rounded-xl bg-red-50 p-4"><p role="alert" className="text-sm font-semibold text-red-700">Não foi possível abrir a escolha da frota.</p><button type="button" onClick={() => zerar.mutate()} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>
+        : naFrota ? <PageSpinner/> : <Servicos embutido somenteFrota onPronto={setFrotaPronta}/> },
+    { titulo: personalizada?'Passeios e translados':'Passeios', feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<Servicos embutido/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
   const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }
@@ -260,7 +278,10 @@ export default function MinhaLoja() {
     return <PageSpinner />
   }
   function continuar(n) {
-    if(etapas[n-1]?.titulo==='Frota e serviços opcionais'&&frotaPronta)return salvar.mutate({...corpo(),frota_conferida:true},{onSuccess:()=>setEtapa(seguinte(n))})
+    // Frota e serviços: salvar é a confirmação da agência. A frota muda o que entra
+    // na loja, então os números são lidos de novo antes de seguir.
+    const confirma = n === FROTA && frotaPronta ? { frota_conferida: true } : n === FROTA + 1 && data.em_ordem ? { servicos_conferidos: true } : null
+    if (confirma) return salvar.mutate({ ...corpo(), ...confirma }, { onSuccess: async () => { if (n === FROTA) await refetch(); setEtapa(seguinte(n)) } })
     if (!zapOk) return pedirZap()
     if (!pendente) return setEtapa(seguinte(n))
     salvar.mutate(corpo(), { onSuccess: () => setEtapa(seguinte(n)) })

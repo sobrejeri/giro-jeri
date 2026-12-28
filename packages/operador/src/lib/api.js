@@ -342,6 +342,9 @@ export const api = {
 
   // Preferências do operador (opt-in por serviço)
   getPreferences: () => request('/api/operator/preferences'),
+  // Vários de uma vez ("Ligar todos"): type = tour | transfer.
+  setPreferences: (type, ids, is_active) => request('/api/operator/preferences', { method: 'PUT', body: { type, ids, is_active } }),
+  comecarLoja: () => request('/api/operator/store/comecar', { method: 'POST' }),
   getFleetConfig: () => request('/api/operator/fleet-config'),
   setPreference:  (type, entityId, isActive) =>
     request(`/api/operator/preferences/${type}/${entityId}`, {

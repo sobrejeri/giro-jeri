@@ -20,7 +20,7 @@ function Linha({ t, detalhe, children }) {
 // O que aparece na loja se decide na tela Serviços: aqui fica só o resumo.
 const TIPOS = [['passeios', 'Passeios', Compass], ['rotas', 'Rotas', RouteIcon], ['veiculos', 'Veículos', Car]]
 export function ServicosNaLoja({ personalizada, proprios }) {
-  const { contagem, soFixos, carregando } = useServicosLigados()
+  const { contagem, soFixos, carregando } = useServicosLigados({ porEstado: true })
   return <section className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="O que aparece na loja">
     <div className="px-2 pb-3 pt-2"><h2 className="text-[16px] font-bold leading-tight">O que aparece na loja</h2>
       <p className="mt-1 text-[13px] leading-relaxed text-white/65">Você escolhe em <strong className="text-white">Serviços</strong>: ligou lá, aparece na loja; desligou, sai e os pedidos dele no site da Turiva param de chegar.{soFixos && ' No plano Essencial, só os de valor fixo.'}{personalizada && ' O cliente vê os que atendem a cidade escolhida em “Saindo de”.'}</p></div>

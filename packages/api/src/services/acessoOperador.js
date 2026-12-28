@@ -4,6 +4,7 @@
 import crypto from 'crypto';
 import { supabase } from '../supabase.js';
 import { validateBrDoc } from '../lib/document.js';
+import { comecarPelaEscolha, nuncaTrabalhou } from './escolhas.js';
 
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 export const emailDeAcesso = (documento) => `${soDigitos(documento)}@op.girojeri.app`;
@@ -77,10 +78,18 @@ export async function contaDoOperador(alvo, senha, db = supabase) {
 
 // Cria a conta do painel da agência aprovada. A senha nasce aleatória: quem
 // define é a agência, pelo link de primeiro acesso.
+/**
+ * Agência que acabou de entrar: nada ligado até ela escolher frota e serviços. A conta
+ * já existe, então falha aqui vira registro: na montagem da loja a regra é refeita.
+ */
+export async function agenciaNova(id, db = supabase) {
+  try { if (await nuncaTrabalhou(id, db)) await comecarPelaEscolha(id, db); } catch (e) { console.error('[agencia] começo com tudo desligado falhou:', e?.message); }
+}
 export async function criarOperador({ perfil, tipo = 'operator' }, db = supabase) {
   const { data: auth, error } = await db.auth.admin.createUser({ email: emailDeAcesso(perfil.document_number), password: crypto.randomBytes(24).toString('base64url'), email_confirm: true });
   if (error) throw Object.assign(new Error(error.message), { status: 409 });
   const { data, error: e2 } = await db.from('users').insert({ ...perfil, auth_id: auth.user.id, user_type: tipo }).select('id, full_name, username, phone').single();
   if (e2) { await db.auth.admin.deleteUser(auth.user.id); throw e2; }
+  if (tipo === 'operator') await agenciaNova(data.id, db);
   return data;
 }

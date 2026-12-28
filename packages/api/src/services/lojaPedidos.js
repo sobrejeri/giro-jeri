@@ -7,6 +7,7 @@ import { lerLoja, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
+import { catalogoDaTuriva, lerTudo, preferenciasDa } from './escolhas.js';
 import { modaisDesligados, servicosDosModais } from './modalidades.js';
 import { cotacoesDesligadas } from './servicoDesligado.js';
 import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, REGIAO_FORA } from './regionScope.js';
@@ -45,18 +46,38 @@ export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(
   return { id: cotacao_id, agencia: a };
 }
 
-// O que aparece na loja sai de um lugar só: a tela Serviços. Sem linha lá, está
-// ligado. Aqui, o que ficou de fora: passeios, rotas e veículos desligados, os
-// veículos restritos que o admin não liberou para ela e tudo o que é de uma
-// modalidade desligada em Meu catálogo → Veículos (`doMeio`: vale também para o
-// que a própria agência criou).
-export async function foraDaLoja(operatorId, db = supabase) {
-  const [prefs, restritos] = await Promise.all([
-    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['tour', 'vehicle', 'transfer']),
-    db.from('vehicles').select('id').eq('requires_opt_in', true),
+// Com que veículos se faz cada serviço: Map('tour:<id>' | 'transfer:<id>' → [veículo]).
+// Só os de transporte e no ar; opcional (guia, fotógrafo) não leva ninguém. Fica de
+// fora do mapa (não depende da frota) o passeio sem preço por veículo e a rota de um
+// meio que ainda não tem veículo. Rota sem preço por veículo aceita qualquer um do
+// meio dela que faça translado, os da Turiva e os da própria agência (`dono`).
+export async function veiculosDosServicos(dono = null, db = supabase) {
+  const [regras, veiculos, rotas, translados] = await Promise.all([
+    lerTudo(() => db.from('vehicle_pricing_rules').select('id, service_type, service_id, vehicle_id').eq('is_active', true)),
+    lerTudo(() => db.from('vehicles').select('id, modal, is_transport, is_transfer_allowed, owner_operator_id, approval_status').eq('is_active', true)),
+    lerTudo(() => db.from('transfer_routes').select('id, transfer_id, owner_operator_id').is('owner_operator_id', null)),
+    lerTudo(() => db.from('transfers').select('id, modal')),
   ]);
-  if (prefs.error) return null;
-  const de = (tipo, ligado) => (prefs.data || []).filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
+  const frota = veiculos.filter((v) => v.is_transport !== false), servem = new Set(frota.map((v) => v.id)), por = new Map();
+  for (const r of regras) if (r.service_id && servem.has(r.vehicle_id)) { const k = `${r.service_type}:${r.service_id}`; por.set(k, [...(por.get(k) || []), r.vehicle_id]); }
+  const meio = new Map(translados.map((t) => [t.id, t.modal])), livres = frota.filter((v) => v.is_transfer_allowed !== false && (!v.owner_operator_id || (v.owner_operator_id === dono && v.approval_status === 'approved')));
+  for (const r of rotas) if (!por.has(`transfer:${r.id}`)) { const m = meio.get(r.transfer_id), ids = livres.filter((v) => !m || !v.modal || v.modal === m).map((v) => v.id); if (ids.length) por.set(`transfer:${r.id}`, ids); }
+  return por;
+}
+
+// O que aparece na loja sai de um lugar só: a tela Serviços (a regra de cada agência
+// está em escolhas.js). Aqui, o que ficou de fora: passeios, rotas e veículos
+// desligados, os veículos restritos que o admin não liberou para ela, o serviço que
+// nenhum veículo da frota dela faz e tudo o que é de uma modalidade que ela não opera
+// (`doMeio`: vale também para o que a própria agência criou).
+export async function foraDaLoja(operatorId, db = supabase) {
+  const [prefs, restritos, frota] = await Promise.all([
+    preferenciasDa(operatorId, db).catch((e) => { console.error('[loja] preferências:', e?.message); return null; }),
+    db.from('vehicles').select('id').eq('requires_opt_in', true),
+    veiculosDosServicos(operatorId, db),
+  ]);
+  if (!prefs) return null;
+  const de = (tipo, ligado) => prefs.filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
   const liberados = new Set(de('vehicle', true));
   const semLiberacao = (restritos.data || []).map((v) => v.id).filter((id) => !liberados.has(id));
   // Meio desligado: some da vitrine e não passa na compra. Aqui a falha de leitura
@@ -70,12 +91,19 @@ export async function foraDaLoja(operatorId, db = supabase) {
     porModal = (data || []).map((v) => v.id);
   }
   const juntar = (...l) => [...new Set(l.flat())];
-  return { passeios: juntar(de('tour', false), doMeio.passeios), rotas: juntar(de('transfer', false), doMeio.rotas),
-    veiculos: juntar(de('vehicle', false), semLiberacao, porModal), doMeio: juntar(doMeio.passeios, doMeio.rotas) };
+  const veiculos = juntar(de('vehicle', false), semLiberacao, porModal), semVeiculo = new Set(veiculos);
+  const semFrota = (tipo) => [...frota].filter(([k, ids]) => k.startsWith(tipo + ':') && ids.every((id) => semVeiculo.has(id))).map(([k]) => k.slice(tipo.length + 1));
+  return { passeios: juntar(de('tour', false), doMeio.passeios, semFrota('tour')), rotas: juntar(de('transfer', false), doMeio.rotas, semFrota('transfer')),
+    veiculos, doMeio: juntar(doMeio.passeios, doMeio.rotas) };
+}
+/** Loja que ainda não passou pela etapa da frota: nada da Turiva aparece nela. */
+export async function nadaNaLoja(db = supabase) {
+  const [turiva, veiculos] = await Promise.all([catalogoDaTuriva(db), lerTudo(() => db.from('vehicles').select('id, owner_operator_id').is('owner_operator_id', null))]);
+  return { ...turiva, veiculos: veiculos.map((v) => v.id), doMeio: [] };
 }
 
 // Catálogo de passeios da Turiva visto pela agência: `na_loja` = ligado em
-// Serviços (no plano Essencial, só os de valor fixo); o de modalidade desligada nem
+// Serviços e com veículo na frota (no plano Essencial, só os de valor fixo); o de modalidade desligada nem
 // entra na lista, como na tela Serviços. `ordem` é a arrumação feita
 // em "Minha loja"; o que não está nela segue a ordem do catálogo.
 export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } = {}) {

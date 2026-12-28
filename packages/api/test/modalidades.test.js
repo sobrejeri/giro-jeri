@@ -21,7 +21,7 @@ const BASE = {
   tours: [{ id: 'voo', category_id: 'c-voo', is_active: true, quote_only: true }, { id: 'buggy', category_id: 'c-buggy', is_active: true }, { id: 'proprio', category_id: 'c-buggy', is_active: true, owner_operator_id: AR, approval_status: 'approved' }],
   transfers: [{ id: 't-heli', modal: 'aereo', region_id: 'jeri' }, { id: 't-van', modal: 'terrestre', region_id: 'jeri' }],
   transfer_routes: [{ id: 'r-heli', transfer_id: 't-heli', is_active: true }, { id: 'r-van', transfer_id: 't-van', is_active: true }],
-  vehicles: [{ id: 'v-heli', name: 'Helicóptero (até 3 passageiros)', modal: 'aereo', is_transport: true }, { id: 'v-buggy', name: 'Buggy', modal: 'terrestre', is_transport: true }, { id: 'v-guia', name: 'Guia', modal: 'terrestre', is_transport: false }],
+  vehicles: [{ id: 'v-heli', name: 'Helicóptero (até 3 passageiros)', modal: 'aereo', is_transport: true, is_active: true }, { id: 'v-buggy', name: 'Buggy', modal: 'terrestre', is_transport: true, is_active: true }, { id: 'v-guia', name: 'Guia', modal: 'terrestre', is_transport: false, is_active: true }],
 }
 function banco(mais = {}, erros = {}) {
   const tabelas = { ...BASE, ...mais }

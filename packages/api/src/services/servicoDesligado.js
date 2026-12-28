@@ -1,9 +1,10 @@
 // Serviço da Turiva que a agência desligou na tela Serviços: além de sair da loja
 // dela (foraDaLoja, em lojaPedidos.js), os pedidos dele feitos no site oficial
-// deixam de chegar — na lista, nos avisos e no aceite. Sem linha na tabela, está
-// ligado. Não passam por aqui: o que a própria agência criou, os pedidos da loja
-// dela e o que ela já aceitou. Falha de leitura nunca esconde pedido.
+// deixam de chegar — na lista, nos avisos e no aceite. O que vale para cada agência
+// está em escolhas.js. Não passam por aqui: o que a própria agência criou, os pedidos
+// da loja dela e o que ela já aceitou. Falha de leitura nunca esconde pedido.
 import { supabase } from '../supabase.js';
+import { agenciasPorEscolha, donosDosServicos, preferenciasDa } from './escolhas.js';
 import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { servicosDoOperador } from './prioridadeAgencia.js';
 
@@ -23,23 +24,29 @@ async function emLotes(ids, ler) {
   return linhas;
 }
 
-// Passeios e rotas que esta agência desligou: Set('tour:<id>' | 'transfer:<id>').
+// Passeios e rotas que esta agência não faz: Set('tour:<id>' | 'transfer:<id>').
 async function desligadosDe(operatorId, db) {
-  const { data, error } = await db.from('operator_service_preferences').select('entity_type, entity_id')
-    .eq('operator_id', operatorId).eq('is_active', false).in('entity_type', ['tour', 'transfer']);
-  if (error) throw error;
-  return new Set((data || []).map((p) => `${p.entity_type}:${p.entity_id}`));
+  return new Set((await preferenciasDa(operatorId, db)).filter((p) => ['tour', 'transfer'].includes(p.entity_type) && p.is_active === false).map((p) => `${p.entity_type}:${p.entity_id}`));
 }
 
-// Quais agências desligaram algum destes serviços. Set(operator_id).
+// Quais agências não fazem algum destes serviços. Set(operator_id).
 export async function quemDesligou(servicos, db = supabase) {
   const lista = (servicos || []).filter((s) => s?.service_id && ['tour', 'transfer'].includes(s.service_type));
   if (!lista.length) return new Set();
   try {
     const quais = new Set(lista.map(chave));
-    const linhas = await emLotes(unicos(lista.map((s) => s.service_id)), (ids) => db.from('operator_service_preferences')
-      .select('operator_id, entity_type, entity_id').eq('is_active', false).in('entity_id', ids));
-    return new Set(linhas.filter((p) => quais.has(`${p.entity_type}:${p.entity_id}`)).map((p) => p.operator_id));
+    const [linhas, escolhem] = await Promise.all([
+      emLotes(unicos(lista.map((s) => s.service_id)), (ids) => db.from('operator_service_preferences').select('operator_id, entity_type, entity_id, is_active').in('entity_id', ids)),
+      agenciasPorEscolha(null, db),
+    ]);
+    const deles = linhas.filter((p) => quais.has(`${p.entity_type}:${p.entity_id}`));
+    const fora = new Set(deles.filter((p) => p.is_active === false).map((p) => p.operator_id));
+    if (escolhem.size) {
+      // Agência nova: precisa ter ligado todos, menos os que ela mesma criou.
+      const ligou = new Set(deles.filter((p) => p.is_active !== false).map((p) => `${p.operator_id}|${p.entity_type}:${p.entity_id}`)), donos = await donosDosServicos(lista, db);
+      for (const id of escolhem) if ([...quais].some((k) => !ligou.has(`${id}|${k}`) && donos.get(k) !== id)) fora.add(id);
+    }
+    return fora;
   } catch (e) { falhou('leitura de quem desligou', e); return new Set(); }
 }
 
@@ -90,7 +97,8 @@ export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
   const lista = unicos(ids);
   if (!lista.length) return new Set();
   try {
-    const [off, fora] = await Promise.all([desligadosDe(operatorId, db), modaisDesligados([operatorId], db)]), semMeio = fora.get(operatorId);
+    const [off, ...semMeios] = await Promise.all([desligadosDe(operatorId, db), modaisDesligados([operatorId], db), modaisDesligados([operatorId], db, { exclusivos: false })]);
+    const [semMeio, desligou] = semMeios.map((m) => m.get(operatorId));
     if (!semMeio && ![...off].some((k) => k.startsWith(service_type))) return new Set();
     const pares = tipo === 'passeio' ? [] : await trechosDoGrupo(lista, db);
     const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, ${coluna}${mais}`).in('id', l)))
@@ -98,7 +106,9 @@ export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
     const grupo = new Map(pares.map((p) => [p.quote_id, p.group_id])), rotaDoGrupo = new Map(cotacoes.filter((q) => q.service_id && grupo.has(q.id)).map((q) => [grupo.get(q.id), q.service_id]));
     for (const q of cotacoes) q.service_id ||= rotaDoGrupo.get(grupo.get(q.id));
     const meios = semMeio ? await modaisDasCotacoes(cotacoes, db) : new Map();
-    const candidatas = cotacoes.filter((q) => (q.service_id && off.has(chave(q))) || [...(meios.get(q.id) || [])].some((m) => semMeio.has(m)));
+    // Pedido combinado (buggy + helicóptero): a falta de liberação do voo não conta.
+    const naoFaz = (pedidos) => [...(pedidos || [])].some((m) => (pedidos.size > 1 ? desligou : semMeio)?.has(m));
+    const candidatas = cotacoes.filter((q) => (q.service_id && off.has(chave(q))) || naoFaz(meios.get(q.id)));
     if (!candidatas.length) return new Set();
     const minhas = await servicosDoOperador(operatorId, candidatas, db);
     const desligadas = new Set(candidatas.filter((q) => !minhas.has(q.service_id)).map((q) => q.id));

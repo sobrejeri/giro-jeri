@@ -46,6 +46,14 @@ export async function servicoNoEstado(db,user,tipo,id){
  if(tipo==='tour')return (await filtrarPasseiosDaRegiao(db,user,[data],ids)).length>0;
  return (await filtrarRotasDaRegiao(db,user,[data],ids)).length>0;
 }
+/** Vários de uma vez: todos os passeios (ou rotas) são do estado da agência? */
+export async function servicosNoEstado(db,user,tipo,lista){
+ if(user?.user_type==='admin')return true;
+ const {data,error}=await db.from(tipo==='tour'?'tours':'transfer_routes').select('*').in('id',lista).neq('is_active',false);
+ if(error)throw error;
+ const {ids}=await regioesDosEstadosAgencia(db,user);
+ return (await (tipo==='tour'?filtrarPasseiosDaRegiao:filtrarRotasDaRegiao)(db,user,data||[],ids)).length===lista.length;
+}
 export function podeAtenderRegiao(set, regionId) {
   return set === null || (!!regionId && set.has(regionId));
 }

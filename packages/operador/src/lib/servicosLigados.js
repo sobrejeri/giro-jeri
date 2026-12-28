@@ -14,9 +14,10 @@ export function useServicosLigados({ porEstado=false, somenteFrota=false }={}) {
   const prefs = useQuery({ queryKey: ['operator-prefs'], queryFn: () => api.getPreferences() })
   const catalogo = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo(), staleTime: 60_000 })
   const soFixos = catalogo.data?.so_fixos === true
-  const dados = useMemo(() => servicosLigados({ passeios: somenteFrota?[]:porEstado?estadual.data?.passeios:passeios.data, rotas: somenteFrota?[]:porEstado?estadual.data?.rotas:rotas.data, veiculos: porEstado&&!somenteFrota?estadual.data?.veiculos:veiculos.data, prefs: prefs.data, soFixos, modais: modais.data?.modais }),
-    [porEstado,somenteFrota,estadual.data,passeios.data,rotas.data,veiculos.data,prefs.data,soFixos,modais.data])
-  const fontes = somenteFrota ? [veiculos,prefs,catalogo] : porEstado ? [estadual,prefs,catalogo,modais] : [passeios,rotas,veiculos,prefs,modais]
+  const proprios = useMemo(() => (catalogo.data?.veiculos || []).filter((v) => v.status === 'approved' && v.is_active), [catalogo.data])
+  const dados = useMemo(() => servicosLigados({ passeios: somenteFrota?[]:porEstado?estadual.data?.passeios:passeios.data, rotas: somenteFrota?[]:porEstado?estadual.data?.rotas:rotas.data, veiculos: porEstado&&!somenteFrota?estadual.data?.veiculos:veiculos.data, prefs: prefs.data, soFixos, modais: modais.data?.modais, proprios }),
+    [porEstado,somenteFrota,estadual.data,passeios.data,rotas.data,veiculos.data,prefs.data,soFixos,modais.data,proprios])
+  const fontes = somenteFrota ? [veiculos,prefs,catalogo,modais] : porEstado ? [estadual,prefs,catalogo,modais] : [passeios,rotas,veiculos,prefs,modais]
   return {...dados,soFixos,estados:estadual.data?.estados||[],erroEstado:fontes.some(q=>q.isError),carregando:fontes.some(q=>q.isLoading),
     atualizandoEstado:somenteFrota?veiculos.isFetching:porEstado&&estadual.isFetching,recarregarEstado:()=>Promise.all(fontes.map(q=>q.refetch()))}
 }

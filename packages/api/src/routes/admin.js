@@ -29,7 +29,8 @@ import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } 
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { linkSenhaPainel, notifyDispatchOS } from '../services/whatsapp.js';
 import { avisar } from '../services/cadastroAgencia.js';
-import { conferirDocumento, entraPeloDocumento, liberarPainel } from '../services/acessoOperador.js';
+import { esquecerExclusivos, modaisDesligados } from '../services/modalidades.js';
+import { agenciaNova, conferirDocumento, entraPeloDocumento, liberarPainel } from '../services/acessoOperador.js';
 import { mesmoNumero, normalizeToE164 } from '../lib/phone.js';
 import { donoDoNumero, donoDoNumeroNovo } from '../services/numeroEmUso.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
@@ -318,6 +319,7 @@ router.post('/import-auth-user', requireAdmin, async (req, res, next) => {
       action_type:     'import_auth_user',
       new_values_json: { auth_id: body.auth_id, user_type: body.user_type },
     });
+    if (body.user_type === 'operator') await agenciaNova(profile.id);
 
     res.status(201).json(profile);
   } catch (err) {
@@ -512,6 +514,7 @@ router.post('/users', requireAdmin, async (req, res, next) => {
       action_type:     'create',
       new_values_json: { user_type: body.user_type, email: body.email },
     });
+    if (body.user_type === 'operator') await agenciaNova(profile.id);
 
     // Agência criada pelo admin: recebe a confirmação e o link da própria senha.
     let whatsapp;
@@ -950,6 +953,9 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
       action_type:     'update',
       new_values_json: updates.document_number ? { ...updates, document_number: `***${updates.document_number.slice(-4)}` } : updates,
     });
+
+    // Cliente que virou agência começa como qualquer agência nova.
+    if (acesso && acesso.antes.user_type !== 'operator') await agenciaNova(data.id);
 
     let whatsapp, link;
     if (acesso && data.is_active) {
@@ -3434,6 +3440,8 @@ router.get('/operators/:operatorId/modals', requireAdmin, async (req, res, next)
       .eq('entity_type', 'modal');
     if (pErr) throw pErr;
     const porId = new Map((prefs || []).map((p) => [p.entity_id, p]));
+    // Meio exclusivo (helicóptero) sem liberação: não opera, mesmo sem linha.
+    const semMeio = (await modaisDesligados([operatorId])).get(operatorId);
 
     // Quantos veículos existem em cada modal — ajuda a entender o peso da
     // escolha antes de desmarcar.
@@ -3456,8 +3464,8 @@ router.get('/operators/:operatorId/modals', requireAdmin, async (req, res, next)
       name:          m.name,
       description:   m.description,
       vehicle_count: porModal.get(m.slug) || 0,
-      // Opt-out: sem linha explícita, opera.
-      is_active:     porId.has(m.id) ? porId.get(m.id).is_active !== false : true,
+      // Opt-out: sem linha explícita, opera (menos o meio exclusivo sem liberação).
+      is_active:     porId.has(m.id) ? porId.get(m.id).is_active !== false : !semMeio?.has(m.slug),
     })));
   } catch (err) { next(err); }
 });
@@ -3656,6 +3664,7 @@ router.put('/operators/:operatorId/vehicles/:vehicleId', requireAdmin, async (re
       .single();
     if (error) throw error;
 
+    esquecerExclusivos(); // liberou ou bloqueou o helicóptero: vale já
     res.json(data);
   } catch (err) {
     if (err instanceof z.ZodError) {

@@ -19,6 +19,7 @@ const texto = (max) => z.string().trim().max(max).transform(v => v || null).null
 export const lojaSchema = z.object({
   active:    z.boolean().optional(),
   frota_conferida: z.boolean().optional(),
+  servicos_conferidos: z.boolean().optional(),
   whatsapp:  z.string().trim().transform(v => { const d = v.replace(/\D/g, ''); return d.length === 10 || d.length === 11 ? '55' + d : d }).refine(v => v === '' || (v.length >= 12 && v.length <= 13), 'WhatsApp inválido: use DDD e número').transform(v => v || null).nullable().optional(),
   bio:       texto(280),
   city:      texto(60),
@@ -50,7 +51,12 @@ export function lerLoja(raw) {
   const whatsapp = typeof s.whatsapp === 'string' && /^\d{12,13}$/.test(s.whatsapp) ? s.whatsapp : null;
   return {
     active: s.active === true && !!whatsapp,
+    // Etapas da montagem que a agência salvou: a frota e, depois dela, os serviços.
     frota_conferida: s.frota_conferida === true,
+    servicos_conferidos: s.servicos_conferidos === true,
+    // Agência nova: só vale o que ela ligou em Serviços (services/escolhas.js). Quem
+    // marca é o servidor (não está no lojaSchema).
+    servicos_por_escolha: s.servicos_por_escolha === true,
     // Loja completa com a marca da agência. Só o admin libera (não está no
     // lojaSchema: a agência não consegue ligar sozinha).
     personalizada: s.personalizada === true,
@@ -75,6 +81,10 @@ export function lerLoja(raw) {
   };
 }
 
+// Loja que nunca foi ao ar e ainda não passou pela etapa da frota: nada aparece
+// nela, nem na prévia. Primeiro a agência diz com o que trabalha.
+export const emMontagem = (loja) => !loja.active && !loja.frota_conferida;
+
 // O que falta para a loja ir ao ar. O link só é compartilhado com ela pronta.
 // `passeios`: quantos ela mostra, entre os próprios e os ligados em Serviços.
 export function faltaNaLoja(loja, { foto, capa, passeios = 0, rotas = 0 } = {}) {
@@ -87,7 +97,7 @@ export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, destaque_ids, sinal_pct, frota_conferida, ...publico } = l; // eslint-disable-line no-unused-vars
+  const { tour_ids, destaque_ids, sinal_pct, frota_conferida, servicos_conferidos, servicos_por_escolha, ...publico } = l; // eslint-disable-line no-unused-vars
   if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }

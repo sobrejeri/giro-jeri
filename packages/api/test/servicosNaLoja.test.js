@@ -14,17 +14,18 @@ const PREFS = [
 ]
 function banco({ prefs = PREFS, pacote = 'completo', erros = {}, semDono = false } = {}) {
   return { from: (t) => {
-    let dono = false; const filtros = []
+    let dono = false, um = false; const filtros = []
     const resp = () => {
       if (erros[t]) return { data: null, error: { message: 'x', code: 'XX' } }
       if (t === 'tours') return semDono && dono ? { data: null, error: { code: '42703' } } : { data: TOURS.map((x) => ({ ...x })), error: null }
-      if (t === 'users') return { data: { region_ids:['regiao'] }, error:null }
+      if (t === 'users') return { data: um ? { region_ids:['regiao'] } : [], error:null }
+      if (['vehicle_pricing_rules', 'transfer_routes', 'transfers', 'service_modals'].includes(t)) return { data: [], error: null }
       if (t === 'categories') return { data: [{id:'categoria-r',region_ids:['regiao']}], error:null }
       if (t === 'vehicles') return { data: [{ id: 'heli' }, { id: 'heli2' }], error: null }
       if (t === 'operator_service_preferences') return { data: prefs.filter((p) => filtros.every((f) => f(p))), error: null }
       return { data: { pacote, vence_em: '2999-01-01' }, error: null }
     }
-    const q = { select: () => q, eq: (c, v) => { if (['entity_type', 'is_active'].includes(c)) filtros.push((l) => l[c] === v); return q }, in: () => q, order: () => q, is: () => { dono = true; return q }, maybeSingle: async () => resp(), then: (ok, no) => Promise.resolve(resp()).then(ok, no) }
+    const q = { select: () => q, eq: (c, v) => { if (['entity_type', 'is_active'].includes(c)) filtros.push((l) => l[c] === v); return q }, in: () => q, order: () => q, range: () => q, is: () => { dono = true; return q }, maybeSingle: async () => (um = true, resp()), then: (ok, no) => Promise.resolve(resp()).then(ok, no) }
     return q
   } }
 }

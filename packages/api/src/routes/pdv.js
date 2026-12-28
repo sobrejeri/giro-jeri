@@ -28,6 +28,7 @@ import { supabase } from '../supabase.js';
 import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, regioesDaAgencia, servicosVendaNaRegiao, recadoFora } from '../services/regionScope.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
+import { preferenciasDa } from '../services/escolhas.js';
 import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vendedores.js';
 import { notifyUser } from '../services/notify.js';
 import { precoMinimo } from '../lib/vendedores.js';
@@ -314,8 +315,8 @@ router.get('/catalogo', async (req, res, next) => {
 // para ela + serviços próprios) e os veículos com que trabalha.
 router.get('/opcoes', async (req, res, next) => {
   try {
-    const { data: prefs } = await supabase.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', req.user.id);
-    const off = new Set((prefs || []).filter(p => p.is_active === false).map(p => p.entity_type + ':' + p.entity_id));
+    const prefs = await preferenciasDa(req.user.id).catch(() => []);
+    const off = new Set(prefs.filter(p => p.is_active === false).map(p => p.entity_type + ':' + p.entity_id));
     const servicos = [];
     const [scope, desligado] = await Promise.all([regioesDaAgencia(supabase, req.user), foraDaLoja(req.user.id)]);
     const semMeio = new Set(desligado?.doMeio), semVeiculo = new Set(desligado?.veiculos);

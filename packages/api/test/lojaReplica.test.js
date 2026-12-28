@@ -37,9 +37,9 @@ test('cor: laranjas viram a cor da agência; o resto fica', () => {
   for (const c of ['#ffffff', '#111827', '#16a34a', '#dc2626', '#2563eb', 'rgba(0,0,0,.4)', '#9ca3af']) assert.equal(recolorir(c, '#0e7c86'), c)
 })
 
-const banco = (ag, { bloqueada = false, prefs = [] } = {}) => { const gravou = []; return { gravou, from: (t) => { const q = { filtro: {} }
-  const resp = () => (t === 'users' ? { data: q.filtro.username === 'agencia.exemplo' ? ag : null } : t === 'operator_service_preferences' ? { data: prefs } : t === 'vehicles' ? { data: [{ id: 'heli' }] } : { data: bloqueada ? { status: 'bloqueada', bloqueada: true } : null })
-  Object.assign(q, { select: () => q, eq: (k, v) => { q.filtro[k] = v; return q }, in: () => q, not: () => q, maybeSingle: async () => resp(), single: async () => resp(), insert: async (x) => { gravou.push(x); return {} }, then: (ok, no) => Promise.resolve(resp()).then(ok, no) }); return q } } }
+const banco = (ag, { bloqueada = false, prefs = [] } = {}) => { const gravou = []; return { gravou, from: (t) => { const q = { filtro: {} }; let um = false
+  const resp = () => (!um && !['operator_service_preferences', 'vehicles', 'loja_mensalidades'].includes(t) ? { data: [] } : t === 'users' ? { data: q.filtro.username === 'agencia.exemplo' ? ag : null } : t === 'operator_service_preferences' ? { data: prefs } : t === 'vehicles' ? { data: [{ id: 'heli' }] } : { data: bloqueada ? { status: 'bloqueada', bloqueada: true } : null })
+  Object.assign(q, { select: () => q, eq: (k, v) => { q.filtro[k] = v; return q }, in: () => q, not: () => q, is: () => q, order: () => q, range: () => q, maybeSingle: async () => (um = true, resp()), single: async () => (um = true, resp()), insert: async (x) => { gravou.push(x); return {} }, then: (ok, no) => Promise.resolve(resp()).then(ok, no) }); return q } } }
 const AG = { id: 'ag', full_name: 'Agência', username: 'agencia.exemplo', store_settings: { active: true, personalizada: true, whatsapp: '5588999990002' } }
 const passeio = (id, vehicles = []) => [{ service_type: 'tour', service_id: id, vehicles }]
 

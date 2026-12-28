@@ -2,7 +2,12 @@
 // catálogo → Veículos: tudo o que é daquele meio sai do ar para ela, na loja, no
 // balcão, nas cotações e nos pedidos. O meio do passeio é o da categoria dele; o
 // da rota, o do translado. Sem categoria não há meio: nada é escondido.
+//
+// Meio EXCLUSIVO: todo veículo da Turiva nele depende de liberação (hoje, o
+// helicóptero). Só trabalha com ele quem foi liberado; para as outras é como se
+// estivesse desligado.
 import { supabase } from '../supabase.js';
+import { leitorDeEscolhas } from './escolhas.js';
 
 const semColuna = (e) => e?.code === '42703' || e?.code === '42P01';
 const unicos = (l) => [...new Set((l || []).filter(Boolean))];
@@ -18,14 +23,61 @@ async function emLotes(ids, consulta) {
   return linhas;
 }
 
-/** O que cada agência desligou: Map(agência → Set('aereo', …)). Sem `ids`, todas. */
-export async function modaisDesligados(ids = null, db = supabase) {
+// Os meios exclusivos e quem pode com cada um: [{ slug, liberadas: Set }]. Liberada que
+// desligou o próprio veículo (':lib') segue liberada. `comuns`: os meios com veículo que
+// qualquer agência usa.
+const VALE_POR = 30_000;
+let exclusivosLidos = null;
+export const esquecerExclusivos = () => { exclusivosLidos = null; };
+export async function meiosExclusivos(db = supabase) {
+  if (db === supabase && exclusivosLidos && Date.now() < exclusivosLidos.ate) return exclusivosLidos.meios;
+  const frota = (await ler(db.from('vehicles').select('id, modal, is_transport, requires_opt_in, owner_operator_id, approval_status').eq('is_active', true))).filter((v) => v.modal && v.is_transport !== false);
+  const daTuriva = frota.filter((v) => !v.owner_operator_id), slugs = unicos(daTuriva.map((v) => v.modal));
+  const exclusivos = slugs.filter((s) => daTuriva.filter((v) => v.modal === s).every((v) => v.requires_opt_in === true));
+  const meios = { exclusivos: [], comuns: slugs.filter((s) => !exclusivos.includes(s)) };
+  if (exclusivos.length) {
+    const restritos = daTuriva.filter((v) => exclusivos.includes(v.modal));
+    const [prefs, modais] = await Promise.all([
+      ler(db.from('operator_service_preferences').select('operator_id, entity_id, is_active, notes').eq('entity_type', 'vehicle').in('entity_id', restritos.map((v) => v.id))),
+      ler(db.from('service_modals').select('slug, executor_operator_id').in('slug', exclusivos)),
+    ]);
+    meios.exclusivos = exclusivos.map((slug) => {
+      const ids = new Set(restritos.filter((v) => v.modal === slug).map((v) => v.id));
+      return { slug, liberadas: new Set([...prefs.filter((p) => ids.has(p.entity_id) && (p.is_active === true || p.notes === '__agencia:lib')).map((p) => p.operator_id),
+        ...frota.filter((v) => v.owner_operator_id && v.modal === slug && v.approval_status === 'approved').map((v) => v.owner_operator_id),
+        ...modais.filter((m) => m.slug === slug && m.executor_operator_id).map((m) => m.executor_operator_id)]) };
+    });
+  }
+  if (db === supabase) exclusivosLidos = { ate: Date.now() + VALE_POR, meios };
+  return meios;
+}
+
+/**
+ * O que cada agência não faz: Map(agência → Set('aereo', …)). Sem `ids`, todas.
+ * `exclusivos: false` conta só o que ela desligou: no pedido combinado (buggy +
+ * helicóptero) quem fecha é a agência que faz tudo, e ela contrata o voo.
+ */
+export async function modaisDesligados(ids = null, db = supabase, { exclusivos = true } = {}) {
   let q = db.from('operator_service_preferences').select('operator_id, entity_id').eq('entity_type', 'modal').eq('is_active', false);
   if (ids) q = q.in('operator_id', ids);
-  const linhas = await ler(q), fora = new Map();
-  if (!linhas.length) return fora;
-  const slug = new Map((await ler(db.from('service_modals').select('id, slug').in('id', unicos(linhas.map((l) => l.entity_id))))).map((m) => [m.id, m.slug]));
-  for (const l of linhas) if (slug.has(l.entity_id)) fora.set(l.operator_id, (fora.get(l.operator_id) || new Set()).add(slug.get(l.entity_id)));
+  const [linhas, meios] = await Promise.all([ler(q), exclusivos ? meiosExclusivos(db) : { exclusivos: [], comuns: [] }]), fora = new Map();
+  if (linhas.length) {
+    const slug = new Map((await ler(db.from('service_modals').select('id, slug').in('id', unicos(linhas.map((l) => l.entity_id))))).map((m) => [m.id, m.slug]));
+    for (const l of linhas) if (slug.has(l.entity_id)) fora.set(l.operator_id, (fora.get(l.operator_id) || new Set()).add(slug.get(l.entity_id)));
+  }
+  // Ninguém liberado ainda: a regra não vale, senão o serviço sumiria de todas.
+  const valem = meios.exclusivos.filter((m) => m.liberadas.size);
+  if (!valem.length) return fora;
+  const agencias = ids || (await ler(db.from('users').select('id').eq('user_type', 'operator').eq('is_active', true))).map((u) => u.id);
+  for (const id of agencias) {
+    const desligou = fora.get(id) || new Set();
+    // Quem já tinha desligado todos os outros meios trabalha só com o exclusivo: não
+    // fica sem nada por falta da liberação. Dali em diante quem desliga já não cai
+    // aqui (fecharExclusivos, na tela Serviços).
+    if (meios.comuns.length && meios.comuns.every((s) => desligou.has(s))) continue;
+    const mais = valem.filter((m) => !m.liberadas.has(id)).map((m) => m.slug);
+    if (mais.length) fora.set(id, new Set([...desligou, ...mais]));
+  }
   return fora;
 }
 
@@ -67,48 +119,61 @@ export async function modaisDasCotacoes(cotacoes, db = supabase) {
 }
 
 // ── Site oficial ────────────────────────────────────────────────────────────
-// Meios que nenhuma agência em dia faz na cidade: ninguém executaria o pedido.
-// `paradas`: quais agências não contam (cada lista guarda a própria resposta).
-const VALE_POR = 30_000, guardados = new Map();
-export async function modaisSemQuemFaca(cidade, paradas, db = supabase) {
+// As agências em dia de uma cidade e o que cada uma não faz. `paradas`: quais não
+// contam (cada lista guarda a própria resposta).
+const guardados = new Map();
+async function agenciasDaCidade(cidade, paradas, db) {
   const guardado = guardados.get(paradas) || new Map(), antes = guardado.get(cidade);
-  if (db === supabase && antes && Date.now() < antes.ate) return antes.meios;
+  if (db === supabase && antes && Date.now() < antes.ate) return antes.agencias;
   const parada = new Set(await paradas());
-  const agencias = (await ler(db.from('users').select('id').eq('user_type', 'operator').eq('is_active', true).contains('region_ids', [cidade]))).filter((a) => !parada.has(a.id));
-  const fora = agencias.length ? await modaisDesligados(agencias.map((a) => a.id), db) : new Map();
-  const [primeira, ...outras] = agencias.map((a) => fora.get(a.id) || new Set());
-  const meios = new Set([...(primeira || [])].filter((m) => outras.every((o) => o.has(m))));
-  if (db === supabase) guardados.set(paradas, guardado.set(cidade, { ate: Date.now() + VALE_POR, meios }));
-  return meios;
+  const ids = (await ler(db.from('users').select('id').eq('user_type', 'operator').eq('is_active', true).contains('region_ids', [cidade]))).filter((a) => !parada.has(a.id)).map((a) => a.id);
+  const [fora, desligou, desligado] = ids.length ? await Promise.all([modaisDesligados(ids, db), modaisDesligados(ids, db, { exclusivos: false }), leitorDeEscolhas(ids, db)]) : [new Map(), new Map()];
+  // `combinado`: o pedido junta meios; a falta de liberação do exclusivo não conta.
+  const agencias = ids.map((id) => ({ id, semMeio: (combinado) => (combinado ? desligou : fora).get(id) || new Set(), desligado: (servico) => desligado(id, servico.service_type, servico.service_id) }));
+  if (db === supabase) guardados.set(paradas, guardado.set(cidade, { ate: Date.now() + VALE_POR, agencias }));
+  return agencias;
+}
+/** Os meios que nenhuma agência em dia faz na cidade. */
+export async function modaisSemQuemFaca(cidade, paradas, db = supabase) {
+  const [primeira, ...outras] = (await agenciasDaCidade(cidade, paradas, db)).map((a) => a.semMeio());
+  return new Set([...(primeira || [])].filter((m) => outras.every((o) => o.has(m))));
+}
+// Alguma agência da cidade faz todos estes meios e não desligou o serviço? Cidade
+// sem agência é outra regra (exigirAgencia).
+function alguemFaz(agencias, meios, servico) {
+  if (!agencias.length) return true;
+  const lista = [...meios];
+  return agencias.some((a) => { const sem = a.semMeio(lista.length > 1); return !lista.some((m) => sem.has(m)) && !(servico?.service_id && a.desligado(servico)); });
 }
 
 /**
- * Tira da vitrine oficial o serviço da Turiva cujo meio ninguém faz na cidade e o
- * que a agência criou num meio que ela mesma desligou. Falha de leitura não
- * esvazia a vitrine.
+ * Tira da vitrine oficial o serviço da Turiva que ninguém da cidade faz (pelo meio ou
+ * porque todas desligaram) e o que a agência criou num meio que ela mesma desligou.
+ * Falha de leitura não esvazia a vitrine.
  */
 export async function semModalOrfao(tipo, linhas, cidade, paradas, db = supabase) {
   if (!linhas?.length) return linhas || [];
   try {
     const donos = unicos(linhas.map((l) => l.owner_operator_id));
-    const [sem, dono] = await Promise.all([cidade ? modaisSemQuemFaca(cidade, paradas, db) : new Set(), donos.length ? modaisDesligados(donos, db) : new Map()]);
-    if (!sem.size && !dono.size) return linhas;
+    const [agencias, dono] = await Promise.all([cidade ? agenciasDaCidade(cidade, paradas, db) : [], donos.length ? modaisDesligados(donos, db) : new Map()]);
+    if (!agencias.length && !dono.size) return linhas;
     const meios = await modalDosServicos(linhas.map((l) => ({ service_type: tipo, service_id: l.id })), db);
-    return linhas.filter((l) => !(l.owner_operator_id ? dono.get(l.owner_operator_id) : sem)?.has(meios.get(`${tipo}:${l.id}`)));
+    return linhas.filter((l) => { const servico = { service_type: tipo, service_id: l.id }, meio = meios.get(`${tipo}:${l.id}`);
+      return l.owner_operator_id ? !dono.get(l.owner_operator_id)?.has(meio) : alguemFaz(agencias, meio ? [meio] : [], servico); });
   } catch (e) { console.error('[modalidade] vitrine sem o filtro:', e?.message); return linhas; }
 }
 
 export const SEM_QUEM_FACA = 'Nenhuma agência faz este serviço nesta cidade agora. Escolha outro serviço ou outra cidade.';
-/** Compra ou cotação de um meio que ninguém faz ali. `itens`: [{ cidade, meios }]. */
+/** Compra ou cotação que ninguém faz ali. `itens`: [{ cidade, meios, servico }]. */
 export async function exigirQuemFaca(itens, paradas, db = supabase) {
-  for (const { cidade, meios } of itens) {
+  for (const { cidade, meios, servico } of itens) {
     if (!cidade) continue;
-    const sem = await modaisSemQuemFaca(cidade, paradas, db).catch((e) => { console.error('[modalidade] quem faz na cidade:', e?.message); return new Set(); });
-    if ([...meios].some((m) => sem.has(m))) throw Object.assign(new Error(SEM_QUEM_FACA), { status: 409, cliente: true });
+    const agencias = await agenciasDaCidade(cidade, paradas, db).catch((e) => { console.error('[modalidade] quem faz na cidade:', e?.message); return []; });
+    if (!alguemFaz(agencias, meios, servico)) throw Object.assign(new Error(SEM_QUEM_FACA), { status: 409, cliente: true });
   }
 }
 /** O mesmo, a partir dos itens da compra: [{ service_type, service_id, cidade }]. */
 export async function exigirQuemFacaCompra(itens, paradas, db = supabase) {
   const meios = await modalDosServicos(itens, db).catch(() => new Map());
-  await exigirQuemFaca(itens.map((i) => ({ cidade: i.cidade, meios: [meios.get(`${i.service_type}:${i.service_id}`)].filter(Boolean) })), paradas, db);
+  await exigirQuemFaca(itens.map((i) => ({ cidade: i.cidade, servico: i, meios: [meios.get(`${i.service_type}:${i.service_id}`)].filter(Boolean) })), paradas, db);
 }
