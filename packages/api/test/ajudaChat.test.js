@@ -6,7 +6,7 @@ process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY |
 const { ajudaLigada, criarLimites, montarMensagens, montarPedido, criarCliente, MODELO_PADRAO, ocultarDados, textoDosDados } = await import('../src/services/ajudaChat.js')
 const { createAjudaRouter } = await import('../src/routes/ajuda.js')
 const { destinoSeguro, lerFluxo, lerResposta } = await import('../../operador/src/lib/ajuda.js')
-const { MANUAL_EM_TEXTO, TELAS } = await import('../src/lib/manualAgencia.js')
+const { MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR, TELAS } = await import('../src/lib/manualAgencia.js')
 
 // Servidor Groq simulado, sem acesso à internet.
 const pedidos = []
@@ -138,4 +138,13 @@ test('limite gratuito é limitado mesmo quando env pede mais', () => {
   assert.equal(l.restantes('a'), 10);
   for (let p=0; p<10; p++) for (let i=0; i<10; i++) { assert.equal(l.entrar('p'+p), null); l.sair('p'+p); }
   assert.equal(l.entrar('outra'), 'dia');
+})
+
+test('prompt do modelo usa apenas o manual do perfil autenticado', () => {
+  const sist = dados => montarPedido({ mensagens: [], dados }).messages[0].content;
+  assert.ok(sist({}).includes(MANUAL_EM_TEXTO));
+  assert.ok(sist({ vendedor: true }).includes(MANUAL_EM_TEXTO_VENDEDOR));
+  assert.ok(sist({ admin: true }).includes(MANUAL_EM_TEXTO_ADMIN));
+  assert.doesNotMatch(sist({vendedor:true}), /Adicionar outra cidade|Não promova uma conta/);
+  assert.doesNotMatch(sist({}), /Não promova uma conta/);
 })

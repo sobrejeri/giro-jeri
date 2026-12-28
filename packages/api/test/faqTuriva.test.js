@@ -28,8 +28,8 @@ test('todas as perguntas cadastradas têm resposta, perfil e link permitido', ()
       counts[perfil]++;
     }
   }
-  assert.equal(perguntas, 536);
-  assert.deepEqual(counts, { turista: 327, agencia: 184, operador: 137 });
+  assert.equal(perguntas, 607);
+  assert.deepEqual(counts, { turista: 351, agencia: 219, operador: 154 });
 });
 
 test('perfis e correspondência conservadora: não vaza procedimento para turista/agência', () => {
@@ -161,5 +161,30 @@ test('FAQ específico de vendedor é local, segregado e funciona com cota esgota
     }
     assert.equal(c.groq, 1);
     assert.equal(c.plano, 0);
+  });
+});
+
+test('novidades do dia ficam no FAQ local e separado por perfil', async () => {
+  await com(async (ir, c) => {
+    const casos = [
+      ['/api/assistente', 'tourist', 'Por que a cidade está bloqueada?', /cidade sem serviço/i],
+      ['/api/assistente', 'tourist', 'Por que não pede meu nome?', /número novo/i],
+      ['/api/assistente', 'tourist', 'Recebo uma proposta única de ida e volta?', /valores de cada sentido/i],
+      ['/api/ajuda', 'operator', 'Como defino as cidades onde minha agência atende?', /Salvar regiões/],
+      ['/api/ajuda', 'operator', 'Por que não aparece Pagar.me?', /oculto temporariamente/],
+      ['/api/ajuda', 'operator', 'Posso cadastrar como vendedor alguém que já é cliente?', /permanece separada/],
+      ['/api/ajuda', 'seller', 'Como entro como vendedor pelo WhatsApp?', /CPF do cadastro/],
+      ['/api/ajuda', 'seller', 'Sou vendedor. Como funciona a minha comissão?', /Financeiro/],
+      ['/api/ajuda', 'seller', 'Quais cidades eu posso atender?', /cobertura vem da agência/],
+      ['/api/ajuda', 'admin', 'Como recebo avisos de novos cadastros?', /Usuários/],
+      ['/api/ajuda', 'admin', 'Como promover cliente a agência?', /CNPJ/],
+    ];
+    for (const [rota,papel,pergunta,esperado] of casos) {
+      const r=await ir(rota,pergunta,papel); assert.equal(r.status,200); assert.match(r.linhas[0].t,esperado); assert.equal(r.linhas.at(-1).fonte,'faq'); assert.equal(r.linhas.at(-1).restantes,1);
+    }
+    assert.deepEqual(c,{groq:0,plano:0,catalogo:0});
+    assert.equal(responderFAQ('agencia','Como promover cliente a agência?'),null);
+    assert.equal(responderFAQ('turista','Como recebo avisos de novos cadastros?'),null);
+    assert.equal(responderFAQ('agencia','Como defino as cidades onde minha agência atende?',true),null);
   });
 });

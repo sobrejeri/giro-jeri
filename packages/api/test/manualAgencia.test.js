@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS, manualDe, MANUAL_EM_TEXTO, TELAS } from '../src/lib/manualAgencia.js'
+import { ASSUNTOS, buscarNoManual, CHECKLIST, DUVIDAS, GRUPOS, manualDe, MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR, TELAS } from '../src/lib/manualAgencia.js'
 
 const SRC = fileURLToPath(new URL('../../operador/src/', import.meta.url))
 const arquivos = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? arquivos(d + e.name + '/') : /\.(jsx?|mjs)$/.test(e.name) ? [d + e.name] : [])
@@ -20,7 +20,7 @@ test('todo botão ou aba citado em negrito existe no painel', () => {
 })
 test('negrito sempre fechado e sem resto de formatação', () => {
   for (const t of textos) assert.equal((t.match(/\*\*/g) || []).length % 2, 0, t)
-  assert.doesNotMatch(MANUAL_EM_TEXTO, /\*\*|undefined|null|\[object/)
+  for (const texto of [MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR]) assert.doesNotMatch(texto, /\*\*|undefined|null|\[object/)
 })
 test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereço', () => {
   const app = readFileSync(SRC + 'App.jsx', 'utf8'), cat = readFileSync(SRC + 'pages/MeuCatalogo.jsx', 'utf8')
@@ -33,7 +33,7 @@ test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereç
 })
 test('assuntos: endereço único, ícone, foto e passos', () => {
   const pagina = readFileSync(SRC + 'pages/Manual.jsx', 'utf8')
-  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 17); assert.equal(GRUPOS.length, 5)
+  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 21); assert.equal(GRUPOS.length, 6)
   for (const a of ASSUNTOS) {
     assert.match(a.id, /^[a-z]+$/); assert.match(pagina, new RegExp(`[{ ]${a.icone}: [A-Z]`), a.icone)
     assert.ok(a.passos?.length >= 3 || a.areas?.length, a.id); assert.equal(a.aviso.length, 2)
@@ -42,8 +42,11 @@ test('assuntos: endereço único, ícone, foto e passos', () => {
   assert.ok(existsSync(SRC + '../public/manual/capa.webp')); assert.equal(CHECKLIST.reduce((s, [, l]) => s + l.length, 0), 12)
 })
 test('agência e vendedor leem cada um o seu manual', () => {
-  const ag = manualDe(), v = manualDe(true), ids = (m) => m.assuntos.map((a) => a.id)
-  assert.ok(ids(ag).includes('vendedores') && !ids(ag).includes('vendedor')); assert.equal(ag.assuntos.length, 16); assert.deepEqual(ag.duvidas, DUVIDAS)
+  const ag = manualDe(), v = manualDe(true), admin = manualDe(false, true), ids = (m) => m.assuntos.map((a) => a.id)
+  assert.ok(ids(ag).includes('vendedores') && !ids(ag).includes('vendedor')); assert.equal(ag.assuntos.length, 18); assert.deepEqual(ag.duvidas, DUVIDAS)
+  assert.ok(ids(admin).includes('cadastrosadmin') && ids(admin).includes('propostaadmin'))
+  assert.ok(!ids(ag).includes('cadastrosadmin') && !ids(ag).includes('propostaadmin'))
+  assert.ok(!ids(v).includes('regioes') && !ids(v).includes('perfil') && !ids(v).includes('cadastrosadmin'))
   assert.deepEqual(ids(v), ['painel', 'vendedor', 'solicitacao', 'cotacao', 'pagamento', 'despacho', 'execucao', 'caixa', 'imprevistos', 'exemplo'])
   // Nenhum atalho do vendedor leva a uma tela que é só da agência.
   const abre = [...v.assuntos.flatMap((a) => [a.abrir?.[0], ...(a.areas || []).map((x) => x[0])]), ...v.duvidas.map((d) => d[2])].filter(Boolean)
@@ -76,4 +79,16 @@ test('bolinha do chat: em todas as telas e sem cobrir as barras do rodapé', () 
 })
 test('caminho das telas só tem o que se toca: aviso do cartão não vira botão no chat', () => {
   for (const a of ASSUNTOS) assert.doesNotMatch(a.caminho, /Nova cotação|Aguardando/)
+})
+
+test('manual atualizado por perfil: regiões, novo login, agrupamento e notificações', () => {
+  assert.match(MANUAL_EM_TEXTO, /catálogo por estado/i)
+  assert.match(MANUAL_EM_TEXTO, /Salvar regiões/)
+  assert.match(MANUAL_EM_TEXTO, /Definir os 2 valores/)
+  assert.match(MANUAL_EM_TEXTO, /Pagar.me está temporariamente oculto/)
+  assert.match(MANUAL_EM_TEXTO_VENDEDOR, /conta de cliente continua separada/)
+  assert.doesNotMatch(MANUAL_EM_TEXTO_VENDEDOR, /Adicionar outra cidade|promova uma conta/i)
+  assert.match(MANUAL_EM_TEXTO_ADMIN, /novo turista|Um turista com WhatsApp confirmado/)
+  assert.match(MANUAL_EM_TEXTO_ADMIN, /confira a conta correta, o CNPJ ou CPF/)
+  assert.doesNotMatch(MANUAL_EM_TEXTO, /Não promova uma conta/)
 })
