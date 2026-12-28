@@ -41,7 +41,7 @@ export const GRUPOS = [
   ] },
   { titulo: 'Serviços e loja', assuntos: [
     { id: 'regioes', de: 'agencia', icone: 'servicos', titulo: 'Escolha as regiões de atendimento', caminho: 'Meu Perfil › Regiões de atendimento', abrir: ['/perfil', 'Abrir Meu perfil'], passos: [
-      ['Revise os locais atuais', 'Abra a linha **Regiões de atendimento** no perfil. As regiões escolhidas aparecem no topo, e a lista está organizada por estado.'],
+      ['Revise os locais atuais', 'Abra a linha **Regiões de atendimento** no perfil. As regiões escolhidas aparecem no topo, e a lista está organizada por estado. O catálogo inicial reúne os 156 municípios defrontantes com o mar (lista IBGE) dos nove estados do Nordeste. Outras cidades podem ser buscadas; Fernando de Noronha ainda não pode ser ativada por causa do fuso da agenda.'],
       ['Escolha as cidades atendidas', 'Abra um estado ou use a busca por cidade ou praia. Marque cada município que a equipe realmente atende e toque em **Salvar regiões**. Sem região selecionada, a agência não recebe novos pedidos nem cadastra novos serviços.'],
       ['Adicione um município novo', 'Use **Adicionar outra cidade** e pesquise nome e estado no catálogo nacional. Selecione a região existente ou o município novo, informe o raio quando solicitado e toque em **Adicionar região**. A ativação é automática quando o fuso é compatível com a agenda.'],
       ['Entenda os dois filtros', 'Em **Serviços**, passeios, rotas e veículos são selecionados pelo estado dos municípios escolhidos. Pedidos, cotações, loja e atendimento dos vendedores respeitam os municípios de atuação. O catálogo por estado não autoriza atender o estado inteiro.'],
