@@ -15,7 +15,7 @@ function timeAgo(iso) {
 
 // Sininho de notificações: contador de não lidas + painel com a lista.
 // `dark` adapta a cor do ícone para fundos escuros.
-const DESTINO = { admin_nova_agencia: '/cadastros', booking_cancel_request: '/dashboard#pedidos-cancelamento' }
+const DESTINO = { admin_new_user: '/usuarios', admin_nova_agencia: '/cadastros', booking_cancel_request: '/dashboard#pedidos-cancelamento' }
 
 export default function NotificationBell({ bookingsPath = '/reservas', dark = false }) {
   const { token }  = useAuth()

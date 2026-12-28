@@ -32,6 +32,7 @@ import { VENDEDOR_BLOQUEADO } from '../lib/vendedores.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { requestOtp, verifyOtp, maskDestination } from '../services/otp.js';
 import { EM_ANALISE, cadastroEmAnalise, contasDoNumero, contatoSolto } from '../services/numeroEmUso.js';
+import { notifyAdmins } from '../services/notify.js';
 
 const router = Router();
 
@@ -265,6 +266,13 @@ router.post('/verify', async (req, res, next) => {
     }
     const { data: atual, error: upPerfilErr } = await update.select(PERFIL).maybeSingle();
     if (upPerfilErr || !atual) return res.status(409).json({ error: 'Não foi possível confirmar o vínculo deste WhatsApp. Use seu acesso habitual.' });
+    // Só o primeiro vínculo confirmado por código é um novo cadastro.
+    // O compare-and-set acima impede aviso duplicado em duas verificações
+    // concorrentes. O push não depende de a sessão conseguir abrir em seguida.
+    if (!agencia && !conta.auth_id) {
+      notifyAdmins({ templateKey: 'admin_new_user', title: 'Novo cadastro 👤',
+        body: 'Um novo turista confirmou o WhatsApp e criou uma conta na Turiva.' }).catch(() => {});
+    }
     const sessao = await abrirSessao(emailAuth);
 
     return res.json({
