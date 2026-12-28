@@ -820,11 +820,15 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, async (re
     if(error?.message==='turiva_cotacao_horario_passado') return res.status(409).json({error:'Um dos horários já passou.'});
     if(error) throw error;
     if(resultado?.estado!=='ok') return res.status(409).json({error:'Não foi possível cotar os dois trechos. Atualize a lista.'});
+    // O banco já confirmou os dois valores. Falha do canal de aviso nunca deve
+    // transformar o registro em erro de gravação nem induzir novo envio.
     if(!input.manual){
-      const loja=await lojaDaCotacao(ids[0]);
-      notifyUser({userId:refs[0].user_id,templateKey:'quote_ready',title:'Cotação de ida e volta pronta 💸',body:mensagem,
-        ...(loja ? {url:loja.caminho+'/minhas-reservas'} : {})});
-      notifyClientGroupedQuoteReady(supabase,refs[0].user_id,mensagem,loja).catch(()=>console.error('[whatsapp] aviso de ida e volta falhou'));
+      void (async()=>{
+        const loja=await lojaDaCotacao(ids[0]);
+        void notifyUser({userId:refs[0].user_id,templateKey:'quote_ready',title:'Cotação de ida e volta pronta 💸',body:mensagem,
+          ...(loja ? {url:loja.caminho+'/minhas-reservas'} : {})}).catch(()=>console.error('[push] cotação agrupada falhou'));
+        await notifyClientGroupedQuoteReady(supabase,refs[0].user_id,mensagem,loja);
+      })().catch(()=>console.error('[whatsapp] aviso de ida e volta falhou'));
     }
     res.json({group_id:req.params.id,proposta_enviada:input.manual,total_centavos:input.ida+input.volta});
   }catch(err){next(err)}
