@@ -8,7 +8,7 @@ import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
 import { cotacoesDesligadas } from './servicoDesligado.js';
-import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, REGIAO_FORA } from './regionScope.js';
+import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, REGIAO_FORA } from './regionScope.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 export const SLUG_LOJA = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
@@ -49,14 +49,27 @@ export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(
 // veículos restritos que o admin não liberou para ela.
 export async function foraDaLoja(operatorId, db = supabase) {
   const [prefs, restritos] = await Promise.all([
-    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['tour', 'vehicle', 'transfer']),
+    db.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', operatorId).in('entity_type', ['tour', 'vehicle', 'transfer', 'modal']),
     db.from('vehicles').select('id').eq('requires_opt_in', true),
   ]);
   if (prefs.error) return null;
   const de = (tipo, ligado) => (prefs.data || []).filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
   const liberados = new Set(de('vehicle', true));
   const semLiberacao = (restritos.data || []).map((v) => v.id).filter((id) => !liberados.has(id));
-  return { passeios: de('tour', false), rotas: de('transfer', false), veiculos: [...new Set([...de('vehicle', false), ...semLiberacao])] };
+  // Modal desligado afeta também a vitrine e o checkout da loja.
+  const modalOff=de('modal',false);
+  let porModal=[];
+  if(modalOff.length){
+    const {data:modais,error}=await db.from('service_modals').select('slug').in('id',modalOff);
+    if(error)throw error;
+    const slugs=(modais||[]).map(m=>m.slug);
+    if(slugs.length){
+      const {data:veics,error:vErr}=await db.from('vehicles').select('id').in('modal',slugs).eq('is_transport',true);
+      if(vErr)throw vErr;
+      porModal=(veics||[]).map(v=>v.id);
+    }
+  }
+  return { passeios: de('tour', false), rotas: de('transfer', false), veiculos: [...new Set([...de('vehicle', false), ...semLiberacao,...porModal])] };
 }
 
 // Catálogo de passeios da Turiva visto pela agência: `na_loja` = ligado em
@@ -73,6 +86,32 @@ export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } 
   const pos = (t) => lugar.get(t.id) ?? Infinity;
   return (await filtrarPasseiosDaRegiao(db, { id: operatorId, user_type: 'operator' }, data)).map((t) => ({ ...t, na_loja: !off.has(t.id) && !(soFixos && t.quote_only) }))
     .sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b)));
+}
+
+// Somente loja personalizada exibe rotas e pode ser lançada sem passeios.
+export function rotasElegiveisLoja(rotas, veiculos, regras, fora, soFixos){
+  const off=new Set(fora.rotas||[]), frotaOff=new Set(fora.veiculos||[]);
+  const permitidos=new Set(veiculos.filter(v=>v.is_active!==false&&v.is_transport!==false&&v.is_transfer_allowed!==false&&!frotaOff.has(v.id)).map(v=>v.id));
+  if(!permitidos.size)return [];
+  return rotas.filter(r=>{
+    if(r.is_active===false||off.has(r.id)||(soFixos&&r.quote_only))return false;
+    const precos=regras.filter(p=>p.service_id===r.id);
+    return precos.length ? precos.some(p=>permitidos.has(p.vehicle_id)) : !!r.quote_only || Number(r.default_price)>0;
+  });
+}
+export async function contarRotasLoja(operatorId, db=supabase){
+  const user={id:operatorId,user_type:'operator'};
+  const [fora,soFixos,rotas,veics]=await Promise.all([
+    foraDaLoja(operatorId,db),semCotacao(operatorId,db),
+    db.from('transfer_routes').select('*').eq('is_active',true),
+    db.from('vehicles').select('*').eq('is_active',true),
+  ]);
+  if(!fora||rotas.error||veics.error)throw rotas.error||veics.error||new Error('Não foi possível verificar a frota da loja.');
+  const disponiveis=await filtrarRotasDaRegiao(db,user,(rotas.data||[]).filter(r=>!r.owner_operator_id||(r.owner_operator_id===operatorId&&r.approval_status==='approved')));
+  if(!disponiveis.length)return 0;
+  const {data:regras,error}=await db.from('vehicle_pricing_rules').select('service_id,vehicle_id').eq('is_active',true).in('service_id',disponiveis.map(r=>r.id));
+  if(error)throw error;
+  return rotasElegiveisLoja(disponiveis,(veics.data||[]).filter(v=>!v.owner_operator_id||(v.owner_operator_id===operatorId&&v.approval_status==='approved')),regras||[],fora,soFixos).length;
 }
 
 // Compra direta feita DENTRO da loja: a reserva nasce com a agência ou não nasce.
