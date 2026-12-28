@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { Modal, Rotulo, Secao, campo, campoData, dinheiroDe, mascaraDinheiro, paraNumero, useEtapas } from '../pdv/comum'
 import { Foto, Opcao, OpcaoCompleto, PrecosVeiculos, Rodape, Segmento, precosIniciais, reais } from './pecas'
@@ -22,6 +22,17 @@ function useForm(tipo, item, inicial, onSalvo) {
   const [f, setF] = useState(inicial), [erro, setErro] = useState(null)
   const m = useMutation({ mutationFn: (body) => api.salvarCatalogo(tipo, item.id, body), onSuccess: onSalvo, onError: (e) => setErro(e.message || 'Não foi possível salvar.') })
   return { f, erro, setErro, m, set: (k, v) => { setErro(null); setF((x) => ({ ...x, [k]: v })) } }
+}
+
+function RegioesHerdadas(){
+ const {data,isLoading,isError}=useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
+ const minhas=new Set(data?.minhas||[]), ativas=(data?.regioes||[]).filter(r=>minhas.has(r.id))
+ return <div className="rounded-xl bg-gray-50 p-3 space-y-1">
+  <p className="text-xs font-bold text-gray-700">Locais de prestação do serviço</p>
+  {isLoading?<p className="text-xs text-gray-500">Carregando regiões…</p>:ativas.length?<div className="flex flex-wrap gap-1.5">{ativas.map(r=><span key={r.id} className="rounded-full bg-white border px-2 py-1 text-xs font-medium">{r.name}</span>)}</div>:
+    <p role="status" className="text-xs text-amber-800">{isError?'Não foi possível consultar as regiões.':'Selecione os locais em Perfil → Regiões de atendimento antes de cadastrar.'}</p>}
+  <p className="text-xs text-gray-500">O serviço recebe automaticamente os locais salvos pela agência.</p>
+ </div>
 }
 
 function Regras({ f, set }) {
@@ -63,6 +74,7 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
   return <Modal titulo={novo ? 'Novo passeio' : 'Editar passeio'} onClose={onClose} largo>
     <div className="space-y-3">
       <Secao {...et.props(1)} titulo="O passeio" resumo={f.name} podeAvancar={!!ok1} falta="Preencha nome, categoria e resumo (pelo menos 10 letras).">
+        {novo&&<RegioesHerdadas/>}
         <Foto atual={foto || item.cover_image_url} onFoto={setFoto} onErro={setErro} rotulo="Foto do passeio"/>
         <Rotulo t="Nome *"><input value={f.name} onChange={(e) => set('name', e.target.value)} maxLength={120} placeholder="Ex.: Pôr do sol de quadriciclo" className={campo}/></Rotulo>
         <Rotulo t="Categoria *"><select value={f.category_id} onChange={(e) => set('category_id', e.target.value)} className={campo + ' bg-white'}><option value="">Escolha</option>{dados.opcoes.categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Rotulo>
@@ -108,6 +120,7 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
   return <Modal titulo={novo ? 'Novo translado' : 'Editar translado'} onClose={onClose} largo>
     <div className="space-y-3">
       <Secao {...et.props(1)} titulo="Trecho" resumo={`${f.origin_name} → ${f.destination_name}`} podeAvancar={ok1} falta={falta1}>
+        {novo&&<RegioesHerdadas/>}
         <Rotulo t="De onde sai *"><input value={f.origin_name} onChange={(e) => set('origin_name', e.target.value)} maxLength={120} placeholder="Ex.: Vila de Jericoacoara" className={campo}/></Rotulo>
         <Rotulo t="Para onde vai *"><input value={f.destination_name} onChange={(e) => set('destination_name', e.target.value)} maxLength={120} placeholder="Ex.: Aeroporto de Fortaleza" className={campo}/></Rotulo>
         {novo && <Opcao titulo="Criar também a volta" dica="O mesmo trecho ao contrário, com os mesmos preços." marcada={f.criar_volta} onChange={(v) => set('criar_volta', v)}/>}
@@ -136,6 +149,7 @@ export function FormVeiculo({ item, dados, onClose, onSalvo }) {
     ...(f.opcional ? {} : { seat_capacity: inteiro(f.seat_capacity) || undefined, luggage_capacity: inteiro(f.luggage_capacity) }), ...(foto ? { foto } : {}) })
   return <Modal titulo={novo ? 'Novo veículo' : f.opcional ? 'Editar serviço opcional' : 'Editar veículo'} onClose={onClose}>
     <div className="space-y-3">
+      {novo&&<RegioesHerdadas/>}
       {novo && <Segmento rotulo="Tipo" valor={f.opcional ? 's' : 'v'} onChange={(k) => set('opcional', k === 's')} opcoes={[['v', 'Veículo'], ['s', 'Serviço opcional']]}/>}
       {f.opcional && <p className="text-[12px] text-gray-500">Algo a mais que o cliente pode somar ao passeio, como fotógrafo ou guia.</p>}
       <Foto atual={foto || item.image_url} onFoto={setFoto} onErro={setErro} rotulo={f.opcional ? 'Foto (opcional)' : 'Foto do veículo'}/>
@@ -217,3 +231,4 @@ export function FormCupom({ item, dados, onClose, onSalvo }) {
     <Rodape erro={erro} salvando={m.isPending} onClick={salvar}/>
   </Modal>
 }
+

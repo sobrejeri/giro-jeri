@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { api } from '../lib/api'
 import { Search, X, Loader, MapPin, CircleDot } from 'lucide-react'
 
 const ADMIN_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY
@@ -17,49 +18,6 @@ function loadAdminMaps() {
     document.head.appendChild(s)
   })
   return _gmPromise
-}
-
-async function searchPlaces(q) {
-  if (ADMIN_MAPS_KEY) {
-    try {
-      const maps = await loadAdminMaps()
-      const svc = new maps.places.AutocompleteService()
-      return await new Promise((resolve) => {
-        svc.getPlacePredictions({
-          input: q,
-          componentRestrictions: { country: 'br' },
-        }, (predictions, status) => {
-          if (status !== 'OK' || !predictions) { resolve([]); return }
-          resolve(predictions.map(p => ({
-            place_id:     p.place_id,
-            display_name: p.description,
-            _google:      true,
-          })))
-        })
-      })
-    } catch {}
-  }
-  // Fallback Nominatim
-  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=6&countrycodes=br&accept-language=pt-BR`
-  const res = await fetch(url, { headers: { 'User-Agent': 'Turiva-Admin/1.0' } })
-  if (!res.ok) return []
-  return res.json()
-}
-
-async function getPlaceCoords(r) {
-  if (r._google && ADMIN_MAPS_KEY) {
-    try {
-      const maps = await loadAdminMaps()
-      const svc = new maps.places.PlacesService(document.createElement('div'))
-      return await new Promise((resolve) => {
-        svc.getDetails({ placeId: r.place_id, fields: ['geometry'] }, (place, status) => {
-          if (status !== 'OK' || !place?.geometry) { resolve(null); return }
-          resolve({ lat: place.geometry.location.lat(), lon: place.geometry.location.lng() })
-        })
-      })
-    } catch {}
-  }
-  return { lat: parseFloat(r.lat), lon: parseFloat(r.lon) }
 }
 
 // Preview com o Google Maps JS (mapa real, com marcador). Se a chave não
@@ -92,7 +50,7 @@ export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]' 
     return () => { alive = false }
   }, [lat, lon, radius])
 
-  if (!lat || !lon) return null
+  if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return null
 
   if (fallback) {
     const delta = radius ? Math.min(radius / 111, 3) : 0.05
@@ -114,81 +72,69 @@ export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]' 
 }
 
 export function LocationSearch({ onSelect }) {
-  const [query, setQuery]     = useState('')
-  const [results, setResults] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [open, setOpen]       = useState(false)
-  const debounceRef = useRef(null)
-  const wrapRef     = useRef(null)
-
-  useEffect(() => {
-    function onClickOutside(e) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false)
+  const [query, setQuery] = useState('')
+  const [results,setResults] = useState([])
+  const [loading,setLoading] = useState(false)
+  const [open,setOpen] = useState(false)
+  const [error,setError] = useState('')
+  const [manual,setManual] = useState(false)
+  const [lat,setLat] = useState(''), [lon,setLon] = useState('')
+  const seq=useRef(0), debounceRef=useRef(null)
+  useEffect(()=>()=>{clearTimeout(debounceRef.current);seq.current++},[])
+  async function buscar(q,online=false,vez=++seq.current){
+    setLoading(true);setOpen(true);setError('')
+    try{
+      const r=await api.searchRegionLocations(q,online)
+      if(vez!==seq.current)return
+      setResults(Array.isArray(r?.results)?r.results:[])
+      if(r?.unavailable)setError('A busca de endereços está indisponível. Escolha um município ou informe as coordenadas.')
+    }catch(e){if(vez===seq.current){setResults([]);setError(e.message||'Não foi possível consultar localidades. Tente novamente.')}}
+    finally{if(vez===seq.current)setLoading(false)}
+  }
+  function handleChange(val){
+    setQuery(val);clearTimeout(debounceRef.current);const vez=++seq.current;setResults([]);setError('');setLoading(false)
+    if(val.trim().length<2){setOpen(false);return}
+    setOpen(true);setLoading(true);debounceRef.current=setTimeout(()=>buscar(val.trim(),false,vez),250)
+  }
+  function pick(r){
+    if(r.lat==null||r.lon==null||!Number.isFinite(Number(r.lat))||!Number.isFinite(Number(r.lon))){
+      setError('Esta região ainda não tem coordenadas. Use a busca de endereço ou informe as coordenadas.');return
     }
-    document.addEventListener('mousedown', onClickOutside)
-    return () => document.removeEventListener('mousedown', onClickOutside)
-  }, [])
-
-  function handleChange(val) {
-    setQuery(val)
-    clearTimeout(debounceRef.current)
-    if (val.trim().length < 3) { setResults([]); setOpen(false); return }
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true)
-      try {
-        const data = await searchPlaces(val)
-        setResults(data)
-        setOpen(data.length > 0)
-      } catch { setResults([]) }
-      setLoading(false)
-    }, 500)
+    clearTimeout(debounceRef.current);seq.current++
+    onSelect({...r,lat:Number(r.lat),lon:Number(r.lon)})
+    setQuery(r.display_name);setOpen(false);setLoading(false);setError('');setManual(false)
   }
-
-  async function pick(r) {
-    const coords = await getPlaceCoords(r)
-    if (coords) onSelect({ ...coords, display_name: r.display_name })
-    setQuery(r.display_name.split(',')[0])
-    setOpen(false)
+  function manualPick(){
+    if(!lat.trim()||!lon.trim())return
+    const a=Number(lat.replace(',','.')),b=Number(lon.replace(',','.'))
+    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>90||Math.abs(b)>180){setError('Informe latitude e longitude válidas.');return}
+    pick({lat:a,lon:b,display_name:query||'Coordenadas informadas',source:'manual'})
   }
-
-  return (
-    <div ref={wrapRef} className="relative">
-      <label className="block text-xs font-medium text-gray-400 mb-1.5">Buscar localização no mapa</label>
-      <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 focus-within:border-brand/60">
-        {loading
-          ? <Loader size={15} className="text-gray-500 animate-spin shrink-0" />
-          : <Search size={15} className="text-gray-500 shrink-0" />}
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => handleChange(e.target.value)}
-          placeholder="Ex: Jericoacoara, Ceará"
-          className="flex-1 bg-transparent text-sm text-gray-200 placeholder-gray-600 outline-none"
-        />
-        {query && (
-          <button type="button" onClick={() => { setQuery(''); setResults([]); setOpen(false) }}>
-            <X size={13} className="text-gray-500 hover:text-gray-300" />
-          </button>
-        )}
-      </div>
-
-      {open && results.length > 0 && (
-        <div className="absolute z-50 left-0 right-0 mt-1 bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden max-h-[220px] overflow-y-auto">
-          {results.map((r) => (
-            <button
-              key={r.place_id}
-              type="button"
-              onClick={() => pick(r)}
-              className="w-full flex items-start gap-2.5 px-3.5 py-2.5 text-left hover:bg-gray-800 border-b border-gray-800 last:border-0 transition-colors"
-            >
-              <MapPin size={13} className="text-brand shrink-0 mt-0.5" />
-              <span className="text-[12px] text-gray-300 leading-snug line-clamp-2">{r.display_name}</span>
-            </button>
-          ))}
-        </div>
-      )}
+  return <div className="space-y-2 min-w-0">
+    <label className="block text-xs font-medium text-gray-400">Buscar localização no mapa</label>
+    <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 focus-within:border-brand/60">
+      {loading?<Loader size={15} className="text-gray-500 animate-spin shrink-0"/>:<Search size={15} className="text-gray-500 shrink-0"/>}
+      <input type="text" value={query} onChange={e=>handleChange(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(query.trim().length>=2){clearTimeout(debounceRef.current);buscar(query.trim())}}}} placeholder="Ex.: Salvador, Bahia" className="min-w-0 flex-1 bg-transparent text-base text-gray-200 placeholder-gray-600 outline-none" autoComplete="off"/>
+      {query&&<button type="button" aria-label="Limpar busca" onClick={()=>handleChange('')}><X size={15}/></button>}
     </div>
-  )
+    {open&&<div className="rounded-xl border border-gray-700 bg-gray-900 max-h-[220px] overflow-y-auto">
+      {results.map(r=><button key={r.place_id} type="button" onClick={()=>pick(r)} className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left hover:bg-gray-800 border-b border-gray-800 last:border-0">
+        <MapPin size={15} className="shrink-0 mt-0.5 text-brand"/><span className="text-sm text-gray-200">{r.display_name}<span className="block text-[11px] text-gray-400">{r.source==='regiao'?'Região cadastrada':r.source==='geoapify'?'Endereço no mapa':'Município brasileiro'}</span></span>
+      </button>)}
+      {!loading&&!results.length&&<p className="p-3 text-xs text-gray-400">Nenhuma localidade encontrada. Tente o nome completo da cidade e o estado.</p>}
+    </div>}
+    <div className="flex flex-wrap gap-3 text-xs font-semibold">
+      <button type="button" disabled={loading||query.trim().length<3} onClick={()=>{clearTimeout(debounceRef.current);buscar(query.trim(),true)}} className="text-brand disabled:opacity-40">Buscar endereço no mapa</button>
+      <button type="button" onClick={()=>setManual(v=>!v)} className="text-gray-300">Informar coordenadas</button>
+    </div>
+    {manual&&<div className="grid grid-cols-2 gap-2">
+      <input aria-label="Latitude" placeholder="Latitude" value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal" className="min-w-0 rounded-lg bg-gray-900 border border-gray-700 p-2 text-base"/>
+      <input aria-label="Longitude" placeholder="Longitude" value={lon} onChange={e=>setLon(e.target.value)} inputMode="decimal" className="min-w-0 rounded-lg bg-gray-900 border border-gray-700 p-2 text-base"/>
+      <button type="button" onClick={manualPick} className="col-span-2 rounded-lg bg-brand p-2 text-sm font-bold text-white">Usar coordenadas</button>
+    </div>}
+    {error&&<p role="status" className="text-xs text-amber-300">{error}</p>}
+    {results.some(r=>r.source==='geoapify')&&<p className="text-[10px] text-gray-400">Dados do mapa: Geoapify / OpenStreetMap.</p>}
+  </div>
 }
 
 /**
@@ -282,3 +228,4 @@ export default function LocationPicker({ value, onChange, defaultRadius = 50 }) 
     </div>
   )
 }
+

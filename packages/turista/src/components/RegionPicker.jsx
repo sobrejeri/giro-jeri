@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MapPin, Navigation, X, Check, Search, AlertCircle, Loader } from 'lucide-react'
 import { useRegion, findRegionByCity } from '../contexts/RegionContext'
 import { getPlaceSuggestions, getPlaceDetails, reverseGeocodeMunicipality } from '../lib/geoServices'
+import { normalizarLugar } from '../lib/pontosTuristicos'
 
 export default function RegionPicker() {
   const { t } = useTranslation()
@@ -12,52 +13,75 @@ export default function RegionPicker() {
   const [results, setResults]     = useState([])
   const [searching, setSearching] = useState(false)
   const [noMatch, setNoMatch]     = useState(false)
-  const debounceRef = useRef(null)
+  const reqRef = useRef(null)
+  const pickSeq = useRef(0)
   const inputRef    = useRef(null)
 
   const canClose = !!region
 
   useEffect(() => {
-    if (showPicker) {
-      setQuery('')
-      setResults([])
-      setNoMatch(false)
-      setTimeout(() => inputRef.current?.focus(), 300)
-    }
+    if (!showPicker) return
+    setQuery('')
+    setResults([])
+    setNoMatch(false)
+    const timer = setTimeout(() => inputRef.current?.focus(), 300)
+    return () => { clearTimeout(timer); reqRef.current?.abort(); pickSeq.current++ }
   }, [showPicker])
 
   const handleSearch = useCallback((value) => {
     setQuery(value)
     setNoMatch(false)
-    clearTimeout(debounceRef.current)
-    if (value.trim().length < 3) { setResults([]); return }
-    debounceRef.current = setTimeout(async () => {
-      setSearching(true)
-      try {
-        const data = await getPlaceSuggestions(value)
-        setResults(data)
-      } catch { setResults([]) }
-      setSearching(false)
-    }, 500)
+    setResults([])
+    pickSeq.current++
+    reqRef.current?.abort()
   }, [])
 
+  useEffect(() => {
+    setResults([])
+    if (!showPicker || query.trim().length < 2) { setSearching(false); return }
+    const controller = new AbortController()
+    reqRef.current = controller
+    setSearching(true)
+    const timer = setTimeout(async () => {
+      try {
+        const data = await getPlaceSuggestions(query, {
+          lat: region?.center_latitude, lon: region?.center_longitude,
+        }, controller.signal)
+        if (!controller.signal.aborted) setResults(data)
+      } catch {}
+      if (!controller.signal.aborted) setSearching(false)
+    }, 500)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query, showPicker, region?.center_latitude, region?.center_longitude])
+
+  const termos = normalizarLugar(query).split(' ').filter(Boolean)
+  const regioesVisiveis = regions.filter(r => termos.every(termo =>
+    normalizarLugar([r.name, r.city, r.state].filter(Boolean).join(' ')).includes(termo)))
+  function escolherRegiao(r) {
+    reqRef.current?.abort()
+    pickSeq.current++
+    selectRegion(r)
+  }
+
   async function handleResult(r) {
-    let lat, lon
-    if (r._source === 'google' && !r.lat) {
-      const detail = await getPlaceDetails(r.place_id).catch(() => null)
-      if (!detail) { setNoMatch(true); setResults([]); return }
-      lat = parseFloat(detail.lat)
-      lon = parseFloat(detail.lon)
-    } else {
-      lat = parseFloat(r.lat)
-      lon = parseFloat(r.lon)
+    const seq = ++pickSeq.current
+    // Região já cadastrada pelo nome tem prioridade, inclusive Preá e Vila.
+    let found = regions.find(reg => normalizarLugar(reg.name) === normalizarLugar(r.main_text))
+      || findRegionByCity(r.main_text, regions)
+      || (r.city && findRegionByCity(r.city, regions))
+    if (!found) {
+      let lat = r.lat == null ? NaN : Number(r.lat), lon = r.lon == null ? NaN : Number(r.lon)
+      if (r._source === 'google' && !Number.isFinite(lat)) {
+        const detail = await getPlaceDetails(r.place_id).catch(() => null)
+        if (detail) { lat = Number(detail.lat); lon = Number(detail.lon) }
+      }
+      const info = Number.isFinite(lat) && Number.isFinite(lon)
+        ? await reverseGeocodeMunicipality(lat, lon).catch(() => null) : null
+      found = info?.city && findRegionByCity(info.city, regions)
     }
-    // Casa pelo MUNICÍPIO do local buscado (sem raio). Usa o nome do município
-    // detectado; se a geocodificação falhar, cai no texto principal do resultado.
-    const info  = await reverseGeocodeMunicipality(lat, lon).catch(() => null)
-    const found = findRegionByCity(info?.city || r.main_text, regions)
+    if (seq !== pickSeq.current) return
     if (found) {
-      selectRegion(found)
+      escolherRegiao(found)
       setResults([])
       setQuery('')
     } else {
@@ -109,10 +133,10 @@ export default function RegionPicker() {
               value={query}
               onChange={(e) => handleSearch(e.target.value)}
               placeholder={t('pickersCmp.regionSearchPlaceholder')}
-              className="flex-1 bg-transparent text-[14px] text-gray-900 placeholder-gray-400 outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[16px] text-gray-900 placeholder-gray-400 outline-none"
             />
             {query && (
-              <button onClick={() => { setQuery(''); setResults([]); setNoMatch(false) }}>
+              <button onClick={() => handleSearch('')}>
                 <X size={14} className="text-gray-400" />
               </button>
             )}
@@ -150,7 +174,7 @@ export default function RegionPicker() {
         {/* GPS button */}
         <div className="px-5 pb-3">
           <button
-            onClick={() => { setNoMatch(false); detectGPS() }}
+            onClick={() => { pickSeq.current++; reqRef.current?.abort(); setNoMatch(false); detectGPS() }}
             disabled={detecting}
             className="w-full flex items-center gap-3 bg-brand/10 text-brand rounded-2xl px-4 py-3.5 active:scale-[0.98] transition-transform disabled:opacity-60"
           >
@@ -180,12 +204,12 @@ export default function RegionPicker() {
           {regions.length === 0 && (
             <p className="text-sm text-gray-400 text-center py-4">{t('pickersCmp.loadingRegions')}</p>
           )}
-          {regions.map((r) => {
+          {regioesVisiveis.map((r) => {
             const active = region?.id === r.id
             return (
               <button
                 key={r.id}
-                onClick={() => selectRegion(r)}
+                onClick={() => escolherRegiao(r)}
                 className={`w-full flex items-center gap-3 rounded-2xl px-4 py-3 active:scale-[0.98] transition-all ${
                   active ? 'bg-brand text-white' : 'bg-gray-50 text-gray-900 lg:hover:bg-orange-50'
                 }`}
@@ -208,3 +232,4 @@ export default function RegionPicker() {
     </>
   )
 }
+

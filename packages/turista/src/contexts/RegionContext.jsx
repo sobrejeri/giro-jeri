@@ -80,6 +80,8 @@ export function RegionProvider({ children }) {
     try { return localStorage.getItem(STORAGE_KEY_MANUAL) === '1' } catch { return false }
   })
   const manualRef = useRef(manualRegion)
+  const coordsSeq = useRef(0)
+  const explicitGPS = useRef(false)
   useEffect(() => { manualRef.current = manualRegion }, [manualRegion])
 
   useEffect(() => {
@@ -96,6 +98,7 @@ export function RegionProvider({ children }) {
   // usuário; o GPS chama com manual:false para não “travar” o seguimento.
   const selectRegion = useCallback((r, opts = {}) => {
     const manual = opts.manual !== false
+    if (manual) coordsSeq.current++
     setRegionState(r)
     setManualRegion(manual)
     manualRef.current = manual
@@ -109,14 +112,17 @@ export function RegionProvider({ children }) {
 
   const applyCoords = useCallback(async (lat, lon, opts = {}) => {
     const auto = opts.auto === true
+    if (auto && explicitGPS.current) return undefined
+    const seq = ++coordsSeq.current
     const next = { lat, lon }
     setUserCoords(next)
     try { localStorage.setItem(STORAGE_KEY_COORDS, JSON.stringify(next)) } catch {}
     // Detecção por MUNICÍPIO (sem raio): descobre a cidade real e casa com a
     // região de mesmo município. Em Cruz mostra Cruz — não "puxa" pra Jijoca.
     const info  = await reverseGeocodeMunicipality(lat, lon)
+    if (seq !== coordsSeq.current) return undefined
     let   found = info?.city ? findRegionByCity(info.city, regions) : null
-    // Geocoder indisponível (Nominatim/Google fora do ar) → casa pelo RAIO das
+    // Geocoder indisponível (Google/Geoapify fora do ar) → casa pelo RAIO das
     // regiões cadastradas, senão o usuário em Jeri veria "fora da área" à toa.
     if (!found && !info?.city) found = findRegionForCoords(lat, lon, regions)
     // O GPS em segundo plano (auto) NÃO sobrescreve uma região escolhida à mão.
@@ -130,20 +136,23 @@ export function RegionProvider({ children }) {
   }, [regions, selectRegion])
 
   const detectGPS = useCallback(() => {
-    if (!navigator.geolocation) return
+    if (!navigator.geolocation) { setOutsideError(true); return }
+    explicitGPS.current = true
     setDetecting(true)
     setOutsideError(false)
 
     async function onSuccess({ coords }) {
-      setDetecting(false)
       // Detecção explícita pelo usuário → assume o controle do GPS (não é auto).
       const found = await applyCoords(coords.latitude, coords.longitude)
-      if (!found) setOutsideError(true)
+      explicitGPS.current = false
+      setDetecting(false)
+      if (found === null) setOutsideError(true)
     }
 
     function onError(err) {
       if (err.code === 1) {
         // Permissão negada — para imediatamente
+        explicitGPS.current = false
         setDetecting(false)
         setOutsideError(true)
         return
@@ -151,7 +160,7 @@ export function RegionProvider({ children }) {
       // Timeout/indisponível — tenta sem alta precisão
       navigator.geolocation.getCurrentPosition(
         onSuccess,
-        () => { setDetecting(false); setOutsideError(true) },
+        () => { explicitGPS.current = false; setDetecting(false); setOutsideError(true) },
         { timeout: 20000 }
       )
     }
@@ -209,3 +218,4 @@ export function useRegion() {
   if (!ctx) throw new Error('useRegion must be used inside RegionProvider')
   return ctx
 }
+

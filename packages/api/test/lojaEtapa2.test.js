@@ -34,11 +34,11 @@ function banco(tabelas, { erros = {}, rpc = async () => ({ data: null }) } = {})
   } }
 }
 const A = 'aaaaaaaa-0000-4000-8000-000000000001', B = 'aaaaaaaa-0000-4000-8000-000000000002'
-const agencia = (id, username, loja = {}) => ({ id, username, partner_slug: null, full_name: 'Agência ' + username, user_type: 'operator', is_active: true, store_settings: { active: true, personalizada: true, whatsapp: '5588999990002', ...loja } })
+const agencia = (id, username, loja = {}) => ({ id, username, partner_slug: null, full_name: 'Agência ' + username, user_type: 'operator', is_active: true, region_ids:['regiao'], store_settings: { active: true, personalizada: true, whatsapp: '5588999990002', ...loja } })
 const op = (id) => ({ id, user_type: 'operator' })
 
 test('pedido da loja nasce reservado para a agência; as outras não veem e não cotam', async () => {
-  const db = banco({ users: [agencia(A, 'agencia.exemplo'), agencia(B, 'outra.exemplo')] })
+  const db = banco({ users: [agencia(A, 'agencia.exemplo'), agencia(B, 'outra.exemplo')], tour_quotes:[{id:'comum',region_id:'regiao'}] })
   const p = await reservarPedido('passeio', '@Agencia.Exemplo', db)
   assert.equal(p.agencia.id, A); assert.match(p.id, /^[0-9a-f-]{36}$/)
   const linhas = [{ id: p.id }, { id: 'comum' }]
@@ -59,7 +59,7 @@ test('loja básica, desligada, vencida ou inexistente não recebe pedido', async
   await assert.rejects(reservarPedido('translado', 'a', banco({ users: [agencia(A, 'a')] }, { erros: { loja_pedidos: { code: '42P01' } } })), (e) => e.status === 503 && e.cliente)
 })
 test('sem a tabela nada muda; com o banco fora, não mostra pedido de outra loja', async () => {
-  assert.equal((await pedidosVisiveis('passeio', [{ id: 1 }], op(B), banco({}, { erros: { loja_pedidos: { code: 'PGRST205' } } }))).length, 1)
+  assert.equal((await pedidosVisiveis('passeio', [{ id: 1 }], op(B), banco({ users:[agencia(B,'b')], tour_quotes:[{id:1,region_id:'regiao'}] }, { erros: { loja_pedidos: { code: 'PGRST205' } } }))).length, 1)
   await assert.rejects(pedidosVisiveis('passeio', [{ id: 1 }], op(B), banco({}, { erros: { loja_pedidos: { code: '08006', message: 'fora' } } })))
 })
 test('as rotas aplicam a exclusividade na lista, no histórico, no valor e na reserva', () => {
@@ -124,3 +124,4 @@ test('aviso de outro pagamento segue o caminho normal; código velho sem pagamen
   const pag = ler('../src/routes/payments.js'); assert.ok(pag.indexOf('await avisoMensalidade(gatewayId)') > pag.indexOf('await avisoSinal(supabase,gatewayId)'))
   assert.equal(acessoVencida('POST', '/api/operator/mensalidade/pix'), 'livre'); assert.equal(acessoVencida('GET', '/api/operator/mensalidade/pix/x'), 'livre')
 })
+

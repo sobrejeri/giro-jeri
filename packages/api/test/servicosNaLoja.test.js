@@ -6,7 +6,7 @@ import { servicosLigados } from '../../operador/src/lib/regraServicos.js'
 const ler = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 // O que aparece na loja sai só da tela Serviços: painel e servidor com a mesma regra.
-const TOURS = [{ id: 'a' }, { id: 'b', quote_only: true }, { id: 'c' }, { id: 'd' }]
+const TOURS = [{ id: 'a' }, { id: 'b', quote_only: true }, { id: 'c' }, { id: 'd' }].map(t => ({...t, category_id:'categoria-r'}))
 const PREFS = [
   { entity_type: 'tour', entity_id: 'c', is_active: false }, { entity_type: 'tour', entity_id: 'a', is_active: true },
   { entity_type: 'transfer', entity_id: 'r1', is_active: false },
@@ -18,6 +18,8 @@ function banco({ prefs = PREFS, pacote = 'completo', erros = {}, semDono = false
     const resp = () => {
       if (erros[t]) return { data: null, error: { message: 'x', code: 'XX' } }
       if (t === 'tours') return semDono && dono ? { data: null, error: { code: '42703' } } : { data: TOURS.map((x) => ({ ...x })), error: null }
+      if (t === 'users') return { data: { region_ids:['regiao'] }, error:null }
+      if (t === 'categories') return { data: [{id:'categoria-r',region_ids:['regiao']}], error:null }
       if (t === 'vehicles') return { data: [{ id: 'heli' }, { id: 'heli2' }], error: null }
       if (t === 'operator_service_preferences') return { data: prefs, error: null }
       return { data: { pacote, vence_em: '2999-01-01' }, error: null }
@@ -60,3 +62,4 @@ test('a escolha antiga de Minha loja não filtra mais nada', () => {
   assert.doesNotMatch(ler('../src/services/lojaPedidos.js'), /tour_ids/)
   assert.doesNotMatch(ler('../src/routes/pdv.js'), /tour_ids/)
 })
+

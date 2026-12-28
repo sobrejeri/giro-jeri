@@ -36,11 +36,20 @@ export async function enviarFoto(operatorId, id, photo_data) {
   return { url: `${publicUrl}?v=${Date.now()}` };
 }
 
+// A cobertura da agência é a fonte única para novos serviços. Sem região
+// selecionada não é seguro usar um município arbitrário do site.
+export async function regioesDaAgencia(operatorId, db = supabase) {
+  const {data:u,error}=await db.from('users').select('region_ids').eq('id',operatorId).maybeSingle();
+  if(error)throw error;
+  const ids=[...new Set(Array.isArray(u?.region_ids)?u.region_ids:[])];
+  if(!ids.length)return [];
+  const {data,error:e}=await db.from('regions').select('id').in('id',ids).eq('is_active',true);
+  if(e)throw e;
+  const ativas=new Set((data||[]).map(r=>r.id));
+  return ids.filter(id=>ativas.has(id));
+}
 export async function regiaoDaAgencia(operatorId) {
-  const { data: u } = await supabase.from('users').select('region_ids').eq('id', operatorId).maybeSingle();
-  if (Array.isArray(u?.region_ids) && u.region_ids.length) return u.region_ids[0];
-  const { data: r } = await supabase.from('regions').select('id').eq('is_active', true).order('created_at').limit(1).maybeSingle();
-  return r?.id || null;
+  return (await regioesDaAgencia(operatorId))[0]||null;
 }
 
 export async function avisarAdmins(titulo, corpo) {
@@ -67,7 +76,7 @@ operatorServices.post('/services', async (req, res, next) => {
     if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });
     const { photo_data, price_from, ...campos } = parsed.data;
     const id = randomUUID();
-    const region_id = await regiaoDaAgencia(req.user.id);
+    const region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
     if (!region_id) return res.status(409).json({ error: 'Nenhum município ativo para o serviço.' });
     let cover_image_url = null;
     if (photo_data) {
@@ -76,7 +85,7 @@ operatorServices.post('/services', async (req, res, next) => {
       cover_image_url = foto.url;
     }
     const { data, error } = await supabase.from('tours').insert({
-      id, region_id, slug: slugServico(campos.name, id), ...campos, cover_image_url,
+      id, region_id, region_ids, slug: slugServico(campos.name, id), ...campos, cover_image_url,
       price_from_hint: price_from ?? null, quote_only: true, is_private_enabled: false, is_shared_enabled: false,
       is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900,
     }).select(CAMPOS).single();
@@ -205,3 +214,4 @@ async function decidir(req, res, next, aprovar) {
 }
 adminServices.post('/:id/approve', (req, res, next) => decidir(req, res, next, true));
 adminServices.post('/:id/reject', (req, res, next) => decidir(req, res, next, false));
+

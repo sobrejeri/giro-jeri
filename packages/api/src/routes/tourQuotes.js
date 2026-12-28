@@ -21,6 +21,7 @@ import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
 import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js'
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
+import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js'
 
@@ -145,7 +146,7 @@ router.post('/', authenticate, async (req, res, next) => {
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
     const { loja: slugLoja, tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
-    const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date) : null
+    const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date, body.region_id) : null
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
     let { data, error } = await supabase
@@ -189,7 +190,7 @@ router.post('/', authenticate, async (req, res, next) => {
     const oQue = passeio ? `o passeio "${passeio.name}"` : 'um passeio personalizado'
     await notifyOperatorsAndAdmin({
       fleetModalSlug: 'terrestre',
-      servico:        { service_type: 'tour', service_id: passeio?.id },
+      servico:        { service_type: 'tour', service_id: passeio?.id, region_id: data.region_id },
       templateKey:    'new_transfer_quote',
       title:          'Nova cotação de passeio',
       body:           `${req.user.full_name} pediu ${oQue}: ${roteiroTexto(data, { marcarOutro: true })} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
@@ -244,11 +245,13 @@ router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next)
     if (!Number.isFinite(quoted_price) || quoted_price <= 0) return res.status(400).json({ error: 'Informe um preço válido' })
 
     const { data: existing } = await supabase
-      .from('tour_quotes').select('id, status').eq('id', req.params.id).maybeSingle()
+      .from('tour_quotes').select('id, status, region_id').eq('id', req.params.id).maybeSingle()
     if (!existing) return res.status(404).json({ error: `Cotação ${req.params.id} não encontrada` })
     if (existing.status !== 'pending_quote') return res.status(409).json({ error: 'Esta cotação já foi respondida. Atualize a lista.' })
     {
       const [comDono] = await comEtiquetaDoPasseio([existing])
+      const donoLoja = await donoDoPedido('passeio', existing.id)
+      if (!donoLoja && !(await cotacoesNaRegiao(supabase, req.user, [existing]))) return res.status(403).json({ error: REGIAO_FORA })
       if (!podeVerCotacao(comDono?.owner_operator_id, req.user)) return res.status(403).json({ error: 'Este pedido é de um serviço exclusivo de outra agência.' })
       if (!podeVerCotacao(await donoDoPedido('passeio', existing.id), req.user)) return res.status(403).json({ error: 'Este pedido foi feito na loja de outra agência.' })
       if (await semCotacao(req.user) && comDono?.owner_operator_id !== req.user.id && !(await donoDoPedido('passeio', existing.id))) return res.status(403).json({ error: COTACAO_NO_COMPLETO })
@@ -424,3 +427,4 @@ router.post('/:id/cancel', authenticate, async (req, res, next) => {
 })
 
 export default router
+

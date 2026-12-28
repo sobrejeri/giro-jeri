@@ -317,6 +317,7 @@ export const api = {
   confirmPaymentManual: (body) => request('/api/payments/manual-confirm', { method: 'POST', body }),
 
   // Regiões
+  searchRegionLocations: (q, online = false) => request(`/api/regions/locations?q=${encodeURIComponent(q)}${online ? '&online=1' : ''}`),
   getRegions:   ()         => request('/api/regions'),
   createRegion: (body)     => request('/api/regions', { method: 'POST', body }),
   updateRegion: (id, body) => request(`/api/regions/${id}`, { method: 'PUT', body }),
@@ -422,3 +423,4 @@ export const api = {
   getParkingReservations: (status = '') => request('/api/parking/admin/reservations' + (status ? '?status=' + status : '')),
   getParkingPayouts:  (q = '') => request('/api/parking/admin/financial' + q),
 }
+

@@ -177,8 +177,8 @@ export default function TransfersDesktop() {
 
   /* ── Queries ── */
   const { data: routesData } = useQuery({
-    queryKey: ['transfer-routes'],
-    queryFn:  () => api.getTransferRoutes(),
+    queryKey: ['transfer-routes', region?.id || null],
+    queryFn:  () => api.getTransferRoutes(region?.id ? { region_id: region.id } : {}),
   })
   // Memoizado: é a base de todos os recortes abaixo. Sem isso ele seria um
   // array novo a cada render e os `useMemo` que dependem dele nunca acertariam.
@@ -984,3 +984,4 @@ export default function TransfersDesktop() {
     </div>
   )
 }
+

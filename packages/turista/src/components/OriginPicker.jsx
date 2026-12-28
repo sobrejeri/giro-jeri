@@ -24,10 +24,11 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
   const [loadingNearby, setLoadingNearby] = useState(false)
   const [loading, setLoading]           = useState(false)
   const [gpsLoading, setGpsLoading]     = useState(false)
-  const debounceRef = useRef(null)
+  const pickSeq = useRef(0)
 
   useEffect(() => {
-    if (!open) { setQuery(''); setResults([]) }
+    if (!open) { setQuery(''); setResults([]); setGpsLoading(false); setLoading(false); pickSeq.current++ }
+    return () => { pickSeq.current++ }
   }, [open])
 
   // Centra no GPS do usuário quando disponível; fallback é o centro da região.
@@ -39,45 +40,55 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
 
   useEffect(() => {
     if (!open || !center) return
+    let active = true
+    setNearby([])
     setLoadingNearby(true)
     getNearbyLodging(center.lat, center.lon, RADIUS_KM)
-      .then(setNearby)
-      .catch(() => setNearby([]))
-      .finally(() => setLoadingNearby(false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .then(data => { if (active) setNearby(data) })
+      .catch(() => { if (active) setNearby([]) })
+      .finally(() => { if (active) setLoadingNearby(false) })
+    return () => { active = false }
   }, [open, center?.lat, center?.lon])
 
   function handleChange(val) {
+    pickSeq.current++
     setQuery(val)
-    clearTimeout(debounceRef.current)
-    if (val.trim().length < 3) { setResults([]); return }
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true)
-      try {
-        const geoCenter = center
-          ? { lat: center.lat, lng: center.lon }
-          : JERI_CENTER
-        setResults(await getPlaceSuggestions(val, geoCenter))
-      } catch { setResults([]) }
-      setLoading(false)
-    }, 400)
+    setResults([])
+    setGpsLoading(false)
   }
 
+  useEffect(() => {
+    if (!open || query.trim().length < 2) { setLoading(false); return }
+    const controller = new AbortController()
+    setResults([])
+    setLoading(true)
+    const timer = setTimeout(async () => {
+      try {
+        const geoCenter = center ? { lat: center.lat, lng: center.lon } : JERI_CENTER
+        const data = await getPlaceSuggestions(query, geoCenter, controller.signal)
+        if (!controller.signal.aborted) setResults(data)
+      } catch {}
+      if (!controller.signal.aborted) setLoading(false)
+    }, 400)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, query, center?.lat, center?.lon])
+
   async function pick(r) {
+    const seq = ++pickSeq.current
+    setGpsLoading(false)
     let lat, lon
     if (r._source === 'google' && !r.lat) {
       const detail = await getPlaceDetails(r.place_id).catch(() => null)
-      if (!detail) return
-      lat = parseFloat(detail.lat)
-      lon = parseFloat(detail.lon)
-    } else {
-      lat = parseFloat(r.lat)
-      lon = parseFloat(r.lon)
+      if (detail) { lat = Number(detail.lat); lon = Number(detail.lon) }
+    } else if (r._source !== 'municipios' && r.lat != null && r.lon != null) {
+      lat = Number(r.lat); lon = Number(r.lon)
     }
+    if (seq !== pickSeq.current) return
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lon)
     onSelect({
       name:      r._nearby ? r.display_name : shortName(r),
-      latitude:  lat,
-      longitude: lon,
+      latitude:  hasCoords ? lat : undefined,
+      longitude: hasCoords ? lon : undefined,
     })
     onClose()
   }
@@ -87,12 +98,14 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
       alert(t('pickersCmp.geoNotAvailable'))
       return
     }
+    const seq = ++pickSeq.current
     setGpsLoading(true)
 
     function onSuccess({ coords }) {
       reverseGeocode(coords.latitude, coords.longitude)
         .catch(() => null)
         .then((label) => {
+          if (seq !== pickSeq.current) return
           onSelect({
             name:      label || t('pickersCmp.myLocation'),
             latitude:  coords.latitude,
@@ -104,12 +117,15 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
     }
 
     function onError(err) {
-      setGpsLoading(false)
+      if (seq !== pickSeq.current) return
       if (err.code === 1) {
+        setGpsLoading(false)
         alert(t('pickersCmp.permissionDenied'))
       } else {
         // Timeout ou posição indisponível — tenta sem alta precisão
         navigator.geolocation.getCurrentPosition(onSuccess, () => {
+          if (seq !== pickSeq.current) return
+          setGpsLoading(false)
           alert(t('pickersCmp.locationError'))
         }, { timeout: 20000 })
       }
@@ -124,7 +140,7 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
 
   if (!open) return null
 
-  const showNearby  = query.trim().length < 3
+  const showNearby  = query.trim().length < 2
   const displayList = showNearby ? nearby : results
 
   // Fora da página: dentro dela, o menu de baixo e o botão do carrinho ficavam
@@ -165,10 +181,10 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
               value={query}
               onChange={(e) => handleChange(e.target.value)}
               placeholder={t('pickersCmp.originSearchPlaceholder')}
-              className="flex-1 bg-transparent text-sm text-gray-900 placeholder-gray-400 outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[16px] text-gray-900 placeholder-gray-400 outline-none"
             />
             {query && (
-              <button onClick={() => { setQuery(''); setResults([]) }} aria-label={t('pickersCmp.clear')}>
+              <button onClick={() => handleChange('')} aria-label={t('pickersCmp.clear')}>
                 <X size={14} className="text-gray-500" />
               </button>
             )}
@@ -205,6 +221,13 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
             <p className="text-center text-sm text-gray-500 py-8">{t('pickersCmp.noLodging')}</p>
           )}
 
+          {!showNearby && !loading && (
+            <button type="button" onClick={() => pick({main_text:query.trim(),display_name:query.trim(),_source:'manual'})}
+              className="w-full px-3 py-3 rounded-xl text-left text-sm font-medium text-brand">
+              {t('pickersCmp.useTypedAddress', 'Usar endereço digitado')}: {query.trim()}
+            </button>
+          )}
+
           {!showNearby && !loading && results.length === 0 && (
             <p className="text-center text-sm text-gray-500 py-8">{t('pickersCmp.noResults')}</p>
           )}
@@ -215,12 +238,11 @@ export default function OriginPicker({ open, onClose, onSelect, region, userCoor
             </p>
           )}
 
-          {!showNearby && query.trim().length < 3 && (
-            <p className="text-center text-xs text-gray-400 py-6">{t('pickersCmp.minChars')}</p>
-          )}
+
         </div>
       </div>
     </div>,
     document.body,
   )
 }
+

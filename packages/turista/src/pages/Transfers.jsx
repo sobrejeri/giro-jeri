@@ -40,42 +40,30 @@ import {
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
-/* ── Place Autocomplete (Google Places no navegador → OSM fallback) ───── */
-// Google Places direto pelo SDK no browser: resultados detalhados e sem
-// depender do servidor acordar (Render free). Se o Google falhar (chave
-// sem billing, rede etc.), o geoServices cai sozinho para o OpenStreetMap.
-function usePlaceSuggestions(query) {
-  const [results,  setResults]  = useState([])
-  const [loading,  setLoading]  = useState(false)
-  const timerRef = useRef(null)
-  const seqRef   = useRef(0)
-
+/* ── Place Autocomplete (shared mobile / desktop / cart) ───── */
+function usePlaceSuggestions(query, center) {
+  const [results, setResults] = useState([])
+  const [loading, setLoading] = useState(false)
+  const lat = center?.lat, lon = center?.lon
   useEffect(() => {
-    if (!query || query.length < 1) { setResults([]); return }
-    clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(async () => {
-      const seq = ++seqRef.current
-      setLoading(true)
+    setResults([])
+    if (!query || query.trim().length < 2) { setLoading(false); return }
+    const controller = new AbortController()
+    setLoading(true)
+    const timer = setTimeout(async () => {
       try {
-        const list = await getPlaceSuggestions(query)
-        if (seq !== seqRef.current) return // digitação mais nova em andamento
-        setResults((list || []).map((p) => ({
-          id:       String(p.place_id),
-          label:    p.main_text || p.display_name.split(',')[0],
-          sublabel: p.secondary_text || '',
-          full:     p.display_name,
-          lat:      p.lat != null ? parseFloat(p.lat) : null,
-          lon:      p.lon != null ? parseFloat(p.lon) : null,
-          _source:  p._source,
+        const list = await getPlaceSuggestions(query, { lat, lon }, controller.signal)
+        if (!controller.signal.aborted) setResults((list || []).map(p => ({
+          id: String(p.place_id), label: p.main_text || p.display_name.split(',')[0],
+          sublabel: p.secondary_text || '', full: p.display_name,
+          lat: p.lat != null ? Number(p.lat) : null, lon: p.lon != null ? Number(p.lon) : null,
+          _source: p._source,
         })))
-      } catch {
-        if (seq === seqRef.current) setResults([])
-      }
-      if (seq === seqRef.current) setLoading(false)
-    }, 250)
-    return () => clearTimeout(timerRef.current)
-  }, [query])
-
+      } catch {}
+      if (!controller.signal.aborted) setLoading(false)
+    }, 350)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query, lat, lon])
   return { results, loading }
 }
 
@@ -104,7 +92,13 @@ export function PlaceInput({ value, onChange, onPick, placeholder, dotClass, sug
   const { t } = useTranslation()
   const [open, setOpen]  = useState(false)
   const wrapRef          = useRef(null)
-  const { results, loading } = usePlaceSuggestions(open ? value : '')
+  const pickSeqRef       = useRef(0)
+  const { region, userCoords, manualRegion } = useRegion()
+  const regionCenter = region?.center_latitude != null && region?.center_longitude != null
+    ? { lat: region.center_latitude, lon: region.center_longitude } : null
+  const center = manualRegion ? regionCenter : (userCoords || regionCenter)
+  const { results, loading } = usePlaceSuggestions(open ? value : '', center)
+  useEffect(() => () => { pickSeqRef.current++ }, [])
   const tipo      = TIPOS_SUGESTAO[sugestoes?.tipo] || null
   const itens     = (sugestoes?.itens || []).map((s) => (typeof s === 'string' ? { id: s, label: s } : s))
   const destaques = open && tipo
@@ -123,22 +117,26 @@ export function PlaceInput({ value, onChange, onPick, placeholder, dotClass, sug
   }, [])
 
   async function handlePick(r) {
+    const seq = ++pickSeqRef.current
     onChange(r.label)
+    onPick?.(null)
     setOpen(false)
     if (!onPick) return
     // Para resultados do Google, busca lat/lon via Places Details.
-    // Para Nominatim, lat/lon já vem na própria resposta.
-    let lat = r.lat, lon = r.lon, address = r.full
+    // A cidade do fallback é um centro administrativo, não um endereço de embarque.
+    let lat = r._source === 'municipios' ? null : r.lat, lon = r._source === 'municipios' ? null : r.lon, address = r.full
     if (r._source === 'google' && r.id) {
       const det = await resolvePlaceDetails(r.id)
       if (det) { lat = det.lat; lon = det.lon; address = det.address || r.full }
     }
+    if (seq !== pickSeqRef.current) return
     onPick({ place_id: r._source === 'google' ? r.id : null, label: r.label, address, lat, lon })
   }
 
   // Atalho escolhido: ponto turístico vai só com o nome; lugar próximo leva a
   // coordenada real do diretório (vira o pin de embarque).
   function pickDestaque(s) {
+    pickSeqRef.current++
     onChange(s.label)
     setOpen(false)
     onPick?.({ place_id: null, label: s.label, address: s.address || s.label, lat: s.lat ?? null, lon: s.lon ?? null })
@@ -151,15 +149,15 @@ export function PlaceInput({ value, onChange, onPick, placeholder, dotClass, sug
         <input
           type="text"
           value={value}
-          onChange={e => { onChange(e.target.value); onPick?.(null); setOpen(true) }}
+          onChange={e => { pickSeqRef.current++; onChange(e.target.value); onPick?.(null); setOpen(true) }}
           onFocus={() => setOpen(true)}
           placeholder={placeholder}
-          className="flex-1 text-[13px] text-gray-800 bg-transparent outline-none placeholder-gray-400"
+          className="min-w-0 flex-1 text-[16px] text-gray-800 bg-transparent outline-none placeholder-gray-400 lg:text-[13px]"
         />
         {loading
           ? <Loader2 size={13} className="animate-spin text-gray-400 shrink-0" />
           : value
-            ? <button onClick={() => { onChange(''); onPick?.(null); setOpen(false) }} className="shrink-0">
+            ? <button type="button" onClick={() => { pickSeqRef.current++; onChange(''); onPick?.(null); setOpen(false) }} className="shrink-0">
                 <X size={13} className="text-gray-400" />
               </button>
             : <Search size={13} className="text-gray-400 shrink-0" />}
@@ -195,7 +193,7 @@ export function PlaceInput({ value, onChange, onPick, placeholder, dotClass, sug
             </p>
           )}
           {externos.map(r => (
-            <button key={r.id} onClick={() => handlePick(r)}
+            <button key={r.id} type="button" onClick={() => handlePick(r)}
               className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left hover:bg-gray-50 active:bg-gray-100 border-b border-gray-50 last:border-0"
             >
               <MapPin size={13} className="text-brand shrink-0 mt-0.5" />
@@ -685,8 +683,8 @@ export default function Transfers() {
 
   /* ── Queries ── */
   const { data: routesData } = useQuery({
-    queryKey: ['transfer-routes'],
-    queryFn:  () => api.getTransferRoutes(),
+    queryKey: ['transfer-routes', region?.id || null],
+    queryFn:  () => api.getTransferRoutes(region?.id ? { region_id: region.id } : {}),
   })
   const todasRotas = Array.isArray(routesData?.routes) ? routesData.routes
                    : Array.isArray(routesData) ? routesData : []
@@ -1408,3 +1406,4 @@ export default function Transfers() {
     </>
   )
 }
+

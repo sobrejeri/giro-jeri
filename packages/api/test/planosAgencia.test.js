@@ -75,9 +75,9 @@ test('loja do Essencial não recebe cotação; na fila geral só vê o que já �
   const loja = { id: A, username: 'agencia.exemplo', full_name: 'Agência Exemplo', user_type: 'operator', is_active: true, store_settings: { active: true, personalizada: true, whatsapp: '5588999990002' } }
   esquecer(A); await assert.rejects(reservarPedido('passeio', 'agencia.exemplo', banco({ users: [loja], agencia_mensalidades: [plano('essencial')] })), (e) => e.status === 409 && /valores fixos/.test(e.message))
   esquecer(A); assert.ok((await reservarPedido('passeio', 'agencia.exemplo', banco({ users: [loja], agencia_mensalidades: [plano('completo')] }))).id)
-  const db = banco({ agencia_mensalidades: [plano('essencial')], loja_pedidos: [{ tipo: 'passeio', cotacao_id: 'antiga', operator_id: A }, { tipo: 'passeio', cotacao_id: 'outra', operator_id: B }],
-    tour_quotes: [{ id: 'comum' }, { id: 'respondida', quoted_by_user_id: A }, { id: 'servico', tour_id: 't1' }, { id: 'alheio', tour_id: 't2' }], tours: [{ id: 't1', owner_operator_id: A }, { id: 't2', owner_operator_id: B }] })
-  const fila = ['antiga', 'outra', 'comum', 'respondida', 'servico', 'alheio'].map((id) => ({ id }))
+  const db = banco({ users: [{ id:A, region_ids:['regiao'] }, { id:B, region_ids:['regiao'] }], agencia_mensalidades: [plano('essencial')], loja_pedidos: [{ tipo: 'passeio', cotacao_id: 'antiga', operator_id: A }, { tipo: 'passeio', cotacao_id: 'outra', operator_id: B }],
+    tour_quotes: [{ id: 'comum', region_id:'regiao' }, { id: 'respondida', quoted_by_user_id: A, region_id:'regiao' }, { id: 'servico', tour_id: 't1', region_id:'regiao' }, { id: 'alheio', tour_id: 't2', region_id:'regiao' }, { id:'servico-fora',tour_id:'t1',region_id:'outra-regiao' }, { id:'comum-fora',region_id:'outra-regiao' }], tours: [{ id: 't1', owner_operator_id: A }, { id: 't2', owner_operator_id: B }] })
+  const fila = ['antiga', 'outra', 'comum', 'respondida', 'servico', 'alheio', 'servico-fora', 'comum-fora'].map((id) => ({ id }))
   esquecer(A); assert.deepEqual((await pedidosVisiveis('passeio', fila, op(A), db)).map((q) => q.id), ['antiga', 'respondida', 'servico'], 'o que já foi pedido continua até o fim')
   esquecer(B); assert.deepEqual((await pedidosVisiveis('passeio', fila, op(B), db)).map((q) => q.id), ['outra', 'comum', 'respondida', 'servico', 'alheio'])
   esquecer(A); esquecer(B)
