@@ -31,18 +31,18 @@ export async function regioesDosEstadosAgencia(db,user){
  const nomes=new Map(todas.filter(r=>selecionadas.has(r.id)&&estadoDe(r)).map(r=>[chaveEstado(estadoDe(r)),estadoDe(r)]));
  return {ids:new Set(todas.filter(r=>selecionadas.has(r.id)||nomes.has(chaveEstado(estadoDe(r)))).map(r=>r.id)),estados:[...nomes.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
 }
-export function filtrarVeiculosDoEstado(user,rows,scope){
- return scope===null?(rows||[]):(rows||[]).filter(r=>(!r.owner_operator_id||r.owner_operator_id===user.id)&&contemRegiao(scope,regiaoDaLinha(r)));
+export function filtrarFrotaDoCatalogo(user,rows){
+ return (rows||[]).filter(r=>r.is_active!==false&&(!r.owner_operator_id||r.owner_operator_id===user.id||user.user_type==='admin'));
 }
 export const ESTADO_FORA='Este serviço está fora dos estados de atendimento da agência.';
 export async function servicoNoEstado(db,user,tipo,id){
  if(user?.user_type==='admin')return true;
- const {ids}=await regioesDosEstadosAgencia(db,user);
  const table=tipo==='tour'?'tours':tipo==='vehicle'?'vehicles':'transfer_routes';
  const {data,error}=await db.from(table).select('*').eq('id',id).maybeSingle();
  if(error)throw error;
  if(!data||data.is_active===false)return false;
- if(tipo==='vehicle')return filtrarVeiculosDoEstado(user,[data],ids).length>0;
+ if(tipo==='vehicle')return filtrarFrotaDoCatalogo(user,[data]).length>0;
+ const {ids}=await regioesDosEstadosAgencia(db,user);
  if(tipo==='tour')return (await filtrarPasseiosDaRegiao(db,user,[data],ids)).length>0;
  return (await filtrarRotasDaRegiao(db,user,[data],ids)).length>0;
 }

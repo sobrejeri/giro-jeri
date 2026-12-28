@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { regioesDaAgencia, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, filtrarCotacoesDaRegiao, cotacoesNaRegiao, servicosVendaNaRegiao, servicoNaRegiao, filtrarDonosVitrine, regioesDosEstadosAgencia, servicoNoEstado, filtrarVeiculosDoEstado } from '../src/services/regionScope.js';
+import { regioesDaAgencia, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, filtrarCotacoesDaRegiao, cotacoesNaRegiao, servicosVendaNaRegiao, servicoNaRegiao, filtrarDonosVitrine, regioesDosEstadosAgencia, servicoNoEstado, filtrarFrotaDoCatalogo } from '../src/services/regionScope.js';
 
 const user = {id:'agencia',user_type:'operator'};
 const admin = {id:'admin',user_type:'admin'};
@@ -107,13 +107,16 @@ test('catálogo estadual inclui cidades do mesmo estado, exclui outros estados e
  assert.deepEqual([...scope.ids],['J','F']);assert.deepEqual(scope.estados,['Ceará']);
  assert.deepEqual(ids(await filtrarPasseiosDaRegiao(db,user,[...tours,tp],scope.ids)),['oficial-j','oficial-f','proprio']);
  assert.deepEqual(ids(await filtrarRotasDaRegiao(db,user,routes,scope.ids)),['rota-j','rota-f']);
- assert.deepEqual(ids(filtrarVeiculosDoEstado(user,vs,scope.ids)),['veic-ce']);
+ assert.deepEqual(ids(filtrarFrotaDoCatalogo(user,vs)),['veic-ce','veic-ba']);
  assert.equal(await servicoNoEstado(db,user,'tour','oficial-f'),true);
  assert.equal(await servicoNoEstado(db,user,'tour','ba-tour'),false);
- assert.equal(await servicoNoEstado(db,user,'vehicle','veic-ba'),false);
+ assert.equal(await servicoNoEstado(db,user,'vehicle','veic-ba'),true);
  assert.equal(await servicoNaRegiao(db,user,'tour','oficial-f'),false);
  assert.equal(await cotacoesNaRegiao(db,user,[{region_id:'F'}]),false);
  assert.equal(await servicosVendaNaRegiao(db,user,['oficial-f']),false);
+ assert.equal(await servicoNoEstado(db,user,'vehicle','veic-outra'),false);
+ assert.equal(await servicoNoEstado(dbFor({regions,vehicles:vs,users:[{id:'agencia',region_ids:[]}]}),user,'vehicle','veic-ba'),true);
+ assert.deepEqual(ids(filtrarFrotaDoCatalogo(user,[...vs,{id:'opcional',is_transport:false,is_active:true},{id:'inativo',is_active:false}])),['veic-ce','veic-ba','opcional']);
  const multi=dbFor({regions,users:[{id:'agencia',region_ids:['J','BA']}]});
  assert.deepEqual((await regioesDosEstadosAgencia(multi,user)).estados,['Bahia','Ceará']);
  assert.equal((await regioesDosEstadosAgencia(db,admin)).ids,null);
