@@ -25,14 +25,42 @@ for (const item of FAQ_TURIVA) {
 
 export const encontrarFAQ = (perfil, pergunta) => indices.get(perfil)?.get(normalizarPergunta(pergunta)) || null;
 
-// Vendedor da agência: vale só o que é igual para os dois (pedidos e caixa). O
-// resto (plano, loja, repasse, financeiro, recusa) muda para ele: quem responde
-// é a IA, que sabe com quem fala.
+// Respostas específicas do vendedor, conforme a seção "Venda em nome da agência"
+// do manual. Somente a identidade de vendedor autenticada pode usar este índice.
+const faqVendedor = [
+  {
+    perguntas: ['Onde vejo minha comissão?', 'Como vejo minha comissão?', 'Onde acompanho minhas comissões?', 'Onde consulto minhas comissões?', 'Como consultar minha comissão?'],
+    resposta: 'Abra **Financeiro** e escolha o período: Hoje, 7 dias, 15 dias, 30 dias ou Período. Ali você acompanha a sua comissão.',
+    link: ['Abrir Financeiro', '/financeiro'],
+  },
+  {
+    perguntas: ['Quando minha comissão conta?', 'Quando ganho comissão?', 'Quando é contabilizada minha comissão?', 'Quando entra minha comissão?', 'Quando a comissão de uma venda é registrada?'],
+    resposta: 'A comissão conta quando a venda é paga. Na reserva do site com sinal, conta quando o serviço é concluído. Venda cancelada não gera comissão.',
+    link: ['Abrir Financeiro', '/financeiro'],
+  },
+  {
+    perguntas: ['Quem pode recusar um pedido?', 'Posso recusar um pedido?', 'Como recusar um pedido?', 'Vendedor pode recusar uma solicitação?', 'Posso recusar uma solicitação?'],
+    resposta: 'Só a agência pode recusar um pedido. Se não puder atender, deixe para outro vendedor ou avise a agência.',
+  },
+  {
+    perguntas: ['O Pix da venda cai na minha conta?', 'O Pix do cliente vai para mim?', 'Quem recebe o Pix do cliente?', 'Recebo o Pix da venda?', 'Para qual conta vai o Pix da venda?'],
+    resposta: 'Não. O pagamento do cliente vai para a agência. O seu caixa é individual; a agência confere o dinheiro da gaveta e registra os repasses e comissões.',
+    link: ['Abrir Caixa', '/caixa'],
+  },
+];
+const indiceVendedor = new Map();
+for (const item of faqVendedor) for (const pergunta of item.perguntas) {
+  const chave = normalizarPergunta(pergunta);
+  if (!chave || indiceVendedor.has(chave)) throw new Error('FAQ de vendedor inválido ou duplicado');
+  indiceVendedor.set(chave, item);
+}
+
+// Reaproveite para vendedor apenas as respostas comuns de Operações e Caixa.
 export const serveAoVendedor = (item) => /^\/(dashboard|caixa)\b/.test(item.link?.[1] || '') && !/recusar/.test(normalizarPergunta(item.perguntas.join(' ')));
 
 export function responderFAQ(perfil, pergunta, vendedor = false) {
-  const item = encontrarFAQ(perfil, pergunta);
-  if (!item || (vendedor && !serveAoVendedor(item))) return null;
+  const item = vendedor && perfil === 'agencia' ? indiceVendedor.get(normalizarPergunta(pergunta)) || encontrarFAQ(perfil, pergunta) : encontrarFAQ(perfil, pergunta);
+  if (!item || (vendedor && (perfil !== 'agencia' || (!indiceVendedor.has(normalizarPergunta(pergunta)) && !serveAoVendedor(item))))) return null;
   return item.resposta + (item.link ? '\n\n[' + item.link[0] + '](' + item.link[1] + ')' : '');
 }
 

@@ -54,7 +54,9 @@ const ENV = { GROQ_API_KEY:'teste', ASSISTENTE_CLIENTE:'true', AJUDA_CHAT:'true'
 const authenticate = (req,res,next) => {
   const papel = req.get('authorization')?.split(' ')[1];
   if (!papel) return res.status(401).end();
-  req.user = { user_type:papel, id:papel }; next();
+  req.user = { user_type:papel === 'seller' ? 'operator' : papel, id:papel };
+  if (papel === 'seller') req.vendedor = { id: 'vendedor-teste' };
+  next();
 };
 async function com(fn, { env = ENV, orcamento } = {}) {
   const counts = { groq:0, plano:0, catalogo:0 };
@@ -130,4 +132,34 @@ test('orçamento Groq compartilhado protege os dois chats e deixa FAQ funcionar 
     agora+=86400001;
     assert.equal(orcamento.reservar(),null);
   },{orcamento});
+});
+
+test('FAQ específico de vendedor é local, segregado e funciona com cota esgotada', async () => {
+  const perguntas = [
+    ['Onde vejo minha comissão?', /Financeiro/],
+    ['Quando minha comissão conta?', /serviço é concluído/],
+    ['Quem pode recusar um pedido?', /Só a agência/],
+    ['O Pix da venda cai na minha conta?', /pagamento do cliente vai para a agência/],
+  ];
+  for (const [pergunta, esperado] of perguntas) {
+    assert.match(responderFAQ('agencia', pergunta, true), esperado);
+    assert.equal(responderFAQ('turista', pergunta, true), null);
+    assert.equal(responderFAQ('operador', pergunta, true), null);
+  }
+  assert.equal(responderFAQ('agencia', 'Onde vejo minha comissão?'), null);
+  assert.equal(responderFAQ('agencia', 'Quanto custa o plano Completo?', true), null);
+  assert.match(responderFAQ('agencia', 'Como envio uma cotação?', true), /dashboard/);
+  await com(async (ir, c) => {
+    await ir('/api/ajuda', 'Pergunta nova do vendedor', 'seller');
+    assert.equal(c.groq, 1);
+    for (const [pergunta, esperado] of perguntas) {
+      const r = await ir('/api/ajuda', pergunta, 'seller');
+      assert.equal(r.status, 200);
+      assert.match(r.linhas[0].t, esperado);
+      assert.equal(r.linhas.at(-1).fonte, 'faq');
+      assert.equal(r.linhas.at(-1).restantes, 0);
+    }
+    assert.equal(c.groq, 1);
+    assert.equal(c.plano, 0);
+  });
 });
