@@ -18,9 +18,8 @@
 //    requisição HTTP espera isso: a rota devolve o id do disparo na hora e o
 //    progresso é gravado no banco, para a tela do admin acompanhar.
 import { signOptOutToken } from '../lib/optOutToken.js';
-import { isWhatsappEnabled, toZapiPhone } from './whatsapp.js';
+import { enviarTexto, isWhatsappEnabled, textoComLink } from './whatsapp.js';
 
-const ZAPI_BASE   = process.env.ZAPI_BASE_URL || 'https://api.z-api.io';
 const TURISTA_APP = (process.env.TURISTA_APP_URL || 'https://sobrejeri.github.io/giro-jeri').replace(/\/$/, '');
 
 // Pausa entre mensagens. Ajustável por env se o Z-API mudar os limites.
@@ -59,37 +58,6 @@ export function montarMensagem(cupom, { nome } = {}) {
     cupom.description ? cupom.description : null,
     `${descontoTexto(cupom)} com o código *${cupom.code}*.${minimo}${validade}`,
   ].filter((l) => l !== null).join('\n');
-}
-
-async function enviarComBotao({ phone, message, label, url }) {
-  const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env;
-  const base = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}`;
-  const cabecalho = { 'Content-Type': 'application/json', 'Client-Token': ZAPI_CLIENT_TOKEN };
-
-  // Botão quando a conta suporta; senão o link no corpo. Nunca deixa de entregar.
-  try {
-    const res = await fetch(`${base}/send-button-actions`, {
-      method: 'POST',
-      headers: cabecalho,
-      body: JSON.stringify({
-        phone: toZapiPhone(phone),
-        message,
-        buttonActions: [{ id: '1', type: 'URL', url, label }],
-      }),
-    });
-    if (res.ok) return { ok: true };
-  } catch { /* cai para texto */ }
-
-  const res = await fetch(`${base}/send-text`, {
-    method: 'POST',
-    headers: cabecalho,
-    body: JSON.stringify({ phone: toZapiPhone(phone), message: `${message}\n\n👉 ${label}: ${url}` }),
-  });
-  if (!res.ok) {
-    const corpo = await res.text().catch(() => '');
-    return { ok: false, detalhe: `${res.status} ${corpo.slice(0, 200)}` };
-  }
-  return { ok: true };
 }
 
 /**
@@ -172,14 +140,9 @@ export function dispararEmSegundoPlano(supabase, { broadcastId, cupom, destinata
 
       const mensagem = montarMensagem(cupom, { nome: usuario.full_name });
       const linkSair = `${TURISTA_APP}/nao-quero-ofertas/${signOptOutToken(usuario.id)}`;
-      const corpo    = `${mensagem}\n\n_Não quer mais ofertas? ${linkSair}_`;
+      const oferta   = textoComLink(mensagem, 'Quero a oferta', `${TURISTA_APP}/oferta/${encodeURIComponent(cupom.code)}`);
 
-      const r = await enviarComBotao({
-        phone:   usuario.phone,
-        message: corpo,
-        label:   'Quero a oferta',
-        url:     `${TURISTA_APP}/oferta/${encodeURIComponent(cupom.code)}`,
-      });
+      const r = await enviarTexto(usuario.phone, `${oferta}\n\n_Não quer mais ofertas?_\n${linkSair}`);
 
       if (r.ok) enviados++; else falhas++;
 
@@ -195,7 +158,7 @@ export function dispararEmSegundoPlano(supabase, { broadcastId, cupom, destinata
         channel:      'whatsapp',
         template_key: 'coupon_broadcast',
         title:        cupom.title,
-        message_body: corpo,
+        message_body: oferta,
         destination:  usuario.phone,
         send_status:  r.ok ? 'sent' : 'failed',
         sent_at:      r.ok ? new Date().toISOString() : null,

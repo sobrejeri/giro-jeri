@@ -137,46 +137,42 @@ function bookingSummary(booking) {
 const fmtBRL = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-async function sendToMany(numbers, message) {
+// Manda um texto e diz se a Z-API aceitou. Ela pode responder 200 com `error`
+// no corpo: isso também é falha. Sem telefone nem credencial no registro.
+export async function enviarTexto(phone, message) {
   const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
-  const url = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}/send-text`
-  const resultados = await Promise.allSettled(
-    numbers
-      .filter(Boolean)
-      .map((phone) =>
-        fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Client-Token': ZAPI_CLIENT_TOKEN },
-          body: JSON.stringify({ phone: toZapiPhone(phone), message }),
-        }).catch((err) => console.error('[whatsapp] envio falhou:', err.message))
-      )
-  )
-  return resultados.length > 0 && resultados.every(r => r.status === 'fulfilled' && r.value?.ok === true)
-}
-
-// Envia uma mensagem com BOTÃO de link (Z-API send-button-actions). Se a conta
-// Z-API não suportar botões, cai para send-text com o link no corpo — ou seja,
-// nunca deixa de entregar a mensagem.
-// Devolve se saiu mesmo: quem avisa o admin não pode dizer "enviado" no escuro.
-async function sendButtonLink(phone, message, label, url) {
-  const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
-  const base = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}`
   try {
-    const res = await fetch(`${base}/send-button-actions`, {
+    const res = await fetch(`${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}/send-text`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Client-Token': ZAPI_CLIENT_TOKEN },
-      body: JSON.stringify({
-        phone: toZapiPhone(phone),
-        message,
-        buttonActions: [{ id: '1', type: 'URL', url, label }],
-      }),
+      body: JSON.stringify({ phone: toZapiPhone(phone), message }),
+      signal: AbortSignal.timeout(15000),
     })
-    if (res.ok) return true
-  } catch { /* cai para texto abaixo */ }
-  // Fallback sem botão: a URL fica SOZINHA na própria linha. O WhatsApp só
-  // transforma em link um endereço isolado por espaços/quebras — colada a um
-  // rótulo ('Ver reserva: http...') ela às vezes não vira link clicável.
-  return sendToMany([phone], `${message}\n\n👉 ${label}:\n${url}`)
+    const corpo = await res.text?.().catch(() => '') || ''
+    let erro = null
+    try { erro = JSON.parse(corpo)?.error || null } catch { /* resposta que não é JSON */ }
+    if (res.ok && !erro) return { ok: true }
+    console.error('[whatsapp] Z-API recusou o texto:', res.status, corpo.slice(0, 200))
+    return { ok: false, detalhe: `${res.status} ${corpo.slice(0, 200)}` }
+  } catch (err) {
+    console.error('[whatsapp] envio falhou:', err.message)
+    return { ok: false, detalhe: err.message }
+  }
+}
+
+async function sendToMany(numbers, message) {
+  const resultados = await Promise.all(numbers.filter(Boolean).map((phone) => enviarTexto(phone, message)))
+  return resultados.length > 0 && resultados.every((r) => r.ok)
+}
+
+// Mensagem com link. Vai como TEXTO, o mesmo caminho do código de confirmação:
+// a mensagem com botão (send-button-actions) recebe "ok" da Z-API e pode não
+// chegar ao aparelho (https://developer.z-api.io/tips/button-status), e sem erro
+// não há como perceber. O link fica SOZINHO na linha: colado a um rótulo, o
+// WhatsApp às vezes não o torna clicável.
+export const textoComLink = (message, rotulo, url) => `${message}\n\n👉 *${rotulo}*\n${url}`
+async function enviarComLink(phone, message, rotulo, url) {
+  return (await enviarTexto(phone, textoComLink(message, rotulo, url))).ok
 }
 
 // Envia um DOCUMENTO (PDF) pelo Z-API. `document` aceita URL pública ou data
@@ -676,7 +672,7 @@ export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quan
     `${minutos ? `Você tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.` : 'Só você recebeu este pedido. Aceite pelo painel para o cliente poder pagar.'}\n👉 Aceitar: ${linkCoopRides()}`)
 }
 
-// Cotação de passeio precificada → cliente vê o valor e decide (botão clicável).
+// Cotação de passeio precificada → cliente vê o valor e decide.
 export async function notifyClientTourQuoteReady(supabase, quote, loja = null) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   const phone = await userPhone(supabase, quote.user_id)
@@ -691,7 +687,7 @@ export async function notifyClientTourQuoteReady(supabase, quote, loja = null) {
     (loja ? linhaVendedor(await assinatura(supabase, { tipo: 'passeio', quoteId: quote.id })) : '') +
     `\n` +
     `Aceite e pague para confirmar (válido por tempo limitado).`
-  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings(loja))
+  await enviarComLink(phone, message, 'Ver cotação', linkMyBookings(loja))
 }
 
 /**
@@ -971,13 +967,14 @@ export async function notifyDriverRideStarted(supabase, booking, { embarqueConfi
 }
 
 // ── RESET DE SENHA ─────────────────────────────────────
-// Item 3: envia o link de redefinição de senha por WhatsApp (botão + fallback
-// para link em texto). O token vem do endpoint /forgot-password.
+// Item 3: envia o link de redefinição de senha por WhatsApp. O token vem do endpoint /forgot-password.
 // Exportado: o e-mail de redefinição usa EXATAMENTE este link. Uma segunda
 // cópia divergiria no dia em que a rota da página mudasse.
 export const linkPasswordReset = (token) => `${TURISTA_APP}/redefinir-senha?token=${encodeURIComponent(token)}`;
 // Operador cria a senha no próprio painel (entra pelo CPF/CNPJ, não no site do turista).
 export const linkSenhaPainel = (token) => `${COOP_APP}/criar-senha?token=${encodeURIComponent(token)}`;
+// Primeiro contato: o WhatsApp pode deixar o link sem toque até a pessoa responder.
+const SE_NAO_ABRIR = '\n\nSe o link não abrir, responda *OK* nesta conversa e toque de novo.'
 export const linkCadastroAgencia = () => `${COOP_APP}/cadastro`;
 
 export async function notifyPasswordReset(phone, token, { painel = false } = {}) {
@@ -985,11 +982,10 @@ export async function notifyPasswordReset(phone, token, { painel = false } = {})
   const url = painel ? linkSenhaPainel(token) : linkPasswordReset(token)
   const message =
     `*TURIVA* · Redefinição de senha 🔐\n\n` +
-    `Recebemos um pedido para redefinir a sua senha. Toque no botão para criar ` +
+    `Recebemos um pedido para redefinir a sua senha. Toque no link para criar ` +
     `uma nova (o link vale por 30 minutos).\n\n` +
     `Se não foi você, é só ignorar esta mensagem.`
-  await sendButtonLink(phone, message, 'Redefinir senha', url)
-  return { sent: true }
+  return { sent: await enviarComLink(phone, message, 'Redefinir senha', url) }
 }
 
 // ── PLANO DA AGÊNCIA ───────────────────────────────────
@@ -1002,7 +998,7 @@ export async function avisarVencimentoDoPlano(supabase, { userId, situacao: s, o
   const plano = PACOTES[s.pacote], teste = s.plano === 'teste', falta = `*${s.dias} dias* (${s.vence_em.split('-').reverse().join('/')})`
   const oQue = teste ? `O seu período grátis${plano ? ` do plano ${plano}` : ''} termina` : plano ? `O seu plano ${plano} vence` : 'A sua mensalidade vence'
   const precos = opcoes.map((o) => (o.nome ? `*${o.nome}*: ${o.texto}` : `Valor: ${o.texto}`)).join('\n')
-  const sent = await sendButtonLink(u.phone, [
+  const sent = await enviarComLink(u.phone, [
     '*TURIVA* · Plano da agência', `Olá, *${u.full_name}*!\n${oQue} em ${falta}.`, precos,
     `${teste ? 'Para continuar, escolha o plano e pague' : 'Renove'} por Pix no painel. Os dias que restam são somados.`,
     'Sem o pagamento, a loja sai do ar e novos pedidos ficam bloqueados depois dessa data.',
@@ -1022,19 +1018,19 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
   }
   // Conta que o admin desligou e ligou de novo: mesma senha de antes.
   if (tipo === 'reativado') {
-    return { sent: await sendButtonLink(fone, `*TURIVA* · Painel da agência\n\nA conta da *${nome}* está ativa de novo! ✅\n\nEntre com o CNPJ ou CPF do cadastro e a mesma senha de antes.`, 'Entrar no painel', `${COOP_APP}/login`) }
+    return { sent: await enviarComLink(fone, `*TURIVA* · Painel da agência\n\nA conta da *${nome}* está ativa de novo! ✅\n\nEntre com o CNPJ ou CPF do cadastro e a mesma senha de antes.`, 'Entrar no painel', `${COOP_APP}/login`) }
   }
   // O admin trocou o CNPJ/CPF, que é o login: a senha segue a mesma.
   if (tipo === 'documento') {
-    return { sent: await sendButtonLink(fone, `*TURIVA* · Painel da agência\n\nO CNPJ/CPF de acesso da *${nome}* foi atualizado. Agora você entra com o documento de final *${cadastro.final}* e a mesma senha de antes.\n\nSe não foi você que pediu, fale com a Turiva.`, 'Entrar no painel', `${COOP_APP}/login`) }
+    return { sent: await enviarComLink(fone, `*TURIVA* · Painel da agência\n\nO CNPJ/CPF de acesso da *${nome}* foi atualizado. Agora você entra com o documento de final *${cadastro.final}* e a mesma senha de antes.\n\nSe não foi você que pediu, fale com a Turiva.`, 'Entrar no painel', `${COOP_APP}/login`) }
   }
   if (tipo === 'aprovado') {
-    const sent = await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
+    const sent = await enviarComLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no link abaixo para criar a sua senha e entrar no painel. Ele vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.${SE_NAO_ABRIR}`, 'Criar minha senha', linkSenhaPainel(token))
     return { sent }
   }
   if (tipo === 'correcao') {
-    await sendButtonLink(fone, `${topo}Falta um ajuste no cadastro da *${nome}*:\n\n${cadastro.motivo}\n\nToque no botão, confirme este WhatsApp e envie de novo. O que você já preencheu está guardado.`, 'Corrigir cadastro', linkCadastroAgencia())
-    return { sent: true }
+    const sent = await enviarComLink(fone, `${topo}Falta um ajuste no cadastro da *${nome}*:\n\n${cadastro.motivo}\n\nToque no link, confirme este WhatsApp e envie de novo. O que você já preencheu está guardado.`, 'Corrigir cadastro', linkCadastroAgencia())
+    return { sent }
   }
   const ok = await sendToMany([fone], `${topo}O cadastro da *${nome}* não foi aprovado neste momento.${cadastro.motivo ? `\n\n${cadastro.motivo}` : ''}`)
   return { sent: ok }
@@ -1044,7 +1040,7 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
 // Primeiro acesso: o vendedor cria a senha pelo link, como a agência.
 export async function avisarAcessoVendedor({ nome, phone, agencia, token, dias }) {
   if (!isWhatsappEnabled() || !phone) return { sent: false }
-  const sent = await sendButtonLink(phone, `*TURIVA* · Painel do vendedor\n\nOlá, *${nome}*! A *${agencia}* cadastrou você como vendedor.\n\nToque no botão para criar a sua senha. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, entre com o seu CPF ou com o código por WhatsApp.`, 'Criar minha senha', linkSenhaPainel(token))
+  const sent = await enviarComLink(phone, `*TURIVA* · Painel do vendedor\n\nOlá, *${nome}*! A *${agencia}* cadastrou você como vendedor.\n\nToque no link abaixo para criar a sua senha. Ele vale por ${dias} dias e só funciona uma vez.\n\nDepois, entre com o seu CPF ou com o código por WhatsApp.${SE_NAO_ABRIR}`, 'Criar minha senha', linkSenhaPainel(token))
   return { sent }
 }
 
@@ -1069,8 +1065,8 @@ export async function notifyClientBookingAccepted(supabase, booking) {
     (loja ? linhaVendedor(await assinatura(supabase, { bookingId: booking.id })) : '') +
     `\n` +
     `Falta só o pagamento para confirmar.`
-  // Item 1: botão de pagamento no WhatsApp (cai para link em texto se preciso).
-  await sendButtonLink(phone, message, 'Pagar agora', linkBookingPay(booking.id, loja))
+  // Item 1: link de pagamento no WhatsApp.
+  await enviarComLink(phone, message, 'Pagar agora', linkBookingPay(booking.id, loja))
 }
 
 // ── CICLO DA CORRIDA (operador) ─────────────────────
@@ -1104,7 +1100,7 @@ export async function notifyClientRideCompleted(supabase, booking) {
   await sendToMany([phone], message)
 }
 
-// Item 5: ao CONCLUIR, convida o cliente a AVALIAR (botão para a reserva).
+// Item 5: ao CONCLUIR, convida o cliente a AVALIAR (link para a reserva).
 export async function notifyClientReviewRequest(supabase, booking) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
@@ -1116,7 +1112,7 @@ export async function notifyClientReviewRequest(supabase, booking) {
     `*${marca(loja)}* · Conte como foi! ⭐\n\n` +
     `Que tal avaliar seu ${tipo.toLowerCase()} (${booking.booking_code || '-'})? ` +
     `Sua opinião ajuda o operador e outros viajantes. Leva 1 minutinho. 🙏`
-  await sendButtonLink(phone, message, 'Avaliar agora', linkBookingPay(booking.id, loja))
+  await enviarComLink(phone, message, 'Avaliar agora', linkBookingPay(booking.id, loja))
 }
 
 // Uma única mensagem de proposta para os dois trechos do mesmo pedido.
@@ -1124,7 +1120,7 @@ export async function notifyClientGroupedQuoteReady(supabase, userId, message, l
   if (!isWhatsappEnabled() || !userId || !message) return {skipped:true};
   const phone = await userPhone(supabase, userId);
   if (!phone) return {skipped:true};
-  await sendButtonLink(phone, '*'+marca(loja)+'* · '+message, 'Ver cotação', linkMyBookings(loja));
+  await enviarComLink(phone, '*'+marca(loja)+'* · '+message, 'Ver cotação', linkMyBookings(loja));
 }
 // Cotação personalizada precificada → cliente vê o valor e decide.
 export async function notifyClientQuoteReady(supabase, quote, loja = null) {
@@ -1144,8 +1140,7 @@ export async function notifyClientQuoteReady(supabase, quote, loja = null) {
     (volta
       ? 'Você também solicitou a volta. O aceite desta cotação reserva apenas a ida. Combine a volta separadamente antes de pagar.'
       : 'Aceite e pague para confirmar (válido por tempo limitado).')
-  // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
-  await sendButtonLink(phone, message, 'Ver cotação', linkMyBookings(loja))
+  await enviarComLink(phone, message, 'Ver cotação', linkMyBookings(loja))
 }
 
 // Pin do ponto de EMBARQUE para o TURISTA (onde ele vai embarcar) — igual ao do
@@ -1380,7 +1375,7 @@ export async function notifyParkingClientAccepted(supabase, reserva) {
     (comoChegar ? `\n${comoChegar}` : '') +
     `\n` +
     `Pague agora para garantir a vaga.`
-  await sendButtonLink(phone, message, 'Pagar agora', linkParkingReserva(reserva.id))
+  await enviarComLink(phone, message, 'Pagar agora', linkParkingReserva(reserva.id))
   // Pin nativo de localização (abre no Waze/Maps com um toque). No-op sem coords.
   await sendLocationPin(phone, { lat: lot?.lat, lng: lot?.lng, title: lot?.name, address: lot?.address })
   return { sent: true }
@@ -1419,8 +1414,7 @@ export async function notifyParkingPaid(supabase, { reserva, ownerUserId, lotNam
       `🗓 ${data}\n` +
       `🔖 ${code}` +
       (comoChegar ? `\n\n${comoChegar}` : '')
-    // Botão clicável (cai para o link sozinho na linha se a conta não tiver botão).
-    await sendButtonLink(cliPhone, msg, 'Ver reserva', linkParkingReserva(reserva.id))
+    await enviarComLink(cliPhone, msg, 'Ver reserva', linkParkingReserva(reserva.id))
     // Pin nativo de localização para o cliente chegar (Waze/Maps). No-op sem coords.
     await sendLocationPin(cliPhone, { lat: lot?.lat, lng: lot?.lng, title: nome, address: lot?.address })
   }

@@ -675,7 +675,7 @@ router.post('/forgot-password', async (req, res, next) => {
       if (user.phone) {
         try {
           const r = await notifyPasswordReset(user.phone, token, { painel });
-          delivered = !r?.skipped;
+          delivered = r?.sent === true;
         } catch (err) {
           console.error('[reset] whatsapp falhou:', err?.message);
         }

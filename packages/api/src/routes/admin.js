@@ -679,7 +679,7 @@ router.post('/users/:id/reset-link', requireAdmin, async (req, res, next) => {
     if (target.phone) {
       try {
         const r = await notifyPasswordReset(target.phone, token, { painel });
-        whatsappSent = !r?.skipped;
+        whatsappSent = r?.sent === true;
       } catch (e) {
         console.error('[reset-link] whatsapp falhou (ignorado):', e?.message);
       }

@@ -23,6 +23,9 @@ function Copiar({ texto, rotulo = 'Copiar link', className = '' }) {
   const [ok, setOk] = useState(false)
   return <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(texto); setOk(true); setTimeout(() => setOk(false), 2000) } catch { window.prompt('Copie o link:', texto) } }} className={borda + ' ' + className}>{ok ? <Check size={16} className="text-emerald-400" aria-hidden="true"/> : <Copy size={16} aria-hidden="true"/>}{ok ? 'Copiado' : rotulo}</button>
 }
+// Garantia: o admin manda o mesmo link do próprio WhatsApp, com o texto pronto.
+const PeloMeuWhatsApp = ({ c, link }) => <a href={`https://wa.me/${c.phone_e164.replace(/\D/g, '')}?text=${encodeURIComponent(`Olá! O cadastro da ${c.agencia} na Turiva foi aprovado. 🎉\n\nCrie a sua senha por este link:\n${link}`)}`}
+  target="_blank" rel="noreferrer" className={borda + ' w-full'}><MessageCircle size={16} aria-hidden="true"/>Enviar pelo meu WhatsApp</a>
 const Linha = ({ nome, children }) => children ? <div className="flex gap-3 py-1.5"><dt className="w-24 shrink-0 text-gray-400">{nome}</dt><dd className="min-w-0 flex-1 break-words text-gray-200">{children}</dd></div> : null
 const Avisos = ({ lista }) => lista?.length ? <ul className="space-y-1 rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">{lista.map(a => <li key={a}>{a}</li>)}</ul> : null
 
@@ -38,9 +41,10 @@ function Aprovar({ c, onClose, aoMudar }) {
   const n = Number(dias), valido = como === 'depois' || !temMensalidade || (n >= 1 && n <= 366)
   const acao = useMutation({ mutationFn: () => api.aprovarCadastro(c.id, { teste: como === 'teste' && temMensalidade ? { dias: n, pacote: planos ? pacote : null } : null }), onSuccess: aoMudar })
   if (acao.data) return <Modal open onClose={onClose} title="Agência aprovada"><div className="space-y-4">
-    <p className="text-[15px] text-gray-200">A conta da <strong className="text-white">{c.agencia}</strong> está pronta.{!acao.data.avisos.some(a => /WhatsApp não saiu/.test(a)) && ' Ela recebeu no WhatsApp o link para criar a senha.'}</p>
+    <p className="text-[15px] text-gray-200">A conta da <strong className="text-white">{c.agencia}</strong> está pronta.{!acao.data.avisos.some(a => /WhatsApp não saiu/.test(a)) && ` Enviamos o link para criar a senha no WhatsApp ${fone(c.phone_e164)}.`}</p>
     <Avisos lista={acao.data.avisos}/>
-    <p className="text-sm text-gray-400">O link de acesso é só dela, vale 7 dias e funciona uma vez.</p>
+    <p className="text-sm text-gray-400">O link de acesso é só dela, vale 7 dias e funciona uma vez. Se ela disser que não chegou, envie você.</p>
+    <PeloMeuWhatsApp c={c} link={acao.data.link}/>
     <div className="grid grid-cols-2 gap-2"><Copiar texto={acao.data.link} rotulo="Copiar acesso"/><button type="button" onClick={onClose} className="h-11 rounded-xl bg-emerald-600 font-bold text-white">Concluir</button></div></div></Modal>
   return <Modal open onClose={onClose} title={'Aprovar ' + c.agencia}><form className="space-y-5" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
     <p className="text-[15px] leading-relaxed text-gray-300">A agência passa a entrar no painel e a receber os pedidos de <strong className="text-white">{c.regioes.join(', ') || 'suas cidades'}</strong>, inclusive os do site oficial.</p>
@@ -70,7 +74,7 @@ function Devolver({ c, tipo, onClose, aoMudar }) {
 
 function Reenviar({ c }) {
   const acao = useMutation({ mutationFn: () => api.linkCadastro(c.id) })
-  if (acao.data) return <div className="mt-3 space-y-2"><p role="status" className="text-sm font-semibold text-emerald-400">{acao.data.avisos.length ? acao.data.avisos[0] : 'Link novo enviado no WhatsApp.'}</p><Copiar texto={acao.data.link} rotulo="Copiar acesso" className="w-full"/></div>
+  if (acao.data) return <div className="mt-3 space-y-2"><p role="status" className="text-sm font-semibold text-emerald-400">{acao.data.avisos.length ? acao.data.avisos[0] : 'Link novo enviado no WhatsApp.'}</p><PeloMeuWhatsApp c={c} link={acao.data.link}/><Copiar texto={acao.data.link} rotulo="Copiar acesso" className="w-full"/></div>
   return <><button type="button" disabled={acao.isPending} onClick={() => acao.mutate()} className={borda + ' mt-3 w-full'}><Send size={16} aria-hidden="true"/>{acao.isPending ? 'Enviando…' : 'Enviar link de senha de novo'}</button>{acao.isError && <p role="alert" className="mt-2 text-sm font-semibold text-red-400">{acao.error.message}</p>}</>
 }
 

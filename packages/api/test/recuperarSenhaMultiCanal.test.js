@@ -37,7 +37,7 @@ test('forgot-password reconhece @username, e-mail, CPF/CNPJ e telefone', () => {
 
 test('admin é SEMPRE avisado da solicitação (mensagem conforme a entrega)', () => {
   assert.match(auth, /let delivered = false/, 'rastreia se o WhatsApp saiu')
-  assert.match(auth, /delivered = !r\?\.skipped/, 'entrega = WhatsApp não pulado')
+  assert.match(auth, /delivered = r\?\.sent === true/, 'entrega = a Z-API aceitou a mensagem')
   assert.match(auth, /notifyAdmins\(\{[\s\S]*?templateKey: 'admin_reset_request'/, 'sempre avisa os admins')
   assert.match(auth, /o link já foi enviado por WhatsApp\./, 'mensagem quando o link saiu automático')
   assert.match(auth, /Envie manualmente pelo painel de Usuários\./, 'mensagem quando precisa de envio manual')
