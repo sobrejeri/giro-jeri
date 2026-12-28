@@ -216,7 +216,7 @@ export default function Auth({ defaultTab = 'login' }) {
             <MapPin size={28} className="text-white" />
           </div>
           <h2 className="text-4xl font-extrabold leading-tight">Sua viagem<br />começa aqui.</h2>
-          <p className="text-white/85 text-lg mt-3 max-w-sm">Passeios, transfers e experiências em Jericoacoara — tudo num só lugar.</p>
+          <p className="text-white/85 text-lg mt-3 max-w-sm">Passeios, transfers e experiências, tudo num só lugar.</p>
           <ul className="mt-8 space-y-3 text-white/90 text-[15px]">
             <li className="flex items-center gap-3"><CheckCircle2 size={18} className="text-white/80 shrink-0" /> Reserva rápida e segura</li>
             <li className="flex items-center gap-3"><CheckCircle2 size={18} className="text-white/80 shrink-0" /> Operadores e guias verificados</li>

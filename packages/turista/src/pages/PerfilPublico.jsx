@@ -99,7 +99,7 @@ export default function PerfilPublico() {
                 <p className="text-[12px] lg:text-[14px] text-gray-500 mt-0.5">curtidas</p>
               </div>
             </div>
-            <p className="hidden lg:block mt-5 text-[15px] text-gray-700">Passeios e Translados em Jericoacoara 🚗⛱️</p>
+            <p className="hidden lg:block mt-5 text-[15px] text-gray-700">Passeios e Translados 🚗⛱️</p>
             </div>
           </div>
           <div className="mt-3 lg:hidden">
@@ -107,7 +107,7 @@ export default function PerfilPublico() {
               <p className="font-bold text-gray-900 text-[15px] leading-tight">Turiva</p>
               <VerifiedBadge tipo="admin" size={16} />
             </div>
-            <p className="text-[12.5px] text-gray-500 mt-0.5">Passeios e Translados em Jericoacoara 🚗⛱️</p>
+            <p className="text-[12.5px] text-gray-500 mt-0.5">Passeios e Translados 🚗⛱️</p>
           </div>
         </div>
 
