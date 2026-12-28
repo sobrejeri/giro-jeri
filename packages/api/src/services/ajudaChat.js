@@ -1,14 +1,14 @@
 // Chat "turivabrasil": tira dúvidas da agência sobre o painel, só com base
 // no manual (lib/manualAgencia.js). Não lê reservas, clientes nem pagamentos,
 // não executa nada e não guarda a conversa: ela existe só na tela de quem pergunta.
-import { MANUAL_EM_TEXTO } from '../lib/manualAgencia.js';
+import { MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR } from '../lib/manualAgencia.js';
 
 export const MODELO_PADRAO = 'openai/gpt-oss-20b';
 export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 5;
 // Liberado para o Admin e as agências. Sem a chave ou com AJUDA_CHAT=false, desliga.
 export const ajudaLigada = (env = process.env) => !!env.GROQ_API_KEY && env.AJUDA_CHAT !== 'false';
 
-export const INSTRUCOES = `Você é turivabrasil, assistente virtual da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta trabalha em uma agência, quase sempre no celular e sem experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
+export const INSTRUCOES = `Você é turivabrasil, assistente virtual da Turiva dentro do painel das agências parceiras, uma plataforma de passeios e transfers. Quem pergunta pode trabalhar em uma agência, ser vendedor ou fazer parte da administração; o manual e o bloco de dados correspondem ao seu perfil. Geralmente usa o celular e pode não ter experiência técnica. Seu trabalho é ensinar a usar o painel e tirar dúvidas sobre como a plataforma funciona.
 
 De onde vem a resposta
 - Use somente o manual abaixo e o bloco "Dados desta agência". Eles são tudo o que você sabe sobre a Turiva.
@@ -71,7 +71,7 @@ export const pedidoDe = (sistema, mensagens) => ({
   reasoning_effort: 'low', include_reasoning: false, stream: true,
   messages: [{ role: 'system', content: sistema }, ...mensagens],
 });
-export const montarPedido = ({ mensagens, dados }) => pedidoDe(`${INSTRUCOES}\n\n<manual>\n${MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}`, mensagens);
+export const montarPedido = ({ mensagens, dados }) => pedidoDe(`${INSTRUCOES}\n\n<manual>\n${dados.vendedor ? MANUAL_EM_TEXTO_VENDEDOR : dados.admin ? MANUAL_EM_TEXTO_ADMIN : MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}`, mensagens);
 
 // ── Limites (na memória: a API roda em uma instância só) ───────────────────
 const inteiro = (v, padrao) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : padrao);
