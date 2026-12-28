@@ -10,7 +10,7 @@ import { LogoDaLoja } from '../loja/pecas'
 import PhoneInput from '../components/PhoneInput'
 import { destinoSeguro } from '../lib/destinoSeguro'
 import EntrarComWhatsApp from '../components/EntrarComWhatsApp'
-import { CADASTRO_AGENCIA, lerChegada, loginDoPainel } from '../lib/chegadaLogin'
+import { CADASTRO_AGENCIA, LOGIN_PAINEL, lerChegada, loginDoPainel } from '../lib/chegadaLogin'
 
 function TextField({ label, type = 'text', value, onChange, placeholder, required, autoFocus, hint }) {
   const [show, setShow] = useState(false)
@@ -61,6 +61,7 @@ export default function Auth({ defaultTab = 'login' }) {
   const [tab,     setTab]     = useState(location.state?.tab || defaultTab)
   // Entrar: WhatsApp + código (padrão, sem senha) ou usuário e senha.
   const [metodo,  setMetodo]  = useState('whatsapp')
+  const [agencia, setAgencia] = useState(false) // o WhatsApp digitado é do painel
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState('')
   const [success, setSuccess] = useState('')
@@ -296,25 +297,24 @@ export default function Auth({ defaultTab = 'login' }) {
 
         {tab === 'login' && metodo === 'whatsapp' ? (
           <div className="space-y-4">
-            {chegou ? (
+            {chegou && (
               <p role="status" className="flex items-start gap-2.5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-[14px] leading-relaxed text-green-800"><CheckCircle2 size={18} className="mt-0.5 shrink-0" />Este WhatsApp já tem uma conta de cliente. Digite o código para entrar.</p>
-            ) : (
-              <div className="flex items-start gap-3">
+            )}
+            <EntrarComWhatsApp key={chegou?.telefone || 'novo'} telefoneInicial={chegou?.telefone} onEntrou={() => navigate(from, { replace: true })} onAgencia={setAgencia}
+              topo={!chegou && <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#25D366]/10 text-[#1DA851]"><MessageCircle size={19} /></span>
                 <div className="min-w-0">
                   <p className="text-[15px] font-bold text-gray-900">Entrar com seu WhatsApp</p>
-                  <p className="text-[13px] text-gray-500 mt-0.5 leading-relaxed">Sem senha: use o número dos seus pedidos para acompanhar cotações e reservas.</p>
+                  <p className="text-[14px] text-gray-600 mt-0.5 leading-relaxed">Sem senha: digite seu número e enviamos um código. Vale para clientes, agências e vendedores.</p>
                 </div>
-              </div>
-            )}
-            <EntrarComWhatsApp key={chegou?.telefone || 'novo'} telefoneInicial={chegou?.telefone} onEntrou={() => navigate(from, { replace: true })}
+              </div>}
               onSenha={(msg) => { setChegou(null); setMetodo('senha'); setError(msg) }} />
             {chegou?.de === 'agencia' && <a href={CADASTRO_AGENCIA} className="flex h-11 items-center justify-center text-[14px] font-bold text-brand">Cadastrar agência com outro WhatsApp</a>}
-            <p className="text-center pt-1">
+            {agencia ? <a href={LOGIN_PAINEL} className="flex h-12 w-full items-center justify-center rounded-xl border border-gray-300 text-[15px] font-bold text-gray-900 active:bg-gray-50">Entrar com CNPJ ou CPF e senha</a> : <p className="text-center pt-1">
               <button type="button" onClick={() => { setMetodo('senha'); setError(''); setSuccess('') }} className="w-full h-12 rounded-xl border border-gray-300 text-[15px] font-bold text-gray-900 active:bg-gray-50">
                 Entrar com usuário e senha
               </button>
-            </p>
+            </p>}
           </div>
         ) : tab === 'login' ? (
           <form onSubmit={handleLogin} className="space-y-4">

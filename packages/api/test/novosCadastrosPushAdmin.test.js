@@ -17,7 +17,7 @@ async function verificar({ novo = true, painel = false, codigoOk = true, conflit
     single: async () => ({ data: conta }),
     maybeSingle: async () => ({ data: conflito ? null : { ...conta, auth_id: 'auth-confirmado' }, error: null }) }
   const contexto = {
-    router: { post: (_path, fn) => { handler = fn } },
+    router: { post: (path, fn) => { if (path === '/verify') handler = fn } },
     verifySchema: { parse: (x) => x }, lerLoginToken: () => ({ painel, user_id: conta.id, e164: '+5588999990000' }),
     supabase: { from: () => q, auth: { admin: {
       createUser: async () => ({ data: { user: { id: 'auth-confirmado' } } }),

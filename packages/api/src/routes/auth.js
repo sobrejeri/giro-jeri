@@ -304,6 +304,7 @@ router.post('/login', async (req, res, next) => {
     // Login por CNPJ: busca o e-mail sintético gerado pelo admin
     let authEmail = body.email;
     let authPhone = body.phone;
+    let contaDoDocumento = null;
 
     // Login por nome de usuário: resolve o e-mail da conta e autentica normal.
     // Mensagem genérica (não revela se o usuário existe). Guardamos username
@@ -354,7 +355,7 @@ router.post('/login', async (req, res, next) => {
       // vazio/'CNPJ'/outro. O que identifica é o próprio número.
       const { data: candidates, error: lookupErr } = await supabase
         .from('users')
-        .select('email, document_number, document_type, user_type')
+        .select('email, document_number, document_type, user_type, auth_id')
         .neq('user_type', 'tourist')
         .not('document_number', 'is', null);
 
@@ -383,14 +384,23 @@ router.post('/login', async (req, res, next) => {
         ? `${docDigits}@op.girojeri.app`
         : opUser.email;
       authPhone = undefined;
+      contaDoDocumento = opUser;
     }
 
     // Autentica primeiro (valida senha antes de qualquer gate)
-    const { data, error } = await freshAuthClient().auth.signInWithPassword({
+    let { data, error } = await freshAuthClient().auth.signInWithPassword({
       email:    authEmail,
       phone:    authPhone,
       password: body.password,
     });
+    // Agência que trocou o e-mail no perfil quando isso também mudava o acesso:
+    // a senha dela vale na conta ligada ao perfil, que ficou com o outro e-mail.
+    if (error && contaDoDocumento?.auth_id) {
+      const { data: au } = await supabase.auth.admin.getUserById(contaDoDocumento.auth_id);
+      const real = au?.user?.email;
+      if (real && real.toLowerCase() !== String(authEmail || '').toLowerCase())
+        ({ data, error } = await freshAuthClient().auth.signInWithPassword({ email: real, password: body.password }));
+    }
 
     if (error) return res.status(401).json({ error: 'Credenciais incorretas' });
 

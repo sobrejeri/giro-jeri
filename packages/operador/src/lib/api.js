@@ -1,13 +1,7 @@
+import { CHAVES_SESSAO as STORAGE } from './chavesSessao.js'
+
 const BASE = import.meta.env.VITE_API_URL || ''
 
-// Prefixo próprio: turista/operador/admin compartilham o mesmo domínio
-// (sobrejeri.github.io/<subpath>) e localStorage é por origem, não por path —
-// sem prefixo, logar num app sobrescrevia a sessão dos outros.
-const STORAGE = {
-  token:   'giro_coop_token',
-  refresh: 'giro_coop_refresh',
-  user:    'giro_coop_user',
-}
 
 function getToken()   { return localStorage.getItem(STORAGE.token)   }
 function getRefresh() { return localStorage.getItem(STORAGE.refresh) }
@@ -213,8 +207,9 @@ export const api = {
   // Cadastro de agência por link (público)
   cadastroInfo:     ()      => request('/api/agencias/cadastro'),
   // Entrar no painel com o código do WhatsApp (número já confirmado da agência).
-  whatsappPainel:   (phone) => request('/api/auth/whatsapp/start', { method: 'POST', body: { phone, painel: true } }),
+  whatsappPainel:   (phone) => request('/api/auth/whatsapp/start', { method: 'POST', body: { phone, painel: true, confirma: true } }),
   whatsappConferir: (body)  => request('/api/auth/whatsapp/verify', { method: 'POST', body }),
+  whatsappDocumento: (body) => request('/api/auth/whatsapp/documento', { method: 'POST', body }),
   cadastroCodigo:   (phone) => request('/api/agencias/cadastro/codigo', { method: 'POST', body: { phone } }),
   cadastroConferir: (body)  => request('/api/agencias/cadastro/codigo/conferir', { method: 'POST', body }),
   cadastroSituacao: (token) => request('/api/agencias/cadastro/situacao', { method: 'POST', body: { token } }),

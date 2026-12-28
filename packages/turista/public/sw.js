@@ -80,6 +80,9 @@ self.addEventListener('fetch', (event) => {
 
   // ── HTML (navegação): rede primeiro, cache como rede de segurança ──
   // Online sempre pega a versão nova; offline abre a última que funcionou.
+  // Painel e Admin moram em pastas deste mesmo domínio e têm o próprio app: a
+  // página deles não pode virar a cópia sem internet do site.
+  if (req.mode === 'navigate' && /^\/(?:operador|admin)(?:\/|$)/.test(url.pathname)) return
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {

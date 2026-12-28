@@ -1,17 +1,10 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import { CHAVES_SESSAO } from '../lib/chavesSessao'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 const AuthContext = createContext(null)
 
-// Prefixo próprio: turista, operador e admin compartilham o mesmo domínio
-// (sobrejeri.github.io/<subpath>) e localStorage é por origem, não por path —
-// sem prefixo, logar num app sobrescrevia a sessão dos outros.
-const STORAGE = {
-  token:      'giro_coop_token',
-  refresh:    'giro_coop_refresh',
-  user:       'giro_coop_user',
-  adminPanel: 'giro_coop_admin_panel',
-}
+const STORAGE = { ...CHAVES_SESSAO, adminPanel: 'giro_coop_admin_panel' }
 
 // Painel guardado que não existe mais (Empresa em pausa) volta para Passeios.
 const painelValido = (mode) => (['parking', ...(AREA_EMPRESA ? ['company'] : [])].includes(mode) ? mode : 'tours')

@@ -225,6 +225,7 @@ export const api = {
   // Entrada só com WhatsApp (sem senha): pede o código e confirma.
   whatsappStart:  (body) => request('/api/auth/whatsapp/start',  { method: 'POST', body }),
   whatsappVerify: (body) => request('/api/auth/whatsapp/verify', { method: 'POST', body }),
+  whatsappDocumento: (body) => request('/api/auth/whatsapp/documento', { method: 'POST', body }),
   otpRequest:     (body) => request('/api/auth/otp/request',      { method: 'POST', body }),
   otpVerify:      (body) => request('/api/auth/otp/verify',       { method: 'POST', body }),
   forgotPassword: (body) => request('/api/auth/forgot-password', { method: 'POST', body }),

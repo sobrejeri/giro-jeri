@@ -1,8 +1,8 @@
 // Perfil do operador: e-mail editável (com sincronia de login) e chave PIX.
 //
-// - O e-mail é a CREDENCIAL de login (o operador entra por documento/usuário, mas
-//   o servidor autentica em users.email no Supabase). Editar users.email sem
-//   trocar no Supabase Auth quebraria o próximo login — o PATCH sincroniza os dois.
+// - Quem entra pelo CNPJ/CPF usa um acesso com o e-mail técnico do documento: o
+//   e-mail do perfil é só contato e não mexe no acesso (mexer trancava a agência).
+//   Nas outras contas o e-mail é a credencial, e o PATCH muda nos dois lugares.
 // - A chave PIX volta ao perfil para o repasse manual; o admin já a vê na Fila.
 
 import test from 'node:test'
@@ -17,11 +17,12 @@ test('profileSchema aceita email', () => {
   assert.ok(/email:\s*z\.string\(\)\.email\(\)/.test(s), 'email precisa ser aceito no schema do perfil')
 })
 
-test('PATCH /profile sincroniza o e-mail com o Supabase Auth ao mudar', () => {
+test('PATCH /profile só muda o e-mail do acesso de quem não entra pelo documento', () => {
   const i = operador.indexOf("router.patch('/profile'")
-  const r = operador.slice(i, i + 3000).replace(/\s+/g, ' ')
+  const r = operador.slice(i, i + 4000).replace(/\s+/g, ' ')
   assert.ok(/auth\.admin\s*\.updateUserById\([^)]*email/.test(r) || /updateUserById\(atual\.auth_id, \{ email/.test(r),
     'ao trocar o e-mail, o Supabase Auth precisa ser atualizado junto (senão o login quebra)')
+  assert.ok(/!entraPeloDocumento\(atual\) && novo !==/.test(r), 'agência e vendedor: o e-mail é só contato')
   assert.ok(/email_confirm: true/.test(r), 'define o e-mail sem exigir novo fluxo de confirmação')
 })
 

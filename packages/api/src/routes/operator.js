@@ -24,6 +24,8 @@ import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAg
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA } from '../services/numeroEmUso.js';
+import { entraPeloDocumento } from '../services/acessoOperador.js';
+import { normalizeToE164 } from '../lib/phone.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
 import pdvRouter from './pdv.js';
 import { Router } from 'express';
@@ -604,18 +606,26 @@ router.patch('/profile', async (req, res, next) => {
       if (docErr) return res.status(400).json({ error: docErr });
     }
 
-    // E-mail é a CREDENCIAL de login: o operador entra por documento/usuário, mas
-    // o servidor resolve para users.email e autentica nele no Supabase. Trocar só
-    // o users.email quebraria o próximo login — por isso sincroniza também o
-    // Supabase Auth. E-mail vazio é ignorado (não dá para ficar sem credencial).
+    // Trocou o WhatsApp: o número novo precisa ser confirmado de novo e o antigo
+    // deixa de abrir o painel pelo código.
+    if (body.phone !== undefined) {
+      const { data: eu } = await supabase.from('users').select('phone, phone_e164').eq('id', req.user.id).maybeSingle();
+      const novo = normalizeToE164(body.phone, 'BR');
+      if (eu && normalizeToE164(eu.phone_e164 || eu.phone, 'BR') !== novo) Object.assign(body, { phone_e164: null, phone_verified: false });
+    }
+
+    // Quem entra pelo CNPJ/CPF usa um acesso com o e-mail técnico do documento
+    // (services/acessoOperador.js): o e-mail do perfil é só contato, e mexer no do
+    // acesso trancava a agência para fora. Nas outras contas (admin) o e-mail É a
+    // credencial, então muda nos dois lugares. E-mail vazio é ignorado.
     if (body.email !== undefined) {
       const novo = String(body.email).trim().toLowerCase();
       if (!novo) {
         delete body.email;
       } else {
         const { data: atual } = await supabase
-          .from('users').select('auth_id, email').eq('id', req.user.id).maybeSingle();
-        if (atual?.auth_id && novo !== String(atual.email || '').toLowerCase()) {
+          .from('users').select('auth_id, email, user_type, document_number').eq('id', req.user.id).maybeSingle();
+        if (atual?.auth_id && !entraPeloDocumento(atual) && novo !== String(atual.email || '').toLowerCase()) {
           const { error: authErr } = await supabase.auth.admin
             .updateUserById(atual.auth_id, { email: novo, email_confirm: true });
           if (authErr) {
@@ -651,6 +661,7 @@ router.patch('/profile', async (req, res, next) => {
         .select(PROFILE_FIELDS)
         .single());
     }
+    if (error?.code === '23505' && /email/.test(error.message || '')) return res.status(409).json({ error: 'Este e-mail já está em uso por outra conta.' });
     if (error) throw error;
 
     let kycSalvo = null;
