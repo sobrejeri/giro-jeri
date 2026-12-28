@@ -396,3 +396,84 @@ catalogoDaAgencia.put('/dias-fechados', rota(async (req, res) => {
   res.json({ dias_fechados: dias.sort() });
 }));
 
+
+
+// Admin corrige o cadastro em nome da agência sem assumir sua identidade.
+// O dono é obtido da própria linha; nunca vem de parâmetro enviado pelo cliente.
+const TIPOS_ADMIN = { passeio: 'tours', rota: 'transfer_routes', veiculo: 'vehicles' };
+async function alvoAdmin(req) {
+  if (req.user?.user_type !== 'admin') throw erro(403, 'Acesso exclusivo do Admin.');
+  const tipo = req.query.tipo, tabela = TIPOS_ADMIN[tipo];
+  if (!tabela || !/^[0-9a-f-]{36}$/i.test(req.params.id)) throw erro(404, 'Serviço não encontrado.');
+  const { data: item, error } = await supabase.from(tabela).select(tipo === 'rota' ? '*, transfers (*)' : '*')
+    .eq('id', req.params.id).not('owner_operator_id', 'is', null).in('approval_status', ['pending', 'approved', 'rejected']).maybeSingle();
+  if (error) throw error;
+  if (!item) throw erro(404, 'Serviço de agência não encontrado.');
+  const { data: agencia, error: e } = await supabase.from('users').select('id, full_name, user_type, is_active').eq('id', item.owner_operator_id).maybeSingle();
+  if (e) throw e;
+  if (!agencia || agencia.user_type !== 'operator') throw erro(409, 'Não foi possível identificar a agência proprietária.');
+  if (tipo === 'rota' && item.transfers?.owner_operator_id !== agencia.id) throw erro(409, 'O translado não pertence à agência.');
+  return { tipo, item, agencia };
+}
+
+export async function lerEdicaoAdmin(req, res) {
+  const { tipo, item, agencia } = await alvoAdmin(req);
+  const [veiculos, categorias, modais, precos] = await Promise.all([
+    veiculosUsaveis(agencia.id),
+    lista(supabase.from('categories').select('id, name, modal, category_type').eq('is_active', true).order('sort_order')),
+    lista(supabase.from('service_modals').select('slug, name').eq('is_active', true).order('sort_order')),
+    tipo === 'veiculo' ? new Map() : precosDe(tipo === 'passeio' ? 'tour' : 'transfer', [item.id]),
+  ]);
+  const p = precos.get(item.id) || [];
+  const dados = tipo === 'passeio' ? passeioPainel(item, p) : tipo === 'rota' ? rotaPainel(item, p) : veiculoPainel(item);
+  res.set('Cache-Control', 'no-store').json({ tipo, item: dados, revisao: item.updated_at,
+    agencia: { id: agencia.id, nome: agencia.full_name || 'Agência' }, so_fixos: await semCotacao(agencia),
+    opcoes: { categorias: categorias.filter(c=>!c.category_type||c.category_type==='tour').map(c=>({id:c.id,nome:c.name,modal:c.modal})),
+      modais, veiculos: veiculos.map(v=>({id:v.id,nome:v.name,modal:v.modal,opcional:v.is_transport===false,passeios:v.is_tour_allowed!==false,translados:v.is_transfer_allowed!==false,ativo:v.is_active,pendente:v.approval_status==='pending'})) } });
+}
+
+export async function salvarEdicaoAdmin(req, res) {
+  const { tipo, item, agencia } = await alvoAdmin(req);
+  const { revisao: revisaoEsperada, dados } = req.body || {};
+  if (!revisaoEsperada || Date.parse(revisaoEsperada) !== Date.parse(item.updated_at) || typeof dados !== 'object' || !dados) throw erro(409, 'O serviço mudou. Reabra a edição.');
+  const { foto, ...f } = ler(tipo === 'passeio' ? passeioSchema : tipo === 'rota' ? rotaSchema : veiculoSchema, dados);
+  let linha, precos = null, pai = null;
+  // Usa a mesma validação de preço, modalidades, plano e veículos do formulário da agência.
+  const contexto = { user: agencia };
+  if (tipo === 'passeio') {
+    const r = await linhaDoPasseio(contexto, f); linha = r.linha; precos = r.precos || [];
+    if (item.approval_status === 'approved' && item.is_active && !f.sob_cotacao && !f.compartilhado &&
+      !precos.some(p=>r.usaveis.some(v=>v.id===p.id&&v.is_active&&v.is_transport!==false))) throw erro(409, 'Escolha pelo menos um veículo aprovado para manter o passeio no ar.');
+  } else if (tipo === 'rota') {
+    const r = await linhaDaRota(contexto, f); linha = r.linha; precos = r.precos || [];
+    if (item.approval_status === 'approved' && item.is_active && !f.sob_cotacao && !precos.some(p=>r.usaveis.some(v=>v.id===p.id&&v.is_active&&v.is_transport!==false))) throw erro(409, 'Escolha pelo menos um veículo aprovado para manter o translado no ar.');
+    // Nomes corrigidos não podem apontar para coordenadas antigas.
+    if (linha.origin_name !== item.origin_name) Object.assign(linha,{origin_latitude:null,origin_longitude:null,origin_place_id:null,origin_place_name:null});
+    if (linha.destination_name !== item.destination_name) Object.assign(linha,{destination_latitude:null,destination_longitude:null,destination_place_id:null,destination_place_name:null});
+    pai = {...operacao(f),modal:f.sob_cotacao?(item.transfers.modal||'terrestre'):r.modal,base_price:linha.default_price,pricing_mode:f.sob_cotacao?'manual_quote':'fixed_route'};
+  } else {
+    await conferirModal(f.modal);
+    linha = linhaDoVeiculo(f);
+    const estruturais = ['vehicle_type','seat_capacity','luggage_capacity','modal','is_transport','is_tour_allowed','is_transfer_allowed'];
+    if (estruturais.some(k=>linha[k]!==item[k])) {
+      const { count, error } = await supabase.from('vehicle_pricing_rules').select('id',{count:'exact',head:true}).eq('vehicle_id',item.id).eq('is_active',true);
+      if(error)throw error;
+      if(count)throw erro(409,'Este veículo é usado em serviços ativos. Ajuste os serviços antes de mudar sua capacidade, modalidade ou tipo.');
+    }
+  }
+  if (foto) {
+    // Uma chave nova preserva a foto antiga em documentos e registros anteriores.
+    const imagem = await comFoto(agencia.id, randomUUID(), foto);
+    if (imagem) linha[tipo==='veiculo'?'image_url':'cover_image_url']=imagem;
+  }
+  const { data, error } = await supabase.rpc('turiva_admin_editar_servico_agencia', {
+    p_actor:req.user.id,p_tipo:tipo,p_id:item.id,p_revisao:revisaoEsperada,p_linha:linha,p_pai:pai,p_precos:precos,
+  });
+  if (error) {
+    if (error.code==='40001') throw erro(409,'O serviço mudou. Reabra a edição.');
+    if (error.code==='22023'||error.code==='P0002'||error.code==='42501') throw erro(409,error.message);
+    if (error.code==='PGRST202'||error.code==='42883') throw erro(503,'A edição administrativa ainda está sendo ativada.');
+    throw error;
+  }
+  res.json(data);
+}
