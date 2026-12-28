@@ -13,7 +13,7 @@ import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
-import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
+import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
@@ -22,7 +22,7 @@ import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDeslig
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
-import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification } from '../services/roundTripQuotes.js';
+import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
 
 const router = Router();
 
@@ -535,7 +535,11 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   // Na volta, o embarque é o destino da ida.
   const v = linhas[1];
   for (const c of ['place_id', 'latitude', 'longitude', 'address_text']) [v['origin_' + c], v['destination_' + c]] = [base['destination_' + c], base['origin_' + c]];
-  const resposta = (novo) => ({ group_id: roundTrip.chave_grupo, ida: { id: idIda, status: 'pending_quote' }, volta: { id: idVolta, status: 'pending_quote' }, ida_id: idIda, volta_id: idVolta, novo, da_loja: true });
+  const resposta = async (novo) => {
+    const { data, error } = await supabase.rpc('turiva_agrupar_cotacoes_transfer', { p_ator:user.id,p_ida:idIda,p_volta:idVolta });
+    if (error) throw error;
+    return { ...roundTripQuoteResult({ ...data, novo }), da_loja: true };
+  };
   const { data: jaExiste, error: eBusca } = await supabase.from('transfer_quotes').select('id').in('id', [idIda, idVolta]).eq('user_id', user.id);
   if (eBusca) throw eBusca;
   if (jaExiste?.length === 2) return resposta(false);
@@ -544,21 +548,22 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   try {
     for (const l of linhas) { ({ agencia } = await reservarPedido('translado', loja, supabase, l.id, l.service_date)); feitos.push(l.id); }
     // Um insert só: entram os dois trechos ou nenhum.
-    let { error } = await supabase.from('transfer_quotes').insert(linhas.map((l) => ({ ...l, route_id: rota.id })));
+    let { error } = await supabase.from('transfer_quotes').insert(linhas.map((l, i) => i === 0 ? ({ ...l, route_id: rota.id }) : l));
     if (error && colunaFaltante(error) === 'route_id') ({ error } = await supabase.from('transfer_quotes').insert(linhas));
     if (error) throw error;
   } catch (e) {
     for (const id of feitos) await soltarPedido('translado', id);
     throw e;
   }
-  const trecho = `${rota.origin_name} → ${rota.destination_name}`;
-  const quando = `${dia(body.service_date)} às ${body.service_time}, volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
+  const agrupado = await resposta(true);
+  const trecho = `Ida: ${rota.origin_name} → ${rota.destination_name}; volta: ${rota.destination_name} → ${rota.origin_name}`;
+  const quando = `Ida ${dia(body.service_date)} às ${body.service_time}; volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
   notifyUser({ userId: agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
-    body: `${user.full_name} quer ida e volta: ${trecho} em ${quando}. Abra para enviar o valor de cada trecho.` });
+    body: `${user.full_name} quer ida e volta: ${trecho} em ${quando}. Abra para definir os dois valores.` });
   notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count,
     veiculos: notas.join('\n').match(/^Veículos desejados: (.+)$/m)?.[1] })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
-  return resposta(true);
+  return agrupado;
 }
 
 // ── POST /api/transfers/quotes ─────────────────────────
@@ -599,7 +604,13 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       if (data?.estado === 'indisponivel') return res.status(403).json({ error: 'Esta conta não pode solicitar este pedido.' });
       if (data?.estado === 'invalido') return res.status(400).json({ error: 'Não foi possível validar os dois trechos.' });
       const group = roundTripQuoteResult(data);
-      if (group.novo) notifyClientQuoteReceived(supabase, req.user.id);
+      if (group.novo) {
+        notifyClientQuoteReceived(supabase, req.user.id, true);
+        void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id},
+          templateKey:'new_transfer_quote',title:'Nova cotação de ida e volta',
+          body:`Ida: ${selected.origin_name} → ${selected.destination_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Volta: ${selected.destination_name} → ${selected.origin_name} em ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}. Defina os dois valores.`
+        }).catch(()=>console.error('[push] aviso de ida e volta falhou'));
+      }
       // Confirmar o registro no banco é independente do canal de aviso.
       void tryGroupedQuoteNotification(group, {
         ...body, id: group.ida_id, user_id: req.user.id, route_id: selected.id,
@@ -767,6 +778,56 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
         : { ...q, users: null, customer_locked: true };
     }), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
+});
+
+// A precificação de um grupo utiliza os IDs registrados pelo banco, nunca IDs
+// recebidos do navegador. Ambos os trechos são gravados numa única transação.
+router.patch('/quotes/group/:id/quote', authenticate, requireOperator, async (req,res,next)=>{
+  try {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(req.params.id)) return res.status(404).json({error:'Grupo não encontrado.'});
+    const input=groupedQuotePriceInput(req.body);
+    if(!input) return res.status(400).json({error:'Informe valores válidos para ida e volta.'});
+    if(input.manual && req.user.user_type!=='admin') return res.status(403).json({error:'Somente o Admin pode registrar proposta manual.'});
+    const {data:refs,error:er}=await supabase.from('turiva_transfer_quote_group_legs')
+      .select('quote_id,user_id,direction').eq('group_id',req.params.id);
+    if(er) throw er;
+    if(refs?.length!==2 || new Set(refs.map(r=>r.direction)).size!==2 || refs[0].user_id!==refs[1].user_id)
+      return res.status(404).json({error:'Grupo não encontrado.'});
+    const ids=refs.map(r=>r.quote_id);
+    // Não amplie o acesso: repetir as verificações de cada cotação avulsa.
+    for(const id of ids){
+      const dono=await donoDoPedido('translado',id);
+      if(!podeVerCotacao(dono,req.user)) return res.status(403).json({error:'Pedido indisponível para esta agência.'});
+      if(!dono && await semCotacao(req.user)) return res.status(403).json({error:COTACAO_NO_COMPLETO});
+      if(req.user.user_type==='operator' && !dono && (await cotacoesDesligadas('translado',[id],req.user.id)).size)
+        return res.status(409).json({error:SERVICO_DESLIGADO});
+    }
+    const {data:linhas,error:el}=await supabase.from('transfer_quotes')
+      .select('id,user_id,origin_place_name,destination_place_name,service_date,service_time,status,booking_id,people_count').in('id',ids);
+    if(el) throw el;
+    if(linhas?.length!==2 || linhas.some(q=>q.user_id!==refs[0].user_id || q.status!=='pending_quote' || q.booking_id))
+      return res.status(409).json({error:'Um dos trechos já foi respondido. Atualize o painel.'});
+    const legs=linhas.map(q=>({...q,direction:refs.find(r=>r.quote_id===q.id).direction}));
+    const mensagem=groupedQuoteReadyMessage(legs,input,req.params.id);
+    if(!mensagem) return res.status(400).json({error:'Confira os trechos e os valores.'});
+    const {data:cfg}=await supabase.from('system_settings').select('setting_value').eq('setting_key','quote_expiry_hours').maybeSingle();
+    const horas=Number.parseInt(cfg?.setting_value||'2',10)||2;
+    const {data:resultado,error}=await supabase.rpc('turiva_precificar_grupo_translado',{
+      p_grupo:req.params.id,p_ator:req.user.id,p_ida:input.ida,p_volta:input.volta,
+      p_expira:dayjs().add(horas,'hour').toISOString(),p_notas:input.notes,p_manual:input.manual,
+      p_taxa_bps:input.bps,p_vendedor:req.vendedor?.id||null,
+    });
+    if(error?.message==='turiva_cotacao_horario_passado') return res.status(409).json({error:'Um dos horários já passou.'});
+    if(error) throw error;
+    if(resultado?.estado!=='ok') return res.status(409).json({error:'Não foi possível cotar os dois trechos. Atualize a lista.'});
+    if(!input.manual){
+      const loja=await lojaDaCotacao(ids[0]);
+      notifyUser({userId:refs[0].user_id,templateKey:'quote_ready',title:'Cotação de ida e volta pronta 💸',body:mensagem,
+        ...(loja ? {url:loja.caminho+'/minhas-reservas'} : {})});
+      notifyClientGroupedQuoteReady(supabase,refs[0].user_id,mensagem,loja).catch(()=>console.error('[whatsapp] aviso de ida e volta falhou'));
+    }
+    res.json({group_id:req.params.id,proposta_enviada:input.manual,total_centavos:input.ida+input.volta});
+  }catch(err){next(err)}
 });
 
 // ── PATCH /api/transfers/quotes/:id/quote — operador define preço
@@ -1009,3 +1070,4 @@ router.post('/quotes/:id/cancel', authenticate, async (req, res, next) => {
 });
 
 export default router;
+

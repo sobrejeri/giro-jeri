@@ -31,3 +31,10 @@ export function operatorQuoteRows(quotes) {
   }
   return rows
 }
+
+
+export function completeTransferGroup(row) {
+  return !!row?.groupId && row.quotes?.length === 2 &&
+    row.quotes[0].group_leg === 'ida' && row.quotes[1].group_leg === 'volta' &&
+    row.quotes.every(q => q.group_id === row.groupId && q._kind === 'transfer')
+}

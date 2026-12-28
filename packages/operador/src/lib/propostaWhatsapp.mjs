@@ -110,3 +110,29 @@ export function abrirPropostaWhatsappUrl(numero, texto) {
   if (!/^[1-9]\d{7,14}$/.test(numero || '') || typeof texto !== 'string' || !texto) return null
   return 'https://wa.me/'+numero+'?text='+encodeURIComponent(texto)
 }
+
+
+export function montarPropostaGrupoWhatsapp(quotes, valores, bps = null, observacoes = '') {
+  if (quotes?.length !== 2 || !quotes[0]?.group_id || quotes.some(q => q.group_id !== quotes[0].group_id) ||
+    new Set(quotes.map(transferGroupLeg)).size !== 2 || !quotes.every(q => transferGroupLeg(q))) return ''
+  const ordenadas = [...quotes].sort((a,b) => (a.group_leg === 'volta') - (b.group_leg === 'volta'))
+  const linhas = ordenadas.map(q => {
+    const valor = valores[q.group_leg]
+    if (!Number.isSafeInteger(valor) || valor < 1 || valor > 999999999 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(q.service_date || '') || !/^\d{2}:\d{2}/.test(q.service_time || '')) return null
+    const taxa = calcularTaxaReservaCentavos(valor, bps)
+    if (Number.isNaN(taxa)) return null
+    return { valor, taxa, texto: '*' + (q.group_leg === 'ida' ? 'Ida' : 'Volta') + ':* ' +
+      [limpa(q.origin_place_name), limpa(q.destination_place_name)].join(' → ') + '\n' +
+      q.service_date.split('-').reverse().join('/') + ' às ' + q.service_time.slice(0,5) + ' · ' + dinheiro(valor) + (taxa === null ? '' : '\nTaxa: ' + dinheiro(taxa) + ' · Restante no dia: ' + dinheiro(valor-taxa)) }
+  })
+  if (linhas.some(l => !l)) return ''
+  const total = linhas.reduce((t,l) => t+l.valor,0)
+  const taxa = bps === null ? null : linhas.reduce((t,l) => t+l.taxa,0)
+  return ['🧡 *Turiva Brasil · Proposta de ida e volta*', ...linhas.map(l=>l.texto),
+    '👥 ' + Number(ordenadas[0].people_count || 1) + ' passageiro(s)',
+    '💰 *Total dos dois serviços: ' + dinheiro(total) + '*',
+    taxa === null ? '' : 'Taxa de Reserva (' + (bps/100).toLocaleString('pt-BR') + '%): ' + dinheiro(taxa) +
+      '\nRestante a pagar diretamente ao prestador, no dia de cada trecho: ' + dinheiro(total-taxa),
+    limpa(observacoes), 'Responda ACEITO para continuarmos com sua reserva. Cada trecho será confirmado separadamente; esta proposta não confirma pagamento nem reserva.'].filter(Boolean).join('\n\n')
+}

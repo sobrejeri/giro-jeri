@@ -448,9 +448,9 @@ async function enviarCotacaoPrivada([phone], message) {
 }
 
 // A confirmação de recebimento não confirma reserva nem interfere na resposta da API.
-export function notifyClientQuoteReceived(supabase, userId) {
+export function notifyClientQuoteReceived(supabase, userId, idaVolta = false) {
   void enviarAvisoCotacaoRecebida(supabase, userId, {
-    ativo: isWhatsappEnabled(), enviar: enviarCotacaoPrivada,
+    ativo: isWhatsappEnabled(), enviar: enviarCotacaoPrivada, idaVolta,
   }).catch(() => console.error('[whatsapp] aviso de recebimento da cotação falhou'))
 }
 
@@ -522,7 +522,7 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
     .split(' + ').map(n => n.trim()).filter(Boolean)
     .map(n => n === n.toUpperCase() ? n.charAt(0) + n.slice(1).toLowerCase() : n).join(' + ')
   const blocos = [
-    ['🧡 *TURIVA · Nova cotação*',
+    ['🧡 *TURIVA · ' + (quote.quote_round_trip ? 'Nova cotação de ida e volta' : 'Nova cotação') + '*',
       iconeTipo + ' ' + tipo + (quote.tour_name ? ': *' + limpar(quote.tour_name) + '*' : '')],
     ['📅 *' + dataBR + ' às ' + hora + '* (Fortaleza)',
       '👥 ' + limpar(quote.people_count, 4) + (pessoas === 1 ? ' passageiro' : ' passageiros')
@@ -543,7 +543,7 @@ export async function notifyPrivateAdminQuote(supabase, quote, tipo, { enviar = 
       /^55[1-9]\d9\d{8}$/.test(telCliente)
         ? limpar(cliente.data.full_name) + '\nWhatsApp verificado: +' + telCliente
         : 'WhatsApp do cliente não verificado. Consulte o pedido no painel.'],
-    [quote.quote_round_trip ? '⚠️ _Cote cada trecho separadamente. Este aviso não confirma serviço nem pagamento._'
+    [quote.quote_round_trip ? '⚠️ _Defina os dois valores no mesmo pedido. Este aviso não confirma serviço nem pagamento._'
       : '⚠️ _Negocie manualmente. Este aviso não confirma serviço nem pagamento._',
       'Referência: ' + limpar(quote.quote_round_trip?.group_id || quote.id, 64)],
   ]
@@ -582,7 +582,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
       'Ida: ' + limpar(quote.origin_place_name) + ' → ' + limpar(quote.destination_place_name)
         + ', ' + dataCivilWhatsApp(quote.service_date) + ' às ' + limpar(quote.service_time),
       'Volta: ' + limpar(volta.origem) + ' → ' + limpar(volta.destino) + ', ' + volta.data + ' às ' + volta.hora,
-      'Horários de Fortaleza. Cote cada trecho separadamente.',
+      'Horários de Fortaleza. Defina os dois valores no mesmo pedido.',
       'Nenhum trecho foi confirmado ou pago.',
       '👉 Responder cotação: ' + linkCoopRides(),
     ].join('\n')
@@ -1114,6 +1114,13 @@ export async function notifyClientReviewRequest(supabase, booking) {
   await sendButtonLink(phone, message, 'Avaliar agora', linkBookingPay(booking.id, loja))
 }
 
+// Uma única mensagem de proposta para os dois trechos do mesmo pedido.
+export async function notifyClientGroupedQuoteReady(supabase, userId, message, loja = null) {
+  if (!isWhatsappEnabled() || !userId || !message) return {skipped:true};
+  const phone = await userPhone(supabase, userId);
+  if (!phone) return {skipped:true};
+  await sendButtonLink(phone, '*'+marca(loja)+'* · '+message, 'Ver cotação', linkMyBookings(loja));
+}
 // Cotação personalizada precificada → cliente vê o valor e decide.
 export async function notifyClientQuoteReady(supabase, quote, loja = null) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
@@ -1514,3 +1521,4 @@ export async function sendWhatsappOtp({ phone, code, lang = 'pt' }) {
     return { error: true };
   }
 }
+

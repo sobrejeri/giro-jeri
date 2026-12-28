@@ -1,7 +1,8 @@
 import { trechosSolicitados } from '../lib/trechosCotacao.mjs'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
-import { operatorQuoteRows, transferLegLabel } from '../lib/operatorQuoteGroups.mjs'
+import { operatorQuoteRows, transferLegLabel, completeTransferGroup } from '../lib/operatorQuoteGroups.mjs'
+import { montarPropostaGrupoWhatsapp, valorPropostaCentavos, percentualReservaBps, abrirPropostaWhatsappUrl } from '../lib/propostaWhatsapp.mjs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -746,19 +747,83 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
   )
 }
 
-function QuoteRequestRows({ quotes, onQuote, onFecharWhatsapp, somenteConsulta = false }) {
+function QuoteRequestRows({ quotes, onQuote, onQuoteGroup, onFecharWhatsapp, somenteConsulta = false }) {
   return operatorQuoteRows(quotes).map((row) => row.groupId ? (
     <section key={row.key} aria-label="Pedido de transfer de ida e volta" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-3">
       <div className="space-y-1">
         <p className="text-sm font-bold text-sky-900">Transfer de ida e volta · mesmo pedido</p>
         <p className="text-xs text-sky-800">Cada trecho tem sua própria cotação, aceite e pagamento.</p>
+        {completeTransferGroup(row) && row.quotes.every(q => q.proposta_whatsapp?.total_centavos != null || q.quoted_price != null) && <p className="text-sm font-bold text-sky-900">Total dos dois serviços: {fmt(row.quotes.reduce((s,q)=>s+(q.proposta_whatsapp ? q.proposta_whatsapp.total_centavos/100 : Number(q.quoted_price)),0))}</p>}
         {row.quotes.length === 1 && <p className="text-xs text-gray-600">Só um trecho está visível nesta lista.</p>}
       </div>
-      {row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />)}
+      {completeTransferGroup(row) && row.quotes.every(q => q.status === 'pending_quote' && !q.proposta_whatsapp && q._horario === 'futuro') && !somenteConsulta && onQuoteGroup ? <>
+        {row.quotes.map(q => <div key={q.id} className="rounded-xl bg-white p-3 text-sm">
+          <p className="font-bold text-gray-900">{transferLegLabel(q)} · {q.origin_place_name} → {q.destination_place_name}</p>
+          <p className="text-gray-600">{quandoBR(q.service_date, q.service_time)} · {pessoas(q.people_count)}</p>
+          {q.special_notes && <p className="mt-1 whitespace-pre-line text-xs text-gray-500">{q.special_notes}</p>}
+        </div>)}
+        <button type="button" onClick={() => onQuoteGroup(row)} className="w-full rounded-xl bg-brand px-3 py-3 text-sm font-bold text-white">Definir os dois valores</button>
+      </> : row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />)}
     </section>
   ) : (
     <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />
   ))
+}
+
+function GroupQuoteModal({ row, isAdmin, onClose, onDone }) {
+  const [ida, setIda] = useState('')
+  const [volta, setVolta] = useState('')
+  const [taxa, setTaxa] = useState('')
+  const [notes, setNotes] = useState('')
+  const [manual, setManual] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [erro, setErro] = useState('')
+  const quotes = row.quotes
+  const valores = { ida: valorPropostaCentavos(ida), volta: valorPropostaCentavos(volta) }
+  const bps = percentualReservaBps(taxa)
+  const texto = montarPropostaGrupoWhatsapp(quotes, valores, isAdmin ? bps : null, notes)
+  const contato = useQuery({
+    queryKey: ['contato-proposta-grupo', row.groupId], queryFn: () => api.contatoPropostaWhatsapp('transfer', quotes[0].id),
+    enabled: isAdmin, staleTime: 0, gcTime: 0, retry: false,
+  })
+  const link = isAdmin && contato.data?.estado === 'contato_verificado' && !contato.isFetching
+    ? abrirPropostaWhatsappUrl(contato.data.numero, texto) : null
+  async function salvar(e) {
+    e.preventDefault()
+    if (!texto || busy) return
+    setBusy(true); setErro('')
+    try {
+      await api.setQuoteGroupPrice(row.groupId, {
+        ida_centavos: valores.ida, volta_centavos: valores.volta, quote_notes: notes || null,
+        ...(manual && isAdmin ? { entrega_whatsapp_manual: true, taxa_bps: bps, envio_confirmado: true } : {}),
+      })
+      onDone(manual && isAdmin)
+    } catch (e) { setErro(e.message || 'Não foi possível salvar os dois valores.') }
+    finally { setBusy(false) }
+  }
+  return <Modal open onClose={busy ? () => {} : onClose} title="Cotação · ida e volta" size="sm">
+    <form onSubmit={salvar} className="space-y-4">
+      {quotes.map(q => <div key={q.id} className="space-y-2 rounded-xl border border-gray-200 p-3">
+        <p className="text-sm font-bold">{transferLegLabel(q)} · {q.origin_place_name} → {q.destination_place_name}</p>
+        <p className="text-xs text-gray-600">{quandoBR(q.service_date,q.service_time)} · {pessoas(q.people_count)}</p>
+        <InputDinheiro label={'Valor da ' + q.group_leg} required value={q.group_leg === 'ida' ? ida : volta} onChange={q.group_leg === 'ida' ? setIda : setVolta} />
+      </div>)}
+      <p className="rounded-xl bg-orange-50 p-3 text-sm font-bold text-brand">Total dos dois serviços: {fmt((Number(valores.ida || 0) + Number(valores.volta || 0))/100)}</p>
+      <Textarea label="Observações para o cliente" rows={2} value={notes} onChange={e=>setNotes(e.target.value)} />
+      {isAdmin && <div className="space-y-3 rounded-xl border p-3">
+        <Input label="Taxa de Reserva (%) para proposta pelo WhatsApp" value={taxa} onChange={e=>setTaxa(e.target.value)} placeholder="Ex.: 15" />
+        {texto && <div className="space-y-2">
+          <pre className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-2 text-xs">{texto}</pre>
+          <button type="button" className="text-sm font-bold text-emerald-700" onClick={async()=>{try{await navigator.clipboard.writeText(texto);setErro('Proposta copiada. Revise antes de enviar.')}catch{setErro('Copie o texto da prévia.')}}}>Copiar proposta completa</button>
+          {link && <a href={link} target="_blank" rel="noopener noreferrer" className="block text-sm font-bold text-emerald-700">Abrir WhatsApp do cliente</a>}
+        </div>}
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={manual} onChange={e=>setManual(e.target.checked)}/>Já enviei a proposta agrupada pelo WhatsApp. Registrar sem reenviar.</label>
+        <p className="text-xs text-gray-500">O percentual só se aplica à proposta manual. A baixa e o despacho continuam por trecho.</p>
+      </div>}
+      {erro && <p role="status" className="text-sm text-gray-700">{erro}</p>}
+      <button disabled={!texto || busy} className="w-full rounded-xl bg-brand py-3 font-bold text-white disabled:opacity-50">{busy ? 'Salvando…' : manual && isAdmin ? 'Registrar proposta enviada' : 'Enviar os dois valores ao cliente'}</button>
+    </form>
+  </Modal>
 }
 
 // ── Página principal ──────────────────────────────────────
@@ -824,6 +889,7 @@ export default function Reservas({ soNovas = false }) {
   const [concluindo, setConcluindo] = useState(null)
   const [myGroupGid, setMyGroupGid]= useState(null) // pedido (grupo) aberto em "Minhas corridas"
   const [quoteModal, setQuoteModal]= useState(null)
+  const [quoteGroupModal, setQuoteGroupModal] = useState(null)
   const [price,      setPrice]     = useState('')
   const [notes,      setNotes]     = useState('')
   const [propostaManual, setPropostaManual] = useState(false)
@@ -922,7 +988,7 @@ export default function Reservas({ soNovas = false }) {
   const cotadasNoApp = quotedQuotes.filter(q => !idsPropostas.has(q.id))
   const secaoPropostasEnviadas = isElevated && propostasEnviadas.length > 0 && (
     <section className="space-y-3" aria-label="Propostas enviadas">
-      <h3 className="text-sm font-bold text-blue-800">Propostas enviadas ({propostasEnviadas.length})</h3>
+      <h3 className="text-sm font-bold text-blue-800">Propostas enviadas ({operatorQuoteRows(propostasEnviadas).length})</h3>
       <QuoteRequestRows quotes={propostasEnviadas} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
     </section>
   )
@@ -1205,7 +1271,7 @@ export default function Reservas({ soNovas = false }) {
               ? 'Nenhuma solicitação no momento'
               : [
                   pending.length > 0 ? `${pending.length} corrida${pending.length > 1 ? 's' : ''} disponível${pending.length > 1 ? 'is' : ''}` : null,
-                  pendingQuotes.length > 0 ? `${pendingQuotes.length} cotaç${pendingQuotes.length > 1 ? 'ões' : 'ão'} a responder` : null,
+                  pendingQuotes.length > 0 ? `${operatorQuoteRows(pendingQuotes).length} cotaç${operatorQuoteRows(pendingQuotes).length > 1 ? 'ões' : 'ão'} a responder` : null,
                 ].filter(Boolean).join(' · ')}
           </p>
         </div>
@@ -1243,8 +1309,8 @@ export default function Reservas({ soNovas = false }) {
         {[
           // Disponíveis soma corridas (passeio/translado fixo) + cotações pendentes —
           // qualquer solicitação nova, de qualquer serviço, conta como disponível.
-          { key: 'pending',  label: 'Disponíveis',     short: 'Disponíveis', count: pending.length + pendingQuotes.length },
-          { key: 'cotacoes', label: 'Cotações',        short: 'Cotações',    count: pendingQuotes.length },
+          { key: 'pending',  label: 'Disponíveis',     short: 'Disponíveis', count: pending.length + operatorQuoteRows(pendingQuotes).length },
+          { key: 'cotacoes', label: 'Cotações',        short: 'Cotações',    count: operatorQuoteRows(pendingQuotes).length },
           { key: 'mine',     label: 'Minhas corridas', short: 'Minhas',      count: mineAtivas.length + cotadasNoApp.length },
         ].map((t) => (
           <button
@@ -1319,7 +1385,7 @@ export default function Reservas({ soNovas = false }) {
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {soNovas && secaoPropostasEnviadas}
           </div>
         )
@@ -1332,7 +1398,7 @@ export default function Reservas({ soNovas = false }) {
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {secaoPropostasEnviadas}
           </div>
         )
@@ -1353,7 +1419,7 @@ export default function Reservas({ soNovas = false }) {
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}
@@ -1417,6 +1483,13 @@ export default function Reservas({ soNovas = false }) {
         </details>
       )}
 
+      {quoteGroupModal && <GroupQuoteModal key={quoteGroupModal.groupId} row={quoteGroupModal} isAdmin={isElevated}
+        onClose={()=>setQuoteGroupModal(null)} onDone={manual => {
+          setQuoteGroupModal(null)
+          queryClient.invalidateQueries({queryKey: ['quotes-pending']})
+          queryClient.invalidateQueries({queryKey: ['quotes-history']})
+          setToast({message: manual ? 'Proposta de ida e volta registrada.' : 'Cotação de ida e volta enviada!', type:'success'})
+        }} />}
       {isElevated && <FecharPeloWhatsapp
         quote={fecharZap}
         isAdmin={isElevated}
@@ -1523,3 +1596,4 @@ export default function Reservas({ soNovas = false }) {
     </div>
   )
 }
+

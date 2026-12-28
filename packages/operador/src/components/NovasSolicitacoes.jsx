@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
+import { operatorQuoteRows, transferLegLabel } from '../lib/operatorQuoteGroups.mjs'
 import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
@@ -54,7 +55,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     for (const b of soltos) out.push({ tipo: 'reserva', id: b.kind === 'leg' ? 'l-' + b.leg_id : 'b-' + b.id, b })
     const cot = [...lista(tq).map((q) => ({ ...q, _kind: 'transfer' })), ...lista(pq).map((q) => ({ ...q, _kind: 'tour' }))]
       .filter((q) => q.status === 'pending_quote' && !q.proposta_whatsapp && horarioCotacao(q, agora) === 'futuro')
-    for (const q of cot) out.push({ tipo: 'cotacao', id: 'q-' + q._kind + q.id, q })
+    for (const row of operatorQuoteRows(cot)) out.push({ tipo: 'cotacao', id: row.key, q: row.quotes[0], grupo: row.groupId ? row.quotes : null })
     return out.filter((c) => !saindo.has(c.id))
   }, [ob, tq, pq, agora, saindo])
 
@@ -102,12 +103,19 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
         {cartoes.map((c) => (
           <article key={c.id} className={`relative flex shrink-0 flex-col snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px] lg:w-[calc((100%-0.5rem)/2)] xl:w-[calc((100%-1rem)/3)]`}>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white/85">
-              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · defina o valor</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
+              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · {c.grupo ? 'ida e volta' : 'defina o valor'}</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
             </p>
             {c.tipo === 'reserva' && <Reserva b={c.b} agora={agora} />}
             {c.tipo === 'combo' && <div className="mt-1.5 space-y-0.5">{c.itens.slice(0, 3).map((b) => <p key={b.id} className="truncate text-[14px] font-bold">{b.service_name || 'Serviço'}</p>)}
               <p className="text-[12px] text-white/85">{quando(c.itens[0].service_date, c.itens[0].service_time)} · {brl(c.itens.reduce((t, b) => t + Number(b.total_amount || 0), 0))}</p></div>}
-            {c.tipo === 'cotacao' && <div className="mt-1.5">
+            {c.tipo === 'cotacao' && c.grupo && <div className="mt-1.5 space-y-2">
+              {c.grupo.map(q => <div key={q.id} className="rounded-xl bg-black/10 px-2.5 py-2">
+                <p className="text-[13px] font-bold">{transferLegLabel(q)} · {q.origin_place_name} → {q.destination_place_name}</p>
+                <p className="text-[12px] text-white/85">{quando(q.service_date, q.service_time)} · {nPessoas(q.people_count)}</p>
+              </div>)}
+              {c.grupo.length === 1 && <p className="text-xs">Outro trecho não está nesta fila.</p>}
+            </div>}
+            {c.tipo === 'cotacao' && !c.grupo && <div className="mt-1.5">
               <p className="truncate text-[15px] font-bold">{c.q._kind === 'tour' ? (c.q.tour_name || 'Passeio personalizado') : [c.q.origin_place_name, c.q.destination_place_name].filter(Boolean).join(' → ') || 'Translado personalizado'}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-white/85"><span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(c.q.service_date, c.q.service_time) || 'data a definir'}</span>{c.q.people_count ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(c.q.people_count)}</span> : null}</p></div>}
             <div className="mt-auto flex items-center justify-between gap-2 pt-3">
@@ -117,7 +125,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white px-5 text-[15px] font-extrabold text-brand shadow active:scale-95 disabled:opacity-70">
                   {aceitando === c.id ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}Aceitar</button>
               </> : <button type="button" onClick={onAbrirNovas} className="ml-auto inline-flex h-11 items-center gap-1.5 rounded-xl bg-white px-5 text-[14px] font-extrabold text-brand shadow active:scale-95">
-                {c.tipo === 'cotacao' ? 'Definir valor' : 'Ver pedido'}<ChevronRight size={17} aria-hidden="true" /></button>}
+                {c.tipo === 'cotacao' ? (c.grupo?.length === 2 ? 'Definir os 2 valores' : 'Definir valor') : 'Ver pedido'}<ChevronRight size={17} aria-hidden="true" /></button>}
             </div>
           </article>
         ))}
@@ -153,3 +161,4 @@ function Reserva({ b, agora }) {
     {p && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}
   </div>
 }
+

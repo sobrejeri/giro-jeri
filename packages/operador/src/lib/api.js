@@ -230,6 +230,7 @@ export const api = {
   sendOsLink:           (id)          => request(`/api/admin/operational/${id}/os-link`, { method: 'POST', body: {} }),
 
   // Cotações
+  setQuoteGroupPrice: (groupId, body) => request(`/api/transfers/quotes/group/${groupId}/quote`, { method: 'PATCH', body }),
   getPendingQuotes: ()         => request('/api/transfers/quotes/pending'),
   getQuotesHistory: ()         => request('/api/transfers/quotes/history'),
   setQuotePrice:   (id, body) => request(`/api/transfers/quotes/${id}/quote`, { method: 'PATCH', body }),
@@ -429,3 +430,4 @@ export const api = {
   deleteStoryItem: (id)        => request('/api/stories/items/' + id, { method: 'DELETE' }),
   createLiveStory: (body)      => request('/api/stories/live', { method: 'POST', body }),
 }
+
