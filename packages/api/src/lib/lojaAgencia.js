@@ -18,6 +18,7 @@ const listaDeIds = (v) => (Array.isArray(v) ? v.filter(id => typeof id === 'stri
 const texto = (max) => z.string().trim().max(max).transform(v => v || null).nullable().optional();
 export const lojaSchema = z.object({
   active:    z.boolean().optional(),
+  frota_conferida: z.boolean().optional(),
   whatsapp:  z.string().trim().transform(v => { const d = v.replace(/\D/g, ''); return d.length === 10 || d.length === 11 ? '55' + d : d }).refine(v => v === '' || (v.length >= 12 && v.length <= 13), 'WhatsApp inválido: use DDD e número').transform(v => v || null).nullable().optional(),
   bio:       texto(280),
   city:      texto(60),
@@ -49,6 +50,7 @@ export function lerLoja(raw) {
   const whatsapp = typeof s.whatsapp === 'string' && /^\d{12,13}$/.test(s.whatsapp) ? s.whatsapp : null;
   return {
     active: s.active === true && !!whatsapp,
+    frota_conferida: s.frota_conferida === true,
     // Loja completa com a marca da agência. Só o admin libera (não está no
     // lojaSchema: a agência não consegue ligar sozinha).
     personalizada: s.personalizada === true,
@@ -75,8 +77,8 @@ export function lerLoja(raw) {
 
 // O que falta para a loja ir ao ar. O link só é compartilhado com ela pronta.
 // `passeios`: quantos ela mostra, entre os próprios e os ligados em Serviços.
-export function faltaNaLoja(loja, { foto, capa, passeios = 0 } = {}) {
-  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [passeios > 0, 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
+export function faltaNaLoja(loja, { foto, capa, passeios = 0, rotas = 0 } = {}) {
+  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [passeios > 0 || (loja.personalizada && rotas > 0), loja.personalizada ? 'passeios ou translados' : 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
     .filter(([ok]) => !ok).map(([, nome]) => nome);
 }
 export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma conta de administração: entre com a conta da agência para ligar a loja.';
@@ -85,7 +87,7 @@ export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, destaque_ids, sinal_pct, ...publico } = l; // eslint-disable-line no-unused-vars
+  const { tour_ids, destaque_ids, sinal_pct, frota_conferida, ...publico } = l; // eslint-disable-line no-unused-vars
   if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }
