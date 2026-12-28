@@ -40,7 +40,7 @@ export default function Servicos() {
   const qc = useQueryClient()
   const [secao, setSecao] = useState(() => (['passeios', 'rotas', 'veiculos'].includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'passeios'))
   const [erro, setErro] = useState(null)
-  const { passeios, rotas, veiculos, ligado, bloqueado, opera, daAgencia, contagem, soFixos, carregando } = useServicosLigados()
+  const { passeios, rotas, veiculos, ligado, bloqueado, opera, daAgencia, contagem, soFixos, carregando, estados, erroEstado } = useServicosLigados({porEstado:true})
   const trocar = (tipo, id, linha) => qc.setQueryData(['operator-prefs'], (l = []) => [...l.filter((p) => p.entity_type !== tipo || p.entity_id !== id), ...(linha ? [linha] : [])])
   // A chave muda na hora e as gravações seguem em fila: dá para ajustar vários seguidos.
   const mut = useMutation({
@@ -64,7 +64,9 @@ export default function Servicos() {
 
   return <div className="-mx-4 sm:mx-0">
     <div className="px-4 sm:px-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-3 [&>p]:lg:col-span-2">
-      <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva.</strong> Desligado: sai da loja e esses pedidos param de chegar. O que você já aceitou não muda.</span></p>
+      <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva nos municípios atendidos.</strong> Desligado: sai da loja e esses pedidos param de chegar. O que você já aceitou não muda.</span></p>
+      <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm text-gray-700"><strong>Catálogo por estado:</strong> {estados.length?estados.join(', '):'nenhum estado definido'}. O atendimento e as reservas seguem os municípios selecionados no Perfil.</p>
+      {erroEstado&&<p role="alert" className="mt-2 text-sm text-red-600">Não foi possível carregar o catálogo estadual. Tente novamente.</p>}
       <Link to="/catalogo" className="mt-3 flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white lg:col-start-2 lg:row-start-2">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
         <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Meu catálogo</span><span className="block text-[12px] text-white/60">Crie os seus passeios, translados, veículos e temporadas</span></span>

@@ -64,3 +64,32 @@ test('novos serviços recebem todos os locais ativos selecionados, sem fallback 
  assert.match(api,/criar\('vehicles', \{ id, region_id, region_ids,/)
  assert.match(ui,/O serviço recebe automaticamente os locais salvos pela agência/)
 })
+
+test('catálogo de expansão não aparece ao turista até existir serviço na região; equipe só vê seus locais',async t=>{
+ const legado={id:existente,name:'Jericoacoara',is_active:true,catalog_only:false}
+ const litoral={id:'10000000-0000-4000-8000-000000000005',name:'Salvador',state:'Bahia',is_active:true,catalog_only:true}
+ const noronha={id:'10000000-0000-4000-8000-000000000006',name:'Fernando de Noronha',state:'Pernambuco',timezone:'America/Noronha',is_active:false,catalog_only:true}
+ let role='operator',visiveis=[]
+ supabase.auth.getUser=async()=>({data:{user:{id:'auth-fixture'}}})
+ supabase.from=(table)=>{
+  let all=false
+  return {select(){return this},eq(k){if(k==='is_active')all=true;return this},order(){return this},async single(){return {data:{id:agencia,user_type:role,is_active:true,region_ids:[litoral.id]}}},then(resolve,reject){return Promise.resolve({data:table==='regions'?[legado,litoral,...(all?[]:[noronha])]:[]}).then(resolve,reject)}}
+ }
+ supabase.rpc=async n=>{assert.equal(n,'turiva_regioes_litoral_vitrine');return {data:visiveis}}
+ const app=express();app.use('/api/regions',regionsRouter)
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening')
+ t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()}))
+ const url='http://127.0.0.1:'+server.address().port+'/api/regions'
+ const auth={headers:{Authorization:'Bearer fixture'}}
+ assert.deepEqual((await (await fetch(url)).json()).map(r=>r.id),[legado.id])
+ visiveis=[{region_id:litoral.id}]
+ assert.deepEqual((await (await fetch(url)).json()).map(r=>r.id),[legado.id,litoral.id])
+ assert.equal((await fetch(url+'/catalog')).status,401)
+ assert.deepEqual((await (await fetch(url+'/catalog',auth)).json()).map(r=>r.id),[litoral.id])
+ role='admin'
+ assert.deepEqual((await (await fetch(url+'/catalog',auth)).json()).map(r=>r.id),[legado.id,litoral.id])
+ role='operator'
+ const mine=await (await fetch(url+'/mine',auth)).json()
+ assert.equal(mine.regioes.find(r=>r.id===noronha.id).ativavel,false)
+ assert.equal(mine.regioes.find(r=>r.id===litoral.id).ativavel,true)
+})

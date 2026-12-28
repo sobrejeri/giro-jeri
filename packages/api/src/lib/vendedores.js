@@ -17,6 +17,7 @@ const REGRAS = [
   ]),
   ...regras('agencia', [
     'GET /api/operator/(bookings|executores|mensalidade|minhas-vendas)',
+    'GET /api/regions/catalog',
     `POST /api/operator/bookings/(group/)?${ID}/accept`, `POST /api/operator/legs/${ID}/accept`,
     'GET /api/admin/operational',
     'GET /api/(transfers/quotes|tour-quotes)/pending', 'GET /api/transfers/quotes/history',
