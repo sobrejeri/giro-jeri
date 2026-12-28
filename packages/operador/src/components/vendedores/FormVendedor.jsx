@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Loader2, Lock, MessageCircle } from 'lucide-react'
 import { api } from '../../lib/api'
 import { campo, cpfOk, dinheiroDe, mascaraCpf, mascaraDinheiro, Modal, paraNumero } from '../pdv/comum'
-import { primeiroNome } from '../../lib/vendedores'
+import { mostraCidades, primeiroNome } from '../../lib/vendedores'
+import { EscolhaCidades } from './Cidades'
 
 // Cadastro e edição do vendedor. O CPF só entra no cadastro: é o login dele.
 const mascaraFone = (v) => { let d = String(v || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11)
@@ -37,19 +38,20 @@ export function AcessoEnviado({ nome, enviado, link, onClose }) {
   </div>
 }
 
-export default function FormVendedor({ vendedor: v, onClose }) {
+export default function FormVendedor({ vendedor: v, regioes, onClose }) {
   const qc = useQueryClient()
-  const [f, setF] = useState({ nome: v?.nome || '', cpf: '', telefone: mascaraFone(v?.telefone), comissao: dePct(v?.comissao_pct ?? 5), desconto: dePct(v ? v.desconto_max_pct : 10), meta: dinheiroDe(v?.meta_mensal), pode_despesas: v?.pode_despesas ?? true, pode_cancelar: v?.pode_cancelar ?? false })
+  const [f, setF] = useState({ nome: v?.nome || '', cpf: '', telefone: mascaraFone(v?.telefone), comissao: dePct(v?.comissao_pct ?? 5), desconto: dePct(v ? v.desconto_max_pct : 10), meta: dinheiroDe(v?.meta_mensal), pode_despesas: v?.pode_despesas ?? true, pode_cancelar: v?.pode_cancelar ?? false, cidades: v ? v.cidades : undefined })
+  const escolhe = mostraCidades(regioes, v)
   const set = (k, mascara = (x) => x) => (e) => setF((a) => ({ ...a, [k]: mascara(e.target.value) }))
   const m = useMutation({
     mutationFn: () => {
-      const corpo = { nome: f.nome.trim(), telefone: f.telefone, comissao_pct: paraPct(f.comissao), desconto_max_pct: f.desconto.trim() === '' ? null : paraPct(f.desconto), meta_mensal: paraNumero(f.meta) > 0 ? paraNumero(f.meta) : null, pode_despesas: f.pode_despesas, pode_cancelar: f.pode_cancelar }
+      const corpo = { nome: f.nome.trim(), telefone: f.telefone, comissao_pct: paraPct(f.comissao), desconto_max_pct: f.desconto.trim() === '' ? null : paraPct(f.desconto), meta_mensal: paraNumero(f.meta) > 0 ? paraNumero(f.meta) : null, pode_despesas: f.pode_despesas, pode_cancelar: f.pode_cancelar, ...(escolhe ? { cidades: f.cidades } : {}) }
       return v ? api.editarVendedor(v.id, corpo) : api.criarVendedor({ ...corpo, cpf: f.cpf })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['vendedores'] }); if (v) onClose() },
   })
   const cpfErrado = !v && f.cpf.length === 14 && !cpfOk(f.cpf)
-  const falta = !f.nome.trim() ? 'o nome' : !v && !cpfOk(f.cpf) ? 'o CPF' : f.telefone.replace(/\D/g, '').length < 10 ? 'o WhatsApp com DDD' : null
+  const falta = !f.nome.trim() ? 'o nome' : !v && !cpfOk(f.cpf) ? 'o CPF' : f.telefone.replace(/\D/g, '').length < 10 ? 'o WhatsApp com DDD' : escolhe && f.cidades !== null && !f.cidades?.length ? 'escolher as cidades' : null
   if (!v && m.isSuccess) return <Modal titulo="Vendedor cadastrado" onClose={onClose}><AcessoEnviado nome={f.nome} enviado={m.data.enviado} link={m.data.link} onClose={onClose}/></Modal>
   const rot = 'block min-w-0 text-[13px] font-semibold text-gray-600', dica = 'mt-1 block text-[12px] font-normal text-gray-500'
   return <Modal titulo={v ? 'Editar vendedor' : 'Novo vendedor'} onClose={onClose}>
@@ -60,6 +62,7 @@ export default function FormVendedor({ vendedor: v, onClose }) {
         <label className={rot}>WhatsApp<input value={f.telefone} onChange={set('telefone', mascaraFone)} inputMode="tel" placeholder="(88) 90000-0000" autoComplete="off" className={campo}/></label>
       </div>
       <p className="!mt-1 text-[12px] text-gray-500">É neste WhatsApp que chegam os pedidos novos e o código para entrar.</p>
+      {escolhe && <EscolhaCidades regioes={regioes} valor={f.cidades} onChange={(cidades) => setF((a) => ({ ...a, cidades }))}/>}
       <div className="grid grid-cols-2 gap-3">
         <label className={rot}>Comissão (%)<input value={f.comissao} onChange={set('comissao', soPct)} inputMode="decimal" className={campo}/><span className={dica}>Sobre cada venda paga</span></label>
         <label className={rot}>Desconto máximo (%)<input value={f.desconto} onChange={set('desconto', soPct)} inputMode="decimal" placeholder="Sem limite" className={campo}/><span className={dica}>Vazio: sem limite</span></label>

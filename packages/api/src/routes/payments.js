@@ -217,7 +217,7 @@ function avisarPedidoDaLoja(agencia, reservas) {
   const quando = `${fmtDateBR(b.service_date)}${b.service_time ? ` às ${String(b.service_time).slice(0, 5)}` : ''}`
   notifyUser({ userId: agencia.id, bookingId: b.id, templateKey: 'new_booking', title: 'Pedido na sua loja 🛍',
     body: `${tipo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). Aceite para o cliente poder pagar.` })
-  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: tipo, rota, quando, pessoas: b.people_count, aceitar: true })
+  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: tipo, rota, quando, pessoas: b.people_count, aceitar: true, bookingId: b.id })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
 }
 
@@ -233,7 +233,7 @@ function avisarDonoDoServico(donoId, reservas, exclusivo) {
     body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só você recebeu: aceite para o cliente poder pagar.' : `Você tem ${PRIORIDADE_MIN} minutos para aceitar antes das outras agências.`}` })
   notifyAdmins({ bookingId: b.id, templateKey: 'new_booking', title: 'Solicitação de serviço de agência',
     body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só a agência que criou atende.' : `A agência que criou tem ${PRIORIDADE_MIN} minutos de prioridade.`}` })
-  notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas: b.people_count, minutos: exclusivo ? null : PRIORIDADE_MIN })
+  notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas: b.people_count, minutos: exclusivo ? null : PRIORIDADE_MIN, bookingId: b.id })
     .catch((err) => console.error('[whatsapp] pedido do serviço próprio falhou:', err.message))
 }
 // Passaram os 15 minutos sem aceite: as outras agências ficam sabendo.

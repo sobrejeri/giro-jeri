@@ -1647,7 +1647,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     // pré-preencher CPF/chave PIX a partir do que foi informado no despacho.
     const colunas = (embedAssign) => `
         id, booking_code, payment_model, service_type, service_id, booking_mode, user_id, operator_id,
-        order_group_id, created_at, source_channel,
+        order_group_id, created_at, source_channel, region_id,
         service_date, service_time, people_count, total_amount,
         status_commercial, status_operational, payment_status, cancelled_at, cancel_reason,
         pickup_place_name, destination_place_name, special_notes,

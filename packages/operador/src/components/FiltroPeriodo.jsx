@@ -13,7 +13,9 @@ export function usePeriodo() {
     if (novo.tipo === 'datas') { x.set('de', novo.de); x.set('ate', novo.ate) }
     return x
   }, { replace: true })
-  const busca = f.tipo === 'hoje' ? '' : '?' + new URLSearchParams(f.tipo === 'datas' ? { p: 'datas', de: f.de, ate: f.ate } : { p: f.tipo })
+  // `onde` é o filtro por lugar da equipe: segue junto ao abrir a ficha e voltar.
+  const onde = params.get('onde'), x = new URLSearchParams({ ...(f.tipo === 'hoje' ? {} : f.tipo === 'datas' ? { p: 'datas', de: f.de, ate: f.ate } : { p: f.tipo }), ...(onde ? { onde } : {}) })
+  const busca = x.size ? '?' + x : ''
   return { ...f, mudar, busca }
 }
 

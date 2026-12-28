@@ -56,6 +56,23 @@ export const PAUSADO = 'A agência desativou pedidos e vendas para você.';
 export const VENDEDOR_BLOQUEADO = 'Seu acesso está bloqueado. Fale com a agência.';
 export const SO_DA_AGENCIA = 'Esta área é só da agência.';
 
+// ── Cidades ────────────────────────────────────────────────────────────────
+export const CIDADE_FORA = 'Este pedido é de uma cidade que você não atende. Fale com a agência.';
+export const VENDA_FORA = 'Este serviço é de uma cidade que você não atende. Fale com a agência.';
+/**
+ * Onde o vendedor trabalha. Sem escolha: null, em todas as cidades da agência,
+ * inclusive as que ela marcar depois. Com escolha: só as que a agência ainda
+ * atende. Se não sobrar nenhuma, a lista vazia faz ele não receber nada.
+ */
+export function cidadesDoVendedor(dele, daAgencia) {
+  if (!Array.isArray(dele) || !dele.length) return null;
+  const agencia = new Set(daAgencia || []);
+  return [...new Set(dele)].filter((id) => agencia.has(id));
+}
+/** `servicos`: as cidades possíveis de cada serviço do pedido. Ele é aceito inteiro, então todos precisam ser das cidades da pessoa. */
+export const atendeCidades = (cidades, servicos) => !cidades
+  || (servicos.length > 0 && servicos.every((s) => s.some((id) => cidades.includes(id))));
+
 // Quantos vendedores cada plano permite. Sem plano controlado: sem limite.
 export const LIMITE_VENDEDORES = { essencial: 1 };
 export const limiteDoPlano = (pacote) => LIMITE_VENDEDORES[pacote] ?? null;

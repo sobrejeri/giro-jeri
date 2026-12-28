@@ -9,7 +9,8 @@ import FiltroPeriodo, { usePeriodo } from '../components/FiltroPeriodo'
 import FormVendedor, { AcessoEnviado } from '../components/vendedores/FormVendedor'
 import { CaixaDeHoje, CartaoVendas, ComoPagaram, ListaVendas, VendasPorDia } from '../components/vendedores/ResumoVendas'
 import { Avatar, Cartao, Linha, Selo } from '../components/vendedores/pecas'
-import { avisoDeAcesso, dataCurta, hojeCaixa, pct, primeiroNome, servicos } from '../lib/vendedores'
+import { ListaCidades } from '../components/vendedores/Cidades'
+import { mostraCidades, avisoDeAcesso, dataCurta, hojeCaixa, pct, primeiroNome, servicos } from '../lib/vendedores'
 
 // Ficha de um vendedor: desempenho no período, caixas, comissão e acesso.
 export default function VendedorFicha() {
@@ -36,6 +37,10 @@ export default function VendedorFicha() {
       <div className="space-y-3">
         <CartaoVendas r={s} periodo={f} hoje={hojeCaixa()} meta={v.meta_mensal} vendidoNoMes={r.vendido_no_mes}/>
         <CaixaDeHoje caixa={s.caixa_aberto} vazio={fora ? 'Sem acesso ao caixa.' : `${primeiroNome(v.nome)} não está com o caixa aberto agora.`}/>
+        {!fora && mostraCidades(r.regioes, v) && <Cartao titulo="Cidades que atende" lado={<button type="button" onClick={() => setModal({ editar: true })} className="h-9 rounded-lg px-2 text-sm font-bold text-brand-600">Alterar</button>}>
+          {!v.cidades ? <p className="py-1 text-sm text-gray-700">Todas as cidades da agência</p> : v.cidades.length ? <ListaCidades regioes={r.regioes.filter((x) => v.cidades.includes(x.id))}/>
+            : <p className="py-1 text-sm font-semibold text-amber-700">A agência deixou de atender as cidades de {primeiroNome(v.nome)}. Escolha outras para os pedidos voltarem a chegar.</p>}
+        </Cartao>}
         <Comissao v={v} saldo={saldo} prevista={s.comissao_prevista} pagamentos={r.pagamentos} onPagar={() => setModal({ pagar: true })} onMudou={recarregar}/>
         <ComoPagaram r={s}/>
       </div>
@@ -53,7 +58,7 @@ export default function VendedorFicha() {
         {!fora && <Acesso v={v} onAcao={(acao) => setModal({ acao })} onLink={(d) => setModal({ link: d })}/>}
       </div>
     </div>
-    {modal?.editar && <FormVendedor vendedor={v} onClose={() => setModal(null)}/>}
+    {modal?.editar && <FormVendedor vendedor={v} regioes={r.regioes} onClose={() => setModal(null)}/>}
     {modal?.recibo && <ReciboModal consulta movimentoId={modal.recibo} onClose={() => setModal(null)}/>}
     {modal?.pagar && <PagarComissao v={v} saldo={saldo.saldo} onClose={() => setModal(null)} onFeito={recarregar}/>}
     {modal?.conferir && <Conferir c={modal.conferir} nome={v.nome} onClose={() => setModal(null)} onFeito={() => { recarregar(); qc.invalidateQueries({ queryKey: ['pdv'] }) }}/>}

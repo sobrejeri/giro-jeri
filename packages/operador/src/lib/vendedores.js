@@ -36,6 +36,34 @@ export const pct = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFracti
 export const servicos = (n) => (n === 1 ? '1 serviço' : `${n} serviços`)
 export const vendas = (n) => (n === 1 ? '1 venda' : `${n} vendas`)
 
+// ── Cidades ──
+// `cidades`: null = todas as da agência; lista vazia = a agência deixou de
+// atender as que ele tinha. `regioes`: as da agência, { id, nome, estado }.
+export function porEstado(regioes) {
+  const m = new Map()
+  for (const r of regioes || []) { const uf = r.estado || 'Outras regiões'; m.set(uf, [...(m.get(uf) || []), r]) }
+  return [...m].map(([estado, cidades]) => ({ estado, cidades })).sort((a, b) => a.estado.localeCompare(b.estado, 'pt-BR'))
+}
+export const lista = (nomes) => (nomes.length < 2 ? nomes.join('') : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`)
+/** Uma cidade só não precisa de escolha, a não ser para quem já tem cidades definidas (senão não haveria como corrigir). */
+export const mostraCidades = (regioes, v) => !!regioes && (regioes.length > 1 || !!v?.cidades)
+export const atende = (v, id) => !v.cidades || v.cidades.includes(id)
+/** "Todas as cidades", "Cruz e Camocim" ou "Cruz, Camocim e mais 3". */
+export function textoCidades(cidades, regioes) {
+  if (!cidades) return 'Todas as cidades'
+  if (!cidades.length) return 'Sem cidade: não recebe pedidos'
+  const nomes = (regioes || []).filter((r) => cidades.includes(r.id)).map((r) => r.nome)
+  return nomes.length > 3 ? `${nomes.slice(0, 2).join(', ')} e mais ${nomes.length - 2}` : lista(nomes)
+}
+/** Botões do filtro da equipe: por estado, se a agência trabalha em mais de um; senão, por cidade. */
+export function filtrosDeLugar(regioes) {
+  const ufs = porEstado(regioes)
+  return ufs.length > 1 ? ufs.map(({ estado, cidades }) => ({ chave: estado, nome: estado, ids: cidades.map((c) => c.id) }))
+    : (regioes || []).map((r) => ({ chave: r.id, nome: r.nome, ids: [r.id] }))
+}
+/** Cidades da agência em que nenhum vendedor ativo trabalha. */
+export const semVendedor = (regioes, ativos) => (ativos.length ? (regioes || []).filter((r) => !ativos.some((v) => atende(v, r.id))) : [])
+
 export const ACESSO = {
   ativo: { rotulo: 'Ativo', cor: 'bg-emerald-50 text-emerald-700' },
   desativado: { rotulo: 'Desativado', cor: 'bg-amber-50 text-amber-800' },

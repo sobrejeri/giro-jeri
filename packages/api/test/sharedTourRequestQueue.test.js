@@ -25,7 +25,7 @@ const cartHandler = section(payments, "router.post('/cart-request'", '// ── 
 const queueHandler = section(operator, "router.get('/bookings'", '// ── POST /api/operator/legs/')
   .replaceAll("await import('../services/fleet.js')", "fleetModule");
 const acceptHandler = section(operator, "router.post('/bookings/:id/accept'", '// ── POST /api/operator/bookings/:id/start')
-  .replace('createPrivateSharedTourRpcAcceptance({ db: supabase })', 'authenticate');
+  .replace('createPrivateSharedTourRpcAcceptance({ db: supabase })', 'authenticate').replace("soNasCidades('reserva'), ", '');
 const priceEngine = section(prices, 'export async function calculateSharedTour', '// =============================================================================')
   .replace('export async function', 'async function');
 
@@ -159,10 +159,10 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia',
+Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','dasCidades','pernasDasCidades','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
 )(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado,
   // Agência sem vendedores: nada muda na fila.
-  async () => [], async (_req, linhas) => linhas, async () => null, async () => {},
+  async () => [], async (_req, linhas) => linhas, async (_req, linhas) => linhas, async (_req, linhas) => linhas, async () => null, async () => {},
   // Sem cidade escolhida no site, vale a do cadastro do passeio.
   async (_db, item) => item.region_id || null, async () => [], async () => {});

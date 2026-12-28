@@ -5,6 +5,8 @@ import { supabase } from '../supabase.js';
 import { buscarMunicipios, buscarLocalOnline, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
 import { regioesComServico, marcarSemServico } from '../services/regioesComServico.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
+import { regioesDaAgencia } from '../services/regionScope.js';
+import { esquecerVendedores } from '../services/vendedores.js';
 
 export const regionsRouter = R();
 
@@ -36,8 +38,8 @@ regionsRouter.get('/catalog',authenticate,requireOperator,async(req,res,next)=>{
  try{
   const {data,error}=await supabase.from('regions').select('*').eq('is_active',true).order('sort_order');
   if(error)throw error;
-  const scope=new Set(req.user.region_ids||[]);
-  return res.json((data||[]).filter(r=>req.user.user_type==='admin'||scope.has(r.id)));
+  const scope=await regioesDaAgencia(supabase,req.user);
+  return res.json((data||[]).filter(r=>scope===null||scope.has(r.id)));
  }catch(e){next(e)}
 });
 
@@ -83,6 +85,7 @@ regionsRouter.put('/mine',authenticate,requireOperator,podeGerirRegioes,async(re
   const {data,error}=await supabase.rpc('turiva_definir_regioes_agencia',{p_agencia:req.user.id,p_regioes:[...new Set(ids)]});
   if(error)throw error;
   if(data?.estado!=='ok')return res.status(409).json({error:'Uma ou mais regiões não estão disponíveis. Atualize a seleção.'});
+  esquecerVendedores();
   res.json(data);
  }catch(e){next(e)}
 });

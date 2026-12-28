@@ -24,7 +24,7 @@ import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
 import { exigirQuemCote } from '../services/cotacaoNaCidade.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
-import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js'
+import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 
 const router = Router()
 
@@ -168,9 +168,9 @@ router.post('/', authenticate, async (req, res, next) => {
     // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
     if (pedido) {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
-      notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+      notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `${req.user.full_name} quer ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type })
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type, regiao: data.region_id })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
       return res.status(201).json({ ...data, da_loja: true })
     }
@@ -181,7 +181,7 @@ router.post('/', authenticate, async (req, res, next) => {
     const dono = passeio ? (await donosDosPasseios([passeio.id])).get(passeio.id) : null
     if (dono) {
       notifyUser({
-        userId: dono, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
+        userId: dono, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
         body: `${req.user.full_name} pediu "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
       })
       return res.status(201).json(data)
@@ -236,7 +236,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
 })
 
 // ── PATCH /api/tour-quotes/:id/quote — operador define o PREÇO ────────────────
-router.patch('/:id/quote', authenticate, requireOperator, async (req, res, next) => {
+router.patch('/:id/quote', authenticate, requireOperator, soNasCidades('passeio'), async (req, res, next) => {
   try {
     const quoted_price = Number(req.body.quoted_price)
     const quote_notes  = req.body.quote_notes ?? req.body.operator_notes ?? null

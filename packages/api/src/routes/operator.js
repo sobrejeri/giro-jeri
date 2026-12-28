@@ -15,7 +15,7 @@ import { lojaSchema, lerLoja, lojaPublica, detalhesVitrine, faltaNaLoja, CONTA_S
 import { operatorMensalidade } from './mensalidade.js';
 import { pedidosLiberados, foraDaLoja, passeiosDaLoja, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
-import { comColegas, comVendedor, executorDaAgencia, quemChegouAntes, registrarAtendimento } from '../services/vendedores.js';
+import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
@@ -1219,6 +1219,14 @@ async function fetchPendingLegs({ isAdmin, operatorId }) {
   return legs;
 }
 
+async function pernasDasCidades(req, legs) {
+  if (!req.vendedor?.cidades || !legs.length) return legs;
+  const { data, error } = await supabase.from('bookings').select('id, region_id, service_type, service_id').in('id', [...new Set(legs.map((l) => l.booking_id))]);
+  if (error) throw error;
+  const dentro = new Set((await dasCidades(req, data || [])).map((b) => b.id));
+  return legs.filter((l) => dentro.has(l.booking_id));
+}
+
 // Enriquece cada perna com o mínimo necessário para a coop EXECUTAR (dados do
 // pedido pai + do cliente) — de propósito, NÃO inclui total_amount do pedido
 // nem as pernas irmãs: a coop enxerga só a própria perna.
@@ -1537,12 +1545,14 @@ router.get('/bookings', async (req, res, next) => {
     }
     pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, ...(naLoja.has(b.id) ? { da_loja: true } : { servico_proprio: true, exclusivo: true }) })))
 
+    // Vendedor com cidades definidas: só os pedidos novos delas.
+    const novos = await dasCidades(req, pendingRaw);
     // Vendedor vê em andamento só o que ele atende; a agência vê tudo, com o nome de quem atende.
     mineAll = await comVendedor(req, mineAll);
     const colegas = req.vendedor && !semNovos ? await attachServiceNames(await comColegas(req)) : undefined;
 
     const [pending, mine] = await Promise.all([
-      attachCustomers(semReservasTeste(pendingRaw)).then(attachServiceNames).then(rows => rows.map(b =>
+      attachCustomers(semReservasTeste(novos)).then(attachServiceNames).then(rows => rows.map(b =>
         canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
       attachCustomers(semReservasTeste(mineAll)).then(attachServiceNames),
     ])
@@ -1558,7 +1568,7 @@ router.get('/bookings', async (req, res, next) => {
     // sem total do pedido, sem pernas irmãs. Pedidos sem pernas (compartilhado
     // /cotação, Onda B) continuam no formato antigo dentro do mesmo array,
     // marcados com kind:'booking' para o frontend discriminar.
-    const legPending = semNovos ? [] : (await attachLegContext(await fetchPendingLegs({ isAdmin, operatorId: req.user.id }))).filter(l => !reservaTesteArquivada(l.booking_id));
+    const legPending = semNovos ? [] : (await attachLegContext(await pernasDasCidades(req, await fetchPendingLegs({ isAdmin, operatorId: req.user.id })))).filter(l => !reservaTesteArquivada(l.booking_id));
 
     const legacyExclude = new Set(legPending.map((l) => l.booking_id));
     try {
@@ -1590,7 +1600,7 @@ router.get('/bookings', async (req, res, next) => {
 // Aceite atômico POR PERNA (Etapa 2 / Onda A) — atrás da flag. UPDATE
 // condicional garante "primeiro a aceitar vence": 0 linhas afetadas = a perna
 // já foi aceita por outra coop, expirou, ou não existe mais.
-router.post('/legs/:legId/accept', async (req, res, next) => {
+router.post('/legs/:legId/accept', soNasCidades('perna', 'legId'), async (req, res, next) => {
   try {
     const legsEngineOn = await isBookingLegsEngineEnabled();
     if (!legsEngineOn) {
@@ -1722,7 +1732,7 @@ router.post('/legs/:legId/accept', async (req, res, next) => {
 // aceito solto, pendente, ou pego por outra coop. A coop que aceita executa o
 // pedido inteiro. Motor de pernas OFF: os itens são bookings (sem pernas).
 // Registrado ANTES de /bookings/:id/accept (rota mais específica).
-router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
+router.post('/bookings/group/:groupId/accept', soNasCidades('pedido', 'groupId'), async (req, res, next) => {
   try {
     const gid     = req.params.groupId
     const isAdmin = req.user?.user_type === 'admin'
@@ -1829,7 +1839,7 @@ router.post('/bookings/group/:groupId/accept', async (req, res, next) => {
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', bloquearOperacaoTesteArquivado, createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
+router.post('/bookings/:id/accept', soNasCidades('reserva'), bloquearOperacaoTesteArquivado, createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(404).json({ error: 'Solicitação fora desta sessão.' });
   try {
     const SELECT = 'id, booking_code, user_id, service_type'

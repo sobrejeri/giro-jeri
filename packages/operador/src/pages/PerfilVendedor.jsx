@@ -33,6 +33,8 @@ export default function PerfilVendedor() {
     {erro && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{erro}</p>}
     <Cartao titulo="Seus dados"><Linha rot="WhatsApp de acesso" val={telefone(user.phone)}/>{user.document_number && <Linha rot="CPF" val={'•••.•••.•••-' + String(user.document_number).replace(/\D/g, '').slice(-2)}/>}
       <p className="pt-2 text-[13px] text-gray-500">Para mudar seus dados, fale com a agência.</p></Cartao>
+    {v.cidades !== undefined && <Cartao titulo="Cidades que você atende"><p className="py-1 text-sm text-gray-700">{!v.cidades ? `Todas as cidades da ${agencia}` : v.cidades.length ? v.cidades.join(', ') : 'Nenhuma no momento. Fale com a agência para voltar a receber pedidos.'}</p>
+      {v.cidades?.length > 0 && <p className="pt-1 text-[13px] text-gray-500">Você recebe, responde e vende só o que é dessas cidades.</p>}</Cartao>}
     <Cartao titulo="Combinado com a agência"><Linha rot="Comissão sobre a venda paga" val={pct(v.comissao_pct)}/><Linha rot="Desconto que você pode dar" val={v.desconto_max_pct == null ? 'Sem limite' : v.desconto_max_pct > 0 ? `Até ${pct(v.desconto_max_pct)}` : 'Nenhum'}/>
       <Linha rot="Lançar despesa" val={v.pode_despesas ? 'Sim' : 'Não'}/><Linha rot="Cancelar venda" val={v.pode_cancelar ? 'Direto' : 'Com aprovação da agência'}/></Cartao>
     <button type="button" onClick={logout} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white font-bold text-gray-700"><LogOut size={17} aria-hidden="true"/>Sair</button>

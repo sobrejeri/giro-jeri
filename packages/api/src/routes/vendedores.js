@@ -18,12 +18,13 @@ import { supabase } from '../supabase.js';
 import { validateBrDoc } from '../lib/document.js';
 import { normalizeToE164 } from '../lib/phone.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
-import { lerPeriodo } from '../lib/vendedores.js';
+import { cidadesDoVendedor, lerPeriodo } from '../lib/vendedores.js';
+import { regioesDaAgencia } from '../services/regionScope.js';
 import { criarOperador } from '../services/acessoOperador.js';
 import { cadastroEmAnalise, numeroDeVendedor } from '../services/numeroEmUso.js';
 import { avisarAcessoVendedor, linkSenhaPainel } from '../services/whatsapp.js';
 import { notifyUser } from '../services/notify.js';
-import { desempenho, devolverParaAgencia, esquecerVendedores, extrato, limiteDaAgencia, passarReserva, reservasEmAberto, vendasEmAberto, vendedoresProntos } from '../services/vendedores.js';
+import { desempenho, devolverParaAgencia, esquecerVendedores, extrato, limiteDaAgencia, nomesDasCidades, passarReserva, reservasEmAberto, vendasEmAberto, vendedoresProntos } from '../services/vendedores.js';
 import { caixaAgora, fecharCaixaDoVendedor, fecharVencidos, turnosComResumo } from './pdv.js';
 
 const router = Router();
@@ -53,16 +54,25 @@ const auditar = (req, id, action_type, valores) => supabase.from('audit_logs').i
   .then(({ error }) => { if (error) console.error('[vendedores] auditoria:', error.message); }, () => {});
 
 const REGRAS = 'user_id, operator_id, comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado_em, removido_em, created_at';
-const PESSOA = 'id, full_name, phone, document_number, is_active, profile_photo_url, last_login_at, password_reset_version';
+const PESSOA = 'id, full_name, phone, document_number, is_active, profile_photo_url, last_login_at, password_reset_version, region_ids';
 // Desativado: entra só para consultar e fechar o caixa. Bloqueado: não entra.
 // Nos dois casos (e no excluído) a agência assume o que estava em aberto.
 const acessoDe = (v, u) => (v.removido_em ? 'removido' : !u?.is_active ? 'bloqueado' : v.pausado_em ? 'desativado' : 'ativo');
 const num = (v) => (v === null || v === undefined ? null : Number(v));
-const publico = (v, u) => ({
+// `regioes`: as cidades da agência. `cidades` null = atende todas.
+const publico = (v, u, regioes) => ({
   id: v.user_id, nome: u?.full_name || 'Vendedor', telefone: u?.phone || null, cpf: u?.document_number || null, foto: u?.profile_photo_url || null,
   acesso: acessoDe(v, u), removido_em: v.removido_em, desde: v.created_at, ultimo_acesso: u?.last_login_at || null,
   comissao_pct: Number(v.comissao_pct) || 0, desconto_max_pct: num(v.desconto_max_pct), meta_mensal: num(v.meta_mensal), pode_despesas: v.pode_despesas, pode_cancelar: v.pode_cancelar,
+  cidades: cidadesDoVendedor(u?.region_ids, regioes.map((r) => r.id)),
 });
+const cidadesDaAgencia = async (operatorId) => nomesDasCidades([...(await regioesDaAgencia(supabase, { id: operatorId, user_type: 'operator' }))]);
+// Escolha da agência: null = todas; lista = só estas, que precisam ser dela.
+function lerCidades(escolha, regioes) {
+  if (!escolha) return null;
+  if (!escolha.every((id) => regioes.some((r) => r.id === id))) throw Object.assign(new Error('Escolha só cidades que a agência atende.'), { status: 409 });
+  return [...new Set(escolha)];
+}
 
 async function equipe(operatorId) {
   const { data, error } = await supabase.from('agencia_vendedores').select(REGRAS).eq('operator_id', operatorId).order('created_at').limit(500);
@@ -93,7 +103,7 @@ async function conferirLimite(operatorId, menos = null) {
 
 // ── Equipe ─────────────────────────────────────────────────────────────────
 router.get('/vendedores', rota(async (req, res) => {
-  const p = lerDatas(req), todos = await equipe(req.user.id);
+  const p = lerDatas(req), [todos, regioes] = await Promise.all([equipe(req.user.id), cidadesDaAgencia(req.user.id)]);
   await fecharVencidos(req.user.id); // caixa de ontem não conta como aberto
   const r = await desempenho(req.user.id, todos.map(({ v }) => v.user_id), p), por = new Map(r.lista.map((x) => [x.id, x]));
   const { data: pedidos, error } = await supabase.from('pdv_movimentos').select('id, code, description, customer_name, total, status, seller_id, detalhes, created_at')
@@ -102,11 +112,11 @@ router.get('/vendedores', rota(async (req, res) => {
   const abertas = await reservasEmAberto(todos.map(({ v }) => v.user_id));
   const nomes = new Map(todos.map(({ v, u }) => [v.user_id, u?.full_name]));
   for (const x of r.lista) if (x.caixa_aberto) x.caixa_aberto = await caixaAgora(x.caixa_aberto);
-  const linhas = todos.map(({ v, u }) => ({ ...publico(v, u), ...por.get(v.user_id), em_aberto: abertas.filter((b) => b.seller_id === v.user_id).length }))
+  const linhas = todos.map(({ v, u }) => ({ ...publico(v, u, regioes), ...por.get(v.user_id), em_aberto: abertas.filter((b) => b.seller_id === v.user_id).length }))
     // Removido só aparece se vendeu no período ou ainda tem comissão a receber.
     .filter((x) => !x.removido_em || x.vendas || x.pendentes || x.comissao_saldo?.saldo);
   res.set('Cache-Control', 'no-store').json({
-    periodo: { de: p.de, ate: p.ate }, limite: await limiteDaAgencia(req.user.id), vendedores: linhas, total: r.total,
+    periodo: { de: p.de, ate: p.ate }, limite: await limiteDaAgencia(req.user.id), regioes, vendedores: linhas, total: r.total,
     cancelamentos: (pedidos || []).map((m) => ({ id: m.id, codigo: m.code, servico: m.description, cliente: m.customer_name, valor: Number(m.total), vendedor: nomes.get(m.seller_id) || 'Vendedor', motivo: m.detalhes.cancelamento_pedido.motivo || null, em: m.detalhes.cancelamento_pedido.em })),
   });
 }));
@@ -119,8 +129,9 @@ const campos = {
   meta_mensal: dinheiro(10_000_000).nullable(),
   pode_despesas: z.boolean(),
   pode_cancelar: z.boolean(),
+  cidades: z.array(z.string().uuid('Cidade inválida.')).min(1, 'Escolha pelo menos uma cidade.').max(500).nullable(),
 };
-const criarSchema = z.object({ ...campos, cpf: z.string().trim().max(20), comissao_pct: pct.default(0), desconto_max_pct: pct.nullable().default(null), meta_mensal: campos.meta_mensal.default(null), pode_despesas: z.boolean().default(true), pode_cancelar: z.boolean().default(false) }).strict();
+const criarSchema = z.object({ ...campos, cpf: z.string().trim().max(20), comissao_pct: pct.default(0), desconto_max_pct: pct.nullable().default(null), meta_mensal: campos.meta_mensal.default(null), pode_despesas: z.boolean().default(true), pode_cancelar: z.boolean().default(false), cidades: campos.cidades.default(null) }).strict();
 const regrasDe = ({ comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar }) => Object.fromEntries(Object.entries({ comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar }).filter(([, v]) => v !== undefined));
 
 async function enviarAcesso(req, u) {
@@ -138,6 +149,7 @@ router.post('/vendedores', rota(async (req, res) => {
   if (erroCpf) return recusa(res, 400, erroCpf);
   if (!fone) return recusa(res, 400, 'WhatsApp inválido. Confira o DDD.');
   await conferirLimite(req.user.id);
+  const regioes = await cidadesDaAgencia(req.user.id), region_ids = lerCidades(p.data.cidades, regioes);
 
   // Um CPF e um WhatsApp, um acesso ao painel. Quem já é cliente pode ser vendedor.
   const { data: docs, error: eD } = await supabase.from('users').select('id, document_number').in('user_type', ['operator', 'seller', 'company', 'admin']).not('document_number', 'is', null);
@@ -147,14 +159,14 @@ router.post('/vendedores', rota(async (req, res) => {
   if (numero.ocupado) return recusa(res, 409, 'Este WhatsApp já está em outra conta do painel. Use outro número.');
   if (await cadastroEmAnalise(fone)) return recusa(res, 409, 'Este WhatsApp está no cadastro de uma agência em análise. Use outro número.');
 
-  const conta = await criarOperador({ tipo: 'seller', perfil: { full_name: p.data.nome, phone: fone, phone_e164: numero.phone_e164, document_number: cpf, document_type: 'cpf' } })
+  const conta = await criarOperador({ tipo: 'seller', perfil: { full_name: p.data.nome, phone: fone, phone_e164: numero.phone_e164, document_number: cpf, document_type: 'cpf', region_ids } })
     .catch((e) => { throw e.status ? Object.assign(e, { message: 'Este CPF já tem um acesso. Fale com a Turiva.' }) : e; });
   const { data: v, error } = await supabase.from('agencia_vendedores').insert({ user_id: conta.id, operator_id: req.user.id, ...regrasDe(p.data) }).select(REGRAS).single();
   if (error) { await apagarConta(conta.id); throw error; }
   esquecerVendedores();
-  await auditar(req, conta.id, 'create', { nome: p.data.nome, ...regrasDe(p.data) });
+  await auditar(req, conta.id, 'create', { nome: p.data.nome, cidades: region_ids, ...regrasDe(p.data) });
   const { data: u } = await supabase.from('users').select(PESSOA).eq('id', conta.id).maybeSingle();
-  res.status(201).json({ vendedor: publico(v, u), ...(await enviarAcesso(req, u)) });
+  res.status(201).json({ vendedor: publico(v, u, regioes), regioes, ...(await enviarAcesso(req, u)) });
 }));
 async function apagarConta(id) {
   const { data } = await supabase.from('users').select('auth_id').eq('id', id).maybeSingle();
@@ -168,7 +180,8 @@ router.patch('/vendedores/:id', rota(async (req, res) => {
   if (!p.success) return falhaZod(res, p);
   const { v, u } = await umVendedor(req);
   if (v.removido_em) return recusa(res, 409, 'Este vendedor foi removido.');
-  const pessoa = {}, regras = regrasDe(p.data);
+  const pessoa = {}, regras = regrasDe(p.data), regioes = await cidadesDaAgencia(req.user.id);
+  if (p.data.cidades !== undefined) pessoa.region_ids = lerCidades(p.data.cidades, regioes);
   if (p.data.nome) pessoa.full_name = p.data.nome;
   if (p.data.telefone) {
     const fone = normalizeToE164(p.data.telefone, 'BR');
@@ -195,7 +208,7 @@ router.patch('/vendedores/:id', rota(async (req, res) => {
   if (mudou && acesso !== 'bloqueado') notifyUser({ userId: u.id, templateKey: 'vendedor_acesso', title: acesso === 'ativo' ? 'Você está ativo' : 'Você foi desativado', body: acesso === 'ativo' ? 'A agência liberou pedidos novos e vendas para você.' : 'A agência assumiu os seus atendimentos em aberto. Se o seu caixa estiver aberto, feche hoje.', onlyApps: ['operador'] });
   await auditar(req, u.id, 'update', p.data);
   const depois = await umVendedor(req);
-  res.json({ vendedor: publico(depois.v, depois.u), devolvidas, caixa_fechado: caixaFechado, vendas_em_aberto: (await vendasEmAberto(req.user.id, u.id)).length });
+  res.json({ vendedor: publico(depois.v, depois.u, regioes), devolvidas, caixa_fechado: caixaFechado, vendas_em_aberto: (await vendasEmAberto(req.user.id, u.id)).length });
 }));
 
 router.post('/vendedores/:id/acesso', rota(async (req, res) => {
@@ -243,8 +256,8 @@ async function doMes(operatorId, id) {
 
 router.get('/vendedores/:id', rota(async (req, res) => {
   const p = lerDatas(req), { v, u } = await umVendedor(req);
-  const [r, mes, abertas, balcao] = await Promise.all([relatorio(req.user.id, v.user_id, p), v.meta_mensal ? doMes(req.user.id, v.user_id) : null, reservasEmAberto([v.user_id]), vendasEmAberto(req.user.id, v.user_id)]);
-  res.set('Cache-Control', 'no-store').json({ vendedor: publico(v, u), em_aberto: abertas.length, vendas_em_aberto: balcao, vendido_no_mes: mes, ...r });
+  const [regioes, r, mes, abertas, balcao] = await Promise.all([cidadesDaAgencia(req.user.id), relatorio(req.user.id, v.user_id, p), v.meta_mensal ? doMes(req.user.id, v.user_id) : null, reservasEmAberto([v.user_id]), vendasEmAberto(req.user.id, v.user_id)]);
+  res.set('Cache-Control', 'no-store').json({ vendedor: publico(v, u, regioes), regioes, em_aberto: abertas.length, vendas_em_aberto: balcao, vendido_no_mes: mes, ...r });
 }));
 
 router.get('/minhas-vendas', rota(async (req, res) => {

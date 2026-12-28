@@ -15,7 +15,7 @@ import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/pr
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
-import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js';
+import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js';
 import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
@@ -475,9 +475,9 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const agrupado = await resposta(true);
   const trecho = `Ida: ${rota.origin_name} → ${rota.destination_name}; volta: ${rota.destination_name} → ${rota.origin_name}`;
   const quando = `Ida ${dia(body.service_date)} às ${body.service_time}; volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
-  notifyUser({ userId: agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+  notifyUser({ userId: agencia.id, regiao: linhas[0].region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
     body: `${user.full_name} quer ida e volta: ${trecho} em ${quando}. Abra para definir os dois valores.` });
-  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count,
+  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count, regiao: linhas[0].region_id,
     veiculos: notas.join('\n').match(/^Veículos desejados: (.+)$/m)?.[1] })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
   return agrupado;
@@ -579,9 +579,9 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     if (pedido) {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`;
       const trecho = `${body.origin_place_name} → ${body.destination_place_name}`;
-      notifyUser({ userId: pedido.agencia.id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
+      notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `${req.user.full_name} quer um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count,
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count, regiao: data.region_id,
         veiculos: body.special_notes?.match(/^Veículos desejados: (.+)$/m)?.[1] })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
       return res.status(201).json({ ...data, da_loja: true });
@@ -701,7 +701,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
 
 // A precificação de um grupo utiliza os IDs registrados pelo banco, nunca IDs
 // recebidos do navegador. Ambos os trechos são gravados numa única transação.
-router.patch('/quotes/group/:id/quote', authenticate, requireOperator, async (req,res,next)=>{
+router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCidades('idaEVolta'), async (req,res,next)=>{
   try {
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(req.params.id)) return res.status(404).json({error:'Grupo não encontrado.'});
     const input=groupedQuotePriceInput(req.body);
@@ -757,7 +757,7 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, async (re
 });
 
 // ── PATCH /api/transfers/quotes/:id/quote — operador define preço
-router.patch('/quotes/:id/quote', authenticate, requireOperator, async (req, res, next) => {
+router.patch('/quotes/:id/quote', authenticate, requireOperator, soNasCidades('translado'), async (req, res, next) => {
   try {
     const quoted_price = Number(req.body.quoted_price);
     // Aceita quote_notes ou operator_notes (nome enviado pelo painel da coop.)

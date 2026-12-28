@@ -44,12 +44,13 @@ const assinatura = async (db, onde) => {
 };
 export const linhaVendedor = (v, { contato = false } = {}) => (v
   ? `👤 Vendedor: *${v.nome}*, da *${v.agencia}*\n` + (contato && toZapiPhone(v.phone) ? `💬 Falar com ${String(v.nome).split(' ')[0]}: https://wa.me/${toZapiPhone(v.phone)}\n` : '') : '');
-// Avisa os vendedores ativos destas agências de um pedido que ainda não tem dono.
+// Avisa os vendedores ativos destas agências de um pedido que ainda não tem dono,
+// só os que trabalham na cidade dele (`onde`: { bookingId } ou { regiao }).
 // Um texto por agência: cada um lê em nome de quem está atendendo.
-async function avisarVendedores(db, operatorIds, message) {
+async function avisarVendedores(db, operatorIds, message, onde) {
   try {
     const { zapsDosVendedores } = await import('./vendedores.js');
-    for (const v of await zapsDosVendedores([...new Set(operatorIds.filter(Boolean))], db)) {
+    for (const v of await zapsDosVendedores([...new Set(operatorIds.filter(Boolean))], onde, db)) {
       await sendToMany([v.phone], `${message}\n\n👤 Você recebeu como vendedor da *${v.agencia}*. Quem responder primeiro atende.`);
     }
   } catch (e) { console.error('[whatsapp] aviso aos vendedores:', e.message); }
@@ -416,7 +417,7 @@ export async function notifyOperatorsNewBooking(supabase, booking, { exceto = nu
     `👉 Aceitar agora: ${linkCoopRides()}`
 
   await sendToMany(operators.map((op) => op.phone), message)
-  await avisarVendedores(supabase, operators.map((op) => op.id), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message, { bookingId: booking.id })
 }
 
 // Modal de um translado PERSONALIZADO. É de rua por natureza: os translados
@@ -587,7 +588,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
       '👉 Responder cotação: ' + linkCoopRides(),
     ].join('\n')
     const enviado = await sendToMany(operators.map((op) => op.phone), msg)
-    await avisarVendedores(supabase, operators.map((op) => op.id), msg)
+    await avisarVendedores(supabase, operators.map((op) => op.id), msg, { regiao: quote.region_id })
     return enviado
   }
 
@@ -609,7 +610,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
     `👉 Responder cotação: ${linkCoopRides()}`
 
   await sendToMany(operators.map((op) => op.phone), message)
-  await avisarVendedores(supabase, operators.map((op) => op.id), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message, { regiao: quote.region_id })
 }
 
 // Roteiro em texto (ponto de partida + paradas) para as mensagens de passeio.
@@ -648,27 +649,27 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
     `Defina o valor para enviar ao cliente.\n` +
     `👉 Responder cotação: ${linkCoopRides()}`
   await sendToMany(operators.map((op) => op.phone), message)
-  await avisarVendedores(supabase, operators.map((op) => op.id), message)
+  await avisarVendedores(supabase, operators.map((op) => op.id), message, { regiao: quote.region_id })
 }
 
 // Texto escrito pelo cliente: uma linha, sem link nem formatação.
 const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`\s]+/g, ' ').trim().slice(0, 300)
 // Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
-export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar }) {
+export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar, bookingId, regiao }) {
   if (!isWhatsappEnabled() || !agencia) return { skipped: true }
   const phone = agencia.loja?.whatsapp
   const texto = (de, so) => `*Pedido na ${de}* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
     `${so}${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`
   if (phone) await sendToMany([phone], texto('sua loja', 'Só a sua agência recebeu este pedido. '))
-  await avisarVendedores(supabase, [agencia.id], texto('loja da agência', ''))
+  await avisarVendedores(supabase, [agencia.id], texto('loja da agência', ''), { bookingId, regiao })
   return phone ? undefined : { skipped: true }
 }
 
 // Pedido do site oficial para um serviço que a agência criou: ela sabe primeiro.
-export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos }) {
+export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos, bookingId }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
-  await avisarVendedores(supabase, [donoId], `*TURIVA* · Pediram um serviço da agência 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 Aceitar: ${linkCoopRides()}`)
+  await avisarVendedores(supabase, [donoId], `*TURIVA* · Pediram um serviço da agência 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 Aceitar: ${linkCoopRides()}`, { bookingId })
   if (!phone) return { skipped: true }
   await sendToMany([phone],
     `*TURIVA* · Pediram o seu serviço 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +

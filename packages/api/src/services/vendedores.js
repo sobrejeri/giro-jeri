@@ -1,10 +1,11 @@
 // Vendedores da agência no banco: quem é, o que atende, quanto vendeu e quem
 // avisar. As regras ficam em lib/vendedores.js.
 import { supabase } from '../supabase.js';
-import { diferencaCaixa, limiteDoPlano, resumoVendedor, somarEquipe, comissaoDe, situacaoVenda } from '../lib/vendedores.js';
+import { atendeCidades, CIDADE_FORA, cidadesDoVendedor, diferencaCaixa, limiteDoPlano, resumoVendedor, somarEquipe, comissaoDe, situacaoVenda } from '../lib/vendedores.js';
 import { vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade } from './mensalidade.js';
 import { attachServiceDetails } from './serviceDetails.js';
+import { serviceRegionIdsBatch } from './fleet.js';
 
 // Sem a migração 20270103100000, tudo segue como antes: ninguém tem vendedor.
 export const semVendedores = (e) => !!e && (['42P01', 'PGRST205', 'PGRST200'].includes(e.code)
@@ -56,8 +57,11 @@ export async function vendedorLogado(perfil, db = supabase) {
   const { data: v, error } = await db.from('agencia_vendedores').select(REGRAS).eq('user_id', perfil.id).maybeSingle();
   if (error) throw error;
   if (!v || v.removido_em) return { status: 403, erro: 'Seu acesso de vendedor foi encerrado. Fale com a agência.' };
-  const { data: agencia, error: e2 } = await db.from('users').select(PERFIL).eq('id', v.operator_id).maybeSingle();
+  const { data: contas, error: e2 } = await db.from('users').select(PERFIL + ', region_ids').in('id', [v.operator_id, perfil.id]);
   if (e2) throw e2;
+  const conta = contas?.find((u) => u.id === v.operator_id), cidades = cidadesDoVendedor(contas?.find((u) => u.id === perfil.id)?.region_ids, conta?.region_ids);
+  // Com cidades definidas, `so_cidades` acompanha a agência em toda consulta feita em nome dela (regionScope.js).
+  const agencia = conta && { ...conta, ...(cidades ? { so_cidades: cidades } : {}) };
   pronto = true;
   if (!agencia?.is_active || agencia.user_type !== 'operator') return { status: 403, erro: 'O acesso da agência está suspenso. Fale com a agência.' };
   // Passou para um plano menor: continuam os vendedores mais antigos, até o limite.
@@ -67,7 +71,7 @@ export async function vendedorLogado(perfil, db = supabase) {
   }
   return { agencia, vendedor: { id: perfil.id, nome: perfil.full_name, operator_id: v.operator_id, comissao_pct: Number(v.comissao_pct) || 0,
     desconto_max_pct: v.desconto_max_pct === null ? null : Number(v.desconto_max_pct), meta_mensal: v.meta_mensal === null ? null : Number(v.meta_mensal),
-    pode_despesas: v.pode_despesas, pode_cancelar: v.pode_cancelar, pausado: !!v.pausado_em } };
+    pode_despesas: v.pode_despesas, pode_cancelar: v.pode_cancelar, pausado: !!v.pausado_em, cidades } };
 }
 
 // ── Quem atende ────────────────────────────────────────────────────────────
@@ -82,6 +86,59 @@ const emBlocos = async (ids, ler, n = 100) => {
   for (let i = 0; i < ids.length; i += n) { const { data, error } = await ler(ids.slice(i, i + n)); if (error) throw error; linhas.push(...(data || [])); }
   return linhas;
 };
+
+// ── Cidades ────────────────────────────────────────────────────────────────
+const ONDE = 'id, order_group_id, region_id, service_type, service_id, status_commercial, status_operational';
+// Cidades de cada reserva. A que ficou sem cidade gravada vale pelas do serviço.
+async function cidadesDasReservas(reservas, db) {
+  const sem = reservas.filter((b) => !b.region_id), doServico = sem.length ? await serviceRegionIdsBatch(db, sem) : new Map();
+  return new Map(reservas.map((b) => [b.id, b.region_id ? [b.region_id] : [...(doServico.get(b.id) || [])]]));
+}
+/** Pedidos novos: quem tem cidades definidas só vê os delas. Pedido com um serviço de fora some inteiro, porque o aceite leva tudo. */
+export async function dasCidades(req, reservas, db = supabase) {
+  const c = req.vendedor?.cidades;
+  if (!c || !reservas.length) return reservas;
+  const onde = await cidadesDasReservas(reservas, db), pedido = (b) => b.order_group_id || b.id;
+  const fora = new Set(reservas.filter((b) => !atendeCidades(c, [onde.get(b.id)])).map(pedido));
+  return reservas.filter((b) => !fora.has(pedido(b)));
+}
+const lerUm = async (consulta) => { const { data, error } = await consulta; if (error) { if (error.code === '22P02') return []; throw error; } return data || []; };
+// A reserva e os outros serviços em aberto do mesmo pedido.
+async function pedidoDaReserva(id, db) {
+  const [b] = await lerUm(db.from('bookings').select(ONDE).eq('id', id));
+  if (!b?.order_group_id) return b ? [b] : [];
+  return [b, ...(await lerUm(db.from('bookings').select(ONDE).eq('order_group_id', b.order_group_id))).filter((x) => x.id !== b.id && !encerrada(x))];
+}
+const ALVO = {
+  reserva: (id, db) => pedidoDaReserva(id, db),
+  pedido: async (id, db) => (await lerUm(db.from('bookings').select(ONDE).eq('order_group_id', id))).filter((b) => !encerrada(b)),
+  perna: async (id, db) => { const [l] = await lerUm(db.from('booking_legs').select('booking_id').eq('id', id)); return l ? lerUm(db.from('bookings').select(ONDE).eq('id', l.booking_id)) : []; },
+  passeio: (id, db) => lerUm(db.from('tour_quotes').select('id, region_id').eq('id', id)),
+  translado: (id, db) => lerUm(db.from('transfer_quotes').select('id, region_id').eq('id', id)),
+  idaEVolta: async (id, db) => { const l = await lerUm(db.from('turiva_transfer_quote_group_legs').select('quote_id').eq('group_id', id)); return l.length ? lerUm(db.from('transfer_quotes').select('id, region_id').in('id', l.map((x) => x.quote_id))) : []; },
+};
+/** Trava do aceite e da resposta: vale também para quem chega pelo link do aviso. O que não existe segue para a rota responder. */
+export const soNasCidades = (tipo, campo = 'id') => async (req, res, next) => {
+  try {
+    const c = req.vendedor?.cidades, linhas = c ? await ALVO[tipo](req.params[campo], supabase) : [];
+    if (linhas.length && !atendeCidades(c, [...(await cidadesDasReservas(linhas, supabase)).values()])) return res.status(403).json({ error: CIDADE_FORA, code: 'fora_da_cidade' });
+    return next();
+  } catch (e) { return next(e); }
+};
+/** Nome e estado das cidades ativas, na ordem do site. */
+export async function nomesDasCidades(ids, db = supabase) {
+  if (!ids.length) return [];
+  const { data, error } = await db.from('regions').select('id, name, state').in('id', ids).eq('is_active', true).order('sort_order');
+  if (error) throw error;
+  return (data || []).map((r) => ({ id: r.id, nome: r.name, estado: r.state || null }));
+}
+// Dos vendedores a avisar, os que trabalham na cidade do pedido. Sem saber a cidade, só quem atende todas.
+async function daCidade(vs, { bookingId, regiao }, db) {
+  if (!vs.some((v) => v.cidades)) return vs;
+  const servicos = bookingId ? [...(await cidadesDasReservas(await pedidoDaReserva(bookingId, db), db)).values()] : regiao ? [[regiao]] : [];
+  return vs.filter((v) => atendeCidades(v.cidades, servicos));
+}
+
 export async function nomesDe(ids, db = supabase) {
   const us = await emBlocos([...new Set(ids.filter(Boolean))], (l) => db.from('users').select('id, full_name, profile_photo_url').in('id', l));
   return new Map(us.map((u) => [u.id, { id: u.id, nome: u.full_name, foto: u.profile_photo_url || null }]));
@@ -192,8 +249,8 @@ export async function comColegas(req, db = supabase) {
   if (error) throw error;
   if (!data?.length) return [];
   const [nomes, bs] = await Promise.all([nomesDe(data.map((d) => d.seller_id), db),
-    emBlocos(data.map((d) => d.booking_id), (l) => db.from('bookings').select('id, service_type, service_id, service_date, service_time, people_count, origin_text, destination_text, status_commercial, status_operational').in('id', l))]);
-  const por = new Map(bs.map((b) => [b.id, b]));
+    emBlocos(data.map((d) => d.booking_id), (l) => db.from('bookings').select('id, service_type, service_id, service_date, service_time, people_count, origin_text, destination_text, status_commercial, status_operational, order_group_id, region_id').in('id', l))]);
+  const por = new Map((await dasCidades(req, bs, db)).map((b) => [b.id, b]));
   return data.filter((d) => por.has(d.booking_id) && nomes.has(d.seller_id) && !encerrada(por.get(d.booking_id)))
     .map((d) => ({ ...por.get(d.booking_id), vendedor: nomes.get(d.seller_id), atendida_em: d.created_at }));
 }
@@ -226,10 +283,11 @@ async function vendedoresPorAgencia(db) {
   const mapa = new Map();
   if (await vendedoresProntos(db)) {
     const linhas = await todos(() => db.from('agencia_vendedores').select('user_id, operator_id, pausado_em, created_at').is('removido_em', null), 'user_id');
-    const us = await emBlocos(linhas.map((l) => l.user_id), (l) => db.from('users').select('id, full_name, phone').in('id', l).eq('is_active', true));
+    const us = await emBlocos([...new Set(linhas.flatMap((l) => [l.user_id, l.operator_id]))], (l) => db.from('users').select('id, full_name, phone, region_ids').in('id', l).eq('is_active', true));
     const vivos = new Map(us.map((u) => [u.id, u]));
     for (const l of linhas.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) if (vivos.has(l.user_id)) {
-      mapa.set(l.operator_id, [...(mapa.get(l.operator_id) || []), { id: l.user_id, pausado: !!l.pausado_em, nome: vivos.get(l.user_id).full_name, phone: vivos.get(l.user_id).phone }]);
+      mapa.set(l.operator_id, [...(mapa.get(l.operator_id) || []), { id: l.user_id, pausado: !!l.pausado_em, nome: vivos.get(l.user_id).full_name, phone: vivos.get(l.user_id).phone,
+        cidades: cidadesDoVendedor(vivos.get(l.user_id).region_ids, vivos.get(l.operator_id)?.region_ids) }]);
     }
     // Quem passou do limite do plano não entra no painel: também não recebe aviso.
     for (const [op, vs] of mapa) if (vs.filter((v) => !v.pausado).length > 1) {
@@ -240,23 +298,24 @@ async function vendedoresPorAgencia(db) {
   agencias = { ate: Date.now() + 60_000, mapa };
   return mapa;
 }
-/** Pedido novo vai para os vendedores ativos da agência; o resto, só para quem atende a reserva. */
-export async function vendedoresParaAvisar(destinos, { templateKey, bookingId }, db = supabase) {
+/** Pedido novo vai para os vendedores ativos que trabalham na cidade dele; o resto, só para quem atende a reserva. */
+export async function vendedoresParaAvisar(destinos, { templateKey, bookingId, regiao }, db = supabase) {
   const novo = NOVOS.includes(templateKey);
   if (!novo && !(bookingId && DA_RESERVA.includes(templateKey))) return [];
   const mapa = await vendedoresPorAgencia(db), daqui = destinos.flatMap((id) => mapa.get(id) || []);
-  if (!daqui.length || novo) return daqui.filter((v) => !v.pausado).map((v) => v.id);
+  if (!daqui.length || novo) return (await daCidade(daqui.filter((v) => !v.pausado), { bookingId, regiao }, db)).map((v) => v.id);
   const { data } = await db.from('reserva_vendedor').select('seller_id').eq('booking_id', bookingId).maybeSingle();
   return data && daqui.some((v) => v.id === data.seller_id) ? [data.seller_id] : [];
 }
 
 // ── WhatsApp ───────────────────────────────────────────────────────────────
-/** WhatsApp dos vendedores ativos destas agências, com o nome da agência de cada um. */
-export async function zapsDosVendedores(operatorIds, db = supabase) {
-  const mapa = await vendedoresPorAgencia(db), com = operatorIds.filter((id) => mapa.get(id)?.some((v) => !v.pausado && v.phone));
-  if (!com.length) return [];
-  const agencia = await nomesDe(com, db);
-  return com.flatMap((id) => mapa.get(id).filter((v) => !v.pausado && v.phone).map((v) => ({ id: v.id, nome: v.nome, phone: v.phone, agencia: agencia.get(id)?.nome || 'sua agência' })));
+/** WhatsApp dos vendedores ativos destas agências que trabalham na cidade do pedido (`onde`: { bookingId } ou { regiao }). */
+export async function zapsDosVendedores(operatorIds, onde = {}, db = supabase) {
+  const mapa = await vendedoresPorAgencia(db);
+  const vs = await daCidade(operatorIds.flatMap((id) => (mapa.get(id) || []).filter((v) => !v.pausado && v.phone).map((v) => ({ ...v, da: id }))), onde, db);
+  if (!vs.length) return [];
+  const agencia = await nomesDe(vs.map((v) => v.da), db);
+  return vs.map((v) => ({ id: v.id, nome: v.nome, phone: v.phone, agencia: agencia.get(v.da)?.nome || 'sua agência' }));
 }
 
 // ── Desempenho ─────────────────────────────────────────────────────────────

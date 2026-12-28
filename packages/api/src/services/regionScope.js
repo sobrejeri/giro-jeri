@@ -1,6 +1,10 @@
 // Regional scope for agency and seller. Seller authentication sets req.user to
 // the agency; the region selection is read from the database, not the client.
+// `user.so_cidades`: vendedor com cidades definidas. O alcance é o da agência
+// menos o que não é dele (services/vendedores.js).
+import { VENDA_FORA } from '../lib/vendedores.js';
 export const REGIAO_FORA = 'Este serviço está fora dos locais de atendimento da agência.';
+export const recadoFora = user => (user?.so_cidades ? VENDA_FORA : REGIAO_FORA);
 export const regiaoDaLinha = row => [...new Set([row?.region_id, ...(Array.isArray(row?.region_ids) ? row.region_ids : [])].filter(Boolean))];
 export const contemRegiao = (set, ids) => ids.some(id => set.has(id));
 export async function regioesDaAgencia(db, user) {
@@ -8,7 +12,8 @@ export async function regioesDaAgencia(db, user) {
   if (!user?.id) return new Set();
   const { data, error } = await db.from('users').select('region_ids').eq('id', user.id).maybeSingle();
   if (error) throw error;
-  return new Set(Array.isArray(data?.region_ids) ? data.region_ids : []);
+  const regioes = Array.isArray(data?.region_ids) ? data.region_ids : [];
+  return new Set(user.so_cidades ? regioes.filter(id => user.so_cidades.includes(id)) : regioes);
 }
 // A tela Serviços é um catálogo estadual. A fila, PDV, cotação e venda
 // continuam usando regioesDaAgencia: descobrir um serviço no mesmo estado
@@ -174,6 +179,8 @@ export async function filtrarCotacoesDaRegiao(db, tipo, user, rows) {
   }
   return rows.filter(q => {
     const real = reais.get(q.id);
+    // Pedido novo da loja vai a todas as pessoas da agência, menos a quem não atende a cidade.
+    if (user.so_cidades && (!q.status || q.status === 'pending_quote')) return podeAtenderRegiao(set, real?.region_id);
     // Atendimento já assumido e pedido exclusivo vinculado continuam acessíveis.
     return q.da_loja || real?.quoted_by_user_id === user.id || podeAtenderRegiao(set, real?.region_id);
   });

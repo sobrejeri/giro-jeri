@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Loader2, Plus, UserPlus, Users } from 'lucide-react'
 import { api } from '../lib/api'
@@ -7,12 +7,13 @@ import { brl, Modal } from '../components/pdv/comum'
 import FiltroPeriodo, { usePeriodo } from '../components/FiltroPeriodo'
 import FormVendedor from '../components/vendedores/FormVendedor'
 import { Avatar, Barra, Dado, Selo } from '../components/vendedores/pecas'
-import { servicos, textoPeriodo, vendas } from '../lib/vendedores'
+import { LinhaCidades } from '../components/vendedores/Cidades'
+import { atende, filtrosDeLugar, lista as juntar, mostraCidades, semVendedor, servicos, textoCidades, textoPeriodo, vendas } from '../lib/vendedores'
 
 // Vendedores: a equipe da agência. Quanto cada pessoa vendeu no período, como
 // está o caixa e quem pediu cancelamento.
 export default function Vendedores() {
-  const f = usePeriodo()
+  const f = usePeriodo(), [params, setParams] = useSearchParams()
   const [novo, setNovo] = useState(false)
   const { data: r, isLoading, isError, error, refetch, isPlaceholderData } = useQuery({
     queryKey: ['vendedores', 'equipe', f.de, f.ate], queryFn: () => api.vendedores({ de: f.de, ate: f.ate }), enabled: !f.erro, placeholderData: keepPreviousData, refetchInterval: 60_000, retry: (n, e) => n < 2 && e?.dados?.code !== 'indisponivel',
@@ -21,17 +22,27 @@ export default function Vendedores() {
     {error.dados?.code !== 'indisponivel' && <button type="button" onClick={() => refetch()} className="mt-4 h-11 rounded-xl bg-gray-900 px-5 font-bold text-white">Tentar de novo</button>}</div>
   if (isLoading && !r) return <div className="grid place-items-center py-24"><Loader2 className="animate-spin text-gray-400" aria-label="Carregando"/></div>
   const lista = r?.vendedores || [], ordem = { ativo: 0, desativado: 1, bloqueado: 2, removido: 3 }
-  const ativos = lista.filter((v) => v.acesso === 'ativo'), maior = Math.max(0, ...lista.map((v) => v.vendido))
-  const ranking = [...lista].sort((a, b) => (ordem[a.acesso] > 0) - (ordem[b.acesso] > 0) || b.vendido - a.vendido || a.nome.localeCompare(b.nome))
+  const ativos = lista.filter((v) => v.acesso === 'ativo'), regioes = r?.regioes || [], varias = regioes.length > 1
+  // Filtro por estado ou cidade: aparece quando alguém tem cidades definidas.
+  const lugares = varias && lista.some((v) => v.cidades) ? filtrosDeLugar(regioes) : [], lugar = lugares.find((l) => l.chave === params.get('onde'))
+  const escolher = (chave) => setParams((p) => { const x = new URLSearchParams(p); if (chave) x.set('onde', chave); else x.delete('onde'); return x }, { replace: true })
+  const visiveis = lugar ? lista.filter((v) => lugar.ids.some((id) => atende(v, id))) : lista, daqui = visiveis.filter((v) => v.acesso === 'ativo')
+  const soma = (k) => Math.round(visiveis.reduce((t, v) => t + Number(v[k] || 0) * 100, 0)) / 100, total = lugar ? { vendido: soma('vendido'), vendas: soma('vendas'), comissao: soma('comissao') } : r?.total
+  const maior = Math.max(0, ...visiveis.map((v) => v.vendido)), descobertas = varias ? semVendedor(regioes, ativos) : []
+  const ranking = [...visiveis].sort((a, b) => (ordem[a.acesso] > 0) - (ordem[b.acesso] > 0) || b.vendido - a.vendido || a.nome.localeCompare(b.nome))
   const cheio = r && r.limite !== null && ativos.length >= r.limite
   return <div className="pb-24">
     <h1 className="sr-only">Vendedores</h1>
     {lista.length > 0 && <><FiltroPeriodo periodo={f}/>
+      {lugares.length > 1 && <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label="Onde atende">
+        {[{ chave: '', nome: 'Todos os lugares' }, ...lugares].map((l) => { const on = (lugar?.chave || '') === l.chave
+          return <button key={l.chave} type="button" aria-pressed={on} onClick={() => escolher(l.chave)} className={'h-10 shrink-0 rounded-full border px-4 text-sm font-semibold ' + (on ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700')}>{l.nome}</button> })}</div>}
       <section className={'mt-3 rounded-3xl bg-[#121214] p-5 text-white transition-opacity ' + (isPlaceholderData ? 'opacity-60' : '')}>
-        <p className="text-[13px] text-white/60">Vendas da equipe · {textoPeriodo(f)}</p>
-        <p className="mt-1 text-[30px] font-bold leading-tight tabular-nums">{brl(r.total.vendido)}</p>
-        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/10 pt-4 lg:max-w-2xl"><Dado rot="Vendas" val={r.total.vendas}/><Dado rot="Caixas abertos" val={`${lista.filter((v) => v.caixa_aberto).length} de ${ativos.length}`}/><Dado rot="Comissões" val={brl(r.total.comissao)}/></div>
+        <p className="text-[13px] text-white/60">{lugar ? `Vendas de quem atende ${lugar.nome}` : 'Vendas da equipe'} · {textoPeriodo(f)}</p>
+        <p className="mt-1 text-[30px] font-bold leading-tight tabular-nums">{brl(total.vendido)}</p>
+        <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/10 pt-4 lg:max-w-2xl"><Dado rot="Vendas" val={total.vendas}/><Dado rot="Caixas abertos" val={`${visiveis.filter((v) => v.caixa_aberto).length} de ${daqui.length}`}/><Dado rot="Comissões" val={brl(total.comissao)}/></div>
       </section></>}
+    {descobertas.length > 0 && <p className="mt-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-200">Nenhum vendedor atende {descobertas.length > 4 ? `${descobertas.slice(0, 3).map((x) => x.nome).join(', ')} e mais ${descobertas.length - 3} cidades` : juntar(descobertas.map((x) => x.nome))}. Os pedidos {descobertas.length === 1 ? 'dessa cidade' : 'dessas cidades'} chegam só para a agência.</p>}
     <Cancelamentos lista={r?.cancelamentos || []}/>
     <div className="mt-5 flex items-center justify-between gap-3">
       <h2 className="text-[17px] font-bold text-gray-900">{lista.length ? 'Quem está vendendo' : 'Sua equipe de vendas'}</h2>
@@ -47,10 +58,12 @@ export default function Vendedores() {
         <span className="min-w-0 flex-1"><span className="line-clamp-2 break-words font-bold leading-snug text-gray-900">{v.nome}</span>{v.acesso === 'ativo' ? <SituacaoCaixa v={v}/> : <span className="mt-0.5 block"><Selo acesso={v.acesso}/></span>}</span>
         <span className="shrink-0 text-right"><span className="block font-bold tabular-nums text-gray-900">{brl(v.vendido)}</span><span className="block text-[13px] text-gray-500">{vendas(v.vendas)}</span></span>
         <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true"/></span>
+      {mostraCidades(r?.regioes, v) && v.acesso !== 'removido' && <LinhaCidades className="mt-3" texto={textoCidades(v.cidades, regioes)} alerta={v.cidades?.length === 0}/>}
       <span className="mt-3 block"><Barra parte={maior ? (v.vendido / maior) * 100 : 0} rotulo={`Vendas de ${v.nome}`}/></span>
       {(v.em_aberto > 0 || v.comissao_saldo?.saldo > 0) && <span className="mt-2.5 flex flex-wrap gap-x-4 text-[13px] text-gray-600">{v.em_aberto > 0 && <span>{servicos(v.em_aberto)} em aberto</span>}{v.comissao_saldo?.saldo > 0 && <span>Comissão a pagar {brl(v.comissao_saldo.saldo)}</span>}</span>}
     </Link></li>)}</ul>
-    {novo && <FormVendedor onClose={() => setNovo(false)}/>}
+    {!ranking.length && lista.length > 0 && <p className="mt-3 rounded-2xl bg-white p-4 text-sm text-gray-600 ring-1 ring-gray-100">Nenhum vendedor atende {lugar.nome}.</p>}
+    {novo && <FormVendedor regioes={r?.regioes} onClose={() => setNovo(false)}/>}
   </div>
 }
 const vagas = (n) => (n === 1 ? '1 vendedor ativo' : `${n} vendedores ativos`)

@@ -73,7 +73,7 @@ test('catálogo de expansão não aparece ao turista até existir serviço na re
  supabase.auth.getUser=async()=>({data:{user:{id:'auth-fixture'}}})
  supabase.from=(table)=>{
   let all=false
-  return {select(){return this},eq(k){if(k==='is_active')all=true;return this},order(){return this},async single(){return {data:{id:agencia,user_type:role,is_active:true,region_ids:[litoral.id]}}},then(resolve,reject){return Promise.resolve({data:table==='regions'?[legado,litoral,...(all?[]:[noronha])]:[]}).then(resolve,reject)}}
+  return {select(){return this},eq(k){if(k==='is_active')all=true;return this},order(){return this},async single(){return {data:{id:agencia,user_type:role,is_active:true}}},async maybeSingle(){return {data:{region_ids:[litoral.id]}}},then(resolve,reject){return Promise.resolve({data:table==='regions'?[legado,litoral,...(all?[]:[noronha])]:[]}).then(resolve,reject)}}
  }
  supabase.rpc=async n=>{assert.equal(n,'turiva_regioes_litoral_vitrine');return {data:visiveis}}
  const app=express();app.use('/api/regions',regionsRouter)

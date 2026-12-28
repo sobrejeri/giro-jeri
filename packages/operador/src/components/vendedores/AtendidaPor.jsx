@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, Store, UserRound } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useAuth } from '../../contexts/AuthContext'
-import { ehVendedor, primeiroNome } from '../../lib/vendedores'
+import { atende, ehVendedor, primeiroNome } from '../../lib/vendedores'
 import { Modal } from '../pdv/comum'
 import { Avatar } from './pecas'
+import { LinhaCidades } from './Cidades'
 
 /** Vendedores ativos da agência ([] para quem não tem, e para outras contas). */
 export function useEquipe() {
@@ -30,12 +31,14 @@ export default function AtendidaPor({ b, className = '' }) {
 function PassarReserva({ b, equipe, onClose }) {
   const qc = useQueryClient(), [quem, setQuem] = useState(b.vendedor?.id || 'agencia')
   const m = useMutation({ mutationFn: () => api.passarReserva(b.id, quem === 'agencia' ? null : quem), onSuccess: () => { for (const k of ['operational', 'operator-bookings', 'vendedores']) qc.invalidateQueries({ queryKey: [k] }); onClose() } })
-  const opcao = (id, nome, icone) => <label key={id} className={'flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 ' + (quem === id ? 'border-gray-900 bg-gray-50' : 'border-gray-200')}>
-    <input type="radio" name="quem" value={id} checked={quem === id} onChange={() => setQuem(id)} className="peer sr-only"/>{icone}<span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 peer-focus-visible:underline">{nome}</span>{quem === id && <Check size={18} aria-hidden="true"/>}</label>
+  // Quem trabalha na cidade da reserva vem primeiro; a agência ainda pode escolher outra pessoa.
+  const daqui = (v) => !b.region_id || atende(v, b.region_id), ordenada = [...equipe].sort((x, y) => daqui(y) - daqui(x))
+  const opcao = (id, nome, icone, nota) => <label key={id} className={'flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 ' + (quem === id ? 'border-gray-900 bg-gray-50' : 'border-gray-200')}>
+    <input type="radio" name="quem" value={id} checked={quem === id} onChange={() => setQuem(id)} className="peer sr-only"/>{icone}<span className="min-w-0 flex-1 text-sm font-semibold text-gray-900 peer-focus-visible:underline"><span className="block truncate">{nome}</span>{nota}</span>{quem === id && <Check size={18} aria-hidden="true"/>}</label>
   return <Modal titulo="Quem atende esta reserva?" onClose={onClose}>
     <p className="mb-3 text-sm text-gray-600">{[b.booking_code, b.service_name].filter(Boolean).join(' · ')}</p>
     <div className="space-y-2" role="radiogroup" aria-label="Quem atende">{opcao('agencia', 'A agência', <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><Store size={17} aria-hidden="true"/></span>)}
-      {equipe.map((v) => opcao(v.id, v.nome, <Avatar pessoa={v} tam="h-9 w-9 text-xs"/>))}</div>
+      {ordenada.map((v) => opcao(v.id, v.nome, <Avatar pessoa={v} tam="h-9 w-9 text-xs"/>, !daqui(v) && <LinhaCidades alerta texto="Não atende esta cidade"/>))}</div>
     <p className="mt-3 text-[13px] text-gray-500">{b.status_commercial === 'paid' && b.vendedor ? `A venda já foi paga: a comissão continua com ${primeiroNome(b.vendedor.nome)}.` : 'A comissão fica com quem atender.'}</p>
     {m.isError && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{m.error.message}</p>}
     <button type="button" disabled={m.isPending || quem === (b.vendedor?.id || 'agencia')} onClick={() => m.mutate()} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white disabled:opacity-50">Confirmar</button>

@@ -25,7 +25,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
-import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, regioesDaAgencia, servicosVendaNaRegiao, REGIAO_FORA } from '../services/regionScope.js';
+import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, regioesDaAgencia, servicosVendaNaRegiao, recadoFora } from '../services/regionScope.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
 import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vendedores.js';
@@ -387,14 +387,14 @@ router.post('/vendas', async (req, res, next) => {
   const p = vendaSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
   const { items, ...resto } = p.data;
   try {
-    if (!(await servicosVendaNaRegiao(supabase, req.user, items.map(i => i.service_id)))) return res.status(403).json({ error: REGIAO_FORA });
+    if (!(await servicosVendaNaRegiao(supabase, req.user, items.map(i => i.service_id)))) return res.status(403).json({ error: recadoFora(req.user) });
   } catch (err) { return next(err); }
   registrar(req, res, { ...resto, kind: 'venda', items, total: totalItens(items), description: items.map(i => `${i.qty}x ${i.name}`).join(', ').slice(0, 300) }).catch(next);
 });
 router.post('/vendas-livres', async (req, res, next) => {
   const p = vendaLivreSchema.safeParse(req.body || {}); if (!p.success) return erroZod(res, p);
   try {
-    if (!(await servicosVendaNaRegiao(supabase, req.user, [p.data.detalhes?.service_id]))) return res.status(403).json({ error: REGIAO_FORA });
+    if (!(await servicosVendaNaRegiao(supabase, req.user, [p.data.detalhes?.service_id]))) return res.status(403).json({ error: recadoFora(req.user) });
   } catch (err) { return next(err); }
   registrar(req, res, { ...p.data, kind: 'venda_livre' }).catch(next);
 });
