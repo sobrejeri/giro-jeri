@@ -5,7 +5,7 @@
  */
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
-import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, regioesDosEstadosAgencia, filtrarVeiculosDoEstado } from '../services/regionScope.js';
+import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, regioesDosEstadosAgencia, filtrarFrotaDoCatalogo } from '../services/regionScope.js';
 import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
@@ -419,7 +419,7 @@ router.get('/state-services',async(req,res,next)=>{
    soDaTuriva(req.supabase.from('vehicles').select('*, regions(id,name,center_latitude,center_longitude,service_radius_km)')).eq('is_active',true).order('name'),
   ]);
   if(p.error||r.error||v.error)throw p.error||r.error||v.error;
-  res.json({estados:scope.estados,passeios:await filtrarPasseiosDaRegiao(supabase,req.user,p.data,scope.ids),rotas:await filtrarRotasDaRegiao(supabase,req.user,r.data,scope.ids),veiculos:filtrarVeiculosDoEstado(req.user,v.data,scope.ids)});
+  res.json({estados:scope.estados,passeios:await filtrarPasseiosDaRegiao(supabase,req.user,p.data,scope.ids),rotas:await filtrarRotasDaRegiao(supabase,req.user,r.data,scope.ids),veiculos:filtrarFrotaDoCatalogo(req.user,v.data)});
  }catch(e){next(e)}
 });
 router.get('/tours', async (req, res, next) => {
