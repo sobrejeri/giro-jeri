@@ -156,6 +156,8 @@ export const api = {
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),
+  getAgencyServiceEdit: (id, tipo) => request(`/api/admin/agency-services/${id}/edit?tipo=${encodeURIComponent(tipo)}`),
+  editAgencyService: (id, tipo, body) => request(`/api/admin/agency-services/${id}/edit?tipo=${encodeURIComponent(tipo)}`, { method: 'PUT', body }),
   approveAgencyService: (id, tipo) => request('/api/admin/agency-services/' + id + '/approve', { method: 'POST', body: { tipo } }),
   rejectAgencyService:  (id, note, tipo) => request('/api/admin/agency-services/' + id + '/reject', { method: 'POST', body: { note, tipo } }),
   // Auth
