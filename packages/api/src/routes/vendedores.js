@@ -20,7 +20,7 @@ import { normalizeToE164 } from '../lib/phone.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { lerPeriodo } from '../lib/vendedores.js';
 import { criarOperador } from '../services/acessoOperador.js';
-import { cadastroEmAnalise, contasDoNumero, contatoSolto, donoDoNumeroNovo } from '../services/numeroEmUso.js';
+import { cadastroEmAnalise, numeroDeVendedor } from '../services/numeroEmUso.js';
 import { avisarAcessoVendedor, linkSenhaPainel } from '../services/whatsapp.js';
 import { notifyUser } from '../services/notify.js';
 import { desempenho, devolverParaAgencia, esquecerVendedores, extrato, limiteDaAgencia, passarReserva, reservasEmAberto, vendasEmAberto, vendedoresProntos } from '../services/vendedores.js';
@@ -139,16 +139,15 @@ router.post('/vendedores', rota(async (req, res) => {
   if (!fone) return recusa(res, 400, 'WhatsApp inválido. Confira o DDD.');
   await conferirLimite(req.user.id);
 
-  // Um CPF, um acesso ao painel. Um WhatsApp, uma conta.
+  // Um CPF e um WhatsApp, um acesso ao painel. Quem já é cliente pode ser vendedor.
   const { data: docs, error: eD } = await supabase.from('users').select('id, document_number').in('user_type', ['operator', 'seller', 'company', 'admin']).not('document_number', 'is', null);
   if (eD) throw eD;
   if (docs.some((u) => digitos(u.document_number) === cpf)) return recusa(res, 409, 'Este CPF já tem acesso ao painel.');
-  const dono = (await contasDoNumero(fone)).find((u) => !contatoSolto(u));
-  if (dono) return recusa(res, 409, dono.user_type === 'tourist' ? 'Este WhatsApp já é de uma conta de cliente. Use outro número para o vendedor.' : 'Este WhatsApp já está em outra conta do painel. Use outro número.');
+  const numero = await numeroDeVendedor(fone);
+  if (numero.ocupado) return recusa(res, 409, 'Este WhatsApp já está em outra conta do painel. Use outro número.');
   if (await cadastroEmAnalise(fone)) return recusa(res, 409, 'Este WhatsApp está no cadastro de uma agência em análise. Use outro número.');
-  await supabase.from('users').update({ phone_e164: null }).eq('phone_e164', fone).eq('user_type', 'tourist').eq('phone_verified', false).is('auth_id', null);
 
-  const conta = await criarOperador({ tipo: 'seller', perfil: { full_name: p.data.nome, phone: fone, phone_e164: fone, document_number: cpf, document_type: 'cpf' } })
+  const conta = await criarOperador({ tipo: 'seller', perfil: { full_name: p.data.nome, phone: fone, phone_e164: numero.phone_e164, document_number: cpf, document_type: 'cpf' } })
     .catch((e) => { throw e.status ? Object.assign(e, { message: 'Este CPF já tem um acesso. Fale com a Turiva.' }) : e; });
   const { data: v, error } = await supabase.from('agencia_vendedores').insert({ user_id: conta.id, operator_id: req.user.id, ...regrasDe(p.data) }).select(REGRAS).single();
   if (error) { await apagarConta(conta.id); throw error; }
@@ -175,9 +174,10 @@ router.patch('/vendedores/:id', rota(async (req, res) => {
     const fone = normalizeToE164(p.data.telefone, 'BR');
     if (!fone) return recusa(res, 400, 'WhatsApp inválido. Confira o DDD.');
     if (fone !== u.phone) {
-      if (await donoDoNumeroNovo(u.id, fone)) return recusa(res, 409, 'Este WhatsApp já está em outra conta. Use outro número.');
+      const numero = await numeroDeVendedor(fone, u.id);
+      if (numero.ocupado) return recusa(res, 409, 'Este WhatsApp já está em outra conta do painel. Use outro número.');
       if (await cadastroEmAnalise(fone)) return recusa(res, 409, 'Este WhatsApp está no cadastro de uma agência em análise. Use outro número.');
-      Object.assign(pessoa, { phone: fone, phone_e164: fone, phone_verified: false });
+      Object.assign(pessoa, { phone: fone, phone_e164: numero.phone_e164, phone_verified: false });
     }
   }
   const { acesso } = p.data, mudou = acesso && acesso !== acessoDe(v, u);

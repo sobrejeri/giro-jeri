@@ -34,6 +34,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!token) return
     let vivo = true
+    // Aviso no aparelho, se já autorizado: vale para o login daqui e para quem
+    // entrou pelo site e chegou com a sessão pronta.
+    import('../lib/push').then((m) => m.syncPush?.()).catch(() => {})
     import('../lib/api')
       .then(({ api }) => api.me())
       .then((res) => {
@@ -54,9 +57,6 @@ export function AuthProvider({ children }) {
     localStorage.setItem(STORAGE.user,    JSON.stringify(userData))
     localStorage.setItem(STORAGE.token,   accessToken)
     localStorage.setItem(STORAGE.refresh, refreshToken)
-    // Re-sincroniza o push (se já autorizado) para voltar a receber ao logar de
-    // novo, sem tocar em "Ativar". Best-effort; import dinâmico evita ciclo.
-    import('../lib/push').then((m) => m.syncPush?.()).catch(() => {})
   }, [])
 
   const updateTokens = useCallback((accessToken, refreshToken, userData) => {

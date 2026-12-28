@@ -31,7 +31,7 @@ export const GRUPOS = [
   ] },
   { titulo: 'Para quem vende', assuntos: [
     { id: 'vendedor', de: 'vendedor', icone: 'equipe', titulo: 'Venda em nome da agência', caminho: 'Operações, Caixa, Clientes, Financeiro e Manual', abrir: ['/dashboard?tab=novas', 'Abrir Novas'], passos: [
-      ['Entre com o seu acesso', 'Abra o link que a agência enviou, crie a senha e entre com o seu CPF. Se preferir, use **Entrar com código no WhatsApp**, aqui ou no site da Turiva. O número é o que a agência cadastrou, e na primeira vez pedimos também o seu CPF.'],
+      ['Entre com o seu acesso', 'Abra o link que a agência enviou, crie a senha e entre com o seu CPF. Se preferir, use **Entrar com código no WhatsApp**, aqui ou no site da Turiva. O número é o que a agência cadastrou, e na primeira vez pedimos também o seu CPF. Se você já é cliente da Turiva, pode usar o mesmo WhatsApp: a sua conta de cliente continua separada.'],
       ['Aceite o pedido', 'Os pedidos novos chegam no painel e no seu WhatsApp, e também para a agência e para os outros vendedores. Quem tocar em **Aceitar** primeiro atende. Depois disso, a reserva fica só com você e com a agência. Se não puder atender, deixe para um colega ou avise a agência: só ela recusa.'],
       ['Responda a cotação pelo painel', 'O aviso da cotação chega no seu WhatsApp com o link. Abra, informe o valor e toque em **Enviar cotação ao cliente**. O cliente recebe a proposta pelo número da Turiva.'],
       ['Diga quem você é', 'As mensagens da plataforma mostram o seu nome e o da agência. No pedido feito pelo site oficial, eles aparecem depois do pagamento. Quando você escrever do seu próprio WhatsApp, comece com o seu nome e o nome da agência.'],

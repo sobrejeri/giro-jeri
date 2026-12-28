@@ -47,7 +47,7 @@ export async function pedirCodigo({ nome, telefone, ...entrada }) {
 }
 
 /** Primeira vez de um número no painel: depois do código, o CNPJ ou CPF. */
-function DocumentoDoPainel({ token, onEntrou, onTrocarNumero }) {
+function DocumentoDoPainel({ token, onEntrou, onTrocarNumero, onSerCliente }) {
   const [doc, setDoc] = useState(''), [ocupado, setOcupado] = useState(false), [erro, setErro] = useState('')
   const numeros = doc.replace(/\D/g, '').length, pronto = numeros === 11 || numeros === 14
   async function confirmar(e) {
@@ -75,6 +75,7 @@ function DocumentoDoPainel({ token, onEntrou, onTrocarNumero }) {
         {ocupado && <Loader2 size={18} className="animate-spin" />}{ocupado ? 'Entrando…' : 'Entrar no painel'}
       </button>
       {onTrocarNumero && <button type="button" onClick={onTrocarNumero} className="mx-auto block h-11 px-3 text-[14px] font-semibold text-gray-600">Trocar número</button>}
+      {onSerCliente && <button type="button" onClick={onSerCliente} className="h-12 w-full rounded-xl border border-gray-300 text-[15px] font-bold text-gray-900 active:bg-gray-50">Entrar na conta de cliente</button>}
     </form>
   )
 }
@@ -134,7 +135,7 @@ export function CodigoWhatsApp({ envio, nome, telefone, entrada, onEntrou, onTro
   }
 
   if (abrindo) return <p role="status" className="flex min-h-[220px] flex-col items-center justify-center gap-3 text-[15px] font-semibold text-gray-700"><Loader2 size={30} className="animate-spin text-brand" />Abrindo o painel…</p>
-  if (documento) return <DocumentoDoPainel token={documento} onEntrou={irParaOPainel} onTrocarNumero={onTrocarNumero} />
+  if (documento) return <DocumentoDoPainel token={documento} onEntrou={irParaOPainel} onTrocarNumero={onTrocarNumero} onSerCliente={atual.tambem_cliente ? onSerCliente : null} />
   return (
     <div>
       <div className="text-center mb-5">

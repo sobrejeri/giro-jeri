@@ -34,3 +34,18 @@ test('site abre o painel com as chaves de sessão do painel, só no mesmo domín
   const tela = ler('../../turista/src/components/EntrarComWhatsApp.jsx'); assert.match(tela, /entrada: painelAqui\(\)/); assert.match(tela, /if \(atual\.painel\) return irParaOPainel\(r\)/)
   assert.match(ler('../../turista/public/sw.js'), /\(\?:operador\|admin\)/, 'o painel não vira a cópia sem internet do site')
 })
+test('cliente pode ser vendedor com o mesmo WhatsApp; outro acesso ao painel, não', async () => {
+  const { numeroDeVendedor } = await import('../src/services/numeroEmUso.js'), gravou = []
+  const db = (contas) => ({ from: () => { let up = false; const c = { select: () => c, eq: () => c, ilike: () => c, is: () => c, limit: async () => ({ data: contas, error: null }), update: (x) => { up = true; gravou.push(x); return c }, then: (r) => r({ error: null, up }) }; return c } })
+  const cliente = { ...cli, phone_e164: N }, solto = { id: 's', user_type: 'tourist', auth_id: null, phone: N, phone_verified: false, phone_e164: N }
+  assert.deepEqual(await numeroDeVendedor(N, null, db([])), { ocupado: false, phone_e164: N })
+  assert.deepEqual(await numeroDeVendedor(N, null, db([cliente])), { ocupado: false, phone_e164: null }, 'o campo único fica com o cliente')
+  assert.deepEqual(await numeroDeVendedor(N, null, db([solto])), { ocupado: false, phone_e164: N }); assert.deepEqual(gravou.at(-1), { phone_e164: null })
+  assert.deepEqual(await numeroDeVendedor(N, null, db([cliente, ag])), { ocupado: true }); assert.deepEqual(await numeroDeVendedor(N, 'a', db([ag])), { ocupado: false, phone_e164: N }, 'o próprio número')
+})
+test('cliente promovido com o site aberto vai para o painel, sem interromper reserva ou pagamento', () => {
+  const t = ler('../../turista/src/components/VirouAgencia.jsx'), livre = new RegExp(t.match(/const OCUPADO = \/(.+)\/\n/)[1])
+  for (const p of ['/checkout/sinal/1', '/minhas-reservas/1', '/estacionamento/1/pagar', '/login']) assert.ok(livre.test(p), p)
+  for (const p of ['/', '/passeios', '/perfil', '/eventos', '/estacionamento']) assert.ok(!livre.test(p), p)
+  assert.match(ler('../../turista/src/App.jsx'), /!loja && <VirouAgencia \/>/)
+})

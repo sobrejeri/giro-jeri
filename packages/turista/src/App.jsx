@@ -50,6 +50,7 @@ import AffiliateLink   from './pages/AffiliateLink'
 import Affiliate       from './pages/Affiliate'
 import Explore         from './pages/Explore'
 import { destinoSeguro } from './lib/destinoSeguro'
+import VirouAgencia from './components/VirouAgencia'
 import SeloDoApp from './components/SeloDoApp'
 import { useLoja } from './loja/LojaContext'
 
@@ -153,6 +154,7 @@ export default function App() {
     <SpaRedirectHandler />
     <MarketingUnlessPrivatePilot />
     <SeloDoApp />
+    {!loja && <VirouAgencia />}
     <Routes>
       {/* Auth — full screen, sem layout */}
       {loja ? <>

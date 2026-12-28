@@ -643,8 +643,10 @@ router.post('/forgot-password', async (req, res, next) => {
       if (!user && digits.length >= 8) {
         const e164 = normalizeToE164(raw) || raw;
         const { data } = await supabase.from('users').select(SEL)
-          .or(`phone.eq.${e164},phone.eq.${digits}`).limit(1).maybeSingle();
-        user = data;
+          .or(`phone.eq.${e164},phone.eq.${digits}`).limit(5);
+        // Cliente que também é vendedor: pelo telefone, a senha é a de cliente (a do
+        // painel é pedida pelo documento).
+        user = data?.find((u) => u.user_type === 'tourist') || data?.[0] || null;
       }
       // Handle digitado sem o @ (texto puro, sem dígitos).
       if (!user && !/\d/.test(raw)) {

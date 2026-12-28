@@ -46,6 +46,18 @@ export async function donoDoNumeroNovo(userId, phone, db = supabase) {
   return resumo((await contasDoNumero(e164, { db })).filter((u) => u.id !== userId));
 }
 
+// Quem já é cliente pode virar vendedor com o mesmo WhatsApp. A conta de cliente é
+// da pessoa e não passa para a agência: ficam os dois acessos, e a tela de entrar
+// abre o painel e oferece a de cliente. O que não pode é outro acesso ao painel.
+// phone_e164 é único no banco: havendo cliente, ele fica com o cliente.
+export async function numeroDeVendedor(e164, userId = null, db = supabase) {
+  const contas = (await contasDoNumero(e164, { db })).filter((u) => u.id !== userId && !contatoSolto(u));
+  if (contas.some((u) => u.user_type !== 'tourist')) return { ocupado: true };
+  const { error } = await db.from('users').update({ phone_e164: null }).eq('phone_e164', e164).eq('user_type', 'tourist').eq('phone_verified', false).is('auth_id', null);
+  if (error && error.code !== '42703') throw error;
+  return { ocupado: false, phone_e164: contas.length ? null : e164 };
+}
+
 // Cadastro de agência ainda em análise também segura o número: se ele virasse
 // conta de cliente nesse meio tempo, a agência não poderia mais ser aprovada.
 export async function cadastroEmAnalise(e164, db = supabase) {
