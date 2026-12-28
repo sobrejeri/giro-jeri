@@ -14,11 +14,11 @@ function inicial(item,tipo) {
   if(tipo==='rota')return {origin_name:item.origin_name,destination_name:item.destination_name,description:item.description||'',sob_cotacao:!!item.sob_cotacao,...horarios}
   return {name:item.name,vehicle_type:item.vehicle_type||'other',description:item.description||'',seat_capacity:item.seat_capacity??'',luggage_capacity:item.luggage_capacity??'',modal:item.modal||'terrestre',opcional:!!item.opcional,passeios:item.passeios!==false,translados:item.translados!==false}
 }
-function Form({data,tipo,onClose,onSaved}) {
+function Form({data,tipo,onClose,onSaved,onSaving}) {
   const {item,opcoes,agencia,revisao}=data
   const [f,setF]=useState(()=>inicial(item,tipo)),[precos,setPrecos]=useState(()=>Object.fromEntries((item.veiculos||[]).map(v=>[v.id,String(v.preco)])))
   const [foto,setFoto]=useState(null),[lendo,setLendo]=useState(false),[erroFoto,setErroFoto]=useState(''),[erro,setErro]=useState('')
-  const m=useMutation({mutationFn: body=>api.editAgencyService(item.id,tipo,body),onSuccess:onSaved,onError:e=>setErro(e.message||'Não foi possível salvar.')})
+  const m=useMutation({mutationFn: body=>api.editAgencyService(item.id,tipo,body),onMutate:()=>onSaving(true),onSettled:()=>onSaving(false),onSuccess:onSaved,onError:e=>setErro(e.message||'Não foi possível salvar.')})
   const set=(k,v)=>{setF(x=>({...x,[k]:v}));setErro('')}
   const txt=(k,label,props={})=><Rotulo key={k} t={label}><input className={campo} value={f[k]??''} onChange={e=>set(k,e.target.value)} {...props}/></Rotulo>
   const area=(k,label,maxLength)=><Rotulo key={k} t={label}><textarea className={campo} rows={3} maxLength={maxLength} value={f[k]??''} onChange={e=>set(k,e.target.value)}/></Rotulo>
@@ -57,7 +57,7 @@ function Form({data,tipo,onClose,onSaved}) {
     <div className="rounded-xl border border-gray-700 bg-gray-900 p-3 text-sm text-gray-300"><b>Agência criadora:</b> {agencia.nome}<p className="mt-1 text-xs text-gray-400">A autoria, a situação de aprovação e as reservas já registradas não serão alteradas. Os preços valem para novos pedidos. A edição fica registrada no histórico administrativo.</p></div>
     {tipo==='rota'?<div className="grid gap-3 sm:grid-cols-2">{txt('origin_name','Origem',{required:true,maxLength:120})}{txt('destination_name','Destino',{required:true,maxLength:120})}</div>:txt('name','Nome',{required:true,maxLength:tipo==='veiculo'?100:120})}
     {tipo==='passeio'?<><Rotulo t="Categoria"><select className={campo} required value={f.category_id} onChange={e=>set('category_id',e.target.value)}><option value="">Escolha</option>{opcoes.categorias.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select></Rotulo>{txt('short_description','Resumo',{required:true,minLength:10,maxLength:300})}{area('full_description','Descrição e roteiro',3000)}<div className="grid gap-3 sm:grid-cols-2">{txt('duration_hours','Duração (horas)',{type:'number',min:.01,max:240,step:'any'})}{txt('max_people','Máximo de pessoas',{type:'number',min:1,max:500,step:1})}</div>{area('includes_text','O que inclui',1000)}{area('excludes_text','O que não inclui',1000)}{area('cancellation_policy_text','Política de cancelamento',1000)}</>:area('description','Descrição',tipo==='rota'?1000:500)}
-    <div className="space-y-2"><Rotulo t="Foto"><input className={campo} type="file" accept="image/jpeg,image/png,image/webp" onChange={lerFoto} disabled={lendo||m.isPending}/></Rotulo>{(foto||item.cover_image_url||item.image_url)&&<img alt="Foto atual ou prévia do serviço" src={foto||item.cover_image_url||item.image_url} className="h-32 max-w-full rounded-lg object-contain"/>}{foto&&<button type="button" onClick={()=>setFoto(null)} className="text-sm text-gray-300 underline">Manter foto anterior</button>}{lendo&&<p className="text-sm text-gray-400">Carregando foto…</p>}{erroFoto&&<p role="alert" className="text-sm text-red-400">{erroFoto}</p>}</div>
+    <div className="space-y-2"><Rotulo t="Foto"><input className={campo} type="file" accept="image/jpeg,image/png,image/webp" onChange={lerFoto} disabled={lendo||m.isPending}/></Rotulo>{(foto||item.cover_image_url||item.image_url)&&<img alt="Foto atual ou prévia do serviço" src={foto||item.cover_image_url||item.image_url} className="h-32 max-w-full rounded-lg object-contain"/>}{foto&&<button type="button" onClick={()=>setFoto(null)} className="text-sm text-gray-300 underline">Manter foto anterior</button>}{lendo&&<p className="text-sm text-gray-400">Carregando foto…</p>}{erroFoto&&<p role="alert" className="text-sm text-red-400">{erroFoto} <button type="button" className="underline" onClick={()=>setErroFoto('')}>Manter foto anterior</button></p>}</div>
     {tipo==='veiculo'?<>{!f.opcional&&<><div className="grid gap-3 sm:grid-cols-2"><Rotulo t="Tipo"><select className={campo} value={f.vehicle_type} onChange={e=>set('vehicle_type',e.target.value)}>{Object.entries(tipos).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Rotulo><Rotulo t="Modalidade"><select className={campo} value={f.modal} onChange={e=>set('modal',e.target.value)}>{opcoes.modais.map(v=><option key={v.slug} value={v.slug}>{v.name}</option>)}</select></Rotulo>{txt('seat_capacity','Passageiros',{type:'number',min:1,max:100,required:true})}{txt('luggage_capacity','Malas',{type:'number',min:0,max:100})}</div>{check('passeios','Usar em passeios')}{check('translados','Usar em translados')}</>}{f.opcional&&<p className="text-sm text-gray-400">Serviço adicional: preço definido no passeio.</p>}</>:<>
       <fieldset className="space-y-3 rounded-xl border border-gray-700 p-3"><legend className="px-1 font-semibold text-gray-200">Preços e veículos</legend>
       {check('sob_cotacao','Sob cotação',data.so_fixos&&!f.sob_cotacao)}
@@ -75,9 +75,10 @@ function Form({data,tipo,onClose,onSaved}) {
 }
 
 export default function EditarServicoAgencia({servico,onClose,onSaved}) {
+  const [ocupado,setOcupado]=useState(false)
   const q=useQuery({queryKey:['agency-service-edit',servico.tipo,servico.id],queryFn:()=>api.getAgencyServiceEdit(servico.id,servico.tipo),refetchOnWindowFocus:false,staleTime:0})
   // O formulário é montado somente após carregar o cadastro atual.
-  return <Modal open title={'Editar '+(nomes[servico.tipo]||'serviço')} size="lg" onClose={onClose}>
-    {q.isLoading?<p className="text-sm text-gray-400">Carregando cadastro…</p>:q.isError?<p role="alert" className="text-sm text-red-300">{q.error.message} <button type="button" onClick={()=>q.refetch()} className="underline">Tentar novamente</button></p>:q.data&&<Form data={q.data} tipo={servico.tipo} onClose={onClose} onSaved={onSaved}/>}
+  return <Modal open title={'Editar '+(nomes[servico.tipo]||'serviço')} size="lg" onClose={()=>{if(!ocupado)onClose()}}>
+    {q.isFetching?<p className="text-sm text-gray-400">Carregando cadastro…</p>:q.isError?<p role="alert" className="text-sm text-red-300">{q.error.message} <button type="button" onClick={()=>q.refetch()} className="underline">Tentar novamente</button></p>:q.data&&<Form data={q.data} tipo={servico.tipo} onClose={onClose} onSaved={onSaved} onSaving={setOcupado}/>}
   </Modal>
 }
