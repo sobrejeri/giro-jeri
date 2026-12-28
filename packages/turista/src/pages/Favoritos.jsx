@@ -32,7 +32,7 @@ export default function Favoritos() {
       {/* `turiva-tours-visual2026 t2026-fav`: visual novo da Lojinha (só no
           celular — as regras ficam no @media do CSS; o PC não muda). */}
       {/* Cabeçalho */}
-      <div className="t2026-fav-header sticky top-0 z-20 bg-white border-b border-gray-100">
+      <div className="t2026-fav-header fundo-cheio sticky top-0 z-20 bg-white border-b border-gray-100">
         <div className="flex items-center gap-2 px-4 py-3">
           <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center active:scale-90 transition-transform">
             <ChevronLeft size={18} className="text-gray-700" />

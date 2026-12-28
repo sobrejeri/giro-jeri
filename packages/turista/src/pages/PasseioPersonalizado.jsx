@@ -344,9 +344,9 @@ export default function PasseioPersonalizado() {
   if (!aceitaCotacao()) return <Navigate to="/passeios" replace />
 
   return (
-    <div className="min-h-full pb-28 bg-gray-50">
+    <div className="min-h-full pb-28 bg-gray-50 lg:bg-transparent">
       {/* Header */}
-      <header className="bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-40 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
+      <header className="fundo-cheio bg-white px-4 pt-5 pb-3 sticky top-0 lg:top-[57px] z-40 shadow-[0_1px_0_rgba(0,0,0,0.06)]">
         <div className="relative flex items-center justify-center min-h-[32px] lg:max-w-6xl lg:mx-auto lg:px-6">
           <button onClick={() => navigate(-1)}
             className="absolute left-0 w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center active:scale-95 transition-transform"

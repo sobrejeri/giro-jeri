@@ -565,8 +565,8 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
 
   // Cotação nasce SEM veículo — o cliente só diz de onde, para onde e quando —
   // então o filtro por veículo não tem no que se apoiar. O corte é o MODAL:
-  // translado personalizado é de rua, e o operador que só voa não deve
-  // receber pedido de buggy. Fail-open dentro do helper.
+  // o da rota da vitrine ou, no personalizado, de rua: o operador que só voa não
+  // deve receber pedido de buggy, nem o de buggy o de voo.
   const { operadoresDaCotacao } = await import('./fleet.js')
   const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id, region_id: quote.region_id })
 
@@ -628,9 +628,9 @@ function roteiroTexto(quote, { marcarOutro = false } = {}) {
 export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
-  // Passeio personalizado é de rua (buggy/4x4) — mesmo corte do translado livre.
+  // O corte é o meio do passeio ou dos veículos pedidos; sem nenhum, é de rua.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, region_id: quote.region_id })
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, region_id: quote.region_id })
   if (!operators?.length) return { skipped: true }
   const rota = roteiroTexto(quote, { marcarOutro: true })
   const data = quote.service_date

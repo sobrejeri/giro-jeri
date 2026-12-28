@@ -159,10 +159,10 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','dasCidades','pernasDasCidades','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia',
+Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','dasCidades','pernasDasCidades','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia','exigirQuemFacaCompra',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
 )(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado,
   // Agência sem vendedores: nada muda na fila.
   async () => [], async (_req, linhas) => linhas, async (_req, linhas) => linhas, async (_req, linhas) => linhas, async () => null, async () => {},
   // Sem cidade escolhida no site, vale a do cadastro do passeio.
-  async (_db, item) => item.region_id || null, async () => [], async () => {});
+  async (_db, item) => item.region_id || null, async () => [], async () => {}, async () => {});

@@ -42,10 +42,10 @@ test('rotas populares com as pastilhas da Lojinha', () => {
   assert.match(transfers, /<FilterChip label="Todas" ativo=\{routeOrigin === ''\}/)
 })
 
-test('no celular a faixa "Saindo de" sai (o cartão a substitui); no PC continua', () => {
+test('no celular a faixa "Saindo de" sai (o cartão a substitui) e no PC a cidade fica no topo', () => {
   const layout = ler('../../turista/src/components/layout/Layout.jsx')
   assert.match(layout, /\|\| pathname === '\/transfers'/)
-  assert.match(layout, /lojinhaNova \? <div className="hidden lg:block"><RegionBar \/><\/div> : <RegionBar \/>/)
+  assert.match(layout, /mostraRegiao && !lojinhaNova && <div className="lg:hidden"><RegionBar \/><\/div>/)
 })
 
 test('barra inferior: Lojinha acesa em Translados e Descubra em laranja, como na Lojinha', () => {

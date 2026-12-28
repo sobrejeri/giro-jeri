@@ -9,6 +9,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
@@ -119,6 +120,7 @@ export async function listarPasseios(query = {}) {
   }
   if (error) throw error;
   data = await filtrarDonosVitrine(supabase,data,region_id);
+  if (!loja) data = await semModalOrfao('tour', data, region_id, agenciasParadas);
   if (agencia) {
     const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
     if (proprios.error && proprios.error.code !== '42703') throw proprios.error;

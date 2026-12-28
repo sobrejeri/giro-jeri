@@ -14,7 +14,9 @@ export function servicosLigados({ passeios, rotas, veiculos, prefs, soFixos, mod
   const desligados = new Set((modais||[]).filter(m=>pref.get('modal:'+m.id)?.is_active===false).map(m=>m.slug))
   const modalLigado = x=>!desligados.has(x.modal||x.categories?.modal||x.transfers?.modal||x.transfer?.modal)
   const listas = { passeios: daTuriva(passeios).filter(modalLigado), rotas: daTuriva(rotas).filter(modalLigado), veiculos: daTuriva(veiculos) }
+  // Veículo de modalidade desligada não entra em pedido nenhum: fora da conta.
+  const daFrota = listas.veiculos.filter((v) => v.is_transport === false || modalLigado(v))
   const conta = (l, fn) => [l.filter(fn).length, l.length]
   return { ...listas, preferencias: prefs || [], ligado, bloqueado, opera, daAgencia, contagem: {
-    passeios: conta(listas.passeios, (t) => ligado('tour', t)), rotas: conta(listas.rotas, (r) => ligado('transfer', r)), veiculos: conta(listas.veiculos, opera) } }
+    passeios: conta(listas.passeios, (t) => ligado('tour', t)), rotas: conta(listas.rotas, (r) => ligado('transfer', r)), veiculos: conta(daFrota, opera) } }
 }

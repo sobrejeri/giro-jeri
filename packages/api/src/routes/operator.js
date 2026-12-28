@@ -298,7 +298,7 @@ router.get('/:id/public', async (req, res, next) => {
       // O que a própria agência criou: rotas dela e dias em que não atende.
       if (await catalogoPronto()) {
         const { data: rotas } = await supabase.from('transfer_routes').select('id').eq('owner_operator_id', data.id).eq('is_active', true);
-        store.rotas_proprias = (rotas || []).map((r) => r.id);
+        store.rotas_proprias = (rotas || []).map((r) => r.id).filter((id) => !fora?.doMeio.includes(id));
         store.dias_fechados = await diasFechados(data.id, hojeFortaleza());
       }
     }
@@ -306,7 +306,7 @@ router.get('/:id/public', async (req, res, next) => {
     const { data: proprios } = await supabase.from('tours').select('*').eq('owner_operator_id', data.id)
       .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
     const cartao = (t, price_from) => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null, price_from });
-    const dela = (proprios || []).filter((t) => comCotacao || t.quote_only === false)
+    const dela = (proprios || []).filter((t) => (comCotacao || t.quote_only === false) && !fora?.doMeio.includes(t.id))
       .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
     const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
     const destaque = destaques ? new Set(destaques) : destacados;

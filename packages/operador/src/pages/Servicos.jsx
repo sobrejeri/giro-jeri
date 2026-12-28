@@ -30,8 +30,8 @@ function Chave({ ligada, onClick, rotulo, disabled = false }) {
 }
 
 function Fileira({ titulo, total, children }) {
-  return <div className="mt-3 lg:mt-5">
-    <Carrossel nome={titulo} margem="px-4 sm:px-0" trilha="scroll-px-4 px-4 sm:scroll-px-0 sm:px-0"
+  return <div className="fileira mt-3 lg:mt-5">
+    <Carrossel verTodos nome={titulo} margem="px-4 sm:px-0" trilha="fileira-trilho scroll-px-4 px-4 sm:scroll-px-0 sm:px-0"
       cabeca={<><h3 className="text-[14px] font-bold text-gray-800">{titulo}</h3><span className="text-xs text-gray-400">{total}</span></>}>{children}</Carrossel>
   </div>
 }
@@ -68,7 +68,7 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
   const waMsg = encodeURIComponent('Olá! Gostaria de solicitar uma mudança na frota liberada para meu operador.')
 
   return <div className={embutido ? "min-w-0" : "-mx-4 sm:mx-0"}>
-    <div className={embutido ? "" : "px-4 sm:px-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-3 [&>p]:lg:col-span-2"}>
+    <div className={embutido ? "lg:grid lg:grid-cols-2 lg:items-center lg:gap-x-4 [&>[role]]:lg:col-span-2" : "px-4 sm:px-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-3 [&>p]:lg:col-span-2"}>
       <p className="flex items-start gap-2 text-sm text-gray-600"><Store size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/><span><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva nos municípios atendidos.</strong> Desligado: sai da loja e esses pedidos param de chegar. O que você já aceitou não muda.</span></p>
       {!somenteFrota && <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm text-gray-700"><strong>Catálogo de passeios e translados por estado:</strong> {estados.length?estados.join(', '):'nenhum estado definido'}. O atendimento e as reservas seguem os municípios selecionados no Perfil. Modalidades desligadas ficam ocultas; reative em Veículos.</p>}
       {somenteFrota && <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm text-gray-700"><strong>Frota e serviços opcionais:</strong> catálogo da Turiva sem filtro por estado ou cidade.</p>}
@@ -80,10 +80,10 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
       {/* Abas no estilo de app de banco: três quadrados com o total ativo */}
       {!somenteFrota && <div className="mt-3 grid grid-cols-3 gap-2 lg:col-start-1 lg:row-start-2" role="tablist" aria-label="Tipo de serviço">
         {SECOES.map(([id, rot, Ic]) => <button key={id} type="button" role="tab" aria-selected={secao === id} onClick={() => ir(id)}
-          className={`flex flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${secao === id ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}>
+          className={`flex flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors lg:flex-row lg:items-center lg:gap-3 lg:px-4 ${secao === id ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}>
           <Ic size={18} aria-hidden="true" className={secao === id ? 'text-brand' : 'text-gray-500'} />
-          <span className="text-[13px] font-semibold">{rot}</span>
-          <span className={`text-[12px] ${secao === id ? 'text-white/60' : 'text-gray-500'}`}>{contagem[id][0]} de {contagem[id][1]}</span>
+          <span className="text-[13px] font-semibold lg:text-[14px]">{rot}</span>
+          <span className={`text-[12px] lg:ml-auto ${secao === id ? 'text-white/60' : 'text-gray-500'}`}>{contagem[id][0]} de {contagem[id][1]}</span>
         </button>)}
       </div>}
       {soFixos && secao !== 'veiculos' && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900">No plano Essencial a loja só mostra serviços de valor fixo. Os sob cotação fazem parte do Completo.</p>}
@@ -91,11 +91,11 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
     </div>
 
     {secao === 'passeios' && <section aria-label="Passeios" className="mt-2">
-      {!passeios.length && <Vazio Ic={Compass} texto="Nenhum passeio no catálogo." />}
+      {!passeios.length && <Vazio Ic={Compass} texto="Nenhum passeio para as cidades e modalidades da sua agência." />}
       {agrupar(passeios, (t) => t.categories?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((t) => ligado('tour', t)).length}/${itens.length}`}>
         {itens.map((t) => { const on = ligado('tour', t); const d = duracao(t.duration_hours)
-          return <article key={t.id} className={`flex w-[164px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white transition-opacity lg:w-[190px] ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
-            <div className="aspect-[4/3] bg-gradient-to-br from-orange-300 to-amber-200">{t.cover_image_url ? <img src={t.cover_image_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-white/70"><Compass size={26} /></div>}</div>
+          return <article key={t.id} className={`flex w-[164px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white transition-opacity ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
+            <div className="relative aspect-[4/3] shrink-0 overflow-hidden bg-gradient-to-br from-orange-300 to-amber-200">{t.cover_image_url ? <img src={t.cover_image_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-white/70"><Compass size={26} /></div>}</div>
             <div className="flex flex-1 flex-col p-2.5"><p className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-gray-900">{t.name}</p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-gray-500">{d && <span className="inline-flex items-center gap-0.5"><Clock size={11} aria-hidden="true" />{d}</span>}{t.max_people && <span className="inline-flex items-center gap-0.5"><Users size={11} aria-hidden="true" />{t.max_people}</span>}{t.quote_only && <span className="font-semibold text-gray-700">Sob cotação</span>}</p>
               <div className="mt-auto"><Situacao on={on} bloqueado={bloqueado(t)} nome={t.name} onClick={() => mut.mutate({ tipo: 'tour', id: t.id, ligar: !on })}/></div></div>
@@ -104,10 +104,10 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
     </section>}
 
     {secao === 'rotas' && <section aria-label="Rotas" className="mt-2">
-      {!rotas.length && <Vazio Ic={ArrowRight} texto="Nenhuma rota no catálogo." />}
+      {!rotas.length && <Vazio Ic={ArrowRight} texto="Nenhuma rota para as cidades e modalidades da sua agência." />}
       {agrupar(rotas, (r) => r.transfers?.name || r.transfer?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((r) => ligado('transfer', r)).length}/${itens.length}`}>
         {itens.map((r) => { const on = ligado('transfer', r)
-          return <article key={r.id} className={`flex w-[200px] shrink-0 snap-start flex-col rounded-2xl border bg-white p-3 transition-opacity lg:w-[230px] ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
+          return <article key={r.id} className={`flex w-[200px] shrink-0 snap-start flex-col rounded-2xl border bg-white p-3 transition-opacity ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-teal-50 text-teal-600"><RouteIcon size={18} aria-hidden="true" /></span>
             <p className="mt-2 text-[13px] font-semibold leading-snug text-gray-900">{r.origin_name}</p>
             <p className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-gray-900"><ArrowRight size={13} className="shrink-0 text-gray-400" aria-hidden="true" />{r.destination_name}</p>
@@ -126,9 +126,9 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
       {!veiculos.length && <Vazio Ic={Car} texto="Nenhum veículo liberado ainda." />}
       {config.isError && <p role="alert" className="my-3 rounded-xl bg-red-50 p-3 text-sm">Não foi possível consultar as modalidades. <button type="button" onClick={()=>config.refetch()} className="font-bold underline">Tentar novamente</button></p>}
       {config.isLoading && <PageSpinner/>}
-      {config.data && <div className="mx-4 my-4 space-y-3 sm:mx-0">
-        <h3 className="text-sm font-bold text-gray-900">Em que meios sua agência opera?</h3>
-        <p className="text-xs text-gray-600">Aceita pedidos combinados: <b>{config.data.aceita_combos?'Sim':'Não'}</b>. Definido pela administração.</p>
+      {config.data && <div className="mx-4 my-4 space-y-3 sm:mx-0 lg:grid lg:grid-cols-3 lg:items-start lg:gap-3 lg:space-y-0">
+        <h3 className="text-sm font-bold text-gray-900 lg:col-span-3">Em que meios sua agência opera?</h3>
+        <p className="text-xs text-gray-600 lg:col-span-3 lg:-mt-2">Aceita pedidos combinados: <b>{config.data.aceita_combos?'Sim':'Não'}</b>. Definido pela administração.</p>
         {[...config.data.modais, {id:'outros', name:'Outros veículos'}, {id:'opcionais', name:'Serviços opcionais'}].map(m=>{
           const itens=veiculos.filter(v=>m.id==='opcionais'?v.is_transport===false:v.is_transport!==false&&(m.id==='outros'?!config.data.modais.some(x=>x.slug===v.modal):v.modal===m.slug))
           const especial=['outros','opcionais'].includes(m.id)
@@ -136,12 +136,12 @@ export default function Servicos({ embutido = false, somenteFrota = false, onPro
           const pref=preferencias.find(p=>p.entity_type==='modal'&&p.entity_id===m.id)
           const on=pref?.is_active!==false
           const bloqueio=!on&&pref?.notes!=='__agencia'
-          return <div key={m.id} className="rounded-2xl border border-gray-200 bg-white p-3">
-            <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-bold">{m.name}</h4><p className="text-xs text-gray-500">{itens.filter(opera).length}/{itens.length} selecionados</p></div>
+          return <div key={m.id} className={'rounded-2xl border border-gray-200 bg-white p-3 lg:p-4 '+(abertos[m.id]?'lg:col-span-3':'')}>
+            <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-bold">{m.name}</h4><p className="text-xs text-gray-500">{on||especial?`${itens.filter(opera).length}/${itens.length} selecionados`:'Fora da loja e dos pedidos'}</p></div>
             {!especial&&<div className="flex items-center gap-2"><span className="text-xs font-semibold">{bloqueio?'Bloqueado pelo Admin':on?'Opera':'Não opera'}</span><Chave ligada={on} disabled={bloqueio||!config.data.editavel||mut.isPending} rotulo={m.name+' — '+(on?'Desativar modalidade':'Ativar modalidade')} onClick={()=>mut.mutate({tipo:'modal',id:m.id,ligar:!on})}/></div>}</div>
-            {!especial&&!on&&<p className="mt-1 text-xs text-gray-500">As escolhas de veículos ficam guardadas, mas não entram nos pedidos dessa modalidade.</p>}
+            {!especial&&!on&&<p className="mt-1 text-xs text-gray-500">Passeios, rotas e veículos desta modalidade não aparecem na sua loja nem no balcão, e os pedidos não chegam. Suas escolhas ficam guardadas.</p>}
             <button type="button" aria-expanded={!!abertos[m.id]} onClick={()=>setAbertos(a=>({...a,[m.id]:!a[m.id]}))} className="mt-3 min-h-10 w-full rounded-xl bg-gray-50 px-3 text-left text-sm font-semibold">{abertos[m.id]?'−':'+'} {m.id==='opcionais'?'Ajustar serviços opcionais':'Ajuste fino por veículo (opcional)'}</button>
-            {abertos[m.id]&&<div className="mt-3 space-y-2">{itens.map(v=>{
+            {abertos[m.id]&&<div className="mt-3 space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0 2xl:grid-cols-3">{itens.map(v=>{
               const ativo=opera(v);const pode=ativo||daAgencia(v)
               return <div key={v.id} className="flex items-center gap-3 rounded-xl border border-gray-100 p-2">{v.image_url?<img src={v.image_url} alt="" className="h-12 w-16 rounded-lg object-cover"/>:<Car size={20} className="shrink-0 text-gray-400"/>}<div className="min-w-0 flex-1"><p className="text-sm font-semibold">{v.name}</p><p className="text-xs text-gray-500">{v.is_transport===false?'Serviço opcional':v.seat_capacity+' lugares'} · {[v.is_tour_allowed!==false&&'Passeios',v.is_transfer_allowed!==false&&'Translados'].filter(Boolean).join(' · ')}</p></div>{pode?<Chave ligada={ativo} disabled={mut.isPending} rotulo={(ativo?'Deixar de trabalhar com ':'Trabalhar com ')+v.name} onClick={()=>mut.mutate({tipo:'vehicle',id:v.id,ligar:!ativo})}/>:<span className="text-xs text-gray-500">Não liberado</span>}</div>
             })}{!itens.length&&<p className="text-xs text-gray-500">Nenhum veículo cadastrado nesta modalidade.</p>}</div>}

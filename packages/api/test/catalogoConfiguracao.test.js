@@ -26,6 +26,9 @@ test('catálogo global de frota contém opcionais, não vaza veículos alheios n
  assert.equal(d.opera(v[2]),false); assert.equal(d.daAgencia(v[2]),false)
  const filtrado=servicosLigados({veiculos:v,passeios:[{id:'t',categories:{modal:'terrestre'}},{id:'a',categories:{modal:'aereo'}}],rotas:[{id:'r',transfers:{modal:'terrestre'}}],modais:[{id:'m',slug:'terrestre'}],prefs:[{entity_type:'modal',entity_id:'m',is_active:false}]})
  assert.deepEqual(filtrado.passeios.map(t=>t.id),['a']);assert.deepEqual(filtrado.rotas,[]);assert.equal(filtrado.veiculos.length,3)
+ const frota=[{id:'buggy',modal:'terrestre',is_transport:true},{id:'heli',modal:'aereo',is_transport:true},{id:'guia',modal:'terrestre',is_transport:false}]
+ const so=servicosLigados({veiculos:frota,modais:[{id:'m',slug:'terrestre'}],prefs:[{entity_type:'modal',entity_id:'m',is_active:false}]})
+ assert.deepEqual([so.veiculos.length,so.contagem.veiculos],[3,[2,2]],'veículo de modalidade desligada continua na tela, mas fora da conta')
 })
 test('somente loja personalizada admite rota compatível; simples exige passeio, loja ativa fica ativa',()=>{
  const base={whatsapp:'5585999999999',bio:'Agência',active:true}

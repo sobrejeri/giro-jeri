@@ -16,12 +16,13 @@ import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js';
-import { donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
+import { agenciasParadas, donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
-import { exigirQuemCote, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
+import { exigirQuemCote, exigirQuemFacaCotacao, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
+import { semModalOrfao } from '../services/modalidades.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
@@ -158,6 +159,7 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
   if (error) throw error;
   const atende = r => !region_id || [r.transfers?.region_id, ...(r.transfers?.region_ids || [])].includes(region_id);
   data = await filtrarDonosVitrine(supabase,(data || []).filter(atende),region_id,r=>regiaoDaLinha(r.transfers));
+  if (!loja) data = await semModalOrfao('transfer', data, region_id, agenciasParadas);
   // `repetidas`: para saber quais cidades têm rota, o mesmo trecho de duas agências conta nas duas.
   if (repetidas) data = data.filter((r) => !r.owner_operator_id || !r.quote_only);
   else if (!loja) {
@@ -504,6 +506,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
       if (body.loja) return res.status(201).json(await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user }));
       await exigirQuemCote(selected.transfers.region_id);
+      await exigirQuemFacaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id });
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
         p_ator: req.user.id,
         p_chave: roundTrip.chave_grupo,
@@ -555,7 +558,10 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
-    if (!slugLoja) await exigirQuemCote(body.region_id);
+    if (!slugLoja) {
+      await exigirQuemCote(body.region_id);
+      await exigirQuemFacaCotacao(body.region_id, { service_type: 'transfer', service_id: rota?.id });
+    }
     const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date, body.region_id) : null;
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 

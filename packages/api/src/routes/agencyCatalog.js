@@ -18,6 +18,7 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, veiculoSchema } from '../lib/catalogoAgencia.js';
 import { catalogoPronto, cupomDeLojaLiberado, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
+import { modaisDesligados } from '../services/modalidades.js';
 import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
 
@@ -169,12 +170,15 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
     supabase.from('service_modals').select('slug, name').eq('is_active', true).order('sort_order').then((r) => r.data || []),
     supabase.from('users').select('store_settings').eq('id', op).maybeSingle().then((r) => r.data),
   ]);
-  const [pt, pr] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id))]);
+  const [pt, pr, off] = await Promise.all([precosDe('tour', passeios.map((t) => t.id)), precosDe('transfer', rotas.map((r) => r.id)), modaisDesligados([op]).then((m) => m.get(op) || new Set())]);
+  // Serviço próprio de modalidade desligada também sai do ar: a tela diz qual é.
+  const meioOff = (slug) => (off.has(slug) ? { meio_desligado: modais.find((m) => m.slug === slug)?.name || slug } : {}), modalDe = new Map(categorias.map((c) => [c.id, c.modal]));
   const noAr = new Set(usaveis.filter((v) => v.is_active && v.is_transport !== false).map((v) => v.id));
   res.json({
     available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user), cupom_da_loja: await cupomDeLojaLiberado(),
-    passeios: passeios.map((t) => { const p = passeioPainel(t, pt.get(t.id) || []); return { ...p, sem_veiculo: p.privativo && semVeiculo(p.veiculos, noAr) }; }),
-    rotas: rotas.map((r) => { const p = rotaPainel(r, pr.get(r.id) || []); return { ...p, sem_veiculo: !p.sob_cotacao && semVeiculo(p.veiculos, noAr) }; }), veiculos: veiculos.map(veiculoPainel),
+    passeios: passeios.map((t) => { const p = passeioPainel(t, pt.get(t.id) || []); return { ...p, sem_veiculo: p.privativo && semVeiculo(p.veiculos, noAr), ...meioOff(modalDe.get(t.category_id)) }; }),
+    rotas: rotas.map((r) => { const p = rotaPainel(r, pr.get(r.id) || []); return { ...p, sem_veiculo: !p.sob_cotacao && semVeiculo(p.veiculos, noAr), ...meioOff(r.transfers?.modal) }; }),
+    veiculos: veiculos.map((v) => ({ ...veiculoPainel(v), ...(v.is_transport === false ? {} : meioOff(v.modal)) })),
     temporadas: temporadas.map((t) => ({ ...t, additional_value: Number(t.additional_value) })), cupons: cupons.map(cupomPainel), dias_fechados: fechados,
     opcoes: {
       categorias: categorias.filter((c) => !c.category_type || c.category_type === 'tour').map((c) => ({ id: c.id, nome: c.name, modal: c.modal || null })),

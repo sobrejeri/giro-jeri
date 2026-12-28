@@ -52,7 +52,7 @@ export default function DesktopDatePicker({ valueIso, onChange, minIso, seasons 
         className="w-full flex items-center gap-2 text-left"
       >
         <Calendar size={15} className="text-brand shrink-0" />
-        <span className="flex-1 text-[14px] font-semibold text-gray-800">
+        <span className="flex-1 whitespace-nowrap text-[14px] font-semibold text-gray-800">
           {value ? format(value, "d 'de' MMM yyyy", { locale: ptBR }) : 'Escolher data'}
         </span>
       </button>

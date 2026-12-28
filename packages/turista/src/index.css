@@ -117,6 +117,20 @@
   .turiva-desktop-shell[data-sidebar-collapsed="true"] .turiva-sidebar-dunes { display:none; }
 }
 
+/* Página ou cabeçalho branco limitado a 1440px: a cor vai até as pontas da
+   tela, senão sobrava uma faixa cinza de cada lado em monitor grande. */
+@media (min-width: 1024px) { .fundo-cheio { border-image: conic-gradient(#fff 0 0) fill 0 / / 0 100vw; } }
+
+/* Vitrines do PC: as colunas seguem a largura que sobra (com o painel de
+   detalhes aberto cabem menos) e o convite completa a última fileira. */
+.vitrine { container-type: inline-size; }
+.vitrine-grade { --n: 2; display: flex; flex-wrap: wrap; gap: 16px; }
+.vitrine-grade > * { flex: 0 0 calc((100% - (var(--n) - 1) * 16px) / var(--n) - .02px); min-width: 0; }
+.vitrine-grade > .vitrine-convite { flex-grow: 1; }
+@container (min-width: 780px) { .vitrine-grade { --n: 3; } }
+@container (min-width: 1060px) { .vitrine-grade { --n: 4; } }
+@container (min-width: 1440px) { .vitrine-grade { --n: 5; } }
+
 @media (min-width: 1024px) {
   .turiva-guide-hero { background: linear-gradient(120deg,#fffdfa 45%,#fff0df 100%); }
 }

@@ -64,9 +64,9 @@ function MiniTourCard({ tour, isFav, onToggleFav, gradient, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="group text-left bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all"
+      className="group text-left bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
     >
-      <div className="relative h-36 overflow-hidden">
+      <div className="relative aspect-[16/10] overflow-hidden">
         {tour?.cover_image_url ? (
           <img src={tour.cover_image_url} alt={tour.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
         ) : (
@@ -80,8 +80,8 @@ function MiniTourCard({ tour, isFav, onToggleFav, gradient, onClick }) {
           <Heart size={14} className={isFav ? 'fill-red-500 text-red-500' : 'text-gray-500'} />
         </button>
       </div>
-      <div className="p-3.5">
-        <p className="font-bold text-gray-900 text-[13px] leading-tight line-clamp-1">{tour?.name}</p>
+      <div className="p-3.5 flex flex-1 flex-col">
+        <p className="font-bold text-gray-900 text-[15px] leading-tight line-clamp-1">{tour?.name}</p>
         <div className="flex items-center gap-2 text-[11px] text-gray-400 mt-1">
           {tour?.duration_hours && (
             <span className="inline-flex items-center gap-1"><Clock size={11} />{duracao(tour.duration_hours)}</span>
@@ -90,7 +90,7 @@ function MiniTourCard({ tour, isFav, onToggleFav, gradient, onClick }) {
             <span className="inline-flex items-center gap-1"><Star size={11} className="text-amber-400 fill-amber-400" />{tour.rating_average}</span>
           )}
         </div>
-        <div className="mt-2.5 pt-2.5 border-t border-gray-50 flex items-end justify-between gap-2">
+        <div className="mt-auto pt-2.5 border-t border-gray-50 flex items-end justify-between gap-2">
           {precoEntrada ? (
             <div>
               <p className="text-[10px] text-gray-400 leading-none">{t('homePg.fromLabel')}</p>
@@ -114,9 +114,9 @@ function RouteMiniCard({ route, gradient, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="group text-left bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all"
+      className="group text-left bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
     >
-      <div className="relative h-36 overflow-hidden">
+      <div className="relative aspect-[16/10] overflow-hidden">
         {route.cover_image_url ? (
           <img
             src={route.cover_image_url} alt="" loading="lazy"
@@ -131,11 +131,11 @@ function RouteMiniCard({ route, gradient, onClick }) {
           {t('homePg.transferBadge')}
         </span>
       </div>
-      <div className="p-3.5">
-        <p className="font-bold text-gray-900 text-[13px] leading-tight line-clamp-2">
+      <div className="p-3.5 flex flex-1 flex-col">
+        <p className="font-bold text-gray-900 text-[15px] leading-tight line-clamp-2">
           {route.origin_name} → {route.destination_name}
         </p>
-        <div className="mt-2.5 pt-2.5 border-t border-gray-50 flex items-end justify-between gap-2">
+        <div className="mt-auto pt-2.5 border-t border-gray-50 flex items-end justify-between gap-2">
           {price > 0 ? (
             <div>
               <p className="text-[10px] text-gray-400 leading-none">{t('homePg.privateFromLabel')}</p>
@@ -209,13 +209,13 @@ function FeaturedCard({ tour, tag, gradient, isFav, onToggleFav, onClick }) {
 }
 
 // Card do mosaico (PC): foto ocupando tudo, texto em branco por cima.
-function MosaicoCard({ tour, grande, tag, gradient, isFav, onToggleFav, onClick }) {
+function MosaicoCard({ tour, grande, largo, tag, gradient, isFav, onToggleFav, onClick }) {
   const { t } = useTranslation()
   const precoEntrada = precoDeEntrada(tour)
   return (
     <div onClick={onClick} role="button" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
-      className={`group relative cursor-pointer overflow-hidden rounded-3xl shadow-sm hover:shadow-xl transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40 ${grande ? 'col-span-2 row-span-2' : ''}`}>
+      className={`group relative cursor-pointer overflow-hidden rounded-3xl shadow-sm hover:shadow-xl transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40 ${grande ? 'col-span-2 row-span-2' : largo ? 'col-span-2' : ''}`}>
       {tour?.cover_image_url
         ? <img src={tour.cover_image_url} alt={tour.name} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
         : <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`} />}
@@ -228,10 +228,10 @@ function MosaicoCard({ tour, grande, tag, gradient, isFav, onToggleFav, onClick 
       <div className={`absolute inset-x-0 bottom-0 ${grande ? 'p-7' : 'p-5'}`}>
         <h3 className={`text-white font-extrabold leading-tight drop-shadow ${grande ? 'text-[30px] 2xl:text-[34px]' : 'text-[18px] line-clamp-2'}`}>{tour?.name}</h3>
         {grande && tour?.short_description && <p className="text-white/85 text-[14px] mt-2 line-clamp-2 max-w-[520px]">{tour.short_description}</p>}
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-white text-[14px] font-bold">
+        <div className="mt-3 flex items-end justify-between gap-3">
+          <span className="text-white text-[14px] font-bold whitespace-nowrap">
             {precoEntrada
-              ? <>{t('homePg.fromLabel')} <span className="text-[18px]">{fmtPrice(precoEntrada.valor)}</span></>
+              ? <><span className="block text-[11px] font-semibold leading-none text-white/80">{t('homePg.fromLabel')}</span><span className="text-[18px] leading-tight">{fmtPrice(precoEntrada.valor)}</span></>
               : <span className="text-orange-300">{ehSobCotacao(tour) ? t('toursPg.card.quoteOnly') : t('homePg.checkPrices')}</span>}
           </span>
           <span className="inline-flex items-center gap-1.5 bg-white text-gray-900 group-hover:bg-brand group-hover:text-white font-bold text-[13px] rounded-full px-4 py-2 transition-colors shrink-0">
@@ -452,7 +452,7 @@ export default function HomeDesktop() {
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/35 to-black/0" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/55 via-transparent to-black/20" />
 
-        <div className="w-full max-w-[2000px] mx-auto px-6 2xl:px-10 pt-16 2xl:pt-20 pb-36">
+        <div className="w-full max-w-[1760px] mx-auto px-6 2xl:px-10 pt-16 2xl:pt-20 pb-36">
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white text-[13px] font-semibold px-3.5 py-1.5">
             <MapPin size={14} className="text-orange-300" /> {t('homePg.heroEyebrow', { place: placeName })}
           </span>
@@ -482,7 +482,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── BARRA DE BUSCA (sobe por cima da foto) ── */}
-      <div className="relative z-30 w-full max-w-[2000px] mx-auto px-6 2xl:px-10 -mt-24">
+      <div className="relative z-30 w-full max-w-[1760px] mx-auto px-6 2xl:px-10 -mt-24">
         <div className="flex items-end gap-1.5 pl-2">
           {[
             ['passeios', Compass, t('homePg.toursCardTitle')],
@@ -589,7 +589,7 @@ export default function HomeDesktop() {
       </div>
 
       {/* ── SEU PRÓXIMO PASSEIO COMEÇA AQUI ─────────────────── */}
-      <section className="mt-12 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-12 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="flex items-end justify-between gap-6 mb-5">
           <div>
             <h2 className="flex items-center gap-2.5 text-[28px] font-extrabold text-gray-900 leading-tight">
@@ -644,12 +644,15 @@ export default function HomeDesktop() {
           </div>
         ) : (
           // Mosaico: o primeiro passeio em destaque grande, os outros ao lado.
-          <div className={`grid gap-4 h-[520px] 2xl:h-[600px] ${featuredList.length >= 5 ? 'grid-cols-4 grid-rows-2' : featuredList.length >= 3 ? 'grid-cols-3 grid-rows-2' : 'grid-cols-2 grid-rows-1'}`}>
+          // Loja com poucos serviços: 4 fecham o mosaico com o último largo; 1 ou
+          // 2 ficam lado a lado, sem mosaico.
+          <div className={`grid gap-4 ${featuredList.length < 3 ? `h-[380px] ${featuredList.length === 2 ? 'grid-cols-2' : ''}` : `h-[520px] 2xl:h-[600px] grid-rows-2 ${featuredList.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}`}>
             {featuredList.map((tour, i) => (
               <MosaicoCard
                 key={tour.id}
                 tour={tour}
-                grande={i === 0}
+                grande={i === 0 && featuredList.length > 2}
+                largo={i === 3 && featuredList.length === 4}
                 tag={tagFor(tour, tour?.categories?.name || null)}
                 gradient={FALLBACK_GRADIENTS[i % FALLBACK_GRADIENTS.length]}
                 isFav={favs?.has?.(tour.id)}
@@ -662,7 +665,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── COMO FUNCIONA ─────────────────────────────────────── */}
-      <section className="mt-12 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-12 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="rounded-3xl bg-white border border-gray-100 shadow-sm p-8 2xl:p-10 grid grid-cols-[minmax(0,.8fr)_minmax(0,2fr)] gap-10 items-center">
           <div>
             <p className="text-brand text-[12px] font-bold uppercase tracking-[.18em]">{t('homePg.howEyebrow')}</p>
@@ -683,7 +686,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── SERVIÇOS EM DESTAQUE (passeios + rotas de transfer) ── */}
-      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-8 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="flex items-end justify-between mb-5">
           <div>
             <h2 className="text-[24px] font-extrabold text-gray-900">{t('homePg.featuredServicesTitle')}</h2>
@@ -698,7 +701,8 @@ export default function HomeDesktop() {
             {t('homePg.comingSoonTours')}
           </div>
         ) : (
-          <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="vitrine">
+          <div className="vitrine-grade">
             {gridRest.map((tour, i) => (
               <MiniTourCard
                 key={tour.id}
@@ -720,35 +724,28 @@ export default function HomeDesktop() {
                   ...(ehSobCotacao(r) ? { cotacaoRotaId: r.id } : {}) } })}
               />
             ))}
-            {/* Fecha a última fileira: com 1 ou 2 cartões sobrando, um cartão
-                ficava sozinho num canto da grade de 3. O convite ocupa o resto
-                da fileira e leva ao catálogo completo. */}
-            {(() => {
-              const sobra = (gridRest.length + featuredRoutes.length) % 3
-              if (!sobra) return null
-              return (
-                <Link
-                  to="/passeios"
-                  className={`${sobra === 1 ? 'col-span-2' : ''} group relative overflow-hidden rounded-2xl border border-dashed border-brand/35 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-7 flex flex-col justify-center hover:border-brand/60 transition-colors`}
-                >
-                  <span className="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center">
-                    <Compass size={20} className="text-brand" />
-                  </span>
-                  <p className="mt-4 text-[20px] font-extrabold text-gray-900 leading-tight">{t('homePg.moreToursTitle', { place: placeShort })}</p>
-                  <p className="mt-1.5 text-[13px] text-gray-500 max-w-[380px]">{t('homePg.moreToursText')}</p>
-                  <span className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-bold text-brand group-hover:gap-2 transition-all">
-                    {t('homePg.viewAllToursLink')} <ArrowRight size={16} />
-                  </span>
-                </Link>
-              )
-            })()}
+            {/* Fecha a última fileira: o convite ocupa o que sobrar dela. */}
+            <Link
+              to="/passeios"
+              className="vitrine-convite group relative overflow-hidden rounded-2xl border border-dashed border-brand/35 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-6 flex flex-col justify-center hover:border-brand/60 transition-colors"
+            >
+              <span className="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center">
+                <Compass size={20} className="text-brand" />
+              </span>
+              <p className="mt-4 text-[18px] font-extrabold text-gray-900 leading-tight">{t('homePg.moreToursTitle', { place: placeShort })}</p>
+              <p className="mt-1.5 text-[13px] text-gray-500 max-w-[380px]">{t('homePg.moreToursText')}</p>
+              <span className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-bold text-brand group-hover:gap-2 transition-all">
+                {t('homePg.viewAllToursLink')} <ArrowRight size={16} />
+              </span>
+            </Link>
+          </div>
           </div>
         )}
       </section>
 
       {/* ── FAIXA DE TRANSFERS ──────────────────────────────── */}
       {routes.length > 0 && (
-      <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-8 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d3b46] via-[#155e75] to-[#1c8ba3] p-10 lg:p-12">
           {/* Ornamentos */}
           <div className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-white/5" />
@@ -790,7 +787,7 @@ export default function HomeDesktop() {
       {/* ── BENEFÍCIOS ───────────────────────────────────────── */}
       {/* `scroll-mt-20` desconta o cabeçalho fixo: sem ele o topo da seção para
           EMBAIXO da barra e o clique em "Sobre nós" parece não ter feito nada. */}
-      <section id="sobre" className="scroll-mt-20 mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section id="sobre" className="scroll-mt-20 mt-8 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="grid grid-cols-4 gap-4">
           {BENEFITS.map(({ icon: Icon, titleKey, descKey }) => (
             <div key={titleKey} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -806,7 +803,7 @@ export default function HomeDesktop() {
 
       {/* ── OPERADORES PARCEIRAS ───────────────────────────── */}
       {partnersDaqui.length > 0 && (
-        <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+        <section className="mt-8 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-11 h-11 rounded-xl bg-teal-50 flex items-center justify-center shrink-0">
@@ -842,7 +839,7 @@ export default function HomeDesktop() {
 
       {/* ── DEPOIMENTOS (REAIS) ──────────────────────────────── */}
       {homeReviews.length > 0 && (
-        <section className="mt-10 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+        <section className="mt-10 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
           <div className="flex items-end justify-between mb-6">
             <div>
               <h2 className="text-[26px] font-extrabold text-gray-900">{t('homePg.testimonialsTitle')}</h2>
@@ -884,7 +881,7 @@ export default function HomeDesktop() {
       )}
 
       {/* ── CTA FINAL ────────────────────────────────────────── */}
-      <section className="mt-10 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+      <section className="mt-10 w-full max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1c8ba3] via-[#0d3b46] to-[#0a2e37] p-10 lg:p-12">
           <div className="absolute -top-16 -right-10 w-64 h-64 rounded-full bg-brand/20 blur-2xl" />
           <div className="relative flex items-center justify-between gap-8">
@@ -914,7 +911,7 @@ export default function HomeDesktop() {
 
       {/* ── FOOTER ───────────────────────────────────────────── */}
       <footer className="mt-16 border-t border-gray-100 pt-10 pb-8 bg-white">
-        <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
+        <div className="max-w-[1760px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="grid grid-cols-4 gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">

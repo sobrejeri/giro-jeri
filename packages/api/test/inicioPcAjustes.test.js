@@ -56,8 +56,10 @@ test('título legível sobre qualquer banner: foto escurecida à esquerda e emba
 })
 
 test('"Serviços em destaque" fecha a fileira com o convite ao catálogo', () => {
-  assert.match(inicio, /const sobra = \(gridRest\.length \+ featuredRoutes\.length\) % 3/)
-  assert.match(inicio, /\$\{sobra === 1 \? 'col-span-2' : ''\}/)
+  // O convite cresce (flex) até a ponta da fileira, com qualquer número de cartões.
+  const css = fs.readFileSync(new URL('../../turista/src/index.css', import.meta.url), 'utf8')
+  assert.match(css, /\.vitrine-grade > \.vitrine-convite \{ flex-grow: 1; \}/)
+  assert.match(inicio, /<div className="vitrine-grade">[\s\S]*className="vitrine-convite /)
   assert.match(inicio, /t\('homePg\.moreToursTitle', \{ place: placeShort \}\)/)
   for (const l of ['pt', 'en', 'es']) {
     assert.ok(locais[l].homePg.moreToursTitle.includes('{{place}}'), `${l}: moreToursTitle`)

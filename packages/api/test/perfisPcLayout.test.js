@@ -24,7 +24,7 @@ test('perfil público no PC no formato do Instagram (foto grande e coluna larga)
   assert.match(pub, /<header className="lg:hidden/)
 })
 
-test('PC: o conteúdo para de crescer em 1440px e fica centralizado', () => {
+test('PC: o conteúdo para de crescer e fica centralizado; a vitrine usa mais largura e a foto do início vai de ponta a ponta', () => {
   const layout = ler('../../turista/src/components/layout/Layout.jsx')
-  assert.match(layout, /lg:pb-0 lg:max-w-\[1440px\] lg:mx-auto/)
+  assert.match(layout, /lg:mx-auto ' \+ \(pathname === '\/' \? '' : vitrine \? 'lg:max-w-\[1760px\]' : 'lg:max-w-\[1440px\]'\)/)
 })

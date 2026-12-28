@@ -146,7 +146,7 @@ export default function Legal() {
 
   return (
     <div className="min-h-full pb-4 lg:pb-10">
-      <header className="bg-white px-4 pt-6 pb-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <header className="fundo-cheio bg-white px-4 pt-6 pb-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div className="max-w-2xl mx-auto">
           <Link to="/perfil" className="inline-flex items-center gap-1.5 text-[13px] text-gray-400 hover:text-gray-600 mb-3">
             <ArrowLeft size={15} /> {t('legalPg.back')}

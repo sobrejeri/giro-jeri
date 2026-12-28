@@ -1,7 +1,7 @@
 import { aceitaCotacao, trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { precoDeEntrada } from '../lib/precoCartao'
@@ -18,7 +18,7 @@ import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import { duracao } from '../lib/formato'
 import {
   Star, Clock, Users, Heart, Minus, Plus, Zap, Search, X,
-  Check, MapPin, Car, ShieldCheck, Bus, Compass, ChevronRight, Sparkles,
+  Check, MapPin, Car, ShieldCheck, Bus, ChevronRight, Sparkles,
 } from 'lucide-react'
 
 const fmtPrice = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR')}`
@@ -84,12 +84,16 @@ function TourCard({ tour, badge, gradient, active, isFav, onToggleFav, onSelect 
 
   return (
     <div
+      id={'passeio-' + tour.id}
       onClick={() => onSelect(tour)}
-      className={`group cursor-pointer bg-white rounded-2xl border shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col ${
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(tour) } }}
+      className={`group scroll-mt-20 cursor-pointer bg-white rounded-2xl border shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all overflow-hidden flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
         active ? 'border-brand ring-2 ring-brand/30 shadow-md' : 'border-gray-100'
       }`}
     >
-      <div className="relative h-44 overflow-hidden">
+      <div className="relative aspect-[4/3] overflow-hidden">
         {tour.cover_image_url ? (
           <img
             src={tour.cover_image_url}
@@ -379,8 +383,8 @@ export default function ToursDesktop() {
     if (ehSobCotacao(tour)) { navigate(linkCotacaoDoPasseio(tour)); return }
     setSelectedId(tour.id)
     setCart({})
-    // Rola o topo do painel à vista em telas menores (o sticky cuida do resto).
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+    // O painel que abre ao lado estreita a grade: o cartão tocado continua à vista.
+    setTimeout(() => document.getElementById('passeio-' + tour.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
   }
 
   // Selo estilo GYG: o 1º da lista é "Mais recomendado"; demais usam a 1ª tag.
@@ -425,6 +429,19 @@ export default function ToursDesktop() {
     navigate('/carrinho')
   }
 
+  // Último cartão da vitrine: completa a fileira e leva à cotação sob medida.
+  const convite = aceitaCotacao() && !searchTerm.trim() ? (
+    <button
+      onClick={() => navigate('/passeio-personalizado')}
+      className="vitrine-convite group min-h-[150px] rounded-2xl border border-dashed border-brand/40 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-6 text-left flex flex-col justify-center hover:border-brand transition-colors"
+    >
+      <span className="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center"><Sparkles size={19} className="text-brand" /></span>
+      <span className="mt-4 block text-[17px] font-extrabold text-gray-900 leading-tight">{t('toursPg.inviteTitle')}</span>
+      <span className="mt-1.5 block max-w-[340px] text-[13px] leading-relaxed text-gray-500">{t('toursPg.inviteText')}</span>
+      <span className="mt-3 inline-flex items-center gap-1 text-[14px] font-bold text-brand">{t('toursPg.askCustomTour')} <ChevronRight size={16} className="group-hover:translate-x-0.5 transition-transform" /></span>
+    </button>
+  ) : null
+
   return (
     <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-6">
       {/* ── Cabeçalho ─────────────────────────────────────── */}
@@ -443,23 +460,23 @@ export default function ToursDesktop() {
         {/* Montar meu passeio (cotação sob medida) — mesmo CTA da vitrine mobile */}
         {aceitaCotacao() && <button
           onClick={() => navigate('/passeio-personalizado')}
-          className="shrink-0 flex items-center gap-3 bg-gradient-to-r from-brand/10 to-brand/5 border border-brand/20 rounded-2xl pl-3 pr-4 py-2.5 text-left hover:border-brand/40 active:scale-[0.99] transition-all"
+          className="shrink-0 flex items-center gap-3 bg-white border border-gray-200 rounded-2xl pl-3 pr-4 py-2.5 text-left shadow-sm hover:border-brand/50 hover:shadow-md active:scale-[0.99] transition-all"
         >
-          <div className="w-9 h-9 rounded-xl bg-brand/15 flex items-center justify-center shrink-0">
-            <Sparkles size={16} className="text-brand" />
-          </div>
-          <div>
-            <p className="text-[13px] font-bold text-gray-900 leading-tight">Montar meu passeio</p>
-            <p className="text-[11px] text-gray-500 leading-tight mt-0.5">Monte o roteiro e receba um valor sob medida.</p>
-          </div>
+          <span className="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
+            <Sparkles size={18} />
+          </span>
+          <span>
+            <span className="block text-[14px] font-bold text-gray-900 leading-tight">{t('toursPg.askCustomTour')}</span>
+            <span className="block text-[12px] text-gray-500 leading-tight mt-0.5">{t('toursPg.customShort')}</span>
+          </span>
           <ChevronRight size={18} className="text-brand shrink-0" />
         </button>}
       </div>
 
-      {/* ── Duas colunas: lista à esquerda, detalhes à direita ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
-        {/* ── ESQUERDA: escolha seu passeio ── */}
-        <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+      {/* ── A vitrine usa a tela toda; os detalhes abrem ao lado quando o
+             cliente escolhe um passeio (vazio, o painel só ocupava espaço) ── */}
+      <div className={`grid gap-5 mt-5 items-start ${selectedTour ? 'grid-cols-[minmax(0,1fr)_350px] 2xl:grid-cols-[minmax(0,1fr)_380px]' : 'grid-cols-1'}`}>
+        <section className="vitrine min-w-0">
           {landingTour && (
             <article className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white">
               {landingTour.cover_image_url && <img src={landingTour.cover_image_url} alt={landingTour.name} className="w-full aspect-[16/7] object-cover"/>}
@@ -482,63 +499,51 @@ export default function ToursDesktop() {
               </div>
             </article>
           )}
-          <div className="flex items-baseline justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">{t('toursPg.chooseTour')}</h2>
-              <p className="text-[13px] text-gray-500 mt-0.5">{t('toursPg.chooseTourSub')}</p>
+          {/* Busca, categorias e contagem numa barra só */}
+          <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
+            <div className="relative w-full max-w-[340px]">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={t('toursPg.searchPlaceholder')}
+                aria-label={t('toursPg.searchPlaceholder')}
+                className="w-full h-11 pl-10 pr-9 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  aria-label={t('toursPg.page.clearSearchAria')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                >
+                  <X size={14} className="text-gray-400" />
+                </button>
+              )}
             </div>
-          </div>
-
-          {/* Busca */}
-          <div className="relative mt-4">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={t('toursPg.searchPlaceholder')}
-              className="w-full pl-10 pr-9 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                aria-label={t('toursPg.page.clearSearchAria')}
-                className="absolute right-3 top-1/2 -translate-y-1/2"
-              >
-                <X size={14} className="text-gray-400" />
-              </button>
+            {/* Com uma categoria só, o filtro não separa nada. */}
+            {cats.length > 1 && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {[['', t('toursPg.page.allCategories')], ...cats].map(([id, name]) => (
+                  <button
+                    key={id || 'todas'}
+                    aria-pressed={category === id}
+                    onClick={() => setCategory(category === id ? '' : id)}
+                    className={`h-9 px-4 rounded-full text-[13px] font-bold border transition-colors ${
+                      category === id ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!isLoading && (
+              <p className="ml-auto pr-1 text-[13px] text-gray-500 whitespace-nowrap">
+                <span className="font-bold text-gray-900">{list.length}</span>{' '}
+                {list.length === 1 ? t('toursPg.page.result') : t('toursPg.page.results')}
+              </p>
             )}
           </div>
-
-          {/* Chips de categoria */}
-          <div className="flex items-center gap-2 mt-3 overflow-x-auto scrollbar-hide pb-1">
-            <button
-              onClick={() => setCategory('')}
-              className={`shrink-0 px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${
-                !category ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              {t('toursPg.page.allCategories')}
-            </button>
-            {cats.map(([id, name]) => (
-              <button
-                key={id}
-                onClick={() => setCategory(category === id ? '' : id)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${
-                  category === id ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
-                }`}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-
-          {/* Contagem */}
-          {!isLoading && (
-            <p className="text-[13px] text-gray-500 mt-4 mb-3">
-              <span className="font-bold text-gray-900">{list.length}</span>{' '}
-              {list.length === 1 ? t('toursPg.page.result') : t('toursPg.page.results')} · {region?.name || 'Jericoacoara'}
-            </p>
-          )}
 
           {/* Grade de cards */}
           {isLoading ? (
@@ -556,7 +561,7 @@ export default function ToursDesktop() {
           ) : (
             <>
               {tradList.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4 min-[2300px]:grid-cols-5 gap-4">
+                <div className="vitrine-grade">
                   {tradList.map((tr, i) => (
                     <TourCard
                       key={tr.id}
@@ -569,16 +574,17 @@ export default function ToursDesktop() {
                       onSelect={selectTour}
                     />
                   ))}
+                  {!secoesDeCategoria.length && convite}
                 </div>
               )}
 
-              {secoesDeCategoria.map((cat) => (
+              {secoesDeCategoria.map((cat, n) => (
                 <div key={cat.id}>
-                  <div className="mt-8 mb-3">
-                    <h3 className="text-[17px] font-extrabold text-gray-900">{cat.nome}</h3>
+                  <div className={`mb-3 ${n || tradList.length ? 'mt-8' : ''}`}>
+                    <h2 className="text-[19px] font-extrabold text-gray-900">{cat.nome}</h2>
                     <p className="text-[13px] text-gray-500 mt-0.5">{t('toursPg.categorySection.subtitle')}</p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4 min-[2300px]:grid-cols-5 gap-4">
+                  <div className="vitrine-grade">
                     {cat.passeios.map((tour, i) => (
                       <TourCard
                         key={tour.id}
@@ -590,6 +596,7 @@ export default function ToursDesktop() {
                         onSelect={selectTour}
                       />
                     ))}
+                    {n === secoesDeCategoria.length - 1 && convite}
                   </div>
                 </div>
               ))}
@@ -597,23 +604,19 @@ export default function ToursDesktop() {
           )}
         </section>
 
-        {/* ── DIREITA: detalhes do passeio (sticky) ── */}
-        <aside className="lg:sticky lg:top-20">
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <p className="text-[18px] font-bold text-gray-900">{t('toursPg.tourDetails')}</p>
-            <p className="text-[13px] text-gray-500 mb-4">{t('toursPg.tourDetailsSub')}</p>
-
-            {!selectedTour ? (
-              /* Estado vazio */
-              <div className="py-12 text-center">
-                <div className="w-14 h-14 rounded-2xl bg-brand/10 flex items-center justify-center mx-auto mb-3">
-                  <Compass size={26} className="text-brand" />
-                </div>
-                <p className="text-[13px] text-gray-500 max-w-[240px] mx-auto leading-relaxed">
-                  {t('toursPg.selectTourPrompt')}
-                </p>
+        {/* ── Detalhes do passeio escolhido (acompanham a rolagem) ── */}
+        {selectedTour && <aside className="sticky top-20">
+          <div className="max-h-[calc(100vh-96px)] overflow-y-auto overscroll-contain scrollbar-thin bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[18px] font-bold text-gray-900 leading-tight">{t('toursPg.tourDetails')}</p>
+                <p className="text-[13px] text-gray-500 mt-0.5">{t('toursPg.tourDetailsSub')}</p>
               </div>
-            ) : quoteOnly ? (
+              <button onClick={() => setSelectedId(null)} aria-label={t('toursPg.closeDetails')} title={t('toursPg.closeDetails')}
+                className="w-9 h-9 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"><X size={16} /></button>
+            </div>
+
+            {quoteOnly ? (
               <div className="space-y-3">
                 <h2 className="font-bold text-gray-900">{selectedTour.name}</h2>
                 <p className="text-sm text-gray-600">Passeio sob cotação. Consulte os detalhes do roteiro e solicite um orçamento personalizado.</p>
@@ -642,6 +645,7 @@ export default function ToursDesktop() {
                         <span className="text-[12px] text-gray-400">{selectedTour.categories.name}</span>
                       )}
                     </div>
+                    {!landingTour && <Link to={'/passeios/' + selectedTour.id} className="mt-1 inline-block text-[12px] font-bold text-brand hover:underline">{t('toursPg.fullDetails')}</Link>}
                   </div>
                 </div>
 
@@ -668,7 +672,7 @@ export default function ToursDesktop() {
                 )}
 
                 {/* Data | Pessoas */}
-                <div className="grid grid-cols-2 gap-3 mt-3">
+                <div className="grid grid-cols-[1.15fr_1fr] gap-3 mt-3">
                   <div>
                     <label className="text-[11px] text-gray-400 font-semibold">{t('toursPg.dateLabel')}</label>
                     <div className="mt-1 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-brand">
@@ -848,7 +852,7 @@ export default function ToursDesktop() {
               </>
             )}
           </div>
-        </aside>
+        </aside>}
       </div>
 
       <OriginPicker

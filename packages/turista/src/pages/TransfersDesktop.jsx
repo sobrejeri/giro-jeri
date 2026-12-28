@@ -61,7 +61,7 @@ function RouteCard({ route, bg, active, onSelect }) {
         active ? 'border-brand ring-2 ring-brand/30 shadow-md' : 'border-gray-100 hover:shadow-md hover:border-gray-200'
       }`}
     >
-      <div className="relative h-[130px] overflow-hidden">
+      <div className="relative aspect-[16/10] overflow-hidden">
         {route.cover_image_url ? (
           <img
             src={route.cover_image_url} alt="" loading="lazy"
@@ -220,6 +220,9 @@ export default function TransfersDesktop() {
   // categoria cadastrada no admin, então criar uma categoria nova (lancha, 4x4)
   // já nomeia a vitrine dela.
   const routes = useMemo(() => todasRotas.filter(r => !r.transfers?.is_exclusive), [todasRotas])
+  // Loja que só faz exclusivos (ex.: só helicóptero): origem, destino e busca
+  // passam a usar as rotas deles, senão os seletores ficavam vazios.
+  const rotasDoSeletor = routes.length ? routes : todasRotas
   const categoriasExclusivas = useMemo(() => {
     const porId = new Map()
     for (const r of todasRotas.filter(r => r.transfers?.is_exclusive)) {
@@ -273,8 +276,8 @@ export default function TransfersDesktop() {
     // Sem id — origem/destino vieram dos seletores ou da busca da home. Procura
     // só entre as COMUNS: rota exclusiva só se escolhe pelo cartão dela, senão
     // um par de nomes ambíguo poderia cair no voo sem ninguém ter pedido.
-    return routes.find(r => r.origin_name === origin && r.destination_name === dest)
-  }, [todasRotas, routes, routeId, origin, dest])
+    return rotasDoSeletor.find(r => r.origin_name === origin && r.destination_name === dest && !ehSobCotacao(r))
+  }, [todasRotas, rotasDoSeletor, routeId, origin, dest])
 
   // Veículos: com a rota escolhida, usa os que ATENDEM aquela rota. O endereço
   // `/routes/:id/vehicles` cruza a matriz veículo × rota E o modal da categoria
@@ -312,21 +315,21 @@ export default function TransfersDesktop() {
 
   // Origem padrão quando as rotas carregam (prefere Jericoacoara)
   useEffect(() => {
-    if (origin || !routes.length) return
-    const opts = [...new Set(routes.map(r => r.origin_name))]
+    if (origin || !rotasDoSeletor.length) return
+    const opts = [...new Set(rotasDoSeletor.map(r => r.origin_name))]
     setOrigin(opts.find(o => /jeri/i.test(o)) || opts[0] || '')
-  }, [routes, origin])
+  }, [rotasDoSeletor, origin])
 
   const origins = useMemo(() => {
-    const set = new Set(routes.map(r => r.origin_name))
+    const set = new Set(rotasDoSeletor.map(r => r.origin_name))
     if (origin) set.add(origin)
     return [...set]
-  }, [routes, origin])
+  }, [rotasDoSeletor, origin])
   const dests = useMemo(() => {
-    const set = new Set(routes.filter(r => r.origin_name === origin).map(r => r.destination_name))
+    const set = new Set(rotasDoSeletor.filter(r => r.origin_name === origin).map(r => r.destination_name))
     if (dest) set.add(dest)
     return [...set]
-  }, [routes, origin, dest])
+  }, [rotasDoSeletor, origin, dest])
 
   // Rotas populares — derivadas do catálogo real (aeroporto e Fortaleza primeiro)
   const popularRoutes = useMemo(() => {
@@ -556,6 +559,19 @@ export default function TransfersDesktop() {
     { icon: Headphones,  title: t('transfersPg.trust.support.title'),     desc: t('transfersPg.trust.support.desc') },
   ]
 
+  // Último cartão da vitrine: completa a fileira e leva ao translado sob medida.
+  const convite = aceitaCotacao() && !search.trim() ? (
+    <button
+      onClick={pedirPersonalizado}
+      className="vitrine-convite group min-h-[150px] rounded-2xl border border-dashed border-brand/40 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-6 text-left flex flex-col justify-center hover:border-brand transition-colors"
+    >
+      <span className="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center"><Zap size={19} className="text-brand" /></span>
+      <span className="mt-4 block text-[17px] font-extrabold text-gray-900 leading-tight">{t('toursPg.inviteTitle')}</span>
+      <span className="mt-1.5 block max-w-[340px] text-[13px] leading-relaxed text-gray-500">{t('transfersPg.customIntroDesktop')}</span>
+      <span className="mt-3 inline-flex items-center gap-1 text-[14px] font-bold text-brand">{t('transfersPg.modeCustom')} <ChevronRight size={16} className="group-hover:translate-x-0.5 transition-transform" /></span>
+    </button>
+  ) : null
+
   return (
     <div className="max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10 py-6">
       <nav className="flex items-center gap-1.5 text-[13px] text-gray-400 mb-1.5">
@@ -587,85 +603,84 @@ export default function TransfersDesktop() {
         <div className="mt-6 max-w-2xl"><NadaProntoNaCidade cidade={region?.name} aoPedir={aceitaCotacao() ? pedirPersonalizado : null} /></div>
       )}
       {mode === 'rota' && !semRotas && (
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)_350px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-5 mt-5 items-start">
           {/* ── ESQUERDA: escolha sua rota ── */}
-          <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-            <div className="flex items-baseline justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">{t('transfersPg.chooseRoute', 'Escolha sua rota')}</h2>
-                <p className="text-[13px] text-gray-500 mt-0.5">{t('transfersPg.chooseRouteSub', 'Transfers privativos com operadores locais')}</p>
+          <section className="vitrine min-w-0">
+            {/* Busca, locais de saída e "ver todas" numa barra só */}
+            <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm">
+              <div className="relative w-full max-w-[340px]">
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder={t('transfersPg.searchOriginDest', 'Buscar origem ou destino')}
+                  aria-label={t('transfersPg.searchOriginDest', 'Buscar origem ou destino')}
+                  className="w-full h-11 pl-10 pr-3 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
+                />
               </div>
-              {routes.length > 0 && (
+              {routes.length > popularRoutes.length && (
                 <button
                   onClick={() => { setShowAllRoutes(v => !v); setRouteOrigin('') }}
-                  className="text-[13px] font-bold text-brand hover:text-brand-600 shrink-0 flex items-center gap-1"
+                  className="ml-auto pr-1 text-[13px] font-bold text-brand hover:text-brand-600 shrink-0 flex items-center gap-1"
                 >
                   {showAllRoutes ? t('transfersPg.seeLess') : t('transfersPg.seeAllRoutes', { total: routes.length })}
                   {!showAllRoutes && <span aria-hidden>→</span>}
                 </button>
               )}
-            </div>
-
-            {/* Busca */}
-            <div className="relative mt-4">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder={t('transfersPg.searchOriginDest', 'Buscar origem ou destino')}
-                className="w-full pl-10 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
-              />
-            </div>
-
-            {/* Filtros por local de saída */}
-            {originOptions.length > 1 && (
-              <div className="flex flex-wrap gap-2 mt-3">
-                <button
-                  onClick={() => { setRouteOrigin(''); setShowAllRoutes(false) }}
-                  className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${routeOrigin === '' ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
-                >
-                  {t('transfersPg.originFilterAll')}
-                </button>
-                {originOptions.map(({ name, count }) => (
+              {/* Filtros por local de saída */}
+              {originOptions.length > 1 && (
+                <div className="flex w-full flex-wrap gap-2">
                   <button
-                    key={name}
-                    onClick={() => { setRouteOrigin(v => (v === name ? '' : name)); setShowAllRoutes(false) }}
-                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${routeOrigin === name ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+                    aria-pressed={routeOrigin === ''}
+                    onClick={() => { setRouteOrigin(''); setShowAllRoutes(false) }}
+                    className={`h-9 px-4 rounded-full text-[13px] font-bold border transition-colors ${routeOrigin === '' ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
                   >
-                    {shortPlace(name)}{' '}
-                    <span className={routeOrigin === name ? 'text-white/70' : 'text-gray-400'}>{count}</span>
+                    {t('transfersPg.originFilterAll')}
                   </button>
-                ))}
-              </div>
-            )}
+                  {originOptions.map(({ name, count }) => (
+                    <button
+                      key={name}
+                      aria-pressed={routeOrigin === name}
+                      onClick={() => { setRouteOrigin(v => (v === name ? '' : name)); setShowAllRoutes(false) }}
+                      className={`h-9 px-4 rounded-full text-[13px] font-bold border transition-colors ${routeOrigin === name ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+                    >
+                      {shortPlace(name)}{' '}
+                      <span className={routeOrigin === name ? 'text-white/70' : 'text-gray-400'}>{count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Grade de rotas */}
-            <div className="mt-4">
+            <div>
               {routesToShow.length === 0 && categoriasExclusivasShown.length === 0 ? (
                 <p className="text-[13px] text-gray-400 text-center py-10">
                   {search.trim() ? t('transfersPg.noRoutesSearch', 'Nenhuma rota encontrada para essa busca.') : t('transfersPg.noRoutesFromHere')}
                 </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[2300px]:grid-cols-4 gap-4">
+              ) : routesToShow.length > 0 && (
+                <div className="vitrine-grade">
                   {routesToShow.map((r, i) => (
                     <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                   ))}
+                  {!categoriasExclusivasShown.some(c => c.rotas.some(bateBusca)) && convite}
                 </div>
               )}
 
-              {categoriasExclusivasShown.map((cat) => {
+              {categoriasExclusivasShown.map((cat, n) => {
                 const rotasCat = cat.rotas.filter(bateBusca)
                 if (!rotasCat.length) return null
                 return (
-                  <div key={cat.id} className="mt-6">
+                  <div key={cat.id} className={n || routesToShow.length ? 'mt-8' : ''}>
                     <div className="flex items-baseline gap-2 mb-3">
-                      <h3 className="text-[15px] font-bold text-gray-900">{cat.nome}</h3>
+                      <h2 className="text-[19px] font-extrabold text-gray-900">{cat.nome}</h2>
                       <span className="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-full">{t('transfersPg.exclusiveBadge')}</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 min-[2300px]:grid-cols-4 gap-4">
+                    <div className="vitrine-grade">
                       {rotasCat.map((r, i) => (
                         <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                       ))}
+                      {n === categoriasExclusivasShown.length - 1 && convite}
                     </div>
                   </div>
                 )
@@ -675,7 +690,7 @@ export default function TransfersDesktop() {
 
           {/* ── DIREITA: detalhes da viagem (sticky) ── */}
           <aside className="lg:sticky lg:top-20">
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+            <div className="max-h-[calc(100vh-96px)] overflow-y-auto overscroll-contain scrollbar-thin bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
               <p className="text-[18px] font-bold text-gray-900">{t('transfersPg.tripDetails', 'Detalhes da viagem')}</p>
               <p className="text-[13px] text-gray-500 mb-4">{t('transfersPg.tripDetailsSub', 'Personalize seu transfer')}</p>
 
@@ -717,7 +732,7 @@ export default function TransfersDesktop() {
               )}
 
               {/* Data | Horário */}
-              <div className="grid grid-cols-2 gap-3 mt-3">
+              <div className="grid grid-cols-[1.15fr_1fr] gap-3 mt-3">
                 <div>
                   <label className="text-[11px] text-gray-400 font-semibold">{t('transfersPg.dateLabel')}</label>
                   <div className="mt-1 border border-gray-200 rounded-xl px-3 py-2.5 focus-within:border-brand">
@@ -765,8 +780,8 @@ export default function TransfersDesktop() {
                 </p>
               )}
 
-              {/* Escolha o veículo */}
-              {vehicles.length > 0 && (
+              {/* Escolha o veículo — só com a rota escolhida: cada rota tem os seus */}
+              {matched && vehicles.length > 0 && (
                 <div className="mt-4">
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide mb-2">{t('transfersPg.chooseVehicle', 'Escolha o veículo')}</p>
                   <div className="border border-gray-100 rounded-xl divide-y divide-gray-50 overflow-hidden">
@@ -788,7 +803,7 @@ export default function TransfersDesktop() {
               <div className="border-t border-gray-100 mt-4 pt-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <p className="text-[13px] text-gray-500">{t('transfersPg.privateTransfer', 'Transfer privativo')}</p>
-                  <p className="text-[13px] font-semibold text-gray-800">{cartTotal ? `R$ ${cartTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '—'}</p>
+                  <p className="text-[13px] font-semibold text-gray-800">{matched && cartTotal ? `R$ ${cartTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '—'}</p>
                 </div>
                 {seasonAddition > 0 && (
                   <div className="flex items-center justify-between">
@@ -799,7 +814,7 @@ export default function TransfersDesktop() {
                 <div className="flex items-end justify-between pt-1">
                   <div>
                     <p className="text-[14px] font-bold text-gray-900">{t('transfersPg.estimatedTotal', 'Total estimado')}</p>
-                    {cartItems.length > 0 && (
+                    {matched && cartItems.length > 0 && (
                       <p className="text-[11px] text-gray-400">
                         {(() => {
                           const nv = cartItems.reduce((s, { qty }) => s + qty, 0)
@@ -811,7 +826,7 @@ export default function TransfersDesktop() {
                     )}
                   </div>
                   <p className={`text-[24px] font-extrabold ${canBook ? 'text-brand' : 'text-gray-400'}`}>
-                    R$ {(grandTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    {matched ? `R$ ${(grandTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '—'}
                   </p>
                 </div>
               </div>

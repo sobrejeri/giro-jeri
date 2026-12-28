@@ -17,7 +17,7 @@ export default function DiscoverVillage(){
   // Celular e PC iguais: fundo branco e abas sublinhadas, como no Instagram.
   // No PC as abas ficam do tamanho do texto, alinhadas à esquerda.
   const tabClass=active=>'flex flex-1 items-center justify-center gap-1.5 h-11 text-[14px] font-semibold border-b-2 -mb-px transition-colors lg:flex-none lg:px-5 lg:h-12 lg:text-[15px] '+(active?'border-gray-900 text-gray-900':'border-transparent text-gray-400 hover:text-gray-700')
-  return <div className="min-h-full bg-white lg:min-h-[calc(100vh-56px)]">
+  return <div className="fundo-cheio min-h-full bg-white lg:min-h-[calc(100vh-56px)]">
     <nav aria-label="Descubra a Vila: seções" className="max-w-5xl lg:max-w-[2000px] mx-auto lg:px-6 2xl:px-10 pt-3 lg:pt-3">
       {/* Título da aba no celular (no PC o título vem da própria tela). */}
       <div className="relative lg:hidden px-4 mb-1.5">

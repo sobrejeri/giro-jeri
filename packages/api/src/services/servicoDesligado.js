@@ -4,9 +4,10 @@
 // ligado. Não passam por aqui: o que a própria agência criou, os pedidos da loja
 // dela e o que ela já aceitou. Falha de leitura nunca esconde pedido.
 import { supabase } from '../supabase.js';
+import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { servicosDoOperador } from './prioridadeAgencia.js';
 
-export const SERVICO_DESLIGADO = 'Você desligou este serviço na tela Serviços. Ligue de novo para atender os pedidos dele.';
+export const SERVICO_DESLIGADO = 'Este serviço está desligado na sua agência. Ligue em Serviços ou, se for a modalidade, em Meu catálogo → Veículos para atender os pedidos dele.';
 export const PEDIDO_COM_DESLIGADO = 'Este pedido tem um serviço que você desligou na tela Serviços. Ligue de novo para aceitar o pedido inteiro.';
 
 const chave = (s) => `${s.service_type}:${s.service_id}`;
@@ -81,19 +82,23 @@ export async function reservasDesligadas(reservas, operatorId, db = supabase, { 
 }
 
 // O mesmo para as cotações. Set(cotacao.id). Sob medida (sem passeio nem rota do
-// catálogo) não tem chave em Serviços: continua chegando. O que ela já respondeu
-// fica. Na ida e volta, só a ida guarda a rota: a volta acompanha.
+// catálogo) não tem chave em Serviços: segue só a modalidade (quem só voa não
+// recebe pedido de buggy). O que ela já respondeu fica. Na ida e volta, só a ida
+// guarda a rota: a volta acompanha.
 export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
-  const [service_type, tabela, coluna] = tipo === 'passeio' ? ['tour', 'tour_quotes', 'tour_id'] : ['transfer', 'transfer_quotes', 'route_id'];
+  const [service_type, tabela, coluna, mais] = tipo === 'passeio' ? ['tour', 'tour_quotes', 'tour_id', ', vehicle_type'] : ['transfer', 'transfer_quotes', 'route_id', ''];
   const lista = unicos(ids);
   if (!lista.length) return new Set();
   try {
-    const off = await desligadosDe(operatorId, db);
-    if (![...off].some((k) => k.startsWith(service_type))) return new Set();
+    const [off, fora] = await Promise.all([desligadosDe(operatorId, db), modaisDesligados([operatorId], db)]), semMeio = fora.get(operatorId);
+    if (!semMeio && ![...off].some((k) => k.startsWith(service_type))) return new Set();
     const pares = tipo === 'passeio' ? [] : await trechosDoGrupo(lista, db);
-    const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, ${coluna}`).in('id', l)))
-      .map((q) => ({ id: q.id, dela: q.quoted_by_user_id === operatorId, service_type, service_id: q[coluna] }));
-    const candidatas = cotacoes.filter((q) => q.service_id && off.has(chave(q)));
+    const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, ${coluna}${mais}`).in('id', l)))
+      .map((q) => ({ id: q.id, dela: q.quoted_by_user_id === operatorId, service_type, service_id: q[coluna], vehicle_type: q.vehicle_type }));
+    const grupo = new Map(pares.map((p) => [p.quote_id, p.group_id])), rotaDoGrupo = new Map(cotacoes.filter((q) => q.service_id && grupo.has(q.id)).map((q) => [grupo.get(q.id), q.service_id]));
+    for (const q of cotacoes) q.service_id ||= rotaDoGrupo.get(grupo.get(q.id));
+    const meios = semMeio ? await modaisDasCotacoes(cotacoes, db) : new Map();
+    const candidatas = cotacoes.filter((q) => (q.service_id && off.has(chave(q))) || [...(meios.get(q.id) || [])].some((m) => semMeio.has(m)));
     if (!candidatas.length) return new Set();
     const minhas = await servicosDoOperador(operatorId, candidatas, db);
     const desligadas = new Set(candidatas.filter((q) => !minhas.has(q.service_id)).map((q) => q.id));

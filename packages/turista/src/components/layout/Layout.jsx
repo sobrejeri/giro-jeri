@@ -54,11 +54,13 @@ export default function Layout() {
   // Barra de localização só onde a região manda no conteúdo (loja/vitrine).
   const { pathname, search } = useLocation()
   // No celular o visual novo (Lojinha e Translados) traz a região no próprio
-  // cabeçalho laranja; no PC (que não tem esse cabeçalho) a faixa continua.
+  // cabeçalho laranja; no PC ela está sempre no botão do topo. A faixa fica só
+  // para as telas de celular sem esse cabeçalho.
   const lojinhaNova = (pathname === '/passeios' && readToursVisualPreview(search).isNew) || pathname === '/transfers'
   // A home (/) só existe no PC (no celular ela leva a /passeios) e lá a região
   // já aparece no menu e no "Saindo de" da busca — a faixa repetia o nome.
   const mostraRegiao = pathname.startsWith('/passeios') || pathname.startsWith('/transfers')
+  const vitrine = /^\/(passeios|transfers)\/?$/.test(pathname)
   async function handleRefresh() {
     // Revalida tudo o que estiver em uso na tela atual.
     await qc.refetchQueries({ type: 'active' })
@@ -89,11 +91,12 @@ export default function Layout() {
         <PartnerBadge />
         {/* O app instalável é o da Turiva: na loja ele não é oferecido. */}
         {!lojaAberta() && <InstallBar />}
-        {mostraRegiao && (lojinhaNova ? <div className="hidden lg:block"><RegionBar /></div> : <RegionBar />)}
-        {/* PC: o conteúdo para de crescer em 1440px e fica centralizado. Em
-            telas grandes (1920, 2560) as páginas esticavam até 2000px e os
-            cartões e faixas ficavam compridos e achatados. */}
-        <div className="pb-[68px] lg:pb-0 lg:max-w-[1440px] lg:mx-auto">
+        {mostraRegiao && !lojinhaNova && <div className="lg:hidden"><RegionBar /></div>}
+        {/* PC: o conteúdo para de crescer e fica centralizado, senão os cartões
+            esticavam nas telas grandes. As vitrines ganham mais colunas e por
+            isso usam mais da tela; a página inicial tem a foto de ponta a ponta
+            e limita a largura em cada seção. */}
+        <div className={'pb-[68px] lg:pb-0 lg:mx-auto ' + (pathname === '/' ? '' : vitrine ? 'lg:max-w-[1760px]' : 'lg:max-w-[1440px]')}>
           <SwipeTabs>
             <PullToRefresh onRefresh={handleRefresh}>
               <Outlet />

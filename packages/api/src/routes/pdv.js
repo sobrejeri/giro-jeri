@@ -276,11 +276,12 @@ async function registrar(req, res, linha) {
 router.get('/catalogo', async (req, res, next) => {
   try {
     const itens = [];
-    const scope = await regioesDaAgencia(supabase, req.user);
+    // Modalidade desligada: nem aparece no balcão. Só o serviço desligado aparece, em "turiva".
+    const [scope, desligado] = await Promise.all([regioesDaAgencia(supabase, req.user), foraDaLoja(req.user.id)]), semMeio = new Set(desligado?.doMeio);
     const { data: proprios, error: pErr } = await supabase.from('tours').select('id, name, cover_image_url, price_from_hint, region_id, region_ids, owner_operator_id')
       .eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
     if (!pErr) for (const t of await filtrarPasseiosDaRegiao(supabase, req.user, proprios, scope)) itens.push({ id: t.id, name: t.name, cover_image_url: t.cover_image_url, price: t.price_from_hint != null ? Number(t.price_from_hint) : null, origem: 'proprio' });
-    const fora = new Set((await foraDaLoja(req.user.id))?.passeios);
+    const fora = new Set(desligado?.passeios);
     // Catálogo da Turiva com a categoria de cada passeio (carrosséis por categoria no PDV).
     const COLS = 'id, name, cover_image_url, shared_price_per_person, category_id, category_ids, region_id, region_ids, owner_operator_id';
     const { data: tours, error } = await supabase.from('tours').select(COLS).eq('is_active', true).is('owner_operator_id', null).order('display_order');
@@ -297,7 +298,7 @@ router.get('/catalogo', async (req, res, next) => {
     const { data: rotas, error: rErr } = await supabase.from('transfer_routes').select('id, origin_name, destination_name, default_price, cover_image_url, transfer_id, owner_operator_id')
       .eq('is_active', true).or(`owner_operator_id.is.null,owner_operator_id.eq.${req.user.id}`);
     if (rErr) throw rErr;
-    const foraRotas = new Set((await foraDaLoja(req.user.id))?.rotas);
+    const foraRotas = new Set(desligado?.rotas);
     for (const r of await filtrarRotasDaRegiao(supabase, req.user, rotas, scope)) {
       itens.push({ id: r.id, name: `Transfer ${r.origin_name} → ${r.destination_name}`, cover_image_url: r.cover_image_url,
         price: r.default_price != null ? Number(r.default_price) : null,
@@ -305,7 +306,7 @@ router.get('/catalogo', async (req, res, next) => {
     }
     for (const i of itens) if (i.origem === 'proprio') Object.assign(i, { categoria: 'Meus serviços', categoria_ordem: -1 });
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
-    res.json(itens.sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
+    res.json(itens.filter((i) => !semMeio.has(i.id)).sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
   } catch (err) { next(err); }
 });
 
@@ -315,9 +316,9 @@ router.get('/opcoes', async (req, res, next) => {
   try {
     const { data: prefs } = await supabase.from('operator_service_preferences').select('entity_type, entity_id, is_active').eq('operator_id', req.user.id);
     const off = new Set((prefs || []).filter(p => p.is_active === false).map(p => p.entity_type + ':' + p.entity_id));
-    const on = new Set((prefs || []).filter(p => p.is_active === true).map(p => p.entity_type + ':' + p.entity_id));
     const servicos = [];
-    const scope = await regioesDaAgencia(supabase, req.user);
+    const [scope, desligado] = await Promise.all([regioesDaAgencia(supabase, req.user), foraDaLoja(req.user.id)]);
+    const semMeio = new Set(desligado?.doMeio), semVeiculo = new Set(desligado?.veiculos);
     const { data: proprios } = await supabase.from('tours').select('id, name, price_from_hint, region_id, region_ids, owner_operator_id').eq('owner_operator_id', req.user.id).neq('approval_status', 'archived');
     for (const t of await filtrarPasseiosDaRegiao(supabase, req.user, proprios, scope)) servicos.push({ id: t.id, nome: t.name, preco: t.price_from_hint != null ? Number(t.price_from_hint) : null, grupo: 'Meus serviços' });
     const { data: tours, error: tErr } = await supabase.from('tours').select('id, name, shared_price_per_person, category_id, category_ids, region_id, region_ids, owner_operator_id').eq('is_active', true).is('owner_operator_id', null).order('display_order');
@@ -334,9 +335,10 @@ router.get('/opcoes', async (req, res, next) => {
     // is_transport (089): false = serviço opcional (ex.: guia), não veículo.
     let { data: veiculos, error: vErr } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity, requires_opt_in, is_transport').eq('is_active', true)).order('display_order');
     if (vErr) ({ data: veiculos } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity').eq('is_active', true)));
-    const meus = (veiculos || []).filter(v => v.requires_opt_in ? on.has('vehicle:' + v.id) : !off.has('vehicle:' + v.id));
+    // Mesma regra da loja: desligados, restritos sem liberação e os do meio desligado ficam fora.
+    const meus = (veiculos || []).filter(v => !semVeiculo.has(v.id));
     res.json({
-      servicos,
+      servicos: servicos.filter((s) => !semMeio.has(s.id)),
       veiculos: meus.filter(v => v.is_transport !== false).map(v => ({ id: v.id, nome: v.name, lugares: v.seat_capacity })),
       opcionais: meus.filter(v => v.is_transport === false).map(v => ({ id: v.id, nome: v.name })),
     });

@@ -58,10 +58,11 @@ test('quem salvou "Original" na comparação continua vendo o original até sair
   assert.equal(preview.readToursVisualPreview('').isNew, true, 'ao sair (X) volta ao padrão: novo')
 })
 
-test('no PC a faixa "Saindo de" continua na /passeios (o cartão de região do visual novo é só do celular)', () => {
+test('no PC a cidade fica no botão do topo: a faixa "Saindo de" é só do celular', () => {
   const layout = ler('../../turista/src/components/layout/Layout.jsx')
-  assert.match(layout, /\{mostraRegiao && \(lojinhaNova \? <div className="hidden lg:block"><RegionBar \/><\/div> : <RegionBar \/>\)\}/)
-  assert.doesNotMatch(layout, /&& !previewNovaLojinha/, 'a faixa não pode mais sumir também no PC')
+  assert.match(layout, /\{mostraRegiao && !lojinhaNova && <div className="lg:hidden"><RegionBar \/><\/div>\}/)
+  assert.match(ler('../../turista/src/components/layout/TopNav.jsx'), /openPicker/, 'o topo do PC troca a cidade')
+  assert.doesNotMatch(layout, /&& !previewNovaLojinha/, 'a regra não depende mais da prévia')
   const tours = ler('../../turista/src/pages/Tours.jsx')
   assert.match(tours, /<div className=\{`lg:hidden min-h-screen pb-4 \$\{visual2026 \? 'turiva-tours-visual2026' : ''\}`\}>/,
     'o visual novo vive dentro do contêiner de celular')

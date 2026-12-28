@@ -80,7 +80,7 @@ export default function MeuCatalogo() {
   const foraPeloPlano = (x) => data.so_fixos && x.sob_cotacao
   // Só compartilhado vende sem veículo; o resto some para o cliente.
   const semVeiculo = (x) => x.status === 'approved' && x.is_active && x.sem_veiculo
-  const noAr = data.passeios.concat(data.rotas).filter((x) => x.is_active && !foraPeloPlano(x) && !(semVeiculo(x) && !x.compartilhado)).length
+  const noAr = data.passeios.concat(data.rotas).filter((x) => x.is_active && !x.meio_desligado && !foraPeloPlano(x) && !(semVeiculo(x) && !x.compartilhado)).length
   const espera = APROVA.reduce((n, k) => n + data[k].filter((x) => x.status === 'pending').length, 0)
   const ir = (k) => { setAba(k); setAviso(null); try { history.replaceState(null, '', '#' + k) } catch { /* sem histórico */ } }
   const salvo = (r) => {
@@ -91,11 +91,14 @@ export default function MeuCatalogo() {
   }
   const avisoDe = (x) => (x.status === 'rejected' && x.approval_note ? 'Motivo: ' + x.approval_note + (/[.!?]$/.test(x.approval_note) ? '' : '.') + ' Edite e envie de novo.'
     : foraPeloPlano(x) ? 'Fora do ar: cotação é do plano Completo. Edite e coloque um valor fixo, ou mude de plano.'
+    : x.meio_desligado && x.is_active ? `Fora do ar: sua agência está como “Não opera” em ${x.meio_desligado}. Para voltar, ligue a modalidade em Serviços → Veículos.`
     : semVeiculo(x) ? (x.compartilhado ? 'O privativo não aparece: nenhum veículo com preço está no ar.' : 'O cliente não vê: nenhum veículo com preço está no ar.') + ' Escolha outro veículo ou aguarde a aprovação do seu.' : null)
   // Veículo apagado sai dos serviços em que tem preço: avisa antes.
   const usos = (x) => (aba === 'veiculos' ? data.passeios.concat(data.rotas).filter((s) => s.veiculos.some((v) => v.id === x.id)).length : 0)
 
   return <div className="mx-auto max-w-4xl lg:max-w-none">
+    {/* No computador as duas etapas ficam lado a lado e o catálogo sobe na tela. */}
+    <div className={mostrarEditor ? 'space-y-4' : 'space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0'}>
     <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-label="Etapa 1: regiões de atendimento">
       <div className="flex items-start gap-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-brand"><MapPin size={21} aria-hidden="true"/></span>
@@ -116,7 +119,7 @@ export default function MeuCatalogo() {
         {!escolherRegioes && <button type="button" onClick={fecharRegioes} className="mt-3 h-11 w-full rounded-xl border border-gray-300 text-sm font-bold text-gray-800">Voltar ao catálogo</button>}
       </div>}
     </section>
-    <section className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-label="Etapa 2: escolha de serviços">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-label="Etapa 2: escolha de serviços">
       <p className="text-[12px] font-bold text-brand">2 · Catálogo de serviços</p>
       <h2 className="mt-1 text-[17px] font-bold text-gray-900">Escolha o que deseja oferecer</h2>
       <div role="group" aria-label="Tipo de catálogo" className="mt-3 grid grid-cols-2 gap-2">
@@ -126,14 +129,15 @@ export default function MeuCatalogo() {
       {modo === 'disponiveis' && <p className="mt-3 text-[13px] leading-relaxed text-gray-600">Selecione os passeios, rotas, veículos e serviços opcionais já cadastrados pela Turiva. As chaves usam sua configuração atual; apenas tocar nelas altera o serviço. Não é necessário criar novamente.</p>}
       {modo === 'proprio' && <p className="mt-3 text-[13px] leading-relaxed text-gray-600">Crie seus próprios serviços e preços ou gerencie os que já cadastrou. Serviços existentes ficam preservados quando você altera regiões.</p>}
     </section>
+    </div>
     {modo === 'disponiveis' ? <div className="mt-4">
       {regioesProntas ? <Servicos embutido/> : <><p role="status" className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-600">{regioes.isFetching ? 'Atualizando a cobertura…' : 'Primeiro selecione e salve as cidades na etapa 1 para carregar passeios e translados.'} A frota e os serviços opcionais podem ser escolhidos sem filtro de localização.</p><div className="mt-4"><Servicos embutido somenteFrota/></div></>}
     </div> : <>
-    <section className="mt-4 rounded-3xl bg-[#121214] p-5 text-white">
-      <p className="text-[13px] text-white/60">O que a sua agência criou</p>
+    <section className="mt-4 rounded-3xl bg-[#121214] p-5 text-white lg:flex lg:items-center lg:gap-10">
+      <div className="shrink-0"><p className="text-[13px] text-white/60">O que a sua agência criou</p>
       <div className="mt-1 flex items-end gap-6"><p className="text-[28px] font-bold leading-none">{noAr}<span className="ml-1.5 text-[14px] font-semibold text-white/60">{noAr === 1 ? 'serviço no ar' : 'serviços no ar'}</span></p>
-        {espera > 0 && <p className="text-[14px] font-semibold text-amber-300">{espera} aguardando aprovação</p>}</div>
-      <p className="mt-3 text-[13px] leading-relaxed text-white/60">Vendido na sua loja e no site oficial da Turiva, sempre com os seus preços, temporadas e agenda.</p>
+        {espera > 0 && <p className="text-[14px] font-semibold text-amber-300">{espera} aguardando aprovação</p>}</div></div>
+      <p className="mt-3 lg:mt-0 text-[13px] leading-relaxed text-white/60">Vendido na sua loja e no site oficial da Turiva, sempre com os seus preços, temporadas e agenda.</p>
     </section>
     {!data.personalizada && <p className="mt-3 rounded-2xl bg-amber-50 p-4 text-[13px] text-amber-900">Na loja simples, o cliente vê os seus passeios e pede pelo WhatsApp. Translados, temporadas, cupons e agenda funcionam na loja personalizada. <Link to="/loja" className="font-bold underline">Ver minha loja</Link></p>}
 
@@ -149,7 +153,7 @@ export default function MeuCatalogo() {
       : !lista.length ? (podeCriar ? <Vazio Icone={Ic} texto={convite} botao={botao} onClick={() => setForm({})}/> : <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-600">Selecione e salve as cidades na etapa 1 antes de criar {aba === 'passeios' ? 'um passeio' : aba === 'rotas' ? 'um translado' : 'um veículo'}.</p>)
       : <>
         {podeCriar ? <button type="button" onClick={() => setForm({})} className="mb-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-bold text-white sm:w-auto"><Plus size={17} aria-hidden="true"/>{botao}</button> : <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Salve sua cobertura de atendimento antes de criar novos serviços. Você ainda pode consultar os existentes.</p>}
-        <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
+        <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
           return <Item key={x.id} {...d} Icone={Ic} etiqueta={aprova && !foraPeloPlano(x) && <Situacao item={x}/>} aviso={avisoDe(x)}
             ativo={x.is_active} onAtivo={foraPeloPlano(x) ? null : !aprova || x.status === 'approved' ? (ativo) => ligar.mutate({ x, ativo }) : null} ocupado={ligar.isPending || apagar.isPending}
             onEditar={() => { setAviso(null); setForm(x) }} onApagar={() => { if (window.confirm(`Apagar "${d.nome}"?${usos(x) ? ` Ele sai de ${plural(usos(x), 'serviço', 'serviços')} em que tem preço.` : ''}`)) apagar.mutate(x.id) }}/> })}</ul>

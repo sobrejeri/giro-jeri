@@ -1,5 +1,6 @@
 import { comCotacao, semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
+import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { abertosDoPedido, quemDesligou, quemDesligouReserva } from './servicoDesligado.js';
 
 // ── fleet.js ────────────────────────────────────────────
@@ -490,23 +491,15 @@ async function activeFleetOperators(supabase) {
   return semBloqueadas((data || []).filter((o) => o.operator_segment !== 'parking'), supabase);
 }
 
-export async function eligibleOperatorsForModal(supabase, modalSlug) {
+// Agências que fazem TODOS estes meios. Quem desligou a modalidade não é avisado
+// nem quando ninguém mais a faz: o pedido também não aparece para ela no painel, e
+// o admin fica sabendo (notifyOperatorsAndAdmin).
+async function agenciasDosModais(supabase, meios) {
   const operators = await activeFleetOperators(supabase);
-  if (!modalSlug || operators.length === 0) return operators;
-
+  if (!meios.length || !operators.length) return operators;
   try {
-    const { data: modal, error } = await supabase
-      .from('service_modals').select('id').eq('slug', modalSlug).maybeSingle();
-    if (error) throw error;
-    if (!modal?.id) return operators;   // 075 pendente ou modal inexistente
-
-    const desativados = await modalPrefs(supabase, [modal.id], operators.map((o) => o.id));
-    const filtrados = operators.filter((op) => !desativados.get(op.id)?.has(modal.id));
-    if (filtrados.length === 0) {
-      console.warn('[fleet] nenhum operador opera o modal %s — notificando todas', modalSlug);
-      return operators;
-    }
-    return filtrados;
+    const fora = await modaisDesligados(operators.map((o) => o.id), supabase);
+    return operators.filter((o) => !meios.some((m) => fora.get(o.id)?.has(m)));
   } catch (err) {
     console.error('[fleet] elegibilidade por modal falhou, notificando todas:', err?.message);
     return operators;
@@ -515,13 +508,17 @@ export async function eligibleOperatorsForModal(supabase, modalSlug) {
 
 // Quem recebe pedido de cotação do site oficial: os do modal, menos quem está no
 // plano Essencial (trabalha só com valores fixos) e quem desligou o passeio ou a
-// rota em Serviços. `servico`: { service_type, service_id }; sob medida não tem.
+// rota em Serviços. `servico`: { service_type, service_id, vehicle_type }; sob medida
+// não tem service_id. O meio é o do serviço (ou dos veículos pedidos); sem nenhum
+// dos dois, vale `modalSlug`.
 export async function operadoresDaCotacao(supabase, modalSlug, servico = null) {
   // Cotações não têm booking ainda: region_id vem do registro já persistido.
   // Se não há região, não disparar os dados para uma agência arbitrária; o
   // Admin continua recebendo o alerta pelo notifyOperatorsAndAdmin.
   if (!servico?.region_id) return [];
-  const ops = menos(await comCotacao(await eligibleOperatorsForModal(supabase, modalSlug), supabase), await quemDesligou([servico], supabase));
+  const meios = servico.service_id || servico.vehicle_type
+    ? await modaisDasCotacoes([{ ...servico, id: 'pedido' }], supabase).then((m) => [...m.get('pedido')], () => [modalSlug]) : [modalSlug];
+  const ops = menos(await comCotacao(await agenciasDosModais(supabase, meios.filter(Boolean)), supabase), await quemDesligou([servico], supabase));
   try {
     const mapa = await operatorRegionSets(supabase, ops.map(o => o.id));
     return ops.filter(o => operatorServesRegion(mapa?.get(o.id), servico.region_id));

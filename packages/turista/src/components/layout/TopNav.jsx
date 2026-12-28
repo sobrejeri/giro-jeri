@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useRegion } from '../../contexts/RegionContext'
 import { rolarAteAncora } from '../../lib/ancora'
 import { api } from '../../lib/api'
-import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, Square, BookOpen } from 'lucide-react'
+import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, ParkingSquare, BookOpen } from 'lucide-react'
 import SeloDaLoja from '../SeloDaLoja'
 import NotificationBell from '../NotificationBell'
 
@@ -41,7 +41,7 @@ export default function TopNav({ collapsed, onToggle }) {
     { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
     { to: '/passeios', label: t('nav.tours'), icon: Compass },
     { to: '/transfers', label: t('nav.transfers'), icon: Car },
-    { to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:Square },
+    { to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:ParkingSquare },
     { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
     ...(token ? [
       { to: '/minhas-reservas', label: t('nav.bookings'), icon: Calendar },

@@ -9,6 +9,7 @@ export const dataBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().jo
 export function Situacao({ item }) {
   const [rot, cls, Ic] = item.status === 'pending' ? ['Aguardando aprovação', 'bg-amber-50 text-amber-800', Clock]
     : item.status === 'rejected' ? ['Recusado', 'bg-red-50 text-red-700', XCircle]
+    : item.is_active && item.meio_desligado ? ['Modalidade desligada', 'bg-amber-50 text-amber-800', PauseCircle]
     : item.is_active && item.sem_veiculo && !item.compartilhado ? ['Sem veículo no ar', 'bg-amber-50 text-amber-800', PauseCircle]
     : item.is_active ? ['No ar', 'bg-emerald-50 text-emerald-700', CheckCircle2] : ['Pausado', 'bg-gray-100 text-gray-600', PauseCircle]
   return <span className={'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ' + cls}><Ic size={12} aria-hidden="true"/>{rot}</span>

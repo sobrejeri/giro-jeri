@@ -22,7 +22,7 @@ import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, 
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
-import { exigirQuemCote } from '../services/cotacaoNaCidade.js'
+import { exigirQuemCote, exigirQuemFacaCotacao } from '../services/cotacaoNaCidade.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 
@@ -147,7 +147,10 @@ router.post('/', authenticate, async (req, res, next) => {
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
     const { loja: slugLoja, tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
-    if (!slugLoja) await exigirQuemCote(body.region_id)
+    if (!slugLoja) {
+      await exigirQuemCote(body.region_id)
+      await exigirQuemFacaCotacao(body.region_id, { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type })
+    }
     const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date, body.region_id) : null
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
@@ -187,12 +190,12 @@ router.post('/', authenticate, async (req, res, next) => {
       return res.status(201).json(data)
     }
 
-    // Central do app — operadores de rua (buggy/4x4) + admin. Mesmo corte do
-    // translado personalizado (fleetModalSlug 'terrestre').
+    // Central do app — quem faz o meio do passeio (ou dos veículos pedidos) + admin.
+    // Sem passeio nem veículo, o corte é o de rua (fleetModalSlug 'terrestre').
     const oQue = passeio ? `o passeio "${passeio.name}"` : 'um passeio personalizado'
     await notifyOperatorsAndAdmin({
       fleetModalSlug: 'terrestre',
-      servico:        { service_type: 'tour', service_id: passeio?.id, region_id: data.region_id },
+      servico:        { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type, region_id: data.region_id },
       templateKey:    'new_transfer_quote',
       title:          'Nova cotação de passeio',
       body:           `${req.user.full_name} pediu ${oQue}: ${roteiroTexto(data, { marcarOutro: true })} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
