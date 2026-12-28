@@ -1,56 +1,16 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { api } from '../lib/api'
 import { reverseGeocodeMunicipality } from '../lib/geoServices'
+import { findRegionByCity, findRegionForCoords } from '../lib/cidadesAtendidas'
 
 const RegionContext = createContext(null)
 const STORAGE_KEY        = 'giro_region'
 const STORAGE_KEY_COORDS = 'giro_user_coords'
 const STORAGE_KEY_PLACE  = 'giro_user_place'
 const STORAGE_KEY_MANUAL = 'giro_region_manual'
-const DEFAULT_RADIUS_KM  = 100
 
-function haversineKm(lat1, lon1, lat2, lon2) {
-  const R = 6371
-  const dLat = (lat2 - lat1) * (Math.PI / 180)
-  const dLon = (lon2 - lon1) * (Math.PI / 180)
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * Math.sin(dLon / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
-
-export function findRegionForCoords(lat, lon, regions) {
-  let best = null
-  let bestDist = Infinity
-  for (const r of regions) {
-    if (r.center_latitude == null || r.center_longitude == null) continue
-    const d = haversineKm(lat, lon, r.center_latitude, r.center_longitude)
-    const radius = r.radius_km ?? r.service_radius_km ?? DEFAULT_RADIUS_KM
-    if (d <= radius && d < bestDist) {
-      bestDist = d
-      best = r
-    }
-  }
-  return best
-}
-
-// Normaliza nomes para comparação (sem acento, minúsculo).
-function normalizeName(s) {
-  return String(s || '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().trim()
-}
-
-// Casa um município detectado com a região cadastrada de mesmo município.
-// Comparação EXATA (não "inclui") para não confundir "Jericoacoara" com
-// "Jijoca de Jericoacoara". Tenta primeiro region.city, depois region.name.
-export function findRegionByCity(city, regions) {
-  if (!city) return null
-  const target = normalizeName(city)
-  return regions.find((r) => r.city && normalizeName(r.city) === target)
-      || regions.find((r) => normalizeName(r.name) === target)
-      || null
-}
+// Mora em lib/cidadesAtendidas.js; as telas seguem importando daqui.
+export { findRegionByCity, findRegionForCoords }
 
 export function RegionProvider({ children }) {
   const [region, setRegionState] = useState(() => {
@@ -62,7 +22,8 @@ export function RegionProvider({ children }) {
   const [regions, setRegions] = useState([])
   const [showPicker, setShowPicker] = useState(false)
   const [detecting, setDetecting] = useState(false)
-  const [outsideError, setOutsideError] = useState(false)
+  // 'fora' (cidade não atendida), 'permissao' (GPS negado) ou 'falha' (sem sinal).
+  const [outsideError, setOutsideError] = useState(null)
   const [userCoords, setUserCoords] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_COORDS)
@@ -84,11 +45,20 @@ export function RegionProvider({ children }) {
   const explicitGPS = useRef(false)
   useEffect(() => { manualRef.current = manualRegion }, [manualRegion])
 
-  useEffect(() => {
-    api.getRegions().then((data) => {
-      if (Array.isArray(data)) setRegions(data)
-    }).catch(() => {})
+  // A lista muda quando uma agência passa a atender outra cidade: além da
+  // abertura do app, ela é buscada de novo ao abrir o seletor.
+  const [regionsError, setRegionsError] = useState(false)
+  const buscadaEm = useRef(0)
+  const loadRegions = useCallback(() => {
+    buscadaEm.current = Date.now()
+    setRegionsError(false)
+    return api.getRegions().then((data) => { if (Array.isArray(data)) setRegions(data); else throw new Error('regioes') })
+      .catch(() => { buscadaEm.current = 0; setRegionsError(true) })
   }, [])
+  useEffect(() => { loadRegions() }, [loadRegions])
+  useEffect(() => {
+    if (showPicker && Date.now() - buscadaEm.current > 60_000) loadRegions()
+  }, [showPicker, loadRegions])
 
   useEffect(() => {
     if (!region && regions.length > 0) setShowPicker(true)
@@ -102,7 +72,7 @@ export function RegionProvider({ children }) {
     setRegionState(r)
     setManualRegion(manual)
     manualRef.current = manual
-    setOutsideError(false)
+    setOutsideError(null)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(r))
       localStorage.setItem(STORAGE_KEY_MANUAL, manual ? '1' : '0')
@@ -121,7 +91,7 @@ export function RegionProvider({ children }) {
     // região de mesmo município. Em Cruz mostra Cruz — não "puxa" pra Jijoca.
     const info  = await reverseGeocodeMunicipality(lat, lon)
     if (seq !== coordsSeq.current) return undefined
-    let   found = info?.city ? findRegionByCity(info.city, regions) : null
+    let   found = info?.city ? findRegionByCity(info.city, regions, { estado: info.label?.split(', ')[1], lat, lon }) : null
     // Geocoder indisponível (Google/Geoapify fora do ar) → casa pelo RAIO das
     // regiões cadastradas, senão o usuário em Jeri veria "fora da área" à toa.
     if (!found && !info?.city) found = findRegionForCoords(lat, lon, regions)
@@ -136,17 +106,17 @@ export function RegionProvider({ children }) {
   }, [regions, selectRegion])
 
   const detectGPS = useCallback(() => {
-    if (!navigator.geolocation) { setOutsideError(true); return }
+    if (!navigator.geolocation) { setOutsideError('falha'); return }
     explicitGPS.current = true
     setDetecting(true)
-    setOutsideError(false)
+    setOutsideError(null)
 
     async function onSuccess({ coords }) {
       // Detecção explícita pelo usuário → assume o controle do GPS (não é auto).
       const found = await applyCoords(coords.latitude, coords.longitude)
       explicitGPS.current = false
       setDetecting(false)
-      if (found === null) setOutsideError(true)
+      if (found === null) setOutsideError('fora')
     }
 
     function onError(err) {
@@ -154,13 +124,13 @@ export function RegionProvider({ children }) {
         // Permissão negada — para imediatamente
         explicitGPS.current = false
         setDetecting(false)
-        setOutsideError(true)
+        setOutsideError('permissao')
         return
       }
       // Timeout/indisponível — tenta sem alta precisão
       navigator.geolocation.getCurrentPosition(
         onSuccess,
-        () => { explicitGPS.current = false; setDetecting(false); setOutsideError(true) },
+        () => { explicitGPS.current = false; setDetecting(false); setOutsideError('falha') },
         { timeout: 20000 }
       )
     }
@@ -192,7 +162,7 @@ export function RegionProvider({ children }) {
     return () => navigator.geolocation.clearWatch(id)
   }, [applyCoords, regions.length])
 
-  const openPicker = useCallback(() => { setOutsideError(false); setShowPicker(true) }, [])
+  const openPicker = useCallback(() => { setOutsideError(null); setShowPicker(true) }, [])
 
   // Filtro de serviços é por MUNICÍPIO (region_id) — sem raio/lat-lon. A lista
   // reflete a região escolhida/detectada, não a distância do GPS do usuário.
@@ -202,7 +172,7 @@ export function RegionProvider({ children }) {
 
   return (
     <RegionContext.Provider value={{
-      region, regions, selectRegion,
+      region, regions, regionsError, loadRegions, selectRegion,
       detectGPS, detecting, userCoords, userPlace,
       showPicker, setShowPicker, openPicker,
       outsideError, setOutsideError, manualRegion,

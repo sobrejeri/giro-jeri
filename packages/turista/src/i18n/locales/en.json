@@ -1797,13 +1797,11 @@
   },
   "pickersCmp": {
     "regionTitle": "Which city are you looking for?",
-    "regionSubtitle": "Search the city or use GPS",
-    "regionSearchPlaceholder": "E.g.: Jericoacoara, Fortaleza...",
-    "outsideCoverage": "Location outside covered areas. Select a region below.",
+    "regionSubtitle": "Choose the state, then the city",
+    "regionSearchPlaceholder": "Search city or beach",
+    "outsideCoverage": "We don't serve the city you're in yet. Choose one of the cities below.",
     "gpsDetecting": "Detecting...",
-    "gpsButton": "Use my location (GPS)",
-    "gpsSubtitle": "Automatically detects your municipality",
-    "orChooseRegion": "or choose the region",
+    "gpsButton": "Use my location",
     "loadingRegions": "Loading regions...",
     "geoNotAvailable": "Geolocation not available on this device.",
     "myLocation": "My location",
@@ -1820,7 +1818,19 @@
     "noLodging": "No accommodation found.",
     "noResults": "No results.",
     "orTypeToSearch": "Or type above to search for any address.",
-    "minChars": "Type at least 3 letters."
+    "minChars": "Type at least 3 letters.",
+    "state": "State",
+    "city": "City",
+    "otherPlaces": "Other places",
+    "searching": "Searching…",
+    "placeIn": "Located in {{city}}",
+    "notServed": "We don't serve “{{place}}” yet",
+    "notServedHint": "Check the spelling or see where we already operate.",
+    "seeCities": "See cities we serve",
+    "regionsError": "We couldn't load the cities.",
+    "tryAgain": "Try again",
+    "gpsBlocked": "Access to your location is blocked. Allow it in your phone settings or choose the city below.",
+    "gpsFailed": "We couldn't find your location. Try again or choose the city below."
   },
   "promptsCmp": {
     "install": {
