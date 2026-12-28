@@ -15,8 +15,23 @@ regionsRouter.get('/', async (req, res, next) => {
       .eq('is_active', true)
       .order('sort_order');
     if (error) throw error;
-    res.json(data);
+    const todas=data||[];
+    // Cidades pré-cadastradas ficam na lista da agência, não na vitrine vazia.
+    if (!todas.some(r=>r.catalog_only)) return res.json(todas);
+    const {data:visiveis,error:e}=await supabase.rpc('turiva_regioes_litoral_vitrine');
+    const permitidas=new Set(e?[]:(visiveis||[]).map(x=>x.region_id));
+    if(e)console.warn('[regioes] disponibilidade do litoral indisponível:',e.code);
+    return res.json(todas.filter(r=>!r.catalog_only||permitidas.has(r.id)));
   } catch (err) { next(err); }
+});
+
+regionsRouter.get('/catalog',authenticate,requireOperator,async(req,res,next)=>{
+ try{
+  const {data,error}=await supabase.from('regions').select('*').eq('is_active',true).order('sort_order');
+  if(error)throw error;
+  const scope=new Set(req.user.region_ids||[]);
+  return res.json((data||[]).filter(r=>req.user.user_type==='admin'||scope.has(r.id)));
+ }catch(e){next(e)}
 });
 
 const novaRegiaoLimit=rateLimit({windowMs:15*60*1000,max:20,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false,message:{error:'Aguarde alguns minutos para cadastrar mais regiões.'}});
@@ -49,9 +64,9 @@ regionsRouter.get('/mine',authenticate,requireOperator,podeGerirRegioes,async(re
  try{
   const {data:perfil,error}=await supabase.from('users').select('region_ids').eq('id',req.user.id).single();
   if(error)throw error;
-  const {data:regioes,error:e}=await supabase.from('regions').select(campos).eq('is_active',true).order('name');
+  const {data:regioes,error:e}=await supabase.from('regions').select('*').order('name');
   if(e)throw e;
-  return res.json({regioes:(regioes||[]).map(r=>({...r,ativavel:fusoCompativel(r.timezone||'America/Fortaleza')})),minhas:perfil?.region_ids||[]});
+  return res.json({regioes:(regioes||[]).filter(r=>r.is_active||r.catalog_only).map(r=>({...r,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})),minhas:perfil?.region_ids||[]});
  }catch(e){next(e)}
 });
 regionsRouter.put('/mine',authenticate,requireOperator,podeGerirRegioes,async(req,res,next)=>{

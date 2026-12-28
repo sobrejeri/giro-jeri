@@ -8,7 +8,7 @@ export default function RegioesAtendimento(){
  const {data,isLoading,isError}=useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
  const [aberto,setAberto]=useState(false),[q,setQ]=useState(''),[resultados,setResultados]=useState([]),[loading,setLoading]=useState(false)
  const [erro,setErro]=useState(''),[aviso,setAviso]=useState(''),[selecionado,setSelecionado]=useState(null),[raio,setRaio]=useState(50)
- const [rascunho,setRascunho]=useState(null),[filtro,setFiltro]=useState('')
+ const [rascunho,setRascunho]=useState(null),[filtro,setFiltro]=useState(''),[estado,setEstado]=useState('')
  const seq=useRef(0)
  useEffect(()=>{
   const vez=++seq.current
@@ -34,11 +34,15 @@ export default function RegioesAtendimento(){
    qc.invalidateQueries({queryKey:['tour-quotes-pending']})
    for(const k of ['catalog-tours','catalog-routes','catalog-transfers','vehicles','operator-prefs','pdv','meu-catalogo','minha-loja'])qc.invalidateQueries({queryKey:[k]})
   },onError:e=>setErro(e.message||'Não foi possível adicionar a região.')})
- const idsAtivos=new Set((data?.regioes||[]).map(r=>r.id))
+ const idsAtivos=new Set((data?.regioes||[]).filter(r=>r.is_active).map(r=>r.id))
  const base=(data?.minhas||[]).filter(id=>idsAtivos.has(id)),minhas=new Set(base)
  const idsSelecionados=rascunho||base, selecionados=new Set(idsSelecionados)
  const alterou=idsSelecionados.length!==minhas.size||idsSelecionados.some(id=>!minhas.has(id))
- const catalogo=(data?.regioes||[]).filter(r=>r.name.toLocaleLowerCase('pt-BR').includes(filtro.toLocaleLowerCase('pt-BR')))
+ const estadoDe=r=>r.state||'Outras regiões'
+ const estados=[...new Set((data?.regioes||[]).map(estadoDe))].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+ const normal=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ const catalogo=(data?.regioes||[]).filter(r=>(!estado||estadoDe(r)===estado)&&normal([r.name,r.city,r.state].join(' ')).includes(normal(filtro)))
+ const grupos=estados.map(uf=>[uf,catalogo.filter(r=>estadoDe(r)===uf)]).filter(([,rs])=>rs.length)
  const marcar=(id)=>setRascunho(idsSelecionados.includes(id)?idsSelecionados.filter(i=>i!==id):[...idsSelecionados,id])
  const salvar=useMutation({mutationFn:()=>api.setMyRegions(idsSelecionados),onSuccess:()=>{
   setRascunho(null);setAviso('Locais de atendimento atualizados.');setErro('')
@@ -52,11 +56,11 @@ export default function RegioesAtendimento(){
   <p className="text-xs text-gray-500">Selecione onde trabalha. Isso filtra o catálogo e o atendimento da equipe. Novos serviços herdam todos os locais salvos. Novas regiões são ativadas automaticamente.</p>
   {isLoading?<p className="text-xs text-gray-500">Carregando…</p>:isError?<p role="alert" className="text-xs text-red-600">Não foi possível carregar as regiões.</p>:<>
    <p className="text-xs font-semibold text-gray-700">{selecionados.size} local(is) selecionado(s)</p>
-   {(data?.regioes||[]).length>8&&<input value={filtro} onChange={e=>setFiltro(e.target.value)} placeholder="Filtrar locais cadastrados" className="w-full rounded-lg border p-2.5 text-base"/>}
-   <div className="grid grid-cols-2 gap-2 max-h-80 overflow-auto" aria-label="Catálogo de locais">{catalogo.map(r=><label key={r.id} className="flex gap-2 items-center rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm">
+   {(data?.regioes||[]).length>8&&<div className="grid gap-2"><select aria-label="Filtrar por estado" value={estado} onChange={e=>setEstado(e.target.value)} className="rounded-lg border p-2.5 text-base"><option value="">Todos os estados</option>{estados.map(uf=><option key={uf} value={uf}>{uf}</option>)}</select><input value={filtro} onChange={e=>setFiltro(e.target.value)} placeholder="Buscar cidade ou praia" className="w-full rounded-lg border p-2.5 text-base"/></div>}
+   <div className="max-h-80 overflow-auto space-y-3" aria-label="Catálogo de locais">{grupos.map(([uf,rs])=><div key={uf}><h3 className="font-semibold text-xs text-gray-600 mb-2">{uf}</h3><div className="grid grid-cols-2 gap-2">{rs.map(r=><label key={r.id} className="flex gap-2 items-center rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm">
      <input type="checkbox" checked={selecionados.has(r.id)} disabled={mut.isPending||salvar.isPending||(!r.ativavel&&!selecionados.has(r.id))} onChange={()=>marcar(r.id)} className="accent-brand"/>
-     <span className="min-w-0 break-words">{r.name}{!r.ativavel&&<span className="block text-[10px] text-gray-500">Fuso indisponível</span>}</span>
-   </label>)}</div>
+     <span className="min-w-0 break-words">{r.name}{r.city&&r.city!==r.name&&<span className="block text-[10px] text-gray-500">{r.city}</span>}{!r.ativavel&&<span className="block text-[10px] text-gray-500">Fuso indisponível</span>}</span>
+   </label>)}</div></div>)}</div>
    {!selecionados.size&&<p className="text-xs text-amber-800">Sem regiões selecionadas, a agência não recebe novas solicitações da fila regional nem cadastra novos serviços.</p>}
    {alterou&&<div className="flex gap-2"><button type="button" disabled={salvar.isPending} onClick={()=>salvar.mutate()} className="flex-1 rounded-xl bg-brand p-3 text-sm font-bold text-white disabled:opacity-50">{salvar.isPending?'Salvando…':'Salvar seleção'}</button><button type="button" disabled={salvar.isPending} onClick={()=>setRascunho(null)} className="rounded-xl border px-4 text-sm font-semibold">Cancelar</button></div>}
   </>}

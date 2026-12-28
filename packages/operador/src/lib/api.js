@@ -267,7 +267,7 @@ export const api = {
   getMyRegions: () => request('/api/regions/mine'),
   setMyRegions: (region_ids) => request('/api/regions/mine',{method:'PUT',body:{region_ids}}),
   addMyRegion: (body) => request('/api/regions/mine',{method:'POST',body}),
-  getRegions: () => request('/api/regions'),
+  getRegions: () => request('/api/regions/catalog'),
 
   // Catálogo — Passeios
   getCategories:     ()         => request('/api/catalog/categories'),
