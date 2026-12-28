@@ -65,7 +65,9 @@ test('a notificação de solicitação recorta operador por município e mantém
 test('há fallback pelos municípios do SERVIÇO quando a reserva não tem region_id', () => {
   const i = fleet.indexOf('export async function serviceRegionIdsBatch')
   assert.notEqual(i, -1, 'o helper de fallback precisa existir')
-  const fn = fleet.slice(i, i + 1600)
+  const end = fleet.indexOf('\n// Guarda server-side', i)
+  assert.ok(end > i, 'limite do helper de fallback precisa existir')
+  const fn = fleet.slice(i, end)
   assert.ok(/from\('transfers'\)[\s\S]*region_ids/.test(fn), 'transfer resolve por transfers.region_ids')
   assert.ok(/from\('tours'\)/.test(fn) && /from\('categories'\)[\s\S]*region_ids/.test(fn),
     'tour resolve pelas region_ids das suas categorias')
