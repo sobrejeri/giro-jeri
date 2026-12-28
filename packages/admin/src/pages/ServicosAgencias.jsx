@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, X, Store, Clock } from 'lucide-react'
 import { api } from '../lib/api'
+import { agenciasCriadoras, filtrarPorAgencia } from '../lib/filtroServicosAgencias'
 
 // Serviços de agências: fila de aprovação. Aprovado, o serviço aparece no app
 // para todos e na lojinha da agência; os pedidos de cotação vão só para ela.
@@ -12,23 +13,48 @@ const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency
 export default function ServicosAgencias() {
   const qc = useQueryClient()
   const [aba, setAba] = useState('pending')
+  const [agencia, setAgencia] = useState({ id: '', rotulo: '' })
   const [recusando, setRecusando] = useState(null)
   const [motivo, setMotivo] = useState('')
   const [erro, setErro] = useState(null)
-  const { data, isLoading } = useQuery({ queryKey: ['agency-services', aba], queryFn: () => api.getAgencyServices(aba) })
+  // As opções de agência permanecem disponíveis nas três abas, mesmo quando
+  // não há serviços dela na situação atual.
+  const consultas = useQueries({ queries: ABAS.map(([status]) => ({
+    queryKey: ['agency-services', status], queryFn: () => api.getAgencyServices(status), staleTime: 30_000,
+  })) })
+  const { data, isLoading, isError, refetch } = consultas[ABAS.findIndex(([status]) => status === aba)]
+  const opcoes = agenciasCriadoras(consultas.flatMap(q => q.data?.services || []))
+  if (agencia.id && !opcoes.some(a => a.id === agencia.id)) opcoes.push(agencia)
+  const trocarAgencia = id => {
+    setAgencia(opcoes.find(a => a.id === id) || { id: '', rotulo: '' })
+    setRecusando(null); setMotivo(''); setErro(null)
+  }
   const pronto = () => { setRecusando(null); setMotivo(''); setErro(null); qc.invalidateQueries({ queryKey: ['agency-services'] }) }
   const aprovar = useMutation({ mutationFn: id => api.approveAgencyService(id.id, id.tipo), onSuccess: pronto, onError: (e, x) => setErro({ id: x.id, texto: e.message }) })
   const recusar = useMutation({ mutationFn: ({ id, tipo, note }) => api.rejectAgencyService(id, note, tipo), onSuccess: pronto, onError: (e, x) => setErro({ id: x.id, texto: e.message }) })
-  const lista = data?.services || []
+  const total = data?.services || []
+  const lista = filtrarPorAgencia(total, agencia.id)
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
     <h1 className="text-xl font-bold text-gray-100">Serviços de agências</h1>
     <p className="text-sm text-gray-500">Passeios, translados e veículos criados pelas agências. Aprovados, aparecem na loja da agência e no site oficial, no meio dos outros. No site oficial, a agência que criou tem 15 minutos para aceitar antes das outras.</p>
     <nav className="mt-4 flex gap-2 border-b border-gray-800" aria-label="Situação">
-      {ABAS.map(([k, rot]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => { setAba(k); setErro(null) }} className={'-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ' + (aba === k ? 'border-brand text-gray-100' : 'border-transparent text-gray-500')}>{rot}</button>)}
+      {ABAS.map(([k, rot]) => <button key={k} type="button" aria-pressed={aba === k} onClick={() => { setAba(k); setRecusando(null); setMotivo(''); setErro(null) }} className={'-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold ' + (aba === k ? 'border-brand text-gray-100' : 'border-transparent text-gray-500')}>{rot}</button>)}
     </nav>
+    <div className="mt-4 flex flex-wrap items-end gap-3">
+      <label className="min-w-0 w-full sm:max-w-xs text-sm font-semibold text-gray-300">
+        Agência criadora
+        <select value={agencia.id} onChange={e => trocarAgencia(e.target.value)} className="mt-1 block w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-base text-gray-100">
+          <option value="">Todas as agências</option>
+          {opcoes.map(a => <option key={a.id} value={a.id}>{a.rotulo}</option>)}
+        </select>
+      </label>
+      {agencia.id && <button type="button" onClick={() => trocarAgencia('')} className="rounded-lg border border-gray-700 px-3 py-2.5 text-sm font-semibold text-gray-300">Limpar filtro</button>}
+      {!isLoading && !isError && data?.available !== false && <p className="pb-2 text-xs text-gray-500" aria-live="polite">{lista.length} de {total.length} {total.length === 1 ? 'serviço' : 'serviços'}</p>}
+    </div>
+    {consultas.some(q => q.isError) && !isError && <p className="mt-2 text-xs text-amber-300">Algumas agências podem não aparecer no filtro. Na aba com erro, tente carregar novamente.</p>}
     {data?.available === false && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">A migração dos serviços de agência ainda não foi aplicada no banco.</p>}
-    {isLoading ? <p className="mt-6 text-sm text-gray-500">Carregando…</p> : !lista.length ? <div className="mt-10 text-center text-gray-500"><Store className="mx-auto mb-2 text-gray-600" size={36}/>Nada por aqui.</div> :
+    {isLoading ? <p className="mt-6 text-sm text-gray-500">Carregando…</p> : isError ? <div role="alert" className="mt-6 rounded-lg border border-gray-800 p-4 text-sm text-gray-300">Não foi possível carregar os serviços. <button type="button" className="font-semibold text-brand underline" onClick={() => refetch()}>Tentar novamente</button></div> : !lista.length ? <div className="mt-10 text-center text-gray-500"><Store className="mx-auto mb-2 text-gray-600" size={36}/>{agencia.id ? 'Nenhum serviço desta agência nesta situação.' : 'Nada por aqui.'}</div> :
       <ul className="mt-4 grid gap-3 lg:grid-cols-2">{lista.map(s => <li key={s.id} className="overflow-hidden rounded-2xl border border-gray-800 bg-gray-900">
         <div className="flex gap-3 p-4">
           <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-gray-800">{s.cover_image_url ? <img src={s.cover_image_url} alt="" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-gray-300"><Store size={22}/></div>}</div>
