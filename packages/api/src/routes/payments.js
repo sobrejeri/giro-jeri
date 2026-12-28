@@ -13,7 +13,8 @@ import { sendBookingConfirmation } from '../services/email.js'
 import { notifyOperatorsNewBooking, notifyClientPaymentConfirmed, notifyOperatorPaymentReceived, notifyOperatorDirectSale, notifyAgenciaPedidoLoja, notifyDonoDoServico, notifyAdminPaymentApproved, notifyAdminPaymentRejected } from '../services/whatsapp.js'
 import { notifyUser, notifyOperatorsAndAdmin, notifyAdmins } from '../services/notify.js'
 import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAdvance, applyCoupon, descontoDoCupom } from '../services/priceEngine.js'
-import { conferirCompra, conferirDia, cupomServe, donoDoServico, motivoDaRecusa } from '../services/catalogoAgencia.js'
+import { agenciasParadas, conferirCompra, conferirDia, cupomServe, donoDoServico, motivoDaRecusa } from '../services/catalogoAgencia.js'
+import { cidadeDoPedido, exigirAgencia } from '../services/regionScope.js'
 import { PRIORIDADE_MIN, destinoDaReserva, prioridadeDoDono } from '../services/prioridadeAgencia.js'
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
@@ -148,6 +149,8 @@ const requestSchema = z.object({
   service_time:     z.string().optional(),
   people_count:     z.number({ coerce: true }).int().min(1).max(MAX_STORED_PASSENGERS).optional(),
   region_id:        z.string().uuid().optional(),
+  // Cidade escolhida no site: decide quais agências recebem o pedido.
+  cidade_id:        z.string().uuid().optional().catch(undefined),
   vehicles:         z.array(z.object({
     vehicle_id: z.string().uuid(),
     qty:        z.number({ coerce: true }).int().min(1),
@@ -2600,7 +2603,7 @@ router.post('/request', authenticate, async (req, res, next) => {
 
     const {
       service_type, service_id, booking_mode,
-      service_date_iso, service_time, people_count, region_id,
+      service_date_iso, service_time, people_count,
       vehicles = [], origin_text, destination_text, partner_slug,
       pickup_latitude, pickup_longitude, pickup_place_name,
       preferred_operator_id,
@@ -2629,11 +2632,13 @@ router.post('/request', authenticate, async (req, res, next) => {
     // produz (awaiting_payment + assigned). Slug inválido/inativo → fluxo normal.
     const { parceiroDaVenda } = await import('./partner.js')
     const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
-    let partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, [parsed.data])
+    const cidade = await cidadeDoPedido(supabase, parsed.data, { lojaId: (await compraNaLoja?.agenciaDaLoja(parsed.data.loja))?.id, paradas: agenciasParadas })
+    let partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, [{ ...parsed.data, region_id: cidade }])
       : partner_slug ? await parceiroDaVenda(partner_slug) : null
     const donos = await conferirCompra([parsed.data], partner?.id, supabase, { oficial: !compraNaLoja })
     // Serviço criado por outra agência não entra na venda pelo link: é de quem criou.
     const criador = donos.get(service_id) || null
+    if (!partner && !criador) await exigirAgencia(supabase, cidade, agenciasParadas)
     if (criador && partner && criador !== partner.id) partner = null
     const dono = partner ? null : criador, exclusivo = !!dono && donos.exclusivos.has(dono)
     await conferirDia(partner?.id || dono, service_date_iso)
@@ -2674,7 +2679,7 @@ router.post('/request', authenticate, async (req, res, next) => {
     const baseBooking = {
       booking_code:       bookingCode,
       user_id:            req.user.id,
-      region_id:          region_id || null,
+      region_id:          cidade,
       service_type,
       service_id,
       booking_mode:       booking_mode || 'private',
@@ -2804,7 +2809,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     // para pagar (sem fila, sem aceite) — mesmo estado do combo aceito.
     const { parceiroDaVenda } = await import('./partner.js')
     const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
-    const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, items)
+    const lojaId = (await compraNaLoja?.agenciaDaLoja(parsed.data.loja))?.id
+    const cidades = new Map(await Promise.all(items.map(async (it) => [it, await cidadeDoPedido(supabase, it, { lojaId, paradas: agenciasParadas })])))
+    const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, items.map((it) => ({ ...it, region_id: cidades.get(it) })))
       : partner_slug ? await parceiroDaVenda(partner_slug) : null
     const donos = await conferirCompra(items, partner?.id, supabase, { oficial: !compraNaLoja })
     // Para quem cada item vai. Pelo link de um operador, o serviço criado por
@@ -2814,6 +2821,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       if (partner && (!criador || criador === partner.id)) return { parceiro: partner, dono: null, exclusivo: false }
       return { parceiro: null, dono: criador, exclusivo: !!criador && donos.exclusivos.has(criador) }
     }
+    if (!partner) await exigirAgencia(supabase, items.filter((it) => !donos.get(it.service_id)).map((it) => cidades.get(it)), agenciasParadas)
     const dias = new Map(items.map((it) => { const r = rumoDe(it), quem = r.parceiro?.id || r.dono; return [`${quem}|${it.service_date_iso}`, [quem, it.service_date_iso]] }))
     for (const [quem, dia] of dias.values()) await conferirDia(quem, dia)
     // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
@@ -2939,7 +2947,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       booking_code:       `GJ${(now + i).toString(36).toUpperCase().slice(-6)}`,
       user_id:            req.user.id,
       order_group_id:     standaloneByIndex[i] ? crypto.randomUUID() : grupoDe(it),
-      region_id:          it.region_id || null,
+      region_id:          cidades.get(it),
       service_type:       it.service_type,
       service_id:         it.service_id,
       booking_mode:       it.booking_mode || 'private',

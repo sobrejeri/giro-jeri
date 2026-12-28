@@ -1,6 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
-import { api } from '../lib/api'
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { api, usarCidade } from '../lib/api'
 import { reverseGeocodeMunicipality } from '../lib/geoServices'
+import { lojaAtual } from '../lib/lojaAtual'
+import { cidadeSemCotacao } from '../lib/lojaAberta'
 import { findRegionByCity, findRegionForCoords } from '../lib/cidadesAtendidas'
 
 const RegionContext = createContext(null)
@@ -19,7 +21,17 @@ export function RegionProvider({ children }) {
       return saved ? JSON.parse(saved) : null
     } catch { return null }
   })
-  const [regions, setRegions] = useState([])
+  useEffect(() => { usarCidade(region?.id) }, [region?.id])
+  // `regions` são as que o cliente pode escolher; as outras só aparecem no seletor.
+  // Na loja de uma agência valem só as cidades dela, tenham ou não serviço no site.
+  const [todas, setTodas] = useState([])
+  const [soEstas, limitarRegioes] = useState(null)
+  const [regions, regionsEmpty] = useMemo(() => {
+    const daLoja = soEstas ? todas.filter((r) => soEstas.includes(r.id)) : []
+    return daLoja.length ? [daLoja, []] : [todas.filter((r) => !r.sem_servico), todas.filter((r) => r.sem_servico)]
+  }, [todas, soEstas])
+  // Antes de desenhar as telas: elas perguntam `aceitaCotacao()` ao abrir.
+  cidadeSemCotacao(todas.find((r) => r.id === region?.id)?.sem_cotacao)
   const [showPicker, setShowPicker] = useState(false)
   const [detecting, setDetecting] = useState(false)
   // 'fora' (cidade não atendida), 'permissao' (GPS negado) ou 'falha' (sem sinal).
@@ -52,14 +64,26 @@ export function RegionProvider({ children }) {
   const loadRegions = useCallback(() => {
     buscadaEm.current = Date.now()
     setRegionsError(false)
-    return api.getRegions().then((data) => { if (Array.isArray(data)) setRegions(data); else throw new Error('regioes') })
-      .catch(() => { buscadaEm.current = 0; setRegionsError(true) })
+    return api.getRegions().then((data) => {
+      if (!Array.isArray(data)) throw new Error('regioes')
+      setTodas(data)
+    }).catch(() => { buscadaEm.current = 0; setRegionsError(true) })
   }, [])
   useEffect(() => { loadRegions() }, [loadRegions])
   useEffect(() => {
     if (showPicker && Date.now() - buscadaEm.current > 60_000) loadRegions()
   }, [showPicker, loadRegions])
 
+  // Cidade guardada no aparelho que ficou sem serviços: deixa de valer, e o
+  // cliente escolhe outra. Na loja, a cidade é a da agência (LojaContext).
+  const [cidadeParada, setCidadeParada] = useState(null)
+  useEffect(() => {
+    const parada = !lojaAtual() && regionsEmpty.find((r) => r.id === region?.id)
+    if (!parada) return
+    setCidadeParada(parada.name)
+    setRegionState(null)
+    try { localStorage.removeItem(STORAGE_KEY) } catch {}
+  }, [region, regionsEmpty])
   useEffect(() => {
     if (!region && regions.length > 0) setShowPicker(true)
   }, [region, regions])
@@ -73,6 +97,7 @@ export function RegionProvider({ children }) {
     setManualRegion(manual)
     manualRef.current = manual
     setOutsideError(null)
+    setCidadeParada(null)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(r))
       localStorage.setItem(STORAGE_KEY_MANUAL, manual ? '1' : '0')
@@ -172,7 +197,7 @@ export function RegionProvider({ children }) {
 
   return (
     <RegionContext.Provider value={{
-      region, regions, regionsError, loadRegions, selectRegion,
+      region, regions, regionsEmpty, todasRegioes: todas, limitarRegioes, cidadeParada, regionsError, loadRegions, selectRegion,
       detectGPS, detecting, userCoords, userPlace,
       showPicker, setShowPicker, openPicker,
       outsideError, setOutsideError, manualRegion,

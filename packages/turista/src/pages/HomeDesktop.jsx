@@ -277,7 +277,7 @@ const CONFIANCA = [
 export default function HomeDesktop() {
   const taxaAdmin = useTaxaJeriAdmin()
   const thirdService = terceiraAba(taxaAdmin)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { hash } = useLocation()
   const { region, openPicker, userCoords, getServiceQuery } = useRegion()
@@ -322,6 +322,7 @@ export default function HomeDesktop() {
     staleTime: 10 * 60 * 1000,
   })
   const partners = Array.isArray(partnersData) ? partnersData : []
+  const partnersDaqui = partners.filter((p) => !region?.id || !Array.isArray(p.region_ids) || p.region_ids.includes(region.id)).slice(0, 24)
   // Nota geral REAL (média ponderada das notas dos operadores). Sem avaliação, não aparece.
   const notaGeral = useMemo(() => {
     let soma = 0, total = 0
@@ -378,9 +379,9 @@ export default function HomeDesktop() {
   const seasons = Array.isArray(seasonsData) ? seasonsData : []
 
   // Rotas predefinidas de transfer — alimentam os dropdowns "Saindo de" / "Para onde?"
-  const { data: routesData } = useQuery({
-    queryKey: ['transfer-routes'],
-    queryFn:  () => api.getTransferRoutes(),
+  const { data: routesData, isPending: carregandoRotas } = useQuery({
+    queryKey: ['transfer-routes', region?.id || null],
+    queryFn:  () => api.getTransferRoutes(region?.id ? { region_id: region.id } : {}),
   })
   const routes = Array.isArray(routesData?.routes) ? routesData.routes
                : Array.isArray(routesData) ? routesData : []
@@ -401,6 +402,9 @@ export default function HomeDesktop() {
   })
   const homeReviews = Array.isArray(reviewsData?.reviews) ? reviewsData.reviews : []
   const routeOrigins = useMemo(() => [...new Set(routes.map((r) => r.origin_name))], [routes])
+  // De onde saem as rotas desta cidade, para o cartão dos transfers.
+  const saidas = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+    routeOrigins.filter((o) => o !== region?.name).slice(0, 5))
   const routeDests   = useMemo(
     () => [...new Set(routes.filter((r) => r.origin_name === tOrigin).map((r) => r.destination_name))],
     [routes, tOrigin],
@@ -408,7 +412,8 @@ export default function HomeDesktop() {
 
   // Origem padrão do transfer: prefere a região atual, senão Jericoacoara
   useEffect(() => {
-    if (tOrigin || !routeOrigins.length) return
+    if (tOrigin && routeOrigins.includes(tOrigin)) return
+    if (!routeOrigins.length) { setTOrigin(''); return }
     const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     setTOrigin(
       routeOrigins.find((o) => region?.name && norm(o).includes(norm(region.name)))
@@ -504,7 +509,7 @@ export default function HomeDesktop() {
                 <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('homePg.leavingFrom')}</label>
                 <div className="relative w-full min-w-0">
                   <select value={tOrigin} onChange={(e) => setTOrigin(e.target.value)} className="text-[14px] font-semibold text-gray-800 bg-transparent outline-none appearance-none w-full min-w-0 truncate pr-5 cursor-pointer">
-                    {routeOrigins.length === 0 && <option value="">{t('homePg.loadingRoutes')}</option>}
+                    {routeOrigins.length === 0 && <option value="">{t(carregandoRotas ? 'homePg.loadingRoutes' : 'homePg.noRoutesInRegion')}</option>}
                     {routeOrigins.map((o) => <option key={o} value={o}>{o}</option>)}
                   </select>
                   <ChevronDown size={14} className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -742,6 +747,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── FAIXA DE TRANSFERS ──────────────────────────────── */}
+      {routes.length > 0 && (
       <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d3b46] via-[#155e75] to-[#1c8ba3] p-10 lg:p-12">
           {/* Ornamentos */}
@@ -753,9 +759,11 @@ export default function HomeDesktop() {
               <h2 className="text-white font-extrabold text-[32px] leading-tight">
                 {t('homePg.transferBannerTitle', { place: placeName })} <br /><span className="italic text-orange-300">{t('homePg.transferBannerSubtitle')}</span>
               </h2>
-              <p className="text-white/85 text-[15px] mt-4 leading-relaxed max-w-md">
-                {t('homePg.transferBannerDesc')}
-              </p>
+              {saidas && (
+                <p className="text-white/85 text-[15px] mt-4 leading-relaxed max-w-md">
+                  {t('homePg.transferBannerDesc', { places: saidas })}
+                </p>
+              )}
               <button
                 onClick={() => navigate('/transfers')}
                 className="mt-6 inline-flex items-center gap-2 bg-brand hover:bg-brand-600 text-white font-bold text-[14px] px-6 py-3 rounded-xl transition-colors shadow-lg shadow-black/20"
@@ -777,6 +785,7 @@ export default function HomeDesktop() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ── BENEFÍCIOS ───────────────────────────────────────── */}
       {/* `scroll-mt-20` desconta o cabeçalho fixo: sem ele o topo da seção para
@@ -796,7 +805,7 @@ export default function HomeDesktop() {
       </section>
 
       {/* ── OPERADORES PARCEIRAS ───────────────────────────── */}
-      {partners.length > 0 && (
+      {partnersDaqui.length > 0 && (
         <section className="mt-8 w-full max-w-[2000px] mx-auto px-4 lg:px-6 2xl:px-10">
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8">
             <div className="flex items-center gap-3 mb-5">
@@ -809,7 +818,7 @@ export default function HomeDesktop() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {partners.map((p) => (
+              {partnersDaqui.map((p) => (
                 <Link key={p.id} to={`/avaliacoes?operator=${p.id}`}
                   className="flex items-center gap-2.5 bg-gray-50 hover:bg-gray-100 rounded-full pl-1.5 pr-4 py-1.5 transition-colors">
                   <div className="w-8 h-8 rounded-full bg-gray-200 overflow-hidden shrink-0">

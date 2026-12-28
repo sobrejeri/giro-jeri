@@ -3,6 +3,7 @@ import { Router as R } from 'express';
 import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
 import { buscarMunicipios, buscarLocalOnline, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
+import { regioesComServico, marcarSemServico } from '../services/regioesComServico.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 
 export const regionsRouter = R();
@@ -16,6 +17,12 @@ regionsRouter.get('/', async (req, res, next) => {
       .order('sort_order');
     if (error) throw error;
     const todas=data||[];
+    // Seletor do cliente: todas as cidades, com as que ainda não têm serviço
+    // marcadas. Se a conta falhar, vale a lista de sempre, sem marcar ninguém.
+    if (req.query.todas === '1') {
+      const onde=await regioesComServico().catch(e=>{console.warn('[regioes] cidades com serviço indisponíveis:',e.message);return null});
+      if (onde && todas.some(r=>onde.atendidas.has(r.id))) return res.json(marcarSemServico(todas,onde));
+    }
     // Cidades pré-cadastradas ficam na lista da agência, não na vitrine vazia.
     if (!todas.some(r=>r.catalog_only)) return res.json(todas);
     const {data:visiveis,error:e}=await supabase.rpc('turiva_regioes_litoral_vitrine');

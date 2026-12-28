@@ -28,9 +28,23 @@ function Linha({ nome, detalhe, ativa, onClick }) {
   )
 }
 
+/** Cidades que ainda não têm o que vender: ficam à vista, mas não dá para tocar. */
+function SemServico({ titulo, nomes, folga }) {
+  return (
+    <div className={folga}>
+      {titulo && <p className="pb-2 text-[13px] font-bold text-gray-500">{titulo}</p>}
+      <ul aria-label={titulo || undefined} className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+        {nomes.map(([id, nome]) => (
+          <li key={id} aria-disabled="true" className="min-h-10 flex items-center rounded-xl border border-dashed border-gray-200 px-3 py-2 text-[13px] leading-tight text-gray-500 select-none cursor-not-allowed">{nome}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function Janela() {
   const { t } = useTranslation()
-  const { regions, regionsError, loadRegions, region, selectRegion, detectGPS, detecting, setShowPicker, outsideError, setOutsideError } = useRegion()
+  const { regions, regionsEmpty, regionsError, loadRegions, region, selectRegion, detectGPS, detecting, setShowPicker, outsideError, setOutsideError, userPlace, cidadeParada } = useRegion()
 
   const [query, setQuery]       = useState('')
   const [estado, setEstado]     = useState(null)
@@ -44,13 +58,14 @@ function Janela() {
   const fechar = useCallback(() => { if (podeFechar) setShowPicker(false) }, [podeFechar, setShowPicker])
   const { dragRef, sheetStyle, backdropStyle } = useSheetSwipe(fechar)
 
-  const estados = porEstado(regions)
-  const marcado = estados.some((e) => e.estado === estado) ? estado : estadoInicial(region, regions)
-  const cidades = estados.find((e) => e.estado === marcado)?.cidades || []
+  const estados = porEstado(regions, regionsEmpty)
+  const marcado = estados.some((e) => e.estado === estado) ? estado : estadoInicial(region, regions, regionsEmpty)
+  const { cidades = [], semServico = [] } = estados.find((e) => e.estado === marcado) || {}
   const texto   = query.trim()
   const achadas = buscarCidades(regions, texto)
+  const semAchadas = buscarCidades(regionsEmpty, texto)
   // Só pergunta ao mapa quando o nome não é de uma cidade atendida: "Guriú" leva a Camocim.
-  const procurarLugar = texto.length >= 3 && regions.length > 0 && achadas.length === 0
+  const procurarLugar = texto.length >= 3 && regions.length > 0 && !achadas.length && !semAchadas.length
 
   useEffect(() => {
     // No celular o teclado cobriria as cidades; no computador já dá para digitar.
@@ -78,6 +93,7 @@ function Janela() {
     return () => { clearTimeout(espera); pedido.abort() }
   }, [procurarLugar, texto, regions, region?.center_latitude, region?.center_longitude])
 
+  const verCidades = <button type="button" onClick={() => setQuery('')} className="mt-4 h-11 px-5 rounded-full bg-gray-900 text-white text-[14px] font-bold">{t('pickersCmp.seeCities')}</button>
   const comEstado = (r) => [municipioDe(r), nomeEstado(r.state) || r.state].filter(Boolean).join(' · ')
 
   return (
@@ -122,9 +138,11 @@ function Janela() {
                   {detecting ? <Loader size={17} className="animate-spin" /> : <Navigation size={17} />}
                   {detecting ? t('pickersCmp.gpsDetecting') : t('pickersCmp.gpsButton')}
                 </button>
-                {outsideError && !detecting && (
+                {(outsideError || cidadeParada) && !detecting && (
                   <p role="alert" className="mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-[13px] leading-snug text-amber-800">
-                    <AlertCircle size={16} className="text-amber-500 shrink-0 mt-px" />{t(AVISO_GPS[outsideError] || AVISO_GPS.fora)}
+                    <AlertCircle size={16} className="text-amber-500 shrink-0 mt-px" />
+                    {outsideError && outsideError !== 'fora' ? t(AVISO_GPS[outsideError])
+                      : (outsideError ? userPlace : cidadeParada) ? t('pickersCmp.noServicesIn', { city: outsideError ? userPlace : cidadeParada }) : t(AVISO_GPS.fora)}
                   </p>
                 )}
               </div>
@@ -136,8 +154,8 @@ function Janela() {
                       const ativo = e.estado === marcado
                       return (
                         <button key={e.estado} ref={ativo ? chipRef : null} type="button" aria-pressed={ativo} onClick={() => setEstado(e.estado)}
-                          className={`shrink-0 h-10 rounded-full px-4 text-[14px] font-semibold flex items-center gap-1.5 transition-colors ${ativo ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-700 lg:hover:border-gray-400'}`}>
-                          {e.estado || t('pickersCmp.otherPlaces')}<span className={`text-[12px] font-medium ${ativo ? 'text-white/60' : 'text-gray-400'}`}>{e.cidades.length}</span>
+                          className={`shrink-0 h-10 rounded-full px-4 text-[14px] font-semibold flex items-center gap-1.5 transition-colors ${ativo ? 'bg-gray-900 text-white' : e.cidades.length ? 'bg-white border border-gray-200 text-gray-700 lg:hover:border-gray-400' : 'bg-gray-50 text-gray-500 lg:hover:bg-gray-100'}`}>
+                          {e.estado || t('pickersCmp.otherPlaces')}{e.cidades.length > 0 && <span className={`text-[12px] font-medium ${ativo ? 'text-white/60' : 'text-gray-400'}`}>{e.cidades.length}</span>}
                         </button>
                       )
                     })}
@@ -159,22 +177,34 @@ function Janela() {
               ) : <p className="text-[14px] text-gray-500 text-center py-8">{t('pickersCmp.loadingRegions')}</p>
             ) : !texto ? (
               <>
-                <p className="pb-2 text-[13px] font-bold text-gray-900">{t('pickersCmp.city')}</p>
-                <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">
-                  {cidades.map((r) => <Linha key={r.id} nome={r.name} detalhe={municipioDe(r)} ativa={region?.id === r.id} onClick={() => selectRegion(r)} />)}
-                </div>
+                {cidades.length > 0 ? (
+                  <>
+                    <p className="pb-2 text-[13px] font-bold text-gray-900">{t('pickersCmp.city')}</p>
+                    <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">
+                      {cidades.map((r) => <Linha key={r.id} nome={r.name} detalhe={municipioDe(r)} ativa={region?.id === r.id} onClick={() => selectRegion(r)} />)}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[14px] text-gray-600">{t('pickersCmp.stateNoServices', { state: marcado || t('pickersCmp.otherPlaces') })}</p>
+                )}
+                {semServico.length > 0 && <SemServico titulo={t('pickersCmp.noServices')} nomes={semServico.map((r) => [r.id, r.name])} folga={cidades.length > 0 ? 'pt-6' : 'pt-4'} />}
               </>
             ) : (
               <div aria-live="polite" className="space-y-2">
                 {achadas.map((r) => <Linha key={r.id} nome={r.name} detalhe={comEstado(r)} ativa={region?.id === r.id} onClick={() => selectRegion(r)} />)}
                 {lugares.map((l) => <Linha key={l.id} nome={l.nome} detalhe={t('pickersCmp.placeIn', { city: l.regiao.name })} onClick={() => selectRegion(l.regiao)} />)}
-                {!achadas.length && !lugares.length && (buscando
+                {!achadas.length && semAchadas.length > 0 && (
+                  <p className="text-[15px] font-bold text-gray-900 pt-2">{t(semAchadas.length === 1 ? 'pickersCmp.noServicesHere' : 'pickersCmp.noServicesThere', { city: semAchadas[0].name })}</p>
+                )}
+                {semAchadas.length > (achadas.length ? 0 : 1) && <SemServico titulo={achadas.length ? t('pickersCmp.noServices') : ''} nomes={semAchadas.slice(0, 12).map((r) => [r.id, [r.name, comEstado(r)].filter(Boolean).join(' · ')])} folga={achadas.length ? 'pt-4' : ''} />}
+                {!achadas.length && semAchadas.length > 0 && verCidades}
+                {!achadas.length && !semAchadas.length && !lugares.length && (buscando
                   ? <p className="text-[14px] text-gray-500 text-center py-8">{t('pickersCmp.searching')}</p>
                   : (
                     <div className="text-center py-8">
                       <p className="text-[15px] font-bold text-gray-900">{t('pickersCmp.notServed', { place: texto })}</p>
                       <p className="mt-1 text-[13px] text-gray-500">{t('pickersCmp.notServedHint')}</p>
-                      <button type="button" onClick={() => setQuery('')} className="mt-4 h-11 px-5 rounded-full bg-gray-900 text-white text-[14px] font-bold">{t('pickersCmp.seeCities')}</button>
+                      {verCidades}
                     </div>
                   ))}
               </div>

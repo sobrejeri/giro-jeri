@@ -204,9 +204,10 @@ function Atalho({ icon: Icon, label, cor, onClick }) {
 // Busca rápida da Home: filtra passeios por nome e leva ao detalhe. Busca numa
 // lista maior (não só os 12 da vitrine) para achar qualquer passeio.
 function HomeSearch({ onClose, value, setValue, navigate }) {
+  const { region, getServiceQuery } = useRegion()
   const { data } = useQuery({
-    queryKey: ['home-search-tours'],
-    queryFn:  () => api.getTours({ limit: 200 }),
+    queryKey: ['home-search-tours', region?.id],
+    queryFn:  () => api.getTours({ limit: 200, ...getServiceQuery() }),
     staleTime: 5 * 60_000,
   })
   const all = Array.isArray(data?.tours) ? data.tours : Array.isArray(data) ? data : (data?.data || [])
@@ -229,7 +230,7 @@ function HomeSearch({ onClose, value, setValue, navigate }) {
       {q.length >= 2 && (
         <div className="mt-2 bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
           {results.length === 0 ? (
-            <p className="text-[13px] text-gray-400 text-center py-4">Nada encontrado para “{value}”.</p>
+            <p className="text-[13px] text-gray-400 text-center py-4">Nada encontrado para “{value}”{region?.name ? ` em ${region.name}` : ''}.</p>
           ) : results.map((tr) => (
             <button key={tr.id}
               onClick={() => { onClose(); navigate('/passeios', { state: { selectedId: tr.id } }) }}

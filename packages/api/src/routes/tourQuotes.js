@@ -22,6 +22,7 @@ import { reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, 
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js'
 import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
+import { exigirQuemCote } from '../services/cotacaoNaCidade.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { cotacoesDoVendedor, registrarCotacao } from '../services/vendedores.js'
 
@@ -146,6 +147,7 @@ router.post('/', authenticate, async (req, res, next) => {
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
     const { loja: slugLoja, tour_id: _tourId, services: _servicos, ...semEtiqueta } = body
+    if (!slugLoja) await exigirQuemCote(body.region_id)
     const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date, body.region_id) : null
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 

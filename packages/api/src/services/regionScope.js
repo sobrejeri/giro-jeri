@@ -114,6 +114,51 @@ export async function servicosVendaNaRegiao(db, user, ids) {
   return list.every(id => permitidos.has(id));
 }
 
+// Cidade sem agência ativa não recebe pedido: ninguém poderia aceitar e executar.
+// `paradas`: agências com a mensalidade vencida ou desligadas.
+export const SEM_AGENCIA = 'Ainda não há agência atendendo nesta cidade. Escolha outra cidade para continuar.';
+export async function temAgencia(db, cidade, paradas = async () => []) {
+  const { data, error } = await db.from('users').select('id').eq('user_type', 'operator').eq('is_active', true).contains('region_ids', [cidade]);
+  if (error) throw error;
+  const fora = new Set(await paradas());
+  return (data || []).some(a => !fora.has(a.id));
+}
+// Erro de leitura não pode parar as vendas: só recusa quando a resposta é certa.
+export async function exigirAgencia(db, cidades, paradas, recado = SEM_AGENCIA) {
+  for (const cidade of new Set([cidades].flat().filter(Boolean))) {
+    const ok = await temAgencia(db, cidade, paradas).catch(err => { console.error('[regiao] agência na cidade:', err.message); return true; });
+    if (!ok) throw Object.assign(new Error(recado), { status: 409, cliente: true });
+  }
+}
+
+// Para qual cidade o pedido vai. O passeio pertence a uma cidade, mas pode ser
+// oferecido em várias: quem escolheu Cruz precisa ser atendido por quem trabalha
+// em Cruz. `cidade_id` é a cidade escolhida no site e só vale se o passeio é
+// oferecido lá e se há agência para atender; senão fica a cidade do cadastro.
+// O preço não passa por aqui. `lojaId`: compra dentro da loja de uma agência.
+export async function cidadeDoPedido(db, item, { lojaId = null, paradas = async () => [] } = {}) {
+  const base = item?.region_id || null, cidade = item?.cidade_id;
+  if (!cidade || cidade === base || item.service_type === 'transfer' || !item.service_id) return base;
+  try {
+    const { data: tour, error } = await db.from('tours').select('*').eq('id', item.service_id).maybeSingle();
+    if (error || !tour) return base;
+    let onde = regiaoDaLinha(tour);
+    if (!tour.owner_operator_id) {
+      const ids = [tour.category_id, ...(tour.category_ids || [])].filter(Boolean);
+      const cats = ids.length ? await db.from('categories').select('id, region_ids').in('id', ids) : { data: [] };
+      if (cats.error) return base;
+      onde = (cats.data || []).flatMap(c => c.region_ids || []);
+    }
+    if (!onde.includes(cidade)) return base;
+    const quem = lojaId || tour.owner_operator_id;
+    if (quem) return podeAtenderRegiao(await regioesDaAgencia(db, { id: quem, user_type: 'operator' }), cidade) ? cidade : base;
+    return await temAgencia(db, cidade, paradas) ? cidade : base;
+  } catch (err) {
+    console.error('[regiao] cidade do pedido:', err.message);
+    return base;
+  }
+}
+
 // As views antigas omitem region_id e quoted_by_user_id. Consultar os
 // registros reais em lote, nunca deduzir localização pelo nome/telefone.
 export async function filtrarCotacoesDaRegiao(db, tipo, user, rows) {

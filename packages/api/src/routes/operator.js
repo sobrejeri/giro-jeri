@@ -182,11 +182,11 @@ router.get('/partners', async (_req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('users')
-      .select('id, full_name, profile_photo_url')
+      .select('id, full_name, profile_photo_url, region_ids')
       .eq('user_type', 'operator')
       .eq('is_active', true)
       .order('full_name', { ascending: true })
-      .limit(24);
+      .limit(100);
     if (error) throw error;
 
     // Reputação real por coop (avaliações verificadas — migration 060). Se a
@@ -255,6 +255,7 @@ router.get('/:id/public', async (req, res, next) => {
 
     // Lojinha (lida à parte para tolerar as colunas ausentes: 015 / lojinha).
     let lojaRaw = null, capaRaw = null;
+    const { data: ondeAtende } = await supabase.from('users').select('region_ids').eq('id', data.id).maybeSingle();
     {
       const { data: l, error: lErr } = await supabase.from('users').select('store_settings, cover_photo_url').eq('id', data.id).maybeSingle();
       if (!lErr && l) { lojaRaw = l.store_settings; capaRaw = l.cover_photo_url; }
@@ -288,6 +289,8 @@ router.get('/:id/public', async (req, res, next) => {
       // O que o cliente paga para confirmar, já com a regra do plano.
       store.sinal_pct = await sinalDaLoja(data.id, lerLoja(lojaRaw));
       store.cotacao = comCotacao;
+      // Cidades que ela atende: são as únicas que o cliente escolhe na loja.
+      store.regioes = ondeAtende?.region_ids || [];
       store.vitrine_escolhida = !!daTuriva;
       if (fora) Object.assign(store, { veiculos_fora: fora.veiculos, rotas_fora: fora.rotas });
       // O que a própria agência criou: rotas dela e dias em que não atende.

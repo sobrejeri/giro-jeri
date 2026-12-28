@@ -5,8 +5,10 @@ let aberta = null
 export const abrirLoja = (dados) => { aberta = dados }
 export const lojaAberta = () => aberta
 // Agência no plano Essencial trabalha só com valores fixos: a loja dela não pede
-// cotação. No site oficial e nas demais lojas, tudo como sempre.
-export const aceitaCotacao = () => aberta?.cotacao !== false
+// cotação. No site oficial, a cidade onde nenhuma agência responde cotação também não.
+let semCotacao = false
+export const cidadeSemCotacao = (sim) => { semCotacao = !!sim }
+export const aceitaCotacao = () => (aberta ? aberta.cotacao !== false : !semCotacao)
 
 // ── Marca ───────────────────────────────────────────────
 export const nomeDaMarca = (oficial = 'Turiva') => aberta?.nome || oficial

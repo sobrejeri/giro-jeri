@@ -66,7 +66,8 @@ router.get('/', async (req, res, next) => {
     // Veículo criado por agência só aparece na loja dela.
     const { soDaTuriva } = await filtrosDaTuriva();
     let query = soDaTuriva(montar());
-    if (region_id)   query = query.eq('region_id', region_id);
+    // O veículo pode atender mais de uma cidade (region_ids, migration 028).
+    if (region_id)   query = query.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
     if (vehicle_type) query = query.eq('vehicle_type', vehicle_type);
     if (is_active !== undefined) query = query.eq('is_active', is_active === 'true');
     let { data, error } = await query;

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import SeloDaLoja from '../components/SeloDaLoja'
 import FilterChip from '../components/tours/FilterChip'
+import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import SectionHeader from '../components/tours/SectionHeader'
 import TourCard from '../components/tours/TourCard'
 import PromoBanner from '../components/tours/PromoBanner'
@@ -1036,6 +1037,8 @@ export default function Tours({ visual2026 = false }) {
                 <div key={i} className="shrink-0 w-[44%] min-w-[166px] h-[268px] rounded-[22px] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.06)] animate-pulse" />
               ))}
             </div>
+          ) : !searchTerm.trim() && !tours.length ? (
+            <NadaProntoNaCidade passeio cidade={region?.name} aoPedir={aceitaCotacao() ? () => navigate('/passeio-personalizado') : null} />
           ) : tradTours.length === 0 ? (
             <p className="text-[12.5px] text-gray-500 py-4">
               {searchTerm.trim() || chip !== '__all' ? t('toursPg.noResults') : t('toursPg.traditional.empty')}

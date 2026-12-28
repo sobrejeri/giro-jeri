@@ -94,11 +94,15 @@ function refreshOnce() {
 const daLoja = () => (lojaAtual() ? '?loja=' + encodeURIComponent(lojaAtual()) : '')
 // Listas: na loja vêm também os serviços que a agência criou.
 const comLoja = (params) => (lojaAtual() ? { ...params, loja: lojaAtual() } : params)
+// Cidade escolhida no topo do site: diz ao servidor quais agências atendem.
+let cidadeEscolhida = null
+export const usarCidade = (id) => { cidadeEscolhida = id || null }
+const comCidade = (item) => (cidadeEscolhida ? { ...item, cidade_id: cidadeEscolhida } : item)
 const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
 // Cotação na loja só sai com a exclusividade garantida no servidor; sem ela, o
 // pedido iria para a fila de todas as agências.
 const cotarNaLoja = async (caminho, body) => {
-  if (!aceitaCotacao()) throw new Error('Esta loja trabalha com valores fixos. Escolha um serviço da lista ou fale com a agência pelo WhatsApp.')
+  if (lojaAberta() && !aceitaCotacao()) throw new Error('Esta loja trabalha com valores fixos. Escolha um serviço da lista ou fale com a agência pelo WhatsApp.')
   if (lojaAberta() && !lojaAberta().pedidosNoApp) throw new Error(`Peça esta cotação pelo WhatsApp: ${lojaAberta().nome} responde por lá.`)
   return request(caminho, { method: 'POST', body: naLoja(body) })
 }
@@ -291,7 +295,7 @@ export const api = {
   acceptOffer: (code)  => request('/api/broadcast/accept', { method: 'POST', body: { code } }),
   getOptOut:   (token) => request(`/api/broadcast/opt-out/${token}`),
   optOut:      (token) => request('/api/broadcast/opt-out', { method: 'POST', body: { token } }),
-  getRegions: () => request('/api/regions'),
+  getRegions: () => request('/api/regions?todas=1'), // as sem serviço vêm marcadas (sem_servico)
 
   // Veículos
   getVehicles: (params = {}) => request(`/api/vehicles?${new URLSearchParams(comLoja(params))}`).then(veiculosDaLoja),
@@ -338,8 +342,8 @@ export const api = {
   placeDetails:       (placeId)     => request(`/api/transfers/places/details?place_id=${encodeURIComponent(placeId)}`),
 
   // Pagamentos
-  requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body: naLoja(body) }),
-  cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: naLoja({ items, ...extra }) }),
+  requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body: naLoja(comCidade(body)) }),
+  cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: naLoja({ items: items.map(comCidade), ...extra }) }),
   // Contagem de visitas e contatos da loja; nunca atrapalha a navegação.
   contarMovimento:        (slug, tipo) => request(`/api/partner/${encodeURIComponent(slug)}/movimento`, { method: 'POST', body: { tipo }, keepalive: true }).catch(() => {}),
   getPartner:             (slug) => request(`/api/partner/${encodeURIComponent(slug)}`),

@@ -21,6 +21,7 @@ import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisivei
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
+import { exigirQuemCote, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
@@ -131,7 +132,7 @@ router.get('/', async (req, res, next) => {
 
 // ── GET /api/transfers/routes ──────────────────────────
 /** As rotas que a vitrine mostra. Usada pela tela e pelo assistente do cliente. */
-export async function listarRotas(query = {}) {
+export async function listarRotas(query = {}, { repetidas = false } = {}) {
   const { transfer_id, loja, region_id } = query;
 
   // A janela de saída (069) é opcional: sem a coluna, a lista sai sem ela.
@@ -157,7 +158,13 @@ export async function listarRotas(query = {}) {
   if (error) throw error;
   const atende = r => !region_id || [r.transfers?.region_id, ...(r.transfers?.region_ids || [])].includes(region_id);
   data = await filtrarDonosVitrine(supabase,(data || []).filter(atende),region_id,r=>regiaoDaLinha(r.transfers));
-  if (!loja) data = rotasDoSite(data);
+  // `repetidas`: para saber quais cidades têm rota, o mesmo trecho de duas agências conta nas duas.
+  if (repetidas) data = data.filter((r) => !r.owner_operator_id || !r.quote_only);
+  else if (!loja) {
+    // Antes de tirar as repetidas: a rota com preço não pode perder a vez para uma que ninguém cotaria.
+    data = await semCotacaoOrfa(data, region_id);
+    data = rotasDoSite(data);
+  }
   // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
   const agencia = loja ? await agenciaDaLoja(loja) : null;
   if (agencia) {
@@ -283,7 +290,7 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
                 + (comTransporte ? ', is_transport' : ''))
         .eq('is_active', true)
         .eq('is_transfer_allowed', true);
-      if (req.query.region_id) q = q.eq('region_id', req.query.region_id);
+      // Sem corte por cidade: o veículo é da agência, que o leva aonde atende.
       if (comModal && modalDaRota) q = q.eq('modal', modalDaRota);
       if (comOptIn) q = q.eq('requires_opt_in', false);
       if (comTransporte) q = q.eq('is_transport', true);
@@ -496,6 +503,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
       if (body.loja) return res.status(201).json(await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user }));
+      await exigirQuemCote(selected.transfers.region_id);
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
         p_ator: req.user.id,
         p_chave: roundTrip.chave_grupo,
@@ -547,6 +555,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
+    if (!slugLoja) await exigirQuemCote(body.region_id);
     const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date, body.region_id) : null;
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' };
 

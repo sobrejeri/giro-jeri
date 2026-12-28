@@ -9,6 +9,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
 import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine } from '../services/regionScope.js';
@@ -201,6 +202,7 @@ export async function listarPasseios(query = {}) {
     console.warn('[tours] sob cotação indisponível (128 pendente?):', e.message);
   }
   if (soFixos) filtered = (filtered || []).filter((t) => !t.quote_only);
+  else if (!loja) filtered = await semCotacaoOrfa(filtered, region_id);
   // Sem veículo para escolher não há o que reservar: fica fora até ter um.
   if (semVeiculo.size) filtered = filtered.filter((t) => t.quote_only || !semVeiculo.has(t.id));
 

@@ -23,21 +23,28 @@ const emOrdem = (regioes) => [
   ...regioes.filter((r) => r.catalog_only).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
 ]
 
-/** [{ estado, cidades }] em ordem alfabética; sem estado no cadastro fica por último. */
-export function porEstado(regioes) {
+/**
+ * [{ estado, cidades, semServico }]: primeiro os estados com cidade atendida,
+ * depois os que ainda não têm nenhuma, cada grupo em ordem alfabética.
+ */
+export function porEstado(regioes, vazias = []) {
   const grupos = new Map()
-  for (const r of emOrdem(regioes)) {
+  const guardar = (campo) => (r) => {
     const e = estadoDe(r)
-    grupos.set(e, [...(grupos.get(e) || []), r])
+    if (!grupos.has(e)) grupos.set(e, { estado: e, cidades: [], semServico: [] })
+    grupos.get(e)[campo].push(r)
   }
-  return [...grupos].map(([estado, cidades]) => ({ estado, cidades }))
-    .sort((a, b) => !a.estado - !b.estado || a.estado.localeCompare(b.estado, 'pt-BR'))
+  emOrdem(regioes).forEach(guardar('cidades'))
+  ;[...vazias].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).forEach(guardar('semServico'))
+  return [...grupos.values()]
+    .sort((a, b) => !a.cidades.length - !b.cidades.length || !a.estado - !b.estado || a.estado.localeCompare(b.estado, 'pt-BR'))
 }
 
 /** O estado que abre marcado: o da cidade atual ou o da primeira região do Admin. */
-export const estadoInicial = (regiao, regioes) => {
-  const atual = regiao && regioes.find((r) => r.id === regiao.id)
-  return estadoDe(atual || emOrdem(regioes)[0])
+export const estadoInicial = (regiao, regioes, vazias = []) => {
+  const atual = regiao && [...regioes, ...vazias].find((r) => r.id === regiao.id)
+  const vale = atual && regioes.some((r) => estadoDe(r) === estadoDe(atual))
+  return estadoDe(vale ? atual : emOrdem(regioes)[0])
 }
 
 /** O município, quando ajuda a situar ("Praia do Preá" → "Cruz"). */

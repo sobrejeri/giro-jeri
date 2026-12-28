@@ -25,6 +25,7 @@ import { useLocaisProximos } from '../lib/locaisProximos'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import TransfersDesktop from './TransfersDesktop'
 import FilterChip from '../components/tours/FilterChip'
+import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import './ToursVisual2026.css'
 import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
@@ -681,8 +682,21 @@ export default function Transfers() {
     : isSameDay(customDate, addDays(startOfDay(new Date()), 1)) ? t('transfersPg.tomorrow')
     : format(customDate, 'd MMM', { locale: ptBR })
 
+  // Aba "Translado personalizado", sem a rota que tenha vindo da vitrine.
+  const pedirPersonalizado = () => {
+    if (customRoute) {
+      setCustomRoute(null); resetarOpcoesCotacao()
+      setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
+    }
+    setMode('custom'); setCustomSuccess(false); setCustomError('')
+  }
+
+  // Trocou para uma cidade sem cotação: volta às rotas com preço.
+  const podeCotar = aceitaCotacao()
+  useEffect(() => { if (!podeCotar) setMode('rota') }, [podeCotar])
+
   /* ── Queries ── */
-  const { data: routesData } = useQuery({
+  const { data: routesData, isSuccess: rotasLidas } = useQuery({
     queryKey: ['transfer-routes', region?.id || null],
     queryFn:  () => api.getTransferRoutes(region?.id ? { region_id: region.id } : {}),
   })
@@ -1066,13 +1080,7 @@ export default function Transfers() {
             {t('transfersPg.modeRoute')}
           </button>
           <button
-            onClick={() => {
-              if (customRoute) {
-                setCustomRoute(null); resetarOpcoesCotacao()
-                setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
-              }
-              setMode('custom'); setCustomSuccess(false); setCustomError('')
-            }}
+            onClick={pedirPersonalizado}
             className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[12px] font-bold transition-all ${
               mode === 'custom' ? 'bg-brand text-white shadow-sm' : 'bg-gray-100 text-gray-500'
             }`}
@@ -1258,6 +1266,8 @@ export default function Transfers() {
       {/* ── FIXED ROUTE FORM ─────────────────────────────────── */}
       {mode === 'rota' && (
       <><div className="px-4 pt-4 space-y-3 lg:max-w-3xl lg:mx-auto">
+
+        {rotasLidas && !todasRotas.length && <NadaProntoNaCidade cidade={region?.name} aoPedir={aceitaCotacao() ? pedirPersonalizado : null} />}
 
         {/* ROTAS POPULARES */}
         {routes.length > 0 && (

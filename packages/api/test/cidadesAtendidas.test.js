@@ -64,3 +64,14 @@ test('lugar do mapa leva à cidade atendida; o resto não aparece', () => {
   ], regioes)
   assert.deepEqual(l.map((x) => [x.nome, x.regiao.id]), [['Guriú', 'camocim'], ['Pousada', 'prea']])
 })
+
+test('cidade sem serviço aparece à parte, e o estado sem nenhuma vai para o fim', () => {
+  const vazias = [r('fort', 'Fortaleza', 'Fortaleza', 'Ceará'), r('arac', 'Aracati', 'Aracati', 'Ceará'), r('mace', 'Maceió', 'Maceió', 'Alagoas')]
+  const g = porEstado(regioes, vazias)
+  assert.deepEqual(g.map((x) => x.estado), ['Bahia', 'Ceará', 'Paraíba', 'Alagoas'])
+  assert.deepEqual(ids(g[1].semServico), ['arac', 'fort'])
+  assert.deepEqual([g[3].cidades.length, ids(g[3].semServico)], [0, ['mace']])
+  // Cidade guardada sem serviço: abre no estado dela se lá houver onde escolher.
+  assert.equal(estadoInicial({ id: 'fort' }, regioes, vazias), 'Ceará')
+  assert.equal(estadoInicial({ id: 'mace' }, regioes, vazias), 'Ceará')
+})

@@ -47,12 +47,18 @@ export function LojaProvider({ slug, children }) {
     try { localStorage.setItem(chave(slug), JSON.stringify({ nome, foto, cor })) } catch { /* opcional */ }
   }, [dados, nome, foto, cor, slug])
 
-  // Na loja ninguém escolhe município: vale o da agência (ou o da vila).
-  const { region, regions = [], selectRegion } = useRegion()
+  // Na loja a cidade é a da agência (ou a da vila). Quem chega com outra cidade
+  // escolhida no site oficial, que ela não atende, veria a loja vazia.
+  const { region, todasRegioes = [], selectRegion, limitarRegioes } = useRegion()
+  const atende = op.data?.store?.regioes
+  useEffect(() => { limitarRegioes(atende?.length ? atende : null) }, [atende, limitarRegioes])
   useEffect(() => {
-    if (region || !regions.length || !dados) return
-    selectRegion(findRegionByCity(loja.city, regions) || findRegionForCoords(-2.7956, -40.5147, regions) || regions[0], { manual: false })
-  }, [region, regions, dados, loja.city, selectRegion])
+    if (!todasRegioes.length || !dados) return
+    const dela = todasRegioes.filter((r) => atende?.includes(r.id)), lista = dela.length ? dela : todasRegioes
+    if (region && lista.some((r) => r.id === region.id)) return
+    if (region && !dela.length) return
+    selectRegion(findRegionByCity(loja.city, lista) || findRegionForCoords(-2.7956, -40.5147, lista) || lista[0], { manual: false })
+  }, [region, todasRegioes, atende, dados, loja.city, selectRegion])
 
   // Movimento do mês no painel da agência: uma visita e um contato por pessoa,
   // por dia. A própria agência olhando a loja não conta.

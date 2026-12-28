@@ -6,7 +6,7 @@
 // "Minhas reservas", e a cotação vira uma reserva normal (service_type='tour').
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { format, startOfDay, isToday, isSameDay, addDays } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -24,6 +24,7 @@ import { pontosDaRegiao, normalizarLugar } from '../lib/pontosTuristicos'
 import { useLocaisProximos } from '../lib/locaisProximos'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
+import { aceitaCotacao } from '../lib/lojaAberta'
 import { roteiroFixoDoPasseio } from '../lib/roteiroFixoPasseio'
 import { avaliarPrazoCotacaoPasseio } from '../../../api/src/lib/tourQuoteSchedule.js'
 import { TURIVA_WHATSAPP, waSupportLink } from '../lib/support'
@@ -338,6 +339,9 @@ export default function PasseioPersonalizado() {
       setLoading(false)
     }
   }
+
+  // Ninguém responde cotação nesta cidade: segue para os serviços com preço.
+  if (!aceitaCotacao()) return <Navigate to="/passeios" replace />
 
   return (
     <div className="min-h-full pb-28 bg-gray-50">

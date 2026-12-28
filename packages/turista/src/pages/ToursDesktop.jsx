@@ -14,6 +14,7 @@ import { useFavorites } from '../contexts/FavoritesContext'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
 import OriginPicker from '../components/OriginPicker'
 import DesktopDatePicker from '../components/DesktopDatePicker'
+import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import { duracao } from '../lib/formato'
 import {
   Star, Clock, Users, Heart, Minus, Plus, Zap, Search, X,
@@ -544,6 +545,8 @@ export default function ToursDesktop() {
             <div className="h-64 flex items-center justify-center">
               <div className="w-7 h-7 border-2 border-brand border-t-transparent rounded-full animate-spin" />
             </div>
+          ) : !searchTerm.trim() && list.length === 0 ? (
+            <div className="mt-4"><NadaProntoNaCidade passeio cidade={region?.name} aoPedir={aceitaCotacao() ? () => navigate('/passeio-personalizado') : null} /></div>
           ) : list.length === 0 ? (
             <p className="text-gray-400 py-16 text-center border border-dashed border-gray-200 rounded-2xl mt-2">
               {searchTerm.trim()

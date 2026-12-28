@@ -21,6 +21,7 @@ import { isHighSeasonIso } from '../lib/season'
 import { horasDeAntecedencia, primeiroReservavel, HORAS_PADRAO_TRANSFER } from '../lib/antecedencia'
 import { useCart } from '../contexts/CartContext'
 import DesktopDatePicker from '../components/DesktopDatePicker'
+import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import { format, startOfDay, addDays, isToday, isSameDay } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
@@ -175,8 +176,21 @@ export default function TransfersDesktop() {
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [resetarOpcoesCotacao])
 
+  // Aba "Translado personalizado", sem a rota que tenha vindo da vitrine.
+  const pedirPersonalizado = () => {
+    if (customRoute) {
+      setCustomRoute(null); resetarOpcoesCotacao()
+      setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
+    }
+    setMode('custom'); setCustomSuccess(false); setCustomError('')
+  }
+
+  // Trocou para uma cidade sem cotação: volta às rotas com preço.
+  const podeCotar = aceitaCotacao()
+  useEffect(() => { if (!podeCotar) setMode('rota') }, [podeCotar])
+
   /* ── Queries ── */
-  const { data: routesData } = useQuery({
+  const { data: routesData, isSuccess: rotasLidas } = useQuery({
     queryKey: ['transfer-routes', region?.id || null],
     queryFn:  () => api.getTransferRoutes(region?.id ? { region_id: region.id } : {}),
   })
@@ -187,6 +201,7 @@ export default function TransfersDesktop() {
         : Array.isArray(routesData) ? routesData : [],
     [routesData],
   )
+  const semRotas = rotasLidas && !todasRotas.length
 
   // Veio de um atalho de rota SOB COTAÇÃO (página inicial): abre direto o
   // personalizado com essa rota, uma vez só.
@@ -560,13 +575,7 @@ export default function TransfersDesktop() {
           <Route size={16} /> {t('transfersPg.modeRoute')}
         </button>
         <button
-          onClick={() => {
-              if (customRoute) {
-                setCustomRoute(null); resetarOpcoesCotacao()
-                setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
-              }
-              setMode('custom'); setCustomSuccess(false); setCustomError('')
-            }}
+          onClick={pedirPersonalizado}
           className={`flex items-center justify-center gap-2 py-3 rounded-xl text-[14px] font-bold transition-all ${mode === 'custom' ? 'bg-brand text-white shadow-sm shadow-brand/30' : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-300'}`}
         >
           <Zap size={16} /> {t('transfersPg.modeCustom')}
@@ -574,7 +583,10 @@ export default function TransfersDesktop() {
       </div>}
 
       {/* ── ROTA DEFINIDA ─────────────────────────────────────── */}
-      {mode === 'rota' && (
+      {mode === 'rota' && semRotas && (
+        <div className="mt-6 max-w-2xl"><NadaProntoNaCidade cidade={region?.name} aoPedir={aceitaCotacao() ? pedirPersonalizado : null} /></div>
+      )}
+      {mode === 'rota' && !semRotas && (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-4 mt-6 items-start">
           {/* ── ESQUERDA: escolha sua rota ── */}
           <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">

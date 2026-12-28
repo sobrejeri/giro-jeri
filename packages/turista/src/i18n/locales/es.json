@@ -467,6 +467,9 @@
     }
   },
   "toursPg": {
+    "noToursCity": "Aún no tenemos paseos listos en {{city}}",
+    "noToursCityHint": "Arma el recorrido a tu manera: recibes el precio y solo pagas si aceptas.",
+    "askCustomTour": "Armar mi paseo",
     "breadcrumbHome": "Inicio",
     "breadcrumbTours": "Paseos",
     "chooseTour": "Elige tu paseo",
@@ -781,6 +784,7 @@
     "reserveArrow": "Reservar →",
     "privateFromLabel": "Privado desde",
     "loadingRoutes": "Cargando rutas…",
+    "noRoutesInRegion": "Sin traslados en esta ciudad",
     "leavingFrom": "Saliendo de",
     "changeLeavingFrom": "Cambiar la ciudad de salida",
     "whereTo": "¿A dónde?",
@@ -810,7 +814,7 @@
     "moreToursText": "Mira el catálogo completo y arma tu viaje.",
     "transferBannerTitle": "Llega a {{place}}",
     "transferBannerSubtitle": "con tranquilidad",
-    "transferBannerDesc": "Traslados privados que salen de Fortaleza, Aeropuerto de Cruz, Jijoca, Preá, Parnaíba y Barreirinhas.",
+    "transferBannerDesc": "Traslados privados que salen de {{places}}.",
     "viewTransfers": "Ver traslados",
     "partnersDescDesktop": "Operadores locales verificados que realizan tus tours y traslados.",
     "testimonialsTitle": "Quien visita, recomienda",
@@ -1127,6 +1131,9 @@
     "originFilterAll": "Todas",
     "departingFrom": "Saliendo de {{place}}",
     "noRoutesFromHere": "Todavía no hay rutas saliendo desde aquí.",
+    "noRoutesCity": "Todavía no tenemos rutas listas en {{city}}",
+    "noRoutesCityHint": "Dinos de dónde sales y adónde vas: recibes el precio y solo pagas si aceptas.",
+    "askCustom": "Pedir traslado personalizado",
     "exclusiveBadge": "Exclusivo",
     "exclusiveTransfer": "Traslado exclusivo",
     "quoteOnly": "Bajo cotización",
@@ -1831,7 +1838,12 @@
     "regionsError": "No pudimos cargar las ciudades.",
     "tryAgain": "Intentar de nuevo",
     "gpsBlocked": "El acceso a tu ubicación está bloqueado. Permítelo en los ajustes del celular o elige la ciudad abajo.",
-    "gpsFailed": "No pudimos encontrar tu ubicación. Inténtalo de nuevo o elige la ciudad abajo."
+    "gpsFailed": "No pudimos encontrar tu ubicación. Inténtalo de nuevo o elige la ciudad abajo.",
+    "noServices": "Todavía sin servicios",
+    "noServicesIn": "Todavía no tenemos servicios en {{city}}. Elige una de las ciudades de abajo.",
+    "noServicesHere": "Todavía no tenemos servicios en {{city}}",
+    "noServicesThere": "Todavía no tenemos servicios en estas ciudades",
+    "stateNoServices": "{{state}}: todavía no tenemos servicios en este estado."
   },
   "promptsCmp": {
     "install": {
