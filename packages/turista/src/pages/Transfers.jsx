@@ -309,9 +309,11 @@ export function PresetCard({ route, bg, active, onSelect, full = false, inCart, 
         <span className="block text-[14px] font-extrabold text-gray-900 leading-snug line-clamp-2 min-h-[2.4em]">
           {shortPlace(route.origin_name)} → {shortPlace(route.destination_name)}
         </span>
-        <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-gray-600">
-          <Users size={11} className="text-brand" /> {t('transfersPg.upTo4')}
-        </div>
+        {route.max_pessoas > 0 && (
+          <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-gray-600">
+            <Users size={11} className="text-brand" /> {t('transfersPg.upToVehicle', { n: route.max_pessoas })}
+          </div>
+        )}
         {desc && (
           <p className="text-[11.5px] text-gray-500 leading-snug mt-1.5 line-clamp-2">{desc}</p>
         )}
@@ -365,9 +367,11 @@ export function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, i
         <span className="block text-[14px] font-extrabold text-gray-900 leading-snug line-clamp-2 min-h-[2.4em]">
           {shortPlace(route.origin_name)} → {shortPlace(route.destination_name)}
         </span>
-        <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-gray-600">
-          <Plane size={11} className="text-brand" /> até 3 pax
-        </div>
+        {route.max_pessoas > 0 && (
+          <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-gray-600">
+            <Plane size={11} className="text-brand" /> {t('transfersPg.upToFlight', { n: route.max_pessoas })}
+          </div>
+        )}
         {desc && (
           <p className="text-[11.5px] text-gray-500 leading-snug mt-1.5 line-clamp-2">{desc}</p>
         )}
@@ -419,9 +423,11 @@ function TransferSheet({ route, onClose, onAdd }) {
             {shortPlace(route.origin_name)} → {shortPlace(route.destination_name)}
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
-            <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
-              <Users size={13} className="text-gray-400" /> {exclusivo ? 'até 3 pax' : t('transfersPg.upTo4')}
-            </span>
+            {route.max_pessoas > 0 && (
+              <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
+                <Users size={13} className="text-gray-400" /> {t(exclusivo ? 'transfersPg.upToFlight' : 'transfersPg.upToVehicle', { n: route.max_pessoas })}
+              </span>
+            )}
             {route.transfers?.name && <span className="text-[12.5px] text-gray-600">{route.transfers.name}</span>}
           </div>
 

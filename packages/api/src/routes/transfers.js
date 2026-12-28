@@ -11,13 +11,14 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { menoresPrecos } from '../services/menorPreco.js';
+import { capacidadeDasRotas } from '../services/capacidadeRotas.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js';
 import { agenciasParadas, donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
-import { agenciaDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
+import { agenciaDaLoja, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
@@ -184,9 +185,12 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
   const menores = await menoresPrecos('transfer', ids)
   // Rota de agência sem veículo no ar não tem como ser reservada: fica fora.
   const vendaveis = (data || []).filter((r) => !(r.agencia || r.own) || r.quote_only || menores.has(r.id))
+  const fora = agencia ? (await foraDaLoja(agencia.id))?.veiculos : [];
+  const lugares = repetidas ? new Map() : await capacidadeDasRotas(vendaveis, { fora: fora || [] });
   return vendaveis.map((r) => ({
     ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
     has_vehicle_prices: menores.has(r.id),
+    max_pessoas: lugares.get(r.id) || null, // no maior veículo da rota
   }))
 }
 router.get('/routes', async (req, res, next) => {
