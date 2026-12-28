@@ -414,8 +414,8 @@ router.get('/state-services',async(req,res,next)=>{
   const scope=await regioesDosEstadosAgencia(supabase,req.user);
   const {passeiosDaTuriva,soDaTuriva}=await filtrosDaTuriva();
   const [p,r,v]=await Promise.all([
-   passeiosDaTuriva(req.supabase.from('tours').select('*, categories(id,name,slug)')).order('display_order').order('name'),
-   soDaTuriva(req.supabase.from('transfer_routes').select('*, transfers(id,name,booking_cutoff_time)')).order('origin_name'),
+   passeiosDaTuriva(req.supabase.from('tours').select('*, categories(id,name,slug,modal)')).order('display_order').order('name'),
+   soDaTuriva(req.supabase.from('transfer_routes').select('*, transfers(id,name,booking_cutoff_time,modal)')).order('origin_name'),
    soDaTuriva(req.supabase.from('vehicles').select('*, regions(id,name,center_latitude,center_longitude,service_radius_km)')).eq('is_active',true).order('name'),
   ]);
   if(p.error||r.error||v.error)throw p.error||r.error||v.error;
@@ -428,7 +428,7 @@ router.get('/tours', async (req, res, next) => {
     const { passeiosDaTuriva } = await filtrosDaTuriva();
     const { data, error } = await passeiosDaTuriva(req.supabase
       .from('tours')
-      .select('*, categories(id, name, slug)'))
+      .select('*, categories(id, name, slug, modal)'))
       .order('display_order', { ascending: true })
       .order('name');
     if (error) throw error;
@@ -740,7 +740,7 @@ router.get('/transfer-routes', async (req, res, next) => {
   try {
     const { transfer_id } = req.query;
     let query = req.supabase
-      .from('transfer_routes').select('*, transfers(id, name, booking_cutoff_time)').order('origin_name');
+      .from('transfer_routes').select('*, transfers(id, name, booking_cutoff_time, modal)').order('origin_name');
     if (transfer_id) query = query.eq('transfer_id', transfer_id);
     const { soDaTuriva } = await filtrosDaTuriva();
     const { data, error } = await soDaTuriva(query);
