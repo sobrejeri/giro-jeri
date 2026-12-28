@@ -7,6 +7,8 @@ import { api } from '../lib/api'
 import { directoryPlaces } from '../lib/jeriGuideSearch.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { postsDaTuriva } from '../lib/publicacao'
+import { itensDoDestaque } from '../lib/destaques'
+import { useDestaques } from '../hooks/useDestaques'
 import { useLiveStories } from '../hooks/useLiveStories'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import VerifiedBadge from '../components/VerifiedBadge'
@@ -33,7 +35,7 @@ export default function PerfilPublico() {
   const [postoAberto, setPostoAberto] = useState(null)   // id do post tocado (abre o feed no perfil)
 
   const { data: feed } = useQuery({ queryKey: ['feed'], queryFn: () => api.getFeed(), staleTime: 60_000 })
-  const { data: highlights } = useQuery({ queryKey: ['stories'], queryFn: () => api.getStories(), staleTime: 60_000 })
+  const destaques = useDestaques({ soTuriva: true })
 
   // Aba Guia da grade: os destinos do Guia Turiva (mesma lista da página do guia).
   const { data: destinosGuia } = useQuery({ queryKey: ['guide-destinations'], queryFn: () => api.getGuideDestinations(), retry: 1 })
@@ -43,7 +45,7 @@ export default function PerfilPublico() {
   const posts = postsDaTuriva(Array.isArray(feed) ? feed : feed?.data).filter((p) => p.image_url || p.video_url)
   // Sem foto do autor nas publicações, usa a logo da Turiva (antes era só um "T").
   const avatarUrl = posts.find((p) => p.author_avatar)?.author_avatar || `${import.meta.env.BASE_URL}logo-icon.jpeg`
-  const highlightCount = Array.isArray(highlights) ? highlights.filter((h) => h.da_turiva !== false).length : 0
+  const highlightCount = destaques.filter((h) => itensDoDestaque(h).length).length
   // Curtidas somadas de todas as publicações (o feed já traz like_count por post).
   const totalCurtidas = posts.reduce((s, p) => s + (Number(p.like_count) || 0), 0)
 

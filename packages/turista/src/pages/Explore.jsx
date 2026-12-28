@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { ChevronLeft, Search, Navigation, Loader2, Store, Compass, Car, MapPin, RefreshCw } from 'lucide-react'
+import { itensDoDestaque } from '../lib/destaques'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
@@ -158,7 +159,8 @@ export default function Explore() {
       if (!hlRef.current) hlRef.current = await api.getStories().catch(() => [])
       for (const h of hls) {
         const full = (hlRef.current || []).find((x) => x.id === h.id)
-        if (full?.stories?.length) groups.push({ id: full.id, title: full.title, cover_image_url: full.cover_image_url, stories: full.stories })
+        const itens = itensDoDestaque(full)
+        if (itens.length) groups.push({ id: full.id, title: full.title, cover_image_url: full.cover_image_url, stories: itens })
       }
     }
     if (groups.length) setViewer({ groups, start: 0 })

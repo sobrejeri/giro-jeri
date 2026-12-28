@@ -191,6 +191,8 @@ export default function StoryViewer({ highlights = [], startGroup = 0, onClose, 
     return () => window.removeEventListener('keydown', onKey)
   }, [goNext, goPrev, onClose])
 
+  // Nada para mostrar: fecha em vez de ficar aberto e invisível.
+  useEffect(() => { if (!story) onClose?.() }, [story]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!story) return null
 
   const headerTitle  = group?.title || story.display_name
@@ -263,7 +265,7 @@ export default function StoryViewer({ highlights = [], startGroup = 0, onClose, 
           </button>
         )}
 
-        {isAdmin && onDelete && (
+        {isAdmin && onDelete && !story.soCapa && (
           <button onClick={openMenu} className="p-1.5 text-white active:scale-90 transition-transform" aria-label="Mais opções">
             <MoreVertical size={22} />
           </button>

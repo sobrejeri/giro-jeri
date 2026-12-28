@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
+import { chaveDestaques, useDestaques } from '../hooks/useDestaques'
+import { capaDoDestaque, itensDoDestaque } from '../lib/destaques'
 import StoriesRow from './StoriesRow'
 import StoryViewer from './StoryViewer'
 import StoryPublisher from './StoryPublisher'
@@ -17,15 +19,12 @@ export default function Stories({ className = '', owner = null, soTuriva = false
   const isManager = canManage != null ? canManage : (user?.user_type === 'admin')
   const qc = useQueryClient()
 
-  const { data: todos = [] } = useQuery({
-    queryKey:  ['stories', owner || 'all'],
-    queryFn:   () => api.getStories(owner),
-    staleTime: 60_000,
-  })
+  const todos = useDestaques({ owner, soTuriva })
+  // Quem visita só vê o que abre; quem gerencia vê também o que ainda está vazio.
+  const queAbrem = todos.map((h) => ({ ...h, stories: itensDoDestaque(h), cover_image_url: capaDoDestaque(h) })).filter((h) => h.stories.length)
+  const stories = isManager ? todos.map((h) => ({ ...h, cover_image_url: capaDoDestaque(h) })) : queAbrem
 
-  const stories = useMemo(() => (soTuriva ? todos.filter((h) => h.da_turiva !== false) : todos), [todos, soTuriva])
-
-  const [viewerGroup, setViewerGroup]     = useState(null)
+  const [aberto, setAberto]               = useState(null) // id do destaque tocado
   const [showPublisher, setShowPublisher] = useState(false)
 
   if (stories.length === 0 && !isManager) return null
@@ -35,24 +34,29 @@ export default function Stories({ className = '', owner = null, soTuriva = false
       <div className={`bg-white border-b border-gray-100 ${className}`}>
         <StoriesRow
           highlights={stories}
-          onSelect={(i) => setViewerGroup(i)}
+          onSelect={(i) => {
+            const { id } = stories[i]
+            if (queAbrem.some((h) => h.id === id)) setAberto(id)
+            else setShowPublisher(true)
+          }}
           isAdmin={isManager}
           onPublish={() => setShowPublisher(true)}
         />
       </div>
 
-      {viewerGroup != null && (
+      {queAbrem.some((h) => h.id === aberto) && (
         <StoryViewer
-          highlights={stories}
-          startGroup={viewerGroup}
-          onClose={() => setViewerGroup(null)}
+          key={aberto}
+          highlights={queAbrem}
+          startGroup={queAbrem.findIndex((h) => h.id === aberto)}
+          onClose={() => setAberto(null)}
           isAdmin={isManager}
           verified={owner ? 'agencia' : 'admin'}
           onDelete={async (id) => {
             try { await api.deleteStoryItem(id) }
             catch (err) { alert(err?.message || 'Erro ao excluir'); return }
-            qc.invalidateQueries({ queryKey: ['stories', owner || 'all'] })
-            setViewerGroup(null)
+            qc.invalidateQueries({ queryKey: chaveDestaques(owner) })
+            setAberto(null)
           }}
         />
       )}
@@ -61,7 +65,7 @@ export default function Stories({ className = '', owner = null, soTuriva = false
         <StoryPublisher
           highlights={stories}
           onClose={() => setShowPublisher(false)}
-          onPublished={() => qc.invalidateQueries({ queryKey: ['stories', owner || 'all'] })}
+          onPublished={() => qc.invalidateQueries({ queryKey: chaveDestaques(owner) })}
         />
       )}
     </>

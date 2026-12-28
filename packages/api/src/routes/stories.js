@@ -34,6 +34,14 @@ async function inserirComGeo(table, row) {
   return r;
 }
 
+// Agências donas dos destaques: Map id → nome. Os demais são da Turiva.
+async function agenciasDonas(destaques) {
+  const ids = [...new Set((destaques || []).map((h) => h.created_by_user_id).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const { data } = await supabase.from('users').select('id, full_name').in('id', ids).eq('user_type', 'operator');
+  return new Map((data || []).map((u) => [u.id, u.full_name || 'Agência']));
+}
+
 const itemSchema = z.object({
   media_url:    z.string().url().max(3000),
   media_type:   z.enum(['image', 'video']).optional(),
@@ -72,15 +80,12 @@ router.get('/', async (req, res, next) => {
 
     // `da_turiva`: a página da Turiva mostra só os destaques dela; os de cada
     // agência ficam no perfil da agência.
-    const donos = [...new Set((data || []).map((h) => h.created_by_user_id).filter(Boolean))];
-    const { data: agencias } = donos.length
-      ? await supabase.from('users').select('id').in('id', donos).eq('user_type', 'operator') : { data: [] };
-    const deAgencia = new Set((agencias || []).map((u) => u.id));
+    const agencias = await agenciasDonas(data);
 
     const result = (data || [])
       .map((h) => ({
         ...h,
-        da_turiva: !deAgencia.has(h.created_by_user_id),
+        da_turiva: !agencias.has(h.created_by_user_id),
         stories: (h.stories || []).sort((a, b) => a.sort_order - b.sort_order),
       }))
       .sort((a, b) => (lastActivity(b) - lastActivity(a)) || (a.sort_order - b.sort_order));
@@ -95,7 +100,7 @@ router.get('/admin', authenticate, requireAdmin, async (req, res, next) => {
     const { data, error } = await req.supabase
       .from('story_highlights')
       .select(`
-        id, title, cover_image_url, sort_order, is_active, created_at,
+        id, title, cover_image_url, sort_order, is_active, created_at, created_by_user_id,
         stories!stories_highlight_id_fkey (
           id, display_name, media_url, media_type, duration_sec, sort_order
         )
@@ -105,8 +110,11 @@ router.get('/admin', authenticate, requireAdmin, async (req, res, next) => {
 
     if (error) throw error;
 
+    // `agencia`: de quem é o destaque (null = da Turiva).
+    const agencias = await agenciasDonas(data);
     const result = (data || []).map((h) => ({
       ...h,
+      agencia: agencias.has(h.created_by_user_id) ? { id: h.created_by_user_id, nome: agencias.get(h.created_by_user_id) } : null,
       stories: (h.stories || []).sort((a, b) => a.sort_order - b.sort_order),
     }));
 
@@ -322,7 +330,17 @@ router.post('/highlights', async (req, res, next) => {
 // ── PUT /api/stories/highlights/:id — atualizar highlight ─
 router.put('/highlights/:id', donoDoHighlight, async (req, res, next) => {
   try {
-    const body = highlightSchema.partial().parse(req.body);
+    const { agencia_id, ...body } = highlightSchema.partial()
+      .extend({ agencia_id: z.string().uuid().nullable().optional() }).parse(req.body);
+    // Só o Admin troca o dono: um destaque publicado na conta errada vai para o
+    // perfil da agência certa (null = volta a ser da Turiva).
+    if (agencia_id !== undefined && req.user.user_type === 'admin') {
+      if (agencia_id) {
+        const { data: ag } = await supabase.from('users').select('id').eq('id', agencia_id).eq('user_type', 'operator').maybeSingle();
+        if (!ag) return res.status(400).json({ error: 'Agência não encontrada.' });
+      }
+      body.created_by_user_id = agencia_id || req.user.id;
+    }
     const { data, error } = await supabase
       .from('story_highlights')
       .update({ ...body, updated_at: new Date().toISOString() })

@@ -73,7 +73,9 @@ export default function CriarPublicacao({ aberto, modoInicial = 'post', onClose 
     setPost(POST_VAZIO); setStory({ legenda: '', destaque: '', novoTitulo: '', duracao: 15 }); setAberta('')
   }, [aberto, modoInicial]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { data: highlights = [] } = useQuery({ queryKey: ['stories-admin'], queryFn: () => api.getStories(), enabled: aberto })
+  const { data: destaques = [] } = useQuery({ queryKey: ['stories-admin'], queryFn: () => api.getStories(), enabled: aberto })
+  // Story da Turiva entra em destaque da Turiva, nunca no de uma agência.
+  const highlights = useMemo(() => destaques.filter((h) => !h.agencia), [destaques])
   const destinos = useQuery({ queryKey: ['guide-destinations-public'], queryFn: () => api.getPublicGuideDestinations(), retry: false, enabled: aberto })
   const opcoesDestino = useMemo(() => [...guidePlaces, ...(Array.isArray(destinos.data?.data) ? destinos.data.data : [])], [destinos.data])
   const sugestoesLocal = useMemo(() => [...new Set(['Jericoacoara', 'Jijoca de Jericoacoara', 'Praia do Preá', 'Tatajuba', ...opcoesDestino.map((d) => d.name)])].slice(0, 8), [opcoesDestino])

@@ -96,6 +96,7 @@ export default function StoriesOperador({ acao = null }) {
                 </div>
                 <div className="p-2.5">
                   <p className="text-[13px] font-semibold text-gray-800 truncate">{h.title}</p>
+                  {(h.stories || []).length === 0 && <p className="mt-0.5 text-[11px] leading-snug text-amber-700">Sem fotos dentro. Toque em Itens para adicionar.</p>}
                   <div className="flex gap-1 mt-2">
                     <button onClick={() => setItemsHl(h)} className="flex-1 flex items-center justify-center gap-1 text-[11px] font-semibold px-2 py-1.5 bg-brand/10 text-brand rounded-lg">
                       <Film size={12} /> Itens <ChevronRight size={12} />
@@ -111,7 +112,11 @@ export default function StoriesOperador({ acao = null }) {
       </CardBody>
 
       {hlModal && <HighlightModal hl={hlModal === 'new' ? null : hlModal} onClose={() => setHlModal(null)}
-        onSaved={() => { setHlModal(null); qc.invalidateQueries({ queryKey: ['my-highlights'] }) }} />}
+        onSaved={(salvo) => {
+          // Destaque novo já abre a lista de fotos: só com a capa, ele não tem o que mostrar.
+          if (hlModal === 'new' && salvo?.id) setItemsHl(salvo)
+          setHlModal(null); qc.invalidateQueries({ queryKey: ['my-highlights'] })
+        }} />}
       {itemsHl && <ItemsModal hl={itemsHl} onClose={() => setItemsHl(null)}
         onChanged={() => qc.invalidateQueries({ queryKey: ['my-highlights'] })} />}
       {liveOpen && <LiveStoryModal onClose={() => setLiveOpen(false)} />}
@@ -223,7 +228,7 @@ function HighlightModal({ hl, onClose, onSaved }) {
         <div className="flex gap-2 pt-1">
           <Button variant="secondary" onClick={onClose} className="flex-1">Cancelar</Button>
           <Button onClick={() => save.mutate()} disabled={!title.trim() || uploading || save.isPending} className="flex-1">
-            {save.isPending ? <Loader2 size={15} className="animate-spin" /> : 'Salvar'}
+            {save.isPending ? <Loader2 size={15} className="animate-spin" /> : hl ? 'Salvar' : 'Continuar'}
           </Button>
         </div>
       </div>
@@ -267,7 +272,7 @@ function ItemsModal({ hl, onClose, onChanged }) {
         </Button>
         {err && <p role="alert" className="text-xs text-red-500">{err}</p>}
         {itens.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-6">Nenhum item ainda.</p>
+          <p className="text-sm text-gray-500 text-center py-6">Adicione as fotos e os vídeos que abrem quando o cliente toca neste destaque.</p>
         ) : (
           <div className="grid grid-cols-3 gap-1.5">
             {itens.map((s) => (

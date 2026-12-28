@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Grid3x3, Loader2, MapPin, Play, Star, Store, Zap } from 'lucide-react'
 import { api } from '../lib/api'
 import LiveAvatarStories from '../components/LiveAvatarStories'
+import Stories from '../components/Stories'
 import ProfilePostsFeed from '../components/ProfilePostsFeed'
 import ReelsViewer from '../components/ReelsViewer'
 import { NumeroDaGrade } from '../components/GradePublicacoes'
@@ -158,6 +159,9 @@ export default function PerfilOperador() {
                 {op.store?.bio && <p className="mt-3 text-[13px] leading-relaxed text-white/80 line-clamp-3 lg:max-w-2xl lg:text-[14px]">{op.store.bio}</p>}
               </div>
             </header>
+
+            {/* Destaques da agência: publicar é no painel dela, aqui é só ver. */}
+            <Stories owner={op.id} canManage={false} className="mt-3 !border-0 !bg-transparent lg:-mx-4" />
 
             {abas.length === 1 ? (
               <h2 className="mx-4 mt-5 flex items-baseline gap-2 text-[17px] font-extrabold leading-tight text-gray-900 lg:mx-0">

@@ -16,7 +16,7 @@ import { resizeMediaImage } from '../../../shared/mediaImage.mjs'
 
 export const fileToResizedDataUrl = resizeMediaImage
 
-const HL_EMPTY   = { title: '', cover_image_url: '', sort_order: 0, is_active: true }
+const HL_EMPTY   = { title: '', cover_image_url: '', sort_order: 0, is_active: true, agencia_id: '' }
 const ITEM_EMPTY = { media_url: '', media_type: 'image', duration_sec: 15, sort_order: 0, display_name: '' }
 const TYPE_DURATION  = { image: 15, video: 30 }
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024  // 50 MB — teto do bucket avatars (migration 032)
@@ -206,8 +206,15 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
   const hlSave = useMutation({
     mutationFn: (body) =>
       hlModal === 'new' ? api.createHighlight(body) : api.updateHighlight(hlModal.id, body),
-    onSuccess: () => { qc.invalidateQueries(['stories-admin']); setHlModal(null) },
+    // Destaque novo já abre a lista de fotos: só com a capa, ele não tem o que mostrar.
+    onSuccess: (salvo) => { qc.invalidateQueries(['stories-admin']); if (hlModal === 'new' && salvo?.id) setItemsHl(salvo); setHlModal(null) },
   })
+
+  // De quem é cada destaque. O servidor antigo não informa: aí a escolha não aparece.
+  const informaDono = highlights.some((h) => h.agencia !== undefined)
+  const daTuriva = highlights.filter((h) => !h.agencia)
+  const { data: lojas } = useQuery({ queryKey: ['agency-stores'], queryFn: () => api.getAgencyStores(), enabled: informaDono && !!hlModal && hlModal !== 'new' })
+  const agencias = lojas?.stores || []
 
   const hlDelete = useMutation({
     mutationFn: (id) => api.deleteHighlight(id),
@@ -216,14 +223,17 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
 
   function openNewHl()  { setHlForm(HL_EMPTY); setHlModal('new') }
   function openEditHl(h) {
-    setHlForm({ title: h.title, cover_image_url: h.cover_image_url || '', sort_order: h.sort_order, is_active: h.is_active })
+    setHlForm({ title: h.title, cover_image_url: h.cover_image_url || '', sort_order: h.sort_order, is_active: h.is_active, agencia_id: h.agencia?.id || '' })
     setHlModal(h)
   }
   function setHl(k, v) { setHlForm((f) => ({ ...f, [k]: v })) }
   function submitHl(e) {
     e.preventDefault()
     if (hlUploading || hlSave.isPending) return
-    hlSave.mutate({ ...hlForm, cover_image_url: hlForm.cover_image_url || null })
+    const { agencia_id, ...dados } = hlForm
+    // O dono só vai quando mudou: salvar o título não mexe em quem publicou.
+    const mudouDono = hlModal !== 'new' && informaDono && agencia_id !== (hlModal.agencia?.id || '')
+    hlSave.mutate({ ...dados, sort_order: Number(dados.sort_order) || 0, cover_image_url: dados.cover_image_url || null, ...(mudouDono && { agencia_id: agencia_id || null }) })
   }
 
   // ── Items management panel ─────────────────────────────────────────────────
@@ -257,8 +267,8 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
     setPub({
       media_url: '', media_type: 'image', display_name: '',
       duration_sec: 15,
-      target: highlights.length ? 'existing' : 'new',
-      hl_id: highlights[0]?.id || '', new_title: '',
+      target: daTuriva.length ? 'existing' : 'new',
+      hl_id: daTuriva[0]?.id || '', new_title: '',
     })
     setPubOpen(true)
   }
@@ -363,6 +373,8 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
               </span>
             </span>
             <span className="text-[12px] font-medium text-gray-200 max-w-full truncate">{h.title}</span>
+            {h.agencia && <span className="-mt-1 max-w-full truncate text-[10.5px] text-sky-400" title={h.agencia.nome}>{h.agencia.nome}</span>}
+            {(h.stories || []).length === 0 && <span className="-mt-1 text-[10.5px] text-amber-400">sem fotos</span>}
             {!h.is_active && <span className="-mt-1 inline-flex items-center gap-0.5 text-[10px] text-gray-500"><EyeOff size={10} /> oculto</span>}
           </button>
         ))}
@@ -445,6 +457,14 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
             </div>
           </div>
 
+          {hlModal !== 'new' && informaDono && (
+            <Select label="De quem é este destaque" value={hlForm.agencia_id} onChange={(e) => setHl('agencia_id', e.target.value)}>
+              <option value="">Turiva</option>
+              {hlForm.agencia_id && !agencias.some((a) => a.id === hlForm.agencia_id) && <option value={hlForm.agencia_id}>{hlModal?.agencia?.nome}</option>}
+              {agencias.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </Select>
+          )}
+
           {hlSave.isError && (
             <p className="text-sm text-red-400">{hlSave.error?.message || 'Erro ao salvar'}</p>
           )}
@@ -456,7 +476,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
 
       {/* ── Items management modal ────────────────────────────────────── */}
       <Modal
-        open={!!freshItemsHl}
+        open={!!freshItemsHl && !hlModal /* editar o destaque abre no lugar da lista, não atrás */}
         onClose={() => { if (!itemUploading) { setItemsHl(null); setItemModal(null) } }}
         title={freshItemsHl ? `Itens — ${freshItemsHl.title}` : ''}
         size="lg"
@@ -626,7 +646,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
           <div>
             <label className="text-sm font-medium text-gray-300 mb-1.5 block">Adicionar ao destaque</label>
             <div className="flex gap-2 mb-2">
-              {highlights.length > 0 && (
+              {daTuriva.length > 0 && (
                 <button type="button" onClick={() => setP('target', 'existing')}
                   className={`flex-1 text-xs font-medium py-2 rounded-lg border transition-colors ${
                     pub.target === 'existing' ? 'border-brand bg-brand/10 text-brand' : 'border-gray-700 text-gray-400'
@@ -643,7 +663,7 @@ export default function Stories({ embedded = false, acao = null, onCriar = null 
             </div>
             {pub.target === 'existing' ? (
               <Select value={pub.hl_id} onChange={(e) => setP('hl_id', e.target.value)}>
-                {highlights.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
+                {daTuriva.map((h) => <option key={h.id} value={h.id}>{h.title}</option>)}
               </Select>
             ) : (
               <Input value={pub.new_title} onChange={(e) => setP('new_title', e.target.value)}
