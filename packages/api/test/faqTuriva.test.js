@@ -28,8 +28,8 @@ test('todas as perguntas cadastradas têm resposta, perfil e link permitido', ()
       counts[perfil]++;
     }
   }
-  assert.equal(perguntas, 604);
-  assert.deepEqual(counts, { turista: 351, agencia: 216, operador: 152 });
+  assert.equal(perguntas, 605);
+  assert.deepEqual(counts, { turista: 351, agencia: 217, operador: 152 });
 });
 
 test('perfis e correspondência conservadora: não vaza procedimento para turista/agência', () => {
