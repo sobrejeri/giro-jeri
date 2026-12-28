@@ -24,6 +24,8 @@ test('catálogo global de frota contém opcionais, não vaza veículos alheios n
  const d=servicosLigados({veiculos:v,prefs:[],passeios:[],rotas:[]})
  assert.deepEqual(d.veiculos.map(v=>v.id),['a','op','h'])
  assert.equal(d.opera(v[2]),false); assert.equal(d.daAgencia(v[2]),false)
+ const filtrado=servicosLigados({veiculos:v,passeios:[{id:'t',categories:{modal:'terrestre'}},{id:'a',categories:{modal:'aereo'}}],rotas:[{id:'r',transfers:{modal:'terrestre'}}],modais:[{id:'m',slug:'terrestre'}],prefs:[{entity_type:'modal',entity_id:'m',is_active:false}]})
+ assert.deepEqual(filtrado.passeios.map(t=>t.id),['a']);assert.deepEqual(filtrado.rotas,[]);assert.equal(filtrado.veiculos.length,3)
 })
 test('somente loja personalizada admite rota compatível; simples exige passeio, loja ativa fica ativa',()=>{
  const base={whatsapp:'5585999999999',bio:'Agência',active:true}
@@ -37,8 +39,8 @@ test('somente loja personalizada admite rota compatível; simples exige passeio,
  assert.equal(Object.hasOwn(lojaPublica(l),'frota_conferida'),false)
 })
 test('rotas elegíveis respeitam preferência, plano, modal/frota, vínculo e compatibilidade',()=>{
- const rs=[{id:'r',quote_only:true},{id:'p',default_price:100},{id:'x',default_price:100}]
- const v=[{id:'v',is_active:true,is_transport:true,is_transfer_allowed:true},{id:'a',is_transport:false}]
+ const rs=[{id:'r',quote_only:true},{id:'p',default_price:100},{id:'x',default_price:100},{id:'voo',quote_only:true,modal:'aereo'}]
+ const v=[{id:'v',modal:'terrestre',is_active:true,is_transport:true,is_transfer_allowed:true},{id:'a',is_transport:false}]
  const regras=[{service_id:'p',vehicle_id:'v'},{service_id:'x',vehicle_id:'a'}]
  assert.deepEqual(rotasElegiveisLoja(rs,v,regras,{rotas:[],veiculos:[]},false).map(x=>x.id),['r','p'])
  assert.deepEqual(rotasElegiveisLoja(rs,v,regras,{rotas:[],veiculos:[]},true).map(x=>x.id),['p'])
