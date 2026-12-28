@@ -342,6 +342,7 @@ export const api = {
 
   // Preferências do operador (opt-in por serviço)
   getPreferences: () => request('/api/operator/preferences'),
+  getFleetConfig: () => request('/api/operator/fleet-config'),
   setPreference:  (type, entityId, isActive) =>
     request(`/api/operator/preferences/${type}/${entityId}`, {
       method: 'PUT',
