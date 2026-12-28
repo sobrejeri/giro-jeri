@@ -403,7 +403,7 @@ catalogoDaAgencia.put('/dias-fechados', rota(async (req, res) => {
 const TIPOS_ADMIN = { passeio: 'tours', rota: 'transfer_routes', veiculo: 'vehicles' };
 async function alvoAdmin(req) {
   if (req.user?.user_type !== 'admin') throw erro(403, 'Acesso exclusivo do Admin.');
-  const tipo = req.query.tipo, tabela = TIPOS_ADMIN[tipo];
+  const tipo = req.query.tipo, tabela = typeof tipo==='string'&&Object.hasOwn(TIPOS_ADMIN,tipo)?TIPOS_ADMIN[tipo]:null;
   if (!tabela || !/^[0-9a-f-]{36}$/i.test(req.params.id)) throw erro(404, 'Serviço não encontrado.');
   const { data: item, error } = await supabase.from(tabela).select(tipo === 'rota' ? '*, transfers (*)' : '*')
     .eq('id', req.params.id).not('owner_operator_id', 'is', null).in('approval_status', ['pending', 'approved', 'rejected']).maybeSingle();
@@ -429,7 +429,7 @@ export async function lerEdicaoAdmin(req, res) {
   res.set('Cache-Control', 'no-store').json({ tipo, item: dados, revisao: item.updated_at,
     agencia: { id: agencia.id, nome: agencia.full_name || 'Agência' }, so_fixos: await semCotacao(agencia),
     opcoes: { categorias: categorias.filter(c=>!c.category_type||c.category_type==='tour').map(c=>({id:c.id,nome:c.name,modal:c.modal})),
-      modais, veiculos: veiculos.map(v=>({id:v.id,nome:v.name,modal:v.modal,opcional:v.is_transport===false,passeios:v.is_tour_allowed!==false,translados:v.is_transfer_allowed!==false,ativo:v.is_active,pendente:v.approval_status==='pending'})) } });
+      modais: modais.length?modais:[{slug:'terrestre',name:'Terrestre'}], veiculos: veiculos.map(v=>({id:v.id,nome:v.name,modal:v.modal,opcional:v.is_transport===false,passeios:v.is_tour_allowed!==false,translados:v.is_transfer_allowed!==false,ativo:v.is_active,pendente:v.approval_status==='pending'})) } });
 }
 
 export async function salvarEdicaoAdmin(req, res) {
