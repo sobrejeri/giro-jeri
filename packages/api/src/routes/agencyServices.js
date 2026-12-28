@@ -215,3 +215,13 @@ async function decidir(req, res, next, aprovar) {
 adminServices.post('/:id/approve', (req, res, next) => decidir(req, res, next, true));
 adminServices.post('/:id/reject', (req, res, next) => decidir(req, res, next, false));
 
+
+
+// Edição administrativa usa os mesmos validadores do cadastro da agência.
+// Importação tardia evita ciclo agencyCatalog -> agencyServices (foto/regiões).
+for (const [metodo, handler] of [['get','lerEdicaoAdmin'],['put','salvarEdicaoAdmin']]) {
+  adminServices[metodo]('/:id/edit', async (req,res,next)=>{
+    try { const mod=await import('./agencyCatalog.js'); await mod[handler](req,res); }
+    catch(e){next(e);}
+  });
+}

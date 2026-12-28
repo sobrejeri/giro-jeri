@@ -18,7 +18,7 @@ export const GRUPOS = [
       ['/dashboard', 'Operações', 'Receba pedidos, despache serviços e acompanhe as reservas.'],
       ['/caixa', 'Caixa', 'Lance as vendas de balcão e consulte o extrato.'],
       ['/clientes', 'Clientes', 'Veja a ficha e as compras de quem comprou no balcão.'],
-      ['/servicos', 'Serviços', 'Ligue ou desligue ofertas e veículos do catálogo por estado. Pedidos e vendedores seguem os municípios atendidos.'],
+      ['/servicos', 'Serviços', 'Ligue ou desligue passeios e rotas por estado; frota e opcionais não têm filtro de localização. Pedidos e vendedores seguem os municípios atendidos.'],
       ['/catalogo', 'Meu catálogo', 'Crie passeios, translados e veículos. Defina preços e horários.'],
       ['/financeiro', 'Financeiro', 'Consulte as reservas feitas pela plataforma.'],
       ['/reputacao', 'Reputação', 'Leia as avaliações dos clientes.'],
@@ -44,7 +44,7 @@ export const GRUPOS = [
       ['Revise os locais atuais', 'Abra a linha **Regiões de atendimento** no perfil. As regiões escolhidas aparecem no topo, e a lista está organizada por estado. O catálogo inicial reúne os 156 municípios defrontantes com o mar (lista IBGE) dos nove estados do Nordeste. Outras cidades podem ser buscadas; Fernando de Noronha ainda não pode ser ativada por causa do fuso da agenda.'],
       ['Escolha as cidades atendidas', 'Abra um estado ou use a busca por cidade ou praia. Marque cada município que a equipe realmente atende e toque em **Salvar regiões**. Sem região selecionada, a agência não recebe novos pedidos nem cadastra novos serviços.'],
       ['Adicione um município novo', 'Use **Adicionar outra cidade** e pesquise nome e estado no catálogo nacional. Selecione a região existente ou o município novo, informe o raio quando solicitado e toque em **Adicionar região**. A ativação é automática quando o fuso é compatível com a agenda.'],
-      ['Entenda os dois filtros', 'Em **Serviços**, passeios, rotas e veículos são selecionados pelo estado dos municípios escolhidos. Pedidos, cotações, loja e atendimento dos vendedores respeitam os municípios de atuação. Em **Vendedores**, você ainda pode definir as cidades de cada pessoa da equipe. O catálogo por estado não autoriza atender o estado inteiro.'],
+      ['Entenda os dois filtros', 'Em **Meu catálogo**, primeiro salve as cidades de atendimento. Passeios e rotas da Turiva seguem o estado dos municípios escolhidos. A frota e os serviços opcionais disponíveis são globais, sem filtro de localização; escolha modalidades e ajuste fino de veículos, respeitando as liberações administrativas. Pedidos combinados são definidos pelo Admin. Pedidos, cotações, loja e atendimento dos vendedores respeitam os municípios de atuação. Em **Vendedores**, você ainda pode definir as cidades de cada pessoa da equipe. O catálogo por estado não autoriza atender o estado inteiro.'],
       ['Confira a vitrine pública', 'Cidades sem serviços disponíveis ou agência apta aparecem bloqueadas para novos pedidos no site. Elas se liberam automaticamente quando têm atendimento e oferta. Para receber pedidos sob cotação, a agência também precisa estar apta a cotar.'],
     ], aviso: ['Mude só a sua cobertura', 'Novos passeios, translados e veículos próprios herdam automaticamente as regiões ativas selecionadas. Alterar a cobertura não apaga as reservas já assumidas; conclua-as normalmente. O vendedor não altera as regiões.'] },
     { id: 'perfil', de: 'agencia', icone: 'chave', titulo: 'Atualize seus dados de perfil', caminho: 'Meu Perfil', abrir: ['/perfil', 'Abrir Meu perfil'], passos: [
@@ -56,7 +56,7 @@ export const GRUPOS = [
     { id: 'servicos', de: 'agencia', icone: 'servicos', titulo: 'Ative os serviços e a frota', caminho: 'Menu › Serviços', foto: 'servicos', abrir: ['/servicos', 'Abrir Serviços'], passos: [
       ['Ligue os passeios que atende', 'Na aba **Passeios**, procure o roteiro dentro do catálogo por estado e deixe a chave em **Ligado**. Os pedidos seguem apenas os municípios selecionados no perfil.'],
       ['Confira as rotas de transfer', 'Abra **Rotas**. Leia origem, destino, preço e adicionais. Confira cada sentido da rota e a cobertura da agência; uma rota de outro município do mesmo estado não amplia sua região de atendimento.'],
-      ['Informe a frota disponível', 'Em **Veículos**, marque **Trabalho** nos tipos atendidos. Se aparecer **Não liberado**, use **Solicitar mudança** ou fale com a Turiva.'],
+      ['Informe a frota disponível', 'Em **Veículos**, selecione as modalidades com **Opera** ou **Não opera**. Abra **Ajuste fino por veículo (opcional)** para escolher veículos e serviços opcionais liberados. Se aparecer **Não liberado**, use **Solicitar mudança** ou fale com a Turiva.'],
       ['Revise antes de sair', 'Volte às abas e confira se as opções ficaram ativas. Para criar um serviço com preço próprio, use **Meu catálogo**.'],
     ], aviso: ['Quando desligar', 'A oferta desligada sai da loja e os novos pedidos dela param de chegar. O que você já aceitou continua sob responsabilidade da agência.'] },
     { id: 'passeio', de: 'agencia', icone: 'passeio', titulo: 'Cadastre um passeio', caminho: 'Menu › Meu catálogo', foto: 'passeio', abrir: ['/catalogo#passeios', 'Abrir Meu catálogo'], passos: [
@@ -72,7 +72,7 @@ export const GRUPOS = [
       ['Feche uma data sem disponibilidade', 'Abra **Meu catálogo › Agenda** e toque no dia. Confira se ficou riscado. Toque de novo para reabrir. A mudança vale para novos pedidos da loja e preserva os já reservados.'],
     ], aviso: ['Atenção à volta', 'Cadastrar duas rotas não reserva os dois trechos. Confira se há pedido, data, horário e confirmação para cada sentido antes de programar a equipe.'] },
     { id: 'loja', de: 'agencia', icone: 'loja', titulo: 'Coloque a loja no ar', caminho: 'Menu › Minha loja', foto: 'loja', abrir: ['/loja', 'Abrir Minha loja'], precos: true, passos: [
-      ['Complete a identidade da loja', 'Siga as etapas disponíveis. Confirme o WhatsApp com DDD, envie o logo e a foto de capa, escolha a cor e descreva os serviços. Se faltar o endereço, ajuste o @ no perfil.'],
+      ['Complete a identidade da loja', 'Siga as etapas disponíveis. Confirme o WhatsApp com DDD, envie o logo e a foto de capa, escolha a cor e descreva os serviços. Salve as regiões atendidas e confira a frota antes de selecionar passeios e translados. Lojas já publicadas permanecem ativas. Se faltar o endereço, ajuste o @ no perfil.'],
       ['Escolha o que aparece', 'Em **Serviços** ou **Passeios**, selecione o que a agência vende. Se o painel pedir, ligue pelo menos um passeio. Confira as pendências em **Complete a sua loja**.'],
       ['Revise e publique', 'Use **Prévia**, confira textos e preços e toque em **Salvar alterações**. Escolha **Ligar loja**. Verifique se aparece **Sua loja está no ar**.'],
       ['Teste o link antes de divulgar', 'Abra **Ver loja** e confira a apresentação no celular. Copie ou compartilhe o endereço da agência. Para conferir o catálogo, basta navegar sem finalizar uma compra.'],

@@ -9,6 +9,9 @@ import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
 import PasseiosDaLoja, { ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
+import RegioesAtendimento from '../components/RegioesAtendimento'
+import Servicos from './Servicos'
+import { regioesDoCatalogo } from '../lib/configuracaoCatalogo'
 import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
 import SinalDaLoja from '../components/loja/SinalDaLoja'
@@ -82,6 +85,10 @@ export default function MinhaLoja() {
     onSuccess: r => { guardar(r.store); setForm(paraForm(r.store)); deuCerto('Loja salva.') },
     onError: falhou('Não foi possível salvar.'),
   })
+  const regioes = useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
+  const [frotaPronta,setFrotaPronta]=useState(false),[regioesSujas,setRegioesSujas]=useState(false)
+  const locais=regioesDoCatalogo(regioes.data)
+  const regioesOk=regioes.isSuccess&&!regioes.isFetching&&!regioesSujas&&locais.cidades.length>0
   const catalogo = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo(), staleTime: 60_000 })
   // Desligar manda só a situação: não depende dos campos em edição nem os perde.
   const situacao = useMutation({
@@ -169,10 +176,12 @@ export default function MinhaLoja() {
   // Quem decide o que aparece é a tela Serviços (`na_loja` vem do servidor).
   const porServicos = data.por_servicos === true
   const passeiosNaLoja = porServicos ? (data.catalog || []).filter(t => t.na_loja).length + proprios.length : (data.store.tour_ids || (personalizada ? data.catalog || [] : []).map(t => t.id)).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
+  const rotasNaLoja=personalizada?Number(data.rotas_na_loja||0):0
+  const temServico=passeiosNaLoja>0||rotasNaLoja>0
   const passos = [
     [zapOk, 'WhatsApp da agência', 'por onde o cliente fala com você', 'contato'],
     ...(perfil ? [[!!perfil.profile_photo_url, 'Logo', 'a marca da sua agência', 'visual']] : []),
-    [passeiosNaLoja > 0, 'Passeios na loja', porServicos ? 'ligue em Serviços o que você vende' : 'escolha o que você vende', 'passeios'],
+    [temServico, personalizada?'Passeios ou translados na loja':'Passeios na loja', porServicos ? 'ligue em Serviços o que você vende' : 'escolha o que você vende', 'passeios'],
     [!!(form.bio || '').trim(), 'Descrição', personalizada ? 'aparece ao enviar o link' : 'conte o que você faz', 'visual'],
     [!!capaAtual, 'Foto de capa', 'deixa a loja com a sua cara', 'visual'],
   ]
@@ -238,17 +247,20 @@ export default function MinhaLoja() {
     { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
-    { titulo: 'Passeios', feita: passeiosNaLoja > 0, ok: passeiosNaLoja > 0 && !vitrine.isPending, falta: porServicos ? 'Ligue pelo menos um passeio em Serviços para continuar.' : 'Ative pelo menos um passeio para continuar.', resumo: plural, conteudo: <>{porServicos && <ServicosNaLoja personalizada={personalizada} proprios={proprios.length}/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+    { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.estados.join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
+    { titulo: 'Frota e serviços opcionais', feita: data.store.frota_conferida===true, ok: frotaPronta, falta: 'Confira as modalidades e os veículos liberados.', resumo: 'Frota conferida', conteudo: <Servicos embutido somenteFrota onPronto={setFrotaPronta}/> },
+    { titulo: personalizada?'Passeios e translados':'Passeios', feita: temServico, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: <>{regioesOk&&porServicos&&<Servicos embutido/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
   const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }
   if (etapa === null) {
     // Espera logo e serviços carregarem para não abrir na etapa errada.
-    if (!form.active && ((!perfil && !semPerfil) || servicos.isLoading)) return <PageSpinner />
-    setEtapa(form.active || !faltam.length ? false : seguinte(0))
+    if (!form.active && ((!perfil && !semPerfil) || servicos.isLoading || regioes.isLoading)) return <PageSpinner />
+    setEtapa(form.active ? false : seguinte(0))
     return <PageSpinner />
   }
   function continuar(n) {
+    if(etapas[n-1]?.titulo==='Frota e serviços opcionais'&&frotaPronta)return salvar.mutate({...corpo(),frota_conferida:true},{onSuccess:()=>setEtapa(seguinte(n))})
     if (!zapOk) return pedirZap()
     if (!pendente) return setEtapa(seguinte(n))
     salvar.mutate(corpo(), { onSuccess: () => setEtapa(seguinte(n)) })

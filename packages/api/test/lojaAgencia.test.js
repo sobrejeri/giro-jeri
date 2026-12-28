@@ -86,7 +86,8 @@ test('Minha loja no celular: cabe na tela, avisa o erro e desliga sem depender d
 
 test('primeira montagem em etapas: uma por vez, salva antes de seguir e ligar é a última', () => {
   const t = ler('../../operador/src/pages/MinhaLoja.jsx'), m = ler('../../operador/src/components/loja/MontarLoja.jsx')
-  assert.deepEqual([...t.matchAll(/\{ titulo: '([^']+)', feita:/g)].map((x) => x[1]), ['Contato', 'Logo e cor', 'Foto de capa', 'Descrição', 'Passeios'])
+  assert.deepEqual([...t.matchAll(/\{ titulo: '([^']+)', feita:/g)].map((x) => x[1]), ['Contato', 'Logo e cor', 'Foto de capa', 'Descrição', 'Regiões de atendimento', 'Frota e serviços opcionais'])
+  assert.match(t, /titulo: personalizada\?'Passeios e translados':'Passeios', feita: temServico/, 'a última etapa de catálogo respeita o tipo de loja')
   assert.match(m, /liberada=\{e\.feita \|\| atual === i \+ 1\}/, 'a próxima só abre com a anterior pronta')
   assert.match(m, /falta < 0 && atual === final \?/, 'ligar só com tudo pronto')
   assert.match(t, /salvar\.mutate\(corpo\(\), \{ onSuccess: \(\) => setEtapa\(seguinte\(n\)\) \}\)/, 'erro ao salvar não avança')

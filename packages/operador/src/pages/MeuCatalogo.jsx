@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarOff, Car, ChevronLeft, ChevronRight, Compass, Plus, Route as RouteIcon, Sun, Ticket } from 'lucide-react'
+import { CalendarOff, Car, ChevronLeft, ChevronRight, Compass, MapPin, Plus, Route as RouteIcon, Sun, Ticket } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
+import RegioesAtendimento from '../components/RegioesAtendimento'
+import Servicos from './Servicos'
+import { modoInicialCatalogo, regioesDoCatalogo } from '../lib/configuracaoCatalogo'
 import { hojeISO } from '../components/pdv/comum'
 import { Item, Situacao, Vazio, dataBR, reais } from '../components/catalogo/pecas'
 import { FormCupom, FormPasseio, FormRota, FormTemporada, FormVeiculo, TIPO_VEICULO } from '../components/catalogo/formularios'
 
-// Meu catálogo: o que a própria agência cria e vende na loja dela. Passeio,
+// Meu catálogo: primeiro a cobertura, depois os serviços da Turiva ou os próprios. Passeio,
 // translado e veículo passam pela aprovação da Turiva; temporada, cupom e
 // agenda valem na hora.
 const ABAS = [
@@ -35,12 +38,15 @@ const APROVA = ['passeios', 'rotas', 'veiculos']
 
 export default function MeuCatalogo() {
   const qc = useQueryClient()
+  const [modo, setModo] = useState(() => modoInicialCatalogo(window.location.hash, ABAS.map(([k]) => k)))
+  const [editarRegioes, setEditarRegioes] = useState(false), [regioesSujas, setRegioesSujas] = useState(false)
   const [aba, setAba] = useState(() => { const h = window.location.hash.slice(1); return ABAS.some(([k]) => k === h) ? h : 'passeios' })
   const [form, setForm] = useState(null)
   const [aviso, setAviso] = useState(null)
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['meu-catalogo'], queryFn: () => api.getCatalogo() })
+  const regioes = useQuery({ queryKey: ['minhas-regioes'], queryFn: () => api.getMyRegions(), enabled: data?.conta_agencia === true })
   // No celular as abas rolam para o lado: a escolhida fica sempre inteira à vista.
-  useEffect(() => { document.getElementById('aba-' + aba)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }, [aba, isLoading])
+  useEffect(() => { document.getElementById('aba-' + aba)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) }, [aba, isLoading, modo])
   const falhou = (e) => setAviso({ erro: true, texto: e.message || 'Não foi possível salvar.' })
   const atualizar = () => { for (const k of ['meu-catalogo', 'meus-servicos', 'minha-loja', 'pdv']) qc.invalidateQueries({ queryKey: [k] }) }
   const ligar = useMutation({
@@ -56,8 +62,20 @@ export default function MeuCatalogo() {
   if (!data?.available) return <p className="mx-auto max-w-md p-8 text-center text-gray-600">O catálogo da agência ainda não foi liberado. Avise a administração da Turiva.</p>
   if (!data.conta_agencia) return <p className="mx-auto max-w-md p-8 text-center text-gray-600">Você está numa conta de administração. Entre com a conta da agência para criar serviços.</p>
 
+  const locais = regioesDoCatalogo(regioes.data)
+  const escolherRegioes = regioes.isSuccess && locais.cidades.length === 0
+  const mostrarEditor = regioes.isSuccess && (escolherRegioes || editarRegioes)
+  const regioesProntas = regioes.isSuccess && !regioes.isFetching && !mostrarEditor && locais.cidades.length > 0
+  const fecharRegioes = () => {
+    if (!regioesSujas || window.confirm('Sair sem salvar a seleção de regiões?')) { setRegioesSujas(false); setEditarRegioes(false) }
+  }
+  const abrirModo = (m) => {
+    setModo(m); setAviso(null)
+    try { history.replaceState(null, '', '#' + (m === 'proprio' ? aba : 'disponiveis')) } catch { /* sem histórico */ }
+  }
   const [, , Ic, botao, Form, convite] = ABAS.find(([k]) => k === aba)
   const lista = data[aba] || []
+  const podeCriar = !APROVA.includes(aba) || regioesProntas
   // No plano Essencial, o que é "sob cotação" fica guardado, mas fora do ar.
   const foraPeloPlano = (x) => data.so_fixos && x.sob_cotacao
   // Só compartilhado vende sem veículo; o resto some para o cliente.
@@ -78,7 +96,40 @@ export default function MeuCatalogo() {
   const usos = (x) => (aba === 'veiculos' ? data.passeios.concat(data.rotas).filter((s) => s.veiculos.some((v) => v.id === x.id)).length : 0)
 
   return <div className="mx-auto max-w-4xl lg:max-w-none">
-    <section className="rounded-3xl bg-[#121214] p-5 text-white">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-label="Etapa 1: regiões de atendimento">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-brand"><MapPin size={21} aria-hidden="true"/></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12px] font-bold text-brand">1 · Regiões de atendimento</p>
+          <h2 className="mt-0.5 text-[17px] font-bold text-gray-900">Onde sua agência atende?</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-gray-600">Escolha os estados e marque as cidades em que sua equipe realmente trabalha. O catálogo usa os estados; os pedidos seguem as cidades.</p>
+        </div>
+      </div>
+      {regioes.isLoading && <p role="status" className="mt-3 text-sm text-gray-500">Carregando regiões…</p>}
+      {regioes.isError && <div className="mt-3 rounded-xl bg-red-50 p-3"><p role="alert" className="text-sm font-semibold text-red-800">Não foi possível carregar sua cobertura de atendimento.</p><button type="button" onClick={() => regioes.refetch()} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>}
+      {regioes.isSuccess && locais.cidades.length > 0 && !mostrarEditor && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 p-3">
+        <div className="min-w-0"><p className="text-sm font-bold text-gray-900">{plural(locais.cidades.length, 'cidade selecionada', 'cidades selecionadas')}</p><p className="mt-0.5 text-[13px] text-gray-600">{locais.estados.join(', ') || 'Estado não informado'}</p><p className="mt-0.5 text-[12px] text-gray-500">{locais.cidades.map((r) => r.name).join(', ')}</p></div>
+        <button type="button" onClick={() => setEditarRegioes(true)} className="h-10 shrink-0 rounded-lg border border-gray-300 bg-white px-4 text-sm font-bold text-gray-900">Alterar regiões</button>
+      </div>}
+      {mostrarEditor && <div className="mt-4 border-t border-gray-100 pt-4">
+        <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={() => { setRegioesSujas(false); setEditarRegioes(false) }}/>
+        {!escolherRegioes && <button type="button" onClick={fecharRegioes} className="mt-3 h-11 w-full rounded-xl border border-gray-300 text-sm font-bold text-gray-800">Voltar ao catálogo</button>}
+      </div>}
+    </section>
+    <section className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5" aria-label="Etapa 2: escolha de serviços">
+      <p className="text-[12px] font-bold text-brand">2 · Catálogo de serviços</p>
+      <h2 className="mt-1 text-[17px] font-bold text-gray-900">Escolha o que deseja oferecer</h2>
+      <div role="group" aria-label="Tipo de catálogo" className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" aria-pressed={modo === 'disponiveis'} onClick={() => abrirModo('disponiveis')} className={'min-h-[54px] rounded-xl p-2.5 text-left text-[13px] font-bold ' + (modo === 'disponiveis' ? 'bg-[#121214] text-white' : 'border border-gray-200 text-gray-700')}>Serviços disponíveis da Turiva</button>
+        <button type="button" aria-pressed={modo === 'proprio'} onClick={() => abrirModo('proprio')} className={'min-h-[54px] rounded-xl p-2.5 text-left text-[13px] font-bold ' + (modo === 'proprio' ? 'bg-[#121214] text-white' : 'border border-gray-200 text-gray-700')}>Meus próprios serviços</button>
+      </div>
+      {modo === 'disponiveis' && <p className="mt-3 text-[13px] leading-relaxed text-gray-600">Selecione os passeios, rotas, veículos e serviços opcionais já cadastrados pela Turiva. As chaves usam sua configuração atual; apenas tocar nelas altera o serviço. Não é necessário criar novamente.</p>}
+      {modo === 'proprio' && <p className="mt-3 text-[13px] leading-relaxed text-gray-600">Crie seus próprios serviços e preços ou gerencie os que já cadastrou. Serviços existentes ficam preservados quando você altera regiões.</p>}
+    </section>
+    {modo === 'disponiveis' ? <div className="mt-4">
+      {regioesProntas ? <Servicos embutido/> : <><p role="status" className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-600">{regioes.isFetching ? 'Atualizando a cobertura…' : 'Primeiro selecione e salve as cidades na etapa 1 para carregar passeios e translados.'} A frota e os serviços opcionais podem ser escolhidos sem filtro de localização.</p><div className="mt-4"><Servicos embutido somenteFrota/></div></>}
+    </div> : <>
+    <section className="mt-4 rounded-3xl bg-[#121214] p-5 text-white">
       <p className="text-[13px] text-white/60">O que a sua agência criou</p>
       <div className="mt-1 flex items-end gap-6"><p className="text-[28px] font-bold leading-none">{noAr}<span className="ml-1.5 text-[14px] font-semibold text-white/60">{noAr === 1 ? 'serviço no ar' : 'serviços no ar'}</span></p>
         {espera > 0 && <p className="text-[14px] font-semibold text-amber-300">{espera} aguardando aprovação</p>}</div>
@@ -91,11 +142,13 @@ export default function MeuCatalogo() {
     </nav>
     {aviso && <p role={aviso.erro ? 'alert' : 'status'} className={'mt-3 rounded-xl px-4 py-3 text-[13px] font-semibold ' + (aviso.erro ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800')}>{aviso.texto}</p>}
 
+    {aba === 'veiculos' && <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4"><h2 className="mb-2 text-[16px] font-bold text-gray-900">Frota e serviços opcionais da Turiva</h2><Servicos embutido somenteFrota/></div>}
     <div className="mt-4">
+      {aba === 'veiculos' && <h2 className="mb-3 text-[16px] font-bold text-gray-900">Meus veículos e opcionais cadastrados</h2>}
       {aba === 'agenda' ? <Agenda dias={data.dias_fechados} onErro={falhou}/>
-      : !lista.length ? <Vazio Icone={Ic} texto={convite} botao={botao} onClick={() => setForm({})}/>
+      : !lista.length ? (podeCriar ? <Vazio Icone={Ic} texto={convite} botao={botao} onClick={() => setForm({})}/> : <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-600">Selecione e salve as cidades na etapa 1 antes de criar {aba === 'passeios' ? 'um passeio' : aba === 'rotas' ? 'um translado' : 'um veículo'}.</p>)
       : <>
-        <button type="button" onClick={() => setForm({})} className="mb-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-bold text-white sm:w-auto"><Plus size={17} aria-hidden="true"/>{botao}</button>
+        {podeCriar ? <button type="button" onClick={() => setForm({})} className="mb-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-5 text-sm font-bold text-white sm:w-auto"><Plus size={17} aria-hidden="true"/>{botao}</button> : <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Salve sua cobertura de atendimento antes de criar novos serviços. Você ainda pode consultar os existentes.</p>}
         <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">{lista.map((x) => { const d = DESCREVER[aba](x), aprova = APROVA.includes(aba)
           return <Item key={x.id} {...d} Icone={Ic} etiqueta={aprova && !foraPeloPlano(x) && <Situacao item={x}/>} aviso={avisoDe(x)}
             ativo={x.is_active} onAtivo={foraPeloPlano(x) ? null : !aprova || x.status === 'approved' ? (ativo) => ligar.mutate({ x, ativo }) : null} ocupado={ligar.isPending || apagar.isPending}
@@ -103,6 +156,7 @@ export default function MeuCatalogo() {
       </>}
     </div>
     {form && Form && <Form key={form.id || 'novo'} item={form} dados={data} onClose={() => setForm(null)} onSalvo={salvo}/>}
+    </>}
   </div>
 }
 

@@ -3527,6 +3527,7 @@ router.put('/operators/:operatorId/modals/:modalId', requireAdmin, async (req, r
           entity_type: 'modal',
           entity_id:   modalId,
           is_active:   body.is_active,
+          notes: null,
           updated_at:  new Date().toISOString(),
         },
         { onConflict: 'operator_id,entity_type,entity_id' },
