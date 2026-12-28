@@ -1023,6 +1023,10 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
   if (tipo === 'reativado') {
     return { sent: await sendButtonLink(fone, `*TURIVA* · Painel da agência\n\nA conta da *${nome}* está ativa de novo! ✅\n\nEntre com o CNPJ ou CPF do cadastro e a mesma senha de antes.`, 'Entrar no painel', `${COOP_APP}/login`) }
   }
+  // O admin trocou o CNPJ/CPF, que é o login: a senha segue a mesma.
+  if (tipo === 'documento') {
+    return { sent: await sendButtonLink(fone, `*TURIVA* · Painel da agência\n\nO CNPJ/CPF de acesso da *${nome}* foi atualizado. Agora você entra com o documento de final *${cadastro.final}* e a mesma senha de antes.\n\nSe não foi você que pediu, fale com a Turiva.`, 'Entrar no painel', `${COOP_APP}/login`) }
+  }
   if (tipo === 'aprovado') {
     const sent = await sendButtonLink(fone, `${topo}Cadastro da *${nome}* aprovado! 🎉${gratis ? `\n\nVocê começa com *${gratis.tempo} grátis* do plano ${gratis.plano}, até ${gratis.ate}.` : ''}\n\nToque no botão para criar a sua senha e entrar no painel. O link vale por ${dias} dias e só funciona uma vez.\n\nDepois, você entra com o CNPJ ou CPF do cadastro.`, 'Criar minha senha', linkSenhaPainel(token))
     return { sent }

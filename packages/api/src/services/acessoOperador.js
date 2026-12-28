@@ -3,11 +3,38 @@
 // contato: trocar a senha da conta errada deixava o operador sem entrar.
 import crypto from 'crypto';
 import { supabase } from '../supabase.js';
+import { validateBrDoc } from '../lib/document.js';
 
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 export const emailDeAcesso = (documento) => `${soDigitos(documento)}@op.girojeri.app`;
 // Agência e vendedor entram no painel pelo documento.
 export const entraPeloDocumento = (u) => ['operator', 'seller'].includes(u?.user_type) && [11, 14].includes(soDigitos(u.document_number).length);
+
+// CNPJ ou CPF que o admin informou para a conta entrar no painel. O mesmo CPF pode
+// estar em uma conta de cliente; em outra conta do painel, não: ele é o login.
+export async function conferirDocumento(valor, userId, db = supabase) {
+  const recusa = (status, texto) => { throw Object.assign(new Error(texto), { status, cliente: true }); };
+  const numero = soDigitos(valor), tipo = { 11: 'cpf', 14: 'cnpj' }[numero.length];
+  if (!tipo) recusa(400, 'Informe o CNPJ (14 números) ou o CPF (11 números). É com ele que a agência entra no painel.');
+  const invalido = validateBrDoc(tipo, numero);
+  if (invalido) recusa(400, invalido);
+  const { data, error } = await db.from('users').select('id, full_name, document_number').neq('user_type', 'tourist').not('document_number', 'is', null);
+  if (error) throw error;
+  const outra = data.find((u) => u.id !== userId && soDigitos(u.document_number) === numero);
+  if (outra) recusa(409, `Este ${tipo.toUpperCase()} já é o login de “${outra.full_name || 'outra conta'}” no painel.`);
+  return { document_number: numero, document_type: tipo };
+}
+
+// Liga a conta ao login por documento. Se já existia um acesso antigo com este
+// documento, a senha velha dele deixa de valer: a pessoa cria a sua pelo link.
+export async function liberarPainel(alvo, db = supabase) {
+  const senha = crypto.randomBytes(24).toString('base64url'), id = await contaDoOperador(alvo, senha, db);
+  if (id !== alvo.auth_id) {
+    const { error } = await db.auth.admin.updateUserById(id, { password: senha });
+    if (error) throw error;
+  }
+  return id;
+}
 
 async function acharPorEmail(email, db) {
   for (let page = 1; page <= 20; page++) {

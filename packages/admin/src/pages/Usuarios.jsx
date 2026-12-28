@@ -17,22 +17,26 @@ import Modal from '../components/ui/Modal'
 import Input, { Select } from '../components/ui/Input'
 import Card from '../components/ui/Card'
 import MunicipiosSelector from '../components/MunicipiosSelector'
+import { AcessoLiberado, CamposAcesso, corpoDoAcesso, documentoDaConta, documentoLegivel, faltaNoAcesso, foneLegivel, situacaoDoAcesso } from '../components/AcessoPainel'
+import { formatDoc } from '../../../operador/src/lib/documento.js'
 import { fleetCopy } from '../copy/fleet'
 import { useAuth } from '../contexts/AuthContext'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
-const USER_TYPES = ['tourist', 'operator', 'agency', 'admin', 'finance', 'affiliate', 'company']
+// 'agency' saiu da lista: era uma função que não abria o painel. Quem ficou nela
+// aparece junto das agências, com o aviso para acertar.
+const USER_TYPES = ['tourist', 'operator', 'admin', 'finance', 'affiliate', 'company']
 // Com a área da empresa em pausa, não se cria empresa nem se vincula operador
 // novo. Quem já é empresa ou já está vinculado continua podendo ser editado.
 // Vendedor é criado e gerido pela agência dele: aqui só aparece, sem trocar a função.
 const funcoes = (atual) => atual === 'seller' ? ['seller'] : USER_TYPES.filter((t) => AREA_EMPRESA || t !== 'company' || t === atual)
 
 // Só os que existem de verdade na operação. Os outros papéis do enum
-// (agency, finance, affiliate) continuam válidos no cadastro, mas dar uma aba a
+// (finance, affiliate) continuam válidos no cadastro, mas dar uma aba a
 // cada um encheria a barra de abas vazias.
 const ABAS = [
   { id: '',         label: 'Todos'      },
-  { id: 'operator', label: 'Operadores' },
+  { id: 'operator', label: 'Agências'   },
   { id: 'tourist',  label: 'Turistas'   },
   { id: 'admin',    label: 'Admins'     },
   { id: 'seller',   label: 'Vendedores' },
@@ -51,7 +55,7 @@ const VEHICLE_TYPE_LABEL = {
 
 const USER_TYPE_LABELS = {
   tourist:   'Turista',
-  operator:  'Operador',   // era "Operador (Operador)": a palavra saía repetida na lista
+  operator:  'Agência',
   agency:    'Agência',
   admin:     'Administrador',
   finance:   'Financeiro',
@@ -103,6 +107,7 @@ export default function Usuarios() {
       limit: 30,
       ...(buscaAplicada ? { search: buscaAplicada } : {}),
       ...(typeFilter  ? { user_type: typeFilter } : {}),
+      antigas: 1,
       ...(activeFilter !== '' ? { is_active: activeFilter } : {}),
     }),
     keepPreviousData: true,
@@ -137,9 +142,11 @@ export default function Usuarios() {
   }
   const updateMut = useMutation({
     mutationFn: ({ id, ...body }) => api.updateUser(id, body),
-    onSuccess:  (r) => {
-      contarAviso(r)
+    onSuccess:  (r, enviado) => {
       qc.invalidateQueries({ queryKey: ['users'] })
+      if (r?.acesso) return setModal({ mode: 'acesso', user: r })
+      if (enviado.document_number && documentoDaConta(r) !== enviado.document_number) alert('O CNPJ/CPF não foi gravado: o servidor ainda está na versão antiga. Atualize a API no Render e salve de novo.')
+      contarAviso(r)
       setModal(null)
     },
   })
@@ -265,7 +272,8 @@ export default function Usuarios() {
 
   function openEdit(u) {
     setModal({ mode: 'edit', user: u })
-    setForm({ user_type: u.user_type, is_active: u.is_active, region_ids: u.region_ids || [], operator_segment: u.operator_segment || 'tours_transfers', company_id: u.company_id || '' })
+    updateMut.reset()
+    setForm({ user_type: u.user_type === 'agency' ? 'operator' : u.user_type, documento: formatDoc(documentoDaConta(u)), phone: foneLegivel(u.phone), is_active: u.is_active, region_ids: u.region_ids || [], operator_segment: u.operator_segment || 'tours_transfers', company_id: u.company_id || '' })
   }
 
   function openFleet(u) {
@@ -308,18 +316,17 @@ export default function Usuarios() {
 
   function handleSubmit(e) {
     e.preventDefault()
-    const { company_id, ...profile } = form
+    const { company_id, documento: _d, phone: _p, ...profile } = form
     if (modal.user.user_type === 'seller') delete profile.user_type // a função dele não muda por aqui
     const link = company_id !== (modal.user.company_id || '') || (modal.user.company_id && form.user_type !== 'operator')
       ? { company_id: form.user_type === 'operator' ? company_id || null : null }
       : {}
-    updateMut.mutate({ id: modal.user.id, ...profile, ...link, is_active: form.is_active === 'true' || form.is_active === true })
+    updateMut.mutate({ id: modal.user.id, ...profile, ...corpoDoAcesso(modal.user, form), ...link, is_active: form.is_active === 'true' || form.is_active === true })
   }
 
   function handleCreate(e) {
     e.preventDefault()
     const isOp = createForm.user_type === 'operator'
-    const ehOperador = createForm.user_type === 'operator' || createForm.user_type === 'agency'
     const body = {
       full_name: createForm.full_name,
       password:  createForm.password,
@@ -332,7 +339,7 @@ export default function Usuarios() {
             ...(createForm.phone ? { phone: createForm.phone } : {}),
           }),
       // Municípios de atuação (só operador/agência) — define o filtro de solicitações.
-      ...(ehOperador ? { region_ids: createForm.region_ids || [] } : {}),
+      ...(isOp ? { region_ids: createForm.region_ids || [] } : {}),
     }
     createMut.mutate(body)
   }
@@ -413,9 +420,7 @@ export default function Usuarios() {
                 <UserIdentity
                   name={u.full_name} userType={u.user_type} photo={u.profile_photo_url}
                   size={38} nameClass="text-gray-200" showLabel={false}
-                  subtitle={u.user_type === 'operator' && u.document_number
-                    ? `${String(u.document_number).replace(/\D/g, '').length === 11 ? 'CPF' : 'CNPJ'}: ${u.document_number}`
-                    : u.email || u.phone || '—'}
+                  subtitle={(u.user_type === 'operator' && documentoLegivel(u)) || u.email || u.phone || '—'}
                 />
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                   <Badge value={u.user_type} />
@@ -424,6 +429,7 @@ export default function Usuarios() {
                       ? <CheckCircle2 size={12} className="text-green-400" title="Recebimento ativo" />
                       : <AlertCircle size={12} className="text-amber-400" title="Recebimento não configurado" />
                   )}
+                  {faltaNoAcesso(u) && <button type="button" onClick={() => openEdit(u)} className="min-h-[28px] rounded-full bg-amber-900/30 px-2.5 text-xs font-semibold text-amber-300 underline underline-offset-2">{faltaNoAcesso(u)}</button>}
                   {u.created_at && <span className="text-[11px] text-gray-600">· Desde {format(parseISO(u.created_at), 'dd/MM/yyyy')}</span>}
                 </div>
               </div>
@@ -579,7 +585,7 @@ export default function Usuarios() {
                 label="CNPJ ou CPF"
                 value={importForm.cnpj}
                 onChange={(e) => setImportForm({ ...importForm, cnpj: e.target.value })}
-                placeholder="CNPJ (operador) ou CPF (operador pessoa física)"
+                placeholder="É com ele que a agência entra no painel"
                 inputMode="numeric"
                 required
               />
@@ -624,16 +630,16 @@ export default function Usuarios() {
                 label="CNPJ ou CPF"
                 value={createForm.cnpj}
                 onChange={(e) => setCreateForm({ ...createForm, cnpj: e.target.value })}
-                placeholder="CNPJ (operador) ou CPF (operador pessoa física)"
+                placeholder="É com ele que a agência entra no painel"
                 inputMode="numeric"
                 required
               />
               <Input
-                label="E-mail do operador"
+                label="E-mail da agência"
                 type="email"
                 value={createForm.email}
                 onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                placeholder="E-mail real do operador (login continua pelo CNPJ/CPF)"
+                placeholder="Para contato: o login é o CNPJ/CPF"
                 required
               />
               <Input
@@ -673,7 +679,7 @@ export default function Usuarios() {
             placeholder="Mínimo 6 caracteres"
           />
           {AREA_EMPRESA && createForm.user_type === 'operator' && companySelect(createForm.company_id, e => setCreateForm({ ...createForm, company_id: e.target.value }))}
-          {(createForm.user_type === 'operator' || createForm.user_type === 'agency') && (
+          {createForm.user_type === 'operator' && (
             <MunicipiosSelector
               value={createForm.region_ids}
               onChange={(next) => setCreateForm({ ...createForm, region_ids: next })}
@@ -710,6 +716,7 @@ export default function Usuarios() {
                 <option key={t} value={t}>{USER_TYPE_LABELS[t]}</option>
               ))}
             </Select>
+            <CamposAcesso key={form.user_type} user={modal.user} form={form} onChange={(v) => setForm((f) => ({ ...f, ...v }))} />
             <Select
               label="Status"
               value={String(form.is_active)}
@@ -722,7 +729,7 @@ export default function Usuarios() {
             {/* Segmento do operador — define o menu do painel (exclusivo) */}
             {form.user_type === 'operator' && (
               <Select
-                label="Segmento do operador"
+                label="A agência trabalha com"
                 value={form.operator_segment || 'tours_transfers'}
                 onChange={(e) => setForm({ ...form, operator_segment: e.target.value })}
               >
@@ -731,8 +738,10 @@ export default function Usuarios() {
               </Select>
             )}
             {/* Municípios de atuação — filtro de solicitações (operador/agência) */}
-            {(form.user_type === 'operator' || form.user_type === 'agency') && (
+            {form.user_type === 'operator' && (
               <MunicipiosSelector
+                label="Cidades que a agência atende"
+                help="Só recebe pedidos destas cidades. Vazio = nenhum."
                 value={form.region_ids}
                 onChange={(next) => setForm({ ...form, region_ids: next })}
               />
@@ -825,7 +834,7 @@ export default function Usuarios() {
               <p className="text-sm text-red-400">{updateMut.error?.message || 'Erro ao salvar'}</p>
             )}
             <Button type="submit" className="w-full" disabled={updateMut.isPending}>
-              {updateMut.isPending ? 'Salvando…' : 'Salvar Alterações'}
+              {updateMut.isPending ? 'Salvando…' : situacaoDoAcesso(modal.user, form).mudou && !(modal.user.user_type === 'operator' && documentoDaConta(modal.user)) ? 'Salvar e liberar o acesso' : 'Salvar Alterações'}
             </Button>
 
             <button
@@ -838,6 +847,11 @@ export default function Usuarios() {
             </button>
           </form>
         )}
+      </Modal>
+
+      {/* Login do painel liberado ou trocado */}
+      <Modal open={modal?.mode === 'acesso'} onClose={() => setModal(null)} title={modal?.user?.acesso === 'trocado' ? 'Login atualizado' : 'Acesso liberado'} size="sm">
+        {modal?.mode === 'acesso' && <AcessoLiberado conta={modal.user} onFechar={() => setModal(null)} />}
       </Modal>
 
       {/* Modal redefinir senha */}
@@ -853,7 +867,7 @@ export default function Usuarios() {
               <p className="font-medium text-gray-200">{modal.user.full_name}</p>
               <p className="text-gray-500 text-xs">
                 {modal.user.user_type === 'operator' && modal.user.document_number
-                  ? `CNPJ: ${modal.user.document_number}`
+                  ? documentoLegivel(modal.user)
                   : modal.user.email || modal.user.phone}
               </p>
             </div>

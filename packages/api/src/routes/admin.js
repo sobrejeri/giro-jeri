@@ -27,9 +27,10 @@ import { comVendedor, executorDaAgencia } from '../services/vendedores.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
 import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
-import { notifyDispatchOS } from '../services/whatsapp.js';
+import { linkSenhaPainel, notifyDispatchOS } from '../services/whatsapp.js';
 import { avisar } from '../services/cadastroAgencia.js';
-import { normalizeToE164 } from '../lib/phone.js';
+import { conferirDocumento, entraPeloDocumento, liberarPainel } from '../services/acessoOperador.js';
+import { mesmoNumero, normalizeToE164 } from '../lib/phone.js';
 import { donoDoNumero, donoDoNumeroNovo } from '../services/numeroEmUso.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
@@ -281,15 +282,11 @@ router.post('/import-auth-user', requireAdmin, async (req, res, next) => {
     let email     = authUser.email;      // e-mail de login (auth)
     let profileEmail = authUser.email;   // e-mail do perfil (users.email)
 
-    if (body.user_type === 'operator' && body.cnpj) {
-      const cnpjDigits = body.cnpj.replace(/\D/g, '');
-      const { validateBrDoc } = await import('../lib/document.js');
-      const docErr = validateBrDoc('cnpj', cnpjDigits);
-      if (docErr) return res.status(400).json({ error: docErr });
-      docNumber = cnpjDigits;
-      docType   = 'cnpj';
+    if (body.user_type === 'agency') body.user_type = 'operator'; // função antiga: não abria o painel
+    if (body.user_type === 'operator') {
+      ({ document_number: docNumber, document_type: docType } = await conferirDocumento(body.cnpj));
       // Login do operador é pelo documento → e-mail sintético no auth.
-      const syntheticEmail = `${cnpjDigits}@op.girojeri.app`;
+      const syntheticEmail = `${docNumber}@op.girojeri.app`;
       if (email !== syntheticEmail) {
         await supabase.auth.admin.updateUserById(body.auth_id, { email: syntheticEmail });
         email = syntheticEmail;
@@ -329,10 +326,11 @@ router.post('/import-auth-user', requireAdmin, async (req, res, next) => {
   }
 });
 
+const COM_ANTIGAS = ['operator', 'agency'];
 // ── GET /api/admin/users ───────────────────────────────
 router.get('/users', requireAdmin, async (req, res, next) => {
   try {
-    const { user_type, is_active, search, page = 1, limit = 30 } = req.query;
+    const { user_type, is_active, search, page = 1, limit = 30, antigas } = req.query;
     const offset = (page - 1) * limit;
 
     // Vírgula e parênteses são a sintaxe do próprio `or()` do PostgREST: um
@@ -360,7 +358,10 @@ router.get('/users', requireAdmin, async (req, res, next) => {
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1)
     );
-    if (user_type) query = query.eq('user_type', user_type);
+    // `antigas`: junto das agências, quem ficou na função antiga "Agência", que não
+    // abre o painel e precisa ser acertado.
+    const tipos = user_type === 'operator' && antigas === '1' ? COM_ANTIGAS : [user_type];
+    if (user_type) query = query.in('user_type', tipos);
 
     // Contagem por tipo, para as abas. Respeita busca e status — senão a aba
     // diria "12 turistas" e a lista mostraria 2, e o número viraria ruído.
@@ -368,7 +369,7 @@ router.get('/users', requireAdmin, async (req, res, next) => {
     const TIPOS = ['tourist', 'operator', 'admin'];
     const contar = (tipo) => comFiltros(
       supabase.from('users').select('id', { count: 'exact', head: true })
-    ).eq('user_type', tipo);
+    ).in('user_type', tipo === 'operator' && antigas === '1' ? COM_ANTIGAS : [tipo]);
 
     const [{ data, error, count }, ...contagens] = await Promise.all([
       query,
@@ -406,6 +407,7 @@ const createUserSchema = z.object({
 
 router.post('/users', requireAdmin, async (req, res, next) => {
   try {
+    if (req.body?.user_type === 'agency') req.body.user_type = 'operator'; // função antiga: não abria o painel
     const foneOperador = req.body?.user_type === 'operator' && req.body.phone ? normalizeToE164(req.body.phone) : null;
     if (req.body?.user_type === 'operator' && req.body.phone && !foneOperador) return res.status(400).json({ error: 'Confira o WhatsApp: informe o DDD e o número.' });
     const body = createUserSchema.parse(req.body);
@@ -809,12 +811,35 @@ router.delete('/users/:id', requireAdmin, async (req, res, next) => {
 
 // ── PATCH /api/admin/users/:id ─────────────────────────
 const numeroDaConta = (dono) => `Este WhatsApp já é da conta ${dono.tipo === 'cliente' ? 'de cliente' : 'do painel'} “${dono.nome}”. Use outro número.`;
+// A agência entra no painel pelo CNPJ/CPF. Ao promover alguém, ou ao informar outro
+// documento, confere tudo antes de gravar. Devolve null quando o login não muda.
+async function prepararAcesso(id, updates, documento) {
+  if (updates.user_type !== 'operator' && documento === undefined) return null;
+  const { data: u, error } = await supabase.from('users').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!u || (updates.user_type ?? u.user_type) !== 'operator') return null;
+  const promovendo = u.user_type !== 'operator', tinha = entraPeloDocumento(u);
+  if (updates.phone && !mesmoNumero(u.phone, updates.phone)) {
+    updates.phone = normalizeToE164(updates.phone, 'BR');
+    if (!updates.phone) throw Object.assign(new Error('Confira o WhatsApp: informe o DDD e o número.'), { status: 400, cliente: true });
+    // Número novo ainda não foi confirmado por código: não vale para entrar.
+    Object.assign(updates, { phone_e164: null, phone_verified: false });
+  } else delete updates.phone;
+  if (!promovendo && documento === undefined) return null;
+  const novo = await conferirDocumento(documento ?? u.document_number, id);
+  if (!promovendo && tinha && String(u.document_number).replace(/\D/g, '') === novo.document_number) return null;
+  Object.assign(updates, novo);
+  return { primeiro: promovendo || !tinha, antes: u };
+}
+
 router.patch('/users/:id', requireAdmin, async (req, res, next) => {
   try {
     const allowed = ['user_type', 'is_active', 'phone', 'email', 'platform_split_pct', 'mp_payout_exempt', 'region_ids', 'operator_segment', 'company_id'];
     const updates = Object.fromEntries(
       Object.entries(req.body).filter(([k]) => allowed.includes(k))
     );
+    if (updates.user_type === 'agency') updates.user_type = 'operator'; // função antiga: não abria o painel
+    const acesso = await prepararAcesso(req.params.id, updates, req.body.document_number);
 
     const outro = updates.phone ? await donoDoNumeroNovo(req.params.id, updates.phone) : null;
     if (outro) return res.status(409).json({ error: numeroDaConta(outro) });
@@ -864,7 +889,7 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
           : await supabase.from('users').select().eq('id', req.params.id).single();
       }
     }
-    const { data, error } = upd;
+    let { data, error } = upd;
 
     // Regras do vínculo garantidas pelo BANCO (migração 129) — com mensagem que
     // o admin entende, em vez de "usuário não encontrado".
@@ -889,7 +914,16 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
     // conta de auth defasado — aí o login parava de funcionar (ex.: operador→admin
     // ficava com o e-mail sintético e não entrava pelo e-mail real). Reconcilia
     // aqui (best-effort). A conversão de senha segue pelo reset-password.
-    if ('user_type' in updates && data.auth_id) {
+    if (acesso) {
+      // Sem o login do documento a promoção não serve para nada: se ele falhar,
+      // a conta volta a ser o que era e o admin tenta de novo.
+      try { data = { ...data, auth_id: await liberarPainel(data) }; } catch (e) {
+        console.error('[users PATCH] login por documento falhou:', e?.message);
+        const { error: volta } = await supabase.from('users').update(Object.fromEntries([...Object.keys(updates), 'auth_id'].filter((k) => k in acesso.antes).map((k) => [k, acesso.antes[k]]))).eq('id', data.id);
+        if (volta) console.error('[users PATCH] não voltou ao que era:', volta.message);
+        return res.status(503).json({ error: 'Não foi possível liberar o acesso ao painel agora. Nada foi alterado; tente de novo.' });
+      }
+    } else if ('user_type' in updates && data.auth_id) {
       try {
         const ehOperador = data.user_type === 'operator' || data.user_type === 'agency';
         const docDigits  = String(data.document_number || '').replace(/\D/g, '');
@@ -914,10 +948,20 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
       entity_type:     'users',
       entity_id:       req.params.id,
       action_type:     'update',
-      new_values_json: updates,
+      new_values_json: updates.document_number ? { ...updates, document_number: `***${updates.document_number.slice(-4)}` } : updates,
     });
 
-    let whatsapp;
+    let whatsapp, link;
+    if (acesso && data.is_active) {
+      const contato = { agencia: data.full_name, phone_e164: normalizeToE164(data.phone, 'BR'), final: data.document_number.slice(-4) };
+      // Primeira vez com documento: a agência cria a senha pelo link. Só trocou o
+      // número: a senha é a mesma, e ela precisa saber com qual entrar.
+      const token = acesso.primeiro ? signResetToken(data.id, data.password_reset_version ?? 0, DIAS_PRIMEIRO_ACESSO * 1440) : null;
+      if (token) link = linkSenhaPainel(token);
+      const envio = contato.phone_e164 ? await avisar(token ? 'aprovado' : 'documento', contato, { token, dias: DIAS_PRIMEIRO_ACESSO }) : null;
+      whatsapp = !envio ? 'sem_numero' : envio.sent ? 'enviado' : 'falhou';
+      return res.json({ ...data, whatsapp, acesso: acesso.primeiro ? 'novo' : 'trocado', ...(link ? { link, link_dias: DIAS_PRIMEIRO_ACESSO } : {}) });
+    }
     if (antes?.is_active === false && data.is_active && data.user_type === 'operator') {
       const envio = data.phone ? await avisar('reativado', { agencia: data.full_name, phone_e164: data.phone }) : null;
       whatsapp = !envio ? 'sem_numero' : envio.sent ? 'enviado' : 'falhou';

@@ -49,7 +49,7 @@ const labels = {
   pending_quote: 'Ag. Cotação', quoted: 'Cotado', accepted: 'Aceito',
   expired: 'Expirado', rejected: 'Rejeitado',
   tour: 'Passeio', transfer: 'Transfer',
-  tourist: 'Turista', operator: 'Operador', admin: 'Admin',
+  tourist: 'Turista', operator: 'Agência', admin: 'Admin',
   agency: 'Agência', finance: 'Financeiro', affiliate: 'Afiliado',
   true: 'Ativo', false: 'Inativo',
 }
