@@ -5,6 +5,7 @@
 // conta. O acesso é controlado pelo token assinado (lib/osToken.js), não por
 // sessão. Devolve SÓ o que a OS mostra; nada de dados financeiros da
 // operador, cadastro do cliente ou outras reservas.
+import { reservaJaPaga } from '../services/contatoCotacao.js';
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { generateOrderPDF } from '../../../operador/src/lib/orderPDF.js';
@@ -57,7 +58,7 @@ export function createOsHandler({
         .select(`id, booking_code, service_type, service_id, booking_mode, service_date,
                  service_time, people_count, total_amount, origin_text, destination_text,
                  pickup_place_name, destination_place_name, special_notes,
-                 status_commercial, status_operational, user_id, operator_id`)
+                 status_commercial, status_operational, payment_status, user_id, operator_id`)
         .eq('id', bookingId)
         .maybeSingle();
       if (error) throw error;
@@ -65,6 +66,10 @@ export function createOsHandler({
 
       if (operadorAutenticado && req.user.user_type !== 'admin' && booking.operator_id !== req.user.id) {
         return res.status(403).json({ error: 'Reserva de outro operador.' });
+      }
+      // A OS traz nome e telefone do cliente: antes do pagamento ela não sai.
+      if (operadorAutenticado && !['admin', 'finance'].includes(req.user.user_type) && !reservaJaPaga(booking)) {
+        return res.status(409).json({ error: 'A ordem de serviço fica disponível depois do pagamento confirmado.' });
       }
       if (viaDoCliente) {
         // 404, não 403: não confirma que a reserva existe.

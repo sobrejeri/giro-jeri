@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, protegerPartesReserva } from '../src/services/contatoCotacao.js';
+import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, protegerPartesReserva, protegerOperacao, reservaJaPaga } from '../src/services/contatoCotacao.js';
 
 const agencia={id:'operadora',user_type:'operator'};
 const admin={id:'gestor',user_type:'admin'};
@@ -73,4 +73,23 @@ test('avisos das cotações: agência recebe link e não contato, loja tem recib
   assert.match(tr,/notifyClientQuoteReceived\(supabase, user.id, true\);/);
   assert.doesNotMatch(tour,/req.user.full_name\} (quer|pediu)/);
   assert.doesNotMatch(tr,/req.user.full_name\} (quer|pediu)/);
+});
+
+test('jeitos comuns de escrever o contato também são protegidos',()=>{
+  for(const x of ['88 9 9999-0001','(88) 9 9999-0001','088 99999-0001','88/99999-0001','99999-0001','9 9999-0001','+351 912 345 678','+1 415 555 1234','instagram.com/agencia','me segue em @agencia.exemplo','agenciaexemplo.com.br'])assert.equal(temContatoNaProposta(x),true,x);
+  for(const x of ['Voo LA 3412 às 14:30, 12 pessoas','Rua das Flores, 1200, CEP 62598-000','Saída 29/12/2026 às 08:00','-2.79751234, -40.51371234','R$ 1.890,00 ou 2 x 945,00','Inclui guia, água e seguro'])assert.equal(temContatoNaProposta(x),false,x);
+});
+
+test('painel de operações: nome e telefone só depois do pagamento',()=>{
+  const b={id:'r',status_commercial:'awaiting_payment',payment_status:'pending',users:{full_name:'Cliente Exemplo',phone:'88999999999'},special_notes:'Ligar 88 9 9999-9999. Levar cadeirinha'};
+  const v=protegerOperacao(b,agencia);
+  assert.equal(v.users,null);assert.equal(v.customer_locked,true);
+  assert.equal(v.special_notes,'Ligar [contato protegido]. Levar cadeirinha');
+  assert.equal(protegerOperacao(b,admin),b);
+  const paga={...b,status_commercial:'paid'};assert.equal(protegerOperacao(paga,agencia),paga);
+  // Cancelada depois de paga: a agência já tinha o contato. Sem pagamento, continua fechado.
+  assert.equal(reservaJaPaga({status_commercial:'cancelled',payment_status:'approved'}),true);
+  assert.equal(reservaJaPaga({status_commercial:'cancelled',payment_status:'pending'}),false);
+  const src=fs.readFileSync(new URL('../src/routes/admin.js',import.meta.url),'utf8');
+  assert.match(src,/enriched = enriched\.map\(b => protegerOperacao\(b, req\.user\)\)/);
 });

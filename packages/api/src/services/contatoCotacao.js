@@ -7,12 +7,24 @@ const blocos = (ids) => {
   return out;
 };
 export const CONTATO_NA_PROPOSTA = 'Não inclua telefone, WhatsApp, e-mail ou links na proposta. A Turiva envia a cotação e o link de pagamento.';
+const CONTATO = '[contato protegido]';
 export function ocultarContatoTexto(value) {
   if (typeof value !== 'string') return value;
   return value
-    .replace(/\b(?:https?:\/\/|www\.|wa\.me\/|api\.whatsapp\.com\/|t\.me\/)\S+/gi, '[contato protegido]')
-    .replace(/[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}/gu, '[contato protegido]')
-    .replace(/(^|[^\d])(?:\+?55[ .-]*)?(?:\(\d{2}\)|\d{2})[ .-]*\d{4,5}[ .-]*\d{4}(?!\d)/g, '$1[contato protegido]');
+    .replace(/\b(?:https?:\/\/|www\.|wa\.me\/|api\.whatsapp\.com\/|t\.me\/)\S+/gi, CONTATO)
+    .replace(/[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}/gu, CONTATO)
+    // Redes sociais, encurtadores e sites .com.br, mesmo sem o https na frente.
+    .replace(/\b(?:instagram|facebook|fb|bit|linktr)\.(?:com|ly|ee|me)\/\S+|\b[a-z0-9-]+\.com\.br\b(?:\/\S*)?/gi, CONTATO)
+    .replace(/(^|[\s:;,(])@[a-z0-9_][a-z0-9_.]{2,29}/gi, `$1${CONTATO}`)
+    // Telefone de fora do Brasil, sempre com o + do país.
+    .replace(/\+(?!55)\d{1,3}(?:[ .()-]{0,2}\d){7,12}(?!\d)/g, CONTATO)
+    // Celular como se costuma escrever: "88 9 9999-0001", "088 99999-0001", "88/99999-0001".
+    .replace(/(?<![\d.,])(?:\+?55[ .-]*)?\(?(?:0(?:xx)?)?\d{2}\)?[ ./_-]*9[ ._-]*\d{4}[ ._-]*\d{4}(?!\d)/gi, CONTATO)
+    // Celular sem o DDD: "99999-0001", "9 9999-0001".
+    .replace(/(?<![\d.,])9[ .-]?\d{4}[ .-]?\d{4}(?!\d)/g, CONTATO)
+    // Qualquer outro com DDD. Coordenada do mapa ("-40.51371234") não é telefone.
+    .replace(/(^|[^\d])((?:\+?55[ .-]*)?(?:\(\d{2}\)|\d{2})[ .-]*\d{4,5}[ .-]*\d{4})(?!\d)/g,
+      (tudo, antes, fone) => (/^\d{2}\.\d{8,}$/.test(fone) ? tudo : antes + CONTATO));
 }
 export const temContatoNaProposta = (txt) => typeof txt === 'string' && ocultarContatoTexto(txt) !== txt;
 
@@ -61,6 +73,21 @@ export function protegerContato(q, usuario, liberados) {
 export async function protegerCotacoes(db, tabela, linhas, usuario) {
   const liberados = await contatosLiberados(db, tabela, linhas, usuario);
   return (linhas || []).map(q => protegerContato(q, usuario, liberados));
+}
+
+// Reserva com pagamento confirmado. A cancelada depois de paga continua contando:
+// a agência já tinha o contato e pode precisar falar com o cliente.
+export const reservaJaPaga = (b) => b?.status_commercial === 'paid'
+  || (b?.status_commercial === 'cancelled' && ['approved', 'refunded'].includes(b.payment_status));
+
+// Painel de operações da agência: a lista traz também o que ainda não foi pago.
+export function protegerOperacao(b, usuario) {
+  if (reservaJaPaga(b) || ['admin', 'finance'].includes(usuario?.user_type)) return b;
+  const out = { ...b, users: null, customer_locked: true };
+  for (const k of ['special_notes', 'origin_text', 'destination_text', 'pickup_place_name', 'destination_place_name']) {
+    if (typeof out[k] === 'string') out[k] = ocultarContatoTexto(out[k]);
+  }
+  return out;
 }
 
 // A reserva nasce antes do Pix. A rota de detalhes não pode contornar o corte

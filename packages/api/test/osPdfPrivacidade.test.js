@@ -61,7 +61,14 @@ test('download exige token válido ou operador vinculado à reserva', async () =
   const proibido = await call({pdf:true,operadorAutenticado:true},req)
   assert.equal(proibido.statusCode,403)
   assert.deepEqual(proibido.read,['bookings'])
-  const permitido = await call({pdf:true,operadorAutenticado:true},{...req,user:{id:booking.operator_id,user_type:'operator'}})
+  const daAgencia = {...req,user:{id:booking.operator_id,user_type:'operator'}}
+  // Antes do pagamento a OS não sai: ela traz nome e telefone do cliente.
+  booking.status_commercial = 'awaiting_payment'
+  const semPagar = await call({pdf:true,operadorAutenticado:true},daAgencia)
+  assert.equal(semPagar.statusCode,409)
+  assert.deepEqual(semPagar.read,['bookings'])
+  booking.status_commercial = 'paid'
+  const permitido = await call({pdf:true,operadorAutenticado:true},daAgencia)
   assert.ok(permitido.body.toString('latin1').includes(cpf))
 })
 

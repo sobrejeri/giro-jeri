@@ -87,6 +87,9 @@ function andamentoDe(b) {
   return hasOS(b) ? 'dispatched' : 'awaiting_dispatch'
 }
 
+// Antes do pagamento o servidor não manda o nome nem o telefone do cliente.
+const CONTATO_FECHADO = 'Contato liberado após o pagamento'
+
 // Só reserva PAGA pode ser despachada. Antes do pagamento a tela mostrava
 // "Atribuído" com botão Despachar — o operador despachava algo que o cliente
 // ainda não pagou. A tela de Despacho já filtrava por isso; a de Operações não.
@@ -185,7 +188,7 @@ function StatCard({ icon: Icon, iconBg, value, label, pct, ringColor, trend }) {
 function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0, onReembolso, resumoReembolsos }) {
   const pago     = estaPago(b)
   const st       = seloDe(b)
-  const name     = b.users?.full_name || '—'
+  const name     = b.users?.full_name || (b.customer_locked ? 'Cliente' : '—')
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?'
   const dateStr  = b.service_date
     ? format(new Date(b.service_date + 'T12:00:00'), 'dd MMM yyyy', { locale: ptBR }) : '—'
@@ -210,6 +213,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
           </div>
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-gray-900 truncate">{name}</p>
+            {b.customer_locked && !cancelInfo(b).cancelada && <p className="text-[11px] text-gray-500">{CONTATO_FECHADO}</p>}
             <p className="text-[11px] text-gray-400 font-mono">{b.booking_code}</p>
             <AtendidaPor b={b} className="mt-1" />
             {comboSize >= 2 && (
@@ -348,7 +352,7 @@ function BookingRow({ b, onAssign, onStart, onComplete, onAceitar, starting = fa
 function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starting = false, operador, comboSize = 0, onReembolso, resumoReembolsos }) {
   const pago     = estaPago(b)
   const st       = seloDe(b)
-  const name     = b.users?.full_name || '—'
+  const name     = b.users?.full_name || (b.customer_locked ? 'Cliente' : '—')
   const dateStr  = b.service_date
     ? format(new Date(b.service_date + 'T12:00:00'), 'dd MMM', { locale: ptBR }) : '—'
   const timeStr  = b.service_time ? b.service_time.slice(0, 5) : null
@@ -393,6 +397,8 @@ function BookingCardMobile({ b, onAssign, onStart, onComplete, onAceitar, starti
           <span className="flex items-center gap-1 max-w-full"><MapPin size={10} className="shrink-0" /><span className="truncate">{local}</span></span>
         )}
       </div>
+
+      {b.customer_locked && !cancelInfo(b).cancelada && <p className="text-[11.5px] text-gray-500">{CONTATO_FECHADO}</p>}
 
       <AtendidaPor b={b} />
 

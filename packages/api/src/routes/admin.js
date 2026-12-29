@@ -24,6 +24,7 @@ import { iniciosDoPeriodo, intervalo, diaDoLancamento } from '../services/period
 import { afiliadosDoPeriodo, lerRazao, mensalidadesDoPeriodo, repassesDasReservas, sinaisCancelados, situacaoDasMensalidades } from '../services/financeiroMes.js';
 import { vendasDaLoja } from '../services/lojaPedidos.js';
 import { comVendedor, executorDaAgencia } from '../services/vendedores.js';
+import { protegerOperacao } from '../services/contatoCotacao.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
 import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
@@ -1718,6 +1719,8 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     // Ida e volta: a OS baixada no painel identifica o trecho e cita o outro.
     const trechos = await trechosDasReservas(supabase, enriched.filter(b => b.service_type === 'transfer').map(b => b.id));
     enriched = enriched.map(b => trechos.has(b.id) ? { ...b, trecho: trechos.get(b.id) } : b);
+    // Nome e telefone do cliente só chegam à agência depois do pagamento.
+    enriched = enriched.map(b => protegerOperacao(b, req.user));
 
     // Cancelamentos saem das colunas ativas e viajam à parte: o operador
     // precisa VER a reserva que o cliente cancelou, mas ela não entra no kanban,
