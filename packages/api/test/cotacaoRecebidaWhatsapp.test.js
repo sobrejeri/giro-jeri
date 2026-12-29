@@ -21,7 +21,7 @@ test('aviso confirma apenas recebimento do pedido, no WhatsApp verificado do sol
   assert.deepEqual(r.chamadas,['users','phone_e164, phone',['id','cliente-da-cotacao'],['is_active',true],['phone_verified',true]])
   assert.equal(r.envios.length,1)
   assert.deepEqual(r.envios[0][0],['5585987654321'])
-  assert.equal(r.envios[0][1],'Recebemos seu pedido de cotação! Nossa equipe vai te chamar por aqui com a proposta. A reserva ainda não está confirmada.')
+  assert.equal(r.envios[0][1],'Recebemos seu pedido de cotação! Você receberá por aqui a proposta da Turiva, com um link para visualizar, aceitar e pagar. A reserva ainda não está confirmada.')
   assert.equal(r.resultado.skipped,false)
 })
 

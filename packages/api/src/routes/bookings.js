@@ -11,6 +11,7 @@ import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSi
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
 import { anexarPctDoSinal } from '../services/lojaPedidos.js';
+import { protegerPartesReserva } from '../services/contatoCotacao.js';
 import { comVendedor } from '../services/vendedores.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
 import {
@@ -732,7 +733,9 @@ router.get('/:id', authenticate, async (req, res, next) => {
       }
     }
 
-    res.json(data);
+    // O aceite já atribui operator_id, mas ainda não confirma a Taxa de Reserva.
+    // Tanto na loja própria quanto no site oficial o contato fica fechado.
+    res.json(protegerPartesReserva(data, req.user));
   } catch (err) { next(err); }
 });
 

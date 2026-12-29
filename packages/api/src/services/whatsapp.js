@@ -1,3 +1,4 @@
+import { ocultarContatoTexto } from './contatoCotacao.js';
 import { createHash } from 'node:crypto'
 import { vendedorDoAtendimento } from './vendedorDoAtendimento.js'
 import { telefoneAvisoPagamento, enviarTextoPagamento, registrarAvisoPagamento } from './avisoPagamentoWhatsapp.js'
@@ -442,8 +443,8 @@ const MODAL_DA_COTACAO = 'terrestre'
  * WhatsApp pras operadores — nova cotação de translado personalizado.
  * Diferente da reserva: a coop precisa abrir e enviar o PREÇO, não só aceitar.
  */
-// Modo assistido opt-in: um único administrador escolhido no servidor,
-// nunca os telefones fornecidos no pedido nem a lista de operadores.
+// Aviso complementar ao Admin escolhido no servidor. O contato privado
+// permanece exclusivo do Admin; as agências recebem só dados da cotação.
 async function enviarCotacaoPrivada([phone], message) {
   const { ZAPI_INSTANCE_ID, ZAPI_INSTANCE_TOKEN, ZAPI_CLIENT_TOKEN } = process.env
   const url = `${ZAPI_BASE}/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_INSTANCE_TOKEN}/send-text`
@@ -573,7 +574,7 @@ function cotacaoPrivadaAtiva() {
 
 export async function notifyOperatorsNewQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
-  if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Translado')
+  const avisoAdmin = cotacaoPrivadaAtiva() ? await notifyPrivateAdminQuote(supabase, quote, 'Translado').catch(() => ({ skipped: true })) : { skipped: true }
 
   // Cotação nasce SEM veículo — o cliente só diz de onde, para onde e quando —
   // então o filtro por veículo não tem no que se apoiar. O corte é o MODAL:
@@ -582,12 +583,12 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   const { operadoresDaCotacao } = await import('./fleet.js')
   const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id, region_id: quote.region_id, special_notes: quote.special_notes })
 
-  if (!operators?.length) return { skipped: true }
+  if (!operators?.length) return avisoAdmin
 
   if (quote.quote_round_trip) {
     const volta = voltaSolicitadaWhatsApp(quote)
     if (!volta) return { skipped: true }
-    const limpar = s => String(s || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
+    const limpar = s => ocultarContatoTexto(String(s || '')).replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
       .replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 150)
     const msg = [
       '*TURIVA* · Nova cotação de ida e volta',
@@ -604,7 +605,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
     return enviado
   }
 
-  const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
+  const rota = ocultarContatoTexto([quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → '))
   const data = quote.service_date
     ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : 'a definir'
@@ -639,12 +640,12 @@ function roteiroTexto(quote, { marcarOutro = false } = {}) {
 // translado livre, a coop precisa abrir e enviar o PREÇO (não só aceitar).
 export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
-  if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
+  const avisoAdmin = cotacaoPrivadaAtiva() ? await notifyPrivateAdminQuote(supabase, quote, 'Passeio').catch(() => ({ skipped: true })) : { skipped: true }
   // O corte é o meio do passeio ou dos veículos pedidos; sem nenhum, é de rua.
   const { operadoresDaCotacao } = await import('./fleet.js')
   const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, special_notes: quote.special_notes, region_id: quote.region_id })
-  if (!operators?.length) return { skipped: true }
-  const rota = roteiroTexto(quote, { marcarOutro: true })
+  if (!operators?.length) return avisoAdmin
+  const rota = ocultarContatoTexto(roteiroTexto(quote, { marcarOutro: true }))
   const data = quote.service_date
     ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : 'a definir'
@@ -655,7 +656,7 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
     // Passeio sob cotação (128): o nome do passeio é a etiqueta do pedido.
     `${quote.tour_name ? `Passeio: ${quote.tour_name}` : 'Passeio personalizado'}${rota ? `\n${rota}` : ''}\n` +
     `🗓 ${data}${hora}\n` +
-    (quote.vehicle_type ? `🚗 ${quote.vehicle_type}\n` : '') +
+    (quote.vehicle_type ? `🚗 ${ocultarContatoTexto(quote.vehicle_type)}\n` : '') +
     `👥 ${quote.people_count || 1} passageiro(s)\n` +
     `\n` +
     `Defina o valor para enviar ao cliente.\n` +
@@ -669,9 +670,10 @@ const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/
 // Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
 export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar, bookingId, regiao }) {
   if (!isWhatsappEnabled() || !agencia) return { skipped: true }
-  const phone = agencia.loja?.whatsapp
+  const phone = agencia.loja?.whatsapp || (!aceitar ? await userPhone(supabase, agencia.id) : null)
+  if (!aceitar) { rota = ocultarContatoTexto(rota); titulo = ocultarContatoTexto(titulo); veiculos = ocultarContatoTexto(veiculos); }
   const texto = (de, so) => `*Pedido na ${de}* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
-    `${so}${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel.'}\n👉 Responder: ${linkCoopRides()}`
+    `${so}${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel. A Turiva enviará a proposta ao cliente com link para aceitar e pagar.'}\n👉 Responder: ${linkCoopRides()}`
   if (phone) await sendToMany([phone], texto('sua loja', 'Só a sua agência recebeu este pedido. '))
   await avisarVendedores(supabase, [agencia.id], texto('loja da agência', ''), { bookingId, regiao })
   return phone ? undefined : { skipped: true }
@@ -681,6 +683,7 @@ export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota,
 export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos, bookingId, cotar = false, menor = false, regiao }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
+  if (cotar) { titulo = ocultarContatoTexto(titulo); rota = ocultarContatoTexto(rota); }
   await avisarVendedores(supabase, [donoId], `*TURIVA* · ${menor ? 'Pedido pelo valor da agência, o menor do site' : 'Pediram um serviço da agência'} 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 ${cotar ? 'Responder' : 'Aceitar'}: ${linkCoopRides()}`, { bookingId, regiao })
   if (!phone) return { skipped: true }
   await sendToMany([phone],

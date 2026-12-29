@@ -683,6 +683,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
         <div className="bg-gray-50 rounded-xl px-3 py-2">
           <p className="text-[11px] text-gray-400">Cliente</p>
           <p className="text-[14px] font-bold text-gray-900">{name}</p>
+          {quote.customer_locked && <p className="mt-1 text-[11px] text-gray-500">Contato protegido até o pagamento confirmado. Responda pela Turiva.</p>}
         </div>
 
         <div className="space-y-1.5">
@@ -809,6 +810,7 @@ function GroupQuoteModal({ row, isAdmin, onClose, onDone }) {
         <InputDinheiro label={'Valor da ' + q.group_leg} required value={q.group_leg === 'ida' ? ida : volta} onChange={q.group_leg === 'ida' ? setIda : setVolta} />
       </div>)}
       <p className="rounded-xl bg-orange-50 p-3 text-sm font-bold text-brand">Total dos dois serviços: {fmt((Number(valores.ida || 0) + Number(valores.volta || 0))/100)}</p>
+      {quotes.some(q=>q.customer_locked) && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-800">A Turiva envia os dois valores ao cliente pelo WhatsApp, com link para aceitar e pagar. O contato fica protegido até a confirmação do pagamento.</p>}
       <Textarea label="Observações para o cliente" rows={2} value={notes} onChange={e=>setNotes(e.target.value)} />
       {isAdmin && <div className="space-y-3 rounded-xl border p-3">
         <Input label="Taxa de Reserva (%) para proposta pelo WhatsApp" value={taxa} onChange={e=>setTaxa(e.target.value)} placeholder="Ex.: 15" />
@@ -1547,6 +1549,7 @@ export default function Reservas({ soNovas = false }) {
             </div>
 
             <form onSubmit={submitQuote} className="space-y-3">
+              {quoteModal.customer_locked && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-800">A Turiva enviará a proposta pelo WhatsApp com link para aceitar e pagar. O contato fica protegido até a confirmação do pagamento.</p>}
               <InputDinheiro
                 label={quoteModal._kind === 'tour' ? 'Valor do passeio' : 'Valor da corrida'}
                 value={price}
@@ -1557,7 +1560,7 @@ export default function Reservas({ soNovas = false }) {
               <Textarea
                 label="Observações para o cliente"
                 rows={2}
-                placeholder="Inclui bagagem, ar-condicionado…"
+                placeholder="Inclui bagagem, ar-condicionado… (sem telefone ou links)"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />

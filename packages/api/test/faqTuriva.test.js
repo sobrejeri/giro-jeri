@@ -28,8 +28,8 @@ test('todas as perguntas cadastradas têm resposta, perfil e link permitido', ()
       counts[perfil]++;
     }
   }
-  assert.equal(perguntas, 611);
-  assert.deepEqual(counts, { turista: 351, agencia: 223, operador: 154 });
+  assert.equal(perguntas, 612);
+  assert.deepEqual(counts, { turista: 351, agencia: 224, operador: 155 });
 });
 
 test('perfis e correspondência conservadora: não vaza procedimento para turista/agência', () => {
@@ -37,6 +37,7 @@ test('perfis e correspondência conservadora: não vaza procedimento para turist
   assert.equal(perfilPainelFAQ({user_type:'operator'}), 'agencia');
   assert.equal(perfilPainelFAQ({user_type:'tourist'}), null);
   assert.match(responderFAQ('agencia', 'COMO ENVIO UMA COTACAO?'), /\/dashboard\?tab=novas/);
+  assert.match(responderFAQ('agencia', 'Quando posso falar com o cliente?'), /contato fica protegido até a confirmação do pagamento, inclusive na loja própria/);
   assert.match(responderFAQ('agencia', 'O cliente mostrou o comprovante, mas aparece Aguardando pagamento. Posso despachar?'), /Não despache/);
   assert.match(responderFAQ('operador', 'Como registrar Pix externo de uma cotação?'), /ID PIX/);
   assert.equal(responderFAQ('agencia', 'Como registrar Pix externo de uma cotação?'), null);

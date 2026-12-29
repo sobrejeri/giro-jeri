@@ -1,6 +1,6 @@
 import { normalizeToE164 } from '../lib/phone.js'
 
-export const mensagemCotacaoRecebida = 'Recebemos seu pedido de cotação! Nossa equipe vai te chamar por aqui com a proposta. A reserva ainda não está confirmada.'
+export const mensagemCotacaoRecebida = 'Recebemos seu pedido de cotação! Você receberá por aqui a proposta da Turiva, com um link para visualizar, aceitar e pagar. A reserva ainda não está confirmada.'
 
 // Somente o telefone verificado da conta que criou o pedido pode receber o aviso.
 export async function enviarAvisoCotacaoRecebida(db, userId, { enviar, ativo, idaVolta = false }) {
@@ -13,7 +13,8 @@ export async function enviarAvisoCotacaoRecebida(db, userId, { enviar, ativo, id
   if (canonico && cadastrado && canonico !== cadastrado) return { skipped: true }
   const destino = (canonico || cadastrado)?.slice(1)
   if (!destino) return { skipped: true }
-  await enviar([destino], idaVolta ? 'Recebemos seu pedido de ida e volta! Nossa equipe vai enviar os valores dos dois trechos por aqui. Nenhuma reserva está confirmada ainda.' : mensagemCotacaoRecebida)
+  await enviar([destino], idaVolta ? 'Recebemos seu pedido de ida e volta! Você receberá por aqui os valores dos dois trechos, com um link para visualizar, aceitar e pagar. Nenhuma reserva está confirmada ainda.' : mensagemCotacaoRecebida)
   return { skipped: false }
 }
+
 
