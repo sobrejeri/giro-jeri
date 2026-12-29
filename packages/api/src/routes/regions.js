@@ -2,7 +2,7 @@
 import { Router as R } from 'express';
 import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
-import { buscarMunicipios, buscarLocalOnline, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
+import { buscarMunicipios, buscarLocalAdminOnline, buscarLocalidadesConhecidas, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
 import { regioesComServico, marcarSemServico } from '../services/regioesComServico.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { regioesDaAgencia } from '../services/regionScope.js';
@@ -43,6 +43,7 @@ regionsRouter.get('/catalog',authenticate,requireOperator,async(req,res,next)=>{
  }catch(e){next(e)}
 });
 
+const buscaOnlineLimit=rateLimit({windowMs:15*60*1000,max:25,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false,message:{error:'Limite de busca no mapa atingido. Use as coordenadas ou aguarde alguns minutos.'}});
 const novaRegiaoLimit=rateLimit({windowMs:15*60*1000,max:20,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false,message:{error:'Aguarde alguns minutos para cadastrar mais regiões.'}});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const campos='id,name,slug,city,state,center_latitude,center_longitude,timezone,service_radius_km,ibge_code';
@@ -55,7 +56,9 @@ regionsRouter.get('/locations',authenticate,requireOperator,async(req,res,next)=
   if(q.length<2||q.length>150)return res.status(400).json({error:'Informe de 2 a 150 caracteres.'});
   if(req.query.online==='1'){
    if(req.user.user_type!=='admin'||req.vendedor)return res.status(403).json({error:'Busque pelo município.'});
-   return res.json(await buscarLocalOnline(q));
+   return buscaOnlineLimit(req,res,async()=>{
+    try{return res.json(await buscarLocalAdminOnline(q));}catch(e){next(e)}
+   });
   }
   const {data,error}=await supabase.from('regions').select(campos).eq('is_active',true);
   if(error)throw error;
@@ -66,7 +69,9 @@ regionsRouter.get('/locations',authenticate,requireOperator,async(req,res,next)=
   const municipios=buscarMunicipios(q).filter(c=>!(data||[]).some(r=>
     r.ibge_code===c.code || (slugLocal(r.slug)===slugLocal(c.name) && (normalizarLocal(r.state)===normalizarLocal(c.state)||
       (r.center_latitude!=null&&r.center_longitude!=null&&Math.abs(Number(r.center_latitude)-c.lat)<=0.20&&Math.abs(Number(r.center_longitude)-c.lon)<=0.20)))));
-  return res.json({results:[...existentes,...municipios].slice(0,15)});
+  const locais=req.user.user_type==='admin'&&!req.vendedor
+   ? buscarLocalidadesConhecidas(q).filter(p=>!(data||[]).some(r=>normalizarLocal(r.name)===normalizarLocal(p.name))) : [];
+  return res.json({results:[...existentes,...locais,...municipios].slice(0,15)});
  }catch(e){next(e)}
 });
 regionsRouter.get('/mine',authenticate,requireOperator,podeGerirRegioes,async(req,res,next)=>{
@@ -115,6 +120,7 @@ regionsRouter.post('/', authenticate, requireAdmin, async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('regions').insert(req.body).select().single();
+    if (error?.code==='23505') return res.status(409).json({error:'Já existe uma região com esse slug ou código IBGE. Edite o cadastro existente ou escolha um nome e slug diferentes.'});
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) { next(err); }
