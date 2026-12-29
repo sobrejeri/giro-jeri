@@ -8,7 +8,8 @@ test('Discover retains feed and publisher entry while adding guide tab',async()=
  assert.match(app, /path="eventos"\s+element=\{<DiscoverVillage \/>\}/);
  assert.ok(discover.includes("params.get('novo')!=='1'"));
  assert.ok(discover.includes(':<Feed/>'));
- assert.ok(discover.includes('initialDestination="todos"'));
+ assert.ok(discover.includes("initialDestination={guiaLocal==='jericoacoara/'?'jeri':guiaLocal==='prea/'?'prea':'todos'}"));
+ assert.ok(discover.includes("t('feedPg.guideOtherDestinations')"));
  assert.ok(feed.includes('guideQuery:searchQuery.trim().slice(0,200)'));
  assert.ok(feed.includes('<FeedPublisher'));
  assert.ok(guide.includes('useState(initialQuery.trim())'));
