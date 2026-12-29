@@ -5,6 +5,7 @@ import { supabase } from '../supabase.js';
 import { buscarMunicipios, buscarLocalAdminOnline, buscarLocalidadesConhecidas, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
 import { regioesComServico, marcarSemServico } from '../services/regioesComServico.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
+import { lerRegioes, listarLocaisParaBusca, invalidarBuscaRegioes } from '../services/regionPages.js';
 import { regioesDaAgencia } from '../services/regionScope.js';
 import { esquecerVendedores } from '../services/vendedores.js';
 
@@ -12,13 +13,7 @@ export const regionsRouter = R();
 
 regionsRouter.get('/', async (req, res, next) => {
   try {
-    const { data, error } = await supabase
-      .from('regions')
-      .select('*')
-      .eq('is_active', true)
-      .order('sort_order');
-    if (error) throw error;
-    const todas=data||[];
+    const todas=await lerRegioes(()=>supabase.from('regions').select('*').eq('is_active',true).order('sort_order'));
     // Seletor do cliente: todas as cidades, com as que ainda não têm serviço
     // marcadas. Se a conta falhar, vale a lista de sempre, sem marcar ninguém.
     if (req.query.todas === '1') {
@@ -36,11 +31,15 @@ regionsRouter.get('/', async (req, res, next) => {
 
 regionsRouter.get('/catalog',authenticate,requireOperator,async(req,res,next)=>{
  try{
-  const {data,error}=await supabase.from('regions').select('*').eq('is_active',true).order('sort_order');
-  if(error)throw error;
   const scope=await regioesDaAgencia(supabase,req.user);
-  return res.json((data||[]).filter(r=>scope===null||scope.has(r.id)));
+  if(scope!==null&&!scope.size)return res.json([]);
+  const data=await lerRegioes(()=>{const q=supabase.from('regions').select('*').eq('is_active',true).order('sort_order');return q});
+  return res.json(data.filter(r=>scope===null||scope.has(r.id)));
  }catch(e){next(e)}
+});
+
+regionsRouter.get('/admin-list',authenticate,requireAdmin,async(_req,res,next)=>{
+ try{res.json((await lerRegioes(()=>supabase.from('regions').select('*').order('sort_order'))).map(r=>({...r,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})))}catch(e){next(e)}
 });
 
 const buscaOnlineLimit=rateLimit({windowMs:15*60*1000,max:25,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false,message:{error:'Limite de busca no mapa atingido. Use as coordenadas ou aguarde alguns minutos.'}});
@@ -60,26 +59,26 @@ regionsRouter.get('/locations',authenticate,requireOperator,async(req,res,next)=
     try{return res.json(await buscarLocalAdminOnline(q));}catch(e){next(e)}
    });
   }
-  const {data,error}=await supabase.from('regions').select(campos).eq('is_active',true);
-  if(error)throw error;
+  const data=(await listarLocaisParaBusca(()=>supabase.from('regions').select(campos+',is_active,catalog_only'))).filter(r=>r.is_active!==false||r.catalog_only);
   const palavras=normalizarLocal(q).split(' ').filter(Boolean);
   const existentes=(data||[]).filter(r=>palavras.every(p=>normalizarLocal([r.name,r.city,r.state,r.slug].filter(Boolean).join(' ')).includes(p)))
-    .map(r=>({source:'regiao',place_id:'regiao:'+r.id,region_id:r.id,name:r.name,display_name:[r.name,r.state].filter(Boolean).join(' – '),
-      lat:r.center_latitude==null?null:Number(r.center_latitude),lon:r.center_longitude==null?null:Number(r.center_longitude),city:r.city,state:r.state,timezone:r.timezone,raio:r.service_radius_km,ativavel:fusoCompativel(r.timezone||'America/Fortaleza')}));
+    .map(r=>({source:'regiao',place_id:'regiao:'+r.id,region_id:r.id,name:r.name,display_name:[r.name,[normalizarLocal(r.city)!==normalizarLocal(r.name)&&r.city,r.state].filter(Boolean).join(', ')].filter(Boolean).join(' – '),
+      lat:r.center_latitude==null?null:Number(r.center_latitude),lon:r.center_longitude==null?null:Number(r.center_longitude),city:r.city,state:r.state,timezone:r.timezone,raio:r.service_radius_km,ativavel:r.is_active!==false&&fusoCompativel(r.timezone||'America/Fortaleza')}));
   const municipios=buscarMunicipios(q).filter(c=>!(data||[]).some(r=>
     r.ibge_code===c.code || (slugLocal(r.slug)===slugLocal(c.name) && (normalizarLocal(r.state)===normalizarLocal(c.state)||
       (r.center_latitude!=null&&r.center_longitude!=null&&Math.abs(Number(r.center_latitude)-c.lat)<=0.20&&Math.abs(Number(r.center_longitude)-c.lon)<=0.20)))));
   const locais=req.user.user_type==='admin'&&!req.vendedor
    ? buscarLocalidadesConhecidas(q).filter(p=>!(data||[]).some(r=>normalizarLocal(r.name)===normalizarLocal(p.name))) : [];
-  return res.json({results:[...existentes,...locais,...municipios].slice(0,15)});
+  const consulta=normalizarLocal(q);
+  const pontos=r=>{const nome=normalizarLocal(r.name);return nome===consulta?0:nome.startsWith(consulta)?1:normalizarLocal(r.display_name).startsWith(consulta)?2:nome.includes(consulta)?3:4};
+  return res.json({results:[...existentes,...locais,...municipios].sort((a,b)=>pontos(a)-pontos(b)||Number(b.ativavel===true)-Number(a.ativavel===true)||a.display_name.localeCompare(b.display_name,'pt-BR')).slice(0,15)});
  }catch(e){next(e)}
 });
 regionsRouter.get('/mine',authenticate,requireOperator,podeGerirRegioes,async(req,res,next)=>{
  try{
   const {data:perfil,error}=await supabase.from('users').select('region_ids').eq('id',req.user.id).single();
   if(error)throw error;
-  const {data:regioes,error:e}=await supabase.from('regions').select('*').order('name');
-  if(e)throw e;
+  const regioes=await lerRegioes(()=>supabase.from('regions').select(campos+',is_active,catalog_only').order('name'));
   return res.json({regioes:(regioes||[]).filter(r=>r.is_active||r.catalog_only).map(r=>({...r,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})),minhas:perfil?.region_ids||[]});
  }catch(e){next(e)}
 });
@@ -122,6 +121,7 @@ regionsRouter.post('/', authenticate, requireAdmin, async (req, res, next) => {
       .from('regions').insert(req.body).select().single();
     if (error?.code==='23505') return res.status(409).json({error:'Já existe uma região com esse slug ou código IBGE. Edite o cadastro existente ou escolha um nome e slug diferentes.'});
     if (error) throw error;
+    invalidarBuscaRegioes();
     res.status(201).json(data);
   } catch (err) { next(err); }
 });
@@ -131,6 +131,7 @@ regionsRouter.put('/:id', authenticate, requireAdmin, async (req, res, next) => 
     const { data, error } = await supabase
       .from('regions').update(req.body).eq('id', req.params.id).select().single();
     if (error || !data) return res.status(404).json({ error: 'Região não encontrada' });
+    invalidarBuscaRegioes();
     res.json(data);
   } catch (err) { next(err); }
 });

@@ -2,6 +2,7 @@
 //   Público (/api/agencias/cadastro): confirma o WhatsApp, envia os dados e
 //           acompanha a análise.
 //   Admin   (/api/admin/cadastros): aprova (cria a conta), pede correção ou recusa.
+import { lerRegioes } from '../services/regionPages.js';
 import { fusoCompativel } from '../services/regionLocations.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -72,12 +73,12 @@ export const cadastroPublico = Router();
 cadastroPublico.get('/', rota(async (_req, res) => {
   const { error } = await supabase.from('agencia_cadastros').select('id').limit(1);
   if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [], login_codigo: true });
-  const [abertoAgora, regioes, a, prontos, comissao] = await Promise.all([aberto(), supabase.from('regions').select('*').order('sort_order'),
+  const [abertoAgora, regioes, a, prontos, comissao] = await Promise.all([aberto(), lerRegioes(()=>supabase.from('regions').select('id,name,city,state,timezone,is_active,catalog_only').order('sort_order')),
     ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos(), comissaoDaTuriva()]);
   const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
   const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
-  res.json({ aberto: abertoAgora, regioes: (regioes.data || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
+  res.json({ aberto: abertoAgora, regioes: (regioes || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });
@@ -155,11 +156,11 @@ cadastroAdmin.get('/', rota(async (req, res) => {
   const { data, error } = await supabase.from('agencia_cadastros').select('*').eq('status', status).order('enviado_em', { ascending: status === 'pendente' }).limit(200);
   if (semTabela(error)) return res.json({ available: false, aberto: false, itens: [], total: {} });
   if (error) throw error;
-  const [p, c, a, r, regioes, abertoAgora, contas] = await Promise.all([contar('pendente'), contar('correcao'), contar('aprovado'), contar('recusado'), supabase.from('regions').select('id, name'), aberto(),
+  const [p, c, a, r, regioes, abertoAgora, contas] = await Promise.all([contar('pendente'), contar('correcao'), contar('aprovado'), contar('recusado'), lerRegioes(()=>supabase.from('regions').select('id, name')), aberto(),
     supabase.from('users').select('id, last_login_at, password_reset_version, is_active').in('id', data.map((x) => x.user_id).filter(Boolean))]);
   // Número que já é de outra conta: o admin vê antes de tentar aprovar.
   const donos = new Map(await Promise.all(data.filter((x) => EM_ABERTO.includes(x.status)).slice(0, 50).map(async (x) => [x.id, await donoDoNumero(x.phone_e164)])));
-  const nome = new Map((regioes.data || []).map((x) => [x.id, x.name])), conta = new Map((contas.data || []).map((x) => [x.id, x]));
+  const nome = new Map((regioes || []).map((x) => [x.id, x.name])), conta = new Map((contas.data || []).map((x) => [x.id, x]));
   res.json({ available: true, aberto: abertoAgora, total: { pendente: p.count || 0, correcao: c.count || 0, aprovado: a.count || 0, recusado: r.count || 0 },
     itens: data.map(({ revisado_por: _r, ...x }) => { const u = conta.get(x.user_id); return { ...x, regioes: (x.region_ids || []).map((i) => nome.get(i)).filter(Boolean), ...(donos.get(x.id) ? { numero_em_uso: donos.get(x.id) } : {}), ...(x.status === 'aprovado' ? { conta: u ? (u.password_reset_version || u.last_login_at ? 'ativa' : 'sem_senha') : 'apagada' } : {}) }; }) });
 }));

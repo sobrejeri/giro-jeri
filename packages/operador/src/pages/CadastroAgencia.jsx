@@ -72,7 +72,7 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
   const [f, setF] = useState(() => ({ ...ZERADO, ...(inicial ? { ...inicial, documento: formatDoc(inicial.documento) } : ler().rascunho || {}), aceite: false }))
   const [arrobaMexida, setMexida] = useState(!!f.username)
   const [extras, setExtras] = useState(!!(f.cadastur || f.instagram || f.mensagem))
-  const [estado,setEstado]=useState(''),[buscaCidade,setBuscaCidade]=useState('')
+  const [estado,setEstado]=useState(''),[buscaCidade,setBuscaCidade]=useState(''),[limiteLocais,setLimiteLocais]=useState(80)
   const form = useRef(null)
   const set = (k, v) => setF((a) => {
     const n = { ...a, [k]: v }
@@ -90,6 +90,9 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
   const texto = (k, rotulo, resto = {}) => { const { dica, mudar, ...p } = resto; return <label className="block text-[14px] font-bold text-gray-800">{rotulo}
     <input name={k} value={f[k] || ''} onChange={(e) => { if (errado === k) enviar.reset(); set(k, mudar ? mudar(e.target.value) : e.target.value) }} required aria-invalid={errado === k} className={campo + (errado === k ? 'border-red-400' : 'border-gray-300')} {...p}/>
     {errado === k ? <Erro>{enviar.error.message}</Erro> : dica && <span className="mt-1 block text-[13px] font-normal text-gray-500">{dica}</span>}</label> }
+  const chaveLocal=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  const termos=chaveLocal(buscaCidade).split(/[^a-z0-9]+/).filter(Boolean)
+  const locaisFiltrados=[...info.regioes].filter(r=>(!estado||(r.state||'Outras regiões')===estado)&&termos.every(t=>chaveLocal([r.name,r.city,r.state].join(' ')).includes(t))).sort(compararLocais)
   const cidade = (id) => { if (errado === 'region_ids') enviar.reset(); set('region_ids', f.region_ids.includes(id) ? f.region_ids.filter((x) => x !== id) : [...f.region_ids, id]) }
 
   return <form ref={form} onSubmit={(e) => { e.preventDefault(); enviar.mutate() }} className="space-y-6">
@@ -109,11 +112,12 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
     <Bloco titulo="Onde a agência atende">
       <p className="text-[13px] text-gray-500">Selecione todos os locais onde atende.</p>
       <p className="mt-2 text-xs font-semibold text-gray-700">{f.region_ids.length} local(is) selecionado(s)</p>
-      {info.regioes.length>8&&<div className="grid gap-2 mt-2"><select value={estado} onChange={e=>setEstado(e.target.value)} aria-label="Estado do atendimento" className="rounded-xl border px-3 py-2 text-base"><option value="">Todos os estados</option>{[...new Set(info.regioes.map(r=>r.state||'Outras regiões'))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(uf=><option key={uf} value={uf}>{uf}</option>)}</select><input value={buscaCidade} onChange={e=>setBuscaCidade(e.target.value)} placeholder="Buscar cidade ou praia" className="rounded-xl border px-3 py-2 text-base"/></div>}
-      <div role="group" aria-label="Locais de atendimento" className="!mt-2 grid grid-cols-1 gap-2 max-h-96 overflow-y-auto min-[360px]:grid-cols-2">{[...info.regioes].filter(r=>(!estado||(r.state||'Outras regiões')===estado)&&[r.name,r.city,r.state].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(buscaCidade.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())).sort(compararLocais).map((r, i) => { const on = f.region_ids.includes(r.id); return <button key={r.id} type="button" name={i ? undefined : 'region_ids'} aria-pressed={on} disabled={r.ativavel===false&&!on} onClick={() => cidade(r.id)}
+      {info.regioes.length>8&&<div className="grid gap-2 mt-2"><select value={estado} onChange={e=>{setEstado(e.target.value);setLimiteLocais(80)}} aria-label="Estado do atendimento" className="rounded-xl border px-3 py-2 text-base"><option value="">Todos os estados</option>{[...new Set(info.regioes.map(r=>r.state||'Outras regiões'))].sort((a,b)=>a.localeCompare(b,'pt-BR')).map(uf=><option key={uf} value={uf}>{uf}</option>)}</select><input value={buscaCidade} onChange={e=>{setBuscaCidade(e.target.value);setLimiteLocais(80)}} placeholder="Buscar cidade ou praia" className="rounded-xl border px-3 py-2 text-base"/></div>}
+      <div role="group" aria-label="Locais de atendimento" className="!mt-2 grid grid-cols-1 gap-2 max-h-96 overflow-y-auto min-[360px]:grid-cols-2">{locaisFiltrados.slice(0,limiteLocais).map((r, i) => { const on = f.region_ids.includes(r.id); return <button key={r.id} type="button" name={i ? undefined : 'region_ids'} aria-pressed={on} disabled={r.ativavel===false&&!on} onClick={() => cidade(r.id)}
         className={'flex min-h-[52px] min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[14px] font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-200 bg-white text-gray-800')}>
         <span aria-hidden="true" className={'grid h-5 w-5 shrink-0 place-items-center rounded-md border ' + (on ? 'border-white bg-white text-[#121214]' : 'border-gray-300')}>{on && <Check size={13} strokeWidth={3}/>}</span>
-        <span className="min-w-0 flex-1 break-words">{r.name}{r.state&&<span className="block text-[10px] opacity-80">{r.state}</span>}{r.ativavel===false&&<span className="block text-[10px] opacity-80">Fuso indisponível</span>}</span></button> })}</div>
+        <span className="min-w-0 flex-1 break-words">{r.name}{r.state&&<span className="block text-[10px] opacity-80">{[r.city&&r.city!==r.name?r.city:null,r.state].filter(Boolean).join(' · ')}</span>}{r.ativavel===false&&<span className="block text-[10px] opacity-80">Agenda local indisponível</span>}</span></button> })}</div>
+      {locaisFiltrados.length>limiteLocais&&<button type="button" className="mt-2 font-semibold text-brand" onClick={()=>setLimiteLocais(limiteLocais+80)}>Mostrar mais locais ({locaisFiltrados.length-limiteLocais})</button>}
       {errado === 'region_ids' && <Erro>{enviar.error.message}</Erro>}
     </Bloco>
     {info.planos.length > 0 && <Bloco titulo={info.dias_gratis > 0 ? 'Qual plano interessa depois do período grátis?' : 'Qual plano interessa?'}>

@@ -4,7 +4,10 @@ import { gunzipSync } from 'node:zlib'
 const cidades=JSON.parse(gunzipSync(readFileSync(new URL('../data/municipios/municipios.json.gz',import.meta.url))).toString('utf8'))
 export const normalizarLocal=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 export const slugLocal=s=>normalizarLocal(s).replace(/ /g,'-')
-export function fusoCompativel(tz,agora=new Date()){
+const fusosDoDia=new Map();let diaDosFusos='';
+export function fusoCompativel(tz,agora){
+  if(agora===undefined){const hoje=new Date();const dia=hoje.toISOString().slice(0,10);if(dia!==diaDosFusos){fusosDoDia.clear();diaDosFusos=dia}
+    if(!fusosDoDia.has(tz))fusosDoDia.set(tz,fusoCompativel(tz,hoje));return fusosDoDia.get(tz)}
   try {
     const fmt=t=>new Intl.DateTimeFormat('en-CA',{timeZone:t,dateStyle:'short',timeStyle:'short'})
     const a=fmt(tz),b=fmt('America/Fortaleza')
@@ -104,8 +107,7 @@ export async function buscarLocalAdminOnline(query,{googleKey=process.env.GOOGLE
       const r=await fetcher('https://places.googleapis.com/v1/places:searchText',{
         method:'POST',signal:AbortSignal.timeout(5000),headers:{'Content-Type':'application/json','X-Goog-Api-Key':googleKey,
           'X-Goog-FieldMask':'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents'},
-        body:JSON.stringify({textQuery:query,languageCode:'pt-BR',regionCode:'BR',pageSize:6,
-          locationBias:{circle:{center:{latitude:-2.7976,longitude:-40.5147},radius:50000}}})
+        body:JSON.stringify({textQuery:query,languageCode:'pt-BR',regionCode:'BR',pageSize:6})
       });
       if(r.ok){
         respondeu=true;

@@ -17,6 +17,7 @@ export default function RegioesAtendimento({ onSujo, onSalvo }) {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['minhas-regioes'], queryFn: () => api.getMyRegions() })
   const [nova, setNova] = useState(false), [q, setQ] = useState(''), [resultados, setResultados] = useState([]), [buscando, setBuscando] = useState(false)
   const [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [selecionado, setSelecionado] = useState(null), [raio, setRaio] = useState(50)
+  const [limite,setLimite]=useState(60)
   const [rascunho, setRascunho] = useState(null), [filtro, setFiltro] = useState(''), [estado, setEstado] = useState(null)
   const seq = useRef(0)
   useEffect(() => {
@@ -56,20 +57,21 @@ export default function RegioesAtendimento({ onSujo, onSalvo }) {
   if (isError) return <div className="py-4"><p role="alert" className="text-[15px] text-gray-700">Não foi possível carregar as regiões.</p><button type="button" onClick={() => refetch()} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white">Tentar de novo</button></div>
 
   const estados = [...new Set(regioes.map(estadoDe))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const achados = filtro.trim() ? regioes.filter((r) => normal([r.name, r.city, r.state].join(' ')).includes(normal(filtro.trim()))) : null
-  const opcao = (r) => { const on = marcadas.has(r.id), sub = !r.ativavel ? 'Fuso indisponível' : achados ? [r.city !== r.name && r.city, r.state].filter(Boolean).join(', ') : r.city && r.city !== r.name ? r.city : ''
+  const palavras=normal(filtro).split(/[^a-z0-9]+/).filter(Boolean)
+  const achados = palavras.length ? regioes.filter(r=>palavras.every(p=>normal([r.name,r.city,r.state,r.slug].join(' ')).includes(p))).sort((a,b)=>Number(!a.ativavel)-Number(!b.ativavel)||a.name.localeCompare(b.name,'pt-BR')) : null
+  const opcao = (r) => { const on = marcadas.has(r.id), sub = !r.ativavel ? 'Agenda local ainda indisponível' : achados ? [r.city !== r.name && r.city, r.state].filter(Boolean).join(', ') : r.city && r.city !== r.name ? r.city : ''
     return <li key={r.id}><button type="button" role="checkbox" aria-checked={on} disabled={ocupado || (!r.ativavel && !on)} onClick={() => marcar(r.id)} className="flex min-h-[48px] w-full items-center gap-3 py-2 text-left disabled:opacity-50">
       <span className={'grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 ' + (on ? 'border-brand bg-brand text-white' : 'border-gray-300')}>{on && <Check size={15} strokeWidth={3} aria-hidden="true"/>}</span>
       <span className="min-w-0 flex-1"><span className="block break-words text-[15px] font-medium leading-snug text-gray-900">{r.name}</span>{sub && <span className="block text-[13px] text-gray-500">{sub}</span>}</span></button></li> }
 
   if (nova) return <div>
-    <p className="text-[15px] leading-relaxed text-gray-600">Procure a cidade. Se ela ainda não existir na Turiva, é criada e entra no seu atendimento.</p>
-    <input value={q} autoComplete="off" aria-label="Buscar cidade no Brasil" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} onChange={(e) => { setQ(e.target.value); setSelecionado(null); setAviso('') }} placeholder="Ex.: Salvador, Bahia" className={campo + ' mt-3'}/>
+    <p className="text-[15px] leading-relaxed text-gray-600">Procure uma cidade, município ou praia do Brasil. Você pode adicionar ao seu atendimento as regiões disponíveis na agenda.</p>
+    <input value={q} autoComplete="off" aria-label="Buscar cidade ou praia no Brasil" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} onChange={(e) => { setQ(e.target.value); setSelecionado(null); setAviso('') }} placeholder="Ex.: Salvador, Bahia" className={campo + ' mt-3'}/>
     {buscando && <p className="mt-3 flex items-center gap-2 text-[14px] text-gray-500"><Loader2 size={15} className="animate-spin" aria-hidden="true"/>Buscando…</p>}
-    {!buscando && q.trim().length >= 2 && !resultados.length && !erro && <p className="mt-3 text-[14px] text-gray-600">Não encontramos essa cidade. Tente o nome completo e o estado.</p>}
+    {!buscando && q.trim().length >= 2 && !resultados.length && !erro && <p className="mt-3 text-[14px] text-gray-600">Não encontramos esse local. Tente o nome completo e o estado. Para uma praia que não esteja no catálogo, peça seu cadastro ao Admin.</p>}
     {!selecionado && resultados.length > 0 && <ul className="mt-2 max-h-72 divide-y divide-gray-100 overflow-auto">{resultados.map((r) => { const ja = r.source === 'regiao' && minhas.has(r.region_id)
       return <li key={r.place_id}><button type="button" disabled={!r.ativavel || ja} onClick={() => { setSelecionado(r); setRaio(50); setErro('') }} className="w-full py-3 text-left disabled:opacity-50">
-        <span className="block text-[15px] font-semibold text-gray-900">{r.display_name}</span><span className="text-[13px] text-gray-500">{!r.ativavel ? 'Fuso diferente da agenda atual' : ja ? 'Você já atende aqui' : r.source === 'regiao' ? 'Já existe na Turiva' : 'Cidade nova'}</span></button></li> })}</ul>}
+        <span className="block text-[15px] font-semibold text-gray-900">{r.display_name}</span><span className="text-[13px] text-gray-500">{!r.ativavel ? 'Agenda local ainda indisponível' : ja ? 'Você já atende aqui' : r.source === 'regiao' ? 'Já existe na Turiva' : 'Cidade nova'}</span></button></li> })}</ul>}
     {selecionado && <div className="mt-3 rounded-2xl bg-gray-100 p-4"><p className="text-[15px] font-bold text-gray-900">{selecionado.display_name}</p>
       {selecionado.source !== 'regiao' && <><label className="mt-3 flex justify-between text-[14px] font-semibold text-gray-900" htmlFor="raio"><span>Atendo até</span><span>{raio} km do centro</span></label>
         <input id="raio" type="range" min={5} max={250} step={5} value={raio} onChange={(e) => setRaio(Number(e.target.value))} className="mt-2 w-full accent-brand"/></>}</div>}
@@ -84,12 +86,12 @@ export default function RegioesAtendimento({ onSujo, onSalvo }) {
     {ids.length ? <ul className="mt-3 flex flex-wrap gap-2" aria-label="Regiões escolhidas">{ids.map((id) => <li key={id}><button type="button" disabled={ocupado} onClick={() => marcar(id)} aria-label={`Tirar ${porId.get(id)?.name}`} className="flex h-10 items-center gap-1.5 rounded-full bg-gray-900 pl-4 pr-3 text-[14px] font-semibold text-white">{porId.get(id)?.name}<X size={15} className="text-white/60" aria-hidden="true"/></button></li>)}</ul>
       : <p className="mt-3 rounded-xl bg-amber-50 p-3 text-[14px] font-semibold text-amber-900">Sem nenhuma região, a agência não recebe pedidos novos nem cadastra serviços.</p>}
     <div className="relative mt-4"><Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true"/>
-      <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar cidade ou praia" aria-label="Buscar cidade ou praia" autoComplete="off" className={campo + ' pl-10'}/></div>
-    {achados ? (achados.length ? <ul className="mt-2 divide-y divide-gray-100">{achados.slice(0, 40).map(opcao)}</ul> : <p className="mt-3 text-[14px] text-gray-600">Nenhum lugar com esse nome na lista.</p>)
+      <input value={filtro} onChange={(e) => {setFiltro(e.target.value);setLimite(60)}} placeholder="Buscar cidade ou praia" aria-label="Buscar cidade ou praia" autoComplete="off" className={campo + ' pl-10'}/></div>
+    {achados ? (achados.length ? <ul className="mt-2 divide-y divide-gray-100">{achados.slice(0, limite).map(opcao)}{achados.length>limite&&<li><button type="button" className="py-3 text-brand font-semibold" onClick={()=>setLimite(limite+60)}>Mostrar mais ({achados.length-limite})</button></li>}</ul> : <p className="mt-3 text-[14px] text-gray-600">Nenhum lugar com esse nome na lista.</p>)
       : <ul className="mt-2 divide-y divide-gray-100">{estados.map((uf) => { const daqui = regioes.filter((r) => estadoDe(r) === uf), n = daqui.filter((r) => marcadas.has(r.id)).length, on = estado === uf
-        return <li key={uf}><button type="button" aria-expanded={on} onClick={() => setEstado(on ? null : uf)} className="flex min-h-[52px] w-full items-center gap-3 text-left"><span className="flex-1 text-[15px] font-semibold text-gray-900">{uf}</span>
+        return <li key={uf}><button type="button" aria-expanded={on} onClick={() => {setEstado(on ? null : uf);setLimite(60)}} className="flex min-h-[52px] w-full items-center gap-3 text-left"><span className="flex-1 text-[15px] font-semibold text-gray-900">{uf}</span>
           <span className={'text-[13px] ' + (n ? 'font-bold text-brand' : 'text-gray-500')}>{n ? `${n} de ${daqui.length}` : `${daqui.length} ${daqui.length === 1 ? 'lugar' : 'lugares'}`}</span><ChevronDown size={18} className={'text-gray-400 transition-transform ' + (on ? 'rotate-180' : '')} aria-hidden="true"/></button>
-          {on && <ul className="grid pb-2 sm:grid-cols-2 sm:gap-x-4">{daqui.map(opcao)}</ul>}</li> })}</ul>}
+          {on && <ul className="grid pb-2 sm:grid-cols-2 sm:gap-x-4">{daqui.slice(0,limite).map(opcao)}{daqui.length>limite&&<li><button type="button" className="py-3 text-brand font-semibold" onClick={()=>setLimite(limite+60)}>Mostrar mais ({daqui.length-limite})</button></li>}</ul>}</li> })}</ul>}
     <button type="button" disabled={alterou || ocupado} onClick={() => { setNova(true); setQ(achados && !achados.length ? filtro.trim() : ''); setErro(''); setAviso('') }} className="mt-3 flex h-11 items-center gap-1.5 text-[14px] font-bold text-brand disabled:text-gray-400"><Plus size={17} aria-hidden="true"/>{alterou ? 'Salve para adicionar outra cidade' : 'Adicionar outra cidade'}</button>
     {erro && <p role="alert" className="mt-2 text-[14px] font-semibold text-red-600">{erro}</p>}
     {alterou && <div className="sticky -bottom-4 -mx-4 -mb-4 mt-3 grid grid-cols-[auto_1fr] gap-2 border-t border-gray-100 bg-white p-4 sm:-bottom-5 sm:-mx-5 sm:-mb-5">

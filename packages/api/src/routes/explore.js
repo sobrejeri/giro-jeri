@@ -1,3 +1,4 @@
+import { lerRegioes } from '../services/regionPages.js';
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { filtroDoSite, filtrosDaTuriva } from '../services/catalogoAgencia.js';
@@ -35,15 +36,16 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
     // Regiões visíveis (centro dentro do bbox). Passeio/transfer SEM coordenada
     // própria herda o centro da região (migration 008: "quando NULL, herdam da
     // região") — assim eles aparecem no mapa mesmo sem lat/lng por serviço.
-    const { data: regs } = await supabase
+    const regs = await lerRegioes(()=>supabase
       .from('regions')
       .select('id, center_latitude, center_longitude')
       .eq('is_active', true)
       .not('center_latitude', 'is', null).not('center_longitude', 'is', null)
       .gte('center_latitude', latLo).lte('center_latitude', latHi)
-      .gte('center_longitude', lngLo).lte('center_longitude', lngHi);
+      .gte('center_longitude', lngLo).lte('center_longitude', lngHi));
     const regById = new Map((regs || []).map((r) => [r.id, r]));
     const regIds  = [...regById.keys()];
+    const buscarPorRegiao=async (consulta)=>{const unicos=new Map();for(let i=0;i<regIds.length&&unicos.size<limit;i+=100){const ids=regIds.slice(i,i+100);const {data,error}=await consulta().or(`region_id.in.(${ids.join(',')}),region_ids.ov.{${ids.join(',')}}`).limit(limit);if(error)throw error;for(const x of data||[])unicos.set(x.id,x)}return [...unicos.values()].slice(0,limit)};
     const coordDe = (row) => {
       if (row.latitude != null && row.longitude != null) return { lat: Number(row.latitude), lng: Number(row.longitude) };
       let r = regById.get(row.region_id);
@@ -70,13 +72,10 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
     // faltando, no centro da região).
     if (types.includes('tours') && regIds.length) {
       const { doSite } = await filtroDoSite();
-      const { data, error } = await doSite(supabase
+      const data = await buscarPorRegiao(()=>doSite(supabase
         .from('tours')
         .select('id, name, slug, cover_image_url, latitude, longitude, region_id, region_ids')
-        .eq('is_active', true))
-        .or(`region_id.in.(${regIds.join(',')}),region_ids.ov.{${regIds.join(',')}}`)
-        .limit(limit);
-      if (error) throw error;
+        .eq('is_active', true)));
       out.tours = (data || []).map((t) => {
         const c = coordDe(t); if (!c) return null;
         return { id: t.id, kind: 'tour', name: t.name, slug: t.slug || null, thumb: t.cover_image_url || null, ...c };
@@ -85,13 +84,10 @@ router.get('/map', authenticate, requireAdmin, async (req, res, next) => {
 
     if (types.includes('transfers') && regIds.length) {
       const { soDaTuriva } = await filtrosDaTuriva();
-      const { data, error } = await soDaTuriva(supabase
+      const data = await buscarPorRegiao(()=>soDaTuriva(supabase
         .from('transfers')
         .select('id, name, latitude, longitude, region_id, region_ids')
-        .eq('is_active', true))
-        .or(`region_id.in.(${regIds.join(',')}),region_ids.ov.{${regIds.join(',')}}`)
-        .limit(limit);
-      if (error) throw error;
+        .eq('is_active', true)));
       out.transfers = (data || []).map((t) => {
         const c = coordDe(t); if (!c) return null;
         return { id: t.id, kind: 'transfer', name: t.name, ...c };
