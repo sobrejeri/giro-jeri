@@ -153,6 +153,10 @@ export const api = {
   desfazerMensalidade:  (id, pagamento) => request('/api/admin/mensalidades/' + id + '/pagamentos/' + pagamento + '/desfazer', { method: 'POST' }),
   prazoMensalidade:     (id, dias) => request('/api/admin/mensalidades/' + id + '/prazo', { method: 'POST', body: { dias } }),
   encerrarMensalidade:  (id)     => request('/api/admin/mensalidades/' + id, { method: 'DELETE' }),
+  // Taxas da Turiva: padrão da casa e taxa própria de cada agência.
+  getTaxas:             ()       => request('/api/admin/taxas'),
+  salvarTaxaPadrao:     (body)   => request('/api/admin/taxas', { method: 'PUT', body }),
+  salvarTaxaAgencia:    (id, pct) => request('/api/admin/taxas/' + id, { method: 'PUT', body: { pct } }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),

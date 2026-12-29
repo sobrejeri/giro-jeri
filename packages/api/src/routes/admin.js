@@ -26,7 +26,8 @@ import { vendasDaLoja } from '../services/lojaPedidos.js';
 import { comVendedor, executorDaAgencia } from '../services/vendedores.js';
 import { protegerOperacao } from '../services/contatoCotacao.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
-import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, paginas, GW_LABELS } from '../services/razaoSinal.js';
+import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, guardarTaxasDasVendas, paginas, GW_LABELS } from '../services/razaoSinal.js';
+import { adminTaxas } from './taxas.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { linkSenhaPainel, notifyDispatchOS } from '../services/whatsapp.js';
 import { avisar } from '../services/cadastroAgencia.js';
@@ -57,6 +58,7 @@ router.use(authenticate);
 router.use('/agency-services', requireAdmin, adminServices);
 router.use('/agency-stores', requireAdmin, adminStores);
 router.use('/mensalidades', requireAdmin, adminMensalidades);
+router.use('/taxas', requireAdmin, adminTaxas);
 router.use('/cadastros', requireAdmin, cadastroAdmin);
 
 // ── GET /api/admin/stats ───────────────────────────────
@@ -844,6 +846,9 @@ router.patch('/users/:id', requireAdmin, async (req, res, next) => {
     );
     if (updates.user_type === 'agency') updates.user_type = 'operator'; // função antiga: não abria o painel
     const acesso = await prepararAcesso(req.params.id, updates, req.body.document_number);
+
+    // Painel aberto antes da tela de taxas: a troca por aqui também não mexe no passado.
+    if ('platform_split_pct' in updates) await guardarTaxasDasVendas({ operadorId: req.params.id });
 
     const outro = updates.phone ? await donoDoNumeroNovo(req.params.id, updates.phone) : null;
     if (outro) return res.status(409).json({ error: numeroDaConta(outro) });
@@ -2027,6 +2032,7 @@ router.get('/settings', requireAdmin, async (req, res, next) => {
 router.put('/settings/:key', requireAdmin, async (req, res, next) => {
   try {
     const { setting_value, value_type, description } = req.body;
+    if (req.params.key === 'payment_split_admin_pct') await guardarTaxasDasVendas();
     const row = {
       setting_key:        req.params.key,
       setting_value,
@@ -3114,12 +3120,13 @@ router.get('/payouts', requireAdmin, async (req, res, next) => {
           ${comAvulso ? AVULSO : ''}
           payee:payee_user_id ( id, full_name, phone, pix_key, pix_key_type,
                                 document_type, document_number ),
-          bookings ( booking_code, service_type, service_date, total_amount
+          bookings ( booking_code, service_type, service_date, total_amount, status_commercial
                      ${comExecutor ? `, operational_assignments ( ${EXECUTOR} )` : ''} )
         `)
         .order('created_at', { ascending: false })
         .limit(500);
-      if (status && status !== 'todos') q = q.eq('status', status);
+      if (status === 'cancelled') q = q.in('status', ['cancelled', 'pending']);
+      else if (status && status !== 'todos') q = q.eq('status', status);
       if (payee) q = q.eq('payee_user_id', payee);
       return q;
     };
@@ -3146,6 +3153,13 @@ router.get('/payouts', requireAdmin, async (req, res, next) => {
       }
       throw error;
     }
+
+    // Reserva cancelada ou devolvida depois do sinal: o repasse que ainda não saiu
+    // não é mais dívida, e somá-lo em "A pagar" mandaria dinheiro a mais.
+    for (const p of data || []) {
+      if (p.status === 'pending' && ['cancelled', 'refunded'].includes(p.bookings?.status_commercial)) p.status = 'cancelled';
+    }
+    if (status && status !== 'todos') data = (data || []).filter((p) => p.status === status);
 
     // ── O que o GATEWAY já pagou direto (split) ─────────────────────────────
     // Cobrança dividida no ato deposita a parte do operador na conta dele, e

@@ -93,8 +93,9 @@ async function percentuais(db, reservas) {
   const padrao = numero(geral.data?.setting_value) ?? 0
   const out = new Map()
   await Promise.all(reservas.map(async (b) => {
-    out.set(b.id, daVenda.get(chaveDoAviso(b.id)) ?? doOperador.get(b.operator_id)
-      ?? doMeio.get(await modalDoServico(b)) ?? padrao)
+    const guardada = daVenda.get(chaveDoAviso(b.id)) ?? null
+    out.set(b.id, { guardada: guardada != null, pct: guardada ?? doOperador.get(b.operator_id)
+      ?? doMeio.get(await modalDoServico(b)) ?? padrao })
   }))
   return out
 }
@@ -131,8 +132,10 @@ export async function reservasDeSinal({ desde = null, ate = null, operadorId = n
       const c = conf.get(b.id), p = plano.get(b.id)
       const total = c.total ?? Number(p?.total_centavos), sinal = c.sinal ?? Number(p?.sinal_centavos)
       if (!(total > 0) || !(sinal > 0) || sinal > total) return []
+      const taxaDaVenda = pct.get(b.id)
       return [{ booking: b, origem: c.origem, em: c.em, total, sinal, saldo: total - sinal, saldoEm: c.saldoEm || null,
-        semComissao: sem.has(b.id), comissao: sem.has(b.id) ? 0 : Math.round(total * pct.get(b.id) / 100),
+        semComissao: sem.has(b.id), comissao: sem.has(b.id) ? 0 : Math.round(total * taxaDaVenda.pct / 100),
+        pct: sem.has(b.id) ? 0 : taxaDaVenda.pct, taxaGuardada: taxaDaVenda.guardada,
         taxa: c.origem === 'pix' ? Math.round(sinal * pctPix) : 0 }]
     })
   } catch (e) {
@@ -143,13 +146,42 @@ export async function reservasDeSinal({ desde = null, ate = null, operadorId = n
   }
 }
 
+/**
+ * Antes de mudar uma taxa: grava em cada venda já confirmada a taxa que valeu nela.
+ * Sem isto, as vendas antigas (de antes de a taxa ser guardada no pagamento) mudariam
+ * de valor no Financeiro junto com o cadastro. Se falhar, sobe o erro e quem chamou
+ * não muda a taxa. As pagas há menos de um dia ficam para o próprio aviso do
+ * pagamento, que usa a mesma chave: gravar aqui o calaria.
+ */
+export async function guardarTaxasDasVendas({ operadorId = null, db = supabase, agora = Date.now() } = {}) {
+  const vendas = (await reservasDeSinal({ operadorId, db, aoFalhar: (e) => { throw e } }))
+    .filter((r) => !r.taxaGuardada && (r.origem === 'whatsapp' || agora - Date.parse(r.em) > 24 * 3600e3))
+  const linhas = vendas.map((r) => ({
+    gateway_event_id: chaveDoAviso(r.booking.id), event_name: 'sinal.taxa_guardada',
+    event_payload_json: { booking_id: r.booking.id, origem: r.origem, pct: r.pct },
+    processing_status: 'processed', processed_at: new Date(agora).toISOString(),
+  }))
+  // A UNIQUE desta coluna é parcial, e o upsert não a enxerga: insere em lotes e, se
+  // alguém gravou uma destas no meio do caminho, repete uma por uma pulando a repetida.
+  for (let i = 0; i < linhas.length; i += LOTE) {
+    const lote = linhas.slice(i, i + LOTE), { error } = await db.from('payment_events').insert(lote)
+    if (!error) continue
+    if (error.code !== '23505') throw error
+    for (const l of lote) {
+      const { error: e } = await db.from('payment_events').insert(l)
+      if (e && e.code !== '23505') throw e
+    }
+  }
+  return vendas.length
+}
+
 // Taxa do Pix no Mercado Pago (parte do valor, ex.: 0.0099).
 export const fracaoDoPix = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : 0.0099)
 
 /**
- * Parte do sinal que a Turiva passa para quem atende, em centavos: o que sobra da
- * comissão. Na venda da loja própria (plano Completo) não há comissão, e a taxa do
- * Mercado Pago sai da parte da agência.
+ * Parte do sinal que a Turiva passa para a agência, em centavos: o que sobra da
+ * comissão, que é % do valor TOTAL. Na venda da loja própria (plano Completo) não há
+ * comissão, e a taxa do Mercado Pago sai da parte da agência.
  */
 export const repasseDoSinal = (r) => Math.max(0, r.sinal - Math.min(r.comissao, r.sinal) - (r.semComissao ? r.taxa : 0))
 

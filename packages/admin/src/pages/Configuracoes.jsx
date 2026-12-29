@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Save, Settings, RotateCcw, CreditCard, Landmark, SplitSquareHorizontal,
-  Eye, EyeOff, CheckCircle, Pencil, Image as ImageIcon, Upload, Trash2, Route,
-  MessageCircle, Send, XCircle, MapPin, Rocket, ChevronDown, Search, Users,
+  Eye, EyeOff, CheckCircle, Image as ImageIcon, Upload, Trash2, Route,
+  MessageCircle, Send, XCircle, MapPin, Rocket, ChevronDown, ChevronRight, Percent, Search, Users,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -173,7 +174,6 @@ const PAYMENT_DEFAULTS = {
   payment_gateway_env:            'sandbox',
   payment_gateway_api_key:        '',
   payment_gateway_webhook_secret: '',
-  payment_split_admin_pct:        '15',
   payment_admin_pix_key_type:     'cnpj',
   payment_admin_pix_key:          '',
   payment_admin_bank_name:        '',
@@ -229,7 +229,7 @@ const CHAVES_PAGAMENTO = {
                 'payment_pagarme_platform_recipient_id'],
   // O split no ato vale para os DOIS gateways: mora na Divisão de recebimento,
   // não dentro do Mercado Pago (onde ficava e quem olhava o Pagar.me não achava).
-  divisao:     ['payment_split_admin_pct', 'payment_split_single_operator'],
+  divisao:     ['payment_split_single_operator'],
   conta:       ['payment_admin_pix_key_type', 'payment_admin_pix_key',
                 'payment_admin_bank_name', 'payment_admin_bank_agency',
                 'payment_admin_bank_account', 'payment_admin_bank_account_type',
@@ -459,64 +459,8 @@ function TabSistema({ settings, qc }) {
   )
 }
 
-// ── Split por Operador ─────────────────────────────────
-function SplitPorOperador({ globalAdminPct, qc }) {
-  const [overrides, setOverrides] = useState({})
-  const [saved, setSaved]         = useState(null)
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['operators-split'],
-    queryFn:  () => api.getUsers({ user_type: 'operator', limit: 100 }),
-  })
-
-  const operators = data?.data || []
-
-  // ── Diagnóstico do cartão ────────────────────────────────────────────────
-  // cc_rejected_high_risk é a MESMA mensagem para causas diferentes: cartão do
-  // cliente, comportamento suspeito, ou a conta do operador simplesmente sem
-  // cartão liberado. PIX é habilitado quase sempre de imediato; cartão exige
-  // verificação. Sem perguntar ao Mercado Pago, os casos são indistinguíveis —
-  // e a diferença decide se há algo a corrigir no código ou no cadastro.
-  const [diagnostico, setDiagnostico] = useState(null)   // { operatorId, dados } | { operatorId, erro }
-  const diagMut = useMutation({
-    mutationFn: (operatorId) => api.diagnosticarCartao(operatorId),
-    onSuccess: (dados, operatorId) => setDiagnostico({ operatorId, dados }),
-    onError:   (err, operatorId) => setDiagnostico({ operatorId, erro: err?.message || 'Falhou' }),
-  })
-
-  // Isenção de Mercado Pago: usada no "operador da casa", quando a própria
-  // plataforma opera e paga os motoristas por fora (aba Repasses).
-  const exemptMut = useMutation({
-    mutationFn: ({ id, exempt }) => api.updateUser(id, { mp_payout_exempt: exempt }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['operators-split'] }),
-    onError:   (err) => alert(err?.message || 'Não foi possível alterar a isenção.'),
-  })
-
-  const updateMut = useMutation({
-    mutationFn: ({ id, pct }) => api.updateUser(id, { platform_split_pct: pct }),
-    onSuccess: (_, { id }) => {
-      qc.invalidateQueries({ queryKey: ['operators-split'] })
-      setOverrides((prev) => { const n = { ...prev }; delete n[id]; return n })
-      setSaved(id)
-      setTimeout(() => setSaved(null), 2500)
-    },
-  })
-
-  function startEdit(op) {
-    const current = op.platform_split_pct != null ? String(op.platform_split_pct) : String(globalAdminPct)
-    setOverrides((prev) => ({ ...prev, [op.id]: current }))
-  }
-
-  function cancelEdit(id) {
-    setOverrides((prev) => { const n = { ...prev }; delete n[id]; return n })
-  }
-
-  function saveEdit(op) {
-    const pct = overrides[op.id]
-    updateMut.mutate({ id: op.id, pct: pct === '' ? null : Number(pct) })
-  }
-
-  // Lê o diagnóstico para quem não vai abrir o JSON: o que a conta aceita, e a
+// ── Contas do Mercado Pago ─────────────────────────────
+// Lê o diagnóstico para quem não vai abrir o JSON: o que a conta aceita, e a
 // conclusão em uma frase. O número de métodos ativos por tipo é a resposta —
 // crédito em zero significa habilitação pendente, não código errado.
 function DiagnosticoCartao({ resultado }) {
@@ -595,160 +539,50 @@ function DiagnosticoCartao({ resultado }) {
   )
 }
 
-function clearOverride(op) {
-    updateMut.mutate({ id: op.id, pct: null })
-  }
-
-  // Resumo da seção recolhida: quantos operadores, quantos com percentual
-  // próprio e quantos ainda sem Mercado Pago (esses não aceitam corridas).
-  const proprios = operators.filter((op) => op.platform_split_pct != null).length
-  const semMP    = operators.filter((op) => !op.mp_user_id && !op.mp_payout_exempt).length
-  const resumo = isLoading ? 'Carregando operadores…' : [
-    `${operators.length} operador${operators.length === 1 ? '' : 'es'}`,
-    `${proprios} com percentual próprio`,
-    semMP > 0 && `${semMP} sem Mercado Pago`,
-  ].filter(Boolean).join(' · ')
+// Contas que operadores conectaram ao Mercado Pago, com o teste do cartão. Some
+// enquanto ninguém conectou.
+//
+// cc_rejected_high_risk é a MESMA mensagem para causas diferentes: cartão do
+// cliente, comportamento suspeito, ou a conta do operador simplesmente sem cartão
+// liberado. Sem perguntar ao Mercado Pago, os casos são indistinguíveis — e a
+// diferença decide se há algo a corrigir no código ou no cadastro.
+function ContasMercadoPago() {
+  const [diagnostico, setDiagnostico] = useState(null)   // { operatorId, dados } | { operatorId, erro }
+  const { data } = useQuery({
+    queryKey: ['operators-mp'],
+    queryFn:  () => api.getUsers({ user_type: 'operator', limit: 100 }),
+  })
+  const diagMut = useMutation({
+    mutationFn: (operatorId) => api.diagnosticarCartao(operatorId),
+    onSuccess: (dados, operatorId) => setDiagnostico({ operatorId, dados }),
+    onError:   (err, operatorId) => setDiagnostico({ operatorId, erro: err?.message || 'Falhou' }),
+  })
+  const contas = (data?.data || []).filter((op) => op.mp_user_id)
+  if (!contas.length) return null
 
   return (
-    <SecaoRecolhivel grupo="pagamentos" id="split-operador" icone={Users} corIcone="text-gray-400"
-      titulo="Split por operador" resumo={resumo}>
-      <div>
-        <p className="text-xs text-gray-500 mb-4">
-          Percentual da plataforma por operador. Quando não definido, usa o padrão global ({globalAdminPct}%).
-        </p>
-        {isLoading ? (
-          <p className="text-xs text-gray-600">Carregando operadores…</p>
-        ) : operators.length === 0 ? (
-          <p className="text-xs text-gray-600">Nenhum operador cadastrado.</p>
-        ) : (
-          <div className="space-y-2">
-            {operators.map((op) => {
-              const isEditing    = op.id in overrides
-              const hasOverride  = op.platform_split_pct != null
-              const isSaved      = saved === op.id
-              const adminPct     = hasOverride ? Number(op.platform_split_pct) : globalAdminPct
-              const operatorPct  = Math.max(0, 100 - adminPct)
-
-              return (
-                <div
-                  key={op.id}
-                  className="px-3 py-2.5 rounded-lg bg-gray-900 border border-gray-800"
-                >
-                  {/* Cabeçalho: nome à esquerda, percentuais à direita (no
-                      celular, percentuais embaixo do nome — lado a lado o nome
-                      virava "Coop Jeri ..." e as etiquetas quebravam letra a
-                      letra). O diagnóstico NÃO entra aqui — espremido nesta
-                      coluna, no celular ele quebrava uma palavra por linha. */}
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                  {/* Nome */}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-200 truncate">{op.full_name}</p>
-                    <p className="text-xs text-gray-600 truncate">{op.email || op.phone || '—'}</p>
-                    {/* Sem Mercado Pago o operador não consegue aceitar corridas
-                        (a não ser que esteja isento — operação própria). */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-                      {op.mp_payout_exempt ? (
-                        <span className="text-[10px] font-semibold text-sky-400 bg-sky-900/30 px-1.5 py-0.5 rounded">
-                          isento de MP · repasse manual
-                        </span>
-                      ) : op.mp_user_id ? (
-                        <span className="text-[10px] font-semibold text-green-400 bg-green-900/30 px-1.5 py-0.5 rounded">
-                          MP conectado
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-semibold text-amber-400 bg-amber-900/30 px-1.5 py-0.5 rounded">
-                          sem MP · não aceita corridas
-                        </span>
-                      )}
-                      <button
-                        onClick={() => exemptMut.mutate({ id: op.id, exempt: !op.mp_payout_exempt })}
-                        disabled={exemptMut.isPending}
-                        className="text-[10px] text-gray-500 hover:text-gray-300 underline disabled:opacity-50"
-                      >
-                        {op.mp_payout_exempt ? 'exigir MP' : 'isentar'}
-                      </button>
-                      {op.mp_user_id && (
-                        <button
-                          onClick={() => { setDiagnostico(null); diagMut.mutate(op.id) }}
-                          disabled={diagMut.isPending}
-                          className="text-[10px] text-gray-500 hover:text-gray-300 underline disabled:opacity-50"
-                        >
-                          {diagMut.isPending && diagMut.variables === op.id ? 'consultando…' : 'testar cartão'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Percentuais */}
-                  {isEditing ? (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={overrides[op.id]}
-                          onChange={(e) => setOverrides((prev) => ({ ...prev, [op.id]: e.target.value }))}
-                          className="w-16 h-8 px-2 rounded-lg border border-gray-600 bg-gray-800 text-sm text-gray-100 text-center focus:outline-none focus:border-brand"
-                        />
-                        <span className="text-xs text-gray-500">% admin</span>
-                      </div>
-                      <Button size="sm" onClick={() => saveEdit(op)} disabled={updateMut.isPending}>
-                        <Save size={13} />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => cancelEdit(op.id)}>
-                        <RotateCcw size={13} />
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3 shrink-0">
-                      {isSaved ? (
-                        <span className="flex items-center gap-1 text-xs text-green-400">
-                          <CheckCircle size={13} /> Salvo!
-                        </span>
-                      ) : (
-                        <div className="sm:text-right">
-                          <p className="text-xs text-gray-400">
-                            <span className="text-brand font-semibold">{adminPct}%</span>
-                            {' '}admin ·{' '}
-                            <span className="text-green-400 font-semibold">{operatorPct}%</span>
-                            {' '}operador
-                          </p>
-                          {hasOverride ? (
-                            <p className="text-xs text-amber-500">personalizado</p>
-                          ) : (
-                            <p className="text-xs text-gray-600">padrão global</p>
-                          )}
-                        </div>
-                      )}
-                      <button
-                        onClick={() => startEdit(op)}
-                        className="p-1.5 text-gray-600 hover:text-gray-300 hover:bg-gray-700 rounded-lg transition-colors"
-                        title="Editar split"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      {hasOverride && (
-                        <button
-                          onClick={() => clearOverride(op)}
-                          className="p-1.5 text-gray-600 hover:text-amber-400 hover:bg-gray-700 rounded-lg transition-colors"
-                          title="Voltar ao padrão global"
-                        >
-                          <RotateCcw size={13} />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  </div>
-
-                  {diagnostico?.operatorId === op.id && (
-                    <DiagnosticoCartao resultado={diagnostico} />
-                  )}
-                </div>
-              )
-            })}
+    <SecaoRecolhivel grupo="pagamentos" id="contas-mp" icone={Users} corIcone="text-gray-400"
+      titulo="Contas do Mercado Pago conectadas" resumo={`${contas.length} operador${contas.length === 1 ? '' : 'es'}`}>
+      <div className="space-y-2">
+        {contas.map((op) => (
+          <div key={op.id} className="px-3 py-2.5 rounded-lg bg-gray-900 border border-gray-800">
+            <div className="flex items-center gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-200 truncate">{op.full_name}</p>
+                <p className="text-xs text-gray-600 truncate">{op.email || op.phone || '—'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setDiagnostico(null); diagMut.mutate(op.id) }}
+                disabled={diagMut.isPending}
+                className="shrink-0 text-xs text-gray-400 hover:text-gray-200 underline disabled:opacity-50"
+              >
+                {diagMut.isPending && diagMut.variables === op.id ? 'Consultando…' : 'Testar cartão'}
+              </button>
+            </div>
+            {diagnostico?.operatorId === op.id && <DiagnosticoCartao resultado={diagnostico} />}
           </div>
-        )}
+        ))}
       </div>
     </SecaoRecolhivel>
   )
@@ -873,8 +707,6 @@ function TabPagamentos({ settings, qc }) {
     return listaDeCartao(visivel.join(','), valor, marcado)
   }
 
-  const adminPct   = Number(form.payment_split_admin_pct) || 0
-  const operatorPct = Math.max(0, 100 - adminPct)
 
   // ── Resumos das seções recolhidas ─────────────────────────
   const nomeGateway = (v) => {
@@ -909,8 +741,7 @@ function TabPagamentos({ settings, qc }) {
   const resumoPagarme = faltaPagarme.length
     ? `Em branco: ${faltaPagarme.join(', ')}`
     : 'Chaves e recebedor preenchidos'
-  const resumoDivisao = `Plataforma ${adminPct}% · operador ${operatorPct}% · split no ato ${
-    form.payment_split_single_operator === 'true' ? 'ligado' : 'desligado'}`
+  const resumoDivisao = form.payment_split_single_operator === 'true' ? 'Ligada' : 'Desligada: a Turiva recebe e repassa em Repasses'
   const tipoPix = PIX_TYPES.find((p) => p.value === form.payment_admin_pix_key_type)?.label || 'chave'
   const resumoConta = [
     form.payment_admin_pix_key ? `Chave PIX (${tipoPix}) cadastrada` : 'Sem chave PIX',
@@ -1326,80 +1157,45 @@ function TabPagamentos({ settings, qc }) {
 
       {/* ── Recebimento e repasse: vale para todos os gateways ───────────── */}
       <GrupoPagamento titulo="Recebimento e repasse">
-      <SecaoRecolhivel grupo="pagamentos" id="divisao" icone={SplitSquareHorizontal} corIcone="text-gray-400"
-        titulo="Divisão de recebimento" selos={seloNaoSalvo('divisao')} resumo={resumoDivisao}>
-          <div className="space-y-4">
-            <p className="text-xs text-gray-500 leading-relaxed">
-              Define como cada pagamento é dividido entre a plataforma e o operador.
-              O operador repassa seus motoristas manualmente. Vale para <b>os dois
-              adquirentes</b>: é o mesmo percentual que alimenta o split do Mercado
-              Pago e o do Pagar.me — não existe regra separada por integração.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Input
-                  label="Plataforma (admin) %"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={form.payment_split_admin_pct}
-                  onChange={(e) => set('payment_split_admin_pct', e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-400 mb-1.5">
-                  Operador % (calculado)
-                </label>
-                <div className="h-10 flex items-center px-3 rounded-lg bg-gray-800 border border-gray-700 text-sm font-semibold text-brand">
-                  {operatorPct}%
-                </div>
-              </div>
-            </div>
-            <div className="bg-gray-900 rounded-lg p-3 text-xs text-gray-500 space-y-1">
-              <p>Exemplo: reserva de <span className="text-gray-300">R$ 500</span></p>
-              <p>→ Plataforma recebe <span className="text-brand">R$ {(500 * adminPct / 100).toFixed(2)}</span></p>
-              <p>→ Operador recebe <span className="text-green-400">R$ {(500 * operatorPct / 100).toFixed(2)}</span></p>
-            </div>
+      {/* As porcentagens (padrão e de cada agência) ficam junto da mensalidade. */}
+      <Link to="/lojas" className="flex min-h-14 items-center gap-3 rounded-xl border border-gray-700 bg-gray-800 px-4 py-4 hover:bg-gray-700/40 sm:px-5">
+        <Percent size={16} className="shrink-0 text-gray-400" aria-hidden="true"/>
+        <span className="min-w-0 flex-1"><span className="block font-semibold text-gray-100">Taxas da Turiva e de cada agência</span>
+          <span className="block text-xs text-gray-500">Agora ficam em Pessoas e empresas, na aba Mensalidade, taxas e lojas</span></span>
+        <ChevronRight size={18} className="shrink-0 text-gray-400" aria-hidden="true"/>
+      </Link>
 
-            {/* ── Split no ato: para onde o dinheiro vai ─────────────────
-                Vale para os DOIS gateways — por isso mora aqui, e não dentro
-                do Mercado Pago (onde ficava). */}
-            <div className="border-t border-gray-700 pt-4">
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.payment_split_single_operator === 'true'}
-                  onChange={(e) => set('payment_split_single_operator', e.target.checked ? 'true' : 'false')}
-                  className="mt-1 w-4 h-4 accent-brand shrink-0"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-gray-200">
-                    Dividir a cobrança no ato (split — Mercado Pago e Pagar.me)
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
-                    <b className="text-gray-400">Ligado:</b> o operador recebe a parte dele
-                    direto no gateway (Mercado Pago ou Pagar.me), na conta dele, no momento do
-                    pagamento. A plataforma fica só com a comissão. Não há repasse a fazer.<br />
-                    <b className="text-gray-400">Desligado:</b> a plataforma recebe 100% e você
-                    paga cada operador depois, dando baixa na tela de Repasses.
-                  </p>
-                  <p className="text-xs text-amber-500/80 mt-2 leading-relaxed">
-                    Esta chave vale para os DOIS gateways: desligada, nem o Mercado Pago nem o
-                    Pagar.me dividem no ato — a plataforma recebe 100% e o repasse é manual.
-                    Só divide reserva de UM operador com recebedor cadastrado no gateway e cujo
-                    modal não tenha executor fixo. Combo continua sempre manual. Não ligue antes
-                    de uma cobrança real ter funcionado do início ao fim.
-                  </p>
-                </div>
-              </label>
-            </div>
+      <SecaoRecolhivel grupo="pagamentos" id="divisao" icone={SplitSquareHorizontal} corIcone="text-gray-400"
+        titulo="Divisão automática das vagas de estacionamento" selos={seloNaoSalvo('divisao')} resumo={resumoDivisao}>
+          <div className="space-y-4">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.payment_split_single_operator === 'true'}
+                onChange={(e) => set('payment_split_single_operator', e.target.checked ? 'true' : 'false')}
+                className="mt-1 w-4 h-4 accent-brand shrink-0"
+              />
+              <div>
+                <p className="text-sm font-semibold text-gray-200">Dividir o pagamento da vaga na hora</p>
+                <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
+                  <b className="text-gray-400">Ligada:</b> o dono do estacionamento que conectou a conta
+                  dele no Mercado Pago ou no Pagar.me recebe a parte dele direto. Quem não conectou
+                  continua recebendo por Repasses.<br />
+                  <b className="text-gray-400">Desligada:</b> a Turiva recebe tudo e repassa depois.
+                </p>
+                <p className="text-xs text-gray-500 mt-2 leading-relaxed">
+                  Não vale para passeios e translados: neles o cliente paga só o sinal, que cai na conta
+                  da Turiva, e a parte da agência sai em Repasses depois do serviço.
+                </p>
+              </div>
+            </label>
 
             {salvarSecao('divisao')}
           </div>
       </SecaoRecolhivel>
 
-      {/* Split por operador */}
-      <SplitPorOperador globalAdminPct={adminPct} qc={qc} />
+      {/* Só quem conectou o Mercado Pago: diagnóstico do cartão */}
+      <ContasMercadoPago />
 
       {/* Serviços não combináveis (ex.: aéreo) */}
       <ServicosStandalone qc={qc} />

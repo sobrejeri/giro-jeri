@@ -57,7 +57,7 @@ test('Pagamentos: grupos por assunto e uma seção por gateway, todas recolhíve
   for (const id of ['formas', 'roteamento', 'mercadopago', 'pagarme', 'divisao', 'conta']) {
     assert.match(pagamentos, new RegExp(`<SecaoRecolhivel grupo="pagamentos" id="${id}"`), `seção ${id}`)
   }
-  for (const id of ['split-operador', 'separados', 'whatsapp']) {
+  for (const id of ['contas-mp', 'separados', 'whatsapp']) {
     assert.match(config, new RegExp(`<SecaoRecolhivel grupo="pagamentos" id="${id}"`), `seção ${id}`)
   }
   assert.doesNotMatch(pagamentos, /<CardHeader>/, 'nenhum cartão fixo sobrando na aba')
@@ -87,7 +87,10 @@ test('Configurações: abas internas cabem na tela do celular', () => {
   assert.match(config, /<Icon size=\{15\} className="hidden sm:block shrink-0" \/>/)
 })
 
-test('Split por operador: no celular, percentuais embaixo do nome (sem espremer)', () => {
-  assert.match(config, /<div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">/)
-  assert.match(config, /<div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">/)
+test('As taxas saíram de Pagamentos: um lugar só, junto da mensalidade', () => {
+  const taxas = ler('../../admin/src/components/Taxas.jsx'), lojas = ler('../../admin/src/pages/LojasAgencias.jsx')
+  assert.doesNotMatch(config, /platform_split_pct|SplitPorOperador|não aceita corridas|isentar/, 'a lista por operador não volta')
+  assert.match(pagamentos, /<Link to="\/lojas"[\s\S]{0,900}Taxas da Turiva e de cada agência/)
+  assert.match(lojas, /<ResumoTaxas[\s\S]*<TaxaDaAgencia/)
+  assert.match(taxas, /api\.salvarTaxaPadrao\(/); assert.match(taxas, /api\.salvarTaxaAgencia\(/)
 })

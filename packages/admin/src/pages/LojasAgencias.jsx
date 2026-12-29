@@ -4,9 +4,10 @@ import { ExternalLink, Search, Settings2, Store } from 'lucide-react'
 import VerifiedBadge from '../../../turista/src/components/VerifiedBadge.jsx'
 import { api } from '../lib/api'
 import { AjustesMensalidade, GerirMensalidade, brl, nomeDoPlano, textoMensalidade } from '../components/Mensalidade'
+import { EditarTaxaAgencia, EditarTaxaPadrao, ResumoTaxas, TaxaDaAgencia, useTaxas } from '../components/Taxas'
 
-// Mensalidade e lojas das agências: quem está em dia, quem venceu, quem tem loja no ar e quem recebeu a loja personalizada
-// (layout completo do app com a marca da agência).
+// Tudo o que é combinado com cada agência: mensalidade (em dia ou vencida), taxa da
+// Turiva nas vendas, loja no ar e loja personalizada (o app com a marca dela).
 const SITE = (import.meta.env.VITE_TURISTA_URL || 'https://turivabrasil.com').replace(/\/$/, '')
 
 const FILTROS = [
@@ -29,27 +30,33 @@ export default function LojasAgencias() {
   const [filtro, setFiltro] = useState('todas')
   const [gerir, setGerir] = useState(null)
   const [ajustes, setAjustes] = useState(false)
+  const taxas = useTaxas(), [taxa, setTaxa] = useState(null) // null | 'padrao' | agência
   const de = id => mens.data?.agencias?.[id]
   const planos = !!mens.data?.planos_prontos
   const mudar = useMutation({
     mutationFn: ({ id, valor }) => api.setAgencyStore(id, valor),
     onSuccess: r => qc.setQueryData(['agency-stores'], d => ({ ...d, stores: d.stores.map(s => s.id === r.id ? r : s) })),
   })
+  const comTaxaPropria = s => taxas.data?.agencias?.[s.id] != null
+  const proprias = (data?.stores || []).filter(comTaxaPropria).length
+  const chip = (k, texto) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
+    className={'h-9 shrink-0 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{texto}</button>
   const q = busca.trim().toLowerCase()
   const lojas = (data?.stores || []).filter(s => !q || (s.name + ' ' + (s.slug || '')).toLowerCase().includes(q))
-    .filter(s => FILTROS.find(f => f[0] === filtro)[2](de(s.id)))
+    .filter(s => filtro === 'taxa' ? comTaxaPropria(s) : FILTROS.find(f => f[0] === filtro)[2](de(s.id)))
     .sort((a, b) => urgencia(de(a.id)) - urgencia(de(b.id)))
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
-    <div className="flex items-start gap-3"><div className="flex-1"><h1 className="text-xl font-bold text-gray-100">Mensalidade e lojas</h1>
+    <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:items-start"><div className="min-w-0 sm:flex-1"><h1 className="text-xl font-bold text-gray-100">Mensalidade, taxas e lojas</h1>
       <p className="text-sm text-gray-500">Quando a mensalidade vence, a agência só conclui o que já está em aberto e a loja sai do ar. Registre o pagamento para liberar.</p></div>
-      {mens.data?.available && <button type="button" onClick={() => setAjustes(true)} className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-gray-700 px-3 text-sm font-semibold text-gray-200"><Settings2 size={16}/>Pix e valor</button>}</div>
+      {mens.data?.available && <button type="button" onClick={() => setAjustes(true)} className="flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-gray-700 px-3 text-sm font-semibold text-gray-200 sm:w-auto"><Settings2 size={16}/>Pix e valor</button>}</div>
     {mens.data?.available === false && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">A mensalidade ainda não foi liberada no banco. Falta rodar o comando no Supabase.</p>}
     {mens.isError && <p role="alert" className="mt-4 text-sm font-semibold text-red-400">Não foi possível carregar as mensalidades. <button type="button" onClick={() => mens.refetch()} className="underline">Tentar de novo</button></p>}
     {mens.data?.available && !mens.data.ajustes.pix_chave && mens.data.ajustes.pix_automatico !== 'true' && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Cadastre a chave Pix em “Pix e valor”: é ela que a agência vê na hora de pagar.</p>}
     {mens.data?.available && <p className="mt-4 text-sm text-gray-400">Recebido neste mês: <strong className="text-gray-100">{brl(mens.data.recebido_mes)}</strong></p>}
-    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar">{FILTROS.filter(([k]) => planos || !['essencial', 'completo'].includes(k)).map(([k, r, f]) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
-      className={'h-9 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{r}{k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : ''}</button>)}</div>
+    <ResumoTaxas consulta={taxas} onEditar={() => setTaxa('padrao')}/>
+    <div className="scrollbar-hide -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar">{FILTROS.filter(([k]) => planos || !['essencial', 'completo'].includes(k)).map(([k, r, f]) => chip(k, r + (k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : '')))}
+      {taxas.data && chip('taxa', `Taxa própria ${proprias}`)}</div>
     <label className="relative mt-4 block max-w-sm"><span className="sr-only">Buscar agência</span>
       <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"/>
       <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar agência" className="h-10 w-full rounded-lg border border-gray-700 bg-gray-800 pl-9 pr-3 text-sm text-gray-100"/></label>
@@ -75,7 +82,10 @@ export default function LojasAgencias() {
             {de(s.id)?.avisou_pagamento_em && <span className="mt-0.5 block text-xs text-sky-300">Avisou que pagou{de(s.id).pacote_pedido ? ` o ${nomeDoPlano({ pacote: de(s.id).pacote_pedido })}` : ''}{de(s.id).periodo_pedido === 'anual' ? ' por 1 ano' : ''}. Confira e registre.</span>}</p>
           <button type="button" onClick={() => setGerir(s)} className={'h-10 shrink-0 rounded-lg px-3 text-sm font-bold ' + (de(s.id)?.bloqueada || de(s.id)?.avisou_pagamento_em ? 'bg-emerald-600 text-white' : 'border border-gray-700 text-gray-200')}>{de(s.id)?.controlada ? 'Mensalidade' : 'Iniciar'}</button>
         </div>}
+        {taxas.data && <TaxaDaAgencia t={taxas.data} agencia={s} completo={de(s.id)?.pacote === 'completo'} onEditar={() => setTaxa(s)}/>}
       </li>)}</ul>}
+    {taxa === 'padrao' && <EditarTaxaPadrao t={taxas.data} quantas={(data?.stores?.length || 0) - proprias} proprias={proprias} onClose={() => setTaxa(null)}/>}
+    {taxa && taxa !== 'padrao' && <EditarTaxaAgencia t={taxas.data} agencia={taxa} completo={de(taxa.id)?.pacote === 'completo'} onClose={() => setTaxa(null)}/>}
     {gerir && <GerirMensalidade agencia={gerir} m={de(gerir.id)} ajustes={mens.data?.ajustes} planos={planos} onClose={() => setGerir(null)}/>}
     {ajustes && <AjustesMensalidade atual={mens.data.ajustes} pixDisponivel={mens.data.pix_disponivel} planos={planos} anual={!!mens.data.anual} onClose={() => setAjustes(false)}/>}
   </div>

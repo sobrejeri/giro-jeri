@@ -54,7 +54,7 @@ function Aprovar({ c, onClose, aoMudar }) {
         {planos && <EscolhaPlano valor={pacote} onChange={setPacote} ajustes={mens.data?.ajustes}/>}
         {c.pacote && planos && <p className="text-sm text-gray-400">{oferta ? 'Depois do período grátis, a agência se interessou' : 'A agência se interessou'} pelo {nomeDoPlano(c)}.</p>}
         <p className="rounded-xl bg-gray-900 p-3 text-sm text-gray-300">Teste até <strong className="text-white">{dataBR(somarDias(hojeFortaleza(), n || 0))}</strong>. Depois disso, sem pagamento, ela só conclui o que já estiver em aberto.</p></>
-        : <p className="text-sm text-gray-400">O painel fica liberado sem prazo. Você inicia a cobrança quando quiser, em Mensalidade e lojas.</p>}
+        : <p className="text-sm text-gray-400">O painel fica liberado sem prazo. Você inicia a cobrança quando quiser, em Mensalidade, taxas e lojas.</p>}
       {oferta > 0 && !(como === 'teste' && n >= oferta && pacote === 'completo') && <p className="rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">A página de cadastro prometeu {emMeses(oferta)} grátis no Completo.</p>}</>}
     {acao.isError && <p role="alert" className="text-sm font-semibold text-red-400">{acao.error.message}</p>}
     <button type="submit" disabled={acao.isPending || mens.isLoading || !valido} className="h-12 w-full rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50">{acao.isPending ? 'Criando a conta…' : 'Aprovar e enviar acesso'}</button></form></Modal>

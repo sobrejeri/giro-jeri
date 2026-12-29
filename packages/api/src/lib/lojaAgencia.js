@@ -2,6 +2,7 @@
 // em users.store_settings (JSONB). O WhatsApp só é exposto quando a própria
 // agência o cadastra aqui e liga a loja: o telefone do cadastro nunca sai.
 import { z } from 'zod';
+import { SINAL_PADRAO } from './taxas.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -9,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const BLOCOS_LOJA = ['montar', 'translado', 'faixa', 'fotos', 'como_funciona'];
 // Quanto o cliente paga para confirmar a reserva feita na loja. Fora de 15%, só no
 // plano Completo; quem garante é o banco, na hora do pedido.
-export const SINAL_PADRAO = 15;
+export { SINAL_PADRAO };
 export const OPCOES_SINAL = [15, 30, 50, 100];
 export const SINAL_NO_COMPLETO = 'Escolher outra porcentagem de sinal faz parte do plano Completo.';
 const COR = /^#[0-9a-f]{6}$/i;

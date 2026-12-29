@@ -10,6 +10,7 @@ import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { veiculosDosServicos } from '../services/lojaPedidos.js';
+import { guardarTaxasDasVendas } from '../services/razaoSinal.js';
 
 const router = Router();
 router.use(authenticate);
@@ -194,6 +195,8 @@ router.put('/modals/:id', requireAdmin, async (req, res, next) => {
         else if (body[c] === '') body[c] = null;
       }
     }
+    // Trocar a taxa do tipo de serviço não muda o que já foi vendido.
+    if (body.platform_commission_pct !== undefined) await guardarTaxasDasVendas();
     // As duas comissões juntas passando de 100% deixariam o executor com valor
     // NEGATIVO, e o Mercado Pago recusa o pagamento inteiro. O banco também
     // barra (CHECK da 078), mas aqui a mensagem diz o que fazer.

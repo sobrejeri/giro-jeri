@@ -1298,7 +1298,9 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
     (parcial ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `✅ Nada a receber no embarque\n` : '') +
-    (!paraVendedor && sinal?.repasse > 0 ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n` : '') +
+    (!paraVendedor && sinal?.repasse > 0 ? (sinal.semComissao
+      ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n`
+      : `🏦 Sua parte do sinal: *${fmtBRL(sinal.repasse / 100)}*. A Turiva te passa depois do serviço concluído\n`) : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
     (paraVendedor ? `👤 Você está atendendo como vendedor da *${vendedor.agencia}*\n` : vendedor ? `👤 Vendedor: *${vendedor.nome}*\n` : '') +
     `\n` +

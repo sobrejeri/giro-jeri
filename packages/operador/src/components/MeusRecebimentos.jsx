@@ -44,6 +44,8 @@ const KIND_LABEL = {
   embarque:   'Saldo no embarque',
   // Plano Completo: a loja própria não paga comissão, então o sinal é da agência.
   sinal_loja: 'Pago no Pix da sua loja',
+  // O sinal menos a comissão da Turiva: ela repassa depois do serviço concluído.
+  sinal_agencia: 'Sua parte do sinal',
 }
 
 function Resumo({ icon: Icon, label, value, cor, fundo }) {

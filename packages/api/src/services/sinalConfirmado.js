@@ -62,7 +62,7 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
     const { error: e } = await db.from(tabela).update({ status: 'paid' }).eq('booking_id', booking.id).eq('status', 'accepted')
     if (e) throw e
   })
-  // Comissão menor que o sinal: a diferença é do operador e entra em Repasses.
+  // A comissão é % do total e sai do sinal; o que sobra é da agência, em Repasses.
   const taxa = semComissao && origem === 'pix'
     ? Math.round(sinal.sinal * fracaoDoPix((await db.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value)) : 0
   const devido = pct == null ? 0 : repasseDoSinal({ sinal: sinal.sinal, comissao: Math.round(sinal.total * pct / 100), taxa, semComissao })
@@ -74,20 +74,22 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
   await tentar('comissão do afiliado', () => recordAffiliateCommission(booking))
   await tentar('avisos', () => notifyBookingPaid(booking, {
     amount_gross: sinal.sinal / 100, payment_method: origem === 'pix' ? 'pix' : null, whatsappCliente,
-    sinal: semComissao ? { ...sinal, repasse: devido } : sinal,
+    sinal: devido > 0 && booking.operator_id ? { ...sinal, repasse: devido, semComissao } : sinal,
   }))
   tentar('e-mail', () => sendConfirmationEmail(booking))
   return { feito: true }
 }
 
 /**
- * De hora em hora: o sinal de uma venda sem comissão é dinheiro da agência. Se o
- * repasse não foi lançado na hora (servidor caiu, venda fechada pelo WhatsApp),
- * entra aqui. Repetir não duplica: há um repasse de cada tipo por reserva.
+ * De hora em hora: a parte da agência no sinal é dinheiro dela. Se o repasse não foi
+ * lançado na hora (servidor caiu, venda da loja fechada pelo WhatsApp), entra aqui.
+ * Só com a taxa guardada no pagamento: uma taxa mudada hoje não cria dívida de venda
+ * antiga. Cotação fechada pelo WhatsApp fora da loja é atendida pela própria Turiva.
+ * Repetir não duplica: há um repasse de cada tipo por reserva.
  */
 export async function garantirRepassesDaLoja({ db = supabase, dias = 10 } = {}) {
   const vendas = (await reservasDeSinal({ desde: new Date(Date.now() - dias * DIA).toISOString(), db }))
-    .filter((r) => r.semComissao && r.booking.operator_id && repasseDoSinal(r) > 0)
+    .filter((r) => (r.semComissao || (r.taxaGuardada && r.origem !== 'whatsapp')) && r.booking.operator_id && repasseDoSinal(r) > 0)
   let novos = 0
   for (let i = 0; i < vendas.length; i += 100) {
     const lote = vendas.slice(i, i + 100)

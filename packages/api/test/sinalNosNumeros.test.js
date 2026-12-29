@@ -73,7 +73,8 @@ test('sinal confirmado avisa uma vez só e lança a diferença do operador', asy
   const feitos = [], { db, gravados } = banco()
   assert.deepEqual(await aposSinalConfirmado('b9', { db, efeitos: efeitos(feitos) }), { feito: true })
   assert.deepEqual(feitos.map((f) => f[0]).sort(), ['afiliado', 'avisos', 'email'])
-  assert.deepEqual(feitos.find((f) => f[0] === 'avisos')[1], { sinal: 9000, saldo: 51000, total: 60000 })
+  assert.deepEqual(feitos.find((f) => f[0] === 'avisos')[1], { sinal: 9000, saldo: 51000, total: 60000, repasse: 3000, semComissao: false },
+    'a agência é avisada da parte dela: 5% do total, não do sinal')
   assert.equal(gravados.find(([t]) => t === 'payment_events')[1].gateway_event_id, chaveDoAviso('b9'))
   assert.equal(gravados.find(([t]) => t === 'booking_payouts')[1][0].amount, 30, '15% de sinal menos 10% de comissão')
 

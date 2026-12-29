@@ -113,7 +113,7 @@ test('média ponderada pelo valor, não média simples', () => {
   assert.equal(mediaPonderadaDoPercentual(modais, null, {}), 19)
 })
 
-test('precedência: modal > operador > geral do admin', () => {
+test('precedência: acordo com o operador > modal > geral do admin (a mesma das reservas)', () => {
   const cfg = { payment_split_admin_pct: 5 }
   // sem nada específico → geral do admin
   assert.equal(mediaPonderadaDoPercentual(
@@ -121,9 +121,14 @@ test('precedência: modal > operador > geral do admin', () => {
   // percentual do operador sobrepõe o geral
   assert.equal(mediaPonderadaDoPercentual(
     [{ booking: { total_amount: 100 }, platform_commission_pct: null }], 12, cfg), 12)
-  // percentual do modal sobrepõe os dois
+  // percentual do modal sobrepõe o geral
   assert.equal(mediaPonderadaDoPercentual(
-    [{ booking: { total_amount: 100 }, platform_commission_pct: 30 }], 12, cfg), 30)
+    [{ booking: { total_amount: 100 }, platform_commission_pct: 30 }], null, cfg), 30)
+  // o acordo com o operador vale mais que o do modal, inclusive quando é zero
+  assert.equal(mediaPonderadaDoPercentual(
+    [{ booking: { total_amount: 100 }, platform_commission_pct: 30 }], 12, cfg), 12)
+  assert.equal(mediaPonderadaDoPercentual(
+    [{ booking: { total_amount: 100 }, platform_commission_pct: 30 }], 0, cfg), 0)
 })
 
 test('reservas sem valor não quebram a conta', () => {

@@ -104,7 +104,13 @@ test('cada chave de pagamento da allowlist tem campo na tela ou fica documentada
   const bloco = fonte.slice(fonte.indexOf('const PAYMENT_KEYS'), fonte.indexOf('// ── Payment tab constants'))
   const allowlist = [...bloco.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1])
   const salvas = new Set(Object.values(listasDeSalvamento()).flat())
-  const semTela = allowlist.filter((k) => !salvas.has(k))
+  // A taxa padrão é editada em Mensalidade, taxas e lojas, que grava por /admin/taxas.
+  const emOutraTela = { payment_split_admin_pct: new URL('../src/routes/taxas.js', import.meta.url) }
+  for (const [k, rota] of Object.entries(emOutraTela)) {
+    assert.ok(!salvas.has(k), `${k} em dois lugares`)
+    assert.ok(fs.readFileSync(rota, 'utf8').includes(`'${k}'`), `${k} sem rota que a grave`)
+  }
+  const semTela = allowlist.filter((k) => !salvas.has(k) && !emOutraTela[k])
   assert.deepEqual(semTela, [],
     `escondida da aba Sistema e sem campo em Pagamentos — só editável por SQL: ${semTela.join(', ')}`)
 })

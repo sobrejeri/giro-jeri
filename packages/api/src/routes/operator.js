@@ -2522,7 +2522,7 @@ router.get('/meus-recebimentos', async (req, res, next) => {
       .from('booking_payouts')
       .select(`
         id, kind, amount, status, paid_at, created_at,
-        bookings ( id, operator_id, status_commercial, booking_code, service_type, service_id, service_date, service_time, people_count )
+        bookings ( id, operator_id, status_commercial, payment_model, booking_code, service_type, service_id, service_date, service_time, people_count )
       `)
       .eq('payee_user_id', req.user.id)
       .neq('status', 'cancelled')
@@ -2561,7 +2561,7 @@ router.get('/meus-recebimentos', async (req, res, next) => {
     const daLoja = await vendasSemComissao((data || []).map((r) => r.bookings)).catch(() => new Set());
     const itens = (data || []).filter(vale).filter(dentro).map((r) => ({
       id:           r.id,
-      kind:         r.kind === 'commission' && daLoja.has(r.bookings?.id) ? 'sinal_loja' : r.kind,
+      kind:         r.kind !== 'commission' ? r.kind : daLoja.has(r.bookings?.id) ? 'sinal_loja' : r.bookings?.payment_model === 'deposit' ? 'sinal_agencia' : r.kind,
       amount:       Number(r.amount) || 0,
       status:       r.status,
       paid_at:      r.paid_at,

@@ -813,7 +813,7 @@ function RepassesOperadores() {
                           {p.bookings?.booking_code || '—'}
                           <span className="text-gray-500">
                             {' · '}{p.kind === 'gateway' ? 'split (direto na conta)'
-                                   : p.kind === 'commission' ? 'comissão' : 'execução'}
+                                   : p.kind === 'commission' ? 'parte da agência' : 'execução'}
                             {p.bookings?.service_date ? ` · ${fmtDia(p.bookings.service_date)}` : ''}
                           </span>
                         </p>

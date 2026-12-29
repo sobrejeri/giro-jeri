@@ -578,7 +578,7 @@ async function splitDoPagarme(bookings, cfg) {
     return { erro: `operador ${operatorId} não tem recebedor cadastrado no gateway` }
   }
 
-  // Mesma regra do MP: média ponderada pelo valor, modal > operador > geral.
+  // Mesma regra do MP: média ponderada pelo valor, operador > modal > geral.
   const modais = await modaisDasReservas(lista)
   const pct = modais
     ? mediaPonderadaDoPercentual(modais, op?.platform_split_pct, cfg)
@@ -595,12 +595,13 @@ async function splitDoPagarme(bookings, cfg) {
 // duas cópias divergiriam, e divergir aqui significa dividir dinheiro de dois
 // jeitos diferentes dependendo de qual adquirente atendeu o cliente.
 //
-// A ordem de precedência é: percentual do MODAL → percentual do OPERADOR →
-// percentual geral do admin. Um combo pode juntar modais com percentuais
+// A ordem é a mesma de `pctDaPlataforma`: acordo com o OPERADOR → percentual do
+// MODAL → percentual geral do admin. Um combo pode juntar modais com percentuais
 // diferentes (terrestre 20%, aquático 15%), e o resultado precisa representar
 // a soma das partes — por isso a média é ponderada pelo valor, não simples.
 export function mediaPonderadaDoPercentual(modais, pctDoOperador, cfg) {
-  const geral = (pctDoOperador != null ? Number(pctDoOperador) : Number(cfg?.payment_split_admin_pct)) || 0
+  if (pctDoOperador != null) return Number(pctDoOperador) || 0
+  const geral = Number(cfg?.payment_split_admin_pct) || 0
   let somaValor = 0
   let somaPeso  = 0
   for (const m of modais) {
@@ -4348,7 +4349,7 @@ export function notifyBookingPaid(booking, payment = null) {
       templateKey: 'payment_received',
       title:       sinal ? 'Reserva confirmada 💰' : 'Pagamento recebido 💰',
       body:        sinal
-        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ''}`
+        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? (sinal.semComissao ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ` Sua parte do sinal: ${brl(sinal.repasse / 100)}, repassada pela Turiva depois do serviço.`) : ''}`
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
       // O que a Turiva repassa é assunto da agência.
       corpoVendedor: sinal?.repasse > 0
