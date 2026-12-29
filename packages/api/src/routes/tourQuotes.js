@@ -14,7 +14,7 @@ import { supabase } from '../supabase.js'
 import { authenticate, requireOperator } from '../middleware/auth.js'
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js'
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js'
-import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja } from '../services/whatsapp.js'
+import { notifyOperatorsNewTourQuote, notifyClientTourQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja, notifyDonoDoServico } from '../services/whatsapp.js'
 import { colunaFaltante } from '../lib/colunaFaltante.js'
 import dayjs from 'dayjs'
 import { avaliarPrazoCotacaoPasseio } from '../lib/tourQuoteSchedule.js'
@@ -24,6 +24,7 @@ import { podeVerCotacao } from '../lib/servicoAgencia.js'
 import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
 import { exigirQuemCote, exigirQuemFacaCotacao } from '../services/cotacaoNaCidade.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
+import { respondeCotacao } from '../services/catalogoAgencia.js'
 import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veiculosSobCotacao.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
@@ -134,7 +135,8 @@ router.post('/', authenticate, async (req, res, next) => {
         .eq('id', body.tour_id).eq('is_active', true).maybeSingle()
       if (tourErr) throw tourErr
       if (!t) return res.status(404).json({ error: 'Passeio indisponível. Selecione novamente.' })
-      if (await semCotacao((await donosDosPasseios([t.id])).get(t.id))) return res.status(404).json({ error: 'Este passeio não está recebendo pedidos agora. Escolha outro.' })
+      const criou = (await donosDosPasseios([t.id])).get(t.id)
+      if (criou && (await semCotacao(criou) || (!body.loja && !(await respondeCotacao(criou))))) return res.status(404).json({ error: 'Este passeio não está recebendo pedidos agora. Escolha outro.' })
       passeio = t
     }
     const prazo = avaliarPrazoCotacaoPasseio({
@@ -186,7 +188,8 @@ router.post('/', authenticate, async (req, res, next) => {
         userId: dono, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
         body: `Cliente solicitou "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
       })
-      notifyOperatorsNewTourQuote(supabase, { ...data, tour_name: passeio?.name || null }, { apenasAgencia: dono }).catch(() => console.error('[whatsapp] cotação do serviço próprio falhou'))
+      notifyDonoDoServico(supabase, dono, { titulo: `${passeio.name} (sob cotação)`, rota: roteiroTexto(data), quando: `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`, pessoas: body.people_count, cotar: true, regiao: data.region_id })
+        .catch((err) => console.error('[whatsapp] cotação do passeio da agência falhou:', err.message))
       return res.status(201).json(data)
     }
 
@@ -358,7 +361,7 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
       region_id:          quote.region_id,
       service_type:       'tour',
       service_id:         quote.id,
-      operator_id:        await donoDoPedido('passeio', quote.id) || quote.quoted_by_user_id,
+      operator_id:        await donoDoPedido('passeio', quote.id) || (quote.tour_id && (await donosDosPasseios([quote.tour_id])).get(quote.tour_id)) || quote.quoted_by_user_id,
       booking_mode:       'private',
       service_date:       quote.service_date,
       service_time:       quote.service_time,

@@ -117,6 +117,6 @@ test('regras aplicadas nas rotas, nos avisos e na tela', () => {
   }
   const w = ler('../src/services/whatsapp.js'); assert.match(w, /service_id: quote\.route_id/); assert.match(w, /service_id: quote\.tour_id/)
   assert.match(ler('../src/services/notify.js'), /nenhuma agência foi avisada/)
-  assert.match(ler('../../operador/src/pages/Servicos.jsx'), /você recebe os pedidos do site da Turiva/)
+  assert.match(ler('../../operador/src/components/catalogo/ServicosTuriva.jsx'), /você recebe os pedidos do site da Turiva/)
 })
 

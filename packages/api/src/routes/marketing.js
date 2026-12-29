@@ -21,6 +21,8 @@ import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { menoresPrecos } from '../services/menorPreco.js';
+import { mercadoDe } from '../services/precoDeMercado.js';
+import { menorNaLoja } from '../services/precosAgencia.js';
 
 const router = Router();
 
@@ -53,11 +55,13 @@ async function itensDeTours() {
   if (error) throw error;
 
   // Privativo: menor preço de veículo do passeio, o mesmo "a partir de" do site.
-  const minimo = await menoresPrecos('tour', (data || []).map((t) => t.id));
+  const ids = (data || []).map((t) => t.id), [minimo, mercado] = await Promise.all([menoresPrecos('tour', ids), mercadoDe('tour', ids)]);
+  // Mais de uma agência no mesmo passeio: o menor valor entre elas, como no site.
+  const pessoa = (t) => mercado.get(t.id)?.pessoa ?? t.shared_price_per_person;
 
   const itens = [];
   for (const t of data || []) {
-    const preco = precoPositivo(t.shared_price_per_person, minimo.get(t.id), t.price_from_hint);
+    const preco = precoPositivo(pessoa(t), menorNaLoja(mercado.get(t.id)) ?? minimo.get(t.id), t.price_from_hint);
     const img   = t.cover_image_url;
     if (!preco || !img) continue;   // sem preço ou sem imagem → fora do feed
     itens.push({

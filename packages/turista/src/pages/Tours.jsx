@@ -10,31 +10,30 @@ import { useTranslation } from 'react-i18next'
 import { api, consultaTemporadas } from '../lib/api'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
 import { duracao } from '../lib/formato'
-import { precoDeEntrada } from '../lib/precoCartao'
-import { dificuldade } from '../lib/dificuldade'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
+import { abrirCotacao } from '../lib/pedirCotacao'
 import { useRegion } from '../contexts/RegionContext'
 import { useFavorites } from '../contexts/FavoritesContext'
 import { useCart } from '../contexts/CartContext'
 import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import { draftFromTour } from '../lib/cartDraft'
-import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { highSeasonMonthSet, isHighSeasonIso, temAcrescimo } from '../lib/season'
 import OriginPicker from '../components/OriginPicker'
 import ToursDesktop from './ToursDesktop'
 import {
   MapPin, Calendar, Users,
-  Star, Clock, Heart, Zap, Plus, Minus, Check,
+  Star, Heart, Zap, Plus, Minus, Check,
   ChevronLeft, ChevronRight, X, Info, Bus, Search,
   Flame, Sparkles, ShoppingCart, ChevronDown,
   ShieldCheck, MessageCircle, Lock, User as UserIcon,
-  Compass, Car, CheckCircle2, XCircle, ParkingSquare,
+  Compass, Car, ParkingSquare,
 } from 'lucide-react'
 import SeloDaLoja from '../components/SeloDaLoja'
 import FilterChip from '../components/tours/FilterChip'
 import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import SectionHeader from '../components/tours/SectionHeader'
+import TourSheet from '../components/tours/TourSheet'
 import TourCard from '../components/tours/TourCard'
 import PromoBanner from '../components/tours/PromoBanner'
 import BenefitsStrip from '../components/tours/BenefitsStrip'
@@ -149,176 +148,6 @@ function VehicleCard({ vehicle, qty, onAdd, onRemove }) {
   )
 }
 
-
-/* ── Folha do passeio ─────────────────────────────────────────────
-   Tocar num cartão abre esta folha com o que o cliente precisa para decidir —
-   foto, duração, dificuldade, o que inclui e o preço — e o botão de adicionar
-   logo abaixo. Antes o toque só marcava o cartão e a ação ficava numa barra no
-   rodapé, longe do que tinha acabado de ser tocado.
-   Veículos, data e horário não aparecem aqui: são definidos no carrinho. */
-function TourSheet({ tour, mode, people, onPeople, inCart, onAdd, onClose, visual2026 = false }) {
-  const { t } = useTranslation()
-  const { dragRef, sheetStyle, backdropStyle } = useSheetSwipe(onClose)
-  if (!tour) return null
-
-  const durLabel = duracao(tour.duration_hours)
-  // Mesma etiqueta do cartão (Fácil / Moderado / Difícil, com a bolinha de cor);
-  // antes a folha mostrava o texto cru do banco, ex.: "easy".
-  const dif = dificuldade(tour.difficulty_level, t)
-  const cap = Number(tour.max_people) || null
-  const quoteOnly = ehSobCotacao(tour)
-  const compartilhado = !quoteOnly && mode === 'shared' && tour.is_shared_enabled && Number(tour.shared_price_per_person) > 0
-  // Privativo depende do veículo selecionado no carrinho; não exibir mínimo genérico como preço da reserva.
-  const preco = compartilhado ? Number(tour.shared_price_per_person) : null
-  // Sem modo definido vale o mesmo preço de entrada do cartão ("Por pessoa" ou
-  // "A partir de"): "Sob consulta" num passeio com preço parecia pedir cotação.
-  const entrada = !quoteOnly && !compartilhado ? precoDeEntrada(tour) : null
-  const precoLabel = compartilhado ? t('toursPg.estimatedTotal')
-    : entrada ? t(entrada.porPessoa ? 'toursPg.card.perPerson' : 'toursPg.card.startingAt') : ''
-
-  return createPortal(
-    <>
-      <div className="fixed inset-0 bg-black/45 z-[70] lg:hidden" style={backdropStyle} onClick={onClose} />
-      <div
-        className={`${visual2026 ? 't2026-tour-sheet ' : ''}fixed bottom-0 left-0 right-0 mx-auto w-full max-w-[430px] bg-white rounded-t-3xl z-[70] max-h-[88dvh] flex flex-col shadow-2xl lg:hidden`}
-        style={sheetStyle}
-      >
-        <div ref={dragRef} className="relative shrink-0" style={{ touchAction: 'none' }}>
-          {/* Grabber: arraste a imagem para baixo para fechar. */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-1.5 rounded-full bg-white/70 z-10" />
-          <div className="t2026-tour-cover h-[168px] bg-gradient-to-br from-orange-400 to-amber-300 rounded-t-3xl overflow-hidden">
-            {tour.cover_image_url && (
-              <img src={tour.cover_image_url} alt="" className="w-full h-full object-cover" />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('toursPg.calendar.close', 'Fechar')}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform"
-          >
-            <X size={16} className="text-gray-700" />
-          </button>
-        </div>
-
-        <div className="overflow-y-auto px-5 pt-4 pb-4 flex-1">
-          <p className="t2026-tour-title text-[19px] font-extrabold text-gray-900 leading-tight">{tour.name}</p>
-
-          <div className="t2026-tour-meta flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
-            {durLabel && (
-              <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
-                <Clock size={13} className="text-brand" /> {durLabel}
-              </span>
-            )}
-            {dif && (
-              <span className={`inline-flex items-center gap-1.5 min-w-0 text-[12.5px] ${dif.texto}`}>
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dif.cor}`} />
-                <span className="truncate">{dif.label}</span>
-              </span>
-            )}
-            {!compartilhado && cap && (
-              <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
-                <Users size={13} className="text-gray-400" /> {t('toursPg.card.capacity', { count: cap })}
-              </span>
-            )}
-          </div>
-
-          {(tour.full_description || tour.short_description) && (
-            <p className="t2026-tour-desc text-[13px] text-gray-600 leading-relaxed mt-3 whitespace-pre-line">
-              {tour.full_description || tour.short_description}
-            </p>
-          )}
-
-          {/* Roteiro: o que está incluído e o que não está — para o cliente
-              conferir antes de mandar para o carrinho (buscado por id).
-              O invólucro não tem estilo próprio: no visual novo vira um cartão
-              só (as duas listas separadas por um tracejado). */}
-          {(tour.includes_text || tour.excludes_text) && (
-          <div className="t2026-tour-roteiro">
-          {tour.includes_text && (
-            <div className="t2026-tour-inc mt-4">
-              <p className="text-[12.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-emerald-500" /> {t('tourDetailPg.included')}
-              </p>
-              <ul className="mt-1.5 space-y-1">
-                {tour.includes_text.split(',').map((it, i) => (
-                  <li key={i} className="text-[12.5px] text-gray-600 flex items-start gap-2">
-                    <CheckCircle2 size={13} className="text-emerald-400 mt-0.5 shrink-0" /> {it.trim()}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {tour.excludes_text && (
-            <div className="t2026-tour-exc mt-3">
-              <p className="text-[12.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                <XCircle size={15} className="text-gray-400" /> {t('tourDetailPg.notIncluded')}
-              </p>
-              <ul className="mt-1.5 space-y-1">
-                {tour.excludes_text.split(',').map((it, i) => (
-                  <li key={i} className="text-[12.5px] text-gray-500 flex items-start gap-2">
-                    <XCircle size={13} className="text-gray-300 mt-0.5 shrink-0" /> {it.trim()}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          </div>
-          )}
-
-          {/* Pessoas: é o único dado que muda o preço mostrado aqui. O resto
-              (veículos, data, horário, saída) fica para o carrinho. */}
-          <div className="mt-4">
-            <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">
-              {t('toursPg.common.peopleWord')}
-            </p>
-            <div className="t2026-tour-people mt-1.5 inline-flex items-center gap-3 bg-gray-50 rounded-2xl px-2 py-1.5">
-              <button
-                onClick={() => onPeople(Math.max(1, people - 1))}
-                aria-label={t('a11y.lessPerson')}
-                className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center active:scale-95"
-              >
-                <Minus size={14} className="text-gray-600" />
-              </button>
-              {mode === 'shared' ? (<SharedPassengerInput value={people} onChange={onPeople} label={t('tourDetailPg.peopleLabel')} />) : (<span className="text-[16px] font-bold text-gray-900 w-6 text-center tabular-nums">{people}</span>)}
-              <button
-                onClick={() => onPeople(mode === 'shared' ? nextSharedPassengerCount(people) : people + 1)}
-                aria-label={t('a11y.morePerson')}
-                className="w-9 h-9 rounded-full bg-brand flex items-center justify-center active:scale-95"
-              >
-                <Plus size={14} className="text-white" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="t2026-tour-footer shrink-0 border-t border-gray-100 px-5 pt-3 flex items-center gap-3"
-          style={{ paddingBottom: 'calc(1.75rem + env(safe-area-inset-bottom))' }}
-        >
-          <div className="min-w-0">
-            <p className="text-[10.5px] text-gray-400 leading-none">
-              {precoLabel}
-            </p>
-            <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
-              {preco || entrada
-                ? `R$ ${(compartilhado ? preco * people : entrada.valor).toLocaleString('pt-BR')}`
-                : t('toursPg.card.onRequest')}
-            </p>
-          </div>
-          <button
-            onClick={onAdd}
-            className="t2026-tour-add flex-1 inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3.5 text-[14px] active:scale-[0.98] transition-transform"
-          >
-            {inCart ? <Check size={16} strokeWidth={3} /> : <ShoppingCart size={16} />}
-            {quoteOnly ? 'Solicitar cotação' : compartilhado ? t('toursPg.actions.continue') : t('toursPg.actions.addToCart')}
-          </button>
-        </div>
-      </div>
-    </>,
-    document.body,
-  )
-}
 
 /* ── Calendário (bottom sheet) ──────────────────────────────── */
 function DatePickerSheet({ value, onChange, onClose, minDate, seasons, highSeasonMonths }) {
@@ -512,7 +341,7 @@ export default function Tours({ visual2026 = false }) {
 
   /* ── Queries ──────────────────────────────────────────────── */
   const geo = getServiceQuery()
-  const { data: toursData, isLoading: toursLoading } = useQuery({
+  const { data: toursData, isLoading: toursLoading, refetch: refazerLista } = useQuery({
     queryKey: ['tours', region?.id],
     queryFn: () => api.getTours(geo),
     staleTime: 5 * 60 * 1000,
@@ -658,12 +487,16 @@ export default function Tours({ visual2026 = false }) {
   // longa nem "Incluído/Não incluído"; buscamos por id para o cliente ver o
   // roteiro inteiro antes de mandar para o carrinho.
   const { data: sheetTourDetail } = useQuery({
-    queryKey: ['tour', sheetTourId],
+    queryKey: ['tour', sheetTourId, region?.id],
     queryFn:  () => api.getTour(sheetTourId),
     enabled:  !!sheetTourId,
     staleTime: 5 * 60 * 1000,
   })
   const sheetTourFull = sheetTour ? { ...sheetTour, ...(sheetTourDetail || {}) } : null
+  // Lista antiga na memória: o passeio mudou (preço fixo ↔ sob cotação) depois
+  // que ela foi carregada, e o cartão ficava com o atalho de carrinho errado.
+  const listaVelha = !!sheetTour && !!sheetTourDetail && ehSobCotacao(sheetTour) !== ehSobCotacao(sheetTourDetail)
+  useEffect(() => { if (listaVelha) refazerLista() }, [listaVelha, refazerLista])
 
   // Nem todo passeio aceita os dois modos — o voo panorâmico, por exemplo, só
   // existe COMPARTILHADO. A tela abria sempre em "Privativo" e o toggle não
@@ -725,7 +558,7 @@ export default function Tours({ visual2026 = false }) {
   }, [cutoffMinDate]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: vehiclesData, isFetched: vehiclesFetched } = useQuery({
-    queryKey: ['tour-vehicles', selectedTour?.id],
+    queryKey: ['tour-vehicles', selectedTour?.id, region?.id],
     queryFn: () => api.getTourVehicles(selectedTour.id),
     enabled: !!selectedTour?.id && mode === 'private',
     staleTime: 30 * 1000,
@@ -1228,7 +1061,8 @@ export default function Tours({ visual2026 = false }) {
         inCart={sheetTourFull ? cartIds.has(sheetTourFull.id) : false}
         onClose={() => setSheetTourId(null)}
         onAdd={() => {
-          if (sheetTourFull && ehSobCotacao(sheetTourFull)) { setSheetTourId(null); navigate(linkCotacaoDoPasseio(sheetTourFull)); return }
+          // Sob cotação: o pedido abre com o número de pessoas já escolhido aqui.
+          if (sheetTourFull && ehSobCotacao(sheetTourFull)) { setSheetTourId(null); abrirCotacao(navigate, 'tour', sheetTourFull.id, { pessoas: people }); return }
           // Todo passeio passa pelo carrinho — privativo e compartilhado. O
           // modo é escolhido lá, junto dos veículos, porque é ele que decide
           // se há veículo a escolher.

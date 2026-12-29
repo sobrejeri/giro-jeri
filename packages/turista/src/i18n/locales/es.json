@@ -478,6 +478,23 @@
     }
   },
   "toursPg": {
+    "folha": {
+      "lerMais": "Leer más",
+      "lerMenos": "Leer menos",
+      "valor": "Precio",
+      "duracao": "Duración",
+      "dificuldade": "Dificultad",
+      "ate": "Hasta {{count}}",
+      "comoFunciona": "Cómo funciona la cotización",
+      "passo1": "Eliges la fecha y la hora",
+      "passo2": "Recibes el precio",
+      "passo3": "Solo pagas si aceptas",
+      "proximoPasso": "Eliges la fecha y la hora en el próximo paso.",
+      "pessoas": "Personas",
+      "quantas": "¿Cuántas van?",
+      "cadaUma": "{{valor}} por persona",
+      "noCarrinho": "Abrir en el carrito"
+    },
     "noToursCity": "Aún no tenemos paseos listos en {{city}}",
     "noToursCityHint": "Arma el recorrido a tu manera: recibes el precio y solo pagas si aceptas.",
     "askCustomTour": "Armar mi paseo",

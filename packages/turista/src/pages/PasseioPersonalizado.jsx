@@ -137,7 +137,7 @@ export default function PasseioPersonalizado() {
   // roteiro do catálogo fixo, sem editor duplicado no formulário. O cliente
   // escolhe veículo, serviços, data e pessoas; a cooperativa recebe o tour_id.
   const { data: passeio, isLoading: carregandoPasseio, isError: erroPasseio } = useQuery({
-    queryKey:  ['tour', passeioId],
+    queryKey:  ['tour', passeioId, region?.id],
     queryFn:   () => api.getTour(passeioId),
     enabled:   !!passeioId,
     staleTime: 5 * 60_000,

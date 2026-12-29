@@ -22,7 +22,8 @@ export function mapaDePrecosDaRota(regras = [], regionId = null) {
 }
 
 // `agencia`: a dona da loja em que a compra acontece. O valor que ela definiu para o
-// veículo nesta rota vale no lugar do preço da Turiva.
+// veículo nesta rota vale no lugar do preço da Turiva; na rota sob cotação, só ele vale.
+// No site oficial, MERCADO: o menor valor entre as agências.
 export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId = null, vehicles, agencia = null }) {
   if (!Array.isArray(vehicles) || vehicles.length === 0) {
     throw { status: 400, message: 'Selecione pelo menos um veículo para o translado.' }
@@ -38,7 +39,7 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
     return { id, quantity }
   })
   const { data: route, error: eRoute } = await db.from('transfer_routes')
-    .select('id, default_price, is_active, transfers ( modal )').eq('id', routeId).maybeSingle()
+    .select('*, transfers ( modal )').eq('id', routeId).maybeSingle()
   if (eRoute) throw eRoute
   if (!route || route.is_active === false) {
     throw { status: 404, message: 'Rota de translado não encontrada ou inativa.' }
@@ -53,9 +54,10 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
   ])
   if (eRules) throw eRules
   if (eVehicles) throw eVehicles
-  const precos = mapaDePrecosDaRota(rules || [], regionId)
-  const meus = (await precosProprios(agencia, 'transfer', [routeId], db)).get(routeId)
-  const temMatriz = (rules || []).length > 0
+  const cotada = !!agencia && route.quote_only === true && !route.owner_operator_id
+  const precos = mapaDePrecosDaRota(cotada ? [] : rules || [], regionId)
+  const meus = (await precosProprios(agencia, 'transfer', [routeId], db, regionId)).get(routeId)
+  const temMatriz = cotada || (rules || []).length > 0
   const catalogo = new Map((activeVehicles || []).map((v) => [v.id, v]))
   const modalidade = route.transfers?.modal || null
   let subtotal = 0

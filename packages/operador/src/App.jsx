@@ -10,7 +10,6 @@ import MinhaLoja from './pages/MinhaLoja'
 import MeuPlano from './pages/MeuPlano'
 import Manual from './pages/Manual'
 import Servicos from './pages/Servicos'
-import MeuCatalogo from './pages/MeuCatalogo'
 import Precos from './pages/Precos'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
@@ -59,6 +58,11 @@ function HomeRedirect() {
 }
 
 // Agência e vendedor usam o mesmo endereço, cada um com a sua tela.
+// O antigo "Meu catálogo": a aba do endereço (#cupons, #agenda…) continua valendo.
+function ParaServicos() {
+  return <Navigate to={'/servicos' + useLocation().hash} replace />
+}
+
 function PorConta({ agencia: Agencia, vendedor: Vendedor }) {
   return ehVendedor(useAuth().user) ? <Vendedor /> : <Agencia />
 }
@@ -122,9 +126,9 @@ export default function App() {
         <Route path="estacionamento/patio"        element={<EstacionamentoPainel section="patio" />} />
         <Route path="estacionamento/financeiro"   element={<EstacionamentoPainel section="financeiro" />} />
         <Route path="estacionamento/meu-local"    element={<EstacionamentoPainel section="meulocal" />} />
-        {/* Passeios, rotas e veículos agora ficam numa tela só (Serviços). */}
+        {/* Passeios, translados, veículos e o que a agência cria ficam numa tela só. */}
         <Route path="servicos"   element={<Servicos />} />
-        <Route path="catalogo"   element={<MeuCatalogo />} />
+        <Route path="catalogo"   element={<ParaServicos />} />
         <Route path="precos"     element={<Precos />} />
         <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
         <Route path="financeiro" element={<PorConta agencia={Financeiro} vendedor={MinhasVendas} />} />

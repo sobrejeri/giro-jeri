@@ -1,4 +1,4 @@
-// Formulários do "Meu catálogo" da agência. O dono nunca vem do cliente.
+// Formulários do que a agência cria (tela Serviços). O dono nunca vem do cliente.
 import { z } from 'zod';
 
 export const TIPOS_VEICULO = ['buggy', 'quadricycle', 'jardineira', 'hilux_4x4', 'hilux_sw4', 'utv_2', 'utv_4', 'van', 'boat', 'minibus', 'other'];

@@ -110,7 +110,7 @@ function MiniTourCard({ tour, isFav, onToggleFav, gradient, onClick }) {
 function RouteMiniCard({ route, gradient, onClick }) {
   const { t } = useTranslation()
   // Rota sob cotação (128): sem preço — o clique abre o translado personalizado.
-  const price = ehSobCotacao(route) ? 0 : (Number(route.default_price) || 0)
+  const price = ehSobCotacao(route) ? 0 : (Number(route.from_price ?? route.default_price) || 0)
   return (
     <button
       onClick={onClick}

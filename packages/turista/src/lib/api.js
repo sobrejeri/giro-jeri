@@ -96,9 +96,11 @@ const daLoja = () => (lojaAtual() ? '?loja=' + encodeURIComponent(lojaAtual()) :
 // Listas: na loja vêm também os serviços que a agência criou.
 const comLoja = (params) => (lojaAtual() ? { ...params, loja: lojaAtual() } : params)
 // Cidade escolhida no topo do site: diz ao servidor quais agências atendem.
-let cidadeEscolhida = null
+let cidadeEscolhida = (() => { try { return JSON.parse(localStorage.getItem('giro_region'))?.id || null } catch { return null } })()
 export const usarCidade = (id) => { cidadeEscolhida = id || null }
 const comCidade = (item) => (cidadeEscolhida ? { ...item, cidade_id: cidadeEscolhida } : item)
+// No site oficial, o preço do passeio é o menor entre as agências da cidade.
+const precoDaCidade = () => (!lojaAtual() && cidadeEscolhida ? '?region_id=' + cidadeEscolhida : '')
 const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
 // Cotação na loja só sai com a exclusividade garantida no servidor; sem ela, o
 // pedido iria para a fila de todas as agências.
@@ -313,13 +315,13 @@ export const api = {
     .then((r) => passeiosDaLoja(lembrarAgencia(r), limit)),
   getTour:         async (id)    => {
     if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
-    return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja()}`)))
+    return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja() || precoDaCidade()}`)))
   },
   // Na loja, os valores e a frota da agência (a tela Preços do painel dela).
-  getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`).then(veiculosDaLoja),
+  getTourVehicles: (id, regionId = lojaAtual() ? null : cidadeEscolhida) => request(`/api/tours/${id}/vehicles?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`).then(veiculosDaLoja),
   // Os que fazem o passeio (ou a rota) e não têm valor: o cliente pede a cotação.
   getTourVehiclesCotacao: (id, regionId) => semValorDe(`/api/tours/${id}`, regionId),
-  calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body: naLoja(body) }),
+  calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body: naLoja(comCidade(body)) }),
 
   // Transfers
   getTransfers:       (params = {}) => request(`/api/transfers?${new URLSearchParams(params)}`),

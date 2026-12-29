@@ -27,6 +27,7 @@ import { cancelExpiredUnpaidBookings } from '../services/bookingExpiry.js';
 import { reconciliarPagamentosDoCliente } from '../services/paymentReconcile.js';
 import { onPaymentApproved, getOperatorMp } from './payments.js';
 import { checkQuoteOnly } from '../services/sobCotacao.js';
+import { MERCADO } from '../services/precoDeMercado.js';
 
 const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
 
@@ -193,6 +194,8 @@ router.post('/', authenticate, async (req, res, next) => {
     const cotacaoErr = await checkQuoteOnly({
       service_type: body.service_type,
       service_id:   body.service_type === 'transfer' ? body.route_id : body.service_id,
+      agencia:      MERCADO,
+      regiao:       body.region_id,
     });
     if (cotacaoErr) return res.status(400).json({ error: cotacaoErr });
 
@@ -211,6 +214,7 @@ router.post('/', authenticate, async (req, res, next) => {
           vehicles:    body.vehicles || [],
           couponCode:  body.coupon_code,
           userId:      req.user.id,
+          agencia:     MERCADO,
         });
       } else {
         pricing = await calculateSharedTour({
@@ -220,6 +224,7 @@ router.post('/', authenticate, async (req, res, next) => {
           peopleCount: body.people_count,
           couponCode:  body.coupon_code,
           userId:      req.user.id,
+          agencia:     MERCADO,
         });
       }
     } else {
@@ -234,6 +239,7 @@ router.post('/', authenticate, async (req, res, next) => {
           vehicles:    body.vehicles || [],
           couponCode:  body.coupon_code,
           userId:      req.user.id,
+          agencia:     MERCADO,
         });
       } else if (body.quote_id) {
         // Transfer por cotação aceita

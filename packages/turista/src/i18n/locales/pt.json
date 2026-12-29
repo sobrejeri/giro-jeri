@@ -478,6 +478,23 @@
     }
   },
   "toursPg": {
+    "folha": {
+      "lerMais": "Ler mais",
+      "lerMenos": "Ler menos",
+      "valor": "Valor",
+      "duracao": "Duração",
+      "dificuldade": "Dificuldade",
+      "ate": "Até {{count}}",
+      "comoFunciona": "Como funciona a cotação",
+      "passo1": "Você informa a data e o horário",
+      "passo2": "Recebe o valor",
+      "passo3": "Só paga se aceitar",
+      "proximoPasso": "Data e horário você escolhe no próximo passo.",
+      "pessoas": "Pessoas",
+      "quantas": "Quantas vão no passeio?",
+      "cadaUma": "{{valor}} por pessoa",
+      "noCarrinho": "Abrir no carrinho"
+    },
     "noToursCity": "Ainda não temos passeios prontos em {{city}}",
     "noToursCityHint": "Monte o roteiro do seu jeito: você recebe o valor e só paga se aceitar.",
     "askCustomTour": "Montar meu passeio",

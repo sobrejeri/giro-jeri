@@ -31,7 +31,7 @@ export const resumoPlano = (id, comissao) => (id === 'completo' ? 'Pedidos de co
 export const comparacao = (comissao, sinal = false, valor = textoComissao(comissao) || 'Consulte') => [
   ['Loja com a sua marca', true, true],
   ['Cliente reserva e paga na sua loja', true, true],
-  ['Meu catálogo, caixa, clientes e agenda', true, true],
+  ['Serviços próprios, caixa, clientes e agenda', true, true],
   ['Vendedores ativos', '1', 'Sem limite'],
   ['Serviços com valor fixo', true, true],
   ['Pedidos de cotação, da sua loja e do site da Turiva', false, true],

@@ -71,7 +71,7 @@ operatorServices.get('/services', async (req, res, next) => {
 
 operatorServices.post('/services', async (req, res, next) => {
   try {
-    if (await semCotacao(req.user)) return res.status(409).json({ error: 'Este tipo de serviço é sob cotação, do plano Completo. Cadastre com valor fixo em Meu catálogo.' });
+    if (await semCotacao(req.user)) return res.status(409).json({ error: 'Este tipo de serviço é sob cotação, do plano Completo. Cadastre com valor fixo em Serviços.' });
     const parsed = servicoSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });
     const { photo_data, price_from, ...campos } = parsed.data;

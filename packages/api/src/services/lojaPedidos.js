@@ -7,10 +7,11 @@ import { lerLoja, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
-import { catalogoDaTuriva, lerTudo, preferenciasDa } from './escolhas.js';
+import { catalogoDaTuriva, donosDosServicos, lerTudo, preferenciasDa } from './escolhas.js';
 import { modaisDesligados, servicosDosModais } from './modalidades.js';
 import { PESSOA, precosProprios, serve, veiculosComAEscolha } from './precosAgencia.js';
-import { cotacoesDesligadas } from './servicoDesligado.js';
+import { cotacoesDesligadas, trechosDoGrupo } from './servicoDesligado.js';
+import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, REGIAO_FORA } from './regionScope.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -103,6 +104,8 @@ async function veiculosSemValor(dono, [passeios, rotas], db) {
 // acrescentou faz. `comPrecos: false` = só a tela Serviços (é o que a de Preços lista).
 // No plano Completo: `comCotacao`, os serviços com veículo da frota dela sem valor; e
 // `soCotacao`, os que só têm esses (não dá para reservar na hora, só pedir o valor).
+// O contrário é `fixados`: sob cotação no catálogo e com valor que a agência definiu
+// (id → o menor deles). Na loja dela saem com preço fixo, em qualquer plano.
 export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true } = {}) {
   const [prefs, restritos, frota, meus] = await Promise.all([
     preferenciasDa(operatorId, db).catch((e) => { console.error('[loja] preferências:', e?.message); return null; }),
@@ -112,6 +115,7 @@ export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true }
   ]);
   if (!prefs) return null;
   await aplicarEscolhas(frota, meus, db);
+  const comPreco = await cotadosComPreco(meus, db);
   const semValor = await semCotacao(operatorId, db) ? new Map() : await veiculosSemValor(operatorId, meus, db);
   const de = (tipo, ligado) => prefs.filter((p) => p.entity_type === tipo && (p.is_active !== false) === ligado).map((p) => p.entity_id);
   const liberados = new Set(de('vehicle', true));
@@ -135,7 +139,24 @@ export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true }
   // Sem veículo com valor; o passeio que nunca teve nenhum só conta se não sai no compartilhado.
   const soCotacao = [...parados.filter((k) => cota.has(k)), ...comCotacao.filter((k) => !frota.has(k) && semValor.get(k).sozinho)].map(id);
   return { passeios: juntar(de('tour', false), doMeio.passeios, semFrota('tour')), rotas: juntar(de('transfer', false), doMeio.rotas, semFrota('transfer')),
-    veiculos, doMeio: juntar(doMeio.passeios, doMeio.rotas), comCotacao: comCotacao.map(id), soCotacao };
+    veiculos, doMeio: juntar(doMeio.passeios, doMeio.rotas), comCotacao: comCotacao.map(id), soCotacao,
+    fixados: Object.fromEntries(comPreco.map(([s, l]) => [s, l.filter(([v]) => v === PESSOA || !semVeiculo.has(v)).map(([, preco]) => preco)]).filter(([, l]) => l.length).map(([s, l]) => [s, Math.min(...l)])) };
+}
+// Serviços sob cotação da Turiva em que a agência pôs preço: [serviço, [[veículo | pessoa, valor]]].
+// Opcional (guia) não conta: sozinho não vende o serviço.
+async function cotadosComPreco([passeios, rotas], db) {
+  if (!passeios.size && !rotas.size) return [];
+  const doAr = new Set((await lerTudo(() => db.from('vehicles').select('id, is_transport').eq('is_active', true))).filter((v) => v.is_transport !== false).map((v) => v.id)), saida = [];
+  for (const [tabela, meus] of [['tours', passeios], ['transfer_routes', rotas]]) {
+    const ids = [...meus].filter(([, m]) => [...m.values()].some((p) => p.ativo && p.preco > 0)).map(([id]) => id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await db.from(tabela).select('*').eq('quote_only', true).in('id', ids.slice(i, i + 100));
+      if (error?.code === '42703') break; // banco sem a marca de cotação
+      if (error) throw error;
+      for (const s of data || []) if (!s.owner_operator_id) saida.push([s.id, [...meus.get(s.id)].filter(([v, p]) => p.ativo && p.preco > 0 && (v === PESSOA ? s.is_shared_enabled : doAr.has(v))).map(([v, p]) => [v, p.preco])]);
+    }
+  }
+  return saida;
 }
 // Passeio que também sai no compartilhado não some por ter os veículos desligados: a
 // agência só deixou de oferecer o privativo.
@@ -157,18 +178,20 @@ async function aplicarEscolhas(frota, [passeios, rotas], db) {
 /** Loja que ainda não passou pela etapa da frota: nada da Turiva aparece nela. */
 export async function nadaNaLoja(db = supabase) {
   const [turiva, veiculos] = await Promise.all([catalogoDaTuriva(db), lerTudo(() => db.from('vehicles').select('id, owner_operator_id').is('owner_operator_id', null))]);
-  return { ...turiva, veiculos: veiculos.map((v) => v.id), doMeio: [], comCotacao: [], soCotacao: [] };
+  return { ...turiva, veiculos: veiculos.map((v) => v.id), doMeio: [], comCotacao: [], soCotacao: [], fixados: {} };
 }
 
 /** Serviço de valor fixo que, na loja desta agência, só sai por cotação. */
 export const SO_NA_LOJA = { quote_only: true, so_na_loja: true };
+/** E o contrário: sob cotação no catálogo, com preço da agência na loja dela. */
+export const FIXO_NA_LOJA = { quote_only: false, fixo_na_loja: true };
 
 // Catálogo de passeios da Turiva visto pela agência: `na_loja` = ligado em
 // Serviços e com veículo na frota (no plano Essencial, só os de valor fixo); o de modalidade desligada nem
 // entra na lista, como na tela Serviços. `ordem` é a arrumação feita
 // em "Minha loja"; o que não está nela segue a ordem do catálogo. `preco_na_loja` é o
 // valor por pessoa que ela definiu (senão, o da Turiva). `so_na_loja`: tem preço no
-// catálogo, mas a frota dela só faz sob cotação.
+// catálogo, mas a frota dela só faz sob cotação. `fixo_na_loja`: o contrário.
 export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } = {}) {
   const montar = () => db.from('tours').select('*').eq('is_active', true);
   const ler = (q) => q.order('display_order', { ascending: true });
@@ -177,8 +200,8 @@ export async function passeiosDaLoja(operatorId, { ordem, fora, db = supabase } 
   if (error?.code === '42703') ({ data, error } = await ler(montar()));
   if (error) throw error;
   const off = new Set(desligado?.passeios), cota = new Set(desligado?.soCotacao), semMeio = new Set(desligado?.doMeio), lugar = new Map((ordem || []).map((id, i) => [id, i]));
-  const pos = (t) => lugar.get(t.id) ?? Infinity;
-  return (await filtrarPasseiosDaRegiao(db, { id: operatorId, user_type: 'operator' }, data)).filter((t) => !semMeio.has(t.id)).map((t) => ({ ...t, ...(cota.has(t.id) ? SO_NA_LOJA : {}), na_loja: !off.has(t.id) && !(soFixos && t.quote_only), preco_na_loja: t.is_shared_enabled === false ? t.shared_price_per_person : meus.get(t.id)?.get(PESSOA)?.preco ?? t.shared_price_per_person }))
+  const pos = (t) => lugar.get(t.id) ?? Infinity, fixados = desligado?.fixados || {};
+  return (await filtrarPasseiosDaRegiao(db, { id: operatorId, user_type: 'operator' }, data)).filter((t) => !semMeio.has(t.id)).map((t) => ({ ...t, ...(cota.has(t.id) ? SO_NA_LOJA : fixados[t.id] ? FIXO_NA_LOJA : {}), na_loja: !off.has(t.id) && !(soFixos && t.quote_only && !fixados[t.id]), preco_na_loja: fixados[t.id] ? meus.get(t.id)?.get(PESSOA)?.preco ?? fixados[t.id] : t.is_shared_enabled === false ? t.shared_price_per_person : meus.get(t.id)?.get(PESSOA)?.preco ?? t.shared_price_per_person }))
     .sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b)));
 }
 
@@ -188,7 +211,7 @@ export function rotasElegiveisLoja(rotas, veiculos, regras, fora, soFixos){
   const frota=veiculos.filter(v=>v.is_active!==false&&v.is_transport!==false&&v.is_transfer_allowed!==false&&!frotaOff.has(v.id));
   if(!frota.length)return [];
   return rotas.filter(r=>{
-    if(r.is_active===false||off.has(r.id)||(soFixos&&r.quote_only))return false;
+    if(r.is_active===false||off.has(r.id)||(soFixos&&r.quote_only&&!fora.fixados?.[r.id]))return false;
     const permitidos=new Set(frota.filter(v=>!r.modal||v.modal===r.modal).map(v=>v.id));
     if(!permitidos.size)return false;
     if(cota.has(r.id))return true;
@@ -358,6 +381,27 @@ export async function donosDosPedidos(tipo, ids, db = supabase) {
 
 // Das cotações do site oficial, as que já são assunto da agência: ela respondeu,
 // ou o pedido é de um serviço que ela criou.
+// Rota que uma agência criou, pedida no site oficial: a cotação é só dela.
+// Map(cotacao.id → agência). Na ida e volta só a ida guarda a rota; a volta
+// acompanha. Sem as colunas (migração pendente), ninguém é dono.
+export async function criadoresDasCotacoes(ids, db = supabase) {
+  const criou = new Map(), lista = [...new Set((ids || []).filter(Boolean))];
+  if (!lista.length) return criou;
+  const pares = await trechosDoGrupo(lista, db), rotas = new Map(), todas = [...new Set([...lista, ...pares.map((p) => p.quote_id)])];
+  for (let i = 0; i < todas.length; i += 100) {
+    const { data, error } = await db.from('transfer_quotes').select('id, route_id').in('id', todas.slice(i, i + 100)).not('route_id', 'is', null);
+    if (error?.code === '42703') return criou;
+    if (error) throw error;
+    for (const q of data || []) rotas.set(q.id, q.route_id);
+  }
+  const donos = await donosDosServicos([...new Set(rotas.values())].map((service_id) => ({ service_type: 'transfer', service_id })), db);
+  for (const [id, rota] of rotas) { const d = donos.get(`transfer:${rota}`); if (d) criou.set(id, d); }
+  const doGrupo = new Map(pares.filter((p) => criou.has(p.quote_id)).map((p) => [p.group_id, criou.get(p.quote_id)]));
+  for (const p of pares) if (doGrupo.has(p.group_id)) criou.set(p.quote_id, doGrupo.get(p.group_id));
+  return criou;
+}
+export const criadorDaCotacao = async (id, db = supabase) => (await criadoresDasCotacoes([id], db)).get(id) || null;
+
 async function cotacoesDela(tipo, ids, operatorId, db) {
   const sim = new Set(), passeio = tipo === 'passeio';
   for (let i = 0; i < ids.length; i += 100) {
@@ -373,13 +417,16 @@ async function cotacoesDela(tipo, ids, operatorId, db) {
 
 // Lista do painel: tira os pedidos das outras lojas e marca os da própria. No
 // plano Essencial a fila geral de cotações não aparece: só o que já é dela. E o
-// passeio ou a rota que ela desligou em Serviços também não.
+// passeio ou a rota que ela desligou em Serviços também não. A rota que uma agência
+// criou, só ela vê (a do passeio é conferida em tourQuotes.js).
 export async function pedidosVisiveis(tipo, linhas, user, db = supabase) {
   const donos = await donosDosPedidos(tipo, (linhas || []).map((q) => q.id), db);
   let ficam = (linhas || []).filter((q) => !donos.has(q.id) || user.user_type === 'admin' || donos.get(q.id) === user.id);
+  const criou = tipo === 'translado' ? await criadoresDasCotacoes(ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), db) : new Map();
+  if (criou.size) ficam = ficam.filter((q) => podeVerCotacao(criou.get(q.id), user));
   if (await semCotacao(user, db)) {
     const dela = await cotacoesDela(tipo, ficam.filter((q) => !donos.has(q.id)).map((q) => q.id), user.id, db);
-    ficam = ficam.filter((q) => donos.has(q.id) || dela.has(q.id));
+    ficam = ficam.filter((q) => donos.has(q.id) || dela.has(q.id) || criou.get(q.id) === user.id);
   }
   if (user.user_type === 'operator') {
     const fora = await cotacoesDesligadas(tipo, ficam.filter((q) => !donos.has(q.id) && q.status === 'pending_quote').map((q) => q.id), user.id, db);

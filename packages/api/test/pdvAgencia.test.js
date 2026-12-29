@@ -74,7 +74,7 @@ test('Operações no celular: semana como seletor e resumo no cartão escuro', (
 })
 
 test('Serviços numa tela só e painel Empresa do admin dentro do menu', () => {
-  const sv = ler('../../operador/src/pages/Servicos.jsx')
+  const sv = ler('../../operador/src/components/catalogo/ServicosTuriva.jsx')
   assert.match(sv, /api\.setPreference\(tipo, id, ligar\)/)
   assert.match(sv, /mut\.mutate\(\{ tipo: 'transfer'/, "rota usa entity_type 'transfer' (o banco recusa outro)")
   const app = ler('../../operador/src/App.jsx')

@@ -16,22 +16,22 @@ export function Situacao({ item }) {
 }
 
 const icone = 'grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-gray-200 text-gray-600 disabled:opacity-40'
-/** Linha da lista: foto, nome, detalhe, situação e ações. */
-export function Item({ nome, detalhe, foto, Icone, etiqueta, aviso, ativo, onAtivo, onEditar, onApagar, ocupado }) {
-  return <li className="rounded-2xl border border-gray-200 bg-white p-3">
+/** Linha da lista (ou cartão da fileira): foto, nome, detalhe, situação e ações. */
+export function Item({ como: El = 'li', className = '', nome, detalhe, foto, Icone, etiqueta, aviso, ativo, onAtivo, onEditar, onApagar, ocupado }) {
+  return <El className={'rounded-2xl border border-gray-200 bg-white p-3 ' + className}>
     <div className="flex gap-3">
       <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-gray-100 text-gray-400">{foto ? <img src={foto} alt="" className="h-full w-full object-cover"/> : Icone && <Icone size={22} aria-hidden="true"/>}</div>
       <div className="min-w-0 flex-1"><p className="line-clamp-2 text-[15px] font-bold leading-snug text-gray-900">{nome}</p>
         <p className="text-[13px] text-gray-500">{detalhe}</p>{etiqueta && <div className="mt-1">{etiqueta}</div>}</div>
     </div>
     {aviso && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-[12px] text-red-700">{aviso}</p>}
-    <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3">
+    <div className={'flex items-center gap-2 border-t border-gray-100 pt-3 ' + (El === 'li' ? 'mt-3' : 'mt-auto')}>
       {onAtivo ? <button type="button" role="switch" aria-checked={ativo} aria-label={nome + (ativo ? ': ligado' : ': desligado')} disabled={ocupado} onClick={() => onAtivo(!ativo)} className="mr-auto inline-flex h-10 items-center gap-2 text-[13px] font-semibold text-gray-700 disabled:opacity-60">
         <span aria-hidden="true" className={'relative h-6 w-11 rounded-full transition-colors ' + (ativo ? 'bg-emerald-600' : 'bg-gray-300')}><span className={'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ' + (ativo ? 'left-[22px]' : 'left-0.5')}/></span>{ativo ? 'Ligado' : 'Desligado'}</button> : <span className="mr-auto"/>}
       <button type="button" onClick={onEditar} aria-label={'Editar ' + nome} className={icone}><Pencil size={16}/></button>
       <button type="button" onClick={onApagar} disabled={ocupado} aria-label={'Apagar ' + nome} className={icone}><Trash2 size={16}/></button>
     </div>
-  </li>
+  </El>
 }
 
 export function Vazio({ Icone, texto, botao, onClick }) {

@@ -330,7 +330,7 @@ export const api = {
   updateMyService: (id, body) => request('/api/operator/services/' + id, { method: 'PATCH', body }),
   deleteMyService: (id)       => request('/api/operator/services/' + id, { method: 'DELETE' }),
 
-  // Meu catálogo: tudo o que a agência cria (tipo = passeios, rotas, veiculos, temporadas, cupons)
+  // Tudo o que a agência cria, na tela Serviços (tipo = passeios, rotas, veiculos, temporadas, cupons)
   getCatalogo:     ()               => request('/api/operator/catalogo'),
   salvarCatalogo:  (tipo, id, body) => request(`/api/operator/catalogo/${tipo}${id ? '/' + id : ''}`, { method: id ? 'PUT' : 'POST', body }),
   ativarCatalogo:  (tipo, id, ativo) => request(`/api/operator/catalogo/${tipo}/${id}/ativo`, { method: 'POST', body: { ativo } }),

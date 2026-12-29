@@ -219,7 +219,7 @@ export function abaixoDoMinimo(i, item, max) {
   const s = item.servico, dele = aVenda(item).filter((x) => x.veiculo.name === i.veiculo).map((x) => x.preco), veiculo = dele.length ? Math.min(...dele) : null;
   // [valor de tabela, quanto a venda cobrou]; vendido por veículo, só vale o dele.
   const refs = [...(item.pessoa > 0 && !i.porVeiculo ? [[item.pessoa, i.preco]] : []), ...(veiculo > 0 ? [[veiculo, i.porVeiculo ? i.preco : i.total]] : [])];
-  if (!refs.length) refs.push([item.propria ? s.price_from_hint ?? s.default_price : s.default_price == null ? null : menorNaLoja(item) ?? s.default_price, i.preco]);
+  if (!refs.length) refs.push([item.cotada ? menorNaLoja(item) : item.propria ? s.price_from_hint ?? s.default_price : s.default_price == null ? null : menorNaLoja(item) ?? s.default_price, i.preco]);
   const minimos = refs.map(([tabela, cobrado]) => [precoMinimo(tabela, max), Number(cobrado)]).filter(([m]) => m !== null);
   return minimos.length && minimos.every(([m, cobrado]) => cobrado < m) ? minimos[minimos.length - 1][0] : null;
 }
@@ -330,6 +330,7 @@ router.get('/catalogo', async (req, res, next) => {
       if (!t) continue;
       Object.assign(i, { pessoa: t.pessoa ?? null, a_partir: menorNaLoja(t, desligado?.veiculos) });
       if (i.origem !== 'proprio' && !deRota.has(i.id)) i.price = t.pessoa ?? null;
+      else if (t.cotada) i.price = i.a_partir; // sob cotação: só o valor da agência
     }
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
     res.json(itens.filter((i) => !semMeio.has(i.id)).sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
@@ -372,6 +373,7 @@ router.get('/opcoes', async (req, res, next) => {
       if (!t) continue;
       Object.assign(s, { pessoa: t.pessoa ?? null, a_partir: menorNaLoja(t, desligado?.veiculos) });
       if (!t.propria && !deRota.has(s.id)) s.preco = t.pessoa ?? null;
+      else if (t.cotada) s.preco = s.a_partir;
     }
     res.json({
       precos,

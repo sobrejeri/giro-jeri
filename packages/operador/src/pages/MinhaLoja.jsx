@@ -10,7 +10,7 @@ import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
 import PasseiosDaLoja, { ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
 import RegioesAtendimento from '../components/RegioesAtendimento'
-import Servicos from './Servicos'
+import ServicosTuriva, { EscolhaDosServicos } from '../components/catalogo/ServicosTuriva'
 import { regioesDoCatalogo } from '../lib/configuracaoCatalogo'
 import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
@@ -246,7 +246,7 @@ export default function MinhaLoja() {
     <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
   </>
   const listaPasseios = (!porServicos || !personalizada) && <PasseiosDaLoja escolher={!porServicos} catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
-  const criarServicos = catalogo.data?.available ? <Link to="/catalogo" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
+  const criarServicos = catalogo.data?.available ? <Link to="/servicos" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
             <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
             <ChevronRight size={18} className="shrink-0 text-white/50" aria-hidden="true"/>
@@ -266,8 +266,8 @@ export default function MinhaLoja() {
     { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.estados.join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
     { titulo: 'Frota e serviços opcionais', feita: frotaOk, ok: frotaPronta && !naFrota, falta: 'Ligue uma modalidade e marque pelo menos um veículo para continuar.', resumo: 'Frota conferida',
       conteudo: zerar.isError ? <div className="rounded-xl bg-red-50 p-4"><p role="alert" className="text-sm font-semibold text-red-700">Não foi possível abrir a escolha da frota.</p><button type="button" onClick={() => zerar.mutate()} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>
-        : naFrota ? <PageSpinner/> : <Servicos embutido somenteFrota onPronto={setFrotaPronta}/> },
-    { titulo: personalizada?'Passeios e translados':'Passeios', feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<Servicos embutido/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+        : naFrota ? <PageSpinner/> : <ServicosTuriva somenteFrota onPronto={setFrotaPronta}/> },
+    { titulo: personalizada?'Passeios e translados':'Passeios', feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<EscolhaDosServicos/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
   const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }

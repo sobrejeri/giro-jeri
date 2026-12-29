@@ -478,6 +478,23 @@
     }
   },
   "toursPg": {
+    "folha": {
+      "lerMais": "Read more",
+      "lerMenos": "Read less",
+      "valor": "Price",
+      "duracao": "Duration",
+      "dificuldade": "Difficulty",
+      "ate": "Up to {{count}}",
+      "comoFunciona": "How the quote works",
+      "passo1": "You choose the date and time",
+      "passo2": "You receive the price",
+      "passo3": "You only pay if you accept",
+      "proximoPasso": "You choose the date and time in the next step.",
+      "pessoas": "People",
+      "quantas": "How many are going?",
+      "cadaUma": "{{valor}} per person",
+      "noCarrinho": "Open in cart"
+    },
     "noToursCity": "We don't have ready-made tours in {{city}} yet",
     "noToursCityHint": "Build your own itinerary: you get a price and only pay if you accept it.",
     "askCustomTour": "Build my tour",

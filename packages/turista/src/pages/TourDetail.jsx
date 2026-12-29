@@ -146,7 +146,7 @@ export default function TourDetail() {
   const [showOriginPicker, setShowOriginPicker] = useState(false)
 
   const { data: tour, isLoading } = useQuery({
-    queryKey: ['tour', id],
+    queryKey: ['tour', id, region?.id],
     queryFn:  () => api.getTour(id),
   })
 

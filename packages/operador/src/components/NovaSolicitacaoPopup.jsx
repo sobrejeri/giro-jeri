@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
-import { rotuloServicoProprio } from '../lib/servicoProprio'
+import { rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { pessoas } from '../lib/textos'
@@ -58,9 +58,9 @@ const gravarDispensadas = (ids) => gravarLista(CHAVE_DISPENSADAS, ids)
 const fmtBRL = (v) =>
   `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
-// Pedido do site oficial para um serviço que esta agência criou.
+// Pedido do site oficial que esta agência recebe primeiro: ela criou o serviço ou tem o menor preço.
 function AvisoServicoProprio({ item }) {
-  if (!item?.servico_proprio) return null
+  if (!temPrioridade(item)) return null
   return <p className="rounded-xl bg-brand/10 px-3 py-2.5 text-center text-[13px] font-bold text-brand">{rotuloServicoProprio(item)}</p>
 }
 
