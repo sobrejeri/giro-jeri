@@ -82,7 +82,7 @@ const mpGate=async()=>null,pagamentoPendenteGate=async()=>null,serviceLabel=x=>x
 const notifyUser=({bookingId})=>notifications.push(['mock-accepted',bookingId]);
 const notifyClientBookingAccepted=async(db,b)=>notifications.push(['mock-accepted-phone',b.id]);
 const payoutsModule={modalDaReserva:async()=>null};
-const partnerModule={},affiliateModule={},embarqueDoPasseio=async()=>null,embarquesDosPasseios=async()=>new Map();
+const partnerModule={},affiliateModule={},embarquesDoPasseio=async()=>[],embarqueDoPedido=()=>null,embarquesDosPasseios=async()=>new Map();
 const insertBookingVehicles=async()=>{throw Error('shared request attempted to insert vehicles')};
 const notifyOperatorsNewBooking=async(db,b)=>notifications.push(['mock-whatsapp',b.id]),notifyOperatorsAndAdmin=b=>notifications.push(['mock-app',b.bookingId]);const fmtDateBR=s=>s;
 const mensagemDeValidacao=e=>e.message;

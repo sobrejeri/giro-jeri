@@ -3,6 +3,7 @@ import { useQuery, useMutation } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import Modal from '../ui/Modal'
 import LocalEmbarque from './LocalEmbarque'
+import { erroNosEmbarques } from '../../../../api/src/lib/embarque.js'
 const campo = 'mt-1 w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-2.5 text-base text-gray-100'
 const tipos = { buggy:'Buggy',quadricycle:'Quadriciclo',utv_2:'UTV 2 lugares',utv_4:'UTV 4 lugares',jardineira:'Jardineira',hilux_4x4:'Hilux 4x4',hilux_sw4:'Hilux SW4',van:'Van',minibus:'Micro-ônibus',boat:'Barco ou lancha',other:'Outro' }
 const nomes = {passeio:'passeio',rota:'translado',veiculo:'veículo ou opcional'}
@@ -11,7 +12,7 @@ const Rotulo = ({t,children}) => <label className="block text-sm font-semibold t
 
 function inicial(item,tipo,podeEmbarque) {
   const horarios={min_advance_hours:item.min_advance_hours??'',booking_cutoff_time:item.booking_cutoff_time||'',service_window_start:item.service_window_start||'',service_window_end:item.service_window_end||''}
-  if(tipo==='passeio')return {name:item.name,category_id:item.category_id||'',short_description:item.short_description||'',full_description:item.full_description||'',duration_hours:item.duration_hours??'',max_people:item.max_people??'',includes_text:item.includes_text||'',excludes_text:item.excludes_text||'',cancellation_policy_text:item.cancellation_policy_text||'',sob_cotacao:!!item.sob_cotacao,privativo:!!item.privativo,compartilhado:!!item.compartilhado,preco_pessoa:item.preco_pessoa??'',preco_a_partir:item.sob_cotacao?item.preco_a_partir??'':'',...(podeEmbarque?{embarque:item.embarque||null}:{}),...horarios}
+  if(tipo==='passeio')return {name:item.name,category_id:item.category_id||'',short_description:item.short_description||'',full_description:item.full_description||'',duration_hours:item.duration_hours??'',max_people:item.max_people??'',includes_text:item.includes_text||'',excludes_text:item.excludes_text||'',cancellation_policy_text:item.cancellation_policy_text||'',sob_cotacao:!!item.sob_cotacao,privativo:!!item.privativo,compartilhado:!!item.compartilhado,preco_pessoa:item.preco_pessoa??'',preco_a_partir:item.sob_cotacao?item.preco_a_partir??'':'',...(podeEmbarque?{locais:item.embarque?[item.embarque,...(item.outros_embarques||[])]:[]}:{}),...horarios}
   if(tipo==='rota')return {origin_name:item.origin_name,destination_name:item.destination_name,description:item.description||'',sob_cotacao:!!item.sob_cotacao,...horarios}
   return {name:item.name,vehicle_type:item.vehicle_type||'other',description:item.description||'',seat_capacity:item.seat_capacity??'',luggage_capacity:item.luggage_capacity??'',modal:item.modal||'terrestre',opcional:!!item.opcional,passeios:item.passeios!==false,translados:item.translados!==false}
 }
@@ -34,6 +35,12 @@ function Form({data,tipo,onClose,onSaved,onSaving}) {
     if(usaPrecos&&faltantes.length){setErro('Remova os veículos incompatíveis antes de salvar.');return}
     let dados={...f}
     for(const k of ['duration_hours','max_people','min_advance_hours','preco_pessoa','preco_a_partir','seat_capacity','luggage_capacity']) if(k in dados) dados[k]=number(dados[k])
+    if(f.locais){
+      const falta=erroNosEmbarques(f.locais)
+      if(falta){setErro(falta);return}
+      delete dados.locais;dados.embarque=f.locais[0]||null
+      if(data.varios_embarques)dados.outros_embarques=f.locais.slice(1)
+    }
     if(tipo!=='veiculo'){
       dados.veiculos=usaPrecos?Object.entries(precos).filter(([,p])=>p!=='').map(([id,p])=>({id,preco:Number(p)})):[]
       if(tipo==='passeio'){
@@ -68,7 +75,7 @@ function Form({data,tipo,onClose,onSaved,onSaving}) {
       {disponiveis.map(v=><div key={v.id} className="flex flex-wrap items-center justify-between gap-2"><label className="min-w-0 flex-1 text-sm text-gray-300" htmlFor={'preco-'+v.id}>{v.nome}{v.opcional?' · opcional':v.pendente?' · aguardando aprovação':''}</label><input id={'preco-'+v.id} value={precos[v.id]??''} onChange={e=>setPrecos(x=>({...x,[v.id]:e.target.value}))} type="number" min=".01" max="99999" step=".01" placeholder="R$" className="w-28 rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-base text-gray-100"/></div>)}
       {faltantes.map(id=><p key={id} className="text-xs text-amber-300">Veículo anteriormente selecionado não está mais disponível. <button type="button" onClick={()=>setPrecos(x=>({...x,[id]:''}))} className="underline">Remover da oferta</button></p>)}</div>}
       </fieldset>
-      {tipo==='passeio'&&data.embarque&&<LocalEmbarque valor={f.embarque} onChange={v=>set('embarque',v)}/>}
+      {tipo==='passeio'&&data.embarque&&<LocalEmbarque locais={f.locais} varios={data.varios_embarques} onChange={v=>set('locais',v)}/>}
       <fieldset className="grid gap-3 rounded-xl border border-gray-700 p-3 sm:grid-cols-2"><legend className="px-1 font-semibold text-gray-200">Horários e antecedência</legend>{txt('min_advance_hours','Antecedência mínima (horas)',{type:'number',min:0,max:720})}{txt('booking_cutoff_time','Limite para o mesmo dia',{type:'time'})}{txt('service_window_start','Primeira saída',{type:'time'})}{txt('service_window_end','Última saída',{type:'time'})}</fieldset>
     </>}
     {erro&&<p role="alert" className="rounded-lg bg-red-900/30 p-3 text-sm text-red-300">{erro}</p>}

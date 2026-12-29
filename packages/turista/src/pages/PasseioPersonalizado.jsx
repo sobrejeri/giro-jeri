@@ -27,7 +27,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { aceitaCotacao } from '../lib/lojaAberta'
 import { roteiroDoPasseio, precisaDePartida } from '../lib/roteiroFixoPasseio'
-import { embarqueDe } from '../lib/embarqueFixo'
+import { embarquesDe, embarqueUnico } from '../lib/embarqueFixo'
+import EscolherEmbarque from '../components/EscolherEmbarque'
 import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
@@ -154,6 +155,7 @@ export default function PasseioPersonalizado() {
     staleTime: 5 * 60_000,
   })
   const pedePartida = precisaDePartida(passeio)
+  const variosLocais = embarquesDe(passeio).length > 1
   const roteiroFixo = useMemo(
     () => roteiroDoPasseio(passeio, { nome: origin, lat: originMeta?.lat, lon: originMeta?.lon }),
     [passeio, origin, originMeta],
@@ -495,8 +497,12 @@ export default function PasseioPersonalizado() {
               </section>
             )}
 
-            {/* Local de embarque do cadastro; sem ele, o cliente diz de onde sai. */}
-            <PontoDeEmbarque embarque={embarqueDe(passeio)} />
+            {/* Local de embarque do cadastro; com vários, o cliente escolhe; sem nenhum, diz de onde sai. */}
+            <PontoDeEmbarque embarque={embarqueUnico(passeio)} />
+            {variosLocais && (
+              <EscolherEmbarque opcoes={embarquesDe(passeio)} valor={origin} className="rounded-2xl border border-gray-100 bg-white p-4"
+                onChange={(e) => { setOrigin(e.nome); setOriginMeta(e.lat != null ? { lat: e.lat, lon: e.lon } : null) }} />
+            )}
             {pedePartida && (
               <section className="bg-white rounded-2xl border border-gray-100 relative overflow-visible">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">Onde buscamos você?</p>
@@ -758,6 +764,7 @@ export default function PasseioPersonalizado() {
                     : !token && !contatoCompleto(contatoNome, contatoTel) ? 'Informe seu nome e WhatsApp para receber a cotação.'
                     : !prazo.ok ? prazo.error
                     : pedePartida && !roteiroFixo ? 'Informe onde buscamos você para pedir a cotação.'
+                    : variosLocais && !roteiroFixo ? 'Escolha o local de embarque para pedir a cotação.'
                     : passeioId && !roteiroFixo ? 'Aguarde o carregamento do passeio para pedir a cotação.'
                     : 'Informe o ponto de partida para pedir a cotação.'}
                 </p>

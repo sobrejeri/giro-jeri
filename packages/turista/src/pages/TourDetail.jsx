@@ -15,7 +15,8 @@ import ServicosAdicionais from '../components/ServicosAdicionais'
 import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
 import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
-import { embarqueDe } from '../lib/embarqueFixo'
+import { embarqueEscolhido, embarquesDe, embarqueUnico } from '../lib/embarqueFixo'
+import EscolherEmbarque from '../components/EscolherEmbarque'
 import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import TourReviews from '../components/TourReviews'
 import { useMoeda } from '../lib/moeda'
@@ -154,7 +155,11 @@ export default function TourDetail() {
   // Ponto de embarque FIXO (migração 124 — ex.: heliponto). O servidor já grava
   // esse local na reserva, ignorando o que o cliente escolhe; a tela precisa
   // dizer isso ANTES: mostra o ponto e não pede "local de saída".
-  const embarqueFixo = embarqueDe(tour)
+  const embarqueFixo = embarqueUnico(tour)
+  // Sai de mais de um lugar: o cliente escolhe um dos cadastrados.
+  const locais = embarquesDe(tour), variosLocais = locais.length > 1
+  const localEscolhido = embarqueEscolhido(locais, origin?.name)
+  const [faltaLocal, setFaltaLocal] = useState(false)
   useEffect(() => {
     if (!embarqueFixo) return
     setOrigin({ name: embarqueFixo.nome, latitude: embarqueFixo.lat, longitude: embarqueFixo.lon })
@@ -257,6 +262,11 @@ export default function TourDetail() {
       navigate('/login', { state: { from: `/passeios/${id}` } })
       return
     }
+    if (variosLocais && !localEscolhido) {
+      setFaltaLocal(true)
+      document.getElementById('escolher-embarque')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
     if (!origin) { setShowOriginPicker(true); return }
 
     if (mode === 'shared') {
@@ -274,7 +284,7 @@ export default function TourDetail() {
           people_count:          people,
           price_per_person:      pricePerPerson,
           origin_text:           origin.name,
-          embarque:              embarqueFixo || undefined,
+          embarque:              embarqueFixo || localEscolhido || undefined,
           pickup_latitude:       origin.latitude,
           pickup_longitude:      origin.longitude,
           pickup_place_name:     origin.name,
@@ -303,7 +313,7 @@ export default function TourDetail() {
           service_time:          t('tourDetailPg.toConfirm'),
           people_count:          people,
           origin_text:           origin.name,
-          embarque:              embarqueFixo || undefined,
+          embarque:              embarqueFixo || localEscolhido || undefined,
           pickup_latitude:       origin.latitude,
           pickup_longitude:      origin.longitude,
           pickup_place_name:     origin.name,
@@ -475,8 +485,13 @@ export default function TourDetail() {
               </div>
             )}
 
-            {/* Origin — ponto fixo do passeio (sem escolha) ou local do cliente */}
-            {embarqueFixo ? (
+            {/* Origin — ponto fixo do passeio, um dos cadastrados ou local do cliente */}
+            {variosLocais ? (
+              <div id="escolher-embarque">
+                <EscolherEmbarque opcoes={locais} valor={origin?.name} falta={faltaLocal}
+                  onChange={(e) => setOrigin({ name: e.nome, latitude: e.lat, longitude: e.lon })} />
+              </div>
+            ) : embarqueFixo ? (
               <PontoDeEmbarque embarque={embarqueFixo} />
             ) : (
             <button

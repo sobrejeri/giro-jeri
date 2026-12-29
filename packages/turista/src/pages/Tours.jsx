@@ -18,7 +18,7 @@ import { useCart } from '../contexts/CartContext'
 import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import { draftFromTour } from '../lib/cartDraft'
-import { embarqueNoItem } from '../lib/embarqueFixo'
+import { embarqueEscolhido, embarqueNoItem, embarquesDe } from '../lib/embarqueFixo'
 import { highSeasonMonthSet, isHighSeasonIso, temAcrescimo } from '../lib/season'
 import OriginPicker from '../components/OriginPicker'
 import ToursDesktop from './ToursDesktop'
@@ -494,6 +494,11 @@ export default function Tours({ visual2026 = false }) {
     staleTime: 5 * 60 * 1000,
   })
   const sheetTourFull = sheetTour ? { ...sheetTour, ...(sheetTourDetail || {}) } : null
+  // Passeio que sai de mais de um lugar: o que o cliente marcou nesta folha ou já tinha
+  // escolhido no carrinho.
+  const [localMarcado, setLocalMarcado] = useState(null)   // { id do passeio, nome }
+  const noCarrinho = savedCartItems.find((i) => i.id === sheetTourId)
+  const localDaFolha = localMarcado?.id === sheetTourId ? localMarcado.nome : noCarrinho?.embarque_opcoes ? noCarrinho.origin_text : ''
   // Lista antiga na memória: o passeio mudou (preço fixo ↔ sob cotação) depois
   // que ela foi carregada, e o cartão ficava com o atalho de carrinho errado.
   const listaVelha = !!sheetTour && !!sheetTourDetail && ehSobCotacao(sheetTour) !== ehSobCotacao(sheetTourDetail)
@@ -635,7 +640,7 @@ export default function Tours({ visual2026 = false }) {
       time:    existing?.time || '',
       people,
       region_id:   selectedTour.regions?.id || null,
-      ...embarqueNoItem(selectedTour, existing),
+      ...embarqueNoItem(selectedTour, localMarcado?.id === selectedTour.id ? { origin_text: localMarcado.nome } : existing),
       vehicles: existing?.vehicles || [],
       total:    Number(existing?.total) || 0,
     }
@@ -1060,10 +1065,17 @@ export default function Tours({ visual2026 = false }) {
         people={people}
         onPeople={setPeople}
         inCart={sheetTourFull ? cartIds.has(sheetTourFull.id) : false}
+        local={localDaFolha}
+        onLocal={(e) => setLocalMarcado({ id: sheetTourId, nome: e.nome })}
         onClose={() => setSheetTourId(null)}
         onAdd={() => {
           // Sob cotação: o pedido abre com o número de pessoas já escolhido aqui.
-          if (sheetTourFull && ehSobCotacao(sheetTourFull)) { setSheetTourId(null); abrirCotacao(navigate, 'tour', sheetTourFull.id, { pessoas: people }); return }
+          if (sheetTourFull && ehSobCotacao(sheetTourFull)) {
+            const de = embarqueEscolhido(embarquesDe(sheetTourFull), localDaFolha)
+            setSheetTourId(null)
+            abrirCotacao(navigate, 'tour', sheetTourFull.id, { pessoas: people, ...(de ? { origem: { nome: de.nome, lat: de.lat, lon: de.lon } } : {}) })
+            return
+          }
           // Todo passeio passa pelo carrinho — privativo e compartilhado. O
           // modo é escolhido lá, junto dos veículos, porque é ele que decide
           // se há veículo a escolher.

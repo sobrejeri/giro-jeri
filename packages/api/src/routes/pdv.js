@@ -291,10 +291,14 @@ async function registrar(req, res, linha) {
   }
 }
 
-// Local de embarque do cadastro: o balcão já abre preenchido.
+// Local de embarque do cadastro: o balcão já abre preenchido. Com vários, mostra as opções.
 async function comEmbarque(itens) {
   const locais = await embarquesDosPasseios(itens.map((i) => i.id));
-  for (const i of itens) if (locais.has(i.id)) i.embarque = locais.get(i.id).nome;
+  for (const i of itens) {
+    const nomes = (locais.get(i.id) || []).map((e) => e.nome);
+    if (nomes.length === 1) i.embarque = nomes[0];
+    else if (nomes.length) i.embarques = nomes;
+  }
 }
 
 router.get('/catalogo', async (req, res, next) => {

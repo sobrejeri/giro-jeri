@@ -21,8 +21,8 @@ import { foraDaLoja } from '../services/lojaPedidos.js';
 import { modaisDesligados } from '../services/modalidades.js';
 import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
-import { colunasDoEmbarque, embarqueDe } from '../lib/embarque.js';
-import { embarquePronto } from '../services/embarque.js';
+import { COLUNA_OUTROS, colunasDoEmbarque, colunasDosOutros, embarqueDe, embarquesDe } from '../lib/embarque.js';
+import { embarquePronto, variosEmbarquesProntos } from '../services/embarque.js';
 import { regioesSelecionadas, regioesDoCadastro } from '../lib/regioesServicoAgencia.js';
 
 export const catalogoDaAgencia = Router();
@@ -47,13 +47,16 @@ catalogoDaAgencia.use(async (req, res, next) => { try {
 } catch (e) { next(e); } });
 
 // Colunas que podem faltar num banco atrasado; qualquer outra falta é erro.
-const OPCIONAIS = new Set(['category_ids', 'min_advance_hours', 'service_window_start', 'service_window_end', 'cover_image_url', 'description', 'meeting_point_name', 'meeting_latitude', 'meeting_longitude']);
+const OPCIONAIS = new Set(['category_ids', 'min_advance_hours', 'service_window_start', 'service_window_end', 'cover_image_url', 'description', 'meeting_point_name', 'meeting_latitude', 'meeting_longitude', COLUNA_OUTROS]);
+const SEM_VARIOS = 'Mais de um local de embarque ainda não foi liberado no banco. Deixe só um local ou avise o administrador.';
 async function gravar(montar, linha) {
   let l = { ...linha };
   for (let i = 0; i < 8; i++) {
     const { data, error } = await montar(l);
     if (!error) return data;
     const falta = colunaFaltante(error);
+    // Só o principal ficaria gravado: melhor avisar do que fingir que salvou os outros.
+    if (falta === COLUNA_OUTROS && l[falta]?.length) throw erro(409, SEM_VARIOS);
     if (falta && OPCIONAIS.has(falta) && falta in l) { delete l[falta]; continue; }
     throw error;
   }
@@ -131,6 +134,8 @@ const menorPreco = (lista, veiculos) => {
 // recusado volta sempre: a agência corrigiu e precisa de nova resposta.
 export const revisao = (antes, depois, campos) => (antes.approval_status === 'rejected' || campos.some((k) => k in depois && (depois[k] ?? null) !== (antes[k] ?? null))
   ? { approval_status: 'pending', approval_note: null, is_active: false } : {});
+// Só mexe no local de embarque quando a tela mandou.
+const colunasDeEmbarque = (f) => (f.embarque === undefined ? {} : { ...colunasDoEmbarque(f.embarque), ...colunasDosOutros(f.embarque, f.outros_embarques) });
 const nomeDe = (req) => req.user.full_name || 'Uma agência';
 
 const operacao = (f) => ({ min_advance_hours: f.min_advance_hours ?? null, booking_cutoff_time: f.booking_cutoff_time ?? null, service_window_start: f.service_window_start ?? null, service_window_end: f.service_window_end ?? null });
@@ -140,7 +145,7 @@ const situacao = (x) => ({ status: x.approval_status || 'pending', approval_note
 const passeioPainel = (t, precos) => ({ id: t.id, region_ids: regioesDoCadastro(t), name: t.name, short_description: t.short_description || '', full_description: t.full_description || '', category_id: t.category_id || null,
   duration_hours: num(t.duration_hours), max_people: t.max_people ?? null, includes_text: t.includes_text || '', excludes_text: t.excludes_text || '', cancellation_policy_text: t.cancellation_policy_text || '',
   sob_cotacao: t.quote_only === true, privativo: t.quote_only !== true && t.is_private_enabled === true, compartilhado: t.quote_only !== true && t.is_shared_enabled === true,
-  preco_pessoa: num(t.shared_price_per_person), preco_a_partir: num(t.price_from_hint), cover_image_url: t.cover_image_url || null, embarque: embarqueDe(t), veiculos: precos, ...operacaoPainel(t), ...situacao(t) });
+  preco_pessoa: num(t.shared_price_per_person), preco_a_partir: num(t.price_from_hint), cover_image_url: t.cover_image_url || null, embarque: embarqueDe(t), outros_embarques: embarquesDe(t).slice(1), veiculos: precos, ...operacaoPainel(t), ...situacao(t) });
 const rotaPainel = (r, precos) => ({ id: r.id, region_ids: regioesDoCadastro(r.transfers), origin_name: r.origin_name, destination_name: r.destination_name, description: r.description || '', sob_cotacao: r.quote_only === true,
   cover_image_url: r.cover_image_url || null, preco_a_partir: Number(r.default_price) || null, veiculos: precos, ...operacaoPainel(r.transfers), ...situacao(r) });
 const veiculoPainel = (v) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, description: v.description || '', seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity ?? null,
@@ -178,7 +183,7 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
   const meioOff = (slug) => (off.has(slug) ? { meio_desligado: modais.find((m) => m.slug === slug)?.name || slug } : {}), modalDe = new Map(categorias.map((c) => [c.id, c.modal]));
   const noAr = new Set(usaveis.filter((v) => v.is_active && v.is_transport !== false).map((v) => v.id));
   res.json({
-    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user), cupom_da_loja: await cupomDeLojaLiberado(), embarque: await embarquePronto(),
+    available: true, conta_agencia: req.user.user_type === 'operator', personalizada: lerLoja(u?.store_settings).personalizada, so_fixos: await semCotacao(req.user), cupom_da_loja: await cupomDeLojaLiberado(), embarque: await embarquePronto(), varios_embarques: await variosEmbarquesProntos(),
     passeios: passeios.map((t) => { const p = passeioPainel(t, pt.get(t.id) || []); return { ...p, sem_veiculo: p.privativo && semVeiculo(p.veiculos, noAr), ...meioOff(modalDe.get(t.category_id)) }; }),
     rotas: rotas.map((r) => { const p = rotaPainel(r, pr.get(r.id) || []); return { ...p, sem_veiculo: !p.sob_cotacao && semVeiculo(p.veiculos, noAr), ...meioOff(r.transfers?.modal) }; }),
     veiculos: veiculos.map((v) => ({ ...veiculoPainel(v), ...(v.is_transport === false ? {} : meioOff(v.modal)) })),
@@ -207,7 +212,7 @@ async function linhaDoPasseio(req, f) {
     duration_hours: f.duration_hours ?? null, max_people: f.max_people ?? null, includes_text: f.includes_text ?? null, excludes_text: f.excludes_text ?? null, cancellation_policy_text: f.cancellation_policy_text ?? null,
     quote_only: f.sob_cotacao, is_private_enabled: !f.sob_cotacao && f.privativo, is_shared_enabled: !f.sob_cotacao && f.compartilhado,
     shared_price_per_person: !f.sob_cotacao && f.compartilhado ? f.preco_pessoa : null,
-    price_from_hint: f.sob_cotacao ? f.preco_a_partir ?? null : minimos.length ? Math.min(...minimos) : null, ...operacao(f), ...(f.embarque === undefined ? {} : colunasDoEmbarque(f.embarque)),
+    price_from_hint: f.sob_cotacao ? f.preco_a_partir ?? null : minimos.length ? Math.min(...minimos) : null, ...operacao(f), ...colunasDeEmbarque(f),
   } };
 }
 catalogoDaAgencia.post('/passeios', rota(async (req, res) => {
@@ -437,7 +442,7 @@ export async function lerEdicaoAdmin(req, res) {
   const p = precos.get(item.id) || [];
   const dados = tipo === 'passeio' ? passeioPainel(item, p) : tipo === 'rota' ? rotaPainel(item, p) : veiculoPainel(item);
   res.set('Cache-Control', 'no-store').json({ tipo, item: dados, revisao: item.updated_at,
-    agencia: { id: agencia.id, nome: agencia.full_name || 'Agência' }, so_fixos: await semCotacao(agencia), embarque: tipo === 'passeio' && await embarquePronto(),
+    agencia: { id: agencia.id, nome: agencia.full_name || 'Agência' }, so_fixos: await semCotacao(agencia), embarque: tipo === 'passeio' && await embarquePronto(), varios_embarques: tipo === 'passeio' && await variosEmbarquesProntos(),
     opcoes: { categorias: categorias.filter(c=>!c.category_type||c.category_type==='tour').map(c=>({id:c.id,nome:c.name,modal:c.modal})),
       modais: modais.length?modais:[{slug:'terrestre',name:'Terrestre'}], veiculos: veiculos.map(v=>({id:v.id,nome:v.name,modal:v.modal,opcional:v.is_transport===false,passeios:v.is_tour_allowed!==false,translados:v.is_transfer_allowed!==false,ativo:v.is_active,pendente:v.approval_status==='pending'})) } });
 }
@@ -452,7 +457,7 @@ export async function salvarEdicaoAdmin(req, res) {
   const contexto = { user: agencia };
   if (tipo === 'passeio') {
     // A função do banco tem lista fechada de campos: o local de embarque é gravado depois dela.
-    const { embarque: _local, ...semLocal } = f;
+    const { embarque: _local, outros_embarques: _outros, ...semLocal } = f;
     const r = await linhaDoPasseio(contexto, semLocal); linha = r.linha; precos = r.precos || [];
     if (item.approval_status === 'approved' && item.is_active && !f.sob_cotacao && !f.compartilhado &&
       !precos.some(p=>r.usaveis.some(v=>v.id===p.id&&v.is_active&&v.is_transport!==false))) throw erro(409, 'Escolha pelo menos um veículo aprovado para manter o passeio no ar.');
@@ -487,6 +492,6 @@ export async function salvarEdicaoAdmin(req, res) {
     if (error.code==='PGRST202'||error.code==='42883') throw erro(503,'A edição administrativa ainda está sendo ativada.');
     throw error;
   }
-  if (tipo === 'passeio' && f.embarque !== undefined) await mudar('tours', item.id, agencia.id, colunasDoEmbarque(f.embarque));
+  if (tipo === 'passeio' && f.embarque !== undefined) await mudar('tours', item.id, agencia.id, colunasDeEmbarque(f));
   res.json(data);
 }

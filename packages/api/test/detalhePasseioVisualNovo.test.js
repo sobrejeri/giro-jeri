@@ -56,7 +56,7 @@ test('sob cotação: mesmo nome do cartão, passos do pedido e sem carrinho no b
     for (const k of ['passo1', 'passo2', 'passo3']) assert.ok(f[k], `${l}: ${k}`)
   }
   // O número de pessoas escolhido na folha segue para o pedido.
-  assert.match(tours, /abrirCotacao\(navigate, 'tour', sheetTourFull\.id, \{ pessoas: people \}\)/)
+  assert.match(tours, /abrirCotacao\(navigate, 'tour', sheetTourFull\.id, \{ pessoas: people, /)
 })
 
 test('serviço que mudou depois da lista carregada: a lista é buscada de novo', () => {

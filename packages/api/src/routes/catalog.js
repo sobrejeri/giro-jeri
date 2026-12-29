@@ -8,6 +8,7 @@ import { supabase } from '../supabase.js';
 import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, regioesDosEstadosAgencia, filtrarFrotaDoCatalogo } from '../services/regionScope.js';
 import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
+import { COLUNA_OUTROS, colunasDosOutros, embarqueDe } from '../lib/embarque.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { veiculosDosServicos } from '../services/lojaPedidos.js';
 import { guardarTaxasDasVendas } from '../services/razaoSinal.js';
@@ -50,6 +51,8 @@ const ROUTE_COLS = [
 const COLUNAS_COTACAO = new Set(['quote_only', 'quote_stops'])
 const MSG_MIGRACAO_128 = 'Para usar "Sob cotação", rode antes a migração 128 '
   + '(supabase/migrations/128_cotacao_por_passeio_e_rota.sql) no SQL Editor do Supabase.'
+const MSG_VARIOS_LOCAIS = 'Para ter mais de um local de embarque, rode antes o SQL '
+  + '20270106100000_turiva_varios_embarques.sql no SQL Editor do Supabase. Nada foi salvo.'
 // Só o liga/desliga decide: paradas guardadas com a opção desligada não valem
 // nada no app, e podem ser descartadas como qualquer coluna opcional.
 const ligouCotacao = (p) => p.quote_only === true
@@ -454,7 +457,7 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
       cover_image_url, category_id, category_ids, region_ids, is_featured, display_order,
       booking_cutoff_time, min_advance_hours, is_exclusive,
       service_window_start, service_window_end,
-      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions,
+      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions, meeting_points_extra,
       quote_only, quote_stops,
     } = req.body;
 
@@ -488,6 +491,8 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
     if (meeting_latitude  != null && meeting_latitude  !== '') linha.meeting_latitude  = Number(meeting_latitude);
     if (meeting_longitude != null && meeting_longitude !== '') linha.meeting_longitude = Number(meeting_longitude);
     if (meeting_instructions) linha.meeting_instructions = meeting_instructions;
+    const outrosLocais = colunasDosOutros(embarqueDe(linha), meeting_points_extra);
+    if (outrosLocais[COLUNA_OUTROS]?.length) Object.assign(linha, outrosLocais);
     // Sob cotação (128): mesma regra do ponto de embarque — só entra quando
     // ligado, para criar passeio de valor fixo nunca depender da migração.
     if (quote_only) linha.quote_only = true;
@@ -500,6 +505,8 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
     if (error && COLUNAS_COTACAO.has(colunaFaltante(error)) && ligouCotacao(linha)) {
       return res.status(409).json({ error: MSG_MIGRACAO_128 });
     }
+
+    if (error && colunaFaltante(error) === COLUNA_OUTROS) return res.status(409).json({ error: MSG_VARIOS_LOCAIS });
 
     // Banco ainda sem a migration 083/124: insere sem o array (e sem o ponto de
     // embarque) e mantém a categoria única. Melhor um passeio com uma categoria
@@ -527,7 +534,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
       latitude, longitude, service_radius_km, region_ids,
       booking_cutoff_time, min_advance_hours, is_exclusive,
       service_window_start, service_window_end,
-      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions,
+      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions, meeting_points_extra,
       quote_only, quote_stops,
     } = req.body;
 
@@ -563,6 +570,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
     if (meeting_latitude   !== undefined) update.meeting_latitude        = meeting_latitude  === '' || meeting_latitude  === null ? null : Number(meeting_latitude);
     if (meeting_longitude  !== undefined) update.meeting_longitude       = meeting_longitude === '' || meeting_longitude === null ? null : Number(meeting_longitude);
     if (meeting_instructions !== undefined) update.meeting_instructions   = meeting_instructions || null;
+    if (meeting_point_name !== undefined) Object.assign(update, colunasDosOutros(embarqueDe(update), meeting_points_extra));
     // Sob cotação (128): o loop abaixo só descarta estas colunas quando a opção
     // está DESLIGADA (o padrão) — ligada sem a migração, o save avisa.
     if (quote_only         !== undefined) update.quote_only              = !!quote_only;
@@ -582,6 +590,8 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
       if (faltante && COLUNAS_COTACAO.has(faltante) && ligouCotacao(payloadUpd)) {
         return res.status(409).json({ error: MSG_MIGRACAO_128 });
       }
+      // Sem a coluna, só o primeiro local seria gravado: avisa em vez de perder os outros.
+      if (faltante === COLUNA_OUTROS && payloadUpd[COLUNA_OUTROS]?.length) return res.status(409).json({ error: MSG_VARIOS_LOCAIS });
       if (faltante && faltante in payloadUpd) {
         console.warn('[catalog] tours sem a coluna %s — salvando sem ela (migração pendente)', faltante);
         delete payloadUpd[faltante];

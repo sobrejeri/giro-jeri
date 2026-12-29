@@ -16,7 +16,7 @@ import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
-import { COLUNAS_EMBARQUE } from '../lib/embarque.js';
+import { COLUNAS_EMBARQUE, COLUNA_OUTROS } from '../lib/embarque.js';
 import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine, cidadeDoPedido } from '../services/regionScope.js';
 
 const router = Router();
@@ -131,7 +131,8 @@ export async function listarPasseios(query = {}) {
   // Local de embarque do cadastro (124): sem ele na lista, o carrinho pedia ao
   // cliente um local de saída que o passeio já tem definido.
   const comEmbarque = `${COLUNAS_APRESENTACAO} ${COLUNAS_EMBARQUE}, meeting_instructions,`;
-  const tentativas = [[comEmbarque, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, 'id, name, slug'], ['', 'id, name, slug']];
+  const comVarios = `${comEmbarque} ${COLUNA_OUTROS},`;
+  const tentativas = [[comVarios, COLUNAS_CATEGORIA], [comEmbarque, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, 'id, name, slug'], ['', 'id, name, slug']];
   let data, error, colunas;
   for (colunas of tentativas) {
     ({ data, error } = await montar(...colunas));

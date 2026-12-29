@@ -7,12 +7,12 @@ import { mascaraDinheiro, valorDaMascara } from '../lib/dinheiro'
 import { EscolherForma } from './PagamentoManual'
 import Modal from './ui/Modal'
 import Button from './ui/Button'
-import { embarqueDe } from '../../../api/src/lib/embarque.js'
+import { embarquesDe } from '../../../api/src/lib/embarque.js'
 
 // Reserva vendida fora do site (balcão, telefone, WhatsApp).
 const VAZIO = {
   customer_name: '', customer_phone: '', customer_email: '',
-  service_type: 'tour', service_id: '', origin_text: '', destination_text: '',
+  service_type: 'tour', service_id: '', origin_text: '', destination_text: '', varios_locais: false, outro_local: false,
   booking_mode: 'private', service_date: '', service_time: '', people_count: '2', operator_id: '',
   total: '', payment_method: '', payment_status: '', notes: '',
 }
@@ -36,6 +36,7 @@ function faltas(f, passo) {
       if (!f.origin_text.trim()) e.origin_text = 'Informe a saída.'
       if (!f.destination_text.trim()) e.destination_text = 'Informe o destino.'
     }
+    if (f.varios_locais && !f.origin_text.trim()) e.origin_text = f.outro_local ? 'Informe o local de embarque.' : 'Escolha o local de embarque.'
     if (!f.service_date) e.service_date = 'Informe a data.'
     if (!f.service_time) e.service_time = 'Informe o horário.'
     if (!(Number(f.people_count) >= 1)) e.people_count = 'Informe quantas pessoas.'
@@ -83,7 +84,7 @@ function Formulario({ onClose, onSuccess }) {
     const ids = new Set(criados.map((x) => x.id))
     return [...base.filter((x) => !ids.has(x.id)), ...criados.map((x) => ({ id: x.id, nome: x.name, dono: x.agency.id, ...dela?.(x) }))].sort(porNome)
   }
-  const passeios = useMemo(() => juntar(lista(passeiosRaw).filter((t) => t.is_active !== false).map((t) => ({ id: t.id, nome: t.name, dono: t.owner_operator_id || '', local: embarqueDe(t)?.nome || '' })), 'passeio', (x) => ({ local: x.embarque?.nome || '' })), [passeiosRaw, criadosRaw])
+  const passeios = useMemo(() => juntar(lista(passeiosRaw).filter((t) => t.is_active !== false).map((t) => ({ id: t.id, nome: t.name, dono: t.owner_operator_id || '', locais: embarquesDe(t).map((e) => e.nome) })), 'passeio', (x) => ({ locais: [x.embarque, ...(x.outros_embarques || [])].filter(Boolean).map((e) => e.nome) })), [passeiosRaw, criadosRaw])
   const rotas = useMemo(() => juntar(lista(rotasRaw).filter((r) => r.is_active !== false)
     .map((r) => ({ id: r.id, nome: `${r.origin_name} → ${r.destination_name}`, de: r.origin_name, para: r.destination_name, dono: r.owner_operator_id || '' })), 'rota', (x) => ({ de: x.origin_name, para: x.destination_name })), [rotasRaw, criadosRaw])
   const agencias = useMemo(() => lista(agenciasRaw).filter((u) => u.user_type === 'operator' && u.is_active !== false)
@@ -91,6 +92,8 @@ function Formulario({ onClose, onSuccess }) {
 
   const deQuem = (dono) => (dono ? ` · ${agencias.find((a) => a.id === dono)?.nome || 'agência'}` : '')
   const passeioAtual = f.service_type === 'tour' ? passeios.find((t) => t.id === f.service_id) : null
+  // Um local no cadastro já vem preenchido; com vários, a pessoa escolhe qual.
+  const locaisDele = passeioAtual?.locais || []
   const donoAtual = (f.service_type === 'tour' ? passeios : rotas).find((t) => t.id === f.service_id)?.dono || ''
 
   const mut = useMutation({
@@ -173,7 +176,7 @@ function Formulario({ onClose, onSuccess }) {
             <div role="group" aria-label="Tipo de serviço" className="grid grid-cols-2 gap-2">
               {[['tour', 'Passeio'], ['transfer', 'Translado']].map(([id, rotulo]) => (
                 <button key={id} type="button" aria-pressed={f.service_type === id}
-                  onClick={() => f.service_type !== id && muda({ service_type: id, service_id: '', origin_text: '', destination_text: '', ...(donoAtual ? { operator_id: '' } : {}) })}
+                  onClick={() => f.service_type !== id && muda({ service_type: id, service_id: '', origin_text: '', destination_text: '', varios_locais: false, outro_local: false, ...(donoAtual ? { operator_id: '' } : {}) })}
                   className={`min-h-11 rounded-xl text-sm font-semibold transition-colors ${f.service_type === id ? 'bg-brand text-white' : 'bg-gray-700 text-gray-300 hover:text-gray-100'}`}>{rotulo}</button>
               ))}
             </div>
@@ -182,15 +185,22 @@ function Formulario({ onClose, onSuccess }) {
                 <select className={borda('service_id')} value={f.service_id} onChange={(ev) => {
                   // Passeio criado por uma agência: só ela atende.
                   const novo = passeios.find((t) => t.id === ev.target.value), dono = novo?.dono || ''
-                  muda({ service_id: ev.target.value, origin_text: novo?.local || (f.origin_text === passeioAtual?.local ? '' : f.origin_text), ...(dono || donoAtual ? { operator_id: dono } : {}) })
+                  muda({ service_id: ev.target.value, origin_text: novo?.locais.length === 1 ? novo.locais[0] : novo?.locais.length || locaisDele.includes(f.origin_text) ? '' : f.origin_text, varios_locais: novo?.locais.length > 1, outro_local: false, ...(dono || donoAtual ? { operator_id: dono } : {}) })
                 }}>
                   <option value="">Selecione…</option>
                   {passeios.map((t) => <option key={t.id} value={t.id}>{t.nome}{deQuem(t.dono)}</option>)}
                 </select>
               </Campo>
-              <Campo rotulo={passeioAtual?.local ? 'Local de embarque (do cadastro do passeio)' : 'Local de embarque (opcional)'}>
+              {f.varios_locais && <Campo rotulo="Local de embarque" erro={f.outro_local ? null : e.origin_text}>
+                <select className={borda('origin_text')} value={f.outro_local ? '__outro' : f.origin_text} onChange={(ev) => { const outro = ev.target.value === '__outro'; muda({ outro_local: outro, origin_text: outro ? '' : ev.target.value }) }}>
+                  <option value="">Selecione…</option>
+                  {locaisDele.map((n) => <option key={n} value={n}>{n}</option>)}
+                  <option value="__outro">Outro local (digitar)</option>
+                </select>
+              </Campo>}
+              {(!f.varios_locais || f.outro_local) && <Campo erro={f.outro_local ? e.origin_text : null} rotulo={f.varios_locais ? 'Qual local?' : locaisDele.length ? 'Local de embarque (do cadastro do passeio)' : 'Local de embarque (opcional)'}>
                 <input className={borda('origin_text')} value={f.origin_text} maxLength={300} onChange={(ev) => muda({ origin_text: ev.target.value })} placeholder="Pousada ou ponto de encontro" />
-              </Campo>
+              </Campo>}
             </> : <>
               <Campo rotulo="Rota" erro={e.service_id}>
                 <select className={borda('service_id')} value={f.service_id} onChange={(ev) => {

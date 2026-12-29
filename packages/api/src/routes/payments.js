@@ -32,7 +32,7 @@ import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGat
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { MERCADO, primeiraDaFila } from '../services/precoDeMercado.js'
 import { baixaManual, responderErroManual } from '../services/reservaManual.js'
-import { embarqueDoPasseio, embarquesDosPasseios } from '../services/embarque.js'
+import { embarqueDoPedido, embarquesDoPasseio, embarquesDosPasseios } from '../services/embarque.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js'
@@ -2683,8 +2683,9 @@ router.post('/request', authenticate, async (req, res, next) => {
       })
     }
 
-    // Local de embarque do cadastro tem prioridade sobre o que o cliente mandou.
-    const mp = service_type === 'tour' ? await embarqueDoPasseio(service_id) : null
+    // Local de embarque do cadastro tem prioridade sobre o que o cliente mandou. Com mais
+    // de um, vale o que ele escolheu entre os cadastrados.
+    const mp = service_type === 'tour' ? embarqueDoPedido(await embarquesDoPasseio(service_id), req.body) : null
     const bookingCode = `GJ${Date.now().toString(36).toUpperCase().slice(-6)}`
     const baseBooking = {
       booking_code:       bookingCode,
@@ -2934,8 +2935,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     //    (insert em lote = atômico); cada standalone recebe o seu. booking_code
     //    único por item.
     // Local de embarque do cadastro: o passeio que tem um nasce com ele, ignorando
-    // o que o cliente mandou.
-    const embarques = await embarquesDosPasseios(prepared.filter((p) => p.it.service_type === 'tour').map((p) => p.it.service_id))
+    // o que o cliente mandou. Com mais de um, vale o que ele escolheu entre eles.
+    const locais = await embarquesDosPasseios(prepared.filter((p) => p.it.service_type === 'tour').map((p) => p.it.service_id))
+    const embarques = new Map(prepared.filter((p) => p.it.service_type === 'tour').map(({ it }) => [it, embarqueDoPedido(locais.get(it.service_id), it, it.service_name)]))
     const orderGroupId = crypto.randomUUID()
     // O aceite e o pagamento são do pedido inteiro. O que cada agência criou, ou vende
     // pelo menor valor, vira um pedido próprio, para ir a ela sem prender o resto.
@@ -2959,11 +2961,11 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       service_date:       it.service_date_iso,
       service_time:       it.service_time || null,
       people_count:       Number(it.people_count) || 1,
-      origin_text:        embarques.get(it.service_id)?.nome || it.origin_text || null,
+      origin_text:        embarques.get(it)?.nome || it.origin_text || null,
       destination_text:   it.destination_text || null,
-      pickup_latitude:    embarques.has(it.service_id) ? embarques.get(it.service_id).lat : (it.pickup_latitude ?? null),
-      pickup_longitude:   embarques.has(it.service_id) ? embarques.get(it.service_id).lon : (it.pickup_longitude ?? null),
-      pickup_place_name:  embarques.get(it.service_id)?.nome || it.pickup_place_name || null,
+      pickup_latitude:    embarques.get(it) ? embarques.get(it).lat : (it.pickup_latitude ?? null),
+      pickup_longitude:   embarques.get(it) ? embarques.get(it).lon : (it.pickup_longitude ?? null),
+      pickup_place_name:  embarques.get(it)?.nome || it.pickup_place_name || null,
       subtotal_amount:          subtotal,
       season_additional_amount: seasonAdditional,
       total_amount:       chargedTotal,

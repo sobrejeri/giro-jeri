@@ -52,14 +52,16 @@ test('cliente e Ordem de Serviço falam a língua do serviço', () => {
 })
 
 test('ponto de embarque fixo: o cliente vê o ponto e não escolhe "local de saída"', async () => {
-  const { temEmbarqueFixo } = await import('../../turista/src/lib/embarqueFixo.js')
+  const { embarqueUnico } = await import('../../turista/src/lib/embarqueFixo.js')
+  const temEmbarqueFixo = (t) => !!embarqueUnico(t)
   assert.equal(temEmbarqueFixo({ meeting_latitude: -2.79, meeting_longitude: -40.51 }), true)
   assert.equal(temEmbarqueFixo({ meeting_latitude: 0, meeting_longitude: 0 }), true)
   assert.equal(temEmbarqueFixo({ meeting_point_name: 'Heliponto', meeting_latitude: null, meeting_longitude: null }), true, 'só o nome já define o local (mesma regra do servidor)')
   assert.equal(temEmbarqueFixo({ meeting_latitude: -2.79 }), false)
   assert.equal(temEmbarqueFixo(undefined), false)
+  assert.equal(temEmbarqueFixo({ meeting_point_name: 'Heliponto', meeting_points_extra: [{ nome: 'Lagoa' }] }), false, 'com dois, o cliente escolhe')
   const tela = ler('../../turista/src/pages/TourDetail.jsx')
-  assert.match(tela, /\{embarqueFixo \? \(/)
+  assert.match(tela, /<EscolherEmbarque opcoes=\{locais\}[\s\S]*\) : embarqueFixo \? \(/)
   assert.match(tela, /<PontoDeEmbarque embarque=\{embarqueFixo\}/)
   assert.match(ler('../../turista/src/components/PontoDeEmbarque.jsx'), /fixedBoardingLabel[\s\S]*linkDoMapa\(embarque\)/)
   // O servidor continua sendo quem manda no local gravado.
@@ -67,7 +69,7 @@ test('ponto de embarque fixo: o cliente vê o ponto e não escolhe "local de sa�
   assert.match(pay, /pickup_place_name:\s+mp\?\.nome \|\| pickup_place_name \|\| null/)
   for (const l of ['pt', 'en', 'es']) {
     const j = JSON.parse(ler(`../../turista/src/i18n/locales/${l}.json`)).tourDetailPg
-    for (const k of ['fixedBoardingLabel', 'fixedBoardingHint', 'fixedBoardingMap', 'fixedBoardingFallback']) assert.ok(j[k], `${l}.${k}`)
+    for (const k of ['fixedBoardingLabel', 'fixedBoardingHint', 'fixedBoardingMap', 'fixedBoardingFallback', 'chooseBoardingLabel', 'chooseBoardingHint', 'chooseBoardingMissing', 'chosenBoardingHint']) assert.ok(j[k], `${l}.${k}`)
   }
 })
 
