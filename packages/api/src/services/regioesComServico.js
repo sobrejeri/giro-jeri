@@ -4,8 +4,9 @@
 // e fecha sozinha conforme esses cadastros mudam. Veículo não entra: ele é da
 // agência, que o leva a qualquer cidade que atende.
 import { supabase } from '../supabase.js';
-import { leitorDeEscolhas } from './escolhas.js';
+import { leitorDeEscolhas, lerTudo } from './escolhas.js';
 import { modaisDesligados } from './modalidades.js';
+import { precosLiberados } from './precosAgencia.js';
 import { regiaoDaLinha } from './regionScope.js';
 
 const VALE_POR = 60_000;
@@ -14,11 +15,12 @@ let guardado = null;   // { em, promessa }
 /**
  * Conta pura. `agencias`: só as que podem aceitar pedidos hoje, com as cidades
  * delas; `semCotacao`: as que não respondem cotação; `sobCotacao`: os serviços
- * sem preço fixo, que só valem onde há quem responda; `semMeio`: as modalidades
+ * sem preço fixo, que só valem onde há quem responda; `comPreco`: 'agência|serviço' em
+ * que ela mesma definiu o valor (tela Preços) e não precisa responder cotação; `semMeio`: as modalidades
  * que cada agência não faz (passeio de buggy não abre a cidade de quem só voa);
  * `desligado`: (agência, tipo, serviço) → ela não escolheu ou desligou o serviço.
  */
-export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, rotas, categorias, agencias, vagas, semCotacao = [], sobCotacao = new Set(), semMeio = new Map(), desligado = () => false }) {
+export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, rotas, categorias, agencias, vagas, semCotacao = [], sobCotacao = new Set(), comPreco = new Set(), semMeio = new Map(), desligado = () => false }) {
   const caladas = new Set(semCotacao), lista = (agencias || []).map((u) => ({ id: u.id, cidades: new Set(u.region_ids || []) }));
   // Agência que não trabalha com meio nenhum (acabou de entrar) não responde cotação.
   const meios = [...new Set([...(categorias || []).map((c) => c.modal), ...(rotas || []).map((r) => r.transfers?.modal)].filter(Boolean))];
@@ -29,7 +31,7 @@ export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, ro
   const atendidas = new Set((vagas || []).map((v) => v.region_id).filter(Boolean));
   // Serviço de agência vale onde ele foi cadastrado E a agência ainda atende.
   const somar = (tipo, s, dono, ids, meio) => {
-    const quem = lista.filter((u) => (dono ? u.id === dono : !desligado(u.id, tipo, s.id)) && !(sobCotacao.has(s.id) && caladas.has(u.id)) && !semMeio.get(u.id)?.has(meio));
+    const quem = lista.filter((u) => (dono ? u.id === dono : !desligado(u.id, tipo, s.id)) && !(sobCotacao.has(s.id) && caladas.has(u.id) && !comPreco.has(`${u.id}|${s.id}`)) && !semMeio.get(u.id)?.has(meio));
     for (const id of ids) if (quem.some((u) => u.cidades.has(id))) atendidas.add(id);
   };
   for (const p of passeios || []) {
@@ -46,7 +48,7 @@ async function calcular(db) {
   // Importadas aqui: as rotas usam serviços, e não o contrário.
   const [{ listarPasseios }, { listarRotas }, { agenciasParadas }, { agenciasSemCotacao }] = await Promise.all([import('../routes/tours.js'), import('../routes/transfers.js'), import('./catalogoAgencia.js'), import('./mensalidade.js')]);
   const ler = async (consulta) => { const { data, error } = await consulta; if (error) throw error; return data || []; };
-  const [vp, vr, passeios, rotas, categorias, vagas, ativas, paradas, semCotacao, semMeio, desligado] = await Promise.all([
+  const [vp, vr, passeios, rotas, categorias, vagas, ativas, paradas, semCotacao, semMeio, desligado, precos] = await Promise.all([
     listarPasseios({}), listarRotas({}, { repetidas: true }),
     ler(db.from('tours').select('id, owner_operator_id, region_id, region_ids, category_id, category_ids').eq('is_active', true)),
     ler(db.from('transfer_routes').select('id, owner_operator_id, transfers ( region_id, region_ids, modal )').eq('is_active', true)),
@@ -54,11 +56,12 @@ async function calcular(db) {
     ler(db.from('parking_lots').select('region_id').eq('is_active', true)),
     ler(db.from('users').select('id, region_ids').eq('user_type', 'operator').eq('is_active', true)),
     agenciasParadas(), agenciasSemCotacao(), modaisDesligados(null, db), leitorDeEscolhas(null, db),
+    precosLiberados(db).then((ok) => (ok ? lerTudo(() => db.from('agencia_precos').select('id, operator_id, service_id').eq('ativo', true).not('preco', 'is', null)) : [])),
   ]);
   const fora = new Set(paradas), agencias = ativas.filter((u) => !fora.has(u.id));
   const ids = (l) => new Set((l || []).map((x) => x.id));
   return regioesAtendidas({ passeiosVisiveis: ids(vp), rotasVisiveis: ids(vr), passeios, rotas, categorias, agencias, vagas,
-    semCotacao, semMeio, desligado, sobCotacao: ids([...(vp || []), ...(vr || [])].filter((x) => x.quote_only)) });
+    semCotacao, semMeio, desligado, sobCotacao: ids([...(vp || []), ...(vr || [])].filter((x) => x.quote_only || x.fixo_na_loja)), comPreco: new Set(precos.map((p) => `${p.operator_id}|${p.service_id}`)) });
 }
 
 /** { atendidas, comCotacao }, guardado por 1 minuto. */

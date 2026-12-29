@@ -14,12 +14,13 @@ test('grupo autorizado: confirma os dois valores por RPC e não envia mensagem m
  const calls=[]
  supabase.auth.getUser=async()=>({data:{user:{id:'fixture'}}})
  supabase.from=table=>{
-  const b={select(){return this},eq(){return this},
+  const b={select(c){this.so=c;return this},eq(){return this},
    async single(){assert.equal(table,'users');return {data:{id:admin,user_type:role,is_active:true}}},
    async maybeSingle(){assert.equal(table,'system_settings');return {data:{setting_value:'2'}}},
-   async in(){
-    if(table==='loja_pedidos')return {data:[]}
-    assert.equal(table,'transfer_quotes')
+   not(){return this}, is(){return this},
+   in(coluna){return coluna==='id'&&this.so==='id, route_id'?this:this.lista()},
+   async lista(){
+    if(table!=='transfer_quotes')return {data:[]}
     return {data:[{id:ida,user_id:tourist,service_date:'2090-02-18',service_time:'06:00',origin_place_name:'Fortaleza',destination_place_name:'Jeri',status:'pending_quote',people_count:2},{id:volta,user_id:tourist,service_date:'2090-02-18',service_time:'16:00',origin_place_name:'Jeri',destination_place_name:'Fortaleza',status:parcial?'quoted':'pending_quote',people_count:2}]}
    },
    then(resolve,reject){return Promise.resolve(table==='turiva_transfer_quote_group_legs'?{data:existe?[{quote_id:ida,user_id:tourist,direction:'ida'},{quote_id:volta,user_id:tourist,direction:'volta'}]:[]}:{data:[]}).then(resolve,reject)}

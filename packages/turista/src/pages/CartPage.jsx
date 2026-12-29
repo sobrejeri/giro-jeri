@@ -224,7 +224,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   // capacidade gravada, e sem ela a regra "pessoas × lugares" não fecha.
   // Também alimenta o "Adicionar outro veículo".
   const { data: tourVehiclesData, isFetched: tvFetched } = useQuery({
-    queryKey: ['cart-edit-tour-vehicles', item.id],
+    queryKey: ['cart-edit-tour-vehicles', item.id, region?.id],
     queryFn:  () => api.getTourVehicles(item.id),
     enabled:  !isTransfer,
     staleTime: 5 * 60 * 1000,
@@ -256,8 +256,8 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   // consultava esta rota (`/routes/:id/vehicles`); o carrinho ficou para trás,
   // e agora ele é o único lugar onde se escolhe veículo.
   const { data: routeVehiclesData, isFetched: rvFetched } = useQuery({
-    queryKey: ['cart-edit-route-vehicles', item.id],
-    queryFn:  () => api.getRouteVehicles(item.id),
+    queryKey: ['cart-edit-route-vehicles', item.id, item.region_id],
+    queryFn:  () => api.getRouteVehicles(item.id, item.region_id ? { region_id: item.region_id } : {}),
     enabled:  isTransfer,
     staleTime: 5 * 60 * 1000,
   })

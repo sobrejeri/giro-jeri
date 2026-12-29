@@ -1,8 +1,13 @@
-// Serviço que a própria agência criou, pedido no site oficial: ela tem alguns
-// minutos para aceitar antes de o pedido abrir para as outras (o servidor decide).
+// Serviço que a própria agência criou, ou que ela vende pelo menor valor, pedido no site
+// oficial: ela tem alguns minutos para aceitar antes de o pedido abrir para as outras (o
+// servidor decide).
 const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 export function prioridade(ate, agora = Date.now()) {
   return new Date(ate) - agora > 0 ? `só a sua agência até ${hora(ate)}` : 'aberto para outras agências'
 }
-export const rotuloServicoProprio = (b) => (b.exclusivo ? 'Serviço da sua agência · só ela recebeu' : b.prioridade_ate && new Date(b.prioridade_ate) > new Date()
-  ? `Serviço da sua agência · só ela recebeu até ${hora(b.prioridade_ate)}` : 'Serviço da sua agência · já aberto para outras')
+export const temPrioridade = (b) => !!(b?.servico_proprio || b?.menor_valor)
+export function rotuloServicoProprio(b) {
+  const motivo = b.menor_valor && !b.servico_proprio ? 'Você tem o menor preço' : 'Serviço da sua agência'
+  if (b.exclusivo) return motivo + ' · só ela recebeu'
+  return b.prioridade_ate && new Date(b.prioridade_ate) > new Date() ? `${motivo} · só ${b.menor_valor && !b.servico_proprio ? 'você' : 'ela'} recebeu até ${hora(b.prioridade_ate)}` : motivo + ' · já aberto para outras'
+}

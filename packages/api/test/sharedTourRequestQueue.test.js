@@ -71,7 +71,7 @@ const supabase={from(table){
 const getDateSurcharge=async()=>0, applyCoupon=async()=>({discount:0,couponId:null});
 `;
 const stubs = `const computeChargedTotal=async({data,userId})=>{const r=await calculateSharedTour({tourId:data.service_id,regionId:data.region_id,userId,peopleCount:data.people_count,serviceDate:data.service_date_iso});return {total:r.totalAmount,subtotal:r.subtotalAmount,seasonAdditional:r.seasonAdditional,couponId:null,autoritativo:true}};
-const validateAdvance=async()=>{},checkQuoteOnly=async()=>null,checkBookingCutoff=async()=>null,checkServiceWindow=async()=>null;
+const MERCADO='mercado',liderNoDia=async()=>null,validateAdvance=async()=>{},checkQuoteOnly=async()=>null,checkBookingCutoff=async()=>null,checkServiceWindow=async()=>null;
 const planScopedSharedTourAgendaInsert=async()=>markNext
  ? {shared_tour_agenda_only:true,shared_tour_agenda_operator_id:'qa-same-region'} : {};
 const scopedAgendaRows=async(db,ids)=>new Map(rows.filter(x=>x.shared_tour_agenda_only && ids.includes(x.id)).map(x=>[x.id,x]));

@@ -66,7 +66,7 @@ test('as rotas aplicam a exclusividade na lista, no histórico, no valor e na re
   const t = ler('../src/routes/tourQuotes.js'), r = ler('../src/routes/transfers.js')
   for (const [s, tipo] of [[t, 'passeio'], [r, 'translado']]) {
     assert.ok(s.includes(`pedidosVisiveis('${tipo}'`)); assert.ok(s.includes(`podeVerCotacao(await donoDoPedido('${tipo}', existing.id), req.user)`))
-    assert.ok(s.includes(`await donoDoPedido('${tipo}', quote.id) || quote.quoted_by_user_id`)); assert.ok(s.includes(`soDaLoja('${tipo}', data, req.query.loja)`))
+    assert.match(s, new RegExp(`await donoDoPedido\\('${tipo}', quote\\.id\\) \\|\\| .{0,120}\\|\\| quote\\.quoted_by_user_id`)); assert.ok(s.includes(`soDaLoja('${tipo}', data, req.query.loja)`))
     // o aviso geral às agências fica depois do retorno do pedido da loja
     assert.ok(s.indexOf('da_loja: true })') < s.lastIndexOf(tipo === 'passeio' ? 'notifyOperatorsNewTourQuote(supabase' : 'notifyOperatorsNewQuote(supabase'))
   }

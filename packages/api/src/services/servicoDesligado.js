@@ -9,7 +9,7 @@ import { semOsVeiculos } from './frotaDaCotacao.js';
 import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { servicosDoOperador } from './prioridadeAgencia.js';
 
-export const SERVICO_DESLIGADO = 'Este serviço está desligado na sua agência. Ligue em Serviços ou, se for a modalidade, em Meu catálogo → Veículos para atender os pedidos dele.';
+export const SERVICO_DESLIGADO = 'Este serviço está desligado na sua agência. Ligue em Serviços (a modalidade fica na aba Veículos) para atender os pedidos dele.';
 export const PEDIDO_COM_DESLIGADO = 'Este pedido tem um serviço que você desligou na tela Serviços. Ligue de novo para aceitar o pedido inteiro.';
 
 const chave = (s) => `${s.service_type}:${s.service_id}`;
@@ -121,7 +121,7 @@ export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
     return new Set(lista.filter((id) => desligadas.has(id) && !respondidas.has(id)));
   } catch (e) { falhou('filtro de cotações', e); return new Set(); }
 }
-async function trechosDoGrupo(ids, db) {
+export async function trechosDoGrupo(ids, db) {
   try {
     const ler = (coluna) => (l) => db.from('turiva_transfer_quote_group_legs').select('quote_id, group_id').in(coluna, l);
     const grupos = unicos((await emLotes(ids, ler('quote_id'))).map((p) => p.group_id));

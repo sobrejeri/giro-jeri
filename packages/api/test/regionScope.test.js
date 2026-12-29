@@ -81,7 +81,7 @@ test('vitrine filtra regiões de serviço próprio e rota-pai, inclusive região
   const r = {transfers:{region_id:'J',region_ids:['J','F']}};
   assert.equal(new Function('region_id','r','return ('+linha+')(r)')('F',r),true);
   assert.equal(new Function('region_id','r','return ('+linha+')(r)')('X',r),false);
-  assert.ok(transfers.indexOf('filter(atende)')<transfers.indexOf('data = rotasDoSite(data)'));
+  assert.ok(transfers.indexOf('filter(atende)')<transfers.indexOf('rotasDoSite(await semCotacaoOrfa(prontas, region_id))'));
   for (const file of ['Transfers.jsx','TransfersDesktop.jsx']) {
     const src = readFileSync(new URL('../../turista/src/pages/'+file,import.meta.url),'utf8');
     assert.ok(src.includes("queryKey: ['transfer-routes', region?.id || null]"));

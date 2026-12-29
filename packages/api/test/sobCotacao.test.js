@@ -80,12 +80,12 @@ test('lista de passeios traz sob cotação numa consulta à parte e tolerante', 
 
 // ── Reserva: nada de valor fixo para item sob cotação ───────────────────────
 test('servidor recusa reservar pelo valor fixo um passeio/rota sob cotação', () => {
-  assert.match(servico, /export async function checkQuoteOnly\(\{ service_type, service_id \}\)/)
+  assert.match(servico, /export async function checkQuoteOnly\(\{ service_type, service_id, agencia = null, regiao = null \}\)/)
   assert.match(servico, /service_type === 'tour' \? 'tours'/)
   assert.match(servico, /service_type === 'transfer' \? 'transfer_routes'/)
   assert.match(servico, /if \(error\) return null/, 'sem a migração, nada é sob cotação')
   assert.equal((payments.match(/await checkQuoteOnly\(/g) || []).length, 3, 'intent, request e carrinho')
-  assert.match(bookings, /await checkQuoteOnly\(\{\s*service_type: body\.service_type,\s*service_id:\s+body\.service_type === 'transfer' \? body\.route_id : body\.service_id,/)
+  assert.match(bookings, /await checkQuoteOnly\(\{\s*service_type: body\.service_type,\s*service_id:\s+body\.service_type === 'transfer' \? body\.route_id : body\.service_id,\s*agencia:\s+MERCADO,/)
 })
 
 // ── Cotação com etiqueta ────────────────────────────────────────────────────

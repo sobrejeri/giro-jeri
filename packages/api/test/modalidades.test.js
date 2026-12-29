@@ -129,7 +129,7 @@ test('regras aplicadas nas rotas', () => {
 })
 
 test('painel: o serviço próprio de modalidade desligada diz por que está fora do ar', () => {
-  const rota = ler('../src/routes/agencyCatalog.js'), tela = ler('../../operador/src/pages/MeuCatalogo.jsx')
+  const rota = ler('../src/routes/agencyCatalog.js'), tela = ler('../../operador/src/pages/Servicos.jsx')
   assert.match(rota, /meioOff\(modalDe\.get\(t\.category_id\)\)/)
   assert.match(rota, /meioOff\(r\.transfers\?\.modal\)/)
   assert.match(rota, /v\.is_transport === false \? \{\} : meioOff\(v\.modal\)/)

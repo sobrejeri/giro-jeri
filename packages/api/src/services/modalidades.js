@@ -28,7 +28,8 @@ async function emLotes(ids, consulta) {
 // qualquer agência usa.
 const VALE_POR = 30_000;
 let exclusivosLidos = null;
-export const esquecerExclusivos = () => { exclusivosLidos = null; };
+/** Alguém mudou o que faz (serviço, veículo ou modalidade): o site já responde pela escolha nova. */
+export const esquecerExclusivos = () => { exclusivosLidos = null; guardados.clear(); };
 export async function meiosExclusivos(db = supabase) {
   if (db === supabase && exclusivosLidos && Date.now() < exclusivosLidos.ate) return exclusivosLidos.meios;
   const frota = (await ler(db.from('vehicles').select('id, modal, is_transport, requires_opt_in, owner_operator_id, approval_status').eq('is_active', true))).filter((v) => v.modal && v.is_transport !== false);

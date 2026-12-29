@@ -60,18 +60,27 @@ export async function filtroDoSite() {
 // Para a tela basta saber que é de uma agência, não de qual. O andamento da
 // aprovação também não sai daqui.
 export const marcarAgencia = ({ owner_operator_id: dono, approval_status, approval_note, ...x }) => (dono ? { ...x, agencia: true } : x);
-// Mesmo trecho em dois cadastros vira um só no site: vale o da Turiva; entre
-// agências, o de menor preço. Rota "sob cotação" de agência fica na loja dela.
+// O mesmo trecho (no mesmo meio de transporte) cadastrado mais de uma vez aparece uma
+// vez só: o de MENOR valor, seja da Turiva ou de uma agência. No empate, o da Turiva; entre
+// agências, o que foi criado antes. Com valor ganha de "sob cotação". As linhas já vêm com
+// `from_price` e `agencia` (marcarAgencia); a "sob cotação" de agência vai para o fim.
 export function rotasDoSite(rotas) {
-  const chave = (r) => `${r.origin_name}>${r.destination_name}`.toLowerCase().replace(/\s+/g, ' ');
-  const daTuriva = new Set((rotas || []).filter((r) => !r.owner_operator_id).map(chave)), vistas = new Set();
-  const preco = (r) => Number(r.default_price) || Infinity;
-  const ficam = new Set();
-  for (const r of [...(rotas || [])].filter((x) => x.owner_operator_id && !x.quote_only).sort((a, b) => preco(a) - preco(b))) {
-    const k = chave(r);
-    if (!daTuriva.has(k) && !vistas.has(k)) { vistas.add(k); ficam.add(r.id); }
-  }
-  return (rotas || []).filter((r) => !r.owner_operator_id || ficam.has(r.id));
+  const lista = rotas || [], valor = (r) => (r.quote_only ? Infinity : Number(r.from_price ?? r.default_price) || Infinity);
+  const chave = (r) => `${r.transfers?.modal || ''}|${r.origin_name}>${r.destination_name}`.toLowerCase().replace(/\s+/g, ' ');
+  const ganha = (a, b) => (valor(a) !== valor(b) ? valor(a) < valor(b) : !!a.agencia !== !!b.agencia ? !a.agencia : String(a.created_at || '') < String(b.created_at || ''));
+  const melhor = new Map();
+  for (const r of lista) if (r.agencia && (!melhor.has(chave(r)) || ganha(r, melhor.get(chave(r))))) melhor.set(chave(r), r);
+  // As da Turiva só saem quando uma agência tem valor menor; entre si, nada muda.
+  const ficam = lista.filter((r) => { const m = melhor.get(chave(r)); return !m || m === r || (!r.agencia && !ganha(m, r)); });
+  const daTuriva = new Set(ficam.filter((r) => !r.agencia).map(chave));
+  const semPreco = (r) => (r.agencia && r.quote_only ? 1 : 0);
+  return ficam.filter((r) => !r.agencia || !daTuriva.has(chave(r))).sort((a, b) => semPreco(a) - semPreco(b));
+}
+
+// Esta agência recebe cotação do que ela criou, pelo site oficial?
+export async function respondeCotacao(dono) {
+  const [paradas, soFixos] = await Promise.all([agenciasParadas(), agenciasSemCotacao()]);
+  return !paradas.includes(dono) && !soFixos.includes(dono);
 }
 
 // Listas de trabalho (vitrine da loja, admin, anúncios): só o catálogo da

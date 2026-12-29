@@ -4,7 +4,7 @@ import { api } from '../../lib/api'
 import { Modal, Rotulo, Secao, campo, campoData, dinheiroDe, mascaraDinheiro, paraNumero, useEtapas } from '../pdv/comum'
 import { Foto, Opcao, OpcaoCompleto, PrecosVeiculos, Rodape, Segmento, precosIniciais, reais } from './pecas'
 
-// Formulários do "Meu catálogo". As regras valem no servidor; aqui só ajudam a
+// Formulários do que a agência cria (tela Serviços). As regras valem no servidor; aqui só ajudam a
 // preencher. Todos recebem { item, dados, onClose, onSalvo }.
 const ONDE_VENDE = 'Vendido na sua loja e no site oficial da Turiva. No site oficial, você tem 15 minutos para aceitar antes que o pedido abra para outras agências. Se o cliente escolher veículo ou opcional seu, só você atende.'
 // O que acontece ao salvar: depende de ser novo, recusado ou já aprovado.
@@ -129,7 +129,7 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
       </Secao>
       <Secao {...et.props(2)} titulo="Preço por veículo" resumo={f.sob_cotacao ? 'Sob cotação' : precos.length ? `${precos.length} veículo${precos.length > 1 ? 's' : ''}, a partir de ${reais(Math.min(...precos.map((p) => p.preco)))}` : ''} podeAvancar={ok2} falta="Informe o preço de pelo menos um veículo.">
         {!f.sob_cotacao && <PrecosVeiculos veiculos={veiculos} precos={f.precos} onChange={(v) => set('precos', v)} nome="translados"/>}
-        {dados.so_fixos && !f.sob_cotacao ? <OpcaoCompleto titulo="Sob cotação"/> : <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Aparece só na sua loja." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}/>}
+        {dados.so_fixos && !f.sob_cotacao ? <OpcaoCompleto titulo="Sob cotação"/> : <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Aparece na sua loja e no turivabrasil.com, e o pedido chega só para você." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}/>}
         {!f.sob_cotacao && <p className="text-[12px] text-gray-500">{ONDE_VENDE}</p>}
       </Secao>
       <Secao {...et.props(3)} titulo="Horários" resumo="Antecedência e horário de saída"><Regras f={f} set={set}/></Secao>

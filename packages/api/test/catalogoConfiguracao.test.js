@@ -3,13 +3,11 @@ import assert from 'node:assert/strict'
 import { decidirModalAgencia, decidirVeiculoAgencia } from '../src/routes/operator.js'
 import { faltaNaLoja, lerLoja, lojaPublica, lojaSchema } from '../src/lib/lojaAgencia.js'
 import { rotasElegiveisLoja } from '../src/services/lojaPedidos.js'
-import { regioesDoCatalogo, modoInicialCatalogo } from '../../operador/src/lib/configuracaoCatalogo.js'
+import { regioesDoCatalogo } from '../../operador/src/lib/configuracaoCatalogo.js'
 import { servicosLigados } from '../../operador/src/lib/regraServicos.js'
-test('cobertura é somente a seleção salva e ativa; links antigos abrem próprios',()=>{
+test('cobertura é somente a seleção salva e ativa',()=>{
  const dados=regioesDoCatalogo({minhas:['1','2','3'],regioes:[{id:'1',state:'CE',is_active:true},{id:'2',state:'CE',is_active:true},{id:'3',state:'BA',is_active:false},{id:'4',state:'BA',is_active:true}]})
  assert.equal(dados.cidades.length,2);assert.deepEqual(dados.estados,['CE'])
- assert.equal(modoInicialCatalogo('#veiculos',['veiculos']),'proprio')
- assert.equal(modoInicialCatalogo('',['veiculos']),'disponiveis')
 })
 test('modalidade opt-out preserva bloqueio Admin; opt-in somente quando previamente liberado',()=>{
  assert.equal(decidirModalAgencia({ligar:true,pref:{is_active:false,notes:null}}).acao,'negar')

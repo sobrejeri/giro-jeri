@@ -23,11 +23,12 @@ test('negrito sempre fechado e sem resto de formatação', () => {
   for (const texto of [MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR]) assert.doesNotMatch(texto, /\*\*|undefined|null|\[object/)
 })
 test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereço', () => {
-  const app = readFileSync(SRC + 'App.jsx', 'utf8'), cat = readFileSync(SRC + 'pages/MeuCatalogo.jsx', 'utf8')
+  const app = readFileSync(SRC + 'App.jsx', 'utf8'), cat = readFileSync(SRC + 'pages/Servicos.jsx', 'utf8')
   for (const t of TELAS) {
     const [, rota, resto = ''] = t.match(/^\/([a-z-]+)(.*)$/)
     assert.match(app, new RegExp(`<Route path="${rota}"\\s+element=\\{<(?!Navigate)`), t)
-    if (rota === 'catalogo' && resto) assert.ok(cat.includes(`['${resto.slice(1)}',`), t)
+    assert.notEqual(rota, 'catalogo', 'endereço antigo')
+    if (rota === 'servicos' && resto) assert.ok(cat.includes(`['${resto.slice(1)}',`), t)
     if (rota === 'manual' && resto) assert.ok(resto === '/checklist' || ASSUNTOS.some((a) => '/' + a.id === resto), t)
   }
 })

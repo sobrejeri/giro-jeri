@@ -8,22 +8,27 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
-import { SO_NA_LOJA, agenciaDaLoja, foraDaLoja } from '../services/lojaPedidos.js';
-import { cartoesDeVeiculo, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
+import { FIXO_NA_LOJA, SO_NA_LOJA, agenciaDaLoja, foraDaLoja } from '../services/lojaPedidos.js';
+import { cartoesDeVeiculo, fixadoPorEla, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
+import { MERCADO, mercadoDe } from '../services/precoDeMercado.js';
 import { veiculosSobCotacao } from '../services/veiculosSobCotacao.js';
 import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
-import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine } from '../services/regionScope.js';
+import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine, cidadeDoPedido } from '../services/regionScope.js';
 
 const router = Router();
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // Na loja, o passeio da Turiva sai com o valor por pessoa da agência; sem nenhum
 // veículo ligado por ela, só no compartilhado. O que a frota dela faz e não tem valor
-// sai sob cotação.
+// sai sob cotação. No que o catálogo deixa sob cotação é o contrário: com valor dela,
+// sai com preço fixo; sem valor, segue como está. No site oficial (sem `fora`) é igual,
+// com o menor valor entre as agências.
 const naLojaDela = (t, item, fora) => {
   if (t.owner_operator_id || t.own || item?.propria) return t;
+  if (item?.cotada) return fixadoPorEla(item, fora?.veiculos) ? { ...t, ...FIXO_NA_LOJA, is_private_enabled: menorNaLoja(item, fora?.veiculos) != null, is_shared_enabled: item.pessoa > 0, shared_price_per_person: item.pessoa } : t;
   if (fora?.soCotacao?.includes(t.id)) return { ...t, ...SO_NA_LOJA };
   if (!item) return t;
   const semPrivativo = t.is_private_enabled && t.is_shared_enabled && !fora?.comCotacao?.includes(t.id) && [...item.veiculos.values()].some((e) => !e.ativo) && menorNaLoja(item, fora?.veiculos) == null;
@@ -158,8 +163,8 @@ export async function listarPasseios(query = {}) {
         const [tabela, fora] = await Promise.all([precosDaLoja('tour', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
         filtered = filtered.map((t) => ({ ...naLojaDela(t, tabela.get(t.id), fora), from_price: menorNaLoja(tabela.get(t.id), fora?.veiculos) }));
       } else {
-        const minimo = await menoresPrecos('tour', ids);
-        filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
+        const [minimo, mercado] = await Promise.all([menoresPrecos('tour', ids), mercadoDe('tour', ids, { regiao: region_id })]);
+        filtered = filtered.map((t) => (mercado.has(t.id) ? { ...naLojaDela(t, mercado.get(t.id)), from_price: menorNaLoja(mercado.get(t.id)) } : { ...t, from_price: minimo.get(t.id) ?? null }));
       }
       semVeiculo = new Set(filtered.filter((t) => (t.agencia || t.own) && !t.is_shared_enabled && t.from_price == null).map((t) => t.id));
     }
@@ -214,6 +219,7 @@ export async function listarPasseios(query = {}) {
       filtered = filtered.map((t) => {
         const c = porId.get(t.id);
         // O valor vai sempre: a loja trata como cotação o passeio próprio sem ele.
+        if (t.fixo_na_loja) return { ...t, quote_stops: Array.isArray(c?.quote_stops) ? c.quote_stops : [] };
         if (!c?.quote_only && !t.so_na_loja) return { ...t, quote_only: c?.quote_only ?? null };
         return { ...t, quote_only: true, quote_stops: Array.isArray(c?.quote_stops) ? c.quote_stops : [] };
       });
@@ -257,12 +263,17 @@ router.get('/:id', async (req, res, next) => {
       if (!abre || (data.quote_only && await semCotacao(data.owner_operator_id))) return res.status(404).json({ error: 'Passeio não encontrado' });
     }
     const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
-    if (data.quote_only && req.query.loja && await semCotacao(daLoja?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
-    if (daLoja && !data.owner_operator_id && !data.quote_only) {
+    let t = data;
+    if (daLoja && !data.owner_operator_id) {
       const [tabela, fora] = await Promise.all([precosDaLoja('tour', [data.id], { agencia: daLoja.id }), foraDaLoja(daLoja.id)]);
-      return res.json(marcarAgencia(naLojaDela(data, tabela.get(data.id), fora)));
+      t = naLojaDela(data, tabela.get(data.id), fora);
+    } else if (!req.query.loja && !data.owner_operator_id) {
+      const item = (await mercadoDe('tour', [data.id], { regiao: req.query.region_id })).get(data.id);
+      if (item) t = naLojaDela(data, item);
     }
-    res.json(marcarAgencia(data));
+    // No plano Essencial a loja só abre o que tem valor fixo.
+    if (t.quote_only && req.query.loja && await semCotacao(daLoja?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
+    res.json(marcarAgencia(t));
   } catch (err) { next(err); }
 });
 
@@ -275,6 +286,9 @@ router.get('/:id/vehicles', async (req, res, next) => {
       const item = (await precosDaLoja('tour', [req.params.id], { agencia: daLoja.id, regiao: req.query.region_id || null })).get(req.params.id);
       return res.json(item ? cartoesDeVeiculo(item) : []);
     }
+    // Site oficial com mais de uma agência no mesmo passeio: o menor valor de cada veículo.
+    const disputado = (await mercadoDe('tour', [req.params.id], { regiao: req.query.region_id })).get(req.params.id);
+    if (disputado) return res.json(cartoesDeVeiculo(disputado));
     // Só os veículos ATIVOS para ESTE passeio (regra específica no Motor de
     // Preços, com o toggle ligado). Sem regras globais e sem fallback de
     // "todos os veículos" — assim o admin controla, por passeio, quais veículos
@@ -431,18 +445,20 @@ router.post('/:id/calculate', async (req, res, next) => {
   try {
     const {
       region_id, mode, service_date, people_count,
-      vehicles, coupon_code, loja,
+      vehicles, coupon_code, loja, cidade_id,
     } = req.body;
 
     if (!region_id || !mode || !service_date) {
       return res.status(400).json({ error: 'region_id, mode e service_date são obrigatórios' });
     }
 
-    const agencia = loja ? (await agenciaDaLoja(loja))?.id || null : null;
+    const agencia = loja ? (await agenciaDaLoja(loja))?.id || null : MERCADO;
+    const cidade = loja ? null : await cidadeDoPedido(supabase, { service_type: 'tour', service_id: req.params.id, region_id, cidade_id: UUID.test(cidade_id || '') ? cidade_id : null }, { paradas: agenciasParadas });
     let result;
     if (mode === 'private') {
       result = await calculatePrivateTour({
         regionId:    region_id,
+        cidade,
         tourId:      req.params.id,
         serviceDate: service_date,
         vehicles:    vehicles || [],
@@ -453,6 +469,7 @@ router.post('/:id/calculate', async (req, res, next) => {
     } else if (mode === 'shared') {
       result = await calculateSharedTour({
         regionId:    region_id,
+        cidade,
         tourId:      req.params.id,
         serviceDate: service_date,
         peopleCount: Number(people_count),

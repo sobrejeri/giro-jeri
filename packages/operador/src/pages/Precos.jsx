@@ -3,15 +3,14 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Car, Info, Loader2, Plus, RotateCcw, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
-import { chaveCelula, combina, estadoDaCelula, itemParaSalvar, mapaDeCelulas, PESSOA, resumoDaGrade, valorDaCelula } from '../lib/gradePrecos'
+import { chaveCelula, combina, estadoDaCelula, itemParaSalvar, LINHA_PESSOA, mapaDeCelulas, PESSOA, resumoDaGrade, textoDoSite, valorDaCelula } from '../lib/gradePrecos'
 import { PageSpinner } from '../components/ui/Spinner'
 import { Segmento } from '../components/catalogo/pecas'
 import { brl, campo, dinheiroDe, mascaraDinheiro, Modal, paraNumero } from '../components/pdv/comum'
 
 // Preços da agência: veículos e serviços opcionais nas linhas, serviços nas colunas,
-// como no Admin. O que ela não define segue com o preço da Turiva. Vale na loja dela e
-// no balcão; o que a própria agência criou vale também no site da Turiva.
-const LINHA_PESSOA = { id: PESSOA, nome: 'Por pessoa', dica: 'Compartilhado', passeios: true }
+// como no Admin. O que ela não define segue com o preço da Turiva. Vale na loja dela, no
+// balcão e no turivabrasil.com, onde o cliente vê o menor valor entre as agências.
 const curto = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 
@@ -51,7 +50,7 @@ export default function Precos() {
   return <div className="space-y-4">
     <section className="rounded-2xl bg-[#121214] p-4 text-white sm:p-5 lg:flex lg:items-center lg:gap-8">
       <div className="min-w-0 flex-1"><h2 className="text-[17px] font-bold">Seu preço em cada serviço</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-white/70">Toque em um valor para mudar. Ele vale na sua loja e no balcão. Onde você não definir, vale o preço da Turiva.{cotacao && ' Sem nenhum valor, o cliente pede a cotação e você responde.'}</p></div>
+        <p className="mt-1 text-[13px] leading-relaxed text-white/70">Toque em um valor para mudar. {data.mercado ? 'Ele vale na sua loja, no balcão e no turivabrasil.com, que mostra o menor preço entre as agências: quem tem o menor recebe o pedido primeiro.' : 'Ele vale na sua loja e no balcão.'} Onde você não definir, vale o preço da Turiva.{data.servicos.some((s) => s.sob_cotacao) && ' O que está sob cotação passa a ter o preço que você definir.'}{cotacao && ' Sem nenhum valor, o cliente pede a cotação e você responde.'}</p></div>
       <dl className="mt-3 grid grid-cols-3 gap-2 lg:mt-0 lg:w-[420px]">{[[resumo.minha, 'seus'], [resumo.turiva, 'da Turiva'], cotacao ? [resumo.cotacao, 'sob cotação'] : [resumo.vazia, 'vazios']].map(([n, r]) =>
         <div key={r} className="flex flex-col-reverse rounded-xl bg-white/[0.08] px-3 py-2 sm:flex-row-reverse sm:items-baseline sm:justify-end sm:gap-1.5"><dt className="truncate text-[12px] text-white/70">{r}</dt><dd className="text-[17px] font-bold tabular-nums">{n}</dd></div>)}</dl>
     </section>
@@ -67,7 +66,7 @@ export default function Precos() {
         {filtro('', 'Todos')}{daAba.some((s) => s.proprio) && filtro('__meus', 'Criados por mim')}{categorias.map(([id, nome]) => filtro(id, nome))}</div>}
     </div>
 
-    {!servicos.length ? <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center text-sm text-gray-600">{termo || cat ? 'Nada encontrado com este filtro.' : aba === 'tour' ? 'Nenhum passeio com valor fixo ligado na sua agência.' : 'Nenhum translado com valor fixo ligado na sua agência.'}</p>
+    {!servicos.length ? <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center text-sm text-gray-600">{termo || cat ? 'Nada encontrado com este filtro.' : aba === 'tour' ? 'Nenhum passeio ligado na sua agência.' : 'Nenhum translado ligado na sua agência.'}</p>
     : !linhas.length ? <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center text-sm text-gray-600">Nenhum veículo da sua frota faz estes serviços. <Link to="/servicos" className="font-bold text-brand">Abrir Serviços</Link></p>
     : <div className="-mx-4 max-h-[calc(100vh-150px)] max-h-[calc(100dvh-150px)] overflow-auto border-y border-gray-200 bg-white [scrollbar-width:thin] sm:mx-0 sm:rounded-2xl sm:border" tabIndex={0} role="region" aria-label="Grade de preços">
       <table className="w-max min-w-full border-separate border-spacing-0 text-left">
@@ -90,7 +89,7 @@ export default function Precos() {
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[12px] text-gray-600">
       {[['h-2 w-2 rounded-full bg-brand', 'Valor definido por você'], ['h-2 w-2 rounded-full bg-gray-300', 'Preço da Turiva'], ...(cotacao ? [['h-2.5 w-3.5 rounded-[3px] border border-dashed border-gray-500', 'Sob cotação: o cliente pede e você envia o valor']] : []), ['h-0.5 w-3 bg-gray-400', 'Desligado: não aparece para o cliente']].map(([c, r]) => <li key={r} className="flex items-center gap-1.5"><span aria-hidden="true" className={c}/>{r}</li>)}</ul>
 
-    {celula && <EditarValor {...celula} c={mapa.get(chaveCelula(celula.s.id, celula.v.id))} salvar={salvar} onClose={() => { salvar.reset(); setCelula(null) }}
+    {celula && <EditarValor {...celula} mercado={data.mercado === true} c={mapa.get(chaveCelula(celula.s.id, celula.v.id))} salvar={salvar} onClose={() => { salvar.reset(); setCelula(null) }}
       vazios={servicos.filter((s) => s.id !== celula.s.id && s.proprio === celula.s.proprio && ['vazia', 'cotacao'].includes(estadoDaCelula(mapa.get(chaveCelula(s.id, celula.v.id)), celula.v, s)))}/>}
     {aviso && <p role="status" className="fixed inset-x-4 bottom-6 z-40 mx-auto w-fit rounded-full bg-gray-900 px-5 py-3 text-sm font-bold text-white shadow-lg">{aviso}</p>}
   </div>
@@ -106,7 +105,7 @@ function Celula({ s, v, c, travada, onAbrir }) {
       {valor == null ? 'Desligado' : <span className={e === 'desligada' ? 'line-through' : ''}>R$ {curto(valor)}</span>}</>}</button></td>
 }
 
-function EditarValor({ s, v, c, vazios, salvar, onClose }) {
+function EditarValor({ s, v, c, vazios, salvar, mercado, onClose }) {
   const estado = estadoDaCelula(c, v, s), pessoa = v.id === PESSOA, turiva = c?.turiva ?? null
   const [texto, setTexto] = useState(dinheiroDe(valorDaCelula(c))), [ativo, setAtivo] = useState(estado !== 'desligada'), [todos, setTodos] = useState(false)
   const valor = paraNumero(texto) || 0, item = itemParaSalvar(s, v, c, { valor: valor || null, ativo })
@@ -117,7 +116,7 @@ function EditarValor({ s, v, c, vazios, salvar, onClose }) {
     enviar([...(item ? [item] : []), ...(todos ? vazios.map((x) => ({ tipo: x.tipo, servico_id: x.id, veiculo_id: pessoa ? null : v.id, preco: valor, ativo: true })) : [])]) }
   const tirar = () => enviar([{ tipo: s.tipo, servico_id: s.id, veiculo_id: pessoa ? null : v.id, preco: null, ativo: true }])
   const oque = s.tipo === 'tour' ? 'passeio' : 'translado', oques = s.tipo === 'tour' ? 'passeios' : 'translados'
-  const vale = s.proprio ? `Este ${oque} é seu: o valor vale na loja, no balcão e no site da Turiva.` : `Vale na sua loja e no balcão. No site da Turiva ${turiva != null ? `continua ${brl(turiva)}` : 'o seu valor não aparece'}.`
+  const vale = s.proprio ? `Este ${oque} é seu: o valor vale na loja, no balcão e no site da Turiva.` : mercado ? 'Vale na sua loja, no balcão e no turivabrasil.com, que mostra o menor preço entre as agências.' : `Vale na sua loja e no balcão. No site da Turiva ${turiva != null ? `continua ${brl(turiva)}` : s.sob_cotacao ? 'continua sob cotação' : 'o seu valor não aparece'}.`
   return <Modal titulo={pessoa ? 'Valor por pessoa' : v.nome} onClose={onClose}>
     <form onSubmit={guardar} className="space-y-4">
       <p className="-mt-3 text-[14px] text-gray-600">{s.nome}</p>
@@ -125,6 +124,7 @@ function EditarValor({ s, v, c, vazios, salvar, onClose }) {
         <input autoFocus value={texto} onChange={(e) => setTexto(mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo + ' !py-3 text-[22px] font-bold tabular-nums'}/></label>
       {turiva != null && <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5 text-[13px]"><span className="text-gray-600">Preço da Turiva <strong className="text-gray-900">{brl(turiva)}</strong></span>
         {c?.meu != null && <button type="button" disabled={salvar.isPending} onClick={tirar} className="inline-flex shrink-0 items-center gap-1.5 font-bold text-brand"><RotateCcw size={14} aria-hidden="true"/>Usar o da Turiva</button>}</div>}
+      {textoDoSite(c, brl) && <p className={'!mt-2 rounded-xl px-3 py-2.5 text-[13px] ' + (c.primeira ? 'bg-emerald-50 font-semibold text-emerald-800' : 'bg-gray-50 text-gray-700')}>{textoDoSite(c, brl)}{c.primeira ? '. Você recebe o pedido primeiro.' : c.meu != null && c.meu > c.site ? '. Quem tem o menor recebe o pedido primeiro.' : ''}</p>}
       {!pessoa && <button type="button" role="switch" aria-checked={ativo} onClick={() => setAtivo(!ativo)} className="flex w-full items-center gap-3 text-left">
         <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-gray-900">{ativo ? 'Disponível para o cliente' : 'Desligado'}</span><span className="block text-[12px] text-gray-600">{ativo ? (valor > 0 || !s.cotacao ? `O cliente pode escolher neste ${oque}.` : 'Sem valor, o cliente pede a cotação e você responde.') : `Você não faz este ${oque} com ${v.opcional ? 'este serviço' : 'este veículo'}.`}</span></span>
         <span aria-hidden="true" className={'relative h-7 w-12 shrink-0 rounded-full ' + (ativo ? 'bg-emerald-600' : 'bg-gray-300')}><span className={'absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left] ' + (ativo ? 'left-[22px]' : 'left-0.5')}/></span></button>}

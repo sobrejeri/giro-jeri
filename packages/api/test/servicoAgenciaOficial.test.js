@@ -30,9 +30,17 @@ test('mensalidade vencida ou conta desligada tira o serviço do site oficial', a
     await recusa(conferirCompra([item('tA')], null, db, { oficial: true })); await conferirCompra([item('tB')], null, db, { oficial: true })
   }
 })
-test('mesmo trecho aparece uma vez: o da Turiva, senão o da agência mais barata', () => {
-  const r = (id, dono, o, d, p, q = false) => ({ id, owner_operator_id: dono, origin_name: o, destination_name: d, default_price: p, quote_only: q })
-  assert.deepEqual(rotasDoSite([r(1, null, 'Vila', 'Preá', 200), r(2, 'A', 'vila', 'Preá', 100), r(3, 'A', 'Vila', 'Tatajuba', 300), r(4, 'B', 'Vila', 'Tatajuba', 250), r(5, 'A', 'Vila', 'Camocim', 0, true), r(6, 'A', 'Preá', 'Vila', 90)]).map((x) => x.id), [1, 4, 6])
+test('mesmo trecho aparece uma vez: o de menor valor, seja da Turiva ou de uma agência', () => {
+  const r = (id, dono, o, d, p, q = false, x = {}) => ({ id, ...(dono ? { agencia: true } : {}), origin_name: o, destination_name: d, from_price: p, quote_only: q, created_at: '2026-01-0' + (id % 10), transfers: { modal: 'terrestre' }, ...x })
+  const ids = (l) => rotasDoSite(l).map((x) => x.id)
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 200), r(2, 1, 'vila', 'Preá', 100)]), [2], 'a agência cobra menos')
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 100), r(2, 1, 'vila', 'Preá', 200)]), [1]); assert.deepEqual(ids([r(2, 1, 'Vila', 'Preá', 100), r(1, 0, 'Vila', 'Preá', 100)]), [1], 'empate: a da Turiva')
+  assert.deepEqual(ids([r(4, 1, 'Vila', 'Tatajuba', 250), r(3, 1, 'Vila', 'Tatajuba', 250), r(5, 1, 'Vila', 'Tatajuba', 300)]), [3], 'empate entre agências: a que criou antes')
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 0, true), r(2, 1, 'Vila', 'Preá', 900)]), [2], 'com valor ganha de sob cotação')
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 0, true), r(2, 1, 'Vila', 'Preá', 0, true)]), [1]); assert.deepEqual(ids([r(3, 1, 'Vila', 'Preá', 0, true), r(2, 1, 'Vila', 'Preá', 0, true)]), [2])
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 6000, false, { transfers: { modal: 'aereo' } }), r(2, 1, 'Vila', 'Preá', 100)]), [1, 2], 'meio de transporte diferente não disputa')
+  assert.deepEqual(ids([r(1, 0, 'Vila', 'Preá', 200), r(2, 0, 'Vila', 'Preá', 300)]), [1, 2], 'entre as da Turiva, nada muda')
+  assert.deepEqual(ids([r(6, 1, 'Preá', 'Vila', 0, true), r(7, 0, 'Vila', 'Preá', 50)]), [7, 6], 'sob cotação de agência no fim')
   assert.deepEqual(marcarAgencia({ id: 1, owner_operator_id: 'A' }), { id: 1, agencia: true }); assert.deepEqual(marcarAgencia({ id: 1, owner_operator_id: null }), { id: 1 })
 })
 test('para quem a reserva vai ao nascer', () => {

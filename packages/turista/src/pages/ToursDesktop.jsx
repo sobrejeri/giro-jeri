@@ -325,7 +325,7 @@ export default function ToursDesktop() {
 
   const selectedTour = useMemo(() => tours.find((tr) => tr.id === selectedId) || null, [tours, selectedId])
   const { data: landingDetail } = useQuery({
-    queryKey: ['tour', selectedId],
+    queryKey: ['tour', selectedId, region?.id],
     queryFn: () => api.getTour(selectedId),
     enabled: !!seoTourId && !!selectedTour,
     staleTime: 5 * 60 * 1000,

@@ -48,6 +48,8 @@
   @container (min-width: 960px) { .fileira-trilho { --n: 5; } }
   @container (min-width: 1200px) { .fileira-trilho { --n: 6; } }
   @container (min-width: 1440px) { .fileira-trilho { --n: 7; } }
+  .fileira-larga .fileira-trilho { --n: 3; }
+  @container (min-width: 1200px) { .fileira-larga .fileira-trilho { --n: 4; } }
 }
 
 /* Bolinha do chat de ajuda. Onde a tela já tem uma barra no rodapé (data-rodape:

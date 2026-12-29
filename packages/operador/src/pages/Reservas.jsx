@@ -13,7 +13,7 @@ import {
   DollarSign, Send, Clock, ShieldAlert, Package, ChevronRight, X, Truck, Lock } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { rotuloServicoProprio } from '../lib/servicoProprio'
+import { rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { pessoas, quandoBR } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
@@ -129,7 +129,7 @@ function Toast({ message, type = 'info', onClose }) {
 function PedidoDaLoja({ booking, onRecusar, ocupado }) {
   const vendedor = ehVendedor(useAuth().user) // recusar é decisão da agência
   const [certeza, setCerteza] = useState(false)
-  if (booking?.servico_proprio && !booking.exclusivo) {
+  if (temPrioridade(booking) && !booking.exclusivo) {
     return <p className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-600"><Store size={13} className="shrink-0 text-brand" /> {rotuloServicoProprio(booking)}</p>
   }
   if (!booking?.da_loja && !booking?.exclusivo) return null

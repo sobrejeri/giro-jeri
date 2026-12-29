@@ -21,7 +21,6 @@ const TITLES = {
   '/rotas':      'Rotas de Transfer',
   '/perfil':     'Meu Perfil',
   '/servicos':   'Serviços',
-  '/catalogo':   'Meu catálogo',
   '/precos':     'Preços',
   '/publicacoes': 'Publicações',
   '/caixa':      'Caixa',

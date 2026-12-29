@@ -1,5 +1,5 @@
-// Serviço criado por uma agência e vendido no site oficial: ela tem 15 minutos
-// para aceitar sozinha. Sem resposta, as outras agências veem o pedido, pelo
+// Serviço criado por uma agência e vendido no site oficial, ou serviço da Turiva em que
+// ela tem o menor valor (precoDeMercado.js): ela tem 15 minutos para aceitar sozinha. Sem resposta, as outras agências veem o pedido, pelo
 // mesmo preço. Se o cliente escolheu veículo ou opcional DELA, o pedido nasce no
 // nome dela e nunca abre (ver payments.js).
 import { supabase } from '../supabase.js';
@@ -13,6 +13,9 @@ const semColuna = (e) => e?.code === '42703';
 export const prioridadeDoDono = (dono, agora = Date.now()) => ({
   preferred_operator_id: dono, priority_until: new Date(agora + PRIORIDADE_MIN * 60_000).toISOString(),
 });
+
+/** Prioridade de 15 min (quem criou ou quem tem o menor valor), e não a de 45 s. */
+export const prioridadeLonga = (b) => !!b?.priority_until && new Date(b.priority_until) - new Date(b.created_at) >= LONGA;
 
 // Para quem a reserva vai ao nascer.
 //   parceiro   loja da agência (`aceite`: ela ainda confirma) ou link de venda
@@ -67,7 +70,7 @@ export async function liberarPrioridades({ db = supabase, avisar, agora = Date.n
   if (error) { if (semColuna(error)) return 0; throw error; }
   let n = 0;
   for (const b of data || []) {
-    if (new Date(b.priority_until) - new Date(b.created_at) < LONGA) continue;
+    if (!prioridadeLonga(b)) continue;
     const { data: ok, error: e } = await db.from('bookings').update({ priority_until: null }).eq('id', b.id)
       .eq('status_commercial', 'awaiting_acceptance').is('operator_id', null).not('priority_until', 'is', null).select('id');
     if (e) throw e;

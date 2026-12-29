@@ -3,8 +3,12 @@
 //   GET /   os serviços que ela vende, a frota dela e o valor de cada combinação
 //   PUT /   { itens: [{ tipo, servico_id, veiculo_id | null, preco | null, ativo }] }
 // veiculo_id vazio = valor por pessoa do passeio compartilhado.
-//   • serviço da Turiva: grava em agencia_precos e vale só na loja dela e no balcão.
+//   • serviço da Turiva: grava em agencia_precos e vale na loja dela, no balcão e na
+//     disputa do site oficial, que mostra o menor valor entre as agências (`site` na
+//     célula; `primeira` = é ela quem recebe o pedido antes).
 //     preco vazio e ligado = volta ao preço da Turiva;
+//   • o que a Turiva deixou sob cotação também entra: com o valor da agência, sai com
+//     preço fixo na loja, no balcão e no site, em qualquer plano (`sob_cotacao`);
 //   • sem valor nenhum: no plano Completo o veículo sai sob cotação (`cotacao` no
 //     serviço). preco vazio e desligado = "não faço": some até da cotação;
 //   • serviço que ela criou: é o preço dele (vehicle_pricing_rules), em todo lugar.
@@ -13,8 +17,9 @@ import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { catalogoPronto } from '../services/catalogoAgencia.js';
 import { foraDaLoja, passeiosDaLoja } from '../services/lojaPedidos.js';
-import { filtrarRotasDaRegiao } from '../services/regionScope.js';
+import { filtrarRotasDaRegiao, regioesDaAgencia } from '../services/regionScope.js';
 import { PESSOA, precosDaLoja, precosLiberados, serve } from '../services/precosAgencia.js';
+import { mercadoDe, quemVendePorMenos } from '../services/precoDeMercado.js';
 import { lerTudo } from '../services/escolhas.js';
 import { semCotacao as planoSemCotacao } from '../services/mensalidade.js';
 import { veiculosUsaveis } from './agencyCatalog.js';
@@ -40,7 +45,7 @@ async function servicosDaAgencia(agencia) {
   // Sem contar a tela Preços: serviço com todos os veículos desligados aqui precisa
   // continuar na lista, senão ela não teria como ligar de novo.
   const fora = await foraDaLoja(agencia, supabase, { comPrecos: false });
-  const off = new Set(fora?.rotas), vivos = (q) => q.eq('owner_operator_id', agencia).neq('approval_status', 'archived').neq('approval_status', 'rejected').order('created_at', { ascending: false });
+  const off = new Set(fora?.rotas), semPasseio = new Set(fora?.passeios), vivos = (q) => q.eq('owner_operator_id', agencia).neq('approval_status', 'archived').neq('approval_status', 'rejected').order('created_at', { ascending: false });
   const ok = async (q) => { const { data, error } = await q; if (error) throw error; return data || []; };
   const [turiva, meusPasseios, minhasRotas, rotas] = await Promise.all([
     passeiosDaLoja(agencia, { fora }),
@@ -49,10 +54,11 @@ async function servicosDaAgencia(agencia) {
     lerTudo(() => supabase.from('transfer_routes').select('*').is('owner_operator_id', null).eq('is_active', true)),
   ]);
   const daqui = await filtrarRotasDaRegiao(supabase, { id: agencia, user_type: 'operator' }, rotas.filter((r) => !off.has(r.id)));
-  const semCotacao = (x) => x.quote_only !== true;
+  // O que ela criou sob cotação segue sem valor: ela muda isso em Serviços.
+  const comValor = (x) => x.quote_only !== true;
   return {
-    passeios: [...meusPasseios, ...turiva.filter((t) => t.na_loja)].filter(semCotacao),
-    rotas: [...minhasRotas, ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))].filter(semCotacao),
+    passeios: [...meusPasseios.filter(comValor), ...turiva.filter((t) => !semPasseio.has(t.id))],
+    rotas: [...minhasRotas.filter(comValor), ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))],
   };
 }
 
@@ -68,18 +74,22 @@ async function painel(agencia) {
     lerTudo(() => supabase.from('categories').select('*')), planoSemCotacao(agencia),
   ]);
   const [t, r] = await Promise.all([precosDaLoja('tour', passeios.map((x) => x.id), { agencia }), precosDaLoja('transfer', rotas.map((x) => x.id), { agencia })]);
+  // O menor valor no site oficial, nas cidades dela, e se é ela quem recebe primeiro.
+  const cidades = [...await regioesDaAgencia(supabase, { id: agencia, user_type: 'operator' })], mercado = new Map();
+  if (liberado) for (const [tipo, lista] of [['tour', passeios], ['transfer', rotas]]) for (const [id, item] of await mercadoDe(tipo, lista.map((x) => x.id), { cidades })) mercado.set(id, item);
+  const noSite = (s, v) => { const i = mercado.get(s), m = i?.mercado.get(v); return m ? { site: m.preco, primeira: quemVendePorMenos(i, [v]) === agencia } : {}; };
   const cat = new Map(categorias.map((c) => [c.id, c])), naFrota = new Set(veiculos.map((v) => v.id)), celulas = [];
-  const servicos = [...passeios.map((x) => [x, t.get(x.id), 'tour']), ...rotas.map((x) => [x, r.get(x.id), 'transfer'])].filter(([, item]) => item).map(([x, item, tipo]) => {
-    if (tipo === 'tour' && x.is_shared_enabled) celulas.push({ s: x.id, v: PESSOA, turiva: item.pessoa_turiva, meu: item.pessoa_minha, ativo: true });
-    for (const [v, e] of item.veiculos) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: e.turiva, meu: e.meu, ativo: e.ativo });
+  const servicos = [...passeios.map((x) => [x, t.get(x.id), 'tour']), ...rotas.map((x) => [x, r.get(x.id), 'transfer'])].filter(([, item]) => item && (liberado || !item.cotada)).map(([x, item, tipo]) => {
+    if (tipo === 'tour' && x.is_shared_enabled) celulas.push({ s: x.id, v: PESSOA, turiva: item.pessoa_turiva, meu: item.pessoa_minha, ativo: true, ...noSite(x.id, PESSOA) });
+    for (const [v, e] of item.veiculos) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: e.turiva, meu: e.meu, ativo: e.ativo, ...noSite(x.id, v) });
     for (const v of item.naoFaz) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: null, meu: null, ativo: false });
     const c = tipo === 'tour' ? cat.get(x.category_id) : null;
     return { id: x.id, tipo, nome: tipo === 'tour' ? x.name : `${x.origin_name} → ${x.destination_name}`, proprio: item.propria, categoria: c?.name || null, categoria_id: c?.id || null,
       modal: item.servico.modal || null, por_pessoa: tipo === 'tour' && x.is_shared_enabled === true, em_analise: item.propria && x.approval_status !== 'approved',
-      cotacao: !soFixos && liberado && !(tipo === 'tour' && x.is_private_enabled === false), sem_cotacao: [...item.turivaTirou] };
+      sob_cotacao: item.cotada, cotacao: !soFixos && liberado && (item.cotada || !(tipo === 'tour' && x.is_private_enabled === false)), sem_cotacao: [...item.turivaTirou] };
   });
   return {
-    available: true, proprios_liberado: liberado, servicos, celulas,
+    available: true, proprios_liberado: liberado, mercado: liberado, servicos, celulas,
     veiculos: veiculos.map((v) => ({ id: v.id, nome: v.name, imagem: v.image_url || null, lugares: v.seat_capacity || null, modal: v.modal || null, opcional: v.is_transport === false,
       proprio: !!v.owner_operator_id, em_analise: !!v.owner_operator_id && v.approval_status !== 'approved', passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false })),
   };
@@ -121,7 +131,7 @@ async function gravarNoProprio(agencia, tipo, item, itens, porId) {
     else valores.set(i.veiculo_id, { preco: i.preco, ativo: i.ativo });
   }
   const carros = [...valores].filter(([v, e]) => e.ativo && porId.get(v)?.is_transport !== false).map(([, e]) => e.preco);
-  if (!carros.length && !pessoa) throw erro(409, `Deixe pelo menos um veículo com valor em "${tipo === 'tour' ? s.name : `${s.origin_name} → ${s.destination_name}`}". Para parar de vender, pause o serviço em Meu catálogo.`);
+  if (!carros.length && !pessoa) throw erro(409, `Deixe pelo menos um veículo com valor em "${tipo === 'tour' ? s.name : `${s.origin_name} → ${s.destination_name}`}". Para parar de vender, pause o serviço em Serviços.`);
   const { data: regras, error } = await supabase.from('vehicle_pricing_rules').select('id, vehicle_id').eq('service_type', tipo).eq('service_id', s.id);
   if (error) throw error;
   const de = new Map((regras || []).map((r) => [r.vehicle_id, r.id]));

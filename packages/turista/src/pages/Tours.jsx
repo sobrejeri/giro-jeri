@@ -658,7 +658,7 @@ export default function Tours({ visual2026 = false }) {
   // longa nem "Incluído/Não incluído"; buscamos por id para o cliente ver o
   // roteiro inteiro antes de mandar para o carrinho.
   const { data: sheetTourDetail } = useQuery({
-    queryKey: ['tour', sheetTourId],
+    queryKey: ['tour', sheetTourId, region?.id],
     queryFn:  () => api.getTour(sheetTourId),
     enabled:  !!sheetTourId,
     staleTime: 5 * 60 * 1000,
@@ -725,7 +725,7 @@ export default function Tours({ visual2026 = false }) {
   }, [cutoffMinDate]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: vehiclesData, isFetched: vehiclesFetched } = useQuery({
-    queryKey: ['tour-vehicles', selectedTour?.id],
+    queryKey: ['tour-vehicles', selectedTour?.id, region?.id],
     queryFn: () => api.getTourVehicles(selectedTour.id),
     enabled: !!selectedTour?.id && mode === 'private',
     staleTime: 30 * 1000,

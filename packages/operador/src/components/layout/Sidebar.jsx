@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, PackagePlus, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign } from 'lucide-react'
+import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
@@ -31,8 +31,7 @@ const NAV = [
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
   { to: '/vendedores', icon: Users,           label: 'Vendedores',   seg: 'tours', equipe: true },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
-  { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // passeios, rotas e veículos
-  { to: '/catalogo',   icon: PackagePlus,     label: 'Meu catálogo', seg: 'tours'   }, // o que a própria agência cria
+  { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // o que ela vende: da Turiva e o que ela cria
   { to: '/precos',     icon: CircleDollarSign, label: 'Preços',      seg: 'tours'   }, // valor por veículo e opcional
   { to: '/financeiro', icon: BarChart3,       label: 'Financeiro',   seg: 'tours'   },
   // Só para operador vinculado a uma empresa (ver `daEmpresa` abaixo).

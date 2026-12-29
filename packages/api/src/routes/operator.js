@@ -20,7 +20,7 @@ import vendedoresRouter from './vendedores.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
-import { reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
+import { prioridadeLonga, reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
 import { agenciasPorEscolha, comecarPelaEscolha, nuncaTrabalhou, preferenciasDa } from '../services/escolhas.js';
 import { esquecerExclusivos, meiosExclusivos, modaisDesligados } from '../services/modalidades.js';
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
@@ -315,7 +315,7 @@ router.get('/:id/public', async (req, res, next) => {
     const dela = (proprios || []).filter((t) => (comCotacao || t.quote_only === false) && !fora?.doMeio.includes(t.id))
       .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
     // No perfil (site oficial), o preço da Turiva; na loja, o que a agência definiu.
-    const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
+    const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only || t.fixo_na_loja ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
     const naLoja = new Map((daTuriva || []).map((t) => [t.id, t.quote_only ? null : Number(t.preco_na_loja) || null]));
     const destaque = destaques ? new Set(destaques) : destacados;
     const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? naLoja.get(t.id) ?? t.price_from : null, featured: destaque.has(t.id) }));
@@ -1044,6 +1044,7 @@ router.put('/preferences', async (req, res, next) => {
       .upsert(ids.map((entity_id) => ({ operator_id: req.user.id, entity_type: type, entity_id, is_active, updated_at: new Date().toISOString() })), { onConflict: 'operator_id,entity_type,entity_id' })
       .select('entity_type, entity_id, is_active, notes');
     if (error) throw error;
+    esquecerExclusivos();
     res.json(data || []);
   } catch (err) { next(err); }
 });
@@ -1069,7 +1070,7 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
 
     if (['vehicle','modal'].includes(type) && req.user.user_type === 'operator') {
       const r = await escolhaDeVeiculoDaAgencia(req.user.id, entityId, is_active !== false, type);
-      if (type === 'vehicle') esquecerExclusivos();
+      esquecerExclusivos();
       return res.status(r.status).json(r.body);
     }
 
@@ -1091,6 +1092,7 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
       .single();
 
     if (error) throw error;
+    esquecerExclusivos();
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -1514,7 +1516,9 @@ router.get('/bookings', async (req, res, next) => {
     // mas novos pedidos só aparecem nas regiões marcadas.
     const meus = isAdmin || !acceptanceRows.length ? new Set() : await servicosDoOperador(req.user.id, acceptanceRows);
     acceptanceRows = acceptanceRows.map((b) => (meus.has(b.service_id)
-      ? { ...b, servico_proprio: true, prioridade_ate: b.priority_until && new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
+      ? { ...b, servico_proprio: true, prioridade_ate: b.priority_until && new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null }
+      // Serviço da Turiva em que ela tem o menor valor do site: os mesmos 15 minutos.
+      : !isAdmin && b.preferred_operator_id === req.user.id && prioridadeLonga(b) ? { ...b, menor_valor: true, prioridade_ate: new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
 
     console.log('[operator/bookings] role=%s aguardando=%d dentro_prazo=%d fora_prazo=%d mostra=%d',
       req.user?.user_type, all.length, within.length, expired.length, acceptanceRows.length);

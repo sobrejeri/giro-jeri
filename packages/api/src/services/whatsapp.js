@@ -678,14 +678,14 @@ export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota,
 }
 
 // Pedido do site oficial para um serviço que a agência criou: ela sabe primeiro.
-export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos, bookingId }) {
+export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos, bookingId, cotar = false, menor = false, regiao }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
-  await avisarVendedores(supabase, [donoId], `*TURIVA* · Pediram um serviço da agência 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 Aceitar: ${linkCoopRides()}`, { bookingId })
+  await avisarVendedores(supabase, [donoId], `*TURIVA* · ${menor ? 'Pedido pelo valor da agência, o menor do site' : 'Pediram um serviço da agência'} 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 ${cotar ? 'Responder' : 'Aceitar'}: ${linkCoopRides()}`, { bookingId, regiao })
   if (!phone) return { skipped: true }
   await sendToMany([phone],
-    `*TURIVA* · Pediram o seu serviço 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
-    `${minutos ? `Você tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.` : 'Só você recebeu este pedido. Aceite pelo painel para o cliente poder pagar.'}\n👉 Aceitar: ${linkCoopRides()}`)
+    `*TURIVA* · ${menor ? 'Pedido pelo seu valor, o menor do site' : 'Pediram o seu serviço'} 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
+    `${cotar ? 'Só você recebeu este pedido. Envie o valor pelo painel.' : minutos ? `Você tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.` : 'Só você recebeu este pedido. Aceite pelo painel para o cliente poder pagar.'}\n👉 ${cotar ? 'Responder' : 'Aceitar'}: ${linkCoopRides()}`)
 }
 
 // Cotação de passeio precificada → cliente vê o valor e decide.

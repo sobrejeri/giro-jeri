@@ -12,7 +12,7 @@ import { lerTudo } from './escolhas.js';
 import { leitorDaFrota } from './frotaDaCotacao.js';
 import { agenciaDaLoja, foraDaLoja } from './lojaPedidos.js';
 import { semCotacao } from './mensalidade.js';
-import { aVenda, cartaoDeVeiculo, precosDaLoja, semValor } from './precosAgencia.js';
+import { MERCADO, aVenda, cartaoDeVeiculo, fixadoPorEla, precosDaLoja, semValor } from './precosAgencia.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const recusa = (message) => Object.assign(new Error(message), { status: 409, cliente: true });
@@ -27,22 +27,25 @@ async function opcoes(tipo, id, { loja = null, cidade = null }, db) {
   const criou = dono?.owner_operator_id || null, quem = daLoja?.id || criou;
   if (!dono || dono.is_active === false || (criou && (criou !== quem || dono.approval_status !== 'approved'))) return NADA;
   if (tipo === 'tour' && !dono.quote_only && dono.is_private_enabled === false) return NADA;
-  const [tabela, frota] = await Promise.all([precosDaLoja(tipo, [id], { agencia: quem, regiao: cidade, db }), lerTudo(() => db.from('vehicles').select('*').eq('is_active', true))]);
+  const [tabela, frota] = await Promise.all([precosDaLoja(tipo, [id], { agencia: quem || MERCADO, regiao: cidade, db }), lerTudo(() => db.from('vehicles').select('*').eq('is_active', true))]);
   const item = tabela.get(id);
   if (!item) return NADA;
-  // No serviço que já é sob cotação, um valor antigo no cadastro não conta.
+  // No serviço que é sob cotação, o que tem valor também entra no pedido.
   const comPreco = new Set(dono.quote_only ? aVenda(item).map((x) => x.id) : []);
   const lista = (veiculos) => [...semValor(item, veiculos, tipo, quem), ...veiculos.filter((v) => comPreco.has(v.id))].sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
   if (quem) {
     const [soFixos, fora] = await Promise.all([semCotacao(quem, db), foraDaLoja(quem, db)]);
     if (soFixos || !fora || fora.doMeio.includes(id) || (!criou && fora[tipo === 'tour' ? 'passeios' : 'rotas'].includes(id))) return NADA;
     const desligados = new Set(fora.veiculos);
+    // Mas, se a agência fixou o preço dela, esse veículo se reserva na hora.
+    if (fixadoPorEla(item, desligados)) comPreco.clear();
     return { comValor: aVenda(item, desligados).map((x) => x.veiculo), todosJuntos: () => true,
       veiculos: lista(frota.filter((v) => !desligados.has(v.id) && (!v.owner_operator_id || v.approval_status === 'approved'))) };
   }
   const onde = UUID.test(cidade || '') ? cidade : item.servico.region_id || item.servico.pai?.region_id;
   const agencias = onde ? await quemCota(onde, { service_type: tipo, service_id: id }, item.servico.modal) : [];
   const trabalha = await leitorDaFrota(agencias, db);
+  if (fixadoPorEla(item)) comPreco.clear(); // alguma agência já fixou o valor: reserva na hora
   return { comValor: aVenda(item).map((x) => x.veiculo), veiculos: lista(frota.filter((v) => !v.owner_operator_id && agencias.some((a) => trabalha(a, v)))),
     todosJuntos: (escolhidos) => agencias.some((a) => escolhidos.every((v) => trabalha(a, v))) };
 }
