@@ -10,7 +10,8 @@ import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
-import { anexarPctDoSinal } from '../services/lojaPedidos.js';
+import { anexarPctDoSinal, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { protegerPartesReserva } from '../services/contatoCotacao.js';
 import { comVendedor } from '../services/vendedores.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
 import {
@@ -726,7 +727,11 @@ router.get('/:id', authenticate, async (req, res, next) => {
       }
     }
 
-    res.json(data);
+    // O aceite já atribui operator_id, mas ainda não confirma a Taxa de Reserva.
+    // Loja própria preserva sua regra; na vitrine oficial o contato fica fechado.
+    const lojaDireta = data.status_commercial !== 'paid' && !['admin','finance'].includes(req.user.user_type)
+      && !!(await lojaDaCotacao(data.service_id) || await lojaDaCotacao(data.id));
+    res.json(protegerPartesReserva(data, req.user, lojaDireta));
   } catch (err) { next(err); }
 });
 
