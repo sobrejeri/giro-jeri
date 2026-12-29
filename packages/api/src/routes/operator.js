@@ -1,3 +1,4 @@
+import { ocultarContatoTexto } from '../services/contatoCotacao.js';
 import { semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado } from '../services/arquivoTeste20261226.js';
 import { fechamentosWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
@@ -1212,6 +1213,11 @@ async function attachCustomers(bookings) {
       // A tela precisa distinguir "sem cadastro" de "ainda não liberado" —
       // senão mostraria "—" e pareceria falta de dado.
       customer_locked: !liberado,
+      ...(!liberado ? {
+        special_notes: ocultarContatoTexto(b.special_notes),
+        origin_text: ocultarContatoTexto(b.origin_text),
+        destination_text: ocultarContatoTexto(b.destination_text),
+      } : {}),
     }
   })
 }
