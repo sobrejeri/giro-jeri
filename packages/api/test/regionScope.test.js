@@ -29,6 +29,7 @@ function dbFor(overrides = {}) {
     let rows = [...(data[table] || [])];
     const q = {
       select() { return q; },
+      order() { return q; },
       in(col,vals) { rows=rows.filter(r=>vals.includes(r[col]));return q; },
       eq(col,val) { rows=rows.filter(r=>r[col]===val);return q; },
       maybeSingle() {return Promise.resolve({data:rows[0]||null,error:null});},

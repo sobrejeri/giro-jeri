@@ -2,6 +2,7 @@
 // the agency; the region selection is read from the database, not the client.
 // `user.so_cidades`: vendedor com cidades definidas. O alcance é o da agência
 // menos o que não é dele (services/vendedores.js).
+import { lerRegioes } from './regionPages.js';
 import { VENDA_FORA } from '../lib/vendedores.js';
 export const REGIAO_FORA = 'Este serviço está fora dos locais de atendimento da agência.';
 export const recadoFora = user => (user?.so_cidades ? VENDA_FORA : REGIAO_FORA);
@@ -25,9 +26,7 @@ export async function regioesDosEstadosAgencia(db,user){
  const selecionadas=await regioesDaAgencia(db,user);
  if(selecionadas===null)return {ids:null,estados:[]};
  if(!selecionadas.size)return {ids:new Set(),estados:[]};
- const {data,error}=await db.from('regions').select('id,state,slug,is_active').eq('is_active',true);
- if(error)throw error;
- const todas=data||[];
+ const todas=await lerRegioes(()=>db.from('regions').select('id,state,slug,is_active').eq('is_active',true));
  const nomes=new Map(todas.filter(r=>selecionadas.has(r.id)&&estadoDe(r)).map(r=>[chaveEstado(estadoDe(r)),estadoDe(r)]));
  return {ids:new Set(todas.filter(r=>selecionadas.has(r.id)||nomes.has(chaveEstado(estadoDe(r)))).map(r=>r.id)),estados:[...nomes.values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
 }

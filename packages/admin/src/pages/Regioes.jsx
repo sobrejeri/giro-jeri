@@ -26,6 +26,7 @@ function slugify(s) {
 
 export default function Regioes() {
   const [modal, setModal] = useState(null)
+  const [busca,setBusca]=useState(''), [estadoFiltro,setEstadoFiltro]=useState(''), [pagina,setPagina]=useState(1)
   const [form, setForm]   = useState(EMPTY)
   const [localAviso,setLocalAviso]=useState('')
   const [buscaPendente,setBuscaPendente]=useState(false)
@@ -35,8 +36,8 @@ export default function Regioes() {
   const qc = useQueryClient()
 
   const { data: regions = [], isLoading } = useQuery({
-    queryKey: ['regions'],
-    queryFn:  () => api.getRegions(),
+    queryKey: ['regions','admin-list'],
+    queryFn:  () => api.getAllRegions(),
   })
 
   const saveMut = useMutation({
@@ -112,15 +113,22 @@ export default function Regioes() {
   const lon = parseFloat(form.center_longitude)
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180
 
+  const termos=slugify(busca).split('-').filter(Boolean)
+  const filtradas=regions.filter(r=>(!estadoFiltro||r.state===estadoFiltro)&&termos.every(t=>slugify([r.name,r.city,r.state,r.slug].filter(Boolean).join(' ')).includes(t))).sort((a,b)=>(Number(a.catalog_only===true)-Number(b.catalog_only===true))||String(a.name).localeCompare(String(b.name),'pt-BR'))
+  const porPagina=60, maxPagina=Math.max(1,Math.ceil(filtradas.length/porPagina)), atual=Math.min(pagina,maxPagina)
+  const exibidas=filtradas.slice((atual-1)*porPagina,atual*porPagina)
   if (isLoading) return <PageSpinner />
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-400">{filtradas.length.toLocaleString('pt-BR')} de {regions.length.toLocaleString('pt-BR')} regiões</p>
         <Button onClick={openNew}><Plus size={16} /> Nova Região</Button>
       </div>
 
-      {regions.length === 0 ? (
+      <p className="text-xs text-gray-500">Municípios: IBGE · Praias e localidades: <a className="underline" href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0). Regiões com agenda em outro fuso ficam disponíveis para consulta.</p>
+      <div className="grid sm:grid-cols-[1fr_240px] gap-2"><Input label="Buscar cidade, município ou praia" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}} placeholder="Ex.: Barra Grande, Piauí"/><label className="space-y-1 text-xs font-medium text-gray-400">Estado<select aria-label="Filtrar por estado" value={estadoFiltro} onChange={e=>{setEstadoFiltro(e.target.value);setPagina(1)}} className="w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200"><option value="">Todos os estados</option>{ESTADOS.map(uf=><option key={uf} value={uf}>{uf}</option>)}</select></label></div>
+      {filtradas.length === 0 ? (
         <Card>
           <CardBody>
             <div className="py-12 text-center">
@@ -131,7 +139,7 @@ export default function Regioes() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
-          {regions.map((r) => (
+          {exibidas.map((r) => (
             <Card key={r.id}>
               <div className="flex items-center gap-3 p-4">
                 <div className="w-9 h-9 rounded-lg bg-gray-900 flex items-center justify-center text-gray-500 shrink-0">
@@ -139,6 +147,7 @@ export default function Regioes() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-gray-200 truncate">{r.name}</p>
+                  <p className="text-xs text-gray-400">{[r.city!==r.name&&r.city,r.state].filter(Boolean).join(' · ')}</p>
                   {/* Meta em linhas separadas — antes a linha de coordenadas
                       quebrava torto ao lado do slug no celular. */}
                   <p className="text-xs text-gray-500 truncate mt-0.5">{r.slug} · {r.timezone}</p>
@@ -150,7 +159,7 @@ export default function Regioes() {
                     </p>
                   )}
                 </div>
-                <Badge value={String(r.is_active)} />
+                <div className="text-right"><Badge value={String(r.is_active)} />{r.ativavel===false&&r.catalog_only&&<p className="text-[10px] text-amber-300 mt-1">Agenda indisponível</p>}</div>
                 <button onClick={() => openEdit(r)} className="p-1.5 text-gray-500 hover:text-gray-200 hover:bg-gray-700 rounded-lg shrink-0">
                   <Pencil size={14} />
                 </button>
@@ -160,6 +169,7 @@ export default function Regioes() {
         </div>
       )}
 
+      {maxPagina>1&&<div className="flex justify-center items-center gap-3"><Button onClick={()=>setPagina(atual-1)} disabled={atual<=1}>Anterior</Button><span className="text-sm text-gray-400">{atual} / {maxPagina}</span><Button onClick={()=>setPagina(atual+1)} disabled={atual>=maxPagina}>Próxima</Button></div>}
       <Modal open={!!modal} onClose={() => setModal(null)} title={modal?.isNew ? 'Nova Região' : 'Editar Região'} size="md">
         <form onSubmit={handleSubmit} className="space-y-4">
 
