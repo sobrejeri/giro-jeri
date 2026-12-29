@@ -32,6 +32,7 @@ import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, 
 
 import { procurarLugares, centroDaBusca, municipioPorCoordenadas } from '../services/placeSearch.js';
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js';
+import { protegerCotacoes, contatosLiberados, protegerContato, ocultarContatoTexto, temContatoNaProposta, CONTATO_NA_PROPOSTA } from '../services/contatoCotacao.js';
 
 const router = Router();
 
@@ -640,7 +641,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       servico:        { service_type: 'transfer', service_id: rota?.id, region_id: data.region_id, special_notes: body.special_notes },
       templateKey: 'new_transfer_quote',
       title:       'Nova cotação de translado',
-      body:        `${req.user.full_name} pediu ${rota ? 'o translado da vitrine (sob cotação)' : 'um translado personalizado'}: ${body.origin_place_name} → ${body.destination_place_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
+      body:        `Cliente solicitou ${rota ? 'o translado da vitrine (sob cotação)' : 'um translado personalizado'}: ${ocultarContatoTexto(body.origin_place_name)} → ${ocultarContatoTexto(body.destination_place_name)} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
     });
 
     // WhatsApp pras operadores (fire-and-forget) — mesma estratégia da
@@ -672,26 +673,7 @@ router.get('/quotes', authenticate, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Contato do cliente numa cotação: só depois que ela vira reserva PAGA.
-//
-// A cotação é, por definição, anterior ao pagamento — o operador manda o preço
-// e o cliente decide. Com telefone em mãos nessa hora, nada impede combinar por
-// fora e a cotação simplesmente nunca ser aceita: a plataforma some do negócio
-// que ela trouxe.
-//
-// Para cotar, o operador precisa da rota, da data e do número de pessoas — não
-// do nome nem do telefone. O contato aparece depois, na reserva paga.
-// O Admin vê o nome (é ele quem fecha a cotação pelo WhatsApp e precisa saber
-// com quem fala); o telefone continua só no contato verificado.
-function esconderContatoDaCotacao(linhas, usuario) {
-  return (linhas || []).map((q) => {
-    // Cliente da própria loja da agência: ela atende direto.
-    const liberado = (q.status === 'accepted' && q.booking_id) || q.da_loja;
-    if (liberado) return q;
-    const { client_phone, client_name, client_email, ...resto } = q;
-    return { ...resto, ...(usuario?.user_type === 'admin' ? { client_name } : {}), customer_locked: true };
-  });
-}
+
 
 // ── GET /api/transfers/quotes/pending — operador ────
 router.get('/quotes/pending', authenticate, requireOperator, async (req, res, next) => {
@@ -703,7 +685,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', esconderContatoDaCotacao(await comGrupoDaCotacao(await comEtiquetaDaRota(await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', data, req.user)))), req.user), { admin: req.user.user_type === 'admin' }));
+    res.json(await comPropostasEnviadas(supabase, 'translado', await protegerCotacoes(supabase, 'transfer_quotes', await comGrupoDaCotacao(await comEtiquetaDaRota(await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', data, req.user)))), req.user), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -722,7 +704,8 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
     if (error) throw error;
     const quotes = await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', todas, req.user));
 
-    const userIds = [...new Set((quotes || []).map((q) => q.user_id).filter(Boolean))];
+    const liberados = await contatosLiberados(supabase, 'transfer_quotes', quotes, req.user);
+    const userIds = [...new Set((quotes || []).filter(q => liberados.has(q.id)).map((q) => q.user_id).filter(Boolean))];
     let byId = new Map();
     if (userIds.length > 0) {
       const { data: users, error: uErr } = await supabase
@@ -733,12 +716,9 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
       byId = new Map((users || []).map((u) => [u.id, u]));
     }
 
-    // Mesmo corte do /pending: contato só quando a cotação virou reserva paga.
-    res.json(await comPropostasEnviadas(supabase, 'translado', (await comGrupoDaCotacao(quotes)).map((q) => {
-      const liberado = (q.status === 'accepted' && q.booking_id) || q.da_loja;
-      return liberado
-        ? { ...q, users: byId.get(q.user_id) || null }
-        : { ...q, users: null, customer_locked: true };
+    res.json(await comPropostasEnviadas(supabase, 'translado', (await comGrupoDaCotacao(quotes)).map(q => {
+      const protegida = protegerContato(q, req.user, liberados);
+      return { ...protegida, users: liberados.has(q.id) ? byId.get(q.user_id) || null : null };
     }), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
@@ -773,6 +753,7 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCida
     const semLoja = [];
     for (const q of linhas) if (!(await donoDoPedido('translado', q.id))) semLoja.push(q);
     if (semLoja.length && !(await cotacoesNaRegiao(supabase, req.user, semLoja))) return res.status(403).json({error:REGIAO_FORA});
+    if (req.user.user_type !== 'admin' && semLoja.length && temContatoNaProposta(input.notes)) return res.status(400).json({error:CONTATO_NA_PROPOSTA});
     const legs=linhas.map(q=>({...q,direction:refs.find(r=>r.quote_id===q.id).direction}));
     const mensagem=groupedQuoteReadyMessage(legs,input,req.params.id);
     if(!mensagem) return res.status(400).json({error:'Confira os trechos e os valores.'});
@@ -842,6 +823,8 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, soNasCidades('t
     if (req.user.user_type !== 'admin' && await propostaWhatsappRegistrada(supabase, 'translado', existing.id)) {
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });
     }
+
+    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes) && !(await donoDoPedido('translado', existing.id))) return res.status(400).json({ error: CONTATO_NA_PROPOSTA });
 
     // Prazo para o cliente responder (configurável — padrão 2h)
     const { data: setting } = await supabase
