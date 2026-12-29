@@ -73,6 +73,9 @@ export function protegerPartesReserva(booking, usuario, lojaDireta = false) {
   if (['operator','agency'].includes(usuario?.user_type) && booking.user_id !== usuario.id) {
     out.users = null;
     out.customer_locked = true;
+    // Resposta bruta do gateway pode conter e-mail, nome e outros dados do
+    // pagador. O operador vê só os dados financeiros necessários.
+    if (Array.isArray(out.payments)) out.payments = out.payments.map(({raw_response_json, card_holder_name, receipt_url, gateway_checkout_url, ...seguro}) => seguro);
     for (const k of ['special_notes','origin_text','destination_text','pickup_place_name','destination_place_name']) {
       if (typeof out[k] === 'string') out[k] = ocultarContatoTexto(out[k]);
     }
