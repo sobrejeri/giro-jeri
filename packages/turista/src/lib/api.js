@@ -1,5 +1,6 @@
 import { raizDoApp, lojaAtual } from './lojaAtual.js'
 import { aceitaCotacao, lembrarAgencia, lojaAberta, temporadaPropria, passeioDaLoja, passeiosDaLoja, rotasDaLoja, trocarMarca, veiculosDaLoja, vendePasseio } from './lojaAberta.js'
+import { getAffiliate } from './affiliate.js'
 import i18n from '../i18n/index.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
@@ -107,8 +108,10 @@ const semValorDe = (servico, regionId) => request(`${servico}/vehicles/cotacao?$
 const cotarNaLoja = async (caminho, body) => {
   if (lojaAberta() && !aceitaCotacao()) throw new Error('Esta loja trabalha com valores fixos. Escolha um serviço da lista ou fale com a agência pelo WhatsApp.')
   if (lojaAberta() && !lojaAberta().pedidosNoApp) throw new Error(`Peça esta cotação pelo WhatsApp: ${lojaAberta().nome} responde por lá.`)
-  return request(caminho, { method: 'POST', body: naLoja(body) })
+  return request(caminho, { method: 'POST', body: naLoja({ ...body, ...indicacao() }) })
 }
+// Quem indicou o cliente vai no pedido e de novo no aceite do valor.
+const indicacao = () => { const code = getAffiliate()?.code; return code ? { affiliate_code: code } : {} }
 // Avaliações, na loja, são só as da própria agência.
 const daAgencia = (params) => (lojaAberta() ? { ...params, operator_id: lojaAberta().id } : params)
 
@@ -335,7 +338,7 @@ export const api = {
   getSeasons:         (params = {}) => request(`/api/seasons?${new URLSearchParams(params)}`),
   requestQuote:       (body)        => cotarNaLoja(body?.chave_grupo ? '/api/transfers/quotes/round-trip' : '/api/transfers/quotes', body),
   getMyQuotes:        ()            => request('/api/transfers/quotes' + daLoja()),
-  acceptQuote:        (id)          => request(`/api/transfers/quotes/${id}/accept`, { method: 'POST' }),
+  acceptQuote:        (id)          => request(`/api/transfers/quotes/${id}/accept`, { method: 'POST', body: indicacao() }),
   rejectQuote:        (id, body)    => request(`/api/transfers/quotes/${id}/reject`, { method: 'POST', body }),
   cancelQuote:        (id)          => request(`/api/transfers/quotes/${id}/cancel`, { method: 'POST' }),
   // Passeio personalizado (cotação) — mesmo fluxo do translado personalizado.
@@ -343,7 +346,7 @@ export const api = {
   // Paradas do "Montar meu passeio" (lista do admin, migração 127).
   getTourStops:       (params = {}) => request(`/api/tour-stops?${new URLSearchParams(params)}`),
   getMyTourQuotes:    ()            => request('/api/tour-quotes' + daLoja()),
-  acceptTourQuote:    (id)          => request(`/api/tour-quotes/${id}/accept`, { method: 'POST' }),
+  acceptTourQuote:    (id)          => request(`/api/tour-quotes/${id}/accept`, { method: 'POST', body: indicacao() }),
   rejectTourQuote:    (id, body)    => request(`/api/tour-quotes/${id}/reject`, { method: 'POST', body }),
   cancelTourQuote:    (id)          => request(`/api/tour-quotes/${id}/cancel`, { method: 'POST' }),
   placesAutocomplete: (q)           => request(`/api/transfers/places/autocomplete?q=${encodeURIComponent(q)}`),

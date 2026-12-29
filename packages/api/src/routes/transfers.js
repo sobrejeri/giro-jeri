@@ -31,6 +31,7 @@ import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
 
 import { procurarLugares, centroDaBusca, municipioPorCoordenadas } from '../services/placeSearch.js';
+import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js';
 
 const router = Router();
 
@@ -412,6 +413,8 @@ const quoteSchema = z.object({
   route_id:                 z.string().uuid().optional().nullable(),
   // Pedido feito dentro da loja de uma agência (/loja/<@>): vai só para ela.
   loja:                     z.string().trim().max(81).optional().nullable(),
+  // Quem indicou o cliente (link /a/<código>): vale quando o valor for aceito.
+  affiliate_code:           z.string().trim().max(40).optional().nullable(),
   // Os veículos escolhidos, para conferir se fazem mesmo esta rota.
   vehicles:                 veiculosPedidosSchema,
 });
@@ -514,7 +517,7 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
 // ── POST /api/transfers/quotes ─────────────────────────
 router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, next) => {
   try {
-    const { vehicles: veiculos, ...body } = quoteSchema.parse(req.body);
+    const { vehicles: veiculos, affiliate_code: indicadoPor, ...body } = quoteSchema.parse(req.body);
 
     const roundTrip = readRoundTripQuote(req.body);
     if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
@@ -532,7 +535,11 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
       await conferirVeiculosPedidos('transfer', selected.id, veiculos, { loja: body.loja, cidade: selected.transfers.region_id });
-      if (body.loja) return res.status(201).json(await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user }));
+      if (body.loja) {
+        const daLoja = await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user });
+        await guardarIndicacao('transfer_quotes', [daLoja.ida_id, daLoja.volta_id], indicadoPor, req.user.id);
+        return res.status(201).json(daLoja);
+      }
       await exigirQuemCote(selected.transfers.region_id);
       await exigirQuemFacaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id });
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
@@ -554,6 +561,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       if (data?.estado === 'invalido') return res.status(400).json({ error: 'Não foi possível validar os dois trechos.' });
       const group = roundTripQuoteResult(data);
       if (group.novo) {
+        await guardarIndicacao('transfer_quotes', [group.ida_id, group.volta_id], indicadoPor, req.user.id);
         notifyClientQuoteReceived(supabase, req.user.id, true);
         void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id,region_id:selected.transfers.region_id},
           templateKey:'new_transfer_quote',title:'Nova cotação de ida e volta',
@@ -609,6 +617,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
 
     if (error && pedido) await soltarPedido('translado', pedido.id);
     if (error) throw error;
+    await guardarIndicacao('transfer_quotes', [data.id], indicadoPor, req.user.id);
 
     // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
     if (pedido) {
@@ -946,6 +955,7 @@ router.post('/quotes/:id/accept', authenticate, async (req, res, next) => {
       status_commercial:  'awaiting_payment',
       status_operational: 'assigned',
       payment_status:     'pending',
+      ...await indicacaoDaCotacao(quote, req.body?.affiliate_code),
     };
     let { data: booking, error: bErr } = await supabase
       .from('bookings')

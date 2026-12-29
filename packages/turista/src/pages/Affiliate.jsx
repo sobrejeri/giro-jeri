@@ -1,4 +1,4 @@
-import { linkInterno } from '../lib/lojaAtual'
+import { lojaAtual } from '../lib/lojaAtual'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -9,13 +9,15 @@ import {
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { format, subDays, subMonths, isSameMonth } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
+import { ptBR, enUS, es as esLocale } from 'date-fns/locale'
 import './ToursVisual2026.css'
 
-const fmtBRL = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+const fmtBRL = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtShort = (v) => Number(v) >= 1000
   ? `R$ ${(Number(v) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`
   : `R$ ${Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`
+// Nos cartões, centavos até R$ 10 mil: "R$ 40" em cima e "R$ 39,60" embaixo confundia.
+const fmtCartao = (v) => (Number(v) >= 10000 ? fmtShort(v) : fmtBRL(v))
 
 /* ── Chave PIX de recebimento ───────────────────────────────────
    O afiliado cadastra a chave aqui e ela aparece direto para o admin na
@@ -194,15 +196,15 @@ function DailyChart({ days }) {
 
 // Página do programa de afiliados "DIVULGOU, GANHOU": qualquer usuário logado
 // ativa o próprio link com 1 toque, compartilha no WhatsApp e acompanha as
-// comissões (5% sobre reservas pagas de quem ele indicou; repasse manual via
-// PIX em até 7 dias). O próprio link/código não vale para o dono.
+// comissões (% do Admin sobre reservas pagas de quem ele indicou; repasse manual
+// via PIX em até 7 dias). O próprio link/código não vale para o dono.
 export default function Affiliate() {
-  const { t } = useTranslation()
-  const { user, token } = useAuth()
+  const { t, i18n } = useTranslation()
+  const { token } = useAuth()
   const queryClient = useQueryClient()
   const [copied, setCopied] = useState(null) // 'link' | 'code'
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['affiliate-me'],
     queryFn:  () => api.affiliateMe(),
     enabled:  !!token,
@@ -217,12 +219,18 @@ export default function Affiliate() {
   if (!token) return <Navigate to="/login" state={{ from: '/afiliado' }} replace />
 
   const code = data?.code || null
-  const percent = Number(data?.percent) || 5
+  const percent = Number(data?.percent ?? 5)
+  const idioma = String(i18n.language || 'pt').slice(0, 2)
+  const locale = { en: enUS, es: esLocale }[idioma] || ptBR
+  const diaMes = idioma === 'en' ? 'MMM d' : "d 'de' MMM"
   const commissions = data?.commissions || []
   // Comissões que ainda VALEM dinheiro: as canceladas (reserva cancelada, sem
   // serviço prestado) continuam no extrato para transparência, mas não entram
   // em nenhum total/gráfico — senão o afiliado veria ganhos que não existem.
+  // `serie` traz os últimos meses inteiros (a lista abaixo só as 100 últimas).
   const earning = commissions.filter((c) => c.payout_status !== 'cancelled')
+  const serie = (data?.serie || earning).filter((c) => c.created_at)
+    .map((c) => ({ quando: new Date(c.created_at), valor: Number(c.commission_amount || 0) }))
 
   // Painel: últimos 15 dias (hero + gráfico), meses anteriores (chips),
   // indicações e ticket médio — tudo derivado do extrato.
@@ -233,25 +241,22 @@ export default function Affiliate() {
     return {
       iso,
       label: format(d, 'dd/MM'),
-      full:  format(d, "d 'de' MMM", { locale: ptBR }),
-      value: earning
-        .filter((c) => (c.created_at || '').slice(0, 10) === iso)
-        .reduce((s2, c) => s2 + Number(c.commission_amount || 0), 0),
+      full:  format(d, diaMes, { locale }),
+      // Dia no relógio de quem vê: em UTC, a venda das 21h caía no dia seguinte.
+      value: serie.filter((c) => format(c.quando, 'yyyy-MM-dd') === iso).reduce((s2, c) => s2 + c.valor, 0),
     }
   })
   const last15Total = Math.round(days.reduce((s2, d) => s2 + d.value, 0) * 100) / 100
   const monthChips = [1, 2].map((m) => {
     const ref = subMonths(today, m)
-    const tot = earning
-      .filter((c) => c.created_at && isSameMonth(new Date(c.created_at), ref))
-      .reduce((s2, c) => s2 + Number(c.commission_amount || 0), 0)
-    return { label: format(ref, 'MMM', { locale: ptBR }).replace('.', ''), total: Math.round(tot * 100) / 100 }
+    const tot = serie.filter((c) => isSameMonth(c.quando, ref)).reduce((s2, c) => s2 + c.valor, 0)
+    return { label: format(ref, 'MMM', { locale }).replace('.', ''), total: Math.round(tot * 100) / 100 }
   })
-  const allTotal   = earning.reduce((s2, c) => s2 + Number(c.commission_amount || 0), 0)
-  const ticketMedio = earning.length ? allTotal / earning.length : 0
-  // BASE_URL cobre o deploy em subcaminho (GitHub Pages: /giro-jeri/) — sem
-  // ele o link cairia em sobrejeri.github.io/a/... (404 fora do app).
-  const link = code ? `${window.location.origin}${linkInterno('a/' + code)}` : null
+  const vendas = data?.totals?.count ?? earning.length
+  const comissaoMedia = vendas ? (Number(data?.totals?.pending || 0) + Number(data?.totals?.paid || 0)) / vendas : 0
+  // Sempre o site oficial, mesmo dentro da loja de uma agência: na loja do plano
+  // Completo a Turiva não tem comissão a dividir e o link não renderia nada.
+  const link = code ? `${window.location.origin}${import.meta.env.BASE_URL}a/${code}` : null
   const shareText = code
     ? t('affiliatePg.shareText', { link })
     : ''
@@ -270,21 +275,27 @@ export default function Affiliate() {
           ativar — vira o cabeçalho laranja; o PC continua igual. */}
       <div className="t2026-affiliate-body px-4 pt-5 space-y-4 max-w-[430px] mx-auto lg:max-w-5xl lg:space-y-6">
         {/* Hero (marketing — some quando o painel assume) */}
-        {(!code || isLoading) && (
+        {!code && !isLoading && !isError && (
         <div className="t2026-affiliate-hero bg-gradient-to-br from-brand to-amber-400 rounded-3xl p-5 text-white relative overflow-hidden lg:max-w-lg lg:mx-auto">
           <Sparkles size={72} className="absolute -right-3 -top-3 text-white/15" />
           <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center mb-3">
             <Megaphone size={20} className="text-white" />
           </div>
-          <p className="text-[18px] font-extrabold leading-tight">{t('affiliatePg.heroTitle', { percent })}</p>
+          <p className="text-[18px] font-extrabold leading-tight">{percent > 0 ? t('affiliatePg.heroTitle', { percent }) : t('affiliatePg.pausedTitle')}</p>
           <p className="text-[12px] text-white/85 mt-1.5 leading-relaxed">
-            {t('affiliatePg.heroDesc')}
+            {percent > 0 ? t('affiliatePg.heroDesc') : t('affiliatePg.pausedDesc')}
           </p>
         </div>
         )}
 
         {isLoading ? (
           <div className="flex justify-center py-10"><Loader2 size={22} className="text-brand animate-spin" /></div>
+        ) : isError && !data ? (
+          /* Falha de internet não pode virar convite para quem já é afiliado */
+          <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center lg:max-w-lg lg:mx-auto">
+            <p className="text-[14px] font-semibold text-gray-700">{t('affiliatePg.loadError')}</p>
+            <button type="button" onClick={() => refetch()} className="mt-3 h-11 rounded-xl bg-brand px-6 text-[14px] font-bold text-white">{t('affiliatePg.tryAgain')}</button>
+          </div>
         ) : !code ? (
           /* Ainda não ativou */
           <div className="t2026-affiliate-activate space-y-2 lg:max-w-lg lg:mx-auto">
@@ -334,15 +345,15 @@ export default function Affiliate() {
             <div className="t2026-affiliate-stats grid grid-cols-3 gap-2.5">
               <div className="bg-white rounded-2xl border border-gray-100 px-3 py-3 text-center">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('affiliatePg.referrals')}</p>
-                <p className="text-[16px] font-extrabold text-gray-900 mt-0.5">{earning.length}</p>
+                <p className="text-[16px] font-extrabold text-gray-900 mt-0.5">{vendas}</p>
               </div>
               <div className="bg-white rounded-2xl border border-gray-100 px-3 py-3 text-center">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('affiliatePg.pending')}</p>
-                <p className="text-[15px] font-extrabold text-amber-600 mt-0.5">{fmtShort(data?.totals?.pending || 0)}</p>
+                <p className="text-[15px] font-extrabold text-amber-600 mt-0.5">{fmtCartao(data?.totals?.pending || 0)}</p>
               </div>
               <div className="bg-white rounded-2xl border border-gray-100 px-3 py-3 text-center">
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">{t('affiliatePg.avgTicket')}</p>
-                <p className="text-[15px] font-extrabold text-gray-900 mt-0.5">{fmtShort(ticketMedio)}</p>
+                <p className="text-[15px] font-extrabold text-gray-900 mt-0.5">{fmtCartao(comissaoMedia)}</p>
               </div>
             </div>
 
@@ -370,6 +381,7 @@ export default function Affiliate() {
                   {copied === 'link' ? <Check size={14} className="text-emerald-500" /> : <Copy size={13} className="text-gray-500" />}
                 </button>
               </div>
+              {lojaAtual() && <p className="text-[12px] leading-relaxed text-gray-500">{t('affiliatePg.storeNote')}</p>}
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">{t('affiliatePg.yourCode')}</p>
@@ -433,11 +445,11 @@ export default function Affiliate() {
                           {c.bookings?.booking_code || t('affiliatePg.reservationFallback')} · {c.bookings?.service_type === 'transfer' ? t('affiliatePg.serviceTransfer') : t('affiliatePg.serviceTour')}
                         </p>
                         <p className="text-[11px] text-gray-400">
-                          {c.created_at ? format(new Date(c.created_at), "d 'de' MMM", { locale: ptBR }) : ''}
+                          {c.created_at ? format(new Date(c.created_at), diaMes, { locale }) : ''}
                           {isCancelled
                             ? t('affiliatePg.cancelledNote')
                             : (!isPaid && c.payout_due_date
-                                ? t('affiliatePg.payoutDueLabel', { date: format(new Date(`${c.payout_due_date}T12:00:00`), 'dd/MM', { locale: ptBR }) })
+                                ? t('affiliatePg.payoutDueLabel', { date: format(new Date(`${c.payout_due_date}T12:00:00`), 'dd/MM') })
                                 : '')}
                         </p>
                       </div>
@@ -470,7 +482,7 @@ export default function Affiliate() {
           <ol className="space-y-2 text-[12.5px] text-gray-600 leading-relaxed list-decimal list-inside">
             <li>{t('affiliatePg.step1')}</li>
             <li>{t('affiliatePg.step2')}</li>
-            <li>{t('affiliatePg.step3.pre')}<b>{t('affiliatePg.step3.bold', { percent })}</b>{t('affiliatePg.step3.post')}</li>
+            <li>{percent > 0 ? <>{t('affiliatePg.step3.pre')}<b>{t('affiliatePg.step3.bold', { percent })}</b>{t('affiliatePg.step3.post')}</> : t('affiliatePg.pausedDesc')}</li>
             <li>{t('affiliatePg.step4.pre')}<b>{t('affiliatePg.step4.bold')}</b>{t('affiliatePg.step4.post')}</li>
           </ol>
           <p className="text-[11px] text-gray-400 mt-2">

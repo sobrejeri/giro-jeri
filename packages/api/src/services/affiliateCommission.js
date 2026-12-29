@@ -8,10 +8,47 @@
 // paga (repasse PIX efetuado) NÃO é revertida automaticamente — vira caso de
 // acerto manual do admin, e é sinalizada no log.
 import { supabase } from '../supabase.js';
-import { notifyUser } from './notify.js';
+import { notifyAdmins, notifyUser } from './notify.js';
 
 const fmtBRL = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/**
+ * Cotação: guarda no pedido quem indicou o cliente. O valor é aceito depois, às
+ * vezes em outro aparelho, onde o link nunca foi aberto. Nunca derruba o pedido;
+ * sem a coluna (migração 20270105100000 pendente) vale o código enviado no aceite.
+ */
+export async function guardarIndicacao(tabela, ids, codigo, userId, db = supabase) {
+  if (!codigo) return;
+  try {
+    const afiliado = await resolveAffiliate(codigo, db);
+    if (!afiliado || afiliado.id === userId) return;
+    const { error } = await db.from(tabela).update({ affiliate_id: afiliado.id }).in('id', ids);
+    if (error && !['42703', 'PGRST204'].includes(error.code)) throw error;
+  } catch (err) {
+    console.error('[afiliado] indicação da cotação não guardada %s: %s', ids.join(), err.message);
+  }
+}
+
+/** Campos da reserva que nasce da cotação aceita. A autoindicação não vale. */
+export async function indicacaoDaCotacao(cotacao, codigo, db = supabase) {
+  const id = cotacao.affiliate_id || (codigo ? (await resolveAffiliate(codigo, db))?.id : null);
+  return id && id !== cotacao.user_id ? { affiliate_id: id, source_channel: 'affiliate_link' } : {};
+}
+
+// Resolve um código para o dono ativo dele. Só letras e números: "%", "_" e "*"
+// são curingas na busca e achavam o código de outra pessoa.
+export async function resolveAffiliate(code, db = supabase) {
+  const codigo = typeof code === 'string' ? code.trim() : '';
+  if (!/^[a-z0-9]{3,30}$/i.test(codigo)) return null;
+  const { data } = await db
+    .from('users')
+    .select('id, full_name, profile_photo_url, affiliate_code')
+    .ilike('affiliate_code', codigo)
+    .eq('is_active', true)
+    .maybeSingle();
+  return data || null;
+}
 
 /**
  * Cancela a comissão de afiliado de uma reserva cancelada e avisa o afiliado.
@@ -36,6 +73,9 @@ export async function cancelAffiliateCommission(booking) {
       // Já repassada via PIX — não dá para desfazer sozinho; admin resolve.
       console.warn('[afiliado] comissão JÁ PAGA em reserva cancelada — acerto manual necessário booking=%s commission=%s valor=%s',
         booking.booking_code || booking.id, c.id, c.commission_amount);
+      const { data: quem } = await supabase.from('users').select('full_name').eq('id', c.affiliate_id).maybeSingle();
+      notifyAdmins({ bookingId: booking.id, templateKey: 'affiliate_commission_paid_cancelled', title: 'Comissão já paga em reserva cancelada',
+        body: `A reserva ${booking.booking_code || ''} foi cancelada, mas a comissão de ${fmtBRL(c.commission_amount)} de ${quem?.full_name || 'quem indicou'} já tinha sido repassada. Combine a devolução ou desconte do próximo repasse.` });
       continue;
     }
     if (c.payout_status === 'cancelled') continue;   // idempotência

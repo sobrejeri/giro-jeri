@@ -17,6 +17,8 @@ import ServicosAdicionais from '../../components/ServicosAdicionais'
 import { getPartner as getPartnerAttribution } from '../../lib/partner'
 import { getPreferredOp } from '../../lib/preferredOp'
 import { getAffiliate as getAffiliateAttribution } from '../../lib/affiliate'
+import { indicarPorCodigo } from '../../lib/indicacao'
+import { lojaAtual } from '../../lib/lojaAtual'
 import {
   ChevronLeft, ChevronRight, MapPin, Calendar, Clock, Users, Car,
   AlertCircle, Compass, Pen, Plus, Minus, Check,
@@ -309,6 +311,7 @@ function CheckoutSummaryInner() {
   const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, discount }
   const [couponErr,     setCouponErr]     = useState('')
   const [couponBusy,    setCouponBusy]    = useState(false)
+  const [indicadoPor,   setIndicadoPor]   = useState('') // código de afiliado digitado no campo de cupom
 
   // Cupom que chegou por WhatsApp: já vem preenchido, senão o cliente teria de
   // decorar o código da mensagem e digitar na mão — é aí que a oferta se perde.
@@ -376,6 +379,8 @@ function CheckoutSummaryInner() {
   // Mudou pessoas, veículo ou data: o desconto é refeito sobre o valor novo.
   useEffect(() => { if (appliedCoupon) applyCouponCode(appliedCoupon.code) }, [baseDisplayTotal]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const rotuloCupom = lojaAtual() ? t('checkoutPg.coupon.placeholder') : t('miscPg.affiliateLink.couponOrCode')
+
   async function applyCouponCode(refazer) {
     const refaz = typeof refazer === 'string'
     const code = refaz ? refazer : couponInput.trim()
@@ -393,9 +398,11 @@ function CheckoutSummaryInner() {
       if (vez !== vezDoCupom.current) return
       setAppliedCoupon({ code: code.toUpperCase(), discount: Number(r?.discount) || 0 })
     } catch (err) {
+      const quem = refaz ? null : await indicarPorCodigo(code)
       if (vez !== vezDoCupom.current) return
       setAppliedCoupon(null)
-      setCouponErr(err?.message || t('checkoutPg.coupon.invalid'))
+      if (quem?.nome) { setIndicadoPor(quem.nome); setCouponInput(''); return }
+      setCouponErr(quem ? t('miscPg.affiliateLink.ownCode') : err?.message || t('checkoutPg.coupon.invalid'))
     } finally {
       if (vez === vezDoCupom.current) setCouponBusy(false)
     }
@@ -770,7 +777,7 @@ function CheckoutSummaryInner() {
           ) : (
             <div className="mt-3">
               <div className="flex items-center gap-2">
-                <input value={couponInput} aria-label={t('checkoutPg.coupon.placeholder')} placeholder={t('checkoutPg.coupon.placeholder')}
+                <input value={couponInput} aria-label={rotuloCupom} placeholder={rotuloCupom}
                   onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
                   className="h-11 min-w-0 flex-1 rounded-xl border border-gray-300 px-3.5 text-[14px] uppercase tracking-wide text-gray-900 outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-500 focus:border-brand focus:ring-2 focus:ring-brand/20" />
                 <button type="button" onClick={applyCouponCode} disabled={!couponInput.trim() || couponBusy}
@@ -779,6 +786,7 @@ function CheckoutSummaryInner() {
                 </button>
               </div>
               {couponErr && <p role="alert" className="mt-1.5 text-[13px] text-red-700">{couponErr}</p>}
+              {indicadoPor && !couponErr && <p role="status" className="mt-1.5 text-[13px] font-semibold text-emerald-700">{t('miscPg.affiliateLink.registered', { name: indicadoPor })}</p>}
             </div>
           )}
 

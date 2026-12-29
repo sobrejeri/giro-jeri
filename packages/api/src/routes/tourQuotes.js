@@ -26,6 +26,7 @@ import { exigirQuemCote, exigirQuemFacaCotacao } from '../services/cotacaoNaCida
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veiculosSobCotacao.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
+import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
 
 const router = Router()
 
@@ -63,6 +64,8 @@ const createSchema = z.object({
   tour_id:           z.string().uuid().optional().nullable(),
   // Pedido feito dentro da loja de uma agência (/loja/<@>): vai só para ela.
   loja:              z.string().trim().max(81).optional().nullable(),
+  // Quem indicou o cliente (link /a/<código>): vale quando o valor for aceito.
+  affiliate_code:    z.string().trim().max(40).optional().nullable(),
   // Veículos e opcionais escolhidos, para conferir se fazem mesmo este passeio.
   vehicles:          veiculosPedidosSchema,
 }).refine((b) => !!b.vehicle_type || b.services.length > 0, { message: MSG_SEM_ITEM, path: ['vehicle_type'] })
@@ -149,7 +152,7 @@ router.post('/', authenticate, async (req, res, next) => {
     })
     if (!prazo.ok) return res.status(400).json({ error: prazo.error })
 
-    const { loja: slugLoja, tour_id: _tourId, vehicles, services: _servicos, ...semEtiqueta } = body
+    const { loja: slugLoja, tour_id: _tourId, vehicles, affiliate_code: indicadoPor, services: _servicos, ...semEtiqueta } = body
     if (passeio) await conferirVeiculosPedidos('tour', passeio.id, vehicles, { loja: slugLoja, cidade: body.region_id })
     if (!slugLoja) {
       await exigirQuemCote(body.region_id)
@@ -172,6 +175,7 @@ router.post('/', authenticate, async (req, res, next) => {
     }
     if (error && pedido) await soltarPedido('passeio', pedido.id)
     if (error) throw error
+    await guardarIndicacao('tour_quotes', [data.id], indicadoPor, req.user.id)
     // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
     if (pedido) {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
@@ -379,6 +383,7 @@ router.post('/:id/accept', authenticate, async (req, res, next) => {
       status_commercial:  'awaiting_payment',
       status_operational: 'assigned',
       payment_status:     'pending',
+      ...await indicacaoDaCotacao(quote, req.body?.affiliate_code),
     }
     let { data: booking, error: bErr } = await supabase
       .from('bookings')

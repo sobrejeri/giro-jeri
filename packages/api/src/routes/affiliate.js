@@ -11,20 +11,12 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { authenticate } from '../middleware/auth.js';
+import { isValidCPF } from '../lib/document.js';
+import { resolveAffiliate } from '../services/affiliateCommission.js';
+
+export { resolveAffiliate };
 
 export const affiliateRouter = Router();
-
-// Resolve um código para o dono ativo dele (uso interno + resolve público).
-export async function resolveAffiliate(code) {
-  if (!code || typeof code !== 'string') return null;
-  const { data } = await supabase
-    .from('users')
-    .select('id, full_name, profile_photo_url, affiliate_code')
-    .ilike('affiliate_code', code.trim())
-    .eq('is_active', true)
-    .maybeSingle();
-  return data || null;
-}
 
 // Gera um código legível: prefixo do primeiro nome + 4 alfanuméricos.
 // Sem 0/O/1/I para não confundir quem digita o código de ouvido.
@@ -88,7 +80,8 @@ affiliateRouter.get('/me', authenticate, async (req, res, next) => {
     const { data: st } = await supabase
       .from('system_settings').select('setting_value')
       .eq('setting_key', 'affiliate_commission_percent').maybeSingle();
-    const percent = Number(st?.setting_value ?? 5) || 5;
+    const taxa = Number(st?.setting_value ?? 5);
+    const percent = Number.isFinite(taxa) ? taxa : 5; // 0 = programa em pausa
 
     // Chave PIX junto (fallback sem as colunas enquanto a 056 não roda)
     let { data: me, error: meErr } = await supabase
@@ -107,21 +100,39 @@ affiliateRouter.get('/me', authenticate, async (req, res, next) => {
       .order('created_at', { ascending: false })
       .limit(100);
 
-    const list = commissions || [];
-    const sum = (st) => Math.round(list
-      .filter((c) => c.payout_status === st)
+    // Totais e gráfico contam TODAS as comissões; a lista mostra as 100 últimas.
+    const todas = await comissoesDoAfiliado(req.user.id);
+    const sum = (...st) => Math.round(todas
+      .filter((c) => st.includes(c.payout_status))
       .reduce((s, c) => s + Number(c.commission_amount || 0), 0) * 100) / 100;
+    const valem = todas.filter((c) => c.payout_status !== 'cancelled');
+    const desde = Date.now() - 100 * 86400000; // cobre 15 dias e os dois meses anteriores
 
     res.json({
       code: me.affiliate_code,
       percent,
       pix_key:      me.affiliate_pix_key || null,
       pix_key_type: me.affiliate_pix_key_type || null,
-      commissions: list,
-      totals: { pending: sum('pending') + sum('ready'), paid: sum('paid') },
+      commissions: commissions || [],
+      totals: { pending: sum('pending', 'ready'), paid: sum('paid'), count: valem.length },
+      serie: valem.filter((c) => Date.parse(c.created_at) >= desde)
+        .map((c) => ({ created_at: c.created_at, commission_amount: c.commission_amount })),
     });
   } catch (err) { next(err); }
 });
+
+// O banco devolve no máximo 1000 linhas por consulta.
+async function comissoesDoAfiliado(id) {
+  const todas = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await supabase.from('commissions')
+      .select('commission_amount, payout_status, created_at')
+      .eq('affiliate_id', id).order('created_at', { ascending: false }).order('id').range(de, de + 999);
+    if (error) throw error;
+    todas.push(...(data || []));
+    if ((data || []).length < 1000) return todas;
+  }
+}
 
 // ── PUT /api/affiliate/pix (autenticado) ────────────────
 // Cadastra/atualiza a chave PIX de recebimento das comissões. Ela aparece
@@ -140,7 +151,7 @@ affiliateRouter.put('/pix', authenticate, async (req, res, next) => {
       }
       if (key.length > 140) return res.status(400).json({ error: 'Chave PIX muito longa' });
       const digits = key.replace(/\D/g, '');
-      if (type === 'cpf'   && digits.length !== 11) return res.status(400).json({ error: 'CPF precisa de 11 dígitos' });
+      if (type === 'cpf'   && !isValidCPF(digits)) return res.status(400).json({ error: 'CPF inválido. Confira os números.' });
       if (type === 'phone' && (digits.length < 10 || digits.length > 13)) return res.status(400).json({ error: 'Celular inválido (use DDD + número)' });
       if (type === 'email' && !/^\S+@\S+\.\S+$/.test(key)) return res.status(400).json({ error: 'E-mail inválido' });
       if (type === 'random' && key.length < 30) return res.status(400).json({ error: 'Chave aleatória inválida (30+ caracteres)' });

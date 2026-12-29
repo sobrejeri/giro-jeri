@@ -2234,7 +2234,7 @@ router.get('/commissions', requireAdmin, async (req, res, next) => {
     const { status } = req.query;
     let query = supabase
       .from('commissions')
-      .select('id, booking_id, affiliate_id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, service_date, total_amount )')
+      .select('id, booking_id, affiliate_id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, service_date, status_operational, total_amount )')
       .not('affiliate_id', 'is', null)
       .order('created_at', { ascending: false })
       .limit(300);
@@ -2287,6 +2287,9 @@ router.put('/commissions/:id/pay', requireAdmin, async (req, res, next) => {
         title:       'Comissão paga 💸',
         body:        `Sua comissão de ${fmtBRL(row.commission_amount)} (reserva ${row.bookings?.booking_code || ''}) foi repassada via PIX. Obrigado por divulgar!`,
       });
+      const { notifyAffiliatePaid } = await import('../services/whatsapp.js');
+      notifyAffiliatePaid(supabase, { affiliateId: row.affiliate_id, bookingCode: row.bookings?.booking_code, amount: row.commission_amount })
+        .catch((err) => console.error('[whatsapp] aviso de comissão paga falhou:', err.message));
     }
     res.json({ ok: true, id: row.id });
   } catch (err) { next(err); }

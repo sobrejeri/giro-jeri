@@ -1670,7 +1670,7 @@
     "commissions15Days": "Commissions in 15 days",
     "referrals": "Referrals",
     "pending": "To receive",
-    "avgTicket": "Average ticket",
+    "avgTicket": "Per booking",
     "dailyCommissions": "Daily commissions",
     "noCommissions15d": "No commissions in the last 15 days — share your link to get the chart moving 📈",
     "yourLink": "Your link",
@@ -1689,11 +1689,15 @@
     "pendingStatus": "Pending",
     "cancelledStatus": "Cancelled",
     "cancelledNote": " · service not performed",
+    "pausedTitle": "The referral program is paused",
+    "pausedDesc": "Right now, new bookings do not generate commission. The commissions you already have are still valid.",
+    "loadError": "We could not open your affiliate dashboard. Check your connection.",
+    "storeNote": "This link opens the official Turiva site: commission applies to bookings made there.",
     "howItWorks": "How it works",
     "step1": "Activate your link and share it with friends and followers.",
-    "step2": "Whoever opens the link (or uses your code) stays linked to you for 30 days.",
+    "step2": "Whoever opens the link, or types your code in the coupon field, stays linked to you for 30 days.",
     "step3": {
-      "pre": "Every paid booking earns you ",
+      "pre": "Every paid tour or transfer, quotes included, earns you ",
       "bold": "{{percent}}% commission",
       "post": " for you."
     },
@@ -1707,7 +1711,7 @@
       "bold": "other people",
       "post": " — using it on your own bookings does not generate commission."
     },
-    "shareText": "Want to discover Jericoacoara? 🌴 Book tours and transfers on Turiva with my link: {{link}}"
+    "shareText": "Ready to travel? 🌴 Book tours and transfers on Turiva with my link: {{link}}"
   },
   "legalPg": {
     "back": "Back",
@@ -1792,6 +1796,11 @@
       "forgotSent": "If this email is registered, you will receive a reset link shortly."
     },
     "affiliateLink": {
+      "couponOrCode": "Coupon or referral",
+      "haveCoupon": "Have a coupon?",
+      "haveCouponOrCode": "Have a coupon or referral code?",
+      "registered": "Referral from {{name}} saved.",
+      "ownCode": "This code is yours: it works for other people, not for your own bookings.",
       "ownLink": "This link is yours 😉 It works for friends and followers — not for your own bookings.",
       "opening": "Opening the app…"
     },

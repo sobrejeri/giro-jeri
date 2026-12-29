@@ -1671,7 +1671,7 @@
     "commissions15Days": "Comissões em 15 dias",
     "referrals": "Indicações",
     "pending": "A receber",
-    "avgTicket": "Ticket médio",
+    "avgTicket": "Por reserva",
     "dailyCommissions": "Comissões diárias",
     "noCommissions15d": "Sem comissões nos últimos 15 dias — compartilhe seu link pra movimentar o gráfico 📈",
     "yourLink": "Seu link",
@@ -1690,11 +1690,15 @@
     "pendingStatus": "Pendente",
     "cancelledStatus": "Cancelada",
     "cancelledNote": " · serviço não realizado",
+    "pausedTitle": "O programa de indicação está em pausa",
+    "pausedDesc": "No momento, novas reservas não geram comissão. As comissões que você já tem continuam valendo.",
+    "loadError": "Não foi possível abrir seu painel de afiliado. Confira a internet.",
+    "storeNote": "Este link abre o Turiva oficial: a comissão vale nas reservas feitas por lá.",
     "howItWorks": "Como funciona",
     "step1": "Ative seu link e compartilhe com amigos e seguidores.",
-    "step2": "Quem abrir o link (ou usar seu código) fica ligado a você por 30 dias.",
+    "step2": "Quem abrir o link, ou digitar seu código no campo de cupom, fica ligado a você por 30 dias.",
     "step3": {
-      "pre": "Cada reserva paga gera ",
+      "pre": "Cada passeio ou translado pago, inclusive os que saem por cotação, gera ",
       "bold": "{{percent}}% de comissão",
       "post": " para você."
     },
@@ -1708,7 +1712,7 @@
       "bold": "outras pessoas",
       "post": " — usar nas suas próprias reservas não gera comissão."
     },
-    "shareText": "Bora conhecer Jericoacoara? 🌴 Reserve passeios e transfers pelo Turiva com o meu link: {{link}}"
+    "shareText": "Bora viajar? 🌴 Reserve passeios e transfers pelo Turiva com o meu link: {{link}}"
   },
   "legalPg": {
     "back": "Voltar",
@@ -1793,6 +1797,11 @@
       "forgotSent": "Se este e-mail estiver cadastrado, você receberá um link de redefinição em instantes."
     },
     "affiliateLink": {
+      "couponOrCode": "Cupom ou indicação",
+      "haveCoupon": "Tem cupom?",
+      "haveCouponOrCode": "Tem cupom ou indicação?",
+      "registered": "Indicação de {{name}} registrada.",
+      "ownCode": "Este código é seu: ele vale para outras pessoas, não para as suas reservas.",
       "ownLink": "Este link é seu 😉 Ele vale para amigos e seguidores — não para as suas próprias reservas.",
       "opening": "Abrindo o app…"
     },

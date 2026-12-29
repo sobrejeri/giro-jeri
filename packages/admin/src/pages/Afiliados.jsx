@@ -9,17 +9,26 @@ import Card, { CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const fmtDia = (iso) => (iso ? format(new Date(`${String(iso).slice(0, 10)}T12:00:00`), 'dd/MM/yyyy') : '—')
+const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+// Comissão só vale para serviço realizado: pagar antes do dia arrisca pagar por
+// uma reserva que ainda pode ser cancelada.
+const aindaVem = (c) => c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && c.bookings?.status_operational !== 'completed'
+  && String(c.bookings?.service_date || '') >= hoje()
+const fmtDia = (iso) => {
+  if (!iso) return '—'
+  const dia = String(iso)
+  return format(new Date(dia.length > 10 ? dia : `${dia}T12:00:00`), 'dd/MM/yyyy')
+}
 
 // Programa de afiliados: comissões geradas quando reservas indicadas são
-// pagas (5% padrão). O repasse é MANUAL via PIX (em até 7 dias úteis) — aqui
+// pagas (5% padrão). O repasse é MANUAL via PIX (em até 7 dias) — aqui
 // o admin acompanha as pendências e marca como pago após transferir.
 export default function Afiliados() {
   const [status, setStatus] = useState('pending')
   const [copied, setCopied] = useState(null)
   const qc = useQueryClient()
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['admin-commissions', status],
     queryFn:  () => api.getCommissions(status === 'all' ? {} : { status }),
   })
@@ -45,8 +54,13 @@ export default function Afiliados() {
 
   const payMut = useMutation({
     mutationFn: (id) => api.payCommission(id),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['admin-commissions'] }),
+    onSettled:  () => qc.invalidateQueries({ queryKey: ['admin-commissions'] }),
   })
+
+  function marcarPago(c) {
+    const quem = c.affiliate?.full_name || 'o afiliado', chave = c.affiliate?.affiliate_pix_key
+    if (window.confirm(`${aindaVem(c) ? `Atenção: o serviço é no dia ${fmtDia(c.bookings.service_date)} e ainda pode ser cancelado.\n\n` : ''}Confirmar que o PIX de ${fmtBRL(c.commission_amount)} para ${quem}${chave ? ` (chave: ${chave})` : ''} já foi feito?`)) payMut.mutate(c.id)
+  }
 
   const rows = data || []
   // A pagar = nem paga, nem cancelada (cancelada = reserva cancelada, sem
@@ -120,7 +134,10 @@ export default function Afiliados() {
         )}
       </div>
 
-      {rows.length === 0 ? (
+      {payMut.isError && <p role="alert" className="rounded-lg border border-red-800 bg-red-900/30 px-3 py-2 text-sm text-red-300">{payMut.error?.message || 'Não foi possível marcar como pago. Tente de novo.'}</p>}
+      {isError ? (
+        <Card><CardBody className="py-10 text-center text-sm text-gray-400">Não foi possível carregar as comissões. Confira a internet e abra de novo.</CardBody></Card>
+      ) : rows.length === 0 ? (
         <Card>
           <CardBody className="py-14 text-center">
             <Megaphone size={32} className="mx-auto text-gray-600 mb-3" />
@@ -159,13 +176,14 @@ export default function Afiliados() {
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <p className="text-gray-300 truncate">{c.bookings?.booking_code || '—'} · {c.bookings?.service_type === 'transfer' ? 'Translado' : 'Passeio'}</p>
-                    <p className="text-gray-500">Repasse até {c.payout_status === 'paid' ? fmtDia(c.payout_paid_at) : fmtDia(c.payout_due_date)}</p>
+                    <p className="text-gray-500">{c.payout_status === 'paid' ? `Pago em ${fmtDia(c.payout_paid_at)}` : c.payout_status === 'cancelled' ? 'Reserva cancelada' : `Repasse até ${fmtDia(c.payout_due_date)}`}</p>
+                    {c.bookings?.service_date && <p className={aindaVem(c) ? 'text-amber-400' : 'text-gray-500'}>{aindaVem(c) ? 'Serviço só em ' : 'Serviço em '}{fmtDia(c.bookings.service_date)}</p>}
                   </div>
                   <p className="font-bold text-orange-400 shrink-0">{fmtBRL(c.commission_amount)} <span className="text-gray-500 font-normal">({Number(c.commission_percent)}%)</span></p>
                 </div>
                 {c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && (
                   <Button size="sm" className="w-full" disabled={payMut.isPending}
-                    onClick={() => { if (window.confirm(`Confirmar que o PIX de ${fmtBRL(c.commission_amount)} para ${c.affiliate?.full_name || 'o afiliado'}${c.affiliate?.affiliate_pix_key ? ` (chave: ${c.affiliate.affiliate_pix_key})` : ''} já foi feito?`)) payMut.mutate(c.id) }}>
+                    onClick={() => marcarPago(c)}>
                     Marcar pago
                   </Button>
                 )}
@@ -180,7 +198,7 @@ export default function Afiliados() {
                   <th className="px-4 py-3 font-semibold">Afiliado</th>
                   <th className="px-4 py-3 font-semibold">Reserva</th>
                   <th className="px-4 py-3 font-semibold">Comissão</th>
-                  <th className="px-4 py-3 font-semibold">Repasse até</th>
+                  <th className="px-4 py-3 font-semibold">{status === 'paid' ? 'Pago em' : 'Repasse até'}</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold text-right">Ação</th>
                 </tr>
@@ -221,13 +239,15 @@ export default function Afiliados() {
                       <p className="text-xs text-gray-500">
                         {c.bookings?.service_type === 'transfer' ? 'Translado' : 'Passeio'} · {fmtBRL(c.bookings?.total_amount)}
                       </p>
+                      {c.bookings?.service_date && <p className={'text-xs ' + (aindaVem(c) ? 'text-amber-400' : 'text-gray-500')}>{aindaVem(c) ? 'Serviço só em ' : 'Serviço em '}{fmtDia(c.bookings.service_date)}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-bold text-orange-400">{fmtBRL(c.commission_amount)}</p>
                       <p className="text-xs text-gray-500">{Number(c.commission_percent)}%</p>
                     </td>
                     <td className="px-4 py-3 text-gray-300">
-                      {c.payout_status === 'paid' ? fmtDia(c.payout_paid_at) : fmtDia(c.payout_due_date)}
+                      {c.payout_status === 'paid' ? fmtDia(c.payout_paid_at) : c.payout_status === 'cancelled' ? '—' : fmtDia(c.payout_due_date)}
+                      {status === 'all' && c.payout_status === 'paid' && <p className="text-xs text-gray-500">data do PIX</p>}
                     </td>
                     <td className="px-4 py-3">
                       {/* O Badge recebe `value` (não variant/children) — com
@@ -243,11 +263,7 @@ export default function Afiliados() {
                         <Button
                           size="sm"
                           disabled={payMut.isPending}
-                          onClick={() => {
-                            if (window.confirm(`Confirmar que o PIX de ${fmtBRL(c.commission_amount)} para ${c.affiliate?.full_name || 'o afiliado'}${c.affiliate?.affiliate_pix_key ? ` (chave: ${c.affiliate.affiliate_pix_key})` : ''} já foi feito?`)) {
-                              payMut.mutate(c.id)
-                            }
-                          }}
+                          onClick={() => marcarPago(c)}
                         >
                           Marcar pago
                         </Button>

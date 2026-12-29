@@ -30,6 +30,8 @@ import { itemMissing, requestPayloadFor, resumoDosVeiculos } from '../lib/cartCh
 import { getPartner as getPartnerAttribution } from '../lib/partner'
 import { getPreferredOp } from '../lib/preferredOp'
 import { getAffiliate as getAffiliateAttribution } from '../lib/affiliate'
+import { indicarPorCodigo } from '../lib/indicacao'
+import { lojaAtual } from '../lib/lojaAtual'
 import { PlaceInput } from './Transfers'
 import { format, startOfDay } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -1296,6 +1298,7 @@ export default function CartPage() {
   const [appliedCoupon, setAppliedCoupon] = useState(null) // {code, discount, applicable}
   const [couponErr,     setCouponErr]     = useState('')
   const [couponBusy,    setCouponBusy]    = useState(false)
+  const [indicadoPor,   setIndicadoPor]   = useState('') // código de afiliado digitado no campo de cupom
   // O campo de cupom fica escondido atrás de um "Tem cupom?" — a maioria não
   // usa, e o input ocupava uma linha inteira do resumo numa tela já comprida.
   const [showCoupon,    setShowCoupon]    = useState(false)
@@ -1343,9 +1346,11 @@ export default function CartPage() {
         applicable: r?.coupon?.applicable_service_type || null,
       })
     } catch (err) {
+      const quem = refaz ? null : await indicarPorCodigo(code)
       if (vez !== vezDoCupom.current) return
       setAppliedCoupon(null)
-      setCouponErr(err?.message || t('cartPg.invalidCoupon'))
+      if (quem?.nome) { setIndicadoPor(quem.nome); setCouponInput(''); return }
+      setCouponErr(quem ? t('miscPg.affiliateLink.ownCode') : err?.message || t('cartPg.invalidCoupon'))
       setShowCoupon(true)
     } finally {
       if (vez === vezDoCupom.current) setCouponBusy(false)
@@ -1816,7 +1821,7 @@ export default function CartPage() {
                       value={couponInput}
                       autoFocus
                       onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponErr('') }}
-                      placeholder={t('cartPg.footer.couponPlaceholder')}
+                      placeholder={lojaAtual() ? t('cartPg.footer.couponPlaceholder') : t('miscPg.affiliateLink.couponOrCode')}
                       className="min-w-0 flex-1 bg-gray-50 rounded-xl px-3 py-2 text-[12.5px] text-gray-800 uppercase tracking-wide outline-none focus:ring-2 focus:ring-brand/30 placeholder:normal-case placeholder:tracking-normal"
                     />
                     <button
@@ -1828,13 +1833,14 @@ export default function CartPage() {
                     </button>
                   </div>
                   {couponErr && <p className="text-[11px] text-red-500 mt-1">{couponErr}</p>}
+                  {indicadoPor && !couponErr && <p role="status" className="mt-1 text-[12px] font-semibold text-emerald-600">{t('miscPg.affiliateLink.registered', { name: indicadoPor })}</p>}
                 </div>
               ) : (
                 <button
                   onClick={() => setShowCoupon(true)}
                   className="text-[12px] font-semibold text-brand active:scale-95 transition-transform"
                 >
-                  Tem cupom?
+                  {lojaAtual() ? t('miscPg.affiliateLink.haveCoupon') : t('miscPg.affiliateLink.haveCouponOrCode')}
                 </button>
               )}
               {/* Resumo definido × pendente numa linha só: quando há item sem

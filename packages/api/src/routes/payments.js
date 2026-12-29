@@ -4518,7 +4518,7 @@ export async function recordAffiliateCommission(booking) {
     platform_amount:    Math.round((total - amount) * 100) / 100,
     operator_amount:    0,
     payout_status:      'pending',
-    payout_due_date:    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    payout_due_date:    new Date(Date.parse(`${hojeJeri()}T12:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10),
   })
   if (error) {
     if (error.code === '23505') return // já lançada (webhook+polling) — ok

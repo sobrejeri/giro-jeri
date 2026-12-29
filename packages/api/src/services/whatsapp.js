@@ -350,10 +350,26 @@ export async function notifyAffiliateCommission(supabase, { affiliateId, booking
     `💰 Sua comissão: *${fmtBRL(amount)}*\n` +
     `O repasse é feito via PIX em até *7 dias*.\n` +
     `\n` +
-    `Acompanhe no app: ${TURISTA_APP}/perfil\n` +
+    `Acompanhe no app: ${TURISTA_APP}/afiliado\n` +
     `Continue divulgando — divulgou, ganhou! 🚀`
 
   await sendToMany([phone], message)
+}
+
+/** WhatsApp para o AFILIADO — o Admin fez o PIX da comissão e marcou como pago. */
+export async function notifyAffiliatePaid(supabase, { affiliateId, bookingCode, amount }) {
+  if (!isWhatsappEnabled() || !affiliateId) return { skipped: true }
+  const phone = await userPhone(supabase, affiliateId)
+  if (!phone) return { skipped: true, reason: 'afiliado sem telefone' }
+
+  await sendToMany([phone],
+    `*TURIVA* · Comissão paga 💸\n` +
+    `\n` +
+    `O PIX da sua comissão foi feito: *${fmtBRL(amount)}*\n` +
+    `🔖 Reserva ${bookingCode || '-'}\n` +
+    `\n` +
+    `Veja no app: ${TURISTA_APP}/afiliado\n` +
+    `Obrigado por divulgar! 🚀`)
 }
 
 /**

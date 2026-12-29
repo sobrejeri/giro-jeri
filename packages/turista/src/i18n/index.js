@@ -42,8 +42,9 @@ function textoPadrao(chave) {
 }
 
 // Loja da agência: os textos citam a agência. Os termos continuam citando a
-// Turiva, que é quem responde por eles.
-const JURIDICO = /^(legalPg|payment\.terms)/
+// Turiva, que é quem responde por eles, e o convite do afiliado também: o link dele
+// abre o Turiva oficial.
+const JURIDICO = /^(legalPg|payment\.terms|affiliatePg\.(storeNote|shareText))/
 const marcaNosTextos = { type: 'postProcessor', name: 'marca', process: (valor, chave) => (JURIDICO.test([].concat(chave)[0]) ? valor : trocarMarca(valor)) }
 
 i18n

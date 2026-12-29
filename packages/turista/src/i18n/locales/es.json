@@ -1671,7 +1671,7 @@
     "commissions15Days": "Comisiones en 15 días",
     "referrals": "Referidos",
     "pending": "Por recibir",
-    "avgTicket": "Ticket promedio",
+    "avgTicket": "Por reserva",
     "dailyCommissions": "Comisiones diarias",
     "noCommissions15d": "Sin comisiones en los últimos 15 días — comparte tu link para mover el gráfico 📈",
     "yourLink": "Tu link",
@@ -1690,11 +1690,15 @@
     "pendingStatus": "Pendiente",
     "cancelledStatus": "Cancelada",
     "cancelledNote": " · servicio no realizado",
+    "pausedTitle": "El programa de recomendación está en pausa",
+    "pausedDesc": "Por ahora, las nuevas reservas no generan comisión. Las comisiones que ya tienes siguen valiendo.",
+    "loadError": "No se pudo abrir tu panel de afiliado. Revisa tu conexión.",
+    "storeNote": "Este link abre el Turiva oficial: la comisión vale en las reservas hechas allí.",
     "howItWorks": "Cómo funciona",
     "step1": "Activa tu link y compártelo con amigos y seguidores.",
-    "step2": "Quien abra el link (o use tu código) queda vinculado a ti durante 30 días.",
+    "step2": "Quien abra el link, o escriba tu código en el campo de cupón, queda vinculado a ti durante 30 días.",
     "step3": {
-      "pre": "Cada reserva pagada genera ",
+      "pre": "Cada paseo o traslado pagado, incluidos los que salen por cotización, genera ",
       "bold": "{{percent}}% de comisión",
       "post": " para ti."
     },
@@ -1708,7 +1712,7 @@
       "bold": "otras personas",
       "post": " — usarlo en tus propias reservas no genera comisión."
     },
-    "shareText": "¿Vamos a conocer Jericoacoara? 🌴 Reserva paseos y transfers en Turiva con mi link: {{link}}"
+    "shareText": "¿Nos vamos de viaje? 🌴 Reserva paseos y transfers en Turiva con mi link: {{link}}"
   },
   "legalPg": {
     "back": "Volver",
@@ -1793,6 +1797,11 @@
       "forgotSent": "Si este correo electrónico está registrado, recibirás un enlace de restablecimiento en breve."
     },
     "affiliateLink": {
+      "couponOrCode": "Cupón o recomendación",
+      "haveCoupon": "¿Tienes un cupón?",
+      "haveCouponOrCode": "¿Tienes un cupón o recomendación?",
+      "registered": "Recomendación de {{name}} registrada.",
+      "ownCode": "Este código es tuyo: vale para otras personas, no para tus propias reservas.",
       "ownLink": "Este enlace es tuyo 😉 Funciona para amigos y seguidores, no para tus propias reservas.",
       "opening": "Abriendo la app…"
     },
