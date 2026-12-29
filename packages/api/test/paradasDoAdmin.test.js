@@ -94,7 +94,7 @@ test('a cotação guarda de onde veio cada parada e marca o "Outro destino" para
   assert.match(tq, /outro:\s+z\.boolean\(\)\.optional\(\)/)
   assert.match(tq, /roteiroTexto\(data, \{ marcarOutro: true \}\)/, 'aviso à cooperativa marca o destino escrito')
   const wa = ler('../src/services/whatsapp.js')
-  assert.match(wa, /const rota = ocultarContatoTexto\(roteiroTexto\(quote, \{ marcarOutro: true \}\)\)/)
+  assert.match(wa, /linhasDaCotacao\(\{[^}]*rota: roteiroTexto\(quote, \{ marcarOutro: true \}\)/)
   const op = ler('../../operador/src/pages/Reservas.jsx')
   assert.match(op, /const nomeDaParada = \(s\) => \(s\?\.outro \? `\$\{s\.name\} \(outro destino\)` : s\?\.name\)/)
   assert.match(op, /Destino fora da lista/)

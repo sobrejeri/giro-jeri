@@ -548,6 +548,24 @@ export async function eligibleOperatorsForBooking(supabase, bookingId) {
   return menos(await operadoresPeloVeiculo(supabase, operators, bookingId), await quemDesligouReserva(bookingId, supabase));
 }
 
+// Quem recebe o WhatsApp de uma reserva nova: as elegíveis que atendem a CIDADE dela.
+// É o mesmo corte da fila do painel; sem ele a agência recebia no WhatsApp um pedido
+// que não aparecia na tela dela.
+export async function agenciasDaReserva(supabase, bookingId) {
+  const ops = await eligibleOperatorsForBooking(supabase, bookingId) || [];
+  if (!ops.length) return ops;
+  try {
+    const { data: b } = await supabase.from('bookings').select('id, region_id, service_type, service_id').eq('id', bookingId).maybeSingle();
+    if (!b) return ops;
+    const cidades = b.region_id ? new Set([b.region_id]) : (await serviceRegionIdsBatch(supabase, [b])).get(b.id) || new Set();
+    const mapa = await operatorRegionSets(supabase, ops.map((o) => o.id));
+    return mapa ? ops.filter((o) => [...cidades].some((c) => operatorServesRegion(mapa.get(o.id), c))) : ops;
+  } catch (err) {
+    console.error('[fleet] corte por município do aviso falhou:', err?.message);
+    return ops; // avisar demais é melhor que o pedido não chegar a ninguém
+  }
+}
+
 async function operadoresPeloVeiculo(supabase, operators, bookingId) {
   try {
     const { data: bk } = await supabase

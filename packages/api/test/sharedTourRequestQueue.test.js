@@ -123,7 +123,8 @@ check('cart route preserves 100 and 201 passengers in an ordinary group without 
  assert(listed.every(x=>x.order_group_id===r.data.order_group_id && x.payment_status==='pending' && !x.shared_tour_agenda_only));
  const outsider=await call('/bookings',{id:'qa-other-region', user_type:'operator'});
  assert(!outsider.data.pending.some(x=>ids.includes(x.id)));
- assert.equal(notifications.filter(x=>ids.includes(x[1])).length,4);
+ // No aplicativo, um aviso por serviço; no WhatsApp, um só para o pedido inteiro.
+ assert.equal(notifications.filter(x=>ids.includes(x[1])).length,3);
 });
 check('cart rejects distinct coupon codes before any booking or notification',async()=>{
  const before=rows.length, notified=notifications.length;

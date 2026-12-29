@@ -513,7 +513,7 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const quando = `Ida ${dia(body.service_date)} às ${body.service_time}; volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
   notifyUser({ userId: agencia.id, regiao: linhas[0].region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
     body: `Cliente solicitou ida e volta: ${trecho} em ${quando}. Abra para definir os dois valores.` });
-  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count, regiao: linhas[0].region_id,
+  notifyAgenciaPedidoLoja(supabase, agencia, { id: linhas[0].id, titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count, regiao: linhas[0].region_id,
     veiculos: notas.join('\n').match(/^Veículos desejados: (.+)$/m)?.[1] })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
   notifyClientQuoteReceived(supabase, user.id, true);
@@ -522,10 +522,10 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
 
 const ROTA_PARADA = 'Esta rota não está recebendo pedidos agora. Escolha outra.', DE_OUTRA_AGENCIA = 'Este pedido é de um serviço exclusivo de outra agência.';
 // Cotação de uma rota criada por agência, pedida no site oficial: só ela é avisada.
-function avisarCriadorDaRota(agenciaId, cliente, { rota, quando, pessoas, regiao }) {
+function avisarCriadorDaRota(agenciaId, cliente, { id, rota, quando, pessoas, regiao }) {
   notifyUser({ userId: agenciaId, regiao, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
     body: `Cliente solicitou ${ocultarContatoTexto(rota)}. ${quando}. Abra para cotar.` });
-  notifyDonoDoServico(supabase, agenciaId, { titulo: 'Translado sob cotação', rota, quando, pessoas, cotar: true, regiao })
+  notifyDonoDoServico(supabase, agenciaId, { id, titulo: 'Translado sob cotação', rota, quando, pessoas, regiao })
     .catch((err) => console.error('[whatsapp] cotação da rota da agência falhou:', err.message));
 }
 
@@ -581,7 +581,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
         await guardarIndicacao('transfer_quotes', [group.ida_id, group.volta_id], indicadoPor, req.user.id);
         notifyClientQuoteReceived(supabase, req.user.id, true);
         const quando = `Ida ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}; volta ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}`;
-        if (criou) avisarCriadorDaRota(criou, req.user, { rota: `${selected.origin_name} → ${selected.destination_name}, ida e volta`, quando, pessoas: body.people_count, regiao: selected.transfers.region_id });
+        if (criou) avisarCriadorDaRota(criou, req.user, { id: group.ida_id, rota: `${selected.origin_name} → ${selected.destination_name}, ida e volta`, quando, pessoas: body.people_count, regiao: selected.transfers.region_id });
         else void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id,region_id:selected.transfers.region_id},
           templateKey:'new_transfer_quote',title:'Nova cotação de ida e volta',
           body:`Ida: ${selected.origin_name} → ${selected.destination_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Volta: ${selected.destination_name} → ${selected.origin_name} em ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}. Defina os dois valores.`
@@ -648,7 +648,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       const trecho = ocultarContatoTexto(`${body.origin_place_name} → ${body.destination_place_name}`);
       notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `Cliente solicitou um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count, regiao: data.region_id,
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { id: data.id, titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count, regiao: data.region_id,
         veiculos: body.special_notes?.match(/^Veículos desejados: (.+)$/m)?.[1] })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
       notifyClientQuoteReceived(supabase, data.user_id);
@@ -659,7 +659,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
 
     // Rota que uma agência criou: o pedido é só dela.
     if (criou) {
-      avisarCriadorDaRota(criou, req.user, { rota: rotuloDaRota(rota), quando: `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`, pessoas: body.people_count, regiao: data.region_id });
+      avisarCriadorDaRota(criou, req.user, { id: data.id, rota: rotuloDaRota(rota), quando: `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`, pessoas: body.people_count, regiao: data.region_id });
       return res.status(201).json(data);
     }
 

@@ -57,6 +57,12 @@ function HomeRedirect() {
   return <Navigate to={ehParking ? '/estacionamento' : '/dashboard'} replace />
 }
 
+// Link dos avisos do WhatsApp: leva para as novas, já no pedido certo (?pedido=ID).
+function ParaNovas() {
+  const pedido = new URLSearchParams(useLocation().search).get('pedido')
+  return <Navigate to={'/dashboard?tab=novas' + (pedido ? `&pedido=${encodeURIComponent(pedido)}` : '')} replace />
+}
+
 // Agência e vendedor usam o mesmo endereço, cada um com a sua tela.
 // O antigo "Meu catálogo": a aba do endereço (#cupons, #agenda…) continua valendo.
 function ParaServicos() {
@@ -116,7 +122,7 @@ export default function App() {
         {/* Unificadas no cockpit: Solicitações/Cotações viraram a aba "Novas" do
             painel Operações, e o Despacho acontece dentro dele. Mantemos as
             rotas (links do WhatsApp apontam para /reservas) redirecionando. */}
-        <Route path="reservas"   element={<Navigate to="/dashboard?tab=novas" replace />} />
+        <Route path="reservas"   element={<ParaNovas />} />
         <Route path="cotacoes"   element={<Navigate to="/dashboard?tab=novas" replace />} />
         <Route path="despacho"   element={<Navigate to="/dashboard" replace />} />
         <Route path="estacionamento" element={<EstacionamentoPainel />} />

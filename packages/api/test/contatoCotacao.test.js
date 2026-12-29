@@ -67,7 +67,7 @@ test('avisos das cotações: agência recebe link e não contato, loja tem recib
   const tr=fs.readFileSync(new URL('../src/routes/transfers.js',import.meta.url),'utf8');
   assert.match(wa,/const avisoAdmin = cotacaoPrivadaAtiva/);
   assert.doesNotMatch(wa,/if \(cotacaoPrivadaAtiva\(\)\) return notifyPrivateAdminQuote/);
-  assert.match(wa,/Responder cotação:.*linkCoopRides/);
+  assert.match(wa,/avisoDePedido\(\{\s*chamada: 'Nova cotação', acao: 'Enviar o valor', id: quote\.id/);
   assert.match(tour,/notifyClientQuoteReceived\(supabase, data.user_id\)\s*return res.status\(201\).json\(\{ \.\.\.data, da_loja: true/);
   assert.match(tr,/notifyClientQuoteReceived\(supabase, data.user_id\);\s*return res.status\(201\).json\(\{ \.\.\.data, da_loja: true/);
   assert.match(tr,/notifyClientQuoteReceived\(supabase, user.id, true\);/);

@@ -20,6 +20,7 @@ import { api } from '../lib/api'
 import { pendenciasPasseios } from '../lib/pendencias'
 import { nomeServico, pessoas, plural, quandoBR } from '../lib/textos'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
+import { avisoDoPedido, situacaoDoPedido } from '../lib/pedidoDoLink.mjs'
 import { downloadOrderPDF } from '../lib/orderPDF'
 import SendOsButton from '../components/SendOsButton'
 import DespacharModal from '../components/DespacharModal'
@@ -477,7 +478,7 @@ const PER_PAGE = 8
 // ele que o split manda a parte dele de cada reserva. O aviso explica o
 // bloqueio antes da tentativa, em vez de deixar o erro aparecer só no clique.
 export default function Dashboard() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   // Mensalidade vencida: só o que já foi assumido, sem solicitações novas.
   // Vendedor desativado também não recebe solicitação nova.
@@ -656,6 +657,34 @@ export default function Dashboard() {
   const allBooks = useMemo(() => Object.values(columns || {}).flat().filter(reservaRealNoPainel), [columns])
   // A prévia histórica só aparece no link privado explícito; nunca na fila real.
   const podeMostrarPrevia = user?.user_type === 'admin' && searchParams.get('previaSinal') === PILOTO_PRIVADO_PIX_ID
+  // ── Link do WhatsApp (?pedido=ID) ──
+  // O endereço guarda o pedido até a pessoa responder ou fechar: recarregar a página
+  // abre o mesmo. Reserva para aceitar é o pop-up do Layout que mostra.
+  const pedidoDoLink = searchParams.get('pedido')
+  const [doLink, setDoLink] = useState(null) // { id, tipo, ... }
+  const [reconferido, setReconferido] = useState(null)
+  const limparLink = () => { setDoLink(null); setSearchParams((p) => { p.delete('pedido'); return p }, { replace: true }) }
+  const tudoLido = !!(obData && quotesPendRaw && tourQuotesPendRaw && data)
+  useEffect(() => {
+    if (!pedidoDoLink) { setDoLink(null); return }
+    // Enquanto espera o aceite, outra agência pode pegar antes: só esse caso é revisto.
+    if (!tudoLido || (doLink?.id === pedidoDoLink && doLink.tipo !== 'aceitar')) return
+    const s = situacaoDoPedido(pedidoDoLink, { bookings: obData, translados: quotesPendRaw, passeios: tourQuotesPendRaw, reservas: allBooks, canceladas: data?.cancelled || [] })
+    if (s.tipo === doLink?.tipo) return
+    // A lista na memória pode ser de antes do pedido: confere no servidor uma vez.
+    if (s.tipo === 'fora' && reconferido !== pedidoDoLink) {
+      Promise.all(['operator-bookings', 'quotes-pending', 'tour-quotes-pending', 'operational'].map((k) => qc.refetchQueries({ queryKey: [k] }))).finally(() => setReconferido(pedidoDoLink))
+      return
+    }
+    setDoLink({ id: pedidoDoLink, ...s })
+    if (s.tipo === 'minha') {
+      setVisaoState('lista'); setAlerta(null); setDate('all'); setType(''); setTab(s.aba); setPage(1); setSearch(s.codigo || '')
+      setSearchParams((p) => { p.delete('pedido'); p.delete('tab'); return p }, { replace: true, state: { vendoPedido: pedidoDoLink } })
+      setTimeout(() => document.getElementById('painel-reservas')?.scrollIntoView({ block: 'start' }), 150)
+    } else if (!vencida) { setTab('novas'); setPage(1) }
+  }, [pedidoDoLink, tudoLido, obData, quotesPendRaw, tourQuotesPendRaw, data, reconferido]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Respondeu (aceitou, recusou) ou navegou: o endereço muda e o aviso some junto.
+  const avisoLink = pedidoDoLink && doLink?.id === pedidoDoLink ? avisoDoPedido(doLink) : null
   // Reservas canceladas vêm à parte (fora das colunas ativas) — o operador
   // acompanha aqui quando o cliente desiste, em vez de a reserva sumir.
   const cancelledBooks = useMemo(() => (Array.isArray(data?.cancelled) ? data.cancelled : []), [data])
@@ -789,6 +818,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
 
+      <Modal open={!!avisoLink} onClose={limparLink} title={avisoLink?.titulo} size="sm">
+        <p className="text-[15px] leading-relaxed text-gray-700">{avisoLink?.texto}</p>
+        <button type="button" onClick={limparLink} className="mt-5 h-12 w-full rounded-xl bg-brand text-[15px] font-bold text-white">Entendi</button>
+      </Modal>
       {['admin','operator','seller'].includes(user?.user_type)&&<ControleSinais key={user.id} admin={user.id} operador={user.user_type!=='admin'}/>} 
       {verOrdemHml&&<OrdemDespachoSinalHml key={`${user.id}:${alvoOrdemHml}`} reservaId={alvoOrdemHml}/>}
       {verCancelamentoHml && !pedidoCancelamentoHml.isPending && <PedidoCancelamentoSinalHml key={`${user.id}:${alvoCancelamentoHml}`} pedido={pedidoCancelamentoHml.data} encaminhar={motivo=>api.encaminharCancelamentoSinalHml(alvoCancelamentoHml,motivo)} atualizar={()=>pedidoCancelamentoHml.refetch()}/>}
@@ -979,7 +1012,7 @@ export default function Dashboard() {
             cotações). As demais abas mostram o pipeline (tabela/cards). */}
         {tab === 'novas' ? (
           <div className="p-3 sm:p-4 bg-gray-50/60">
-            <Reservas soNovas />
+            <Reservas soNovas cotacaoDoLink={doLink?.tipo === 'cotar' ? doLink.id : null} onFecharDoLink={limparLink} />
           </div>
         ) : visao === 'agenda' ? (
           <div className="p-3 sm:p-4 bg-gray-50/60">

@@ -855,7 +855,7 @@ export function PreviaOrdemPixPrivado({id,adminId,semAvisoIndisponivel=false}){
     {!despacho.isError && despacho.data?.estado==='apto_para_simular' && <p role="status">Sinal e agenda conferidos. Nenhum despacho foi realizado.</p>}
   </section>
 }
-export default function Reservas({ soNovas = false }) {
+export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFecharDoLink }) {
   const { user }    = useAuth()
   const navigate    = useNavigate()
   const isElevated  = user?.user_type === 'admin'
@@ -1016,6 +1016,19 @@ export default function Reservas({ soNovas = false }) {
   const trechosCotacaoAberta = trechoCotacaoAberta ? null : trechosSolicitados(quoteModal)
 
   function openQuoteModal(quote) { setQuoteModal(quote); setPrice(''); setNotes(''); setPropostaManual(false) }
+
+  // Link do WhatsApp: abre direto o valor da cotação pedida, uma vez.
+  const [abertaDoLink, setAbertaDoLink] = useState(null)
+  const linhaDoLink = cotacaoDoLink && abertaDoLink !== cotacaoDoLink ? operatorQuoteRows(pendingQuotes).find((r) => r.quotes.some((q) => q.id === cotacaoDoLink)) : null
+  useEffect(() => {
+    if (!linhaDoLink) return
+    setAbertaDoLink(cotacaoDoLink)
+    if (completeTransferGroup(linhaDoLink)) setQuoteGroupModal(linhaDoLink)
+    else openQuoteModal(linhaDoLink.quotes.find((q) => q.id === cotacaoDoLink))
+  }, [!!linhaDoLink, cotacaoDoLink]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (cotacaoDoLink && abertaDoLink === cotacaoDoLink && !quoteModal && !quoteGroupModal) onFecharDoLink?.()
+  }, [cotacaoDoLink, abertaDoLink, quoteModal, quoteGroupModal]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function submitQuote(e) {
     e.preventDefault()

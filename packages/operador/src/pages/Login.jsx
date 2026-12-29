@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, MessageCircle, Store } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BellRing, Check, CheckCircle2, ChevronRight, Eye, EyeOff, Loader2, MessageCircle, Store } from 'lucide-react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
@@ -119,6 +119,7 @@ export default function Login() {
 
       <main className="mx-auto -mt-12 w-full max-w-md px-4 pb-10 lg:mt-0 lg:flex lg:min-h-screen lg:flex-col lg:justify-center">
         <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-7 lg:shadow-none">
+          {/[?&]pedido=/.test(from) && <p className="mb-4 flex items-start gap-2 rounded-xl bg-orange-50 p-3 text-[14px] font-semibold text-orange-900"><BellRing size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />Entre para abrir o pedido que chegou no seu WhatsApp.</p>}
           {view === 'zap' ? <EntrarZap inicial={zap} onEntrou={entrou} onSenha={(msg) => { setError(msg); setView('login') }} onVoltar={() => { setError(''); setView('login') }} />
           : view === 'login' ? (
             <form onSubmit={handleSubmit} className="space-y-4">

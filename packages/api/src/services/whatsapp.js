@@ -57,6 +57,9 @@ async function avisarVendedores(db, operatorIds, message, onde) {
   } catch (e) { console.error('[whatsapp] aviso aos vendedores:', e.message); }
 }
 const linkCoopRides   = ()   => `${COOP_APP}/reservas`;
+// Link do PRÓPRIO pedido (reserva ou cotação): abre o painel já nele, com o botão de
+// aceitar ou o campo do valor. Quem está sem login entra e cai no mesmo lugar.
+const linkPedido      = (id) => linkCoopRides() + (id ? `?pedido=${id}` : '');
 // Link público da Ordem de Serviço (token assinado) — abre sem login e tem
 // botão de baixar. Substitui o envio do PDF como anexo, que esbarrava em
 // limite de tamanho no caminho app -> API -> Z-API.
@@ -175,6 +178,45 @@ export const textoComLink = (message, rotulo, url) => `${message}\n\n👉 *${rot
 async function enviarComLink(phone, message, rotulo, url) {
   return (await enviarTexto(phone, textoComLink(message, rotulo, url))).ok
 }
+
+// ── PEDIDO NOVO (reserva ou cotação) para a agência ──
+// Um formato só, para reconhecer de longe no celular: o que foi pedido, quando,
+// quantas pessoas, o que falta fazer e o link do próprio pedido.
+const quantasPessoas = (n) => `${Number(n) || 1} ${Number(n) > 1 ? 'pessoas' : 'pessoa'}`;
+const diaEHora = (data, hora) => dataCivilWhatsApp(data) + (hora ? ` às ${String(hora).slice(0, 5)}` : '');
+function avisoDePedido({ chamada, linhas, aviso, acao, id }) {
+  return textoComLink([`*TURIVA* · ${chamada} 🔔`, '', ...linhas.filter(Boolean), '', aviso].join('\n'), acao, linkPedido(id));
+}
+// O que o cliente reservou. Um pedido com vários serviços vira uma mensagem só.
+async function linhasDasReservas(db, reservas) {
+  let lista = reservas, veiculos = [];
+  try {
+    const { attachServiceDetails } = await import('./serviceDetails.js');
+    lista = await attachServiceDetails(db, reservas);
+  } catch { /* sem o nome, fica o tipo do serviço */ }
+  try {
+    const { data } = await db.from('booking_vehicles').select('booking_id, vehicle_name_snapshot, quantity').in('booking_id', reservas.map((b) => b.id));
+    veiculos = data || [];
+  } catch { /* sem a frota, a mensagem segue sem a linha do veículo */ }
+  const trajeto = (b) => ocultarContatoTexto([b.origin_text, b.destination_text].filter(Boolean).join(' → '));
+  const nome = (b) => (b.service_type === 'transfer' ? `Translado${trajeto(b) ? `: ${trajeto(b)}` : ''}` : b.service_name || 'Passeio');
+  const total = reservas.reduce((t, b) => t + Number(b.total_amount || 0), 0);
+  const [b] = lista;
+  if (lista.length > 1) {
+    return [`*Pedido com ${lista.length} serviços*`, ...lista.map((x, i) => `${i + 1}. ${nome(x)}, ${diaEHora(x.service_date, x.service_time)}`),
+      `👥 ${quantasPessoas(Math.max(...lista.map((x) => Number(x.people_count) || 1)))}`, total > 0 && `💰 ${fmtBRL(total)}`];
+  }
+  const embarque = b.service_type !== 'transfer' && ocultarContatoTexto(b.pickup_place_name || b.origin_text);
+  const carros = veiculos.map((v) => (v.quantity > 1 ? `${v.quantity}x ` : '') + v.vehicle_name_snapshot).join(', ');
+  return [`*${nome(b)}*`, embarque && `📍 Embarque: ${embarque}`, `🗓 ${diaEHora(b.service_date, b.service_time)}`, `👥 ${quantasPessoas(b.people_count)}`,
+    carros && `🚙 ${carros}`, total > 0 && `💰 ${fmtBRL(total)}`, b.booking_code && `🔖 ${b.booking_code}`];
+}
+// O que o cliente pediu para cotar, sempre sem contato.
+const linhasDaCotacao = ({ titulo, rota, quando, pessoas, veiculos }) => [`*${ocultarContatoTexto(titulo)}*`, rota && `📍 ${ocultarContatoTexto(rota)}`,
+  `🗓 ${quando}`, `👥 ${quantasPessoas(pessoas)}`, veiculos && `🚙 ${textoSimples(ocultarContatoTexto(veiculos))}`];
+const veiculosDaNota = (notas) => String(notas || '').match(/Veículos desejados: (.+)$/m)?.[1];
+const acaoDaCotacao = ({ titulo, rota }) => (/ida e volta/i.test(`${titulo} ${rota}`) ? 'Enviar os dois valores' : 'Enviar o valor');
+const COMO_COTAR = 'Envie o valor pelo painel. A Turiva manda a proposta ao cliente com o link para aceitar e pagar.';
 
 // Envia um DOCUMENTO (PDF) pelo Z-API. `document` aceita URL pública ou data
 // URI base64 ('data:application/pdf;base64,...'). Best-effort: registra a falha
@@ -403,34 +445,44 @@ export async function notifyAffiliateCommissionCancelled(supabase, { affiliateId
 }
 
 /**
- * WhatsApp para TODAS os operadores ativos — solicitação nova.
- * Admin não recebe aqui; só após a expiração (notifyAdminExpiredBooking).
- * Fire-and-forget: erros logados, nunca derrubam o fluxo.
+ * WhatsApp da solicitação nova para as agências que a veem no painel: mesmo
+ * veículo, serviço ligado e CIDADE. `reservas`: as do mesmo pedido (carrinho), que
+ * vão numa mensagem só. Admin não recebe aqui; só após a expiração
+ * (notifyAdminExpiredBooking). Erros são logados, nunca derrubam o fluxo.
  */
-export async function notifyOperatorsNewBooking(supabase, booking, { exceto = null } = {}) {
+export async function notifyOperatorsNewBooking(supabase, booking, { exceto = null, reservas = null } = {}) {
   if (isPrivateOperatorFixture(booking?.id)) return { skipped: true, reason: 'homologação' }
   if (!isWhatsappEnabled() || !booking) return { skipped: true }
 
   // Item 17: só os operadores com a FROTA compatível (não desabilitaram os
   // veículos da reserva). Ex.: helicóptero/UTV não notificam quem não opera.
-  const { eligibleOperatorsForBooking } = await import('./fleet.js')
-  const operators = (await eligibleOperatorsForBooking(supabase, booking.id))?.filter((o) => o.id !== exceto)
+  const { agenciasDaReserva } = await import('./fleet.js')
+  const porAgencia = new Map()
+  for (const b of reservas?.length ? reservas : [booking]) {
+    for (const op of await agenciasDaReserva(supabase, b.id)) {
+      if (op.id === exceto) continue
+      if (!porAgencia.has(op.id)) porAgencia.set(op.id, { ...op, reservas: [] })
+      porAgencia.get(op.id).reservas.push(b)
+    }
+  }
+  if (!porAgencia.size) return { skipped: true }
 
-  if (!operators?.length) return { skipped: true }
-
-  const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
-  const message =
-    `*TURIVA* · Nova solicitação 🚗\n` +
-    `\n` +
-    `${tipo}${rota ? `\n${rota}` : ''}\n` +
-    `🗓 ${data}\n` +
-    `🔖 ${booking.booking_code || '-'}\n` +
-    `\n` +
-    `Você tem *24h* para aceitar antes que passe para outro operador.\n` +
-    `👉 Aceitar agora: ${linkCoopRides()}`
-
-  await sendToMany(operators.map((op) => op.phone), message)
-  await avisarVendedores(supabase, operators.map((op) => op.id), message, { bookingId: booking.id })
+  // Quem vê os mesmos serviços recebe o mesmo texto.
+  const turmas = new Map()
+  for (const op of porAgencia.values()) {
+    const chave = op.reservas.map((b) => b.id).join()
+    if (!turmas.has(chave)) turmas.set(chave, [])
+    turmas.get(chave).push(op)
+  }
+  for (const ops of turmas.values()) {
+    const [{ reservas: dela }] = ops
+    const message = avisoDePedido({
+      chamada: 'Nova solicitação', linhas: await linhasDasReservas(supabase, dela), acao: 'Ver e aceitar', id: dela[0].id,
+      aviso: booking.status_commercial === 'paid' ? 'O cliente já pagou e espera uma agência para atender. Quem aceitar primeiro atende.' : porAgencia.size > 1 ? 'O cliente está esperando. Outras agências também receberam: quem aceitar primeiro atende.' : 'O cliente está esperando o aceite para poder pagar.',
+    })
+    await sendToMany(ops.map((op) => op.phone), message)
+    await avisarVendedores(supabase, ops.map((op) => op.id), message, { bookingId: dela[0].id })
+  }
 }
 
 // Modal de um translado PERSONALIZADO. É de rua por natureza: os translados
@@ -590,37 +642,30 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
     if (!volta) return { skipped: true }
     const limpar = s => ocultarContatoTexto(String(s || '')).replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
       .replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 150)
-    const msg = [
-      '*TURIVA* · Nova cotação de ida e volta',
-      'Referência: ' + limpar(quote.quote_round_trip.group_id),
-      'Ida: ' + limpar(quote.origin_place_name) + ' → ' + limpar(quote.destination_place_name)
-        + ', ' + dataCivilWhatsApp(quote.service_date) + ' às ' + limpar(quote.service_time),
-      'Volta: ' + limpar(volta.origem) + ' → ' + limpar(volta.destino) + ', ' + volta.data + ' às ' + volta.hora,
-      'Horários de Fortaleza. Defina os dois valores no mesmo pedido.',
-      'Nenhum trecho foi confirmado ou pago.',
-      '👉 Responder cotação: ' + linkCoopRides(),
-    ].join('\n')
+    const msg = avisoDePedido({
+      chamada: 'Nova cotação de ida e volta', acao: 'Enviar os dois valores', id: quote.id,
+      linhas: [
+        'Ida: ' + limpar(quote.origin_place_name) + ' → ' + limpar(quote.destination_place_name),
+        '🗓 ' + dataCivilWhatsApp(quote.service_date) + ' às ' + limpar(quote.service_time),
+        'Volta: ' + limpar(volta.origem) + ' → ' + limpar(volta.destino),
+        '🗓 ' + volta.data + ' às ' + volta.hora,
+        '👥 ' + quantasPessoas(quote.people_count),
+        veiculosDaNota(quote.special_notes) && '🚙 ' + limpar(veiculosDaNota(quote.special_notes)),
+      ],
+      aviso: 'Defina os dois valores no mesmo pedido. A Turiva manda a proposta ao cliente com o link para aceitar e pagar.',
+    })
     const enviado = await sendToMany(operators.map((op) => op.phone), msg)
     await avisarVendedores(supabase, operators.map((op) => op.id), msg, { regiao: quote.region_id })
     return enviado
   }
 
-  const rota = ocultarContatoTexto([quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → '))
-  const data = quote.service_date
-    ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    : 'a definir'
-  const hora = quote.service_time ? ` ${quote.service_time.slice(0, 5)}` : ''
-
-  const message =
-    `*TURIVA* · Nova cotação 💸\n` +
-    `\n` +
+  const message = avisoDePedido({
+    chamada: 'Nova cotação', acao: 'Enviar o valor', id: quote.id, aviso: COMO_COTAR,
     // Rota sob cotação (128): a vitrine já tinha esta rota — diz qual é.
-    `${quote.route_label ? 'Translado da vitrine (sob cotação)' : 'Translado privativo'}${rota ? `\n${rota}` : ''}\n` +
-    `🗓 ${data}${hora}\n` +
-    `👥 ${quote.people_count || 1} passageiro(s)\n` +
-    `\n` +
-    `Defina o valor para enviar ao cliente.\n` +
-    `👉 Responder cotação: ${linkCoopRides()}`
+    linhas: linhasDaCotacao({ titulo: quote.route_label ? 'Translado da vitrine (sob cotação)' : 'Translado privativo',
+      rota: [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → '),
+      quando: diaEHora(quote.service_date, quote.service_time), pessoas: quote.people_count, veiculos: veiculosDaNota(quote.special_notes) }),
+  })
 
   await sendToMany(operators.map((op) => op.phone), message)
   await avisarVendedores(supabase, operators.map((op) => op.id), message, { regiao: quote.region_id })
@@ -645,50 +690,54 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   const { operadoresDaCotacao } = await import('./fleet.js')
   const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, special_notes: quote.special_notes, region_id: quote.region_id })
   if (!operators?.length) return avisoAdmin
-  const rota = ocultarContatoTexto(roteiroTexto(quote, { marcarOutro: true }))
-  const data = quote.service_date
-    ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    : 'a definir'
-  const hora = quote.service_time ? ` ${String(quote.service_time).slice(0, 5)}` : ''
-  const message =
-    `*TURIVA* · Nova cotação de passeio 💸\n` +
-    `\n` +
+  const message = avisoDePedido({
+    chamada: 'Nova cotação de passeio', acao: 'Enviar o valor', id: quote.id, aviso: COMO_COTAR,
     // Passeio sob cotação (128): o nome do passeio é a etiqueta do pedido.
-    `${quote.tour_name ? `Passeio: ${quote.tour_name}` : 'Passeio personalizado'}${rota ? `\n${rota}` : ''}\n` +
-    `🗓 ${data}${hora}\n` +
-    (quote.vehicle_type ? `🚗 ${ocultarContatoTexto(quote.vehicle_type)}\n` : '') +
-    `👥 ${quote.people_count || 1} passageiro(s)\n` +
-    `\n` +
-    `Defina o valor para enviar ao cliente.\n` +
-    `👉 Responder cotação: ${linkCoopRides()}`
+    linhas: linhasDaCotacao({ titulo: quote.tour_name || 'Passeio personalizado', rota: roteiroTexto(quote, { marcarOutro: true }),
+      quando: diaEHora(quote.service_date, quote.service_time), pessoas: quote.people_count, veiculos: quote.vehicle_type }),
+  })
   await sendToMany(operators.map((op) => op.phone), message)
   await avisarVendedores(supabase, operators.map((op) => op.id), message, { regiao: quote.region_id })
 }
 
 // Texto escrito pelo cliente: uma linha, sem link nem formatação.
 const textoSimples = (v) => String(v || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[*_~`\s]+/g, ' ').trim().slice(0, 300)
-// Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela.
-export async function notifyAgenciaPedidoLoja(supabase, agencia, { titulo, rota, quando, pessoas, veiculos, aceitar, bookingId, regiao }) {
+// Pedido feito na loja da agência: vai só para o WhatsApp de atendimento dela (sem ele,
+// o do cadastro). `reservas`: o que foi comprado; na cotação vêm título, rota e data.
+export async function notifyAgenciaPedidoLoja(supabase, agencia, { reservas, id, regiao, ...cotacao }) {
   if (!isWhatsappEnabled() || !agencia) return { skipped: true }
-  const phone = agencia.loja?.whatsapp || (!aceitar ? await userPhone(supabase, agencia.id) : null)
-  if (!aceitar) { rota = ocultarContatoTexto(rota); titulo = ocultarContatoTexto(titulo); veiculos = ocultarContatoTexto(veiculos); }
-  const texto = (de, so) => `*Pedido na ${de}* 🛍\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)${veiculos ? `\n🚙 ${textoSimples(veiculos)}` : ''}\n\n` +
-    `${so}${aceitar ? 'Aceite pelo painel para o cliente poder pagar.' : 'Envie o valor pelo painel. A Turiva enviará a proposta ao cliente com link para aceitar e pagar.'}\n👉 Responder: ${linkCoopRides()}`
-  if (phone) await sendToMany([phone], texto('sua loja', 'Só a sua agência recebeu este pedido. '))
-  await avisarVendedores(supabase, [agencia.id], texto('loja da agência', ''), { bookingId, regiao })
+  const phone = agencia.loja?.whatsapp || await userPhone(supabase, agencia.id)
+  const linhas = reservas ? await linhasDasReservas(supabase, reservas) : linhasDaCotacao(cotacao)
+  const alvo = reservas ? reservas[0].id : id
+  const texto = (loja, quem) => avisoDePedido({
+    chamada: `${reservas ? 'Novo pedido' : 'Nova cotação'} na ${loja}`, linhas, id: alvo, acao: reservas ? 'Ver e aceitar' : acaoDaCotacao(cotacao),
+    aviso: `Só ${quem} recebeu este pedido. ${reservas ? 'Aceite para o cliente poder pagar.' : COMO_COTAR}`,
+  })
+  if (phone) await sendToMany([phone], texto('sua loja', 'a sua agência'))
+  await avisarVendedores(supabase, [agencia.id], texto('loja da agência', 'a agência'), reservas ? { bookingId: alvo } : { regiao })
   return phone ? undefined : { skipped: true }
 }
 
-// Pedido do site oficial para um serviço que a agência criou: ela sabe primeiro.
-export async function notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas, minutos, bookingId, cotar = false, menor = false, regiao }) {
+// Pedido do site oficial para um serviço que a agência criou, ou vendido pelo valor
+// dela (`menor`): ela sabe primeiro. `minutos`: até quando só ela pode aceitar.
+export async function notifyDonoDoServico(supabase, donoId, { reservas, id, minutos, menor = false, regiao, ...cotacao }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
-  if (cotar) { titulo = ocultarContatoTexto(titulo); rota = ocultarContatoTexto(rota); }
-  await avisarVendedores(supabase, [donoId], `*TURIVA* · ${menor ? 'Pedido pelo valor da agência, o menor do site' : 'Pediram um serviço da agência'} 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n${minutos ? `A agência tem *${minutos} minutos* para aceitar antes que o pedido abra para outras.` : 'Só a agência recebeu este pedido.'}\n👉 ${cotar ? 'Responder' : 'Aceitar'}: ${linkCoopRides()}`, { bookingId, regiao })
+  const linhas = reservas ? await linhasDasReservas(supabase, reservas) : linhasDaCotacao(cotacao)
+  const alvo = reservas ? reservas[0].id : id
+  const texto = (vendedor) => {
+    const quem = vendedor ? 'A agência' : 'Você'
+    return avisoDePedido({
+      chamada: reservas ? 'Nova solicitação' : 'Nova cotação', id: alvo, acao: reservas ? 'Ver e aceitar' : acaoDaCotacao(cotacao),
+      linhas,
+      aviso: (menor ? `🧡 Pedido pelo ${vendedor ? 'valor da agência' : 'seu valor'}, o menor do site.\n` : `🧡 Pediram um serviço ${vendedor ? 'da agência' : 'seu'}.\n`) + (!reservas ? `Só ${quem.toLowerCase()} recebeu este pedido. ${COMO_COTAR}`
+        : minutos ? `${quem} tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.`
+          : `Só ${quem.toLowerCase()} recebeu este pedido. Aceite para o cliente poder pagar.`),
+    })
+  }
+  await avisarVendedores(supabase, [donoId], texto(true), reservas ? { bookingId: alvo } : { regiao })
   if (!phone) return { skipped: true }
-  await sendToMany([phone],
-    `*TURIVA* · ${menor ? 'Pedido pelo seu valor, o menor do site' : 'Pediram o seu serviço'} 🧡\n\n${titulo}${rota ? `\n${rota}` : ''}\n🗓 ${quando}\n👥 ${pessoas} pessoa(s)\n\n` +
-    `${cotar ? 'Só você recebeu este pedido. Envie o valor pelo painel.' : minutos ? `Você tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.` : 'Só você recebeu este pedido. Aceite pelo painel para o cliente poder pagar.'}\n👉 ${cotar ? 'Responder' : 'Aceitar'}: ${linkCoopRides()}`)
+  await sendToMany([phone], texto(false))
 }
 
 // Cotação de passeio precificada → cliente vê o valor e decide.
@@ -1254,7 +1303,7 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
     (paraVendedor ? `👤 Você está atendendo como vendedor da *${vendedor.agencia}*\n` : vendedor ? `👤 Vendedor: *${vendedor.nome}*\n` : '') +
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +
-    `👉 Abrir corrida: ${linkCoopRides()}`
+    `👉 *Abrir a reserva*\n${linkPedido(booking.id)}`
   const message = texto(false)
   if (vendedor?.phone && isWhatsappEnabled()) await sendToMany([vendedor.phone], texto(true))
   const resultado = await enviarTextoPagamento({ phone, message, base: ZAPI_BASE, instance: process.env.ZAPI_INSTANCE_ID, token: process.env.ZAPI_INSTANCE_TOKEN, clientToken: process.env.ZAPI_CLIENT_TOKEN })
@@ -1282,7 +1331,7 @@ export async function notifyOperatorDirectSale(supabase, booking, operatorId) {
     `🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
     `O cliente já pode pagar. Assim que pagar, você recebe o aviso para seguir.\n` +
-    `👉 Abrir corrida: ${linkCoopRides()}`
+    `👉 *Abrir a reserva*\n${linkPedido(booking.id)}`
   await sendToMany([phone], message)
   return { sent: true }
 }

@@ -219,7 +219,7 @@ function avisarPedidoDaLoja(agencia, reservas) {
   const quando = `${fmtDateBR(b.service_date)}${b.service_time ? ` às ${String(b.service_time).slice(0, 5)}` : ''}`
   notifyUser({ userId: agencia.id, bookingId: b.id, templateKey: 'new_booking', title: 'Pedido na sua loja 🛍',
     body: `${tipo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). Aceite para o cliente poder pagar.` })
-  notifyAgenciaPedidoLoja(supabase, agencia, { titulo: tipo, rota, quando, pessoas: b.people_count, aceitar: true, bookingId: b.id })
+  notifyAgenciaPedidoLoja(supabase, agencia, { reservas })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
 }
 
@@ -242,18 +242,20 @@ function avisarDonoDoServico(donoId, reservas, exclusivo, menor = false) {
     body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só você recebeu: aceite para o cliente poder pagar.' : `Você tem ${PRIORIDADE_MIN} minutos para aceitar antes das outras agências.`}` })
   notifyAdmins({ bookingId: b.id, templateKey: 'new_booking', title: menor ? 'Pedido para a agência de menor valor' : 'Solicitação de serviço de agência',
     body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só a agência que criou atende.' : `A agência ${menor ? 'de menor valor' : 'que criou'} tem ${PRIORIDADE_MIN} minutos de prioridade.`}` })
-  notifyDonoDoServico(supabase, donoId, { titulo, rota, quando, pessoas: b.people_count, minutos: exclusivo ? null : PRIORIDADE_MIN, bookingId: b.id, menor })
+  notifyDonoDoServico(supabase, donoId, { reservas, minutos: exclusivo ? null : PRIORIDADE_MIN, menor })
     .catch((err) => console.error('[whatsapp] pedido do serviço próprio falhou:', err.message))
 }
 // Passaram os 15 minutos sem aceite: as outras agências ficam sabendo.
-export async function avisarPedidoAberto(b) {
-  const rota = [b.origin_text, b.destination_text].filter(Boolean).join(' → ')
+export async function avisarPedidoAberto(b, reservas = [b]) {
   const exceto = b.preferred_operator_id || null
-  await notifyOperatorsAndAdmin({
-    bookingId: b.id, fleetBookingId: b.id, templateKey: 'new_booking', title: 'Nova solicitação disponível', exceto,
-    body: `${b.service_type === 'transfer' ? 'Translado' : 'Passeio'}${rota ? ` · ${rota}` : ''} para ${fmtDateBR(b.service_date)}. Abra para aceitar.`,
-  })
-  await notifyOperatorsNewBooking(supabase, b, { exceto })
+  for (const r of reservas) {
+    const rota = [r.origin_text, r.destination_text].filter(Boolean).join(' → ')
+    await notifyOperatorsAndAdmin({
+      bookingId: r.id, fleetBookingId: r.id, templateKey: 'new_booking', title: 'Nova solicitação disponível', exceto,
+      body: `${r.service_type === 'transfer' ? 'Translado' : 'Passeio'}${rota ? ` · ${rota}` : ''} para ${fmtDateBR(r.service_date)}. Abra para aceitar.`,
+    })
+  }
+  await notifyOperatorsNewBooking(supabase, b, { exceto, reservas })
 }
 
 async function insertBookingVehicles(bookingId, vehicles) {
@@ -3037,7 +3039,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     //    resposta nem derrubam o grupo já criado).
     //    Os veículos do carrinho INTEIRO entram antes do primeiro aviso: só é
     //    avisado quem trabalha com todos eles.
-    const porDono = new Map()
+    const porDono = new Map(), abertas = []
     for (const b of bookings) {
       const vehicles = bySrc.get(b.booking_code)?.vehicles || []
       if (vehicles.length > 0) {
@@ -3067,8 +3069,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
         porDono.get(primeira).reservas.push(b)
         continue
       }
-      notifyOperatorsNewBooking(supabase, b).catch((err) =>
-        console.error('[whatsapp] notificação de operadores falhou:', err.message))
+      abertas.push(b)
       const isTransfer = b.service_type === 'transfer'
       const rota = [b.origin_text, b.destination_text].filter(Boolean).join(' → ')
       notifyOperatorsAndAdmin({
@@ -3080,6 +3081,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       })
     }
 
+    // Um WhatsApp por pedido, com todos os serviços dele.
+    if (abertas.length) notifyOperatorsNewBooking(supabase, abertas[0], { reservas: abertas }).catch((err) =>
+      console.error('[whatsapp] notificação de operadores falhou:', err.message))
     for (const [dono, { reservas, exclusivo, menor }] of porDono) avisarDonoDoServico(dono, reservas, exclusivo, menor)
     const daVenda = partner ? bookings.filter((b) => b.operator_id === partner.id && rumoDe(bySrc.get(b.booking_code)).parceiro) : []
     if (aguardaAceite) avisarPedidoDaLoja(partner, bookings)

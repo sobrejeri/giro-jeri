@@ -65,7 +65,8 @@ test('Dashboard abre em Ativas e mantém Novas para itens ainda pendentes', () =
     'Dashboard abre em Ativas quando não vem com aba explícita')
   assert.match(dashboard, /const activeBooks = allBooks\.filter/,
     'Ativas lista o pipeline das reservas, inclusive aceitas que aguardam pagamento')
-  assert.match(app, /path="reservas"\s+element=\{<Navigate to="\/dashboard\?tab=novas" replace \/>\}/,
+  assert.match(app, /path="reservas"\s+element=\{<ParaNovas \/>\}/)
+  assert.match(app, /<Navigate to=\{'\/dashboard\?tab=novas' \+ \(pedido \? `&pedido=/,
     'links antigos de Solicitações continuam redirecionados ao cockpit')
 })
 
@@ -100,6 +101,6 @@ test('o card informativo tem "Ver reserva" e não tem aceitar/recusar', () => {
 })
 
 test('a solicitação a aceitar tem prioridade sobre o aviso informativo', () => {
-  assert.match(fonte, /const avisoAtual = !atual \? avisosInfo\[0\] : null/,
+  assert.match(fonte, /const avisoAtual = !atual && !doLink && !vendo \? avisosInfo\[0\] : null/,
     'com pendência de aceite, o aviso informativo espera')
 })

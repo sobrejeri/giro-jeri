@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
 import { rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
@@ -71,6 +71,10 @@ export default function NovaSolicitacaoPopup() {
   // avisos (venda direta, pagamento), nunca "Novo passeio — Aceitar".
   const { user } = useAuth()
   const soVagas = user?.user_type === 'operator' && user?.operator_segment === 'parking'
+  // Veio pelo link do WhatsApp: o pedido do link é o primeiro, mesmo que já tenha sido
+  // dispensado; e nenhum outro aviso entra na frente do que a pessoa veio ver.
+  const [params, setParams] = useSearchParams()
+  const doLink = params.get('pedido')
   const [dispensadas, setDispensadas] = useState(lerDispensadas)
   const [avisosVistos, setAvisosVistos] = useState(() => lerLista(CHAVE_AVISOS))
   const [acao, setAcao] = useState(null)   // { id, tipo:'aceitar' } enquanto processa
@@ -92,6 +96,12 @@ export default function NovaSolicitacaoPopup() {
     staleTime:       6000,
   })
 
+  // O link abriu uma reserva que já é da agência: o que já esperava na fila fica quieto
+  // enquanto a pessoa olha para ela; só um pedido que chegar depois aparece na frente.
+  const vendo = useLocation().state?.vendoPedido || null
+  const [jaEsperavam, setJaEsperavam] = useState(null)
+  useEffect(() => { setJaEsperavam(vendo && data ? new Set((data.pending || []).map(idDoItem)) : null) }, [vendo, !!data]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Unidades a exibir: itens do MESMO pedido (order_group_id) viram UM combo,
   // mostrado como uma solicitação só. Legs e itens sem grupo ficam avulsos.
   // Antes o combo pingava um card por serviço ("+1 na fila") — o operador via
@@ -99,7 +109,10 @@ export default function NovaSolicitacaoPopup() {
   const unidades = useMemo(() => {
     const lista = soVagas ? [] : data?.pending || []
     const vistas = new Set(dispensadas)
-    const visiveis = lista.filter((it) => !vistas.has(idDoItem(it)))
+    const alvo = doLink && lista.find((it) => it.id === doLink || it.booking_id === doLink)
+    const ehDoLink = (it) => !!alvo && (it === alvo || (!!alvo.order_group_id && it.order_group_id === alvo.order_group_id) || (!!alvo.booking_id && it.booking_id === alvo.booking_id))
+    if ((doLink && !alvo) || (vendo && !jaEsperavam)) return []
+    const visiveis = lista.filter((it) => ehDoLink(it) || (!vistas.has(idDoItem(it)) && !(vendo && jaEsperavam.has(idDoItem(it)))))
     const groups = new Map()
     const singles = []
     for (const it of visiveis) {
@@ -114,8 +127,8 @@ export default function NovaSolicitacaoPopup() {
       else out.push({ type: 'single', id: idDoItem(items[0]), item: items[0] })
     }
     for (const it of singles) out.push({ type: 'single', id: idDoItem(it), item: it })
-    return out
-  }, [data, dispensadas, soVagas])
+    return alvo ? out.sort((a, b) => ehDoLink(b.item || b.items[0]) - ehDoLink(a.item || a.items[0])) : out
+  }, [data, dispensadas, soVagas, doLink, vendo, jaEsperavam])
 
   const avisosInfo = useMemo(() => {
     const itens = notifData?.items || []
@@ -132,7 +145,7 @@ export default function NovaSolicitacaoPopup() {
   const atual = unidades[0]
   const restantes = unidades.length - 1
   // Aceitar/recusar tem prioridade; o aviso informativo só aparece sem pendências.
-  const avisoAtual = !atual ? avisosInfo[0] : null
+  const avisoAtual = !atual && !doLink && !vendo ? avisosInfo[0] : null
 
   function dispensarAviso(n) {
     const nova = [...avisosVistos, n.id]
@@ -146,6 +159,7 @@ export default function NovaSolicitacaoPopup() {
     const nova = [...dispensadas, ...ids]
     setDispensadas(nova)
     gravarDispensadas(nova)
+    if (doLink) setParams((p) => { p.delete('pedido'); return p }, { replace: true })
   }
 
   async function aceitar(u) {

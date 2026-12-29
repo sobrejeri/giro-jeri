@@ -69,14 +69,19 @@ export async function liberarPrioridades({ db = supabase, avisar, agora = Date.n
     .gte('created_at', new Date(agora - 24 * 3600_000).toISOString()).limit(200);
   if (error) { if (semColuna(error)) return 0; throw error; }
   let n = 0;
+  const pedidos = new Map(); // serviços do mesmo pedido: um aviso só
   for (const b of data || []) {
     if (!prioridadeLonga(b)) continue;
     const { data: ok, error: e } = await db.from('bookings').update({ priority_until: null }).eq('id', b.id)
       .eq('status_commercial', 'awaiting_acceptance').is('operator_id', null).not('priority_until', 'is', null).select('id');
     if (e) throw e;
     if (!ok?.length) continue;
-    try { await avisar(b); } catch (err) { console.error('[prioridade] aviso falhou:', err.message); }
+    const chave = b.order_group_id || b.id;
+    pedidos.set(chave, [...(pedidos.get(chave) || []), b]);
     n += 1;
+  }
+  for (const reservas of pedidos.values()) {
+    try { await avisar(reservas[0], reservas); } catch (err) { console.error('[prioridade] aviso falhou:', err.message); }
   }
   return n;
 }

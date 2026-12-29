@@ -173,7 +173,7 @@ router.post('/', authenticate, async (req, res, next) => {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
       notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
         body: `Cliente solicitou ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
-      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type, regiao: data.region_id })
+      notifyAgenciaPedidoLoja(supabase, pedido.agencia, { id: data.id, titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type, regiao: data.region_id })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
       notifyClientQuoteReceived(supabase, data.user_id)
       return res.status(201).json({ ...data, da_loja: true })
@@ -188,7 +188,7 @@ router.post('/', authenticate, async (req, res, next) => {
         userId: dono, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
         body: `Cliente solicitou "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
       })
-      notifyDonoDoServico(supabase, dono, { titulo: `${passeio.name} (sob cotação)`, rota: roteiroTexto(data), quando: `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`, pessoas: body.people_count, cotar: true, regiao: data.region_id })
+      notifyDonoDoServico(supabase, dono, { id: data.id, titulo: `${passeio.name} (sob cotação)`, rota: roteiroTexto(data), quando: `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`, pessoas: body.people_count, regiao: data.region_id })
         .catch((err) => console.error('[whatsapp] cotação do passeio da agência falhou:', err.message))
       return res.status(201).json(data)
     }

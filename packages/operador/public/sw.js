@@ -84,7 +84,8 @@ self.addEventListener('push', (event) => {
   const options = {
     body:    data.body || '',
     tag:     data.templateKey || 'giro-jeri',
-    data:    { url: self.registration.scope + 'reservas' },
+    // Pedido novo ou pagamento: abre a própria reserva, como o link do WhatsApp.
+    data:    { url: self.registration.scope + 'reservas' + (data.bookingId && ['new_booking', 'payment_received'].includes(data.templateKey) ? '?pedido=' + data.bookingId : '') },
     vibrate: [80, 40, 80],
   }
   event.waitUntil(Promise.all([
