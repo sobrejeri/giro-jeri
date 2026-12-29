@@ -1,3 +1,4 @@
+import { ocultarContatoTexto } from './contatoCotacao.js';
 import { createHash } from 'node:crypto'
 import { vendedorDoAtendimento } from './vendedorDoAtendimento.js'
 import { telefoneAvisoPagamento, enviarTextoPagamento, registrarAvisoPagamento } from './avisoPagamentoWhatsapp.js'
@@ -587,7 +588,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   if (quote.quote_round_trip) {
     const volta = voltaSolicitadaWhatsApp(quote)
     if (!volta) return { skipped: true }
-    const limpar = s => String(s || '').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
+    const limpar = s => ocultarContatoTexto(String(s || '')).replace(/\b(?:https?:\/\/|www\.)\S+/gi, '[link removido]')
       .replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 150)
     const msg = [
       '*TURIVA* · Nova cotação de ida e volta',
@@ -604,7 +605,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
     return enviado
   }
 
-  const rota = [quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → ')
+  const rota = ocultarContatoTexto([quote.origin_place_name, quote.destination_place_name].filter(Boolean).join(' → '))
   const data = quote.service_date
     ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : 'a definir'
@@ -637,14 +638,15 @@ function roteiroTexto(quote, { marcarOutro = false } = {}) {
 
 // WhatsApp pras operadores — nova cotação de PASSEIO personalizado. Como o
 // translado livre, a coop precisa abrir e enviar o PREÇO (não só aceitar).
-export async function notifyOperatorsNewTourQuote(supabase, quote) {
+export async function notifyOperatorsNewTourQuote(supabase, quote, { apenasAgencia = null } = {}) {
   if (!isWhatsappEnabled() || !quote) return { skipped: true }
   if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
   // O corte é o meio do passeio ou dos veículos pedidos; sem nenhum, é de rua.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, special_notes: quote.special_notes, region_id: quote.region_id })
+  const elegiveis = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, special_notes: quote.special_notes, region_id: quote.region_id })
+  const operators = apenasAgencia ? (elegiveis || []).filter(op => op.id === apenasAgencia) : elegiveis
   if (!operators?.length) return { skipped: true }
-  const rota = roteiroTexto(quote, { marcarOutro: true })
+  const rota = ocultarContatoTexto(roteiroTexto(quote, { marcarOutro: true }))
   const data = quote.service_date
     ? new Date(quote.service_date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
     : 'a definir'
@@ -655,7 +657,7 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
     // Passeio sob cotação (128): o nome do passeio é a etiqueta do pedido.
     `${quote.tour_name ? `Passeio: ${quote.tour_name}` : 'Passeio personalizado'}${rota ? `\n${rota}` : ''}\n` +
     `🗓 ${data}${hora}\n` +
-    (quote.vehicle_type ? `🚗 ${quote.vehicle_type}\n` : '') +
+    (quote.vehicle_type ? `🚗 ${ocultarContatoTexto(quote.vehicle_type)}\n` : '') +
     `👥 ${quote.people_count || 1} passageiro(s)\n` +
     `\n` +
     `Defina o valor para enviar ao cliente.\n` +
