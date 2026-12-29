@@ -121,7 +121,7 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
         {!f.sob_cotacao && <p className="text-[12px] text-gray-500">{ONDE_VENDE}</p>}
       </Secao>
       {podeEmbarque && <Secao {...et.props(3)} titulo="Local de embarque" resumo={f.locais.map((e) => e.nome).filter(Boolean).join(' · ') || 'O cliente informa'} podeAvancar={!faltaLocal} falta={faltaLocal}>
-        <CampoEmbarque locais={f.locais} onChange={(v) => set('locais', v)} varios={dados.varios_embarques} usados={usados}/>
+        <CampoEmbarque locais={f.locais} onChange={(v) => set('locais', v)} varios={dados.varios_embarques} usados={usados} cidadesDoServico={cidades.cidades.filter(r=>cidades.ids.includes(r.id))}/>
       </Secao>}
       <Secao {...et.props(total)} titulo="Detalhes e horários" resumo="Roteiro, o que inclui e regras">
         <Rotulo t="Roteiro"><textarea value={f.full_description} onChange={(e) => set('full_description', e.target.value)} rows={4} maxLength={3000} className={campo}/></Rotulo>

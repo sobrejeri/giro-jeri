@@ -186,7 +186,7 @@ export function LocationSearch({ onSelect, onInvalidate }) {
     </div>
     {open&&<div className="rounded-xl border border-gray-700 bg-gray-900 max-h-[220px] overflow-y-auto">
       {results.map(r=><button key={r.place_id} type="button" onClick={()=>pick(r)} className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left hover:bg-gray-800 border-b border-gray-800 last:border-0">
-        <MapPin size={15} className="shrink-0 mt-0.5 text-brand"/><span className="text-sm text-gray-200">{r.display_name}<span className="block text-[11px] text-gray-400">{r.source==='regiao'?'Região cadastrada':r.source==='google'?'Google Maps':r.source==='geoapify'?'Endereço no mapa':r.source==='localidade'?'Localidade de referência Turiva':r.source==='manual'?'Ponto exato · clique para selecionar':'Município brasileiro'}</span></span>
+        <MapPin size={15} className="shrink-0 mt-0.5 text-brand"/><span className="text-sm text-gray-200">{r.display_name}<span className="block text-[11px] text-gray-400">{r.source==='regiao'?'Região cadastrada':r.source==='google'?'Google Maps':r.source==='geoapify'?'Endereço no mapa':r.source==='osm'?'Referência © OpenStreetMap (confirme o ponto exato)':r.source==='localidade'?'Localidade de referência Turiva':r.source==='manual'?'Ponto exato · clique para selecionar':'Município brasileiro'}</span></span>
       </button>)}
       {!loading&&!results.length&&<p className="p-3 text-xs text-gray-400">Nenhum ponto correspondente encontrado. Informe a cidade/estado ou cole as coordenadas.</p>}
     </div>}

@@ -31,6 +31,7 @@ import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
 
+import { buscarPontosCatalogo } from '../services/placeCatalog.js';
 import { procurarLugares, centroDaBusca, municipioPorCoordenadas } from '../services/placeSearch.js';
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js';
 import { protegerCotacoes, contatosLiberados, protegerContato, ocultarContatoTexto, temContatoNaProposta, CONTATO_NA_PROPOSTA } from '../services/contatoCotacao.js';
@@ -41,7 +42,8 @@ const router = Router();
 router.get('/places/autocomplete', async (req, res) => {
   try {
     const predictions = await procurarLugares(req.query.q, {
-      center: centroDaBusca(req.query.lat, req.query.lon)
+      center: centroDaBusca(req.query.lat, req.query.lon),
+      catalogo: (q, center) => buscarPontosCatalogo(supabase,q,center)
     });
     return res.json({ predictions });
   } catch (err) {
