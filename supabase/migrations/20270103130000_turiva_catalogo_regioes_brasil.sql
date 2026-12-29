@@ -8,6 +8,11 @@ BEGIN;
 -- Prefeitura: https://www.cajueirodapraia.pi.gov.br/cidade ; GeoNames 3406274.
 UPDATE public.regions SET name='Barra Grande',city='Cajueiro da Praia',state='Piauí',timezone='America/Fortaleza',center_latitude=-2.91137,center_longitude=-41.40985,updated_at=now()
 WHERE slug='barra-grande-pi' AND state='Piauí' AND timezone='America/FBahia';
+-- Preá é uma localidade de Cruz, não a sede municipal. Mantém o UUID e o slug legados;
+-- o código oficial fica no município a ser inserido, sem alterar os vínculos da praia.
+-- Referência Prefeitura https://prefeitura.cruz.ce.gov.br/wp-content/uploads/2024/02/PGI-CRUZ-VERSAO-FINAL.pdf e GeoNames 12551046.
+UPDATE public.regions SET ibge_code=NULL,center_latitude=-2.82017,center_longitude=-40.41467,updated_at=now()
+WHERE slug='cruz' AND name='Praia do Preá' AND city='Cruz' AND ibge_code='2304251' AND abs(center_latitude+2.918128)<0.01 AND abs(center_longitude+40.175981)<0.01;
 CREATE TEMP TABLE turiva_nacional_import (code text,nome text,cidade text,estado text,slug text,lat numeric,lon numeric,tz text,raio integer,ativavel boolean) ON COMMIT DROP;
 INSERT INTO turiva_nacional_import VALUES
 ('5200050','Abadia de Goiás','Abadia de Goiás','Goiás','abadia-de-goias-go',-16.7573,-49.4412,'America/Sao_Paulo',50,true),
@@ -6650,7 +6655,11 @@ INSERT INTO turiva_nacional_import VALUES
 (NULL,'Praia de Imbituba','Imbituba','Santa Catarina','praia-de-imbituba-sc-13455677',-28.22233,-48.66417,'America/Sao_Paulo',15,true),
 (NULL,'Praia de Garopaba','Garopaba','Santa Catarina','praia-de-garopaba-sc-13455680',-28.01758,-48.62559,'America/Sao_Paulo',15,true),
 (NULL,'Praia do Canto',NULL,'Espírito Santo','praia-do-canto-es-13456280',-20.3009,-40.2908,'America/Sao_Paulo',15,true),
-(NULL,'Praia Grande','Vitória','Espírito Santo','praia-grande-es-13456283',-20.30862,-40.28154,'America/Sao_Paulo',15,true);
+(NULL,'Praia Grande','Vitória','Espírito Santo','praia-grande-es-13456283',-20.30862,-40.28154,'America/Sao_Paulo',15,true),
+(NULL,'Guriú','Camocim','Ceará','guriu-ce-3398483',-2.84889,-40.58611,'America/Fortaleza',15,true),
+(NULL,'Tatajuba','Camocim','Ceará','tatajuba-ce-3386591',-2.85945,-40.69483,'America/Fortaleza',15,true),
+(NULL,'Atins','Barreirinhas','Maranhão','atins-ma-8617600',-2.57017,-42.74229,'America/Fortaleza',15,true),
+(NULL,'Icaraí de Amontada','Amontada','Ceará','icarai-de-amontada-ce-3398383',-3.02444,-39.64667,'America/Fortaleza',15,true);
 -- Reutilizar município legado com o mesmo nome/UF, nunca uma praia diferente.
 UPDATE public.regions r SET ibge_code=m.code
 FROM turiva_nacional_import m

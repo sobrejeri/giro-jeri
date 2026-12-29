@@ -12,6 +12,6 @@ test('catálogo nacional tem todos os códigos únicos, pontos e Barra Grande no
  const sql=readFileSync(new URL('../../../supabase/migrations/20270103130000_turiva_catalogo_regioes_brasil.sql',import.meta.url),'utf8');
  const codes=[...sql.matchAll(/^\('(\d{7})',/gm)].map(x=>x[1]);assert.equal(codes.length,5571);assert.equal(new Set(codes).size,5571);
  assert.ok(codes.every(x=>municipioPorCodigo(x)));assert.match(sql,/city='Cajueiro da Praia',state='Piauí',timezone='America\/Fortaleza',center_latitude=-2.91137,center_longitude=-41.40985/);
- assert.match(sql,/'Barra Grande','Maraú','Bahia','barra-grande-marau-ba'/);assert.match(sql,/ON CONFLICT DO NOTHING/);assert.doesNotMatch(sql,/DELETE FROM public|TRUNCATE TABLE|DROP TABLE public/i);
+ assert.match(sql,/'Barra Grande','Maraú','Bahia','barra-grande-marau-ba'/);assert.match(sql,/'2304251','Cruz','Cruz','Ceará','cruz-ce'/);assert.match(sql,/WHERE slug='cruz' AND name='Praia do Preá'/);assert.match(sql,/ON CONFLICT DO NOTHING/);assert.doesNotMatch(sql,/DELETE FROM public|TRUNCATE TABLE|DROP TABLE public/i);
  assert.equal(fusoCompativel('America/Fortaleza'),true);assert.equal(fusoCompativel('America/Rio_Branco'),false);
 });
