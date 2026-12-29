@@ -691,6 +691,13 @@
     "noResults": "Ningún paseo coincide con este filtro."
   },
   "homePg": {
+    "genericPlace": "tu próximo destino",
+    "discoverPlace": "Descubre {{place}}",
+    "discoverDefault": "Descubre tu próximo destino",
+    "pageTitle": "{{place}}: excursiones, traslados y experiencias",
+    "pageTitleDefault": "Excursiones, traslados y experiencias",
+    "guideOf": "Guía de {{place}}",
+    "discoverAction": "Explora los destinos",
     "heroEyebrow": "Vive {{place}}",
     "heroHeadline": "¡{{place}} te espera!",
     "heroTagline": "Playas, lagunas y experiencias para guardar en la memoria.",
@@ -942,6 +949,8 @@
     "count": "{{count}} guardado(s)"
   },
   "feedPg": {
+    "tripStartsHere": "Tu viaje a {{place}} comienza aquí",
+    "guideOtherDestinations": "Descubre las guías de los destinos disponibles.",
     "back": "Volver",
     "title": "Descubre el Pueblo",
     "searchPlaceholder": "Buscar eventos, lugares, promociones…",

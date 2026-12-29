@@ -24,6 +24,8 @@ import { useMoeda, MOEDAS } from '../lib/moeda'
 import NotificationBell from '../components/NotificationBell'
 import InboxChat from '../components/InboxChat'
 import HomeDesktop from './HomeDesktop'
+import { nomeDaCidade, guiaDaCidade } from '../lib/homeRegional.mjs'
+import { setSEO } from '../lib/seo'
 import { duracao as fmtDuracao } from '../lib/formato'
 
 // ── Home ─────────────────────────────────────────────────────────────────────
@@ -308,7 +310,10 @@ export default function Home() {
     return () => clearTimeout(t)
   }, [isLoading])
 
-  const nomeRegiao = region?.name || 'Jericoacoara'
+  const cidade = nomeDaCidade(region)
+  const nomeRegiao = cidade || t('homePg.genericPlace')
+  const guiaLocal = guiaDaCidade(region)
+  useEffect(() => setSEO({ title: cidade ? t('homePg.pageTitle',{place:cidade}) : t('homePg.pageTitleDefault') }), [cidade, t])
   const primeiroNome = nomeRegiao.split(' ')[0]
 
   // "Amanhã • Litoral Leste • 09:00" — informação útil no lugar de texto morto.
@@ -549,7 +554,7 @@ export default function Home() {
             </span>
           </button>
 
-          <a href={linkInterno('jericoacoara/')} className="block rounded-2xl bg-white shadow-sm p-4 text-left"><h2 className="text-[16px] font-extrabold text-gray-900">Guia de Jericoacoara</h2><p className="text-[13px] text-gray-500 mt-1">O que fazer, passeios, transfers e dicas para planejar sua viagem.</p><span className="inline-block text-brand font-bold text-[13px] mt-2">Conhecer o guia →</span></a>
+          <a href={linkInterno(guiaLocal || 'eventos/')} className="block rounded-2xl bg-white shadow-sm p-4 text-left"><h2 className="text-[16px] font-extrabold text-gray-900">{guiaLocal ? t('homePg.guideOf',{place:cidade}) : cidade ? t('homePg.discoverPlace',{place:cidade}) : t('homePg.discoverDefault')}</h2><p className="text-[13px] text-gray-500 mt-1">{t('homePg.discoverVillageDesc')}</p><span className="inline-block text-brand font-bold text-[13px] mt-2">{t('homePg.discoverAction')} →</span></a>
 
           {/* ── Contextual: próxima reserva ─────────────────── */}
           <button

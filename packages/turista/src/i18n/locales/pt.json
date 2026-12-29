@@ -691,6 +691,13 @@
     "noResults": "Nenhum passeio encontrado com esse filtro."
   },
   "homePg": {
+    "genericPlace": "seu próximo destino",
+    "discoverPlace": "Descubra {{place}}",
+    "discoverDefault": "Descubra seu próximo destino",
+    "pageTitle": "{{place}}: passeios, transfers e experiências",
+    "pageTitleDefault": "Passeios, transfers e experiências",
+    "guideOf": "Guia de {{place}}",
+    "discoverAction": "Confira os destinos",
     "heroEyebrow": "Viva {{place}}",
     "heroHeadline": "{{place}} te espera!",
     "heroTagline": "Praias, lagoas e experiências para guardar na memória.",
@@ -942,6 +949,8 @@
     "count": "{{count}} salvo(s)"
   },
   "feedPg": {
+    "tripStartsHere": "Sua viagem para {{place}} começa aqui",
+    "guideOtherDestinations": "Conheça os guias dos destinos disponíveis.",
     "back": "Voltar",
     "title": "Descubra a Vila",
     "searchPlaceholder": "Buscar eventos, lugares, promoções…",

@@ -9,6 +9,7 @@ import { findPlace, placePath } from '../lib/guidePlaces.mjs'
 import { useAuth } from '../contexts/AuthContext'
 import { lojaAtual, linkInterno } from '../lib/lojaAtual'
 import { useRegion } from '../contexts/RegionContext'
+import { nomeDaCidade, guiaDaCidade, imagemBannerRegional, centroDaDescoberta, consultaMapa } from '../lib/homeRegional.mjs'
 import VerifiedBadge, { seloDe } from '../components/VerifiedBadge'
 import LiveStoryOverlay from '../components/LiveStoryOverlay'
 import LiveStoriesRow from '../components/LiveStoriesRow'
@@ -29,7 +30,6 @@ import {
 } from 'lucide-react'
 import './ToursVisual2026.css'
 
-const JERI_CENTER = { lat: -2.7939, lon: -40.5137 }
 
 /* ── helpers ───────────────────────────────────────────── */
 // Embaralhamento estável (mulberry32) — mesma semente ⇒ mesma ordem no dia,
@@ -131,9 +131,9 @@ function igLink(handle) {
   if (/^https?:\/\//.test(handle)) return handle
   return `https://instagram.com/${handle.replace(/^@/, '')}`
 }
-function mapLink(place) {
+function mapLink(place, region) {
   if (place.maps_url) return place.maps_url
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.name} Jericoacoara`)}`
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consultaMapa(place, region))}`
 }
 
 /* ── StarRating ────────────────────────────────────────── */
@@ -724,6 +724,7 @@ export function PostCard({ post, liked, onLike, user, isAdmin, canEdit, onEdit, 
 /* ── estabelecimento ───────────────────────────────────── */
 function PlaceCard({ place, compact = false, onReview }) {
   const { t } = useTranslation()
+  const { region } = useRegion()
   const CATS = getCats(t)
   // Categoria conhecida → rótulo/ícone; personalizada (patrocinado) → o próprio
   // texto com ícone genérico.
@@ -784,7 +785,7 @@ function PlaceCard({ place, compact = false, onReview }) {
               <WhatsAppIcon size={14} /> WhatsApp
             </a>
           )}
-          <a href={mapLink(place)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
+          <a href={mapLink(place, region)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
              className="w-9 h-9 inline-flex items-center justify-center rounded-xl bg-gray-100 text-gray-600 active:scale-95 transition-transform" aria-label={t('feedPg.map')}>
             <Navigation size={15} />
           </a>
@@ -866,11 +867,13 @@ export default function Feed() {
     return () => media.removeEventListener('change', sync)
   }, [])
   const { data: settings } = useQuery({ queryKey: ['public-settings'], queryFn: () => api.getPublicSettings(), staleTime: 5 * 60_000, enabled: desktop })
-  const featureImage = settings?.home_banner_image_url || null
   const [reviewPlace, setReviewPlace] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const { user } = useAuth()
-  const { userCoords, region, getServiceQuery } = useRegion()
+  const { userCoords, region, getServiceQuery, manualRegion } = useRegion()
+  const cidade = nomeDaCidade(region)
+  const guiaLocal = guiaDaCidade(region)
+  const featureImage = imagemBannerRegional(region, settings?.home_banner_image_url, null)
   const qc = useQueryClient()
   const FILTERS = useMemo(() => getFilters(t), [t])
   const cats = useMemo(() => getCats(t), [t])
@@ -925,11 +928,7 @@ export default function Feed() {
     qc.invalidateQueries({ queryKey: ['feed'] })
   }
 
-  const center = (userCoords?.lat != null && userCoords?.lon != null)
-    ? userCoords
-    : (region?.center_latitude != null
-        ? { lat: region.center_latitude, lon: region.center_longitude }
-        : JERI_CENTER)
+  const center = centroDaDescoberta(region, userCoords, manualRegion)
 
   const { data: feedData,   isLoading: loadingFeed }   = useQuery({ queryKey: ['feed'],           queryFn: () => api.getFeed() })
   // Patrocinados: estabelecimentos do NOSSO banco marcados como "Destaque" no
@@ -941,8 +940,9 @@ export default function Feed() {
     staleTime: 5 * 60_000,
   })
   const { data: nearbyData, isLoading: loadingNearby } = useQuery({
-    queryKey:  ['nearby', center.lat?.toFixed?.(3), center.lon?.toFixed?.(3)],
+    queryKey:  ['nearby', region?.id, center?.lat.toFixed(3), center?.lon.toFixed(3)],
     queryFn:   () => api.getNearbyPlaces({ lat: center.lat, lon: center.lon }),
+    enabled: Boolean(center),
     staleTime: 30 * 60 * 1000,
   })
 
@@ -1165,7 +1165,7 @@ export default function Feed() {
         <div className="max-w-2xl mx-auto">
           <div className="relative flex items-center justify-center min-h-[32px] turiva-feed-title-row">
             {/* Descubra é uma aba do menu (turista e operador) — sem seta de voltar. */}
-            <div className="turiva-feed-heading"><h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1><p className="hidden lg:block text-sm text-gray-600 mt-1">{t('feedPg.subtitle', { region: region?.name || 'Jericoacoara' })}</p></div>
+            <div className="turiva-feed-heading"><h1 className="font-giro font-semibold text-[22px] text-gray-900 tracking-wide">{t('feedPg.title')}</h1><p className="hidden lg:block text-sm text-gray-600 mt-1">{t('feedPg.subtitle', { region: cidade || t('homePg.genericPlace') })}</p></div>
             {/* Lupa no topo: abre/fecha o buscador para economizar espaço. */}
             <button
               onClick={() => {
@@ -1183,12 +1183,12 @@ export default function Feed() {
       </header>}
 
       {/* No celular o atalho repetia a aba "Guia e destinos" logo acima: fica só no PC. */}
-      <div className="hidden lg:block max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50 px-3 py-2.5 text-gray-800 lg:block lg:p-3"><span className="grid place-items-center h-9 w-9 rounded-xl bg-white text-brand shadow-sm shrink-0 lg:hidden"><BookOpen size={18}/></span><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand hidden lg:inline"/> {trocarMarca('Guia Turiva')}</span><span className="block text-xs text-gray-600 truncate lg:whitespace-normal lg:mt-1">Destinos, histórias e roteiros de Jeri</span></span><ChevronRight size={18} className="text-brand shrink-0 lg:hidden"/><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
+      <div className="hidden lg:block max-w-2xl mx-auto px-4 pt-3 turiva-feed-guide"><Link to="/eventos/?aba=guia" className="flex items-center gap-3 rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 to-amber-50 px-3 py-2.5 text-gray-800 lg:block lg:p-3"><span className="grid place-items-center h-9 w-9 rounded-xl bg-white text-brand shadow-sm shrink-0 lg:hidden"><BookOpen size={18}/></span><span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-bold text-sm"><Globe size={17} className="text-brand hidden lg:inline"/> {trocarMarca('Guia Turiva')}</span><span className="block text-xs text-gray-600 truncate lg:whitespace-normal lg:mt-1">{guiaLocal ? t('homePg.guideOf',{place:cidade}) : t('feedPg.guideOtherDestinations')}</span></span><ChevronRight size={18} className="text-brand shrink-0 lg:hidden"/><span className="hidden lg:block mt-2 text-xs font-bold text-brand">Conhecer o guia →</span></Link></div>
       {/* ── Stories 24h (perfis) no topo, estilo Instagram ───────────────── */}
       <LiveStoriesRow className={`t2026-stories lg:max-w-2xl lg:mx-auto ${desktop ? '': '!mt-2'}`} />
       {desktop && <section className="turiva-premium-hero">
         {featureImage && <img src={featureImage} alt="" className="turiva-premium-hero-image"/>}
-        <div className="turiva-premium-hero-copy"><span className="turiva-premium-eyebrow">Em destaque</span><h2>Sua viagem para<br/>Jericoacoara começa aqui</h2><p>Descubra o que fazer e planeje cada momento da sua viagem.</p><Link to="/eventos/?aba=guia">Planejar minha viagem <ArrowRight size={17}/></Link></div>
+        <div className="turiva-premium-hero-copy"><span className="turiva-premium-eyebrow">Em destaque</span><h2>{cidade ? t('feedPg.tripStartsHere',{place:cidade}) : t('homePg.discoverDefault')}</h2><p>Descubra o que fazer e planeje cada momento da sua viagem.</p><Link to={guiaLocal ? '/eventos/?aba=guia' : '/passeios'}>Planejar minha viagem <ArrowRight size={17}/></Link></div>
       </section>}
 
       {/* ── Buscador — escondido por padrão; a lupa do topo mostra/esconde ─── */}
@@ -1236,7 +1236,7 @@ export default function Feed() {
           </div>
           {!desktop && <button type="button" onClick={() => { setSearchQuery(''); setSearchFocus(false); setBuscaAberta(false) }} className="shrink-0 text-[14px] font-semibold text-gray-900">Cancelar</button>}
           </div>
-          <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle', { region: region?.name || 'Jericoacoara' })}</p>
+          <p className="text-[12px] text-gray-400 text-center mt-2 max-lg:hidden">{t('feedPg.subtitle', { region: cidade || t('homePg.genericPlace') })}</p>
           {searchQuery.trim()&&<Link to="/eventos/?aba=guia" state={{guideQuery:searchQuery.trim().slice(0,200)}} className="block rounded-xl bg-orange-50 p-3 text-brand font-bold text-sm mt-2">Pesquisar também no {trocarMarca('Guia Turiva')} →</Link>}
         </div>
       )}
