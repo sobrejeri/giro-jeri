@@ -64,3 +64,21 @@ export async function protegerCotacoes(db, tabela, linhas, usuario) {
   const liberados = await contatosLiberados(db, tabela, linhas, usuario);
   return (linhas || []).map(q => protegerContato(q, usuario, liberados));
 }
+
+// A reserva nasce antes do Pix. A rota de detalhes não pode contornar o corte
+// aplicado na fila de cotações, inclusive para links abertos pelo cliente.
+export function protegerPartesReserva(booking, usuario, lojaDireta = false) {
+  if (booking?.status_commercial === 'paid' || lojaDireta || ['admin','finance'].includes(usuario?.user_type)) return booking;
+  const out = { ...booking };
+  if (['operator','agency'].includes(usuario?.user_type) && booking.user_id !== usuario.id) {
+    out.users = null;
+    out.customer_locked = true;
+    for (const k of ['special_notes','origin_text','destination_text','pickup_place_name','destination_place_name']) {
+      if (typeof out[k] === 'string') out[k] = ocultarContatoTexto(out[k]);
+    }
+  }
+  if (usuario?.user_type === 'tourist' && booking.operator_id !== usuario.id) {
+    out.operator = null;
+  }
+  return out;
+}
