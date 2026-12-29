@@ -1,11 +1,16 @@
-import { buscarMunicipios, buscarLocalOnline } from './regionLocations.js';
+import { buscarMunicipios, buscarLocalOnline, normalizarLocal } from './regionLocations.js';
+import { buscarPontosOsm } from './placeCatalog.js';
 
 const JERI_LL = { lat: -2.7976, lng: -40.5147 };
 const timeout = () => AbortSignal.timeout(6000);
 
-export async function procurarLugares(input, { key = process.env.GOOGLE_MAPS_API_KEY, fetcher = fetch, center = JERI_LL, online = buscarLocalOnline, municipios = buscarMunicipios } = {}) {
+export async function procurarLugares(input, { key = process.env.GOOGLE_MAPS_API_KEY, fetcher = fetch, center = JERI_LL, online = buscarLocalOnline, municipios = buscarMunicipios, catalogo = async()=>[], osm = buscarPontosOsm } = {}) {
   const q = String(input || '').trim();
   if (q.length < 2 || q.length > 150) return [];
+  const converter=p=>({id:p.place_id,label:p.name,sublabel:p.sublabel||[p.city&&p.city!==p.name?p.city:null,p.uf||p.state].filter(Boolean).join(', '),full:p.display_name||p.name,lat:p.lat,lon:p.lon,city:p.city,source:p.source});
+  // Pontos locais verificados funcionam mesmo quando a API de mapa está indisponível.
+  const locais=osm(q,center);
+  if(locais.length&&(!key||locais.some(p=>normalizarLocal(p.name)===normalizarLocal(q)||(normalizarLocal(q).includes(' ')&&normalizarLocal(p.name).includes(normalizarLocal(q))))))return locais.map(converter);
   if (key) {
     try {
       const res = await fetcher('https://places.googleapis.com/v1/places:autocomplete', {
@@ -22,8 +27,9 @@ export async function procurarLugares(input, { key = process.env.GOOGLE_MAPS_API
           .map(p => ({ id: p.placeId, label: p.structuredFormat?.mainText?.text || p.text.text,
             sublabel: p.structuredFormat?.secondaryText?.text || '', full: p.text.text, source: 'google' }));
         if (hits.length) return hits;
-      } else {
-        // An older key may only allow the legacy endpoint.
+      }
+      {
+        // A resposta vazia na API nova também pode ocultar a busca legada.
         const url = new URL('https://maps.googleapis.com/maps/api/place/autocomplete/json');
         url.search = new URLSearchParams({ input: q, components: 'country:br', location: center.lat + ',' + center.lng,
           radius: '50000', language: 'pt-BR', key });
@@ -42,16 +48,15 @@ export async function procurarLugares(input, { key = process.env.GOOGLE_MAPS_API
   // Geoapify is an authorized online alternative when configured. The local
   // municipality dataset works without a key, never pretending streets are known.
   const local = municipios(q, 6);
-  let remote = [];
-  try { remote = (await online(q)).results || []; } catch {}
+  let remote = [], registrado=[];
+  await Promise.all([Promise.resolve().then(async()=>{try{remote=(await online(q)).results||[]}catch{}}),Promise.resolve().then(async()=>{try{registrado=await catalogo(q,center)||[]}catch{}})]);
+  // Municípios já materializados no catálogo não precisam aparecer em duplicidade.
+  const chaves=new Set(registrado.map(p=>[p.name,p.city,p.state].join('|')));
   const seen = new Set();
-  return [...remote, ...local].filter(p => {
+  return [...locais, ...remote, ...registrado, ...local.filter(p=>!chaves.has([p.name,p.city,p.state].join('|')))].filter(p => {
     if (!p.place_id || !p.name || seen.has(p.place_id)) return false;
     seen.add(p.place_id); return true;
-  }).slice(0, 12).map(p => ({
-    id: p.place_id, label: p.name, sublabel: p.uf || p.state || '', full: p.display_name,
-    lat: p.lat, lon: p.lon, city: p.city, source: p.source,
-  }));
+  }).slice(0, 12).map(converter);
 }
 
 export function centroDaBusca(rawLat, rawLon) {

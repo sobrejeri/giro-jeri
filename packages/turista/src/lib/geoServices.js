@@ -8,7 +8,7 @@ const API_BASE = import.meta.env.VITE_API_URL || ''
 // Internal helpers — Google + server geocoding + Overpass nearby fallback
 // ---------------------------------------------------------------------------
 
-async function googleSuggestions(input, center) {
+export async function googleSuggestions(input, center) {
   // Places API (New): AutocompleteSuggestion substitui o AutocompleteService
   // legado, que o Google bloqueou para chaves criadas após mar/2025.
   await loadGoogleMaps()

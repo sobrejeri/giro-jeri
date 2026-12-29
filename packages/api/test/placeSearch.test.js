@@ -41,3 +41,15 @@ test('reverse location uses actual provider city, not arbitrary point or Nominat
   assert.equal(await municipioPorCoordenadas(100,0,{key:'fake'}),null);
 });
 
+
+test('Buraco Azul Caiçara e Lagun Beach são pontos reais mesmo sem API do Google e sem GPS', async()=>{
+ const center={lat:-2.82,lng:-40.41};const busca=q=>procurarLugares(q,{key:'fake',center,fetcher:async()=>{throw new Error('Google indisponível')},online:noOnline});
+ const buraco=await busca('buraco azul');assert.ok(buraco.some(p=>p.label==='Buraco Azul Caiçara'&&p.source==='osm'&&p.city==='Cruz'&&Math.abs(p.lat+2.854)<0.002));
+ assert.ok(buraco.some(p=>p.label==='Estacionamento do Buraco Azul Caiçara'));assert.ok(buraco.every(p=>p.sublabel.includes('OpenStreetMap')));
+ const lagun=await busca('lagun beach');assert.equal(lagun[0].label,'Lagun Beach Club');assert.ok(Math.abs(lagun[0].lon+40.4125)<0.002);
+ assert.deepEqual(await busca('buraco azul castelhano'),[],'não inventa o ponto de Castelhano');
+});
+test('consulta catálogo de praias e estabelecimentos mesmo quando ambos provedores falham',async()=>{
+ const hits=await procurarLugares('Barra Grande Piauí',{key:'',online:noOnline,osm:()=>[],catalogo:async()=>[{place_id:'regiao',name:'Barra Grande',city:'Cajueiro da Praia',state:'Piauí',lat:-2.91137,lon:-41.40985,source:'regiao'}]});
+ assert.equal(hits[0].label,'Barra Grande');assert.equal(hits[0].lat,-2.91137);assert.equal(hits[0].source,'regiao');
+});
