@@ -170,9 +170,10 @@ router.post('/', authenticate, async (req, res, next) => {
     if (pedido) {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`
       notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
-        body: `${req.user.full_name} quer ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
+        body: `Cliente solicitou ${passeio ? `"${passeio.name}"` : 'um passeio sob medida'} em ${quando}. Abra para enviar o valor.` })
       notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: passeio?.name || 'Passeio sob medida', rota: roteiroTexto(data), quando, pessoas: body.people_count, veiculos: body.vehicle_type, regiao: data.region_id })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
+      notifyClientQuoteReceived(supabase, data.user_id)
       return res.status(201).json({ ...data, da_loja: true })
     }
 
@@ -247,7 +248,7 @@ router.patch('/:id/quote', authenticate, requireOperator, soNasCidades('passeio'
       return res.status(403).json({ error: 'Somente o administrador pode registrar uma proposta enviada manualmente' })
     }
     if (!Number.isFinite(quoted_price) || quoted_price <= 0) return res.status(400).json({ error: 'Informe um preço válido' })
-    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes) && !(await donoDoPedido('passeio', req.params.id))) return res.status(400).json({ error: CONTATO_NA_PROPOSTA })
+    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes)) return res.status(400).json({ error: CONTATO_NA_PROPOSTA })
 
     const { data: existing } = await supabase
       .from('tour_quotes').select('id, status, region_id').eq('id', req.params.id).maybeSingle()
