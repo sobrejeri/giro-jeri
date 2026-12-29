@@ -1,7 +1,7 @@
 import { firstVehicleMatrixBody, usesFirstVehicleMatrix } from '../lib/jijocaFirstVehicleMatrix.js'
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Route, ImagePlus, X, Car, Users, ChevronDown, ChevronUp, MapPin, Eye, EyeOff, ToggleLeft, ToggleRight, UserRound } from 'lucide-react'
+import { Plus, Route, ImagePlus, X, Car, Users, ChevronDown, ChevronUp, MapPin, ToggleLeft, ToggleRight, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { imageSeoName } from '../lib/imageSeoName.mjs'
 import { PageSpinner } from '../components/ui/Spinner'
@@ -9,7 +9,8 @@ import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
 import Input, { Select, Textarea } from '../components/ui/Input'
 import Card, { CardBody } from '../components/ui/Card'
-import Badge from '../components/ui/Badge'
+import StatusCatalogo from '../components/ui/StatusCatalogo'
+import { alterarStatusCatalogo, CHAVES_STATUS } from '../lib/statusCatalogo.mjs'
 import MenuAcoes from '../components/ui/MenuAcoes'
 import ParadasPasseio from '../components/ParadasPasseio'
 
@@ -661,11 +662,11 @@ export default function Catalogo() {
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['admin-routes'] }),
     onError:    (err) => alert(err?.message || 'Não foi possível apagar a rota.'),
   })
-  // Liga/desliga a rota na vitrine sem abrir o editor — só alterna is_active.
-  const toggleRouteMut = useMutation({
-    mutationFn: ({ id, is_active }) => api.updateTransferRoute(id, { is_active }),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['admin-routes'] }),
-    onError:    (err) => alert(err?.message || 'Não foi possível alterar o status da rota.'),
+  // Mesma ação em todas as listas, sem tocar em preços, fotos ou histórico.
+  const statusMut = useMutation({
+    mutationFn: (v) => alterarStatusCatalogo(api, v),
+    onSuccess: (_, { tipo }) => Promise.all(CHAVES_STATUS[tipo].map((chave) => qc.invalidateQueries({ queryKey: [chave] }))),
+    onError: (err) => alert(err?.message || 'Não foi possível alterar o status.'),
   })
 
   /* ── Vehicle mutations ───────────────────────────────────── */
@@ -1060,7 +1061,7 @@ export default function Catalogo() {
                     {c.is_exclusive && <span className="text-brand/80"> · Carrossel próprio</span>}
                   </p>
                 </div>
-                <Badge value={String(c.is_active)} />
+                <StatusCatalogo ativo={c.is_active === true} nome={c.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'categoria', id: c.id, ativo })} />
                 <MenuAcoes
                   onEdit={() => openEditCategory(c)}
                   onDelete={c.is_active ? () => { if (confirm(`Apagar a categoria "${c.name}"?\n\nSó é possível se ela não tiver nenhum passeio.`)) deleteCatMut.mutate(c.id) } : undefined}
@@ -1130,10 +1131,10 @@ export default function Catalogo() {
                     <RegionTags ids={t.region_ids} prefixo=" · " />
                   </p>
                 </div>
-                <Badge value={String(t.is_active)} />
+                <StatusCatalogo ativo={t.is_active === true} nome={t.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'passeio', id: t.id, ativo })} />
                 <MenuAcoes
                   onEdit={() => openEditTour(t)}
-                  onDelete={() => { if (confirm(`Apagar o passeio "${t.name}"?\n\nNão tem como desfazer. Passeio com reservas ou avaliações é recusado — nesse caso, desative pelo editar.`)) deleteTourMut.mutate(t.id) }}
+                  onDelete={() => { if (confirm(`Apagar o passeio "${t.name}"?\n\nNão tem como desfazer. Passeio com reservas ou avaliações é recusado — nesse caso, use o botão Desativar.`)) deleteTourMut.mutate(t.id) }}
                   deleteLabel="Apagar"
                 />
               </div>
@@ -1173,7 +1174,7 @@ export default function Catalogo() {
                     <p className="text-sm font-medium text-gray-200">{t.name}</p>
                     <p className="text-xs text-gray-500">{MODO_PRECO[t.pricing_mode] || t.pricing_mode}<RegionTags ids={t.region_ids} prefixo=" · " /></p>
                   </div>
-                  <Badge value={String(t.is_active)} />
+                  <StatusCatalogo ativo={t.is_active === true} nome={t.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'transfer', id: t.id, ativo })} />
                   <MenuAcoes onEdit={() => openEditTransfer(t)} />
                 </div>
               ))}
@@ -1266,22 +1267,7 @@ export default function Catalogo() {
                           {Number(r.default_price || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                         </span>
                       )}
-                      {/* Liga/desliga a rota na vitrine — botão SEMPRE visível, 1 clique.
-                          (Antes ficava escondido no menu ⋮ e era difícil de achar para
-                          reativar.) */}
-                      <button
-                        type="button"
-                        onClick={() => toggleRouteMut.mutate({ id: r.id, is_active: inativa })}
-                        disabled={toggleRouteMut.isPending}
-                        title={inativa ? 'Rota inativa — clique para ativar' : 'Rota ativa — clique para desativar'}
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full border shrink-0 transition-colors disabled:opacity-50 ${
-                          inativa
-                            ? 'bg-gray-700 text-gray-200 border-gray-600 hover:bg-emerald-900/30 hover:text-emerald-300 hover:border-emerald-700'
-                            : 'bg-emerald-900/25 text-emerald-300 border-emerald-800/60 hover:bg-gray-700 hover:text-gray-300 hover:border-gray-500'
-                        }`}
-                      >
-                        {inativa ? <><EyeOff size={11} /> Inativa</> : <><Eye size={11} /> Ativa</>}
-                      </button>
+                      <StatusCatalogo ativo={!inativa} nome={r.origin_name + ' → ' + r.destination_name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'rota', id: r.id, ativo })} />
                     </div>
                   </div>
                   <MenuAcoes
@@ -1335,7 +1321,7 @@ export default function Catalogo() {
                       )}
                     </p>
                   </div>
-                  <Badge value={String(m.is_active !== false)} />
+                  {m.id ? <StatusCatalogo ativo={m.is_active !== false} nome={m.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'modal', id: m.id, ativo })} /> : <span className="text-xs text-gray-500">Não cadastrado</span>}
                   {m.id && (
                     <MenuAcoes
                       onEdit={() => openEditModal(m)}
@@ -1438,11 +1424,11 @@ export default function Catalogo() {
                             )}
                             {v.region_ids?.length > 0 && <div className="mt-0.5"><RegionTags ids={v.region_ids} /></div>}
                           </div>
-                          <Badge value={String(v.is_active)} />
+                          <StatusCatalogo ativo={v.is_active === true} nome={v.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'veiculo', id: v.id, ativo })} />
                           <MenuAcoes
                             onEdit={() => openEditVehicle(v)}
-                            onDelete={() => { if (confirm(`Desativar "${v.name}"?`)) deleteVehicleMut.mutate(v.id) }}
-                            deleteLabel="Desativar"
+                            onDelete={() => { if (confirm(`Apagar "${v.name}" definitivamente?\n\nPara apenas retirar da vitrine, use Desativar. A exclusão não pode ser desfeita.`)) deleteVehicleMut.mutate(v.id) }}
+                            deleteLabel="Apagar"
                           />
                         </div>
                       ))}

@@ -12,6 +12,8 @@ import Modal from './ui/Modal'
 import Input, { Textarea } from './ui/Input'
 import Card, { CardHeader, CardBody } from './ui/Card'
 import MenuAcoes from './ui/MenuAcoes'
+import StatusCatalogo from './ui/StatusCatalogo'
+import { alterarStatusCatalogo } from '../lib/statusCatalogo.mjs'
 
 const VAZIA = { name: '', description: '', region_ids: [], sort_order: 0, is_active: true }
 
@@ -41,7 +43,7 @@ export default function ParadasPasseio() {
     onError:    (err) => alert(err?.message || 'Não foi possível salvar a parada.'),
   })
   const alternar = useMutation({
-    mutationFn: ({ id, is_active }) => api.updateTourStop(id, { is_active }),
+    mutationFn: ({ id, ativo }) => alterarStatusCatalogo(api, { tipo: 'parada', id, ativo }),
     onSuccess:  atualizar,
     onError:    (err) => alert(err?.message || 'Não foi possível alterar a parada.'),
   })
@@ -126,11 +128,7 @@ export default function ParadasPasseio() {
                           {p.description ? `${p.description} · ` : ''}{nomes.length ? nomes.join(' · ') : 'Todos os municípios'}
                         </p>
                       </div>
-                      <button type="button" onClick={() => alternar.mutate({ id: p.id, is_active: !p.is_active })}
-                        title={p.is_active ? 'Tirar da lista do app' : 'Mostrar no app'} aria-label={p.is_active ? `Desativar ${p.name}` : `Ativar ${p.name}`}
-                        className="shrink-0">
-                        {p.is_active ? <ToggleRight size={20} className="text-brand" /> : <ToggleLeft size={20} className="text-gray-600" />}
-                      </button>
+                      <StatusCatalogo ativo={p.is_active === true} nome={p.name} disabled={alternar.isPending} onChange={(ativo) => alternar.mutate({ id: p.id, ativo })} />
                       <MenuAcoes
                         onEdit={() => abrirEdicao(p)}
                         onDelete={() => { if (confirm(`Apagar a parada "${p.name}"? Pedidos já feitos continuam com o nome.`)) apagar.mutate(p.id) }}

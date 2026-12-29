@@ -3,6 +3,7 @@ import { useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, X, Store, Clock, Pencil } from 'lucide-react'
 import { api } from '../lib/api'
 import EditarServicoAgencia from '../components/catalogo/EditarServicoAgencia'
+import StatusCatalogo from '../components/ui/StatusCatalogo'
 import { agenciasCriadoras, filtrarPorAgencia } from '../lib/filtroServicosAgencias'
 
 // Serviços de agências: fila de aprovação. Aprovado, o serviço aparece no app
@@ -35,6 +36,15 @@ export default function ServicosAgencias() {
   const pronto = () => { setRecusando(null); setMotivo(''); setErro(null); qc.invalidateQueries({ queryKey: ['agency-services'] }) }
   const aprovar = useMutation({ mutationFn: id => api.approveAgencyService(id.id, id.tipo), onSuccess: pronto, onError: (e, x) => setErro({ id: x.id, texto: e.message }) })
   const recusar = useMutation({ mutationFn: ({ id, tipo, note }) => api.rejectAgencyService(id, note, tipo), onSuccess: pronto, onError: (e, x) => setErro({ id: x.id, texto: e.message }) })
+  const alternar = useMutation({
+    mutationFn: async ({ id, tipo, ativo }) => {
+      const salvo = await api.setAgencyServiceActive(id, tipo, ativo)
+      if (salvo?.is_active !== ativo) throw new Error('O servidor não confirmou o status do serviço.')
+      return salvo
+    },
+    onSuccess: () => { setErro(null); return qc.invalidateQueries({ queryKey: ['agency-services'] }) },
+    onError: (e, x) => setErro({ id: x.id, texto: e.message }),
+  })
   const total = data?.services || []
   const lista = filtrarPorAgencia(total, agencia.id)
 
@@ -84,7 +94,8 @@ export default function ServicosAgencias() {
             <button type="button" disabled={recusar.isPending} onClick={() => recusar.mutate({ id: s.id, tipo: s.tipo, note: motivo })} className="flex-1 rounded-lg bg-red-600 py-2 text-sm font-bold text-white">Recusar</button></div>
         </div> : <div className="flex flex-wrap gap-2 border-t border-gray-800 p-3">
           <button type="button" onClick={()=>{setSalvo(false);setEditando(s)}} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-700 py-2 text-sm font-bold text-gray-200"><Pencil size={15} aria-hidden="true"/>Editar</button>
-          {s.status !== 'rejected' && <button type="button" onClick={() => { setRecusando(s.id); setMotivo('') }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300"><X size={15} aria-hidden="true"/>{s.status === 'approved' ? 'Tirar do ar' : 'Recusar'}</button>}
+          {s.status === 'approved' && <StatusCatalogo ativo={s.is_active === true} nome={s.name} disabled={alternar.isPending} onChange={ativo => alternar.mutate({ id: s.id, tipo: s.tipo, ativo })} />}
+          {s.status !== 'rejected' && <button type="button" onClick={() => { setRecusando(s.id); setMotivo('') }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-800 py-2 text-sm font-bold text-gray-300"><X size={15} aria-hidden="true"/>{s.status === 'approved' ? 'Revogar aprovação' : 'Recusar'}</button>}
           {s.status !== 'approved' && <button type="button" disabled={aprovar.isPending} onClick={() => aprovar.mutate({ id: s.id, tipo: s.tipo })} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white"><Check size={15} aria-hidden="true"/>Aprovar</button>}
         </div>}
       </li>)}</ul>}

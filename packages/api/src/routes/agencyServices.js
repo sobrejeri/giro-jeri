@@ -215,6 +215,39 @@ async function decidir(req, res, next, aprovar) {
 adminServices.post('/:id/approve', (req, res, next) => decidir(req, res, next, true));
 adminServices.post('/:id/reject', (req, res, next) => decidir(req, res, next, false));
 
+// Pausar e reativar são diferentes de recusar/aprovar. A aprovação, autoria e
+// histórico ficam intactos; o botão não pode ativar um serviço ainda não aprovado.
+export async function alterarAtivoServicoAgencia({ id, tipo, ativo, db = supabase,
+  validarVeiculo = faltaVeiculo, restrito = semCotacao } = {}) {
+  const schema = z.object({ id: z.string().uuid(), tipo: z.enum(['passeio', 'rota', 'veiculo']), ativo: z.boolean() }).strict();
+  const entrada = schema.safeParse({ id, tipo, ativo });
+  if (!entrada.success) return { status: 400, body: { error: 'Serviço ou estado inválido.' } };
+  const t = TIPOS[tipo];
+  const { data: atual, error } = await db.from(t.tabela).select('*').eq('id', id)
+    .not('owner_operator_id', 'is', null).eq('approval_status', 'approved').maybeSingle();
+  if (error) throw error;
+  if (!atual) return { status: 409, body: { error: 'Somente um serviço aprovado pode ser ativado ou desativado.' } };
+  if (ativo) {
+    if (atual.quote_only && await restrito(atual.owner_operator_id, db))
+      return { status: 409, body: { error: 'Serviço sob cotação exige o plano Completo.' } };
+    const falta = await validarVeiculo(tipo, id);
+    if (falta) return { status: 409, body: { error: falta } };
+  }
+  const { data, error: e } = await db.from(t.tabela).update({ is_active: ativo }).eq('id', id)
+    .eq('owner_operator_id', atual.owner_operator_id).eq('approval_status', 'approved').select(t.campos).maybeSingle();
+  if (e) throw e;
+  if (!data) return { status: 409, body: { error: 'A situação do serviço mudou. Atualize a lista e tente novamente.' } };
+  return { status: 200, body: { id: data.id, is_active: data.is_active } };
+}
+
+adminServices.post('/:id/ativo', async (req, res, next) => {
+  try {
+    const r = await alterarAtivoServicoAgencia({ id: req.params.id, tipo: req.body?.tipo, ativo: req.body?.ativo });
+    res.status(r.status).json(r.body);
+  } catch (err) { next(err); }
+});
+
+
 
 
 // Edição administrativa usa os mesmos validadores do cadastro da agência.
