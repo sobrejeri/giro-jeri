@@ -132,7 +132,7 @@ test('turista: o toque leva à cotação em todas as entradas', () => {
 test('turista: passeio sob cotacao usa roteiro fixo e nao exige partida duplicada', () => {
   const pp = turista('pages/PasseioPersonalizado.jsx')
   assert.match(pp, /const passeioId = params\.get\('passeio'\)/)
-  assert.match(pp, /roteiroFixoDoPasseio\(passeio\)/)
+  assert.match(pp, /roteiroDoPasseio\(passeio, \{ nome: origin/, 'embarque do cadastro; com valor, de onde o cliente está')
   assert.match(pp, /!passeioId && \(/, 'so mostra o editor na montagem livre')
   assert.match(pp, /\.\.\.\(roteiroFixo \|\| \{/, 'cotacao envia o roteiro do cadastro')
   assert.match(pp, /passeioId \? !!roteiroFixo : origin\.trim\(\)\.length >= 2/, 'sem passeio, origem continua obrigatoria')

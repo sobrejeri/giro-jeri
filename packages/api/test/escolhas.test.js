@@ -8,6 +8,7 @@ const { agenciasPorEscolha, comecarPelaEscolha, leitorDeEscolhas, lerTudo, nunca
 const { exigirQuemFaca, meiosExclusivos, modaisDesligados } = await import('../src/services/modalidades.js')
 const { quemDesligou } = await import('../src/services/servicoDesligado.js')
 const { foraDaLoja, veiculosDosServicos } = await import('../src/services/lojaPedidos.js')
+const { esquecer } = await import('../src/services/mensalidade.js')
 const { emMontagem, lerLoja, lojaPublica, lojaSchema } = await import('../src/lib/lojaAgencia.js')
 const { servicosLigados } = await import('../../operador/src/lib/regraServicos.js')
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -116,11 +117,16 @@ test('quem vale como liberado: veículo religado, veículo próprio aprovado e q
   assert.deepEqual(await quem({ operator_service_preferences: [], service_modals: [{ id: 'm-a', slug: 'aereo', executor_operator_id: ANTIGA }] }), [ANTIGA])
 })
 
-test('serviço que nenhum veículo marcado faz fica fora da loja; sem preço por veículo, não', async () => {
+test('serviço que nenhum veículo marcado faz fica fora da loja; com outro da frota sem valor, sai sob cotação', async () => {
   const mapa = await veiculosDosServicos(NOVA, banco())
   assert.deepEqual([mapa.get('tour:praia'), mapa.get('tour:buggy')?.sort(), mapa.has('tour:da-nova')], [['v-4x4'], ['v-4x4', 'v-buggy'], false])
-  const fora = await foraDaLoja(ANTIGA, banco({ operator_service_preferences: [pref(VOA, 'vehicle', 'v-heli', true), pref(ANTIGA, 'vehicle', 'v-4x4', false, '__agencia')] }))
-  assert.ok(fora.passeios.includes('praia')); assert.ok(!fora.passeios.includes('buggy'), 'ainda tem o buggy'); assert.ok(fora.passeios.includes('voo'), 'aéreo sem liberação')
+  const semO4x4 = (mais) => banco({ operator_service_preferences: [pref(VOA, 'vehicle', 'v-heli', true), pref(ANTIGA, 'vehicle', 'v-4x4', false, '__agencia')], ...mais })
+  const fora = await foraDaLoja(ANTIGA, semO4x4())
+  assert.ok(!fora.passeios.includes('praia') && fora.soCotacao.includes('praia'), 'o buggy dela faz, só não tem valor'); assert.ok(!fora.passeios.includes('buggy') && !fora.soCotacao.includes('buggy'), 'ainda tem o buggy'); assert.ok(fora.passeios.includes('voo'), 'aéreo sem liberação')
+  esquecer(ANTIGA) // o plano fica guardado por alguns segundos
+  const fixo = await foraDaLoja(ANTIGA, semO4x4({ agencia_mensalidades: [{ operator_id: ANTIGA, pacote: 'essencial' }] }))
+  assert.ok(fixo.passeios.includes('praia'), 'no Essencial não há cotação'); assert.deepEqual([fixo.comCotacao, fixo.soCotacao], [[], []])
+  esquecer(ANTIGA)
 })
 test('site oficial: serviço que ninguém da cidade escolheu não é vendido', async () => {
   const pede = (service_id, ids) => exigirQuemFaca([{ cidade: 'jeri', meios: ['terrestre'], servico: { service_type: 'tour', service_id } }], async () => [], banco({ users: BASE().users.filter((u) => ids.includes(u.id)) }))

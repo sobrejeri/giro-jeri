@@ -12,6 +12,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { useCart } from '../contexts/CartContext'
 import { useFavorites } from '../contexts/FavoritesContext'
 import { somenteTransporte, capacidadeDaCombinacao } from '../lib/transporte'
+import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import OriginPicker from '../components/OriginPicker'
 import DesktopDatePicker from '../components/DesktopDatePicker'
 import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
@@ -351,6 +354,12 @@ export default function ToursDesktop() {
     staleTime: 5 * 60 * 1000,
   })
   const vehicles = useMemo(() => somenteTransporte(vehiclesData || []), [vehiclesData])
+  // Sem valor neste passeio: o cliente pede a cotação.
+  const { lista: semValor, pronto: semValorLido } = useVeiculosSobCotacao('tour', selectedId, region?.id, mode === 'private')
+  const cotar = (v) => abrirCotacao(navigate, 'tour', selectedId, {
+    marcados: marcadosParaCotar(v, [], people), data: date, pessoas: people,
+    origem: origin ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null,
+  })
 
   const suggestion = useMemo(() => suggest(vehicles, people, filter), [vehicles, people, filter])
   const sortedVehicles = useMemo(() => {
@@ -780,7 +789,7 @@ export default function ToursDesktop() {
                       </div>
                     )}
 
-                    {vehiclesLoaded && sortedVehicles.length === 0 && (
+                    {vehiclesLoaded && semValorLido && sortedVehicles.length === 0 && semValor.length === 0 && (
                       <div className="bg-gray-50 border border-gray-100 rounded-xl px-3 py-4 text-center">
                         <p className="text-[12px] text-gray-500">{t('tourDetailPg.noVehicles')}</p>
                       </div>
@@ -803,6 +812,8 @@ export default function ToursDesktop() {
                         </div>
                       </div>
                     )}
+
+                    <VeiculosSobCotacao key={selectedId} lista={semValor} onCotar={cotar} className="mt-4" />
 
                     {cartHasItems && (
                       <div className={`rounded-xl p-3 border mt-3 ${cartCapacity >= people ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>

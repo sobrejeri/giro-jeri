@@ -1,4 +1,15 @@
 {
+  "sobCotacao": {
+    "titulo": "Sob cotação",
+    "explica": "Ainda sem valor. Você pede, recebe o preço e só paga se aceitar.",
+    "servico": "Serviço adicional",
+    "lugares_one": "até {{count}} pessoa",
+    "lugares_other": "até {{count}} pessoas",
+    "semValor": "Sem valor definido",
+    "cotar": "Cotar",
+    "cotarAria": "Pedir cotação de {{name}}",
+    "verTodos": "Ver todos ({{count}})"
+  },
   "errors": {
     "offline": "Você está sem internet. Verifique sua conexão e tente novamente.",
     "connectionFailed": "Falha ao conectar ao servidor. Verifique sua internet e tente novamente.",

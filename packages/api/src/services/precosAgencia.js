@@ -107,6 +107,8 @@ function daRegra(s, tipo, { regras, gerais, porId, frota, agencia, regiao }) {
  * Map(serviço → { servico, matriz, propria, pessoa, pessoa_turiva, veiculos }), em que
  * `veiculos` é Map(veículo → { preco, turiva, meu, ativo, veiculo }). Traz também o
  * que a agência desligou (`ativo: false`): quem vende passa por `aVenda`.
+ * Sem valor nenhum: `naoFaz`, o que a agência disse que não faz; `turivaTirou`, o que
+ * o Admin desligou naquele serviço. O resto da frota que serve segue sob cotação.
  */
 export async function precosDaLoja(tipo, ids, { agencia, regiao = null, db = supabase } = {}) {
   const lista = unicos(ids), saida = new Map();
@@ -134,8 +136,11 @@ export async function precosDaLoja(tipo, ids, { agencia, regiao = null, db = sup
       veiculos.set(v, { preco: p.preco ?? turiva, turiva, meu: p.preco, ativo: p.ativo });
     }
     for (const [v, e] of veiculos) e.veiculo = porId.get(v);
+    const linhas = meus.get(s.id) || new Map(), sem = (v) => v !== PESSOA && !veiculos.has(v);
+    const naoFaz = new Set([...linhas].filter(([v, p]) => sem(v) && !p.ativo).map(([v]) => v));
+    const turivaTirou = new Set(propria ? [] : doServico.filter((r) => r.is_active === false && sem(r.vehicle_id) && !naoFaz.has(r.vehicle_id)).map((r) => r.vehicle_id));
     const pessoaTuriva = tipo === 'tour' && s.is_shared_enabled ? num(s.shared_price_per_person) : null;
-    saida.set(s.id, { servico: s, matriz: matriz || [...veiculos.values()].some((e) => e.meu != null), propria, veiculos,
+    saida.set(s.id, { servico: s, matriz: matriz || [...veiculos.values()].some((e) => e.meu != null), propria, veiculos, naoFaz, turivaTirou,
       pessoa_turiva: propria ? null : pessoaTuriva, pessoa_minha: propria ? pessoaTuriva : dela?.get(PESSOA)?.preco ?? null, pessoa: (tipo === 'tour' && s.is_shared_enabled ? dela?.get(PESSOA)?.preco : null) ?? pessoaTuriva });
   }
   return saida;
@@ -152,7 +157,11 @@ export const menorNaLoja = (item, fora) => { const p = transportes(item, fora).m
 export const lugaresNaLoja = (item, fora) => Math.max(0, ...transportes(item, fora).map((x) => Number(x.veiculo.seat_capacity) || 0)) || null;
 
 /** Os veículos do serviço como o cliente os vê na loja, do mesmo formato do site. */
-export const cartoesDeVeiculo = (item) => aVenda(item)
-  .map(({ preco, veiculo: v }) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity, image_url: v.image_url, description: v.description,
-    display_order: v.display_order, modal: v.modal ?? null, is_transport: v.is_transport !== false, base_price: preco }))
+export const cartaoDeVeiculo = (v, preco = null) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity, image_url: v.image_url, description: v.description,
+  display_order: v.display_order, modal: v.modal ?? null, is_transport: v.is_transport !== false, base_price: preco });
+export const cartoesDeVeiculo = (item) => aVenda(item).map(({ preco, veiculo }) => cartaoDeVeiculo(veiculo, preco))
   .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+/** Da frota informada, o que faz o serviço e não tem valor: entra sob cotação. */
+export const semValor = (item, frota, tipo, agencia) => frota.filter((v) => serve(v, tipo, item.servico.modal, agencia)
+  && !item.veiculos.has(v.id) && !item.naoFaz.has(v.id) && !item.turivaTirou.has(v.id));

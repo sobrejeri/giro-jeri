@@ -19,12 +19,13 @@ import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuo
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js';
 import { agenciasParadas, donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, rotasDoSite } from '../services/catalogoAgencia.js';
-import { agenciaDaLoja, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
+import { SO_NA_LOJA, agenciaDaLoja, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
 import { exigirQuemCote, exigirQuemFacaCotacao, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { semModalOrfao } from '../services/modalidades.js';
+import { conferirVeiculosPedidos, veiculosPedidosSchema, veiculosSobCotacao } from '../services/veiculosSobCotacao.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
 import { readRoundTripQuote, roundTripQuoteResult, tryGroupedQuoteNotification, groupedQuotePriceInput, groupedQuoteReadyMessage } from '../services/roundTripQuotes.js';
@@ -188,6 +189,7 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
     const [tabela, fora] = await Promise.all([precosDaLoja('transfer', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
     return data.map((r) => {
       const item = tabela.get(r.id), menor = menorNaLoja(item, fora?.veiculos);
+      if (!r.own && fora?.soCotacao?.includes(r.id)) return { ...r, ...SO_NA_LOJA, from_price: null, has_vehicle_prices: false, max_pessoas: null };
       return { ...r, from_price: menor ?? Number(r.default_price), has_vehicle_prices: !!item?.matriz && menor != null, max_pessoas: lugaresNaLoja(item, fora?.veiculos) };
     }).filter((r) => !r.own || r.quote_only || r.has_vehicle_prices);
   }
@@ -203,6 +205,12 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
 }
 router.get('/routes', async (req, res, next) => {
   try { res.json(await listarRotas(req.query)); } catch (err) { next(err); }
+});
+
+// ── GET /api/transfers/routes/:id/vehicles/cotacao ─────
+// Os que fazem a rota e não têm valor: o cliente pede a cotação.
+router.get('/routes/:id/vehicles/cotacao', async (req, res, next) => {
+  try { res.json(await veiculosSobCotacao('transfer', req.params.id, req.query)); } catch (err) { next(err); }
 });
 
 // ── POST /api/transfers/calculate ─────────────────────
@@ -404,6 +412,8 @@ const quoteSchema = z.object({
   route_id:                 z.string().uuid().optional().nullable(),
   // Pedido feito dentro da loja de uma agência (/loja/<@>): vai só para ela.
   loja:                     z.string().trim().max(81).optional().nullable(),
+  // Os veículos escolhidos, para conferir se fazem mesmo esta rota.
+  vehicles:                 veiculosPedidosSchema,
 });
 
 const rotuloDaRota = (r) => (r ? `${r.origin_name} → ${r.destination_name}` : null);
@@ -504,22 +514,24 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
 // ── POST /api/transfers/quotes ─────────────────────────
 router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, next) => {
   try {
-    const body = quoteSchema.parse(req.body);
+    const { vehicles: veiculos, ...body } = quoteSchema.parse(req.body);
 
     const roundTrip = readRoundTripQuote(req.body);
     if (roundTrip?.error) return res.status(400).json({ error: roundTrip.error });
     const pedidoAgrupado = req.path === '/quotes/round-trip';
     if (pedidoAgrupado !== Boolean(roundTrip)) return res.status(400).json({ error: 'Use o formulário correto para cotar um ou dois trechos.' });
     if (roundTrip) {
-      const { data: selected, error: routeError } = await supabase
+      // Na loja, a rota com valor também vai por cotação quando o veículo não tem preço.
+      const daVitrine = supabase
         .from('transfer_routes')
         .select('id, origin_name, destination_name, transfers!inner(region_id,is_active)')
-        .eq('id', body.route_id).eq('is_active', true).eq('quote_only', true)
-        .eq('transfers.is_active', true).maybeSingle();
+        .eq('id', body.route_id).eq('is_active', true).eq('transfers.is_active', true);
+      const { data: selected, error: routeError } = await (body.loja ? daVitrine : daVitrine.eq('quote_only', true)).maybeSingle();
       if (routeError) throw routeError;
       if (!selected?.transfers?.region_id) return res.status(400).json({ error: 'Selecione uma rota ativa da vitrine sob cotação.' });
       await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
+      await conferirVeiculosPedidos('transfer', selected.id, veiculos, { loja: body.loja, cidade: selected.transfers.region_id });
       if (body.loja) return res.status(201).json(await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user }));
       await exigirQuemCote(selected.transfers.region_id);
       await exigirQuemFacaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id });
@@ -574,6 +586,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
+    if (rota) await conferirVeiculosPedidos('transfer', rota.id, veiculos, { loja: slugLoja, cidade: body.region_id });
     if (!slugLoja) {
       await exigirQuemCote(body.region_id);
       await exigirQuemFacaCotacao(body.region_id, { service_type: 'transfer', service_id: rota?.id });
@@ -615,7 +628,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     await notifyOperatorsAndAdmin({
       // Mesmo corte do WhatsApp logo abaixo: translado personalizado é de rua.
       fleetModalSlug: 'terrestre',
-      servico:        { service_type: 'transfer', service_id: rota?.id, region_id: data.region_id },
+      servico:        { service_type: 'transfer', service_id: rota?.id, region_id: data.region_id, special_notes: body.special_notes },
       templateKey: 'new_transfer_quote',
       title:       'Nova cotação de translado',
       body:        `${req.user.full_name} pediu ${rota ? 'o translado da vitrine (sob cotação)' : 'um translado personalizado'}: ${body.origin_place_name} → ${body.destination_place_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,

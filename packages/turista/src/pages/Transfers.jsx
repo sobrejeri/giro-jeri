@@ -637,8 +637,9 @@ export default function Transfers() {
   const [customRoute,    setCustomRoute]    = useState(null)
   const rotaDaVitrine = customRoute
   const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, format(customDate, 'yyyy-MM-dd'), customTime, mode === 'custom')
-  const { resetar: resetarOpcoesCotacao } = opcoesCotacao
-  const abrirCotacaoDaRota = useCallback((r) => {
+  const { resetar: resetarOpcoesCotacao, marcar: marcarNaCotacao } = opcoesCotacao
+  const rascunhoCotado = useRef(null) // item do carrinho que virou este pedido
+  const abrirCotacaoDaRota = useCallback((r, dados = null) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
       ? { lat: Number(lat), lon: Number(lon) } : null)
     setCustomOrigin(r.origin_name || '')
@@ -647,10 +648,18 @@ export default function Transfers() {
     setCustomDestMeta(ponto(r.destination_latitude, r.destination_longitude))
     setCustomRoute(r)
     resetarOpcoesCotacao()
+    if (dados) {
+      marcarNaCotacao((dados.marcados || []).map((v) => v.id))
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dados.data || '')) setCustomDate(new Date(`${dados.data}T00:00:00`))
+      if (dados.hora) setCustomTime(dados.hora)
+      if (Number(dados.pessoas) > 0) setCustomPeople(Math.min(20, Number(dados.pessoas)))
+      setCustomNotes(dados.observacao || '')
+    }
+    rascunhoCotado.current = dados?.carrinho || null
     setCustomSuccess(false); setCustomError('')
     setMode('custom')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [resetarOpcoesCotacao])
+  }, [resetarOpcoesCotacao, marcarNaCotacao])
 
   async function handleRequestQuote() {
     if (!token) { navigate('/login', { state: { from: '/transfers' } }); return }
@@ -676,10 +685,12 @@ export default function Transfers() {
         luggage_count:            0,
         special_notes:            opcoesCotacao.especificar(customNotes),
         ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
+        vehicles:                 opcoesCotacao.pedidos,
       })
       const resposta = await api.requestQuote(pedido)
       conferirCotacaoIdaVolta(pedido, resposta)
       setCustomSuccess(pedido.chave_grupo ? 'ida-volta' : true)
+      if (rotaDaVitrine && rascunhoCotado.current === rotaDaVitrine.id) dropCartItem(rotaDaVitrine.id)
     } catch (err) {
       setCustomError(err.message || t('transfersPg.quoteError'))
     } finally {
@@ -718,8 +729,9 @@ export default function Transfers() {
   useEffect(() => {
     if (cotacaoAberta.current || !navState?.cotacaoRotaId || !todasRotas.length) return
     const r = todasRotas.find((x) => x.id === navState.cotacaoRotaId)
-    if (r && ehSobCotacao(r)) { cotacaoAberta.current = true; abrirCotacaoDaRota(r) }
-  }, [navState?.cotacaoRotaId, todasRotas, abrirCotacaoDaRota])
+    // Rota com valor também: o veículo escolhido no carrinho não tem preço nela.
+    if (r && (ehSobCotacao(r) || (navState.cotacao && podeCotar))) { cotacaoAberta.current = true; abrirCotacaoDaRota(r, navState.cotacao) }
+  }, [navState, todasRotas, abrirCotacaoDaRota, podeCotar])
 
   // Links públicos abrem somente a rota encontrada no catálogo; não alteram o carrinho.
   const rotaSeoAberta = useRef(null)

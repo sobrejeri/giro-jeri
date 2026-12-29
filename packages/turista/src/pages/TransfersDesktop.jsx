@@ -16,6 +16,9 @@ import {
 import { PlaceInput, suggestVehicles, VehicleRow, shortPlace } from './Transfers'
 import { pontosDaRegiao } from '../lib/pontosTuristicos'
 import { useLocaisProximos } from '../lib/locaisProximos'
+import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { marcadosParaCotar } from '../lib/pedirCotacao'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { isHighSeasonIso } from '../lib/season'
 import { horasDeAntecedencia, primeiroReservavel, HORAS_PADRAO_TRANSFER } from '../lib/antecedencia'
@@ -119,7 +122,7 @@ export default function TransfersDesktop() {
   const { t } = useTranslation()
   const navigate  = useNavigate()
   const { token } = useAuth()
-  const { upsertItem: saveCartItem } = useCart()
+  const { upsertItem: saveCartItem, removeItem: tirarDoCarrinho } = useCart()
   const { region } = useRegion()
   const pontos = pontosDaRegiao(region) // atalhos de pontos turísticos (translado personalizado)
   // Busca da home pode chegar com rota/data/pessoas pré-selecionadas
@@ -161,8 +164,9 @@ export default function TransfersDesktop() {
   const [customRoute,   setCustomRoute]   = useState(null)
   const rotaDaVitrine = customRoute
   const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, customDate, customTime, mode === 'custom')
-  const { resetar: resetarOpcoesCotacao } = opcoesCotacao
-  const abrirCotacaoDaRota = useCallback((r) => {
+  const { resetar: resetarOpcoesCotacao, marcar: marcarNaCotacao } = opcoesCotacao
+  const rascunhoCotado = useRef(null) // item do carrinho que virou este pedido
+  const abrirCotacaoDaRota = useCallback((r, dados = null) => {
     const ponto = (lat, lon) => (lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
       ? { lat: Number(lat), lon: Number(lon) } : null)
     setCustomOrigin(r.origin_name || '')
@@ -171,10 +175,18 @@ export default function TransfersDesktop() {
     setCustomDestMeta(ponto(r.destination_latitude, r.destination_longitude))
     setCustomRoute(r)
     resetarOpcoesCotacao()
+    if (dados) {
+      marcarNaCotacao((dados.marcados || []).map((v) => v.id))
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dados.data || '')) setCustomDate(dados.data)
+      if (dados.hora) setCustomTime(dados.hora)
+      if (Number(dados.pessoas) > 0) setCustomPeople(Math.min(20, Number(dados.pessoas)))
+      setCustomNotes(dados.observacao || '')
+    }
+    rascunhoCotado.current = dados?.carrinho || null
     setCustomSuccess(false); setCustomError('')
     setMode('custom')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [resetarOpcoesCotacao])
+  }, [resetarOpcoesCotacao, marcarNaCotacao])
 
   // Aba "Translado personalizado", sem a rota que tenha vindo da vitrine.
   const pedirPersonalizado = () => {
@@ -209,8 +221,9 @@ export default function TransfersDesktop() {
   useEffect(() => {
     if (cotacaoAberta.current || !navState?.cotacaoRotaId || !todasRotas.length) return
     const r = todasRotas.find((x) => x.id === navState.cotacaoRotaId)
-    if (r && ehSobCotacao(r)) { cotacaoAberta.current = true; abrirCotacaoDaRota(r) }
-  }, [navState?.cotacaoRotaId, todasRotas, abrirCotacaoDaRota])
+    // Rota com valor também: o veículo escolhido no carrinho não tem preço nela.
+    if (r && (ehSobCotacao(r) || (navState.cotacao && podeCotar))) { cotacaoAberta.current = true; abrirCotacaoDaRota(r, navState.cotacao) }
+  }, [navState, todasRotas, abrirCotacaoDaRota, podeCotar])
 
   // Translado EXCLUSIVO (ex.: helicóptero) sai da lista comum e ganha vitrine
   // própria, como no celular: misturar um trecho de R$ 15.000 com um de R$ 120
@@ -303,6 +316,8 @@ export default function TransfersDesktop() {
   const vehicles = somenteTransporte(
     Array.isArray(vehiclesData) ? vehiclesData : vehiclesData?.vehicles || [],
   ).filter(v => v.is_transfer_allowed !== false && v.is_active !== false)
+  // Sem valor nesta rota: o cliente pede a cotação.
+  const { lista: semValor } = useVeiculosSobCotacao('transfer', rotaEscolhida?.id, region?.id)
 
   // Alta temporada: regras (datas exatas) p/ colorir o calendário em laranja
   // e avisar quando a data escolhida cai dentro de uma delas.
@@ -542,10 +557,12 @@ export default function TransfersDesktop() {
         luggage_count:            0,
         special_notes:            opcoesCotacao.especificar(customNotes),
         ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
+        vehicles:                 opcoesCotacao.pedidos,
       })
       const resposta = await api.requestQuote(pedido)
       conferirCotacaoIdaVolta(pedido, resposta)
       setCustomSuccess(pedido.chave_grupo ? 'ida-volta' : true)
+      if (rotaDaVitrine && rascunhoCotado.current === rotaDaVitrine.id) tirarDoCarrinho(rotaDaVitrine.id)
     } catch (err) {
       setCustomError(err.message || t('transfersPg.quoteError'))
     } finally {
@@ -798,6 +815,11 @@ export default function TransfersDesktop() {
                     ))}
                   </div>
                 </div>
+              )}
+
+              {matched && (
+                <VeiculosSobCotacao key={matched.id} lista={semValor} className="mt-4"
+                  onCotar={v => abrirCotacaoDaRota(matched, { marcados: marcadosParaCotar(v, [], people), data: date, hora: time, pessoas: people, observacao: pickup.trim() ? `Embarque: ${pickup.trim()}` : '' })} />
               )}
 
               {/* Preço */}

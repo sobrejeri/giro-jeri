@@ -324,6 +324,7 @@ export default function Precos() {
         <h2 className="text-base font-semibold text-gray-200">Motor de Preços</h2>
         <p className="text-xs text-gray-500 mt-0.5">
           Linhas = veículos · Colunas = passeios. Clique numa célula para definir ou editar.
+          Célula vazia: o veículo aparece para o cliente sob cotação. Para não oferecer, defina um valor e desative.
           {season && (
             <span className="ml-2 text-amber-400">· Alta temporada: +{season.pct}% ({season.name})</span>
           )}

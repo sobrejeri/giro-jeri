@@ -101,6 +101,9 @@ const comCidade = (item) => (cidadeEscolhida ? { ...item, cidade_id: cidadeEscol
 const naLoja = (body) => (lojaAtual() ? { ...body, loja: lojaAtual() } : body)
 // Cotação na loja só sai com a exclusividade garantida no servidor; sem ela, o
 // pedido iria para a fila de todas as agências.
+// Veículos sem valor de um serviço. Servidor que ainda não tem a lista: nenhum.
+const semValorDe = (servico, regionId) => request(`${servico}/vehicles/cotacao?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`)
+  .then(veiculosDaLoja, (e) => { if (e.status === 404) return []; throw e })
 const cotarNaLoja = async (caminho, body) => {
   if (lojaAberta() && !aceitaCotacao()) throw new Error('Esta loja trabalha com valores fixos. Escolha um serviço da lista ou fale com a agência pelo WhatsApp.')
   if (lojaAberta() && !lojaAberta().pedidosNoApp) throw new Error(`Peça esta cotação pelo WhatsApp: ${lojaAberta().nome} responde por lá.`)
@@ -311,6 +314,8 @@ export const api = {
   },
   // Na loja, os valores e a frota da agência (a tela Preços do painel dela).
   getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`).then(veiculosDaLoja),
+  // Os que fazem o passeio (ou a rota) e não têm valor: o cliente pede a cotação.
+  getTourVehiclesCotacao: (id, regionId) => semValorDe(`/api/tours/${id}`, regionId),
   calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body: naLoja(body) }),
 
   // Transfers
@@ -323,6 +328,7 @@ export const api = {
   // listava todos os de transfer — dava para pedir buggy num trecho aéreo.
   getRouteVehicles:   (routeId, params = {}) =>
     request(`/api/transfers/routes/${routeId}/vehicles?${new URLSearchParams(comLoja(params))}`).then(veiculosDaLoja),
+  getRouteVehiclesCotacao: (routeId, regionId) => semValorDe(`/api/transfers/routes/${routeId}`, regionId),
   calculateTransfer:  (body)        => request('/api/transfers/calculate', { method: 'POST', body: naLoja(body) }),
   transferSurcharge:  (body)        => request('/api/transfers/surcharge', { method: 'POST', body }),
   // Alta temporada (público): regras ativas p/ sinalizar datas no calendário

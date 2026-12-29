@@ -6,6 +6,9 @@ import DateSheet from './DateSheet'
 import { prepararCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import { api } from '../lib/api'
 import { somenteTransporte, somenteServicos } from '../lib/transporte'
+import { lojaAberta } from '../lib/lojaAberta'
+import { ehSobCotacao } from '../lib/sobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
 
 const lista = (r) => Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []
 const frotaValida = (r) => somenteTransporte(lista(r)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
@@ -35,6 +38,11 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     setDataVolta('')
     setHoraVolta('')
   }, [])
+  // Veio de "Cotar": o veículo já chega marcado.
+  const marcar = useCallback((ids) => setEscolha({ veiculos: ids, extras: [] }), [])
+  // Rota com valor: aqui só porque o veículo escolhido não tem preço nela.
+  const comValor = !!rota && !ehSobCotacao(rota)
+  const semValor = useVeiculosSobCotacao('transfer', rota?.id, regionId, ativo)
   const frota = useQuery({
     queryKey: ['transfer-quote-fleet', rota?.id, regionId],
     queryFn: async () => {
@@ -54,7 +62,11 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     queryFn: () => api.getVehicles({ is_active: 'true' }),
     enabled: ativo,
   })
-  const veiculos = rota ? frota.data || [] : frotaValida(adicionais.data)
+  const daFrota = frota.data || []
+  const cotaveis = somenteTransporte(semValor.lista)
+  const veiculos = rota ? (!cotaveis.length ? daFrota
+    : comValor ? [...cotaveis, ...daFrota.filter(v => !cotaveis.some(c => c.id === v.id)).map(v => ({ ...v, temValor: true }))] : cotaveis)
+    : frotaValida(adicionais.data)
     .filter(v => v.is_transfer_allowed === true && v.modal === 'terrestre' && v.requires_opt_in !== true)
   const extras = somenteServicos(lista(adicionais.data)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
   const alternar = (grupo, id) => setEscolha(prev => ({
@@ -82,10 +94,15 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     : rota && !veiculosEscolhidos.length ? 'Escolha o veículo'
       : rota && !voltaValida ? 'Escolha data e horário da volta' : null
   return {
-    pendencia, faltaItem, veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
+    pendencia, faltaItem, marcar, veiculosEscolhidos,
+    // O servidor confere se alguma agência faz a rota com eles.
+    pedidos: rota && cotaveis.length ? veiculosEscolhidos.map(v => ({ vehicle_id: v.id, qty: 1 })) : undefined,
+    // Ida e volta no mesmo pedido: rota sob cotação ou, na loja da agência, qualquer uma.
+    aceitaVolta: !!rota && (!comValor || !!lojaAberta()),
+    veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
     resetar, montarPedido, rota, dataIda, horaIda, idaVolta, setIdaVolta, dataVolta, setDataVolta, horaVolta, setHoraVolta, voltaValida,
     podeCotar: rota ? (veiculosEscolhidos.length > 0 && !frota.isError && voltaValida) : !faltaItem,
-    carregando: rota ? frota.isPending : adicionais.isPending,
+    carregando: rota ? frota.isPending || !semValor.pronto : adicionais.isPending,
     falhou: rota ? frota.isError : adicionais.isError,
     refazer: rota ? frota.refetch : adicionais.refetch,
   }
@@ -98,7 +115,9 @@ function Opcao({ item, ligado, onClick, extra = false }) {
       {item.image_url
         ? <img src={item.image_url} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-gray-50 object-contain" />
         : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand"><Car size={19} /></span>}
-      <span className="min-w-0 flex-1 text-sm font-bold text-gray-900">{item.name}</span>
+      <span className="min-w-0 flex-1 text-sm font-bold text-gray-900">{item.name}
+        {item.temValor && <span className="block text-xs font-normal text-gray-500">Já tem valor: dá para reservar na hora</span>}
+      </span>
       <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-brand">
         {ligado ? <Check size={16} /> : <Plus size={16} />}
         {extra ? (ligado ? 'Incluído' : 'Adicionar') : (ligado ? 'Selecionado' : 'Selecionar')}
@@ -116,7 +135,7 @@ export default function OpcoesCotacaoTranslado({ opcoes }) {
           : opcoes.falhou ? <p className="text-sm text-gray-600">Não foi possível carregar os veículos. <button type="button" className="font-bold text-brand" onClick={() => opcoes.refazer()}>Tentar de novo</button></p>
           : opcoes.veiculos.length ? (
             <details className="rounded-xl border border-gray-200 px-3 py-2">
-              <summary className="min-h-9 cursor-pointer py-2 text-sm font-bold text-gray-800">Escolher veículos <span className="text-brand">({opcoes.veiculos.length})</span></summary>
+              <summary className="min-h-9 cursor-pointer py-2 text-sm font-bold text-gray-800">{opcoes.veiculosEscolhidos.length ? opcoes.veiculosEscolhidos.map(nomeLimpo).join(', ') : 'Escolher veículos'} <span className="text-brand">{opcoes.veiculosEscolhidos.length ? '· Ver todos ' : ''}({opcoes.veiculos.length})</span></summary>
               <div className="space-y-2 pb-1">
                 {opcoes.veiculos.map(v => <Opcao key={v.id} item={v} ligado={opcoes.escolha.veiculos.includes(v.id)} onClick={() => opcoes.alternar('veiculos', v.id)} />)}
               </div>
@@ -141,7 +160,7 @@ export function VoltaCotacaoTranslado({ opcoes }) {
   const minDataVolta = opcoes.dataIda ? parseISO(opcoes.dataIda) : undefined
   return (
     <>
-      {opcoes.rota && <section aria-label="Ida ou ida e volta" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
+      {opcoes.aceitaVolta && <section aria-label="Ida ou ida e volta" className="space-y-2 rounded-2xl border border-gray-100 bg-white p-4">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold text-gray-900">
           <input type="checkbox" checked={opcoes.idaVolta} onChange={e => opcoes.setIdaVolta(e.target.checked)} className="h-5 w-5 accent-orange-600" />
           Incluir volta

@@ -6,7 +6,7 @@
 // "Minhas reservas", e a cotação vira uma reserva normal (service_type='tour').
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { format, startOfDay, isToday, isSameDay, addDays } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -25,7 +25,11 @@ import { useLocaisProximos } from '../lib/locaisProximos'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { aceitaCotacao } from '../lib/lojaAberta'
-import { roteiroFixoDoPasseio } from '../lib/roteiroFixoPasseio'
+import { roteiroDoPasseio, precisaDePartida } from '../lib/roteiroFixoPasseio'
+import { ehSobCotacao } from '../lib/sobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { listaDaCotacao } from '../lib/pedirCotacao'
+import { useCart } from '../contexts/CartContext'
 import { avaliarPrazoCotacaoPasseio } from '../../../api/src/lib/tourQuoteSchedule.js'
 import { TURIVA_WHATSAPP, waSupportLink } from '../lib/support'
 import { CamposContato, CodigoWhatsApp, AvisoWhatsApp, contatoCompleto, pedirCodigo } from '../components/EntrarComWhatsApp'
@@ -58,7 +62,7 @@ function umPorNome(lista) {
 
 // Linha de um veículo com quantidade — mesmo padrão dos translados: "+" quando
 // está fora; "− N +" quando escolhido (dá para pedir 2 buggies, por exemplo).
-function VeiculoLinha({ v, qty, onMais, onMenos }) {
+function VeiculoLinha({ v, qty, onMais, onMenos, nota }) {
   const cap = Number(v.seat_capacity) || 0
   return (
     <div className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all ${qty > 0 ? 'border-brand bg-brand/5' : 'border-gray-200 bg-white'}`}>
@@ -66,6 +70,7 @@ function VeiculoLinha({ v, qty, onMais, onMenos }) {
       <div className="min-w-0 flex-1">
         <p className={`text-[13px] font-bold leading-tight truncate ${qty > 0 ? 'text-brand' : 'text-gray-900'}`}>{v.name}</p>
         {cap > 0 && <p className="text-[11px] text-gray-400 leading-tight mt-0.5">até {cap} {cap === 1 ? 'pessoa' : 'pessoas'}</p>}
+        {nota && <p className="text-[11px] text-gray-500 leading-tight mt-0.5">{nota}</p>}
       </div>
       {qty === 0 ? (
         <button type="button" onClick={onMais} aria-label={`Adicionar ${v.name}`}
@@ -116,30 +121,48 @@ export default function PasseioPersonalizado() {
   const nextId = useRef(1)
   function novaParada() { return { id: nextId.current++, name: '', stopId: null, outro: false } }
 
-  const [origin, setOrigin] = useState('')
-  const [originMeta, setOriginMeta] = useState(null)
+  // Veio de "Cotar" num passeio COM valor: o veículo escolhido não tem preço nele.
+  // Chega com o que a pessoa já tinha preenchido (router state).
+  const [params] = useSearchParams()
+  const passeioId = params.get('passeio')
+  const { state: navState } = useLocation()
+  const vindo = passeioId ? navState?.cotacao : null
+  const partida = vindo?.origem || null
+  const [origin, setOrigin] = useState(partida?.nome || '')
+  const [originMeta, setOriginMeta] = useState(partida?.lat != null ? { lat: partida.lat, lon: partida.lon } : null)
   const [stops, setStops] = useState(() => [novaParada()])
 
   // Passeio SOB COTAÇÃO escolhido na vitrine (?passeio=<id>, migração 128):
   // roteiro do catálogo fixo, sem editor duplicado no formulário. O cliente
   // escolhe veículo, serviços, data e pessoas; a cooperativa recebe o tour_id.
-  const [params] = useSearchParams()
-  const passeioId = params.get('passeio')
   const { data: passeio, isLoading: carregandoPasseio, isError: erroPasseio } = useQuery({
     queryKey:  ['tour', passeioId],
     queryFn:   () => api.getTour(passeioId),
     enabled:   !!passeioId,
     staleTime: 5 * 60_000,
   })
-  const roteiroFixo = useMemo(() => roteiroFixoDoPasseio(passeio), [passeio])
+  const { removeItem: tirarDoCarrinho } = useCart()
+  const comValor = !!passeio?.id && !ehSobCotacao(passeio)
+  const semValor = useVeiculosSobCotacao('tour', passeio?.id, region?.id)
+  const { data: precificados, isLoading: precificadosLoading } = useQuery({
+    queryKey:  ['tour-vehicles', passeioId, region?.id],
+    queryFn:   () => api.getTourVehicles(passeioId, region?.id),
+    enabled:   comValor,
+    staleTime: 5 * 60_000,
+  })
+  const pedePartida = precisaDePartida(passeio)
+  const roteiroFixo = useMemo(
+    () => roteiroDoPasseio(passeio, { nome: origin, lat: originMeta?.lat, lon: originMeta?.lon }),
+    [passeio, origin, originMeta],
+  )
   const [qtdVeiculos, setQtdVeiculos] = useState({})   // id do veículo → quantidade
   const [verVeiculos, setVerVeiculos] = useState(false) // lista de veículos aberta ("Ver tudo")
   const [servicosOn, setServicosOn] = useState({})     // id do serviço (guia) → incluído
   const [vehicleText, setVehicleText] = useState('')   // só se a região não tiver catálogo
-  const [date, setDate] = useState(() => { const d = params.get('data'); return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? new Date(d + 'T00:00:00') : startOfDay(new Date()) })
-  const [time, setTime] = useState('08:00')
+  const [date, setDate] = useState(() => { const d = params.get('data') || vindo?.data; return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? new Date(d + 'T00:00:00') : startOfDay(new Date()) })
+  const [time, setTime] = useState(vindo?.hora || '08:00')
   const [agoraMs, setAgoraMs] = useState(() => Date.now())
-  const [people, setPeople] = useState(() => Math.min(50, Math.max(1, parseInt(params.get('pessoas'), 10) || 2)))
+  const [people, setPeople] = useState(() => Math.min(50, Math.max(1, parseInt(params.get('pessoas') || vindo?.pessoas, 10) || 2)))
   const [notes, setNotes] = useState('')
   // Pedido sem cadastro: nome + WhatsApp, confirmado por código.
   const [contatoNome, setContatoNome] = useState('')
@@ -188,20 +211,37 @@ export default function PasseioPersonalizado() {
   // vai para todas as cooperativas de qualquer forma). Só ativos e liberados
   // para passeio; quem transporta gente vai para "Veículos" e o serviço
   // adicional (guia), para a seção dele — mesmo critério do resto do app.
-  const { data: veiculosData, isLoading: veiculosLoading } = useQuery({
+  const { data: veiculosData, isLoading: catalogoLoading } = useQuery({
     queryKey:  ['vehicles', 'tour-custom'],
     queryFn:   () => api.getVehicles({ is_active: 'true' }),
     staleTime: 5 * 60_000,
   })
+  // Passeio escolhido: os veículos e serviços que fazem ELE. Montagem livre (ou
+  // passeio sem lista própria): o catálogo, como sempre.
+  const doPasseio = useMemo(
+    () => (passeio?.id ? listaDaCotacao(passeio, semValor.lista, precificados || []) : null),
+    [passeio, semValor.lista, precificados],
+  )
+  const veiculosLoading = catalogoLoading || (!!passeioId && (carregandoPasseio || !semValor.pronto || precificadosLoading))
   const catalogo = useMemo(
     () => (Array.isArray(veiculosData) ? veiculosData : (veiculosData?.data || []))
       .filter((v) => v.is_tour_allowed !== false && v.is_active !== false),
     [veiculosData],
   )
-  const veiculos = useMemo(() => umPorNome(somenteTransporte(catalogo)), [catalogo])
+  const veiculos = useMemo(() => (doPasseio ? somenteTransporte(doPasseio) : umPorNome(somenteTransporte(catalogo))), [catalogo, doPasseio])
   // Serviço adicional (o guia): não leva gente, então fica fora da conta de
   // lugares e entra à parte — acompanha qualquer passeio.
-  const servicos = useMemo(() => umPorNome(somenteServicos(catalogo)), [catalogo])
+  const servicos = useMemo(() => (doPasseio ? somenteServicos(doPasseio) : umPorNome(somenteServicos(catalogo))), [catalogo, doPasseio])
+
+  // O que veio marcado de "Cotar", uma vez só, quando a lista chega.
+  const marcou = useRef(false)
+  useEffect(() => {
+    if (marcou.current || veiculosLoading || !vindo?.marcados?.length) return
+    marcou.current = true
+    const de = (lista) => vindo.marcados.filter((m) => lista.some((v) => v.id === m.id))
+    setQtdVeiculos(Object.fromEntries(de(veiculos).map((m) => [m.id, Number(m.qty) || 1])))
+    setServicosOn(Object.fromEntries(de(servicos).map((m) => [m.id, true])))
+  }, [veiculosLoading, veiculos, servicos, vindo])
 
   // O catálogo mudou e algum veículo/serviço escolhido saiu da lista → tira da escolha.
   useEffect(() => {
@@ -323,7 +363,10 @@ export default function PasseioPersonalizado() {
         special_notes: observacoes,
         // Etiqueta do passeio da vitrine (sob cotação), quando veio de um.
         ...(passeio?.id ? { tour_id: passeio.id } : {}),
+        // O servidor confere se alguma agência faz o passeio com eles.
+        ...(doPasseio ? { vehicles: [...escolhidos.map((v) => ({ vehicle_id: v.id, qty: v.qty })), ...servicosEscolhidos.map((s) => ({ vehicle_id: s.id, qty: 1 }))] } : {}),
       })
+      if (vindo?.carrinho && vindo.carrinho === passeio?.id) tirarDoCarrinho(passeio.id)
       // Resumo do que foi pedido, para a tela de "aguardando a Turiva".
       setSuccess({
         titulo:   passeio?.name || 'Passeio personalizado',
@@ -342,6 +385,8 @@ export default function PasseioPersonalizado() {
 
   // Ninguém responde cotação nesta cidade: segue para os serviços com preço.
   if (!aceitaCotacao()) return <Navigate to="/passeios" replace />
+  // Passeio com valor e nenhum veículo sob cotação: reserva na hora, na página dele.
+  if (comValor && semValor.pronto && !semValor.lista.length && !success) return <Navigate to={`/passeios/${passeio.id}`} replace />
 
   return (
     <div className="min-h-full pb-28 bg-gray-50 lg:bg-transparent">
@@ -353,7 +398,7 @@ export default function PasseioPersonalizado() {
             aria-label="Voltar">
             <ChevronLeft size={20} className="text-gray-700" />
           </button>
-          <h1 className="font-giro font-semibold text-[20px] text-gray-900 tracking-wide">Montar meu passeio</h1>
+          <h1 className="font-giro font-semibold text-[20px] text-gray-900 tracking-wide">{comValor ? 'Pedir cotação' : 'Montar meu passeio'}</h1>
         </div>
       </header>
 
@@ -377,7 +422,7 @@ export default function PasseioPersonalizado() {
                   <p className="text-[11px] text-gray-500 leading-snug mt-0.5">
                     {passeio.short_description?.trim() || (loja ? 'Roteiro definido.' : 'Roteiro definido. Você recebe o valor pelo WhatsApp.')}
                   </p>
-                  {!passeio.meeting_point_name && (
+                  {!comValor && !passeio.meeting_point_name && (
                     <p className="text-[11px] text-gray-400 mt-1">{loja ? 'Ponto de partida a combinar com a agência.' : 'Ponto de partida a combinar com a Turiva.'}</p>
                   )}
                 </div>
@@ -387,7 +432,7 @@ export default function PasseioPersonalizado() {
             <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-3">
               <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[12px] text-amber-700 leading-relaxed">
-                {loja ? `Monte seu roteiro. ${loja.nome} envia o valor e você decide se aceita.` : roteiroFixo
+                {comValor ? `Escolha os detalhes. ${loja ? loja.nome : 'A Turiva'} envia o valor e você decide se aceita.` : loja ? `Monte seu roteiro. ${loja.nome} envia o valor e você decide se aceita.` : roteiroFixo
                   ? 'Escolha os detalhes do passeio. A Turiva envia a proposta pelo WhatsApp oficial, sem compromisso.'
                   : passeioId
                     ? (carregandoPasseio ? 'Carregando o passeio selecionado…' : 'Confira se o passeio está disponível para cotação.')
@@ -450,6 +495,18 @@ export default function PasseioPersonalizado() {
               </section>
             )}
 
+            {/* Passeio com valor e sem embarque fixo: de onde o cliente sai. */}
+            {pedePartida && (
+              <section className="bg-white rounded-2xl border border-gray-100 relative overflow-visible">
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">Onde buscamos você?</p>
+                <div className="px-4 pb-4">
+                  <PlaceInput value={origin} onChange={setOrigin} onPick={setOriginMeta}
+                    placeholder="Nome da pousada ou endereço" dotClass="bg-brand"
+                    sugestoes={{ tipo: 'proximos', ...proximos }} />
+                </div>
+              </section>
+            )}
+
             {/* Veículos — catálogo da plataforma, com quantidade */}
             <section className="bg-white rounded-2xl border border-gray-100">
               <div className="flex items-baseline justify-between px-4 pt-3 pb-2">
@@ -472,6 +529,7 @@ export default function PasseioPersonalizado() {
                       <div className="space-y-2">
                         {veiculos.map((v) => (
                           <VeiculoLinha key={v.id} v={v} qty={qtdVeiculos[v.id] || 0}
+                            nota={comValor && !v.sob_cotacao ? 'Já tem valor: dá para reservar na hora' : null}
                             onMais={() => mudarQtd(v.id, 1)} onMenos={() => mudarQtd(v.id, -1)} />
                         ))}
                       </div>
@@ -696,6 +754,7 @@ export default function PasseioPersonalizado() {
                     : !temItem ? 'Selecione um veículo ou um serviço adicional para continuar.'
                     : !token && !contatoCompleto(contatoNome, contatoTel) ? 'Informe seu nome e WhatsApp para receber a cotação.'
                     : !prazo.ok ? prazo.error
+                    : pedePartida && !roteiroFixo ? 'Informe onde buscamos você para pedir a cotação.'
                     : passeioId && !roteiroFixo ? 'Aguarde o carregamento do passeio para pedir a cotação.'
                     : 'Informe o ponto de partida para pedir a cotação.'}
                 </p>

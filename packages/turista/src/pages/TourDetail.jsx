@@ -12,6 +12,9 @@ import { PageSpinner } from '../components/ui/Spinner'
 import Card from '../components/ui/Card'
 import OriginPicker from '../components/OriginPicker'
 import ServicosAdicionais from '../components/ServicosAdicionais'
+import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import { temEmbarqueFixo } from '../lib/embarqueFixo'
 import TourReviews from '../components/TourReviews'
 import { useMoeda } from '../lib/moeda'
@@ -209,6 +212,8 @@ export default function TourDetail() {
   const vehicles = useMemo(() => somenteTransporte(vehiclesData || []), [vehiclesData])
   // Guia, fotógrafo: à parte, liga ou desliga, um por passeio e só com preço.
   const servicos = useMemo(() => somenteServicos(vehiclesData || []).filter(s => priceOf(s) > 0), [vehiclesData])
+  // Sem valor neste passeio: o cliente pede a cotação.
+  const { lista: semValor, pronto: semValorLido } = useVeiculosSobCotacao('tour', id, region?.id, mode === 'private')
 
   useEffect(() => {
     if (!tour) return
@@ -242,6 +247,12 @@ export default function TourDetail() {
   const aplicarSugestao = () => setCart(c => ({ ...Object.fromEntries(servicos.filter(s => c[s.id]).map(s => [s.id, 1])), [suggestion.vehicle.id]: suggestion.qty }))
 
   const regionId = tour?.regions?.id || tour?.region_id
+
+  const cotar = (v) => abrirCotacao(navigate, 'tour', id, {
+    marcados: marcadosParaCotar(v, cartItems.map(({ vehicle, qty }) => ({ id: vehicle.id, qty, servico: vehicle.is_transport === false })), people),
+    pessoas: people,
+    origem: origin && !embarqueFixo ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null,
+  })
 
   function handleContinue() {
     if (!token) {
@@ -618,7 +629,7 @@ export default function TourDetail() {
                   </div>
                 )}
 
-                {vehiclesLoaded && sortedVehicles.length === 0 && (
+                {vehiclesLoaded && semValorLido && sortedVehicles.length === 0 && semValor.length === 0 && (
                   <div className="bg-gray-50 border border-gray-100 rounded-xl px-3 py-4 text-center">
                     <p className="text-[12px] text-gray-500">{t('tourDetailPg.noVehicles')}</p>
                   </div>
@@ -649,6 +660,8 @@ export default function TourDetail() {
                     onToggle={s => setCart(c => ({ ...c, [s.id]: c[s.id] ? 0 : 1 }))}
                   />
                 )}
+
+                <VeiculosSobCotacao lista={semValor} onCotar={cotar} />
 
                 {cartHasItems && (
                   <div className={`rounded-xl p-3 border ${cartCapacity >= people ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>

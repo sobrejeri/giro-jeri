@@ -5,6 +5,8 @@
 // veiculo_id vazio = valor por pessoa do passeio compartilhado.
 //   • serviço da Turiva: grava em agencia_precos e vale só na loja dela e no balcão.
 //     preco vazio e ligado = volta ao preço da Turiva;
+//   • sem valor nenhum: no plano Completo o veículo sai sob cotação (`cotacao` no
+//     serviço). preco vazio e desligado = "não faço": some até da cotação;
 //   • serviço que ela criou: é o preço dele (vehicle_pricing_rules), em todo lugar.
 import { Router } from 'express';
 import { z } from 'zod';
@@ -14,6 +16,7 @@ import { foraDaLoja, passeiosDaLoja } from '../services/lojaPedidos.js';
 import { filtrarRotasDaRegiao } from '../services/regionScope.js';
 import { PESSOA, precosDaLoja, precosLiberados, serve } from '../services/precosAgencia.js';
 import { lerTudo } from '../services/escolhas.js';
+import { semCotacao as planoSemCotacao } from '../services/mensalidade.js';
 import { veiculosUsaveis } from './agencyCatalog.js';
 
 export const precosDaAgencia = Router();
@@ -60,18 +63,20 @@ precosDaAgencia.use(async (req, res, next) => { try {
 } catch (e) { next(e); } });
 
 async function painel(agencia) {
-  const [{ passeios, rotas }, veiculos, liberado, categorias] = await Promise.all([
+  const [{ passeios, rotas }, veiculos, liberado, categorias, soFixos] = await Promise.all([
     servicosDaAgencia(agencia), veiculosUsaveis(agencia), precosLiberados(),
-    lerTudo(() => supabase.from('categories').select('*')),
+    lerTudo(() => supabase.from('categories').select('*')), planoSemCotacao(agencia),
   ]);
   const [t, r] = await Promise.all([precosDaLoja('tour', passeios.map((x) => x.id), { agencia }), precosDaLoja('transfer', rotas.map((x) => x.id), { agencia })]);
   const cat = new Map(categorias.map((c) => [c.id, c])), naFrota = new Set(veiculos.map((v) => v.id)), celulas = [];
   const servicos = [...passeios.map((x) => [x, t.get(x.id), 'tour']), ...rotas.map((x) => [x, r.get(x.id), 'transfer'])].filter(([, item]) => item).map(([x, item, tipo]) => {
     if (tipo === 'tour' && x.is_shared_enabled) celulas.push({ s: x.id, v: PESSOA, turiva: item.pessoa_turiva, meu: item.pessoa_minha, ativo: true });
     for (const [v, e] of item.veiculos) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: e.turiva, meu: e.meu, ativo: e.ativo });
+    for (const v of item.naoFaz) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: null, meu: null, ativo: false });
     const c = tipo === 'tour' ? cat.get(x.category_id) : null;
     return { id: x.id, tipo, nome: tipo === 'tour' ? x.name : `${x.origin_name} → ${x.destination_name}`, proprio: item.propria, categoria: c?.name || null, categoria_id: c?.id || null,
-      modal: item.servico.modal || null, por_pessoa: tipo === 'tour' && x.is_shared_enabled === true, em_analise: item.propria && x.approval_status !== 'approved' };
+      modal: item.servico.modal || null, por_pessoa: tipo === 'tour' && x.is_shared_enabled === true, em_analise: item.propria && x.approval_status !== 'approved',
+      cotacao: !soFixos && liberado && !(tipo === 'tour' && x.is_private_enabled === false), sem_cotacao: [...item.turivaTirou] };
   });
   return {
     available: true, proprios_liberado: liberado, servicos, celulas,
@@ -84,10 +89,8 @@ precosDaAgencia.get('/', rota(async (req, res) => { res.json(await painel(req.us
 // ── Gravar ──────────────────────────────────────────────────────────────────
 const chave = (l) => `${l.service_type}:${l.service_id}:${l.vehicle_id || PESSOA}`;
 
-/** Serviços da Turiva: a linha da agência. Sem valor e ligado = apaga a linha. */
-async function gravarNosDaTuriva(agencia, itens) {
-  if (!itens.length) return;
-  if (!await precosLiberados()) throw erro(503, 'Os preços próprios nos serviços da Turiva ainda não foram liberados. Avise a Turiva.');
+/** A linha da agência em cada combinação. Sem valor e ligado = apaga a linha. */
+async function gravarLinhas(agencia, itens) {
   const linhas = itens.map((i) => ({ operator_id: agencia, service_type: i.tipo, service_id: i.servico_id, vehicle_id: i.veiculo_id, preco: i.preco, ativo: i.ativo }));
   for (let tentativa = 0; ; tentativa++) {
     const ids = [...new Set(linhas.map((l) => l.service_id))], existe = new Map();
@@ -149,7 +152,7 @@ precosDaAgencia.put('/', rota(async (req, res) => {
   const ids = (tipo) => itens.filter((i) => i.tipo === tipo).map((i) => i.servico_id);
   for (const i of itens) if (!vende[i.tipo].has(i.servico_id)) throw erro(404, 'Este serviço não está ligado na sua agência. Ligue em Serviços e tente de novo.');
   const [t, r] = await Promise.all([precosDaLoja('tour', ids('tour'), { agencia }), precosDaLoja('transfer', ids('transfer'), { agencia })]);
-  const turiva = [], proprios = new Map();
+  const turiva = [], proprios = new Map(), liberado = await precosLiberados();
   for (const i of itens) {
     const item = (i.tipo === 'tour' ? t : r).get(i.servico_id);
     if (!i.veiculo_id) {
@@ -160,13 +163,14 @@ precosDaAgencia.put('/', rota(async (req, res) => {
       if (!v) throw erro(400, 'Um dos veículos não está disponível para a sua agência.');
       if (!serve(v, i.tipo, item.servico.modal, agencia)) throw erro(400, `"${v.name}" não combina com este serviço.`);
       if (!item.propria && v.owner_operator_id && v.approval_status !== 'approved' && i.preco != null) throw erro(409, `"${v.name}" ainda está em análise. Depois de aprovado, defina o valor dele.`);
-      // Desligar o que não tem preço nenhum é o mesmo que não ter.
-      if (i.preco == null && !i.ativo && item.veiculos.get(i.veiculo_id)?.turiva == null) i.ativo = true;
     }
     if (item.propria) proprios.set(i.servico_id, [...(proprios.get(i.servico_id) || []), i]);
     else turiva.push(i);
   }
-  await gravarNosDaTuriva(agencia, turiva);
+  if (turiva.length && !liberado) throw erro(503, 'Os preços próprios nos serviços da Turiva ainda não foram liberados. Avise a Turiva.');
+  // No que ela criou o valor fica no próprio serviço; aqui só o "não faço".
+  const naoFaco = liberado ? [...proprios.values()].flat().filter((i) => i.veiculo_id).map((i) => ({ ...i, preco: null, ativo: i.preco != null || i.ativo })) : [];
+  if (turiva.length || naoFaco.length) await gravarLinhas(agencia, [...turiva, ...naoFaco]);
   for (const [id, seus] of proprios) await gravarNoProprio(agencia, seus[0].tipo, (seus[0].tipo === 'tour' ? t : r).get(id), seus, porId);
   res.json(await painel(agencia));
 }));

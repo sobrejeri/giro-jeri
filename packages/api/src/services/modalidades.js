@@ -138,13 +138,16 @@ export async function modaisSemQuemFaca(cidade, paradas, db = supabase) {
   const [primeira, ...outras] = (await agenciasDaCidade(cidade, paradas, db)).map((a) => a.semMeio());
   return new Set([...(primeira || [])].filter((m) => outras.every((o) => o.has(m))));
 }
-// Alguma agência da cidade faz todos estes meios e não desligou o serviço? Cidade
-// sem agência é outra regra (exigirAgencia).
-function alguemFaz(agencias, meios, servico) {
-  if (!agencias.length) return true;
+// As agências da cidade que fazem todos estes meios e não desligaram o serviço.
+function queFazem(agencias, meios, servico) {
   const lista = [...meios];
-  return agencias.some((a) => { const sem = a.semMeio(lista.length > 1); return !lista.some((m) => sem.has(m)) && !(servico?.service_id && a.desligado(servico)); });
+  return agencias.filter((a) => { const sem = a.semMeio(lista.length > 1); return !lista.some((m) => sem.has(m)) && !(servico?.service_id && a.desligado(servico)); });
 }
+// Alguma faz? Cidade sem agência é outra regra (exigirAgencia).
+const alguemFaz = (agencias, meios, servico) => !agencias.length || queFazem(agencias, meios, servico).length > 0;
+/** Os ids das agências em dia da cidade que fazem este serviço. */
+export const agenciasQueFazem = async (cidade, meios, servico, paradas, db = supabase) =>
+  queFazem(await agenciasDaCidade(cidade, paradas, db), meios, servico).map((a) => a.id);
 
 /**
  * Tira da vitrine oficial o serviço da Turiva que ninguém da cidade faz (pelo meio ou

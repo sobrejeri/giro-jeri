@@ -11,17 +11,22 @@ export function combina(v, s) {
   return !s.modal || !v.modal || s.modal === v.modal
 }
 
-/** 'nao' (não combina) · 'vazia' · 'desligada' · 'minha' (valor da agência) · 'turiva'. */
+// Sem valor, no plano Completo: o cliente pede a cotação. Veículo em análise e o que
+// a Turiva tirou deste serviço ficam de fora.
+const cota = (v, s) => !!s.cotacao && v.id !== PESSOA && !v.em_analise && !(s.sem_cotacao || []).includes(v.id)
+
+/** 'nao' (não combina) · 'vazia' · 'cotacao' (sem valor, sai sob cotação) · 'desligada'
+ *  · 'minha' (valor da agência) · 'turiva'. */
 export function estadoDaCelula(c, v, s) {
   if (!combina(v, s)) return 'nao'
-  if (!c) return 'vazia'
+  if (!c) return cota(v, s) ? 'cotacao' : 'vazia'
   if (!c.ativo) return 'desligada'
   return c.meu != null ? 'minha' : c.turiva != null ? 'turiva' : 'vazia'
 }
 export const valorDaCelula = (c) => c?.meu ?? c?.turiva ?? null
 
 export function resumoDaGrade(veiculos, servicos, mapa) {
-  const r = { total: 0, minha: 0, turiva: 0, vazia: 0, desligada: 0 }
+  const r = { total: 0, minha: 0, turiva: 0, vazia: 0, cotacao: 0, desligada: 0 }
   for (const v of veiculos) for (const s of servicos) { const e = estadoDaCelula(mapa.get(chaveCelula(s.id, v.id)), v, s); if (e !== 'nao') { r.total++; r[e]++ } }
   return r
 }
@@ -32,6 +37,7 @@ export function itemParaSalvar(s, v, c, { valor, ativo }) {
   // Ficou no valor da Turiva: não vira valor próprio, para acompanhar os reajustes dela.
   const igual = !s.proprio && c?.meu == null && c?.turiva != null && valor === c.turiva
   const item = { ...base, preco: igual ? null : valor, ativo }
+  if (!c && item.preco == null && ativo) return null
   if (c && item.preco === (c.meu ?? null) && ativo === c.ativo) return null
   return item
 }

@@ -5,6 +5,7 @@
 // da loja dela e o que ela já aceitou. Falha de leitura nunca esconde pedido.
 import { supabase } from '../supabase.js';
 import { agenciasPorEscolha, donosDosServicos, preferenciasDa } from './escolhas.js';
+import { semOsVeiculos } from './frotaDaCotacao.js';
 import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { servicosDoOperador } from './prioridadeAgencia.js';
 
@@ -90,7 +91,8 @@ export async function reservasDesligadas(reservas, operatorId, db = supabase, { 
 
 // O mesmo para as cotações. Set(cotacao.id). Sob medida (sem passeio nem rota do
 // catálogo) não tem chave em Serviços: segue só a modalidade (quem só voa não
-// recebe pedido de buggy). O que ela já respondeu fica. Na ida e volta, só a ida
+// recebe pedido de buggy). No serviço que tem valor, o pedido é por causa do veículo:
+// quem não trabalha com ele também não recebe. O que ela já respondeu fica. Na ida e volta, só a ida
 // guarda a rota: a volta acompanha.
 export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
   const [service_type, tabela, coluna, mais] = tipo === 'passeio' ? ['tour', 'tour_quotes', 'tour_id', ', vehicle_type'] : ['transfer', 'transfer_quotes', 'route_id', ''];
@@ -99,16 +101,17 @@ export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
   try {
     const [off, ...semMeios] = await Promise.all([desligadosDe(operatorId, db), modaisDesligados([operatorId], db), modaisDesligados([operatorId], db, { exclusivos: false })]);
     const [semMeio, desligou] = semMeios.map((m) => m.get(operatorId));
-    if (!semMeio && ![...off].some((k) => k.startsWith(service_type))) return new Set();
     const pares = tipo === 'passeio' ? [] : await trechosDoGrupo(lista, db);
-    const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, ${coluna}${mais}`).in('id', l)))
-      .map((q) => ({ id: q.id, dela: q.quoted_by_user_id === operatorId, service_type, service_id: q[coluna], vehicle_type: q.vehicle_type }));
+    const cotacoes = (await emLotes(unicos([...lista, ...pares.map((p) => p.quote_id)]), (l) => db.from(tabela).select(`id, quoted_by_user_id, special_notes, ${coluna}${mais}`).in('id', l)))
+      .map((q) => ({ id: q.id, dela: q.quoted_by_user_id === operatorId, service_type, service_id: q[coluna], vehicle_type: q.vehicle_type, special_notes: q.special_notes }));
     const grupo = new Map(pares.map((p) => [p.quote_id, p.group_id])), rotaDoGrupo = new Map(cotacoes.filter((q) => q.service_id && grupo.has(q.id)).map((q) => [grupo.get(q.id), q.service_id]));
     for (const q of cotacoes) q.service_id ||= rotaDoGrupo.get(grupo.get(q.id));
+    const semVeiculo = await semOsVeiculos(cotacoes, [operatorId], db);
+    if (!semVeiculo.size && !semMeio && ![...off].some((k) => k.startsWith(service_type))) return new Set();
     const meios = semMeio ? await modaisDasCotacoes(cotacoes, db) : new Map();
     // Pedido combinado (buggy + helicóptero): a falta de liberação do voo não conta.
     const naoFaz = (pedidos) => [...(pedidos || [])].some((m) => (pedidos.size > 1 ? desligou : semMeio)?.has(m));
-    const candidatas = cotacoes.filter((q) => (q.service_id && off.has(chave(q))) || naoFaz(meios.get(q.id)));
+    const candidatas = cotacoes.filter((q) => (q.service_id && off.has(chave(q))) || naoFaz(meios.get(q.id)) || semVeiculo.get(q.id)?.has(operatorId));
     if (!candidatas.length) return new Set();
     const minhas = await servicosDoOperador(operatorId, candidatas, db);
     const desligadas = new Set(candidatas.filter((q) => !minhas.has(q.service_id)).map((q) => q.id));

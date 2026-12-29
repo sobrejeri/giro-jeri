@@ -2,6 +2,7 @@ import { comCotacao, semBloqueadas } from './mensalidade.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from './sharedTourAgendaRouting.js';
 import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { abertosDoPedido, quemDesligou, quemDesligouReserva } from './servicoDesligado.js';
+import { semOsVeiculos } from './frotaDaCotacao.js';
 
 // ── fleet.js ────────────────────────────────────────────
 // Elegibilidade de operadores por FROTA.
@@ -508,7 +509,7 @@ async function agenciasDosModais(supabase, meios) {
 
 // Quem recebe pedido de cotação do site oficial: os do modal, menos quem está no
 // plano Essencial (trabalha só com valores fixos) e quem desligou o passeio ou a
-// rota em Serviços. `servico`: { service_type, service_id, vehicle_type }; sob medida
+// rota em Serviços. `servico`: { service_type, service_id, vehicle_type, special_notes }; sob medida
 // não tem service_id. O meio é o do serviço (ou dos veículos pedidos); sem nenhum
 // dos dois, vale `modalSlug`.
 export async function operadoresDaCotacao(supabase, modalSlug, servico = null) {
@@ -518,7 +519,9 @@ export async function operadoresDaCotacao(supabase, modalSlug, servico = null) {
   if (!servico?.region_id) return [];
   const meios = servico.service_id || servico.vehicle_type
     ? await modaisDasCotacoes([{ ...servico, id: 'pedido' }], supabase).then((m) => [...m.get('pedido')], () => [modalSlug]) : [modalSlug];
-  const ops = menos(await comCotacao(await agenciasDosModais(supabase, meios.filter(Boolean)), supabase), await quemDesligou([servico], supabase));
+  const doMeio = menos(await comCotacao(await agenciasDosModais(supabase, meios.filter(Boolean)), supabase), await quemDesligou([servico], supabase));
+  // Serviço com valor pedido para um veículo sem valor: só quem trabalha com ele.
+  const ops = menos(doMeio, (await semOsVeiculos([{ ...servico, id: 'pedido' }], doMeio.map((o) => o.id), supabase)).get('pedido') || new Set());
   try {
     const mapa = await operatorRegionSets(supabase, ops.map(o => o.id));
     return ops.filter(o => operatorServesRegion(mapa?.get(o.id), servico.region_id));

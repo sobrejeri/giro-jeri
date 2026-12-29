@@ -564,7 +564,7 @@ export async function notifyOperatorsNewQuote(supabase, quote) {
   // o da rota da vitrine ou, no personalizado, de rua: o operador que só voa não
   // deve receber pedido de buggy, nem o de buggy o de voo.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id, region_id: quote.region_id })
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'transfer', service_id: quote.route_id, region_id: quote.region_id, special_notes: quote.special_notes })
 
   if (!operators?.length) return { skipped: true }
 
@@ -626,7 +626,7 @@ export async function notifyOperatorsNewTourQuote(supabase, quote) {
   if (cotacaoPrivadaAtiva()) return notifyPrivateAdminQuote(supabase, quote, 'Passeio')
   // O corte é o meio do passeio ou dos veículos pedidos; sem nenhum, é de rua.
   const { operadoresDaCotacao } = await import('./fleet.js')
-  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, region_id: quote.region_id })
+  const operators = await operadoresDaCotacao(supabase, MODAL_DA_COTACAO, { service_type: 'tour', service_id: quote.tour_id, vehicle_type: quote.vehicle_type, special_notes: quote.special_notes, region_id: quote.region_id })
   if (!operators?.length) return { skipped: true }
   const rota = roteiroTexto(quote, { marcarOutro: true })
   const data = quote.service_date

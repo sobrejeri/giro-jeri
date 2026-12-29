@@ -2,6 +2,9 @@ import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado } from '../lib/lojaAbe
 import SinalDaLoja from '../components/SinalDaLoja'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import ServicosAdicionais from '../components/ServicosAdicionais'
+import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
+import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -189,6 +192,8 @@ function ModoCard({ item, onChange }) {
    tudo está preenchido E os veículos comportam o grupo. */
 function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { region } = useRegion()
   const isTransfer = item.kind === 'transfer'
   const [dateIso, setDateIso]   = useState(item.dateIso || '')
   const [time, setTime]         = useState(item.time || '')
@@ -267,7 +272,11 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     () => (tourVehiclesData || []).filter((v) => v.is_transport !== false),
     [tourVehiclesData],
   )
-  const needAll = !isTransfer && tvFetched && transporteDoPasseio.length === 0
+  // Os que fazem o serviço e não têm valor saem por cotação, nunca por R$ 0: a
+  // lista geral só entra quando também não há nenhum desses.
+  const { lista: semValor, pronto: semValorLido } = useVeiculosSobCotacao(isTransfer ? 'transfer' : 'tour', item.id, region?.id || item.region_id, !compartilhado)
+  const cotaveis = semValor.some((v) => v.is_transport !== false)
+  const needAll = !isTransfer && tvFetched && transporteDoPasseio.length === 0 && semValorLido && !cotaveis
   const { data: allVehiclesData } = useQuery({
     queryKey: ['cart-edit-all-vehicles'],
     queryFn:  () => api.getVehicles({ is_active: 'true' }),
@@ -295,7 +304,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     }
     // Serviço só com o preço do passeio (matriz ou preço padrão do serviço): na
     // lista geral não há preço, e ele sairia por R$ 0.
-    const transporte = transporteDoPasseio.length ? transporteDoPasseio : all.filter((v) => v.is_transport !== false)
+    const transporte = transporteDoPasseio.length || !needAll ? transporteDoPasseio : all.filter((v) => v.is_transport !== false)
     const servicos = (tourVehiclesData || []).filter((v) => v.is_transport === false)
     return [...transporte, ...servicos]
       .filter((v) => v.is_tour_allowed !== false && v.is_private_allowed !== false && v.is_active !== false)
@@ -303,17 +312,19 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
         const servico = v.is_transport === false
         return { id: v.id, name: v.name, price: Number(v.base_price) || 0, cap: servico ? null : (v.seat_capacity || null), image_url: v.image_url || null, servico }
       })
-  }, [isTransfer, tourVehiclesData, transporteDoPasseio, routeVehiclesData, allVehiclesData, unitPrice])
+  }, [isTransfer, tourVehiclesData, transporteDoPasseio, routeVehiclesData, allVehiclesData, unitPrice, needAll])
 
   // Preenche capacidade/preço que faltarem nos veículos já escolhidos. Também
   // reconhece o guia escolhido como veículo num rascunho antigo: vira serviço
   // (sem lugar, um por passeio).
   useEffect(() => {
-    if (!available.length && !(isTransfer && rvFetched)) return
+    if (!available.length && !(isTransfer && rvFetched) && !semValor.length) return
     setVehicles((prev) => prev
       // Em translados, veículo retirado da matriz da rota não pode continuar
       // no carrinho com um preço antigo salvo no localStorage.
       .filter((v) => !isTransfer || !rvFetched || available.some((a) => a.id === v.id))
+      // Perdeu o valor: agora só por cotação.
+      .filter((v) => !semValor.some((s) => s.id === v.id))
       .map((v) => {
         const src = available.find((a) => a.id === v.id)
         if (!src) return v
@@ -326,7 +337,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
           ...(src.servico && v.qty > 1 ? { qty: 1 } : {}),
         }
       }))
-  }, [available, isTransfer, rvFetched])
+  }, [available, isTransfer, rvFetched, semValor])
 
   // Passeio de modo único (o voo panorâmico só existe compartilhado): alinha o
   // rascunho ao que ele realmente aceita, senão sairia com modo e valor errados.
@@ -367,6 +378,16 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     const fits = pool.filter((v) => v.cap >= deficit).sort((a, b) => a.cap - b.cap)
     return fits[0] || pool.sort((a, b) => b.cap - a.cap)[0]
   }, [capacityOk, capsKnown, people, capacity, transportes, extras])
+
+  // Sem valor: sai do carrinho para o pedido de cotação, com o que já foi
+  // preenchido. Rascunho sem veículo escolhido sai do carrinho quando o pedido vai.
+  function cotar(v) {
+    abrirCotacao(navigate, isTransfer ? 'transfer' : 'tour', item.id, {
+      marcados: marcadosParaCotar(v, vehicles, people), data: dateIso, hora: time, pessoas: people,
+      origem: originText.trim() ? { nome: originText.trim(), lat: originGeo?.lat ?? null, lon: originGeo?.lon ?? null } : null,
+      ...(transportes.some((x) => x.qty > 0) ? {} : { carrinho: item.id }),
+    })
+  }
 
   function addVehicle(a) {
     setVehicles((prev) => {
@@ -703,9 +724,9 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
                         )}
                       </div>
                     )}
-                    {!available.some((a) => !a.servico) && transportes.length === 0 && (
+                    {!available.some((a) => !a.servico) && transportes.length === 0 && !cotaveis && (
                       <p className="mt-2 text-[12px] text-gray-500 leading-snug">
-                        {(isTransfer ? !rvFetched : !tvFetched)
+                        {(isTransfer ? !rvFetched : !tvFetched) || !semValorLido
                           ? t('cartPg.editSheet.vehiclesLoading')
                           : t('cartPg.editSheet.vehiclesNone')}
                       </p>
@@ -750,6 +771,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
                 {!compartilhado && (
                   <ServicosAdicionais lista={servicosLista} escolhido={servicoEscolhido} onToggle={toggleServico} />
                 )}
+                {!compartilhado && <VeiculosSobCotacao lista={semValor} onCotar={cotar} />}
 
                 <button
                   onClick={() => commit()}
@@ -971,9 +993,9 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
             {/* A frota agora vem da rota/passeio, então "lista vazia" virou um
                 desfecho possível — e sem aviso o cliente ficaria olhando um
                 campo obrigatório sem nenhuma opção e sem saber por quê. */}
-            {!available.some((a) => !a.servico) && transportes.length === 0 && (
+            {!available.some((a) => !a.servico) && transportes.length === 0 && !cotaveis && (
               <p className="mt-2 text-[12px] text-gray-500 leading-snug">
-                {(isTransfer ? !rvFetched : !tvFetched)
+                {(isTransfer ? !rvFetched : !tvFetched) || !semValorLido
                   ? t('cartPg.editSheet.vehiclesLoading')
                   : t('cartPg.editSheet.vehiclesNone')}
               </p>
@@ -1019,6 +1041,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
           {(!focus || focus === 'vehicle') && !compartilhado && (
             <ServicosAdicionais lista={servicosLista} escolhido={servicoEscolhido} onToggle={toggleServico} />
           )}
+          {(!focus || focus === 'vehicle') && !compartilhado && <VeiculosSobCotacao lista={semValor} onCotar={cotar} />}
         </div>
 
         <div className={inline ? 'px-3 py-3 mt-2 border-t border-gray-100 space-y-2' : 'px-5 py-4 border-t border-gray-100 pb-[max(16px,env(safe-area-inset-bottom))] space-y-2 shrink-0'}>

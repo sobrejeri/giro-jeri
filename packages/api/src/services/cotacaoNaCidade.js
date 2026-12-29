@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 import { agenciasParadas } from './catalogoAgencia.js';
 import { agenciasSemCotacao } from './mensalidade.js';
 import { donosDosServicos } from './escolhas.js';
-import { exigirQuemFaca, modaisDasCotacoes } from './modalidades.js';
+import { agenciasQueFazem, exigirQuemFaca, modaisDasCotacoes } from './modalidades.js';
 import { exigirAgencia, temAgencia } from './regionScope.js';
 
 const naoRespondem = async () => (await Promise.all([agenciasParadas(), agenciasSemCotacao()])).flat();
@@ -17,6 +17,8 @@ export async function exigirQuemFacaCotacao(cidade, servico) {
   const dono = servico?.service_id ? await donosDosServicos([servico]).catch(() => new Map([[1, 1]])) : new Map();
   await exigirQuemFaca([{ cidade, meios, servico: dono.size ? null : servico }], naoRespondem);
 }
+/** Quem responderia, na cidade, a cotação deste serviço da Turiva: [id]. */
+export const quemCota = (cidade, servico, meio) => agenciasQueFazem(cidade, [meio].filter(Boolean), servico, naoRespondem);
 
 /** Tira da vitrine da cidade o serviço sob cotação que ninguém responderia. */
 export async function semCotacaoOrfa(linhas, cidade) {

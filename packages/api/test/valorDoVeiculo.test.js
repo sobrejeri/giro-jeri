@@ -34,7 +34,7 @@ test('grade: que linha serve a que coluna', () => {
 test('grade: situação e contagem', () => {
   const m = mapaDeCelulas([{ s: 's', v: 'b', turiva: 500, meu: 600, ativo: true }, { s: 's', v: 'g', turiva: 150, meu: null, ativo: true }, { s: 'r', v: 'b', turiva: 200, meu: null, ativo: false }])
   assert.equal(estadoDaCelula(m.get('s:b'), buggy, passeio), 'minha'); assert.equal(estadoDaCelula(m.get('s:g'), guia, passeio), 'turiva'); assert.equal(estadoDaCelula(m.get('r:b'), buggy, rota), 'desligada')
-  assert.deepEqual(resumoDaGrade([pessoa, buggy, guia, heli], [passeio, rota], m), { total: 4, minha: 1, turiva: 1, vazia: 1, desligada: 1 })
+  assert.deepEqual(resumoDaGrade([pessoa, buggy, guia, heli], [passeio, rota], m), { total: 4, minha: 1, turiva: 1, vazia: 1, cotacao: 0, desligada: 1 })
 })
 test('grade: o que vai para o servidor', () => {
   const t = { turiva: 500, meu: null, ativo: true }

@@ -32,7 +32,9 @@ function banco({ prefs = PREFS, pacote = 'completo', erros = {}, semDono = false
 const naLoja = async (id, opcoes) => (await passeiosDaLoja(id, opcoes)).filter((t) => t.na_loja).map((t) => t.id)
 
 test('fora da loja: o que foi desligado em Serviços e o veículo restrito sem liberação', async () => {
-  assert.deepEqual(await foraDaLoja('ag', banco()), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [] })
+  // Sem nenhum veículo com valor: no Completo o passeio fica, sob cotação ('c' está desligado em Serviços).
+  assert.deepEqual(await foraDaLoja('ag', banco()), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: ['a', 'c', 'd'], soCotacao: ['a', 'c', 'd'] })
+  assert.deepEqual(await foraDaLoja('ag-fixo', banco({ pacote: 'essencial' })), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: [], soCotacao: [] })
   assert.equal(await foraDaLoja('ag', banco({ erros: { operator_service_preferences: true } })), null)
 })
 test('passeios da loja: sem linha = ligado; a ordem salva só arruma, não esconde', async () => {
@@ -55,7 +57,7 @@ test('o painel conta o mesmo que a loja mostra', async () => {
   }
 })
 test('a lista da loja diz quando o passeio tem valor fixo', () => {
-  assert.match(ler('../src/routes/tours.js'), /if \(!c\?\.quote_only\) return \{ \.\.\.t, quote_only: c\?\.quote_only \?\? null \}/)
+  assert.match(ler('../src/routes/tours.js'), /if \(!c\?\.quote_only && !t\.so_na_loja\) return \{ \.\.\.t, quote_only: c\?\.quote_only \?\? null \}/)
 })
 test('a escolha antiga de Minha loja não filtra mais nada', () => {
   const op = ler('../src/routes/operator.js')

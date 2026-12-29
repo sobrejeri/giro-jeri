@@ -8,8 +8,9 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
-import { agenciaDaLoja, foraDaLoja } from '../services/lojaPedidos.js';
-import { cartoesDeVeiculo, menorNaLoja, precosDaLoja, precosProprios } from '../services/precosAgencia.js';
+import { SO_NA_LOJA, agenciaDaLoja, foraDaLoja } from '../services/lojaPedidos.js';
+import { cartoesDeVeiculo, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
+import { veiculosSobCotacao } from '../services/veiculosSobCotacao.js';
 import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
@@ -19,10 +20,13 @@ import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDo
 const router = Router();
 
 // Na loja, o passeio da Turiva sai com o valor por pessoa da agência; sem nenhum
-// veículo ligado por ela, só no compartilhado.
+// veículo ligado por ela, só no compartilhado. O que a frota dela faz e não tem valor
+// sai sob cotação.
 const naLojaDela = (t, item, fora) => {
-  if (!item || item.propria) return t;
-  const semPrivativo = t.is_private_enabled && t.is_shared_enabled && [...item.veiculos.values()].some((e) => !e.ativo) && menorNaLoja(item, fora) == null;
+  if (t.owner_operator_id || t.own || item?.propria) return t;
+  if (fora?.soCotacao?.includes(t.id)) return { ...t, ...SO_NA_LOJA };
+  if (!item) return t;
+  const semPrivativo = t.is_private_enabled && t.is_shared_enabled && !fora?.comCotacao?.includes(t.id) && [...item.veiculos.values()].some((e) => !e.ativo) && menorNaLoja(item, fora?.veiculos) == null;
   return { ...t, ...(item.pessoa != null ? { shared_price_per_person: item.pessoa } : {}), ...(semPrivativo ? { is_private_enabled: false } : {}) };
 };
 
@@ -152,7 +156,7 @@ export async function listarPasseios(query = {}) {
     if (ids.length) {
       if (agencia) {
         const [tabela, fora] = await Promise.all([precosDaLoja('tour', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
-        filtered = filtered.map((t) => ({ ...naLojaDela(t, tabela.get(t.id), fora?.veiculos), from_price: menorNaLoja(tabela.get(t.id), fora?.veiculos) }));
+        filtered = filtered.map((t) => ({ ...naLojaDela(t, tabela.get(t.id), fora), from_price: menorNaLoja(tabela.get(t.id), fora?.veiculos) }));
       } else {
         const minimo = await menoresPrecos('tour', ids);
         filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
@@ -210,8 +214,8 @@ export async function listarPasseios(query = {}) {
       filtered = filtered.map((t) => {
         const c = porId.get(t.id);
         // O valor vai sempre: a loja trata como cotação o passeio próprio sem ele.
-        if (!c?.quote_only) return { ...t, quote_only: c?.quote_only ?? null };
-        return { ...t, quote_only: true, quote_stops: Array.isArray(c.quote_stops) ? c.quote_stops : [] };
+        if (!c?.quote_only && !t.so_na_loja) return { ...t, quote_only: c?.quote_only ?? null };
+        return { ...t, quote_only: true, quote_stops: Array.isArray(c?.quote_stops) ? c.quote_stops : [] };
       });
     }
   } catch (e) {
@@ -254,9 +258,9 @@ router.get('/:id', async (req, res, next) => {
     }
     const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
     if (data.quote_only && req.query.loja && await semCotacao(daLoja?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
-    if (daLoja && !data.owner_operator_id && (await precosProprios(daLoja.id, 'tour', [data.id])).size) {
+    if (daLoja && !data.owner_operator_id && !data.quote_only) {
       const [tabela, fora] = await Promise.all([precosDaLoja('tour', [data.id], { agencia: daLoja.id }), foraDaLoja(daLoja.id)]);
-      return res.json(marcarAgencia(naLojaDela(data, tabela.get(data.id), fora?.veiculos)));
+      return res.json(marcarAgencia(naLojaDela(data, tabela.get(data.id), fora)));
     }
     res.json(marcarAgencia(data));
   } catch (err) { next(err); }
@@ -394,6 +398,12 @@ router.get('/:id/vehicles', async (req, res, next) => {
       Array.from(map.values()).sort((a, b) => a.display_order - b.display_order)
     );
   } catch (err) { next(err); }
+});
+
+// ── GET /api/tours/:id/vehicles/cotacao ────────────────
+// Os que fazem o passeio e não têm valor: o cliente pede a cotação.
+router.get('/:id/vehicles/cotacao', async (req, res, next) => {
+  try { res.json(await veiculosSobCotacao('tour', req.params.id, req.query)); } catch (err) { next(err); }
 });
 
 // ── POST /api/tours/:id/suggest-vehicles ───────────────
