@@ -27,6 +27,7 @@ import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veiculosSobCotacao.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
+import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, CONTATO_NA_PROPOSTA } from '../services/contatoCotacao.js'
 
 const router = Router()
 
@@ -116,18 +117,7 @@ async function comEtiquetaDoPasseio(linhas) {
   }
 }
 
-// Esconde o contato do cliente até a cotação virar reserva PAGA (igual translado:
-// evita combinar por fora antes de a plataforma fechar o negócio).
-// O Admin vê o nome (é ele quem fecha a cotação pelo WhatsApp), nunca o telefone.
-function esconderContato(linhas, usuario) {
-  return (linhas || []).map((q) => {
-    if (q.status === 'accepted' && q.booking_id) return q
-    const { client_phone, client_name, client_email, ...resto } = q
-    // Cliente da própria loja da agência: ela atende direto.
-    if (q.da_loja) return q
-    return { ...resto, ...(usuario?.user_type === 'admin' ? { client_name } : {}), customer_locked: true }
-  })
-}
+
 
 // ── POST /api/tour-quotes — cliente pede a cotação (SEM preço) ────────────────
 router.post('/', authenticate, async (req, res, next) => {
@@ -193,8 +183,9 @@ router.post('/', authenticate, async (req, res, next) => {
     if (dono) {
       notifyUser({
         userId: dono, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Nova cotação do seu serviço',
-        body: `${req.user.full_name} pediu "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
+        body: `Cliente solicitou "${passeio.name}" em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
       })
+      notifyOperatorsNewTourQuote(supabase, { ...data, tour_name: passeio?.name || null }, { apenasAgencia: dono }).catch(() => console.error('[whatsapp] cotação do serviço próprio falhou'))
       return res.status(201).json(data)
     }
 
@@ -206,7 +197,7 @@ router.post('/', authenticate, async (req, res, next) => {
       servico:        { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type, special_notes: body.special_notes, region_id: data.region_id },
       templateKey:    'new_transfer_quote',
       title:          'Nova cotação de passeio',
-      body:           `${req.user.full_name} pediu ${oQue}: ${roteiroTexto(data, { marcarOutro: true })} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
+      body:           `Cliente solicitou ${oQue}: ${ocultarContatoTexto(roteiroTexto(data, { marcarOutro: true }))} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Abra para cotar.`,
     })
     // WhatsApp pras operadores (fire-and-forget).
     notifyOperatorsNewTourQuote(supabase, { ...data, tour_name: passeio?.name || null }).catch((err) =>
@@ -242,7 +233,7 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
     const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
-    res.json(await comPropostasEnviadas(supabase, 'passeio', esconderContato(await cotacoesDoVendedor(req, 'passeio', visiveis), req.user), { admin: req.user.user_type === 'admin' }))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', await protegerCotacoes(supabase, 'tour_quotes', await cotacoesDoVendedor(req, 'passeio', visiveis), req.user), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 
@@ -256,6 +247,7 @@ router.patch('/:id/quote', authenticate, requireOperator, soNasCidades('passeio'
       return res.status(403).json({ error: 'Somente o administrador pode registrar uma proposta enviada manualmente' })
     }
     if (!Number.isFinite(quoted_price) || quoted_price <= 0) return res.status(400).json({ error: 'Informe um preço válido' })
+    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes) && !(await donoDoPedido('passeio', req.params.id))) return res.status(400).json({ error: CONTATO_NA_PROPOSTA })
 
     const { data: existing } = await supabase
       .from('tour_quotes').select('id, status, region_id').eq('id', req.params.id).maybeSingle()
