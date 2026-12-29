@@ -68,9 +68,12 @@ const taxas = async (db) => Object.fromEntries((await reservasDeSinal({ db })).m
 test('mudar a taxa não reescreve venda antiga', async () => {
   const db = cenario()
   assert.deepEqual(await taxas(db), { velha: 15, semana: 5, agora: 15, zap: 15 })
-  assert.equal(await guardarTaxasDasVendas({ db }), 2, 'a antiga e a do WhatsApp; a de agora espera o próprio aviso')
+  await assert.rejects(guardarTaxasDasVendas({ db }), { code: 'TAXA_PENDENTE' })
+  assert.equal(db.tabelas.payment_events.length, 1, 'espera o aviso sem gravar parcialmente nem mudar taxa')
+  db.tabelas.payment_events.push({ gateway_event_id: chaveDoAviso('agora'), event_payload_json: { pct: 15 } })
+  assert.equal(await guardarTaxasDasVendas({ db }), 2, 'a antiga e a do WhatsApp; a de agora já tem a taxa do aviso')
   db.tabelas.system_settings[0].setting_value = '5'
-  assert.deepEqual(await taxas(db), { velha: 15, semana: 5, agora: 5, zap: 15 })
+  assert.deepEqual(await taxas(db), { velha: 15, semana: 5, agora: 15, zap: 15 })
   assert.equal(await guardarTaxasDasVendas({ db }), 0, 'repetir não grava de novo')
 })
 
@@ -81,7 +84,8 @@ test('a conta da reserva segue a mesma ordem da tela', async () => {
 })
 
 test('se não der para guardar as taxas antigas, sobe o erro e a taxa não muda', async () => {
-  await assert.rejects(guardarTaxasDasVendas({ db: cenario({ quebra: true }) }))
+  const db = cenario({ quebra: true }); db.tabelas.payment_events.push({ gateway_event_id: chaveDoAviso('agora'), event_payload_json: { pct: 15 } })
+  await assert.rejects(guardarTaxasDasVendas({ db }), { code: 'XX000' })
   const semLeitura = { from: () => { throw new Error('banco fora') } }
   await assert.rejects(guardarTaxasDasVendas({ db: semLeitura }), /banco fora/)
 })

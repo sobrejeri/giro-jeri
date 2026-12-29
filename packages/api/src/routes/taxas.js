@@ -40,7 +40,10 @@ const anotar = (req, linha) => supabase.from('audit_logs').insert({ user_id: req
 export const adminTaxas = Router();
 
 adminTaxas.get('/', async (_req, res, next) => {
-  try { res.json(await ler()); } catch (err) { next(err); }
+  try { res.json(await ler()); } catch (err) {
+    if (err.code === 'TAXA_PENDENTE') return res.status(409).json({ error: err.message });
+    next(err);
+  }
 });
 
 adminTaxas.put('/', async (req, res, next) => {
@@ -58,7 +61,10 @@ adminTaxas.put('/', async (req, res, next) => {
     }
     await anotar(req, { entity_type: 'system_settings', entity_id: null, old_values_json: { padrao: antes.padrao, categorias: antes.categorias }, new_values_json: { acao: 'taxa_padrao', ...d } });
     res.json(await ler());
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.code === 'TAXA_PENDENTE') return res.status(409).json({ error: err.message });
+    next(err);
+  }
 });
 
 adminTaxas.put('/:id', async (req, res, next) => {
@@ -73,5 +79,8 @@ adminTaxas.put('/:id', async (req, res, next) => {
     if (e) throw e;
     await anotar(req, { entity_type: 'users', entity_id: u.id, old_values_json: { platform_split_pct: numero(u.platform_split_pct) }, new_values_json: { acao: 'taxa_agencia', platform_split_pct: d.pct } });
     res.json(await ler());
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.code === 'TAXA_PENDENTE') return res.status(409).json({ error: err.message });
+    next(err);
+  }
 });

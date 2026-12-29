@@ -90,6 +90,7 @@ async function percentuais(db, reservas) {
   const daVenda = new Map(avisos.map((a) => [a.gateway_event_id, numero(a.event_payload_json?.pct)]))
   const doOperador = new Map(ops.map((u) => [u.id, numero(u.platform_split_pct)]))
   const doMeio = new Map(meios.map((m) => [m.slug, numero(m.platform_commission_pct)]))
+  if (geral.error) throw geral.error
   const padrao = numero(geral.data?.setting_value) ?? 0
   const out = new Map()
   await Promise.all(reservas.map(async (b) => {
@@ -151,11 +152,16 @@ export async function reservasDeSinal({ desde = null, ate = null, operadorId = n
  * Sem isto, as vendas antigas (de antes de a taxa ser guardada no pagamento) mudariam
  * de valor no Financeiro junto com o cadastro. Se falhar, sobe o erro e quem chamou
  * não muda a taxa. As pagas há menos de um dia ficam para o próprio aviso do
- * pagamento, que usa a mesma chave: gravar aqui o calaria.
+ * pagamento, que usa a mesma chave: não basta ignorá-las e mudar a taxa, pois
+ * o aviso faria a venda antiga usar a nova taxa. Aguarde a confirmação do aviso.
  */
 export async function guardarTaxasDasVendas({ operadorId = null, db = supabase, agora = Date.now() } = {}) {
-  const vendas = (await reservasDeSinal({ operadorId, db, aoFalhar: (e) => { throw e } }))
-    .filter((r) => !r.taxaGuardada && (r.origem === 'whatsapp' || agora - Date.parse(r.em) > 24 * 3600e3))
+  const vendas = (await reservasDeSinal({ operadorId, db, aoFalhar: (e) => { throw e } })).filter((r) => !r.taxaGuardada)
+  if (vendas.some((r) => r.origem !== 'whatsapp' && agora - Date.parse(r.em) <= 24 * 3600e3)) {
+    const erro = new Error('Ainda há pagamento recente com a taxa em conferência. Aguarde e tente novamente para preservar o valor de cada venda.');
+    erro.code = 'TAXA_PENDENTE';
+    throw erro;
+  }
   const linhas = vendas.map((r) => ({
     gateway_event_id: chaveDoAviso(r.booking.id), event_name: 'sinal.taxa_guardada',
     event_payload_json: { booking_id: r.booking.id, origem: r.origem, pct: r.pct },
