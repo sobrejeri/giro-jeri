@@ -29,6 +29,7 @@ import TourDetail      from './pages/TourDetail'
 import Transfers       from './pages/Transfers'
 import PasseioPersonalizado from './pages/PasseioPersonalizado'
 import Estacionamento        from './pages/Estacionamento'
+import EstacionamentoDisponibilidade from './components/EstacionamentoDisponibilidade'
 import EstacionamentoDetalhe from './pages/EstacionamentoDetalhe'
 import EstacionamentoPagamento from './pages/EstacionamentoPagamento'
 import EstacionamentoPilotoCartao from './pages/EstacionamentoPilotoCartao'
@@ -202,9 +203,9 @@ export default function App() {
         <Route path="passeios/:id"        element={<TourDetail />} />
         <Route path="transfers"           element={<Transfers />} />
         {TAXA_JERI_HML && <Route path="taxa-turismo" element={<TaxaAdminRoute />} />}
-        <Route path="estacionamento" element={<Estacionamento />} />
+        <Route path="estacionamento" element={<EstacionamentoDisponibilidade><Estacionamento /></EstacionamentoDisponibilidade>} />
         <Route path="estacionamento/piloto-cartao" element={<PrivateRoute><EstacionamentoPilotoCartao /></PrivateRoute>} />
-        <Route path="estacionamento/:id"  element={<EstacionamentoDetalhe />} />
+        <Route path="estacionamento/:id"  element={<EstacionamentoDisponibilidade><EstacionamentoDetalhe /></EstacionamentoDisponibilidade>} />
         <Route path="estacionamento/:id/pagar" element={<PrivateRoute><EstacionamentoPagamento /></PrivateRoute>} />
         <Route path="estacionamento/:id/estender" element={<PrivateRoute><EstacionamentoEstender /></PrivateRoute>} />
         <Route path="estacionamento/reserva/:id" element={<PrivateRoute><EstacionamentoReserva /></PrivateRoute>} />

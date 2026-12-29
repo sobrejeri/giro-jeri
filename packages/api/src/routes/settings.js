@@ -105,6 +105,8 @@ router.get('/public', async (_req, res, next) => {
     });
     map.payment_card_acquirers = prontos.join(',');
 
+    // O mesmo sinal que bloqueia novas reservas na API controla o aviso público.
+    map.parking_paused = process.env.TURIVA_PARKING_PAUSED === 'true';
     res.json(map);
   } catch (err) { next(err); }
 });

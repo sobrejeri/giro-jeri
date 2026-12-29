@@ -47,7 +47,7 @@ test('busca real de municípios e ativação identificada pela conta; não confi
  assert.equal((await call('/mine',{region_ids:['invalid']},true,'PUT')).status,400)
 })
 
-test('novos serviços recebem todos os locais ativos selecionados, sem fallback arbitrário',async()=>{
+test('novos serviços herdam locais ativos por padrão e aceitam seleção limitada à agência',async()=>{
  const {regioesDaAgencia}=await import('../src/routes/agencyServices.js')
  const another='10000000-0000-4000-8000-000000000003'
  const disabled='10000000-0000-4000-8000-000000000004'
@@ -59,8 +59,10 @@ test('novos serviços recebem todos os locais ativos selecionados, sem fallback 
  const {readFile}=await import('node:fs/promises')
  const api=await readFile(new URL('../src/routes/agencyCatalog.js',import.meta.url),'utf8')
  const ui=await readFile(new URL('../../operador/src/components/catalogo/formularios.jsx',import.meta.url),'utf8')
- assert.match(api,/criar\('tours', \{ id, region_id, region_ids,/)
- assert.match(api,/criar\('transfers', \{ id: idPai, region_id, region_ids,/)
+ assert.match(api,/criar\('tours', \{ id, \.\.\.regiao,/)
+ assert.match(api,/regioesSelecionadas\(await regioesDaAgencia\(req.user.id\), f.region_ids\)/)
+ assert.match(api,/criar\('transfers', \{ id: idPai, \.\.\.regiao,/)
+ assert.match(ui,/Cidades de atendimento deste serviço/)
  assert.match(api,/criar\('vehicles', \{ id, region_id, region_ids,/)
  assert.match(ui,/O serviço recebe automaticamente os locais salvos pela agência/)
 })

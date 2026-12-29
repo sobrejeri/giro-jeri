@@ -17,6 +17,14 @@
     "reconnected": "Conexão restabelecida ✓"
   },
   "estacionamentoPg": {
+    "wait": {
+      "title": "Estacionamento",
+      "badge": "Em desenvolvimento",
+      "heading": "Em breve estará em funcionamento",
+      "message": "Estamos preparando o serviço de estacionamento para tornar sua viagem ainda mais prática. Em breve, você poderá consultar e reservar sua vaga diretamente por aqui.",
+      "tours": "Ver passeios",
+      "transfers": "Ver transfers"
+    },
     "loading": "Carregando…",
     "notFound": "Estacionamento não encontrado.",
     "covered": "Coberto",
