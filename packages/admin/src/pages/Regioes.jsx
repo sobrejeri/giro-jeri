@@ -16,6 +16,8 @@ const EMPTY = {
   center_latitude: '', center_longitude: '', service_radius_km: 100,
 }
 
+const ESTADOS=['Acre','Alagoas','Amapá','Amazonas','Bahia','Ceará','Distrito Federal','Espírito Santo','Goiás','Maranhão','Mato Grosso','Mato Grosso do Sul','Minas Gerais','Pará','Paraíba','Paraná','Pernambuco','Piauí','Rio de Janeiro','Rio Grande do Norte','Rio Grande do Sul','Rondônia','Roraima','Santa Catarina','São Paulo','Sergipe','Tocantins']
+
 function slugify(s) {
   return s.toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -26,6 +28,10 @@ export default function Regioes() {
   const [modal, setModal] = useState(null)
   const [form, setForm]   = useState(EMPTY)
   const [localAviso,setLocalAviso]=useState('')
+  const [buscaPendente,setBuscaPendente]=useState(false)
+  const [slugManual,setSlugManual]=useState(false)
+  const [regiaoExistente,setRegiaoExistente]=useState(false)
+  const [erroSalvar,setErroSalvar]=useState('')
   const qc = useQueryClient()
 
   const { data: regions = [], isLoading } = useQuery({
@@ -37,12 +43,13 @@ export default function Regioes() {
     mutationFn: (body) =>
       modal?.isNew ? api.createRegion(body) : api.updateRegion(modal.id, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['regions'] }); setModal(null) },
-    onError: (err) => alert(`Erro ao salvar: ${err.message}`),
+    onError: (err) => setErroSalvar(err.message||'Não foi possível salvar a região.'),
   })
 
-  function openNew()   { setLocalAviso(''); setForm(EMPTY); setModal({ isNew: true }) }
+  function reiniciarBusca(){setLocalAviso('');setBuscaPendente(false);setSlugManual(false);setRegiaoExistente(false);setErroSalvar('')}
+  function openNew()   { reiniciarBusca(); setForm(EMPTY); setModal({ isNew: true }) }
   function openEdit(r) {
-    setLocalAviso('')
+    reiniciarBusca()
     setForm({
       name: r.name, slug: r.slug, city:r.city??null,state:r.state??null,
       timezone: r.timezone || 'America/Fortaleza', currency: r.currency || 'BRL',
@@ -55,27 +62,45 @@ export default function Regioes() {
   }
 
   function handleLocationPick(result) {
-    const lat  = parseFloat(result.lat)
-    const lon  = parseFloat(result.lon)
-    const city = result.name || result.display_name.split(',')[0].trim()
-    setLocalAviso(modal?.isNew && result.source==='regiao' ? 'Esta região já existe. Edite-a na lista ou use outro nome e slug para uma área diferente.' : '')
-    setForm((f) => ({
-      ...f,
-      center_latitude:  lat,
-      center_longitude: lon,
-      name: modal?.isNew && result.source!=='manual' ? city : (f.name || city),
-      slug: modal?.isNew && result.source!=='manual' ? (result.source==='regiao' ? (regions.find(r=>r.id===result.region_id)?.slug||slugify(city)) : result.uf ? slugify(city)+'-'+result.uf.toLowerCase() : slugify(city)) : (f.slug || slugify(city)),
-      ...(modal?.isNew ? {ibge_code:result.source==='municipios'?result.code:null} : {}),
-      ...(result.city ? {city:result.city} : {}),
-      ...(result.state ? {state:result.state} : {}),
-      ...(result.timezone ? {timezone:result.timezone} : {}),
-    }))
+    const lat=Number(result.lat),lon=Number(result.lon)
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return
+    const existente=modal?.isNew && result.source==='regiao'
+    setRegiaoExistente(Boolean(existente))
+    setLocalAviso(existente?'Esse ponto é de uma região já cadastrada. Para uma nova localidade, escolha outro ponto no mapa ou informe suas coordenadas.':'')
+    setBuscaPendente(false);setErroSalvar('')
+    setForm(f=>{
+      const manual=result.source==='manual'
+      const local=result.name || (!manual?result.display_name?.split(',')[0]?.trim():'')
+      const nome=modal?.isNew&&!manual?local:(f.name||local||'')
+      const slug=slugManual?f.slug:modal?.isNew
+        ? existente?(regions.find(r=>r.id===result.region_id)?.slug||slugify(nome))
+          :result.source==='municipios'&&result.uf?slugify(nome)+'-'+result.uf.toLowerCase():slugify(nome)
+        :f.slug
+      return {...f,center_latitude:lat,center_longitude:lon,name:nome,slug,
+        ...(modal?.isNew?{ibge_code:result.source==='municipios'?result.code:null}:{}),
+        // A escolha manual não herda município/estado de um resultado antigo.
+        ...(modal?.isNew?{city:result.city||null,state:result.state||null}:
+          {...(result.city?{city:result.city}:{}),...(result.state?{state:result.state}:{})}),
+        ...(result.timezone?{timezone:result.timezone}:{})}
+    })
   }
-
+  function invalidarBusca(){
+    setBuscaPendente(true);setRegiaoExistente(false);setLocalAviso('');setErroSalvar('')
+    setForm(f=>({...f,center_latitude:'',center_longitude:'',...(modal?.isNew?{city:null,state:null,ibge_code:null}:{})}))
+  }
+  function mudarNome(name){
+    setErroSalvar('')
+    setForm(f=>({...f,name,...(modal?.isNew?{ibge_code:null,...(!slugManual?{slug:slugify(name)}:{})}:{})}))
+  }
+  function mudarSlug(slug){setSlugManual(true);setErroSalvar('');setForm(f=>({...f,slug}))}
+  const duplicado=regions.some(r=>r.id!==modal?.id && r.slug===slugify(form.slug))
   function handleSubmit(e) {
     e.preventDefault()
+    if(buscaPendente||regiaoExistente||duplicado||(!slugify(form.slug))||(!hasCoords&&modal?.isNew)){setErroSalvar('Escolha e confirme uma localização válida e um slug exclusivo.');return}
+    setErroSalvar('')
     const body = {
       ...form,
+      slug: slugify(form.slug),
       center_latitude:   form.center_latitude  !== '' ? Number(form.center_latitude)  : null,
       center_longitude:  form.center_longitude !== '' ? Number(form.center_longitude) : null,
       service_radius_km: Number(form.service_radius_km),
@@ -85,7 +110,7 @@ export default function Regioes() {
 
   const lat = parseFloat(form.center_latitude)
   const lon = parseFloat(form.center_longitude)
-  const hasCoords = !isNaN(lat) && !isNaN(lon)
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180
 
   if (isLoading) return <PageSpinner />
 
@@ -139,13 +164,14 @@ export default function Regioes() {
         <form onSubmit={handleSubmit} className="space-y-4">
 
           {/* Busca de localização */}
-          <LocationSearch onSelect={handleLocationPick} />
+          <LocationSearch onSelect={handleLocationPick} onInvalidate={invalidarBusca} />
           {localAviso&&<p role="status" className="text-xs text-amber-300">{localAviso}</p>}
 
           {/* Preview do mapa */}
-          {hasCoords && (
-            <MapPreview lat={lat} lon={lon} radius={Number(form.service_radius_km) || 100} />
-          )}
+          {hasCoords && <>
+            <MapPreview lat={lat} lon={lon} radius={Number(form.service_radius_km) || 100} onPick={handleLocationPick} />
+            <p className="text-[11px] text-gray-400">Amplie e clique no mapa para ajustar o ponto da localidade.</p>
+          </>}
 
           {/* Coordenadas salvas */}
           {hasCoords && (
@@ -159,7 +185,7 @@ export default function Regioes() {
               </div>
               <button
                 type="button"
-                onClick={() => setForm((f) => ({ ...f, center_latitude: '', center_longitude: '' }))}
+                onClick={invalidarBusca}
                 className="ml-auto p-1 text-gray-600 hover:text-gray-400"
               >
                 <X size={13} />
@@ -168,10 +194,23 @@ export default function Regioes() {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(modal?.isNew?{ibge_code:null}:{}) })} placeholder="Jericoacoara" required />
-            <Input label="Slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="jericoacoara" required />
+            <Input label="Nome" value={form.name} onChange={(e) => mudarNome(e.target.value)} placeholder="Jericoacoara" required />
+            <Input label="Slug" value={form.slug} onChange={(e) => mudarSlug(e.target.value)} onBlur={()=>setForm(f=>({...f,slug:slugify(f.slug)}))} placeholder="jericoacoara" required />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input label="Município" value={form.city||''} onChange={e=>setForm(f=>({...f,city:e.target.value,ibge_code:null}))} placeholder="Acaraú" required={modal?.isNew}/>
+            <label className="space-y-1 text-xs font-medium text-gray-400">Estado
+              <select aria-label="Estado" value={form.state||''} onChange={e=>setForm(f=>({...f,state:e.target.value,ibge_code:null}))} required={modal?.isNew} className="w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200">
+                <option value="">Selecione</option>
+                {form.state&&!ESTADOS.includes(form.state)&&<option value={form.state}>{form.state}</option>}
+                {ESTADOS.map(uf=><option key={uf} value={uf}>{uf}</option>)}
+              </select>
+            </label>
+          </div>
+          {duplicado&&<p role="alert" className="text-xs text-amber-300">Esse slug já pertence a outra região. Escolha um nome diferente.</p>}
+          {buscaPendente&&<p role="status" className="text-xs text-amber-300">Selecione um resultado ou confirme as coordenadas antes de salvar.</p>}
+          {erroSalvar&&<p role="alert" className="text-xs text-red-300">{erroSalvar}</p>}
           {/* Raio de cobertura */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -195,7 +234,7 @@ export default function Regioes() {
             <Input label="Moeda" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} placeholder="BRL" />
           </div>
 
-          <Button type="submit" className="w-full" disabled={saveMut.isPending}>
+          <Button type="submit" className="w-full" disabled={saveMut.isPending||buscaPendente||regiaoExistente||duplicado||(!hasCoords&&modal?.isNew)}>
             {saveMut.isPending ? 'Salvando…' : 'Salvar'}
           </Button>
         </form>

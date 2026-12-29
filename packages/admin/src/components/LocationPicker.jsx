@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { api } from '../lib/api'
 import { Search, X, Loader, MapPin, CircleDot } from 'lucide-react'
+import { interpretarCoordenadas } from '../lib/coordenadasLocal.js'
 
 const ADMIN_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY
 
@@ -24,8 +25,9 @@ function loadAdminMaps() {
 // existir ou o SDK falhar, cai para o embed do OpenStreetMap. Evitamos o
 // Google Embed API: sem billing ele mostra o erro "não carregou o Google
 // Maps corretamente" dentro do iframe, sem como detectar.
-export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]' }) {
+export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]', onPick = null }) {
   const mapRef = useRef(null)
+  const onPickRef=useRef(onPick);onPickRef.current=onPick
   const [fallback, setFallback] = useState(!ADMIN_MAPS_KEY)
 
   useEffect(() => {
@@ -45,10 +47,13 @@ export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]' 
           gestureHandling:  'cooperative',
         })
         new maps.Marker({ position: { lat: Number(lat), lng: Number(lon) }, map })
+        if (onPick) map.addListener('click', (event) => {
+          if (event.latLng) onPickRef.current?.({ lat: event.latLng.lat(), lon: event.latLng.lng(), source: 'manual', display_name: 'Ponto selecionado no mapa' })
+        })
       })
       .catch(() => { if (alive) setFallback(true) })
     return () => { alive = false }
-  }, [lat, lon, radius])
+  }, [lat, lon, radius, Boolean(onPick)])
 
   if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return null
 
@@ -71,7 +76,34 @@ export function MapPreview({ lat, lon, radius = null, heightClass = 'h-[160px]' 
   )
 }
 
-export function LocationSearch({ onSelect }) {
+// Google Maps do navegador é a última alternativa se as credenciais do
+// servidor não permitem consulta de mapa. Só ocorre após busca local vazia
+// ou por botão explícito, e nunca envia coordenadas coladas ao provedor.
+async function buscarNoMapaNavegador(q) {
+  const maps=await loadAdminMaps()
+  if(!maps.Geocoder)return []
+  const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+  const palavras=norm(q).split(' ').filter(p=>p.length>1&&!['de','da','do','das','dos','em','brasil'].includes(p))
+  return new Promise(resolve=>{
+    const timeout=setTimeout(()=>resolve([]),6000)
+    new maps.Geocoder().geocode({address:q,componentRestrictions:{country:'BR'},region:'br'},(items,status)=>{
+      clearTimeout(timeout)
+      if(status!=='OK'||!Array.isArray(items))return resolve([])
+      resolve(items.filter(x=>!x.partial_match&&x.address_components?.some(c=>c.types?.includes('country')&&c.short_name==='BR'))
+        .map(x=>{
+          const c=t=>x.address_components.find(a=>a.types?.includes(t))
+          const name=x.address_components[0]?.long_name||x.formatted_address
+          const bolsa=norm(name+' '+x.formatted_address).split(' ')
+          if(!palavras.every(p=>bolsa.includes(p)))return null
+          return {place_id:'google:'+x.place_id,name,display_name:x.formatted_address,lat:x.geometry.location.lat(),lon:x.geometry.location.lng(),
+            city:c('administrative_area_level_2')?.long_name||c('locality')?.long_name||null,state:c('administrative_area_level_1')?.long_name||null,
+            uf:c('administrative_area_level_1')?.short_name||null,source:'google'}
+        }).filter(Boolean).slice(0,6))
+    })
+  })
+}
+
+export function LocationSearch({ onSelect, onInvalidate }) {
   const [query, setQuery] = useState('')
   const [results,setResults] = useState([])
   const [loading,setLoading] = useState(false)
@@ -80,51 +112,86 @@ export function LocationSearch({ onSelect }) {
   const [manual,setManual] = useState(false)
   const [lat,setLat] = useState(''), [lon,setLon] = useState('')
   const seq=useRef(0), debounceRef=useRef(null)
+  const cache=useRef(new Map())
   useEffect(()=>()=>{clearTimeout(debounceRef.current);seq.current++},[])
   async function buscar(q,online=false,vez=++seq.current){
+    const coord=interpretarCoordenadas(q)
+    if(coord){
+      if(coord.invalid){setResults([]);setError('As coordenadas estão fora dos limites válidos.');setOpen(false);setLoading(false);return}
+      setResults([{...coord,source:'manual',place_id:'coord:'+coord.lat+','+coord.lon,display_name:'Usar coordenadas: '+coord.lat+', '+coord.lon}])
+      setOpen(true);setLoading(false);setError('');return
+    }
     setLoading(true);setOpen(true);setError('')
     try{
-      const r=await api.searchRegionLocations(q,online)
+      let r=online?null:await api.searchRegionLocations(q,false)
       if(vez!==seq.current)return
-      setResults(Array.isArray(r?.results)?r.results:[])
-      if(r?.unavailable)setError('A busca de endereços está indisponível. Escolha um município ou informe as coordenadas.')
+      let lista=Array.isArray(r?.results)?r.results:[]
+      // Municípios e regiões cadastradas têm prioridade. Só consulta serviços
+      // de mapa quando a busca local não encontra nada (ou por botão).
+      if(online||(!lista.length&&q.length>=3)){
+        const chave=q.trim().toLowerCase()
+        const memo=cache.current.get(chave)
+        if(memo&&Date.now()-memo.em<5*60*1000)r=memo.r
+        else {
+          r=await api.searchRegionLocations(q,true)
+          if(vez!==seq.current)return
+          if(r?.unavailable&&ADMIN_MAPS_KEY){
+            try{const alternativas=await buscarNoMapaNavegador(q);if(alternativas.length)r={unavailable:false,results:alternativas}}catch{}
+          }
+          if(vez!==seq.current)return
+          if(!r?.unavailable&&cache.current.size<100)cache.current.set(chave,{r,em:Date.now()})
+        }
+        lista=Array.isArray(r?.results)?r.results:[]
+      }
+      if(vez!==seq.current)return
+      setResults(lista)
+      if(r?.unavailable)setError('Busca no mapa indisponível. Você pode colar as coordenadas ou informar latitude e longitude.')
     }catch(e){if(vez===seq.current){setResults([]);setError(e.message||'Não foi possível consultar localidades. Tente novamente.')}}
     finally{if(vez===seq.current)setLoading(false)}
   }
   function handleChange(val){
     setQuery(val);clearTimeout(debounceRef.current);const vez=++seq.current;setResults([]);setError('');setLoading(false)
+    onInvalidate?.()
     if(val.trim().length<2){setOpen(false);return}
-    setOpen(true);setLoading(true);debounceRef.current=setTimeout(()=>buscar(val.trim(),false,vez),250)
+    if(interpretarCoordenadas(val)){buscar(val.trim(),false,vez);return}
+    setOpen(true);setLoading(true);debounceRef.current=setTimeout(()=>buscar(val.trim(),false,vez),650)
   }
   function pick(r){
-    if(r.lat==null||r.lon==null||!Number.isFinite(Number(r.lat))||!Number.isFinite(Number(r.lon))){
-      setError('Esta região ainda não tem coordenadas. Use a busca de endereço ou informe as coordenadas.');return
+    if(r.lat==null||r.lon==null||!Number.isFinite(Number(r.lat))||!Number.isFinite(Number(r.lon))||Math.abs(Number(r.lat))>90||Math.abs(Number(r.lon))>180){
+      setError('Local sem coordenadas válidas. Use a busca de endereço ou informe as coordenadas.');return
     }
     clearTimeout(debounceRef.current);seq.current++
     onSelect({...r,lat:Number(r.lat),lon:Number(r.lon)})
-    setQuery(r.display_name);setOpen(false);setLoading(false);setError('');setManual(false)
+    setQuery(r.source==='manual'?Number(r.lat)+', '+Number(r.lon):r.display_name);setOpen(false);setLoading(false);setError('');setManual(false)
   }
   function manualPick(){
     if(!lat.trim()||!lon.trim())return
     const a=Number(lat.replace(',','.')),b=Number(lon.replace(',','.'))
     if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>90||Math.abs(b)>180){setError('Informe latitude e longitude válidas.');return}
-    pick({lat:a,lon:b,display_name:query||'Coordenadas informadas',source:'manual'})
+    pick({lat:a,lon:b,name:interpretarCoordenadas(query)?undefined:query.trim()||undefined,display_name:'Coordenadas informadas',source:'manual'})
+  }
+  function enter(e){
+    if(e.key!=='Enter')return
+    e.preventDefault()
+    const coord=interpretarCoordenadas(query)
+    if(coord&&!coord.invalid){pick({...coord,display_name:'Coordenadas informadas',source:'manual'});return}
+    if(query.trim().length>=2){clearTimeout(debounceRef.current);buscar(query.trim())}
   }
   return <div className="space-y-2 min-w-0">
     <label className="block text-xs font-medium text-gray-400">Buscar localização no mapa</label>
     <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 focus-within:border-brand/60">
       {loading?<Loader size={15} className="text-gray-500 animate-spin shrink-0"/>:<Search size={15} className="text-gray-500 shrink-0"/>}
-      <input type="text" value={query} onChange={e=>handleChange(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(query.trim().length>=2){clearTimeout(debounceRef.current);buscar(query.trim())}}}} placeholder="Ex.: Salvador, Bahia" className="min-w-0 flex-1 bg-transparent text-base text-gray-200 placeholder-gray-600 outline-none" autoComplete="off"/>
+      <input type="text" value={query} onChange={e=>handleChange(e.target.value)} onKeyDown={enter} placeholder="Nome do lugar, endereço ou latitude, longitude" className="min-w-0 flex-1 bg-transparent text-base text-gray-200 placeholder-gray-600 outline-none" autoComplete="off"/>
       {query&&<button type="button" aria-label="Limpar busca" onClick={()=>handleChange('')}><X size={15}/></button>}
     </div>
     {open&&<div className="rounded-xl border border-gray-700 bg-gray-900 max-h-[220px] overflow-y-auto">
       {results.map(r=><button key={r.place_id} type="button" onClick={()=>pick(r)} className="w-full flex items-start gap-2.5 px-3 py-2.5 text-left hover:bg-gray-800 border-b border-gray-800 last:border-0">
-        <MapPin size={15} className="shrink-0 mt-0.5 text-brand"/><span className="text-sm text-gray-200">{r.display_name}<span className="block text-[11px] text-gray-400">{r.source==='regiao'?'Região cadastrada':r.source==='geoapify'?'Endereço no mapa':'Município brasileiro'}</span></span>
+        <MapPin size={15} className="shrink-0 mt-0.5 text-brand"/><span className="text-sm text-gray-200">{r.display_name}<span className="block text-[11px] text-gray-400">{r.source==='regiao'?'Região cadastrada':r.source==='google'?'Google Maps':r.source==='geoapify'?'Endereço no mapa':r.source==='localidade'?'Localidade de referência Turiva':r.source==='manual'?'Ponto exato · clique para selecionar':'Município brasileiro'}</span></span>
       </button>)}
-      {!loading&&!results.length&&<p className="p-3 text-xs text-gray-400">Nenhuma localidade encontrada. Tente o nome completo da cidade e o estado.</p>}
+      {!loading&&!results.length&&<p className="p-3 text-xs text-gray-400">Nenhum ponto correspondente encontrado. Informe a cidade/estado ou cole as coordenadas.</p>}
     </div>}
     <div className="flex flex-wrap gap-3 text-xs font-semibold">
-      <button type="button" disabled={loading||query.trim().length<3} onClick={()=>{clearTimeout(debounceRef.current);buscar(query.trim(),true)}} className="text-brand disabled:opacity-40">Buscar endereço no mapa</button>
+      <button type="button" disabled={loading||query.trim().length<3||!!interpretarCoordenadas(query)} onClick={()=>{clearTimeout(debounceRef.current);buscar(query.trim(),true)}} className="text-brand disabled:opacity-40">Buscar endereço no mapa</button>
       <button type="button" onClick={()=>setManual(v=>!v)} className="text-gray-300">Informar coordenadas</button>
     </div>
     {manual&&<div className="grid grid-cols-2 gap-2">
