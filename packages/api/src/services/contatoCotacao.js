@@ -1,4 +1,4 @@
-// O contato de pedidos do site oficial só é liberado à agência responsável
+// O contato de pedidos do site oficial e das lojas só é liberado à agência responsável
 // depois do pagamento confirmado no servidor. Aceite e booking_id não bastam.
 const TABELAS = new Set(['tour_quotes', 'transfer_quotes']);
 const blocos = (ids) => {
@@ -16,10 +16,8 @@ export function ocultarContatoTexto(value) {
 }
 export const temContatoNaProposta = (txt) => typeof txt === 'string' && ocultarContatoTexto(txt) !== txt;
 
-// A loja própria mantém sua regra de atendimento até decisão comercial.
-export const contatoDiretoLoja = (q) => q?.da_loja === true;
 export async function contatosLiberados(db, tabela, linhas, usuario) {
-  const permitidos = new Set((linhas || []).filter(contatoDiretoLoja).map(q => q.id));
+  const permitidos = new Set();
   if (!TABELAS.has(tabela) || !usuario?.id) return permitidos;
   const aceitas = [...new Set((linhas || []).filter(q => q.status === 'accepted' && !permitidos.has(q.id)).map(q => q.id).filter(Boolean))];
   if (!aceitas.length) return permitidos;
@@ -67,8 +65,8 @@ export async function protegerCotacoes(db, tabela, linhas, usuario) {
 
 // A reserva nasce antes do Pix. A rota de detalhes não pode contornar o corte
 // aplicado na fila de cotações, inclusive para links abertos pelo cliente.
-export function protegerPartesReserva(booking, usuario, lojaDireta = false) {
-  if (booking?.status_commercial === 'paid' || lojaDireta || ['admin','finance'].includes(usuario?.user_type)) return booking;
+export function protegerPartesReserva(booking, usuario) {
+  if (booking?.status_commercial === 'paid' || ['admin','finance'].includes(usuario?.user_type)) return booking;
   const out = { ...booking };
   if (['operator','agency'].includes(usuario?.user_type) && booking.user_id !== usuario.id) {
     out.users = null;
