@@ -508,10 +508,11 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const trecho = `Ida: ${rota.origin_name} → ${rota.destination_name}; volta: ${rota.destination_name} → ${rota.origin_name}`;
   const quando = `Ida ${dia(body.service_date)} às ${body.service_time}; volta ${dia(roundTrip.volta_data)} às ${roundTrip.volta_hora}`;
   notifyUser({ userId: agencia.id, regiao: linhas[0].region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
-    body: `${user.full_name} quer ida e volta: ${trecho} em ${quando}. Abra para definir os dois valores.` });
+    body: `Cliente solicitou ida e volta: ${trecho} em ${quando}. Abra para definir os dois valores.` });
   notifyAgenciaPedidoLoja(supabase, agencia, { titulo: 'Translado, ida e volta', rota: trecho, quando, pessoas: body.people_count, regiao: linhas[0].region_id,
     veiculos: notas.join('\n').match(/^Veículos desejados: (.+)$/m)?.[1] })
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
+  notifyClientQuoteReceived(supabase, user.id, true);
   return agrupado;
 }
 
@@ -623,12 +624,13 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     // Pedido da loja: só a agência dona é avisada, no app e no WhatsApp.
     if (pedido) {
       const quando = `${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}`;
-      const trecho = `${body.origin_place_name} → ${body.destination_place_name}`;
+      const trecho = ocultarContatoTexto(`${body.origin_place_name} → ${body.destination_place_name}`);
       notifyUser({ userId: pedido.agencia.id, regiao: data.region_id, templateKey: 'new_transfer_quote', title: 'Pedido na sua loja',
-        body: `${req.user.full_name} quer um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
+        body: `Cliente solicitou um translado: ${trecho} em ${quando}. Abra para enviar o valor.` });
       notifyAgenciaPedidoLoja(supabase, pedido.agencia, { titulo: 'Translado', rota: trecho, quando, pessoas: body.people_count, regiao: data.region_id,
         veiculos: body.special_notes?.match(/^Veículos desejados: (.+)$/m)?.[1] })
         .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message));
+      notifyClientQuoteReceived(supabase, data.user_id);
       return res.status(201).json({ ...data, da_loja: true });
     }
 
@@ -753,7 +755,7 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCida
     const semLoja = [];
     for (const q of linhas) if (!(await donoDoPedido('translado', q.id))) semLoja.push(q);
     if (semLoja.length && !(await cotacoesNaRegiao(supabase, req.user, semLoja))) return res.status(403).json({error:REGIAO_FORA});
-    if (req.user.user_type !== 'admin' && semLoja.length && temContatoNaProposta(input.notes)) return res.status(400).json({error:CONTATO_NA_PROPOSTA});
+    if (req.user.user_type !== 'admin' && temContatoNaProposta(input.notes)) return res.status(400).json({error:CONTATO_NA_PROPOSTA});
     const legs=linhas.map(q=>({...q,direction:refs.find(r=>r.quote_id===q.id).direction}));
     const mensagem=groupedQuoteReadyMessage(legs,input,req.params.id);
     if(!mensagem) return res.status(400).json({error:'Confira os trechos e os valores.'});
@@ -824,7 +826,7 @@ router.patch('/quotes/:id/quote', authenticate, requireOperator, soNasCidades('t
       return res.status(409).json({ error: 'Esta cotação está em atendimento pelo WhatsApp da Turiva.' });
     }
 
-    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes) && !(await donoDoPedido('translado', existing.id))) return res.status(400).json({ error: CONTATO_NA_PROPOSTA });
+    if (req.user.user_type !== 'admin' && temContatoNaProposta(quote_notes)) return res.status(400).json({ error: CONTATO_NA_PROPOSTA });
 
     // Prazo para o cliente responder (configurável — padrão 2h)
     const { data: setting } = await supabase
