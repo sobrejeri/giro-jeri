@@ -21,6 +21,7 @@ import {
   Sun, Search, Smartphone, Waves, Mountain, ParkingSquare, Route, Sunset, CarFront, MessageCircle,
 } from 'lucide-react'
 import { waSupportLink } from '../lib/support'
+import { nomeDaCidade, nomeCurtoDaCidade, guiaDaCidade, tituloBannerRegional, imagemBannerRegional, etiquetaServico } from '../lib/homeRegional.mjs'
 
 const fmtPrice   = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR')}`
 const todayIso   = () => new Date().toISOString().slice(0, 10)
@@ -51,11 +52,8 @@ const FALLBACK_GRADIENTS = [
   'from-indigo-500 via-purple-400 to-pink-300',
 ]
 
-// Tags candidatas — pega a primeira em minúsculo pra bater com a seção
-function tagFor(tour, fallback) {
-  if (Array.isArray(tour.tags) && tour.tags.length) return tour.tags[0]
-  return fallback
-}
+// Prevalece a categoria cadastrada, a mesma que aparece no filtro.
+const tagFor = etiquetaServico
 
 /* ── Card menor "Experiências em destaque" ─────────────────── */
 function MiniTourCard({ tour, isFav, onToggleFav, gradient, onClick }) {
@@ -340,8 +338,14 @@ export default function HomeDesktop() {
   // "Viva o melhor de Descubra Jericoacoara", "Chegue em Descubra Jericoacoara"
   // e "momentos únicos em Descubra Jericoacoara". O banner do admin continua
   // aparecendo — como título próprio do hero, logo abaixo.
-  const placeName  = region?.name || 'Jericoacoara'
-  const placeShort = /jericoacoara/i.test(placeName) ? 'Jeri' : placeName
+  const cidade = nomeDaCidade(region)
+  const placeName = cidade || t('homePg.genericPlace')
+  const placeShort = nomeCurtoDaCidade(region, placeName)
+  const guiaLocal = guiaDaCidade(region)
+  const headline = tituloBannerRegional(bannerTitle, region, {
+    descobrir: cidade ? t('homePg.discoverPlace',{place:cidade}) : t('homePg.discoverDefault'),
+    fallback: cidade ? t('homePg.heroHeadline',{place:placeName}) : t('homePg.discoverDefault'),
+  })
 
   // Estado do box de busca
   const [tab,       setTab]       = useState('passeios') // 'passeios' | 'transfers'
@@ -364,6 +368,9 @@ export default function HomeDesktop() {
     for (const tr of list) { if (tr?.categories?.id) m.set(tr.categories.id, tr.categories.name) }
     return [...m.entries()].map(([id, name]) => ({ id, name })).filter((c) => c.name)
   }, [list])
+  // Ao trocar a cidade, nunca deixe um filtro antigo esconder o catálogo local.
+  useEffect(() => { setChip('') }, [region?.id])
+  useEffect(() => { if (chip && !homeCats.some(c => c.id === chip)) setChip('') }, [chip, homeCats])
   const featuredList = useMemo(() => {
     const base = chip ? list.filter((tr) => tr?.categories?.id === chip) : list
     return base.slice(0, 5)
@@ -429,7 +436,7 @@ export default function HomeDesktop() {
 
   const topThree = list.slice(0, 3)
   const gridRest = list.slice(5, 11)
-  const heroImg  = bannerImg || list.find((t) => t.cover_image_url)?.cover_image_url || null
+  const heroImg = imagemBannerRegional(region, bannerImg, list.find((t) => t.cover_image_url)?.cover_image_url)
 
   function handleSearch() {
     if (tab === 'transfers') {
@@ -457,7 +464,7 @@ export default function HomeDesktop() {
             <MapPin size={14} className="text-orange-300" /> {t('homePg.heroEyebrow', { place: placeName })}
           </span>
           <h1 className="mt-5 font-giro text-white font-extrabold leading-[1.02] text-[48px] xl:text-[60px] 2xl:text-[72px] max-w-[820px] drop-shadow-[0_2px_18px_rgba(0,0,0,.35)] break-words">
-            {bannerTitle || t('homePg.heroHeadline', { place: placeName })}
+            {headline}
           </h1>
           <p className="mt-4 text-white/90 text-[18px] 2xl:text-[20px] font-medium leading-relaxed max-w-[560px]">
             {bannerSubtitle || t('homePg.heroTagline')}
@@ -653,7 +660,7 @@ export default function HomeDesktop() {
                 tour={tour}
                 grande={i === 0 && featuredList.length > 2}
                 largo={i === 3 && featuredList.length === 4}
-                tag={tagFor(tour, tour?.categories?.name || null)}
+                tag={tagFor(tour)}
                 gradient={FALLBACK_GRADIENTS[i % FALLBACK_GRADIENTS.length]}
                 isFav={favs?.has?.(tour.id)}
                 onToggleFav={toggleFav}
@@ -942,10 +949,10 @@ export default function HomeDesktop() {
           <div>
             <p className="text-[13px] font-bold text-gray-900 mb-3">{t('homePg.footerExploreTitle')}</p>
             <ul className="space-y-2 text-[13px] text-gray-500">
-              <li><a href={linkInterno('jericoacoara/')} className="hover:text-brand transition-colors">Guia de Jericoacoara</a></li>
+              {guiaLocal && <li><a href={linkInterno(guiaLocal)} className="hover:text-brand transition-colors">{t('homePg.guideOf',{place:cidade})}</a></li>}
               <li><Link to="/passeios"  className="hover:text-brand transition-colors">{t('homePg.toursCardTitle')}</Link></li>
               <li><Link to="/transfers" className="hover:text-brand transition-colors">{t('homePg.transfersCardTitle')}</Link></li>
-              <li><Link to="/eventos"   className="hover:text-brand transition-colors">{t('homePg.discoverVillage')}</Link></li>
+              <li><Link to="/eventos"   className="hover:text-brand transition-colors">{cidade ? t('homePg.discoverPlace',{place:cidade}) : t('homePg.discoverDefault')}</Link></li>
               <li><Link to="/minhas-reservas" className="hover:text-brand transition-colors">{t('homePg.footerMyBookings')}</Link></li>
               <li><Link to="/afiliado"  className="hover:text-brand transition-colors">{t('homePg.footerAffiliate')}</Link></li>
             </ul>

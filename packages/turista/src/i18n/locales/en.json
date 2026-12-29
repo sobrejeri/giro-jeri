@@ -691,6 +691,13 @@
     "noResults": "No tours match this filter."
   },
   "homePg": {
+    "genericPlace": "your next destination",
+    "discoverPlace": "Discover {{place}}",
+    "discoverDefault": "Discover your next destination",
+    "pageTitle": "{{place}}: tours, transfers and experiences",
+    "pageTitleDefault": "Tours, transfers and experiences",
+    "guideOf": "Guide to {{place}}",
+    "discoverAction": "Explore destinations",
     "heroEyebrow": "Experience {{place}}",
     "heroHeadline": "{{place}} awaits you!",
     "heroTagline": "Beaches, lagoons and experiences to remember forever.",
@@ -942,6 +949,8 @@
     "count": "{{count}} saved"
   },
   "feedPg": {
+    "tripStartsHere": "Your trip to {{place}} starts here",
+    "guideOtherDestinations": "Explore our guides to available destinations.",
     "back": "Back",
     "title": "Discover the Village",
     "searchPlaceholder": "Search events, places, deals…",
