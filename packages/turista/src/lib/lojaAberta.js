@@ -37,10 +37,12 @@ const naLista = (resposta, fn) => (Array.isArray(resposta) ? fn(resposta)
 export const vendePasseio = (id) => !aberta?.passeios || aberta.passeios.has(id) || aberta.proprios.some((p) => p.id === id)
 // O que a agência criou vem primeiro. A lista da loja traz o cadastro completo;
 // sem ele, ou sem preço cadastrado, o serviço segue por cotação.
-export const passeiosDaLoja = (resposta, limite) => (!aberta ? resposta : naLista(resposta, (l) => {
+export const passeiosDaLoja = (resposta, limite, cidade) => (!aberta ? resposta : naLista(resposta, (l) => {
   const ids = new Set(aberta.proprios.map((p) => p.id))
   const completo = new Map(l.map((t) => [t.id, t]))
-  return [...aberta.proprios.map((p) => passeioDaLoja(completo.get(p.id) || { ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].filter((t) => aceitaCotacao() || !t.quote_only).slice(0, limite || undefined)
+  // Numa consulta por cidade, nunca repõe um serviço que o servidor filtrou.
+  const proprios = cidade ? aberta.proprios.filter(p => completo.has(p.id)) : aberta.proprios
+  return [...proprios.map((p) => passeioDaLoja(completo.get(p.id) || { ...p, quote_only: true })), ...l.filter((t) => !ids.has(t.id) && vendePasseio(t.id))].filter((t) => aceitaCotacao() || !t.quote_only).slice(0, limite || undefined)
 }))
 export const passeioDaLoja = (t) => (aberta?.proprios.some((p) => p.id === t?.id) ? { ...t, quote_only: t.quote_only !== false } : t)
 export const veiculosDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => l.filter((v) => !aberta.veiculosFora.has(v.id))))

@@ -23,6 +23,7 @@ import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
 import { colunasDoEmbarque, embarqueDe } from '../lib/embarque.js';
 import { embarquePronto } from '../services/embarque.js';
+import { regioesSelecionadas, regioesDoCadastro } from '../lib/regioesServicoAgencia.js';
 
 export const catalogoDaAgencia = Router();
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -136,11 +137,11 @@ const operacao = (f) => ({ min_advance_hours: f.min_advance_hours ?? null, booki
 const operacaoPainel = (t) => ({ min_advance_hours: t?.min_advance_hours ?? null, booking_cutoff_time: hhmm(t?.booking_cutoff_time), service_window_start: hhmm(t?.service_window_start), service_window_end: hhmm(t?.service_window_end) });
 const situacao = (x) => ({ status: x.approval_status || 'pending', approval_note: x.approval_note || null, is_active: x.is_active === true });
 
-const passeioPainel = (t, precos) => ({ id: t.id, name: t.name, short_description: t.short_description || '', full_description: t.full_description || '', category_id: t.category_id || null,
+const passeioPainel = (t, precos) => ({ id: t.id, region_ids: regioesDoCadastro(t), name: t.name, short_description: t.short_description || '', full_description: t.full_description || '', category_id: t.category_id || null,
   duration_hours: num(t.duration_hours), max_people: t.max_people ?? null, includes_text: t.includes_text || '', excludes_text: t.excludes_text || '', cancellation_policy_text: t.cancellation_policy_text || '',
   sob_cotacao: t.quote_only === true, privativo: t.quote_only !== true && t.is_private_enabled === true, compartilhado: t.quote_only !== true && t.is_shared_enabled === true,
   preco_pessoa: num(t.shared_price_per_person), preco_a_partir: num(t.price_from_hint), cover_image_url: t.cover_image_url || null, embarque: embarqueDe(t), veiculos: precos, ...operacaoPainel(t), ...situacao(t) });
-const rotaPainel = (r, precos) => ({ id: r.id, origin_name: r.origin_name, destination_name: r.destination_name, description: r.description || '', sob_cotacao: r.quote_only === true,
+const rotaPainel = (r, precos) => ({ id: r.id, region_ids: regioesDoCadastro(r.transfers), origin_name: r.origin_name, destination_name: r.destination_name, description: r.description || '', sob_cotacao: r.quote_only === true,
   cover_image_url: r.cover_image_url || null, preco_a_partir: Number(r.default_price) || null, veiculos: precos, ...operacaoPainel(r.transfers), ...situacao(r) });
 const veiculoPainel = (v) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, description: v.description || '', seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity ?? null,
   modal: v.modal || 'terrestre', opcional: v.is_transport === false, passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false, image_url: v.image_url || null, ...situacao(v) });
@@ -212,10 +213,10 @@ async function linhaDoPasseio(req, f) {
 catalogoDaAgencia.post('/passeios', rota(async (req, res) => {
   const { foto, ...f } = ler(passeioSchema, req.body);
   const { linha, precos, usaveis } = await linhaDoPasseio(req, f);
-  const id = randomUUID(), region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
-  if (!region_id) throw erro(409, 'Escolha uma região ativa de atendimento para o passeio.');
+  const id = randomUUID();
+  const regiao = regioesSelecionadas(await regioesDaAgencia(req.user.id), f.region_ids);
   const capa = await comFoto(req.user.id, id, foto);
-  const t = await criar('tours', { id, region_id, region_ids, slug: slugServico(f.name, id), ...linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
+  const t = await criar('tours', { id, ...regiao, slug: slugServico(f.name, id), ...linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending', display_order: 900 });
   await salvarPrecos('tour', id, precos, usaveis);
   avisarAdmins('Novo passeio para aprovar', `${nomeDe(req)} cadastrou "${t.name}".`);
   res.status(201).json(passeioPainel(t, precos));
@@ -223,13 +224,14 @@ catalogoDaAgencia.post('/passeios', rota(async (req, res) => {
 catalogoDaAgencia.put('/passeios/:id', rota(async (req, res) => {
   const { foto, ...f } = ler(passeioSchema, req.body);
   const atual = await meu('tours', req.params.id, req.user.id);
+  const regiao = f.region_ids === undefined ? {} : regioesSelecionadas(await regioesDaAgencia(req.user.id), f.region_ids, atual.region_id);
   const { linha, precos, usaveis } = await linhaDoPasseio(req, f);
   const capa = await comFoto(req.user.id, atual.id, foto);
   if (capa) linha.cover_image_url = capa;
   // De "sob cotação" para preço (ou o contrário) também muda onde ele aparece.
   const rev = revisao(atual, linha, ['name', 'short_description', 'full_description', 'cover_image_url', 'quote_only']);
   await salvarPrecos('tour', atual.id, precos, usaveis);
-  const t = await mudar('tours', atual.id, req.user.id, { ...linha, ...rev });
+  const t = await mudar('tours', atual.id, req.user.id, { ...linha, ...regiao, ...rev });
   if (rev.approval_status) avisarAdmins('Passeio alterado para aprovar', `${nomeDe(req)} alterou "${t.name}".`);
   res.json(passeioPainel(t, precos));
 }));
@@ -247,37 +249,39 @@ async function linhaDaRota(req, f) {
   return { precos, usaveis, modal: meios[0] || 'terrestre',
     linha: { origin_name: f.origin_name, destination_name: f.destination_name, description: f.description ?? null, quote_only: f.sob_cotacao, default_price: menorPreco(precos, usaveis) || 0 } };
 }
-async function criarRota(req, f, base, capa) {
-  const id = randomUUID(), idPai = randomUUID(), region_ids = await regioesDaAgencia(req.user.id), region_id = region_ids[0];
-  if (!region_id) throw erro(409, 'Escolha uma região ativa de atendimento para o translado.');
+async function criarRota(req, f, base, capa, regiao) {
+  const id = randomUUID(), idPai = randomUUID();
   const { booking_cutoff_time, min_advance_hours, service_window_start, service_window_end } = operacao(f);
-  await criar('transfers', { id: idPai, region_id, region_ids, name: 'Translado', slug: slugServico('translado-agencia', idPai), base_price: base.linha.default_price, pricing_mode: base.linha.quote_only ? 'manual_quote' : 'fixed_route',
+  await criar('transfers', { id: idPai, ...regiao, name: 'Translado', slug: slugServico('translado-agencia', idPai), base_price: base.linha.default_price, pricing_mode: base.linha.quote_only ? 'manual_quote' : 'fixed_route',
     modal: base.modal, booking_cutoff_time, min_advance_hours, service_window_start, service_window_end, is_active: true, owner_operator_id: req.user.id, display_order: 900 });
   const r = await criar('transfer_routes', { id, transfer_id: idPai, ...base.linha, cover_image_url: capa || null, is_active: false, owner_operator_id: req.user.id, approval_status: 'pending' });
   await salvarPrecos('transfer', id, base.precos, base.usaveis);
-  return rotaPainel({ ...r, transfers: operacao(f) }, base.precos);
+  return rotaPainel({ ...r, transfers: { ...operacao(f), ...regiao } }, base.precos);
 }
 catalogoDaAgencia.post('/rotas', rota(async (req, res) => {
   const { foto, criar_volta, ...f } = ler(rotaSchema, req.body);
+  const regiao = regioesSelecionadas(await regioesDaAgencia(req.user.id), f.region_ids);
   const base = await linhaDaRota(req, f);
   const capa = await comFoto(req.user.id, randomUUID(), foto);
-  const feitas = [await criarRota(req, f, base, capa)];
-  if (criar_volta) feitas.push(await criarRota(req, f, { ...base, linha: { ...base.linha, origin_name: f.destination_name, destination_name: f.origin_name } }, capa));
+  const feitas = [await criarRota(req, f, base, capa, regiao)];
+  if (criar_volta) feitas.push(await criarRota(req, f, { ...base, linha: { ...base.linha, origin_name: f.destination_name, destination_name: f.origin_name } }, capa, regiao));
   avisarAdmins('Novo translado para aprovar', `${nomeDe(req)} cadastrou ${f.origin_name} → ${f.destination_name}${criar_volta ? ', ida e volta' : ''}.`);
   res.status(201).json(feitas);
 }));
 catalogoDaAgencia.put('/rotas/:id', rota(async (req, res) => {
   const { foto, criar_volta: _v, ...f } = ler(rotaSchema, req.body);
   const atual = await meu('transfer_routes', req.params.id, req.user.id);
+  const pai = await meu('transfers', atual.transfer_id, req.user.id);
+  const regiao = f.region_ids === undefined ? {} : regioesSelecionadas(await regioesDaAgencia(req.user.id), f.region_ids, pai.region_id);
   const { linha, precos, usaveis, modal } = await linhaDaRota(req, f);
   const capa = await comFoto(req.user.id, randomUUID(), foto);
   if (capa) linha.cover_image_url = capa;
   const rev = revisao(atual, linha, ['origin_name', 'destination_name', 'description', 'cover_image_url']);
-  await mudar('transfers', atual.transfer_id, req.user.id, { ...operacao(f), modal, base_price: linha.default_price });
+  const paiSalvo = await mudar('transfers', atual.transfer_id, req.user.id, { ...operacao(f), ...regiao, modal, base_price: linha.default_price });
   await salvarPrecos('transfer', atual.id, precos, usaveis);
   const r = await mudar('transfer_routes', atual.id, req.user.id, { ...linha, ...rev });
   if (rev.approval_status) avisarAdmins('Translado alterado para aprovar', `${nomeDe(req)} alterou ${r.origin_name} → ${r.destination_name}.`);
-  res.json(rotaPainel({ ...r, transfers: operacao(f) }, precos));
+  res.json(rotaPainel({ ...r, transfers: paiSalvo }, precos));
 }));
 
 // ── Veículos e serviços opcionais ───────────────────────────────────────────

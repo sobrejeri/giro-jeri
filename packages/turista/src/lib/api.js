@@ -312,7 +312,7 @@ export const api = {
   // Passeios
   // Na loja o recorte vem antes do limite: senão a lista encolheria.
   getTours:        ({ limit, ...params } = {}) => request(`/api/tours?${new URLSearchParams(comLoja({ ...params, ...(limit ? { limit: lojaAberta() ? 200 : limit } : {}) }))}`)
-    .then((r) => passeiosDaLoja(lembrarAgencia(r), limit)),
+    .then((r) => passeiosDaLoja(lembrarAgencia(r), limit, params.region_id)),
   getTour:         async (id)    => {
     if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
     return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja() || precoDaCidade()}`)))

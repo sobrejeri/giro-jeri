@@ -11,6 +11,8 @@ const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida').refine((d)
 
 const precos = z.array(z.object({ id: z.string().uuid(), preco: dinheiro }).strict()).max(60)
   .refine((l) => new Set(l.map((v) => v.id)).size === l.length, 'Veículo repetido').optional();
+// Seleção de cidades por serviço. O servidor ainda confere o vínculo com a agência.
+const regioesServico = z.array(z.string().uuid()).min(1,'Escolha pelo menos uma cidade').max(500).refine(ids => new Set(ids).size === ids.length, 'Cidade repetida').optional();
 const operacao = {
   min_advance_hours: z.coerce.number().int().min(0).max(720).nullable().optional(),
   booking_cutoff_time: hora, service_window_start: hora, service_window_end: hora,
@@ -38,7 +40,7 @@ export const passeioSchema = z.object({
   includes_text: texto(1000), excludes_text: texto(1000), cancellation_policy_text: texto(1000),
   sob_cotacao: z.boolean().default(false), privativo: z.boolean().default(false), compartilhado: z.boolean().default(false),
   preco_pessoa: dinheiro.nullable().optional(), preco_a_partir: dinheiro.nullable().optional(),
-  veiculos: precos, embarque: embarqueSchema, foto, ...operacao,
+  veiculos: precos, embarque: embarqueSchema, region_ids: regioesServico, foto, ...operacao,
 }).strict().superRefine((v, ctx) => {
   janela(v, ctx);
   const erro = (message) => ctx.addIssue({ code: 'custom', message });
@@ -52,7 +54,7 @@ export const rotaSchema = z.object({
   origin_name: z.string().trim().min(2, 'Informe a origem').max(120),
   destination_name: z.string().trim().min(2, 'Informe o destino').max(120),
   description: texto(1000), sob_cotacao: z.boolean().default(false), criar_volta: z.boolean().optional(),
-  veiculos: precos, foto, ...operacao,
+  veiculos: precos, region_ids: regioesServico, foto, ...operacao,
 }).strict().superRefine((v, ctx) => {
   janela(v, ctx);
   if (v.origin_name.toLowerCase() === v.destination_name.toLowerCase()) ctx.addIssue({ code: 'custom', message: 'Origem e destino são iguais' });
