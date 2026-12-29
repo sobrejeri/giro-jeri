@@ -29,9 +29,9 @@ for(const t of ['tour_quotes','transfer_quotes']) {
     const [a]=await protegerCotacoes(banco([],[],true),t,[q('q')],admin);
     assert.equal(a.customer_locked,true);assert.equal(a.client_name,'Cliente Exemplo');assert.equal(a.client_phone,undefined);
   });
-  test(t+': regra antiga da loja própria preservada',async()=>{
+  test(t+': loja própria também protege contato antes do pagamento',async()=>{
     const [a]=await protegerCotacoes(banco([],[]),t,[q('q','pending_quote',{da_loja:true})],agencia);
-    assert.equal(a.customer_locked,false);
+    assert.equal(a.customer_locked,true);
   });
 }
 test('observação legítima continua; telefone, e-mail e links externos são bloqueados',()=>{
@@ -57,7 +57,20 @@ test('detalhe da reserva pendente não entrega contato à agência nem ao turist
   assert.equal(protegerPartesReserva(b,{id:'viajante',user_type:'tourist'}).operator,null);
   assert.equal(protegerPartesReserva({...b,status_commercial:'paid'},agencia).users.phone,'88999999999');
   assert.equal(protegerPartesReserva(b,admin).users.phone,'88999999999');
-  assert.equal(protegerPartesReserva(b,agencia,true).users.phone,'88999999999');
   const src=fs.readFileSync(new URL('../src/routes/bookings.js',import.meta.url),'utf8');
-  assert.match(src,/res\.json\(protegerPartesReserva\(data, req.user, lojaDireta\)\)/);
+  assert.match(src,/res\.json\(protegerPartesReserva\(data, req.user\)\)/);
+});
+
+test('avisos das cotações: agência recebe link e não contato, loja tem recibo ao cliente',()=>{
+  const wa=fs.readFileSync(new URL('../src/services/whatsapp.js',import.meta.url),'utf8');
+  const tour=fs.readFileSync(new URL('../src/routes/tourQuotes.js',import.meta.url),'utf8');
+  const tr=fs.readFileSync(new URL('../src/routes/transfers.js',import.meta.url),'utf8');
+  assert.match(wa,/const avisoAdmin = cotacaoPrivadaAtiva/);
+  assert.doesNotMatch(wa,/if \(cotacaoPrivadaAtiva\(\)\) return notifyPrivateAdminQuote/);
+  assert.match(wa,/Responder cotação:.*linkCoopRides/);
+  assert.match(tour,/notifyClientQuoteReceived\(supabase, data.user_id\)\s*return res.status\(201\).json\(\{ \.\.\.data, da_loja: true/);
+  assert.match(tr,/notifyClientQuoteReceived\(supabase, data.user_id\);\s*return res.status\(201\).json\(\{ \.\.\.data, da_loja: true/);
+  assert.match(tr,/notifyClientQuoteReceived\(supabase, user.id, true\);/);
+  assert.doesNotMatch(tour,/req.user.full_name\} (quer|pediu)/);
+  assert.doesNotMatch(tr,/req.user.full_name\} (quer|pediu)/);
 });
