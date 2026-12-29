@@ -2,8 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink, MapPin } from 'lucide-react'
 import { linkDoMapa } from '../lib/embarqueFixo'
 
-/* Onde o cliente embarca, quando o local já vem do cadastro do passeio: nome,
-   orientação e mapa. Sem o ponto no mapa, a busca é pelo próprio nome. */
+/* Onde o cliente embarca: o local do cadastro do passeio, ou o que ele escolheu entre
+   os cadastrados (`escolhido`). Nome, orientação e mapa. Sem o ponto no mapa, a busca é pelo próprio nome. */
 export default function PontoDeEmbarque({ embarque, className = '' }) {
   const { t } = useTranslation()
   if (!embarque) return null
@@ -13,7 +13,7 @@ export default function PontoDeEmbarque({ embarque, className = '' }) {
       <div className="min-w-0 flex-1">
         <p className="text-[12px] leading-tight text-gray-500">{t('tourDetailPg.fixedBoardingLabel')}</p>
         <p className="mt-0.5 break-words text-[14px] font-bold leading-snug text-gray-900">{embarque.nome}</p>
-        <p className="mt-0.5 whitespace-pre-line break-words text-[12px] leading-snug text-gray-600">{embarque.orientacao || t('tourDetailPg.fixedBoardingHint')}</p>
+        <p className="mt-0.5 whitespace-pre-line break-words text-[12px] leading-snug text-gray-600">{embarque.orientacao || t(embarque.escolhido ? 'tourDetailPg.chosenBoardingHint' : 'tourDetailPg.fixedBoardingHint')}</p>
         {linkDoMapa(embarque) && (
           <a href={linkDoMapa(embarque)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
             className="-mb-1 inline-flex min-h-9 items-center gap-1.5 text-[13px] font-bold text-brand hover:underline">

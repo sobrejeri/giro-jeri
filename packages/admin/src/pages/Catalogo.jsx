@@ -14,7 +14,7 @@ import { alterarStatusCatalogo, CHAVES_STATUS } from '../lib/statusCatalogo.mjs'
 import MenuAcoes from '../components/ui/MenuAcoes'
 import ParadasPasseio from '../components/ParadasPasseio'
 import LocalEmbarque from '../components/catalogo/LocalEmbarque'
-import { EMBARQUE_SEM_NOME, colunasDoEmbarque, embarqueDe } from '../../../api/src/lib/embarque.js'
+import { COLUNA_OUTROS, EMBARQUE_SEM_NOME, colunasDoEmbarque, colunasDosOutros, embarquesDe, erroNosEmbarques } from '../../../api/src/lib/embarque.js'
 
 // Horários pré-definidos para o limite de solicitação (30 em 30 min, 06h–22h).
 // Categorias de um passeio: o array da 083 quando existe, senão a categoria
@@ -413,7 +413,7 @@ export default function Catalogo() {
   const [tab, setTab]       = useState('tours')
   const [modal, setModal]   = useState(null)
   const [form, setForm]     = useState({})
-  const [embarqueForm, setEmbarqueForm] = useState(null)
+  const [embarqueForm, setEmbarqueForm] = useState([])
   const [routeModal, setRouteModal] = useState(null)
   const [catModal, setCatModal] = useState(null)
   const [catForm, setCatForm]   = useState({})
@@ -558,7 +558,11 @@ export default function Catalogo() {
   const tourMut = useMutation({
     mutationFn: (body) =>
       modal?.isNew ? api.createTour(body) : api.updateTour(modal.id, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-tours'] }); setModal(null) },
+    onSuccess: (salvo, body) => {
+      qc.invalidateQueries({ queryKey: ['admin-tours'] }); setModal(null)
+      // Servidor ainda na versão anterior ignora os outros locais: avisa em vez de parecer que salvou.
+      if (body[COLUNA_OUTROS]?.length && embarquesDe(salvo).length < 2) alert('O passeio foi salvo com o primeiro local. Os outros ainda não foram gravados: atualize a API no Render e salve de novo.')
+    },
     // Sem isto, falha ao salvar passeio não dizia nada: o modal ficava aberto e
     // parecia que o botão não tinha funcionado.
     onError:   (err) => alert(err?.message || 'Erro ao salvar o passeio.'),
@@ -708,15 +712,17 @@ export default function Catalogo() {
 
   /* ── Open/close handlers ─────────────────────────────────── */
   // Locais já cadastrados: um toque repete o mesmo ponto em outro passeio.
-  const locaisUsados = [...new Map(tours.map(embarqueDe).filter((e) => e && e.nome !== EMBARQUE_SEM_NOME).map((e) => [e.nome.toLowerCase(), e])).values()].slice(0, 8)
+  const locaisUsados = [...new Map(tours.flatMap(embarquesDe).filter((e) => e.nome !== EMBARQUE_SEM_NOME).map((e) => [e.nome.toLowerCase(), e])).values()].slice(0, 8)
+  // Mais de um local por passeio depende da coluna nova no banco: sem ela, a opção não aparece.
+  const variosLocais = tours.some((t) => COLUNA_OUTROS in t)
   const ehVoo = (t) => catsDoPasseio(t).some((id) => categorias.find((c) => c.id === id)?.modal === 'aereo')
   function openNewTour() {
-    setForm(TOUR_EMPTY); setEmbarqueForm(null); setImageFile(null); setImagePreview(null)
+    setForm(TOUR_EMPTY); setEmbarqueForm([]); setImageFile(null); setImagePreview(null)
     setModal({ isNew: true })
   }
   function openEditTour(t) {
-    const local = embarqueDe(t)
-    setEmbarqueForm(local ? { ...local, nome: t.meeting_point_name || '' } : null)
+    const [principal, ...outros] = embarquesDe(t)
+    setEmbarqueForm(principal ? [{ ...principal, nome: t.meeting_point_name || '' }, ...outros] : [])
     setForm({
       ...t,
       region_ids: t.region_ids || [],
@@ -851,6 +857,8 @@ export default function Catalogo() {
     // da CATEGORIA (region_ids na categoria) e destaque/exclusivo foram removidos.
     // Não enviamos mais esses campos.
     const { is_featured: _if, is_exclusive: _ie, region_ids: _ri, region_id: _rid, ...rest } = form
+    const erroLocal = erroNosEmbarques(embarqueForm)
+    if (erroLocal) { alert(erroLocal); return }
     let body = {
       ...rest,
       duration_hours: Number(form.duration_hours),
@@ -1138,7 +1146,7 @@ export default function Catalogo() {
                     {t.categories?.name && <span className="text-brand/70"> · {t.categories.name}</span>}
                     <RegionTags ids={t.region_ids} prefixo=" · " />
                   </p>
-                  {embarqueDe(t) ? <p className="flex items-center gap-1 text-xs text-gray-400"><MapPin size={11} className="shrink-0 text-brand" aria-hidden="true" /><span className="truncate">Embarque: {embarqueDe(t).nome}</span></p>
+                  {embarquesDe(t).length ? <p className="flex items-start gap-1 text-xs text-gray-400"><MapPin size={11} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" /><span className="line-clamp-2">{embarquesDe(t).length > 1 ? `${embarquesDe(t).length} locais de embarque` : 'Embarque'}: {embarquesDe(t).map((e) => e.nome).join(' · ')}</span></p>
                     : ehVoo(t) && <p className="text-xs font-semibold text-amber-400">Sem local de embarque definido</p>}
                 </div>
                 <StatusCatalogo ativo={t.is_active === true} nome={t.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'passeio', id: t.id, ativo })} />
@@ -1792,8 +1800,8 @@ export default function Catalogo() {
             </div>
 
             {/* Definido aqui, o cliente só vê onde ir; sem ele, escolhe no carrinho. */}
-            <LocalEmbarque valor={embarqueForm} orientacaoAtual={form.meeting_instructions} sugestoes={locaisUsados} voo={ehVoo(form)}
-              onChange={(e) => { setEmbarqueForm(e); setForm((f) => ({ ...f, ...colunasDoEmbarque(e) })) }} />
+            <LocalEmbarque locais={embarqueForm} varios={variosLocais} orientacaoAtual={form.meeting_instructions} sugestoes={locaisUsados} voo={ehVoo(form)}
+              onChange={(l) => { setEmbarqueForm(l); setForm((f) => ({ ...f, ...colunasDoEmbarque(l[0]), ...colunasDosOutros(l[0], variosLocais ? l.slice(1) : undefined) })) }} />
 
             {/* Municípios de atuação saíram do passeio — a localização agora
                 vem da CATEGORIA. Destaque e "Passeio exclusivo" também foram

@@ -65,7 +65,7 @@ test('tela oculta ROTEIRO só com passeio selecionado, preserva editor na montag
   assert.match(src, /\.\.\.\(roteiroFixo \|\| \{/)
   assert.match(src, /passeioId \? !!roteiroFixo : origin\.trim\(\)\.length >= 2/)
   assert.match(src, /Descrição do passeio: /, 'quando não há quote_stops a descrição acompanha a cotação')
-  assert.match(src, /<PontoDeEmbarque embarque=\{embarqueDe\(passeio\)\}/)
+  assert.match(src, /<PontoDeEmbarque embarque=\{embarqueUnico\(passeio\)\}[\s\S]*<EscolherEmbarque opcoes=\{embarquesDe\(passeio\)\}/)
   assert.match(src, /Veículos desejados/)
   assert.match(src, /Serviços adicionais/)
 })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { erroNosEmbarques } from '../../../../api/src/lib/embarque.js'
 import CampoEmbarque from './CampoEmbarque'
 import { Modal, Rotulo, Secao, campo, campoData, dinheiroDe, mascaraDinheiro, paraNumero, useEtapas } from '../pdv/comum'
 import { Foto, Opcao, OpcaoCompleto, PrecosVeiculos, Rodape, Segmento, precosIniciais, reais } from './pecas'
@@ -83,15 +84,15 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
   const { f, set, erro, setErro, m } = useForm('passeios', item, {
     name: item.name || '', category_id: item.category_id || '', short_description: item.short_description || '', full_description: item.full_description || '',
     privativo: novo || item.privativo, compartilhado: !!item.compartilhado, sob_cotacao: !!item.sob_cotacao, preco_pessoa: dinheiroDe(item.preco_pessoa), preco_a_partir: item.sob_cotacao ? dinheiroDe(item.preco_a_partir) : '',
-    precos: precosIniciais(item.veiculos), duration_hours: item.duration_hours ?? '', max_people: item.max_people ?? '', inclui: linhas(item.includes_text), nao: linhas(item.excludes_text), cancelamento: item.cancellation_policy_text || '', embarque: item.embarque || null, ...regrasDe(item) }, onSalvo)
+    precos: precosIniciais(item.veiculos), duration_hours: item.duration_hours ?? '', max_people: item.max_people ?? '', inclui: linhas(item.includes_text), nao: linhas(item.excludes_text), cancelamento: item.cancellation_policy_text || '', locais: item.embarque ? [item.embarque, ...(item.outros_embarques || [])] : [], ...regrasDe(item) }, onSalvo)
   const cat = dados.opcoes.categorias.find((c) => c.id === f.category_id)
   const veiculos = dados.opcoes.veiculos.filter((v) => v.passeios && (v.opcional || !cat?.modal || !v.modal || v.modal === cat.modal))
   const precos = listaPrecos(f.precos, veiculos), temCarro = precos.some((p) => !veiculos.find((v) => v.id === p.id).opcional)
   const ok1 = f.name.trim().length > 2 && f.category_id && f.short_description.trim().length > 9
   const falta2 = f.sob_cotacao ? null : !f.privativo && !f.compartilhado ? 'Escolha como o passeio é vendido.' : f.compartilhado && !(paraNumero(f.preco_pessoa) > 0) ? 'Informe o preço por pessoa.' : f.privativo && !temCarro ? 'Informe o preço de pelo menos um veículo.' : null
   // Locais que a agência já usou: um toque repete o mesmo ponto neste passeio.
-  const usados = [...new Map((dados.passeios || []).filter((p) => p.id !== item.id && p.embarque).map((p) => [p.embarque.nome.toLowerCase(), p.embarque])).values()].slice(0, 6)
-  const faltaLocal = f.embarque && (f.embarque.nome || '').trim().length < 2 ? 'Escreva o nome do local de embarque.' : null
+  const usados = [...new Map((dados.passeios || []).filter((p) => p.id !== item.id && p.embarque).flatMap((p) => [p.embarque, ...(p.outros_embarques || [])]).map((e) => [e.nome.toLowerCase(), e])).values()].slice(0, 6)
+  const faltaLocal = erroNosEmbarques(f.locais)
   const salvar = () => {
     if (!cidades.ok) return setErro('Selecione pelo menos uma cidade de atendimento.')
     if (!ok1) return setErro('Preencha nome, categoria e resumo (pelo menos 10 letras).')
@@ -99,7 +100,7 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
     if (podeEmbarque && faltaLocal) return setErro(faltaLocal)
     m.mutate({ region_ids: cidades.ids, name: f.name, category_id: f.category_id, short_description: f.short_description, full_description: f.full_description, privativo: f.privativo, compartilhado: f.compartilhado, sob_cotacao: f.sob_cotacao,
       preco_pessoa: f.compartilhado && !f.sob_cotacao ? paraNumero(f.preco_pessoa) : null, preco_a_partir: f.sob_cotacao && paraNumero(f.preco_a_partir) > 0 ? paraNumero(f.preco_a_partir) : null, veiculos: f.privativo && !f.sob_cotacao ? precos : [],
-      duration_hours: inteiro(f.duration_hours), max_people: inteiro(f.max_people), includes_text: virgulas(f.inclui), excludes_text: virgulas(f.nao), cancellation_policy_text: f.cancelamento, ...(podeEmbarque ? { embarque: f.embarque } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
+      duration_hours: inteiro(f.duration_hours), max_people: inteiro(f.max_people), includes_text: virgulas(f.inclui), excludes_text: virgulas(f.nao), cancellation_policy_text: f.cancelamento, ...(podeEmbarque ? { embarque: f.locais[0] || null, ...(dados.varios_embarques ? { outros_embarques: f.locais.slice(1) } : {}) } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
   }
   const resumoPreco = f.sob_cotacao ? 'Sob cotação' : [f.compartilhado && `${f.preco_pessoa} por pessoa`, f.privativo && `${precos.length} ${precos.length === 1 ? 'opção' : 'opções'} no privativo`].filter(Boolean).join(' · ')
   return <Modal titulo={novo ? 'Novo passeio' : 'Editar passeio'} onClose={onClose} largo>
@@ -119,8 +120,8 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
         {dados.so_fixos && !f.sob_cotacao ? <OpcaoCompleto titulo="Sob cotação"/> : <Opcao titulo="Sob cotação" dica="O cliente pede e você responde o valor. Só você recebe esses pedidos." marcada={f.sob_cotacao} onChange={(v) => set('sob_cotacao', v)}><Rotulo t="A partir de (opcional)"><input value={f.preco_a_partir} onChange={(e) => set('preco_a_partir', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00" className={campo}/></Rotulo></Opcao>}
         {!f.sob_cotacao && <p className="text-[12px] text-gray-500">{ONDE_VENDE}</p>}
       </Secao>
-      {podeEmbarque && <Secao {...et.props(3)} titulo="Local de embarque" resumo={f.embarque ? f.embarque.nome : 'O cliente escolhe'} podeAvancar={!faltaLocal} falta={faltaLocal}>
-        <CampoEmbarque valor={f.embarque} onChange={(v) => set('embarque', v)} usados={usados} cidadesDoServico={cidades.cidades.filter(r=>cidades.ids.includes(r.id))}/>
+      {podeEmbarque && <Secao {...et.props(3)} titulo="Local de embarque" resumo={f.locais.map((e) => e.nome).filter(Boolean).join(' · ') || 'O cliente informa'} podeAvancar={!faltaLocal} falta={faltaLocal}>
+        <CampoEmbarque locais={f.locais} onChange={(v) => set('locais', v)} varios={dados.varios_embarques} usados={usados} cidadesDoServico={cidades.cidades.filter(r=>cidades.ids.includes(r.id))}/>
       </Secao>}
       <Secao {...et.props(total)} titulo="Detalhes e horários" resumo="Roteiro, o que inclui e regras">
         <Rotulo t="Roteiro"><textarea value={f.full_description} onChange={(e) => set('full_description', e.target.value)} rows={4} maxLength={3000} className={campo}/></Rotulo>

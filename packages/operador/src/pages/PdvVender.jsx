@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
 import { useNavigate } from 'react-router-dom'
 import { aoEscolherVeiculo, aoTrocarModo, quantidadeDoItem, quantosVeiculos, temTabela, totalDoItem, valorDoVeiculo, valorInicial } from '../lib/valorDoVeiculo'
-import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, repasseParaEnvio } from '../components/pdv/comum'
+import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, LocaisDoServico, repasseParaEnvio } from '../components/pdv/comum'
 
 const totalDe = (i) => totalDoItem(i, paraNumero(i.unit_price))
 // O valor vem em número da tabela de preços; no campo ele é texto (R$ 0,00).
@@ -40,7 +40,7 @@ export default function PdvVender({ abas, onExtrato }) {
   const avisoCesta = semValor ? 'Falta informar valor' : semOS ? 'Preencha os dados da OS' : null
   const resumoCesta = cesta.length ? `${cesta.length} ${cesta.length === 1 ? 'serviço' : 'serviços'} · ${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` : 'Cesta vazia'
 
-  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: dinheiroDe(valorInicial(s)), pessoa: s.pessoa ?? null, por_veiculo: s.a_partir > 0, modo: 'pessoa', embarque: s.embarque, cover: s.cover_image_url }])
+  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: dinheiroDe(valorInicial(s)), pessoa: s.pessoa ?? null, por_veiculo: s.a_partir > 0, modo: 'pessoa', embarque: s.embarque, embarques: s.embarques, cover: s.cover_image_url }])
   const muda = (key, d) => setCesta(c => c.flatMap(i => i.key !== key ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }]))
   const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v, manual: !!v } : i))
   const detalhe = (key, campos) => setCesta(c => c.map(i => i.key === key ? { ...i, ...campos } : i))
@@ -153,8 +153,8 @@ function Checkout({ cesta, total, onClose, onFeito }) {
   const [novoTel, setNovoTel] = useState('')
   const [cpf, setCpf] = useState('')
   const [horario, setHorario] = useState('')
-  // Um só local de embarque na cesta: já vem preenchido do cadastro.
-  const locais = [...new Set(cesta.map(i => i.embarque).filter(Boolean))]
+  // Um só local de embarque na cesta: já vem preenchido do cadastro. Com mais de um, a pessoa toca no certo.
+  const locais = [...new Set(cesta.flatMap(i => i.embarques || [i.embarque]).filter(Boolean))]
   const [embarque, setEmbarque] = useState(locais.length === 1 ? locais[0] : '')
   const [passageiros, setPassageiros] = useState([])
   const pessoas = cesta.reduce((t, i) => Math.max(t, i.qty), 0)
@@ -212,6 +212,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
           <Rotulo t="Horário"><input type="time" value={horario} onChange={e => setHorario(e.target.value)} className={campoData}/></Rotulo>
         </div>
         <Rotulo t="Embarque"><input value={embarque} onChange={e => setEmbarque(e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></Rotulo>
+        <LocaisDoServico nomes={locais} valor={embarque} onEscolher={setEmbarque}/>
       </Secao>
       <Secao {...et.props(4)} titulo="Pagamento do cliente">
         <EscolhaForma valor={forma} onChange={setForma}/>

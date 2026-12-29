@@ -2,17 +2,20 @@
 // O turista não edita a rota nesta tela: respeitamos o que está no cadastro.
 // Sem local de embarque cadastrado, quem informa de onde sai é o cliente; sem
 // paradas cadastradas, não inventamos nenhuma.
-import { embarqueDe, temEmbarqueFixo } from './embarqueFixo.js'
+import { embarquesDe } from './embarqueFixo.js'
+import { escolherEmbarque } from '../../../api/src/lib/embarque.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Passeio pedido sob cotação: sai do local de embarque do cadastro ou, sem ele,
 // de onde o cliente está (`partida`: { nome, lat, lon }).
-export const precisaDePartida = (passeio) => !!passeio?.id && !temEmbarqueFixo(passeio)
+export const precisaDePartida = (passeio) => !!passeio?.id && !embarquesDe(passeio).length
 export function roteiroDoPasseio(passeio, partida) {
   if (!passeio?.id) return null
   const dele = String(partida?.nome || '').trim()
-  const saida = embarqueDe(passeio) || (dele.length >= 2 ? { nome: dele, lat: partida.lat ?? null, lon: partida.lon ?? null } : null)
+  const locais = embarquesDe(passeio)
+  // Com mais de um local no cadastro, `partida` é o que o cliente escolheu entre eles.
+  const saida = locais.length ? escolherEmbarque(locais, dele) : (dele.length >= 2 ? { nome: dele, lat: partida.lat ?? null, lon: partida.lon ?? null } : null)
   if (!saida) return null
   return {
     origin_place_name: saida.nome.slice(0, 300),

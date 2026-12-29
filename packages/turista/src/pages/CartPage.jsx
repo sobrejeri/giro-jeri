@@ -17,7 +17,8 @@ import {
 } from 'lucide-react'
 import SeloDaLoja from '../components/SeloDaLoja'
 import { draftFromTour } from '../lib/cartDraft'
-import { embarqueDe, embarqueDoItem, embarqueNoItem, itemComEmbarqueDoCadastro } from '../lib/embarqueFixo'
+import { camposDaEscolha, embarqueDoItem, embarqueEscolhido, embarqueNoItem, embarquesDe, embarqueUnico, itemComEmbarqueDoCadastro } from '../lib/embarqueFixo'
+import EscolherEmbarque from '../components/EscolherEmbarque'
 import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useRegion } from '../contexts/RegionContext'
@@ -241,13 +242,18 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     enabled:  !isTransfer,
     staleTime: 5 * 60 * 1000,
   })
-  // Local de embarque do cadastro: aparece pronto. Sem ele, o cliente escolhe.
-  const embarque = isTransfer ? null : tourInfo ? embarqueDe(tourInfo) : embarqueDoItem(item)
-  const perdeuEmbarque = !!item.embarque_fixo && !!tourInfo && !embarque
+  // Local de embarque do cadastro: aparece pronto. Com vários, o cliente escolhe um
+  // deles; sem nenhum, informa de onde sai.
+  const locais = isTransfer ? [] : tourInfo ? embarquesDe(tourInfo) : item.embarque_opcoes || []
+  const variosLocais = locais.length > 1
+  const embarque = isTransfer || variosLocais ? null : tourInfo ? embarqueUnico(tourInfo) : embarqueDoItem(item)
+  const temLocal = !!embarque || (variosLocais ? !!embarqueEscolhido(locais, originText) : !!originText.trim())
+  const perdeuEmbarque = !!tourInfo && !embarque && (!!item.embarque_fixo || (!!item.embarque_opcoes && !variosLocais))
   useEffect(() => { if (perdeuEmbarque) { setOrigin(''); setOriginGeo(null) } }, [perdeuEmbarque])
   const localDeSaida = embarque
     ? (tourInfo ? embarqueNoItem(tourInfo) : {})
-    : { embarque_fixo: false, embarque_orientacao: null, origin_text: originText.trim(), pickup_latitude: originGeo?.lat ?? null, pickup_longitude: originGeo?.lon ?? null, pickup_place_name: originGeo?.name || null }
+    : variosLocais ? camposDaEscolha(locais, originText)
+    : { embarque_fixo: false, embarque_opcoes: null, embarque_orientacao: null, origin_text: originText.trim(), pickup_latitude: originGeo?.lat ?? null, pickup_longitude: originGeo?.lon ?? null, pickup_place_name: originGeo?.name || null }
   const allowsPrivate = tourInfo ? tourInfo.is_private_enabled !== false : item.allows_private !== false
   const allowsShared  = tourInfo ? !!tourInfo.is_shared_enabled        : !!item.allows_shared
   // O bloco aparece em TODO passeio, mesmo quando só um modo é vendido: a
@@ -519,7 +525,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   else if (!timeOk) missing.push(t('cartPg.editSheet.missingTimeLead'))
   if (!(people >= 1)) missing.push(t('cartPg.editSheet.missingPeople'))
   if (!compartilhado && qtyTotal < 1) missing.push(t('cartPg.editSheet.missingVehicle'))
-  if (!isTransfer && !embarque && !originText.trim()) missing.push(t('cartPg.editSheet.missingOrigin'))
+  if (!isTransfer && !temLocal) missing.push(t('cartPg.editSheet.missingOrigin'))
   const canSave = missing.length === 0 && capacityOk
   // Editor focado num só campo (chip do card): salva parcial. O botão fica
   // sempre ativo — o que o cliente escolheu ali é gravado, e o restante segue
@@ -590,13 +596,13 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
 
     const podeVeiculo = people >= 1 && (compartilhado || (qtyTotal >= 1 && capacityOk))
     const titulo = focus === 'time' ? 'Escolher horário'
-      : focus === 'local' ? t('cartPg.editSheet.originLabel')
+      : focus === 'local' ? (variosLocais ? t('tourDetailPg.fixedBoardingLabel') : t('cartPg.editSheet.originLabel'))
       : 'Pessoas e veículos'
 
     return createPortal(
       <>
         <div className="fixed inset-0 bg-black/40 z-[80]" onClick={onClose} />
-        <div className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-[80] flex flex-col ${focus === 'local' ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}>
+        <div className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white rounded-t-3xl z-[80] flex flex-col ${focus === 'local' && !variosLocais ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}>
           <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 bg-gray-200 rounded-full" /></div>
           <div className="flex items-center justify-between px-5 py-2 shrink-0">
             <p className="text-[16px] font-bold text-gray-900">{titulo}</p>
@@ -605,7 +611,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
             </button>
           </div>
 
-          <div className={`px-5 pb-[max(20px,env(safe-area-inset-bottom))] space-y-3 ${focus === 'local' ? 'flex-1 overflow-visible' : 'overflow-y-auto'}`}>
+          <div className={`px-5 pb-[max(20px,env(safe-area-inset-bottom))] space-y-3 ${focus === 'local' && !variosLocais ? 'flex-1 overflow-visible' : 'overflow-y-auto'}`}>
             {/* ── Horário: grade de horários válidos; toca e fecha ── */}
             {focus === 'time' && (
               <>
@@ -634,8 +640,13 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
               </>
             )}
 
+            {/* ── Sai de mais de um lugar: toca em um deles e fecha ── */}
+            {focus === 'local' && variosLocais && (
+              <EscolherEmbarque opcoes={locais} valor={originText} onChange={(e) => commit(camposDaEscolha(locais, e.nome))} className="pb-1" />
+            )}
+
             {/* ── Local de saída: buscador; confirma e fecha ── */}
-            {focus === 'local' && (
+            {focus === 'local' && !variosLocais && (
               <>
                 <PlaceInput
                   value={originText}
@@ -861,7 +872,10 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
           )}
 
           {!focus && embarque && <PontoDeEmbarque embarque={embarque} />}
-          {(!focus || focus === 'local') && !isTransfer && !embarque && (
+          {(!focus || focus === 'local') && variosLocais && (
+            <EscolherEmbarque opcoes={locais} valor={originText} onChange={(e) => { setOrigin(e.nome); setOriginGeo(null) }} />
+          )}
+          {(!focus || focus === 'local') && !isTransfer && !embarque && !variosLocais && (
             <div>
               <label className={LBL}>{t('cartPg.editSheet.originLabel')} <Ok on={!!originText.trim()} /></label>
               <div className="mt-1">
@@ -1693,6 +1707,7 @@ export default function CartPage() {
                           {(() => {
                             let chips = missingChips(miss)
                               .filter((c) => !(item.mode === 'shared' && c.key === 'veiculo'))
+                              .map((c) => (c.key === 'origem' && item.embarque_opcoes ? { ...c, label: 'Embarque' } : c))
                             // Compartilhado: sem veículo, o que define o preço é o
                             // Nº de pessoas (R$ x por pessoa). Entra no lugar do
                             // chip de veículo, mesmo já havendo um número.

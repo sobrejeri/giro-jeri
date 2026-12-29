@@ -17,7 +17,8 @@ import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
 import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import OriginPicker from '../components/OriginPicker'
 import PontoDeEmbarque from '../components/PontoDeEmbarque'
-import { embarqueDe, embarqueNoItem } from '../lib/embarqueFixo'
+import { embarqueEscolhido, embarqueNoItem, embarquesDe, embarqueUnico } from '../lib/embarqueFixo'
+import EscolherEmbarque from '../components/EscolherEmbarque'
 import DesktopDatePicker from '../components/DesktopDatePicker'
 import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import { duracao } from '../lib/formato'
@@ -334,7 +335,15 @@ export default function ToursDesktop() {
   })
   const landingTour = seoTourId && selectedTour ? { ...selectedTour, ...(landingDetail?.id === selectedTour.id ? landingDetail : {}) } : null
   const quoteOnly = ehSobCotacao(selectedTour)
-  const embarque = embarqueDe(selectedTour)
+  const embarque = embarqueUnico(selectedTour)
+  // Sai de mais de um lugar: o cliente marca aqui (ou depois, no carrinho).
+  const locais = embarquesDe(selectedTour), variosLocais = locais.length > 1
+  const [localMarcado, setLocalMarcado] = useState(null)   // { id do passeio, nome }
+  const itemNoCarrinho = savedCartItems.find((i) => i.id === selectedId)
+  const localEscolhido = embarqueEscolhido(locais, localMarcado?.id === selectedId ? localMarcado.nome : itemNoCarrinho?.embarque_opcoes ? itemNoCarrinho.origin_text : null)
+  const marcarLocal = (e) => setLocalMarcado({ id: selectedId, nome: e.nome })
+  const origemDaCotacao = variosLocais ? localEscolhido && { nome: localEscolhido.nome, lat: localEscolhido.lat, lon: localEscolhido.lon }
+    : origin && !embarque ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null
 
   // Modo inicial ao escolher um passeio: se só aceita um, usa esse; com os dois,
   // começa no compartilhado (mostra preço na hora) — igual ao TourDetail.
@@ -361,7 +370,7 @@ export default function ToursDesktop() {
   const { lista: semValor, pronto: semValorLido } = useVeiculosSobCotacao('tour', selectedId, region?.id, mode === 'private')
   const cotar = (v) => abrirCotacao(navigate, 'tour', selectedId, {
     marcados: marcadosParaCotar(v, [], people), data: date, pessoas: people,
-    origem: origin && !embarque ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null,
+    origem: origemDaCotacao,
   })
 
   const suggestion = useMemo(() => suggest(vehicles, people, filter), [vehicles, people, filter])
@@ -407,6 +416,7 @@ export default function ToursDesktop() {
   }
 
   function handleAddToCart() {
+    if (quoteOnly && localEscolhido) { abrirCotacao(navigate, 'tour', selectedTour.id, { origem: origemDaCotacao }); return }
     if (quoteOnly && selectedTour) { navigate(linkCotacaoDoPasseio(selectedTour)); return }
     if (!token) { navigate('/login', { state: { from: '/passeios' + urlSearch } }); return }
     if (!selectedTour || !canAdd) return
@@ -431,7 +441,7 @@ export default function ToursDesktop() {
       time:    existing?.time || '',
       people,
       region_id:   selectedTour.region_id || selectedTour.regions?.id || region?.id || null,
-      ...embarqueNoItem(selectedTour, origin
+      ...embarqueNoItem(selectedTour, variosLocais ? (localEscolhido ? { origin_text: localEscolhido.nome } : null) : origin
         ? { origin_text: origin.name, pickup_latitude: origin.latitude, pickup_longitude: origin.longitude, pickup_place_name: origin.name } : existing),
       vehicles: mode === 'shared' ? [] : cartItems.map(({ vehicle, qty }) => ({
         id: vehicle.id, name: vehicle.name, qty,
@@ -634,6 +644,7 @@ export default function ToursDesktop() {
                 <h2 className="font-bold text-gray-900">{selectedTour.name}</h2>
                 <p className="text-sm text-gray-600">Passeio sob cotação. Consulte os detalhes do roteiro e solicite um orçamento personalizado.</p>
                 <PontoDeEmbarque embarque={embarque} />
+                <EscolherEmbarque opcoes={locais} valor={localEscolhido?.nome} onChange={marcarLocal} />
                 <button onClick={handleAddToCart} className="w-full rounded-xl py-3 bg-brand text-white font-bold">Solicitar cotação</button>
               </div>
             ) : (
@@ -705,8 +716,9 @@ export default function ToursDesktop() {
                   </div>
                 </div>
 
-                {/* Local de saída: o do cadastro, pronto; sem ele, o cliente escolhe */}
-                {embarque ? <PontoDeEmbarque embarque={embarque} className="mt-3" /> : (
+                {/* Local de saída: o do cadastro, pronto; com vários, um deles; sem nenhum, o do cliente */}
+                {variosLocais ? <EscolherEmbarque opcoes={locais} valor={localEscolhido?.nome} onChange={marcarLocal} className="mt-3" />
+                  : embarque ? <PontoDeEmbarque embarque={embarque} className="mt-3" /> : (
                 <div className="mt-3">
                   <label className="text-[11px] text-gray-400 font-semibold">{t('tourDetailPg.originLabel')}</label>
                   <button

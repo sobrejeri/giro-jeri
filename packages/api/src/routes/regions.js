@@ -3,6 +3,7 @@ import { Router as R } from 'express';
 import rateLimit from 'express-rate-limit';
 import { supabase } from '../supabase.js';
 import { buscarMunicipios, buscarLocalAdminOnline, buscarLocalidadesConhecidas, municipioPorCodigo, normalizarLocal, slugLocal, fusoCompativel } from '../services/regionLocations.js';
+import { buscarPontosOsm } from '../services/placeCatalog.js';
 import { regioesComServico, marcarSemServico } from '../services/regioesComServico.js';
 import { authenticate, requireAdmin, requireOperator } from '../middleware/auth.js';
 import { lerRegioes, listarLocaisParaBusca, invalidarBuscaRegioes } from '../services/regionPages.js';
@@ -68,7 +69,7 @@ regionsRouter.get('/locations',authenticate,requireOperator,async(req,res,next)=
     r.ibge_code===c.code || (slugLocal(r.slug)===slugLocal(c.name) && (normalizarLocal(r.state)===normalizarLocal(c.state)||
       (r.center_latitude!=null&&r.center_longitude!=null&&Math.abs(Number(r.center_latitude)-c.lat)<=0.20&&Math.abs(Number(r.center_longitude)-c.lon)<=0.20)))));
   const locais=req.user.user_type==='admin'&&!req.vendedor
-   ? buscarLocalidadesConhecidas(q).filter(p=>!(data||[]).some(r=>normalizarLocal(r.name)===normalizarLocal(p.name))) : [];
+   ? [...buscarLocalidadesConhecidas(q),...buscarPontosOsm(q,{lat:-2.7976,lng:-40.5147}).map(p=>({...p,timezone:'America/Fortaleza',ativavel:true}))].filter(p=>!(data||[]).some(r=>normalizarLocal(r.name)===normalizarLocal(p.name))) : [];
   const consulta=normalizarLocal(q);
   const pontos=r=>{const nome=normalizarLocal(r.name);return nome===consulta?0:nome.startsWith(consulta)?1:normalizarLocal(r.display_name).startsWith(consulta)?2:nome.includes(consulta)?3:4};
   return res.json({results:[...existentes,...locais,...municipios].sort((a,b)=>pontos(a)-pontos(b)||Number(b.ativavel===true)-Number(a.ativavel===true)||a.display_name.localeCompare(b.display_name,'pt-BR')).slice(0,15)});

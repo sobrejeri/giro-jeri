@@ -4,7 +4,8 @@
 import { z } from 'zod'
 import { normalizeToE164 } from '../lib/phone.js'
 import { donoDoServico } from './catalogoAgencia.js'
-import { embarqueDoPasseio } from './embarque.js'
+import { embarquesDoPasseio } from './embarque.js'
+import { escolherEmbarque } from '../lib/embarque.js'
 
 // O banco só conhece pix/crédito/débito como método; dinheiro e transferência
 // ficam na `forma`, dentro do registro do pagamento.
@@ -41,8 +42,11 @@ async function servicoDaReserva(db, b) {
     const { data, error } = await db.from('tours').select('id, region_id, owner_operator_id').eq('id', b.service_id).maybeSingle()
     if (error) throw error
     if (!data) throw erro(404, 'Passeio não encontrado.')
-    // Sem outro local informado, vale o do cadastro, com o ponto no mapa.
-    const e = await embarqueDoPasseio(data.id, db)
+    // Sem outro local informado, vale o do cadastro, com o ponto no mapa. Com vários, é
+    // preciso dizer qual; um local de fora da lista continua valendo como foi escrito.
+    const locais = await embarquesDoPasseio(data.id, db)
+    if (locais.length > 1 && !b.origin_text) throw erro(400, 'Escolha o local de embarque: este passeio sai de mais de um lugar.')
+    const e = escolherEmbarque(locais, b.origin_text)
     const ponto = e && (!b.origin_text || b.origin_text === e.nome) ? e : null
     return { service_id: data.id, region_id: data.region_id, dono: data.owner_operator_id || null, origem: ponto?.nome || b.origin_text || null, destino: null, lat: ponto?.lat, lon: ponto?.lon }
   }

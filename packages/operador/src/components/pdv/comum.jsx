@@ -132,6 +132,13 @@ export function RodapeValor({ total, repasse = 0, children, pronto = true }) {
   </div>
 }
 
+/* Mais de um local no cadastro (do serviço ou dos serviços da cesta): um toque preenche o embarque. */
+export function LocaisDoServico({ nomes, valor, onEscolher }) {
+  if (!(nomes?.length > 1)) return null
+  return <div role="group" aria-label="Locais de embarque do cadastro"><p className="text-[12px] text-gray-500">O cadastro tem mais de um local. Toque no combinado com o cliente:</p>
+    <div className="mt-1.5 flex flex-wrap gap-2">{nomes.map(n => <button key={n} type="button" aria-pressed={valor === n} onClick={() => onEscolher(n)} className={`max-w-full truncate rounded-full border px-3 py-2 text-[13px] font-semibold ${valor === n ? 'border-brand bg-orange-50 text-brand' : 'border-gray-200 bg-white text-gray-700'}`}>{n}</button>)}</div></div>
+}
+
 const dataCurta = (d) => d ? d.split('-').reverse().slice(0, 2).join('/') : ''
 
 export function MovimentoModal({ tipo, onClose, onFeito }) {
@@ -156,9 +163,9 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const escolherServico = (v) => {
     if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
     const sv = servicos.find(s => s.id === v)
-    // Local de embarque do cadastro entra sozinho; o que foi digitado à mão fica.
-    const antes = servicos.find(s => s.id === f.service_id)?.embarque
-    setF(x => ({ ...x, service_id: v, outro: false, manual: false, description: sv?.nome || '', embarque: sv?.embarque || (x.embarque === antes ? '' : x.embarque), ...valorDe(v, x, sv?.preco ? dinheiroDe(sv.preco) : x.total) }))
+    // Local de embarque do cadastro entra sozinho; o que foi digitado à mão fica. Com vários, a pessoa toca em um.
+    const antes = servicos.find(s => s.id === f.service_id), doCadastro = [antes?.embarque, ...(antes?.embarques || [])]
+    setF(x => ({ ...x, service_id: v, outro: false, manual: false, description: sv?.nome || '', embarque: sv?.embarque || (doCadastro.includes(x.embarque) ? '' : x.embarque), ...valorDe(v, x, sv?.preco ? dinheiroDe(sv.preco) : x.total) }))
   }
   const m = useMutation({
     mutationFn: () => {
@@ -221,6 +228,7 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
             <Rotulo t="Horário"><input type="time" value={f.hora} onChange={e => set('hora', e.target.value)} className={campoData}/></Rotulo>
           </div>
           <Rotulo t="Embarque"><input value={f.embarque} onChange={e => set('embarque', e.target.value)} maxLength={200} placeholder="Pousada, local de encontro…" className={campo}/></Rotulo>
+          <LocaisDoServico nomes={servicos.find(s => s.id === f.service_id)?.embarques} valor={f.embarque} onEscolher={v => set('embarque', v)}/>
         </Secao>
         <Secao {...et.props(3)} titulo="Cliente" resumo={resumos.c} podeAvancar={!cpfRuim && !passageirosInvalidos(f.passageiros)} falta="Confira o CPF e os nomes dos passageiros.">
           <div className="grid grid-cols-2 gap-2">

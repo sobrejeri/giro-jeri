@@ -1,6 +1,7 @@
 // Formulários do que a agência cria (tela Serviços). O dono nunca vem do cliente.
 import { z } from 'zod';
 import { temContatoNaProposta } from '../services/contatoCotacao.js';
+import { MAX_EMBARQUES } from './embarque.js';
 
 export const TIPOS_VEICULO = ['buggy', 'quadricycle', 'jardineira', 'hilux_4x4', 'hilux_sw4', 'utv_2', 'utv_4', 'van', 'boat', 'minibus', 'other'];
 const foto = z.string().regex(/^data:image\/(jpeg|png|webp);base64,/, 'Foto inválida').optional();
@@ -24,11 +25,15 @@ const janela = (v, ctx) => {
 // Onde o cliente embarca. Vazio (null) = o cliente escolhe na hora de pedir.
 // O contato só é liberado depois do pagamento, então não entra aqui.
 const semContato = (v) => !temContatoNaProposta(v);
-export const embarqueSchema = z.object({
+const localDeEmbarque = z.object({
   nome: z.string().trim().min(2, 'Escreva o local de embarque').max(300).refine(semContato, 'Tire telefone, e-mail, @ ou link do local de embarque'),
   lat: z.number().min(-90).max(90).nullable().optional(), lon: z.number().min(-180).max(180).nullable().optional(),
   orientacao: texto(500).refine((v) => !v || semContato(v), 'Tire telefone, e-mail, @ ou link da orientação de embarque'),
-}).strict().transform((e) => ({ ...e, ...(e.lat == null || e.lon == null ? { lat: null, lon: null } : {}) })).nullable().optional();
+}).strict().transform((e) => ({ ...e, ...(e.lat == null || e.lon == null ? { lat: null, lon: null } : {}) }));
+export const embarqueSchema = localDeEmbarque.nullable().optional();
+// O passeio pode sair de outros lugares além do principal: o cliente escolhe um.
+export const outrosEmbarquesSchema = z.array(localDeEmbarque).max(MAX_EMBARQUES - 1, `Cadastre até ${MAX_EMBARQUES} locais de embarque`).optional();
+const repetido = (v) => { const nomes = [v.embarque, ...(v.outros_embarques || [])].filter(Boolean).map((e) => e.nome.replace(/\s+/g, ' ').toLowerCase()); return new Set(nomes).size < nomes.length; };
 
 export const passeioSchema = z.object({
   name: z.string().trim().min(3, 'Dê um nome ao passeio').max(120),
@@ -40,10 +45,11 @@ export const passeioSchema = z.object({
   includes_text: texto(1000), excludes_text: texto(1000), cancellation_policy_text: texto(1000),
   sob_cotacao: z.boolean().default(false), privativo: z.boolean().default(false), compartilhado: z.boolean().default(false),
   preco_pessoa: dinheiro.nullable().optional(), preco_a_partir: dinheiro.nullable().optional(),
-  veiculos: precos, embarque: embarqueSchema, region_ids: regioesServico, foto, ...operacao,
+  veiculos: precos, embarque: embarqueSchema, outros_embarques: outrosEmbarquesSchema, region_ids: regioesServico, foto, ...operacao,
 }).strict().superRefine((v, ctx) => {
   janela(v, ctx);
   const erro = (message) => ctx.addIssue({ code: 'custom', message });
+  if (repetido(v)) erro('Dois locais de embarque estão com o mesmo nome');
   if (v.sob_cotacao) return;
   if (!v.privativo && !v.compartilhado) erro('Escolha como o passeio é vendido');
   if (v.compartilhado && !v.preco_pessoa) erro('Informe o preço por pessoa');
