@@ -24,6 +24,7 @@ import { getPlaceSuggestions, getPlaceDetails } from '../lib/geoServices'
 import { filtrarPontos, normalizarLugar, pontosDaRegiao } from '../lib/pontosTuristicos'
 import { useLocaisProximos } from '../lib/locaisProximos'
 import { ehSobCotacao } from '../lib/sobCotacao'
+import CodigoIndicacao from '../components/CodigoIndicacao'
 import TransfersDesktop from './TransfersDesktop'
 import FilterChip from '../components/tours/FilterChip'
 import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
@@ -1264,6 +1265,8 @@ export default function Transfers() {
                   />
                 </div>
               </section>
+
+              <CodigoIndicacao />
 
               {customError && (
                 <p className="text-[12px] text-red-500 bg-red-50 rounded-xl px-4 py-2.5">{customError}</p>

@@ -18,6 +18,7 @@ import { PlaceInput } from './Transfers'
 import DateSheet from '../components/DateSheet'
 import SeletorDeParada from '../components/SeletorDeParada'
 import { api } from '../lib/api'
+import CodigoIndicacao from '../components/CodigoIndicacao'
 import { useLoja } from '../loja/LojaContext'
 import { somenteTransporte, somenteServicos } from '../lib/transporte'
 import { pontosDaRegiao, normalizarLugar } from '../lib/pontosTuristicos'
@@ -708,6 +709,8 @@ export default function PasseioPersonalizado() {
                   className="w-full text-[13px] text-gray-700 bg-gray-50 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:ring-1 focus:ring-brand/30 placeholder-gray-400" />
               </div>
             </section>
+
+            <CodigoIndicacao />
 
             {/* Contato — só para quem ainda não entrou. Sem cadastro: o número
                 é confirmado por código e vira a "conta" da pessoa. */}

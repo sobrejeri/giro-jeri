@@ -1696,7 +1696,7 @@
     "storeNote": "Este link abre el Turiva oficial: la comisión vale en las reservas hechas allí.",
     "howItWorks": "Cómo funciona",
     "step1": "Activa tu link y compártelo con amigos y seguidores.",
-    "step2": "Quien abra el link, o escriba tu código en el campo de cupón, queda vinculado a ti durante 30 días.",
+    "step2": "Quien abra el link, o escriba tu código al reservar o cotizar, queda vinculado a ti durante 30 días.",
     "step3": {
       "pre": "Cada paseo o traslado pagado, incluidos los que salen por cotización, genera ",
       "bold": "{{percent}}% de comisión",
@@ -1798,6 +1798,10 @@
     },
     "affiliateLink": {
       "couponOrCode": "Cupón o recomendación",
+      "haveCode": "¿Tienes un código de recomendación?",
+      "code": "Código de recomendación",
+      "codeNotFound": "No encontramos este código. Revísalo e inténtalo de nuevo.",
+      "someone": "un afiliado",
       "haveCoupon": "¿Tienes un cupón?",
       "haveCouponOrCode": "¿Tienes un cupón o recomendación?",
       "registered": "Recomendación de {{name}} registrada.",

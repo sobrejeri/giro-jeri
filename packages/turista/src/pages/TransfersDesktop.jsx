@@ -8,6 +8,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { api, consultaTemporadas } from '../lib/api'
+import CodigoIndicacao from '../components/CodigoIndicacao'
 import {
   Route, Zap, Clock, Users, Car, ShieldCheck, Timer, Headphones,
   Calendar, Plus, Minus, Send, CheckCircle2, Info, ChevronRight, Check,
@@ -986,6 +987,8 @@ export default function TransfersDesktop() {
                   className="mt-1 w-full text-[14px] text-gray-700 border border-gray-200 rounded-xl px-3 py-2.5 resize-none focus:outline-none focus:border-brand placeholder-gray-400"
                 />
               </div>
+
+              <CodigoIndicacao />
 
               {!customAdvanceOk && (
                 <p className="text-[12px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">

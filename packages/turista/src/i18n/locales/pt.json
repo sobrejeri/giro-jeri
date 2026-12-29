@@ -1696,7 +1696,7 @@
     "storeNote": "Este link abre o Turiva oficial: a comissão vale nas reservas feitas por lá.",
     "howItWorks": "Como funciona",
     "step1": "Ative seu link e compartilhe com amigos e seguidores.",
-    "step2": "Quem abrir o link, ou digitar seu código no campo de cupom, fica ligado a você por 30 dias.",
+    "step2": "Quem abrir o link, ou digitar seu código na reserva ou na cotação, fica ligado a você por 30 dias.",
     "step3": {
       "pre": "Cada passeio ou translado pago, inclusive os que saem por cotação, gera ",
       "bold": "{{percent}}% de comissão",
@@ -1798,6 +1798,10 @@
     },
     "affiliateLink": {
       "couponOrCode": "Cupom ou indicação",
+      "haveCode": "Tem código de indicação?",
+      "code": "Código de indicação",
+      "codeNotFound": "Não encontramos esse código. Confira e tente de novo.",
+      "someone": "um afiliado",
       "haveCoupon": "Tem cupom?",
       "haveCouponOrCode": "Tem cupom ou indicação?",
       "registered": "Indicação de {{name}} registrada.",

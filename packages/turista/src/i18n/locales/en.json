@@ -1695,7 +1695,7 @@
     "storeNote": "This link opens the official Turiva site: commission applies to bookings made there.",
     "howItWorks": "How it works",
     "step1": "Activate your link and share it with friends and followers.",
-    "step2": "Whoever opens the link, or types your code in the coupon field, stays linked to you for 30 days.",
+    "step2": "Whoever opens the link, or types your code when booking or asking for a quote, stays linked to you for 30 days.",
     "step3": {
       "pre": "Every paid tour or transfer, quotes included, earns you ",
       "bold": "{{percent}}% commission",
@@ -1797,6 +1797,10 @@
     },
     "affiliateLink": {
       "couponOrCode": "Coupon or referral",
+      "haveCode": "Have a referral code?",
+      "code": "Referral code",
+      "codeNotFound": "We couldn't find this code. Check it and try again.",
+      "someone": "an affiliate",
       "haveCoupon": "Have a coupon?",
       "haveCouponOrCode": "Have a coupon or referral code?",
       "registered": "Referral from {{name}} saved.",
