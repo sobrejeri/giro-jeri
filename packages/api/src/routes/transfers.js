@@ -11,6 +11,7 @@ import {
 import { filterByRadius } from '../services/geo.js';
 import { mapaDePrecosDaRota } from '../services/transferRoutePricing.js';
 import { menoresPrecos } from '../services/menorPreco.js';
+import { cartoesDeVeiculo, lugaresNaLoja, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
 import { capacidadeDasRotas } from '../services/capacidadeRotas.js';
 import { comPropostasEnviadas, propostaWhatsappRegistrada } from '../services/propostaWhatsappEnviada.js';
 import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
@@ -182,11 +183,18 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
   data = (data || []).map(marcarAgencia);
   const ids = data.map((r) => r.id).filter(Boolean)
   if (!ids.length) return data || []
+  // Na loja de uma agência, os valores e a frota dela.
+  if (agencia) {
+    const [tabela, fora] = await Promise.all([precosDaLoja('transfer', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
+    return data.map((r) => {
+      const item = tabela.get(r.id), menor = menorNaLoja(item, fora?.veiculos);
+      return { ...r, from_price: menor ?? Number(r.default_price), has_vehicle_prices: !!item?.matriz && menor != null, max_pessoas: lugaresNaLoja(item, fora?.veiculos) };
+    }).filter((r) => !r.own || r.quote_only || r.has_vehicle_prices);
+  }
   const menores = await menoresPrecos('transfer', ids)
   // Rota de agência sem veículo no ar não tem como ser reservada: fica fora.
   const vendaveis = (data || []).filter((r) => !(r.agencia || r.own) || r.quote_only || menores.has(r.id))
-  const fora = agencia ? (await foraDaLoja(agencia.id))?.veiculos : [];
-  const lugares = repetidas ? new Map() : await capacidadeDasRotas(vendaveis, { fora: fora || [] });
+  const lugares = repetidas ? new Map() : await capacidadeDasRotas(vendaveis);
   return vendaveis.map((r) => ({
     ...r, from_price: menores.get(r.id) ?? Number(r.default_price),
     has_vehicle_prices: menores.has(r.id),
@@ -229,6 +237,9 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
       .eq('id', req.params.id).maybeSingle();
     if (eRota) throw eRota;
     if (!rota || rota.is_active === false) return res.status(404).json({ error: 'Rota indisponível' });
+    // Na loja de uma agência vale a tabela dela (o que ela não definiu, segue igual).
+    const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
+    if (daLoja) return res.json(cartoesDeVeiculo((await precosDaLoja('transfer', [rota.id], { agencia: daLoja.id, regiao: req.query.region_id || null })).get(rota.id)));
     const modalDaRota = rota?.transfers?.modal || null;
     const mesmoModal = (v) => !modalDaRota || !v.modal || v.modal === modalDaRota;
 
@@ -322,7 +333,7 @@ router.get('/routes/:id/vehicles', async (req, res, next) => {
 
 router.post('/calculate', async (req, res, next) => {
   try {
-    const { region_id, route_id, service_date, service_time, coupon_code, vehicles } = req.body;
+    const { region_id, route_id, service_date, service_time, coupon_code, vehicles, loja } = req.body;
 
     if (!region_id || !route_id || !service_date || !service_time) {
       return res.status(400).json({
@@ -338,6 +349,7 @@ router.post('/calculate', async (req, res, next) => {
       couponCode:  coupon_code,
       vehicles:    vehicles,
       userId:      req.user?.id,
+      agencia:     loja ? (await agenciaDaLoja(loja))?.id || null : null,
     });
 
     res.json(result);

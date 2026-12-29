@@ -2,6 +2,8 @@
 // Se houver matriz ativa para a rota, SOMENTE veículos com preço nela podem
 // ser vendidos. Rotas antigas sem matriz mantêm o default_price até o admin
 // cadastrar os preços individuais (nunca herdar preço de outra rota).
+import { precosProprios } from './precosAgencia.js'
+
 const centavos = (n) => Math.round(Number(n) * 100) / 100
 
 export function mapaDePrecosDaRota(regras = [], regionId = null) {
@@ -19,7 +21,9 @@ export function mapaDePrecosDaRota(regras = [], regionId = null) {
   return new Map([...porVeiculo].map(([id, x]) => [id, x.price]))
 }
 
-export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId = null, vehicles }) {
+// `agencia`: a dona da loja em que a compra acontece. O valor que ela definiu para o
+// veículo nesta rota vale no lugar do preço da Turiva.
+export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId = null, vehicles, agencia = null }) {
   if (!Array.isArray(vehicles) || vehicles.length === 0) {
     throw { status: 400, message: 'Selecione pelo menos um veículo para o translado.' }
   }
@@ -50,6 +54,7 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
   if (eRules) throw eRules
   if (eVehicles) throw eVehicles
   const precos = mapaDePrecosDaRota(rules || [], regionId)
+  const meus = (await precosProprios(agencia, 'transfer', [routeId], db)).get(routeId)
   const temMatriz = (rules || []).length > 0
   const catalogo = new Map((activeVehicles || []).map((v) => [v.id, v]))
   const modalidade = route.transfers?.modal || null
@@ -62,13 +67,15 @@ export async function calcularSubtotalVeiculosTransfer(db, { routeId, regionId =
       || (modalidade && v.modal && modalidade !== v.modal)) {
       throw { status: 400, message: 'Veículo indisponível para esta rota.' }
     }
-    if (temMatriz && !precos.has(id)) {
+    const meu = meus?.get(id)
+    if (meu?.ativo === false) throw { status: 400, message: 'Veículo indisponível para esta rota.' }
+    if (!meu && temMatriz && !precos.has(id)) {
       throw { status: 400, message: 'Este veículo não possui preço cadastrado para a rota escolhida.' }
     }
-    if (!temMatriz && v.requires_opt_in === true && modalidade !== 'aereo') {
+    if (!meu && !temMatriz && v.requires_opt_in === true && modalidade !== 'aereo') {
       throw { status: 400, message: 'Este veículo exige uma regra de preço própria para a rota.' }
     }
-    const unitPrice = temMatriz ? precos.get(id) : Number(route.default_price)
+    const unitPrice = meu ? meu.preco : temMatriz ? precos.get(id) : Number(route.default_price)
     if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
       throw { status: 400, message: 'Preço deste veículo não configurado para a rota.' }
     }

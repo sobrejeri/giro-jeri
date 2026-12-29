@@ -120,7 +120,7 @@ export default function Layout() {
         <main className={`flex-1 overflow-y-auto overflow-x-hidden overscroll-x-none lg:overscroll-x-auto p-4 sm:p-6 scrollbar-thin${ajuda.ligado ? ' com-bolinha' : ''}`}>
           {/* Em monitor grande o conteúdo para de crescer e fica no centro. As
               telas de catálogo têm fileiras de cartões e usam mais largura. */}
-          <div className={'mx-auto w-full ' + (['/servicos', '/catalogo'].includes(pathname) ? 'max-w-[1680px]' : 'max-w-[1400px]')}>
+          <div className={'mx-auto w-full ' + (['/servicos', '/catalogo', '/precos'].includes(pathname) ? 'max-w-[1680px]' : 'max-w-[1400px]')}>
             {(pausado || (vendedor && restrito)) && <p role="status" className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950 ring-1 ring-amber-200">{pausado ? 'A agência desativou o seu acesso para vender. Você ainda consulta suas vendas e fecha o seu caixa.' : 'Os pedidos e as vendas novas da agência estão pausados. Conclua o que está em aberto.'}</p>}
             {m?.controlada && !vendedor && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
               ? <CartaoMensalidade m={m} />

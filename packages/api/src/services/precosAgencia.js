@@ -1,0 +1,158 @@
+// Quanto cada serviço custa NA LOJA de uma agência e no balcão dela. O valor vem,
+// nesta ordem:
+//   1. do que a agência definiu para aquele veículo ou opcional (agencia_precos);
+//   2. do preço da Turiva (vehicle_pricing_rules ou, na rota sem preço por veículo,
+//      o valor da rota).
+// O que a própria agência criou só tem o preço dela, que já mora nas regras. O site
+// oficial não passa por aqui: lá valem sempre os preços da Turiva.
+import { supabase } from '../supabase.js';
+import { lerTudo } from './escolhas.js';
+
+export const PESSOA = 'pessoa';   // a linha "por pessoa" do passeio compartilhado
+const PERMITIDO = { tour: 'is_tour_allowed', transfer: 'is_transfer_allowed' };
+const num = (v) => (v == null ? null : Number(v));
+const unicos = (l) => [...new Set((l || []).filter(Boolean))];
+
+/** Em lotes de 100 ids por consulta, com todas as linhas de cada um. */
+async function emLotes(ids, consulta) {
+  const linhas = [];
+  for (let i = 0; i < ids.length; i += 100) linhas.push(...await lerTudo(() => consulta(ids.slice(i, i + 100))));
+  return linhas;
+}
+
+// A tabela já existe neste banco? Sem ela, tudo segue com o preço da Turiva.
+let pronto = false, conferir = 0;
+export async function precosLiberados(db = supabase) {
+  if (db === supabase && (pronto || Date.now() < conferir)) return pronto;
+  const { error } = await db.from('agencia_precos').select('id').limit(1);
+  if (db !== supabase) return !error;
+  pronto = !error; conferir = Date.now() + 60_000;
+  return pronto;
+}
+
+/**
+ * O que a agência definiu para os serviços da Turiva:
+ * Map(serviço → Map(veículo | 'pessoa' → { preco, ativo })).
+ */
+export async function precosProprios(agencia, tipo, ids = null, db = supabase) {
+  const m = new Map();
+  if (!agencia || (ids && !ids.length)) return m;
+  const da = () => db.from('agencia_precos').select('id, service_id, vehicle_id, preco, ativo').eq('operator_id', agencia).eq('service_type', tipo);
+  const linhas = ids ? await emLotes(unicos(ids), (lote) => da().in('service_id', lote)) : await lerTudo(da);
+  for (const l of linhas) {
+    if (!m.has(l.service_id)) m.set(l.service_id, new Map());
+    m.get(l.service_id).set(l.vehicle_id || PESSOA, { preco: num(l.preco), ativo: l.ativo !== false });
+  }
+  return m;
+}
+
+/** Veículos que fazem o serviço, com o que a agência tirou e acrescentou. */
+export function veiculosComAEscolha(ids, meus) {
+  if (!meus?.size) return ids;
+  const lista = new Set(ids);
+  for (const [v, p] of meus) {
+    if (v === PESSOA) continue;
+    if (!p.ativo) lista.delete(v);
+    else if (p.preco > 0) lista.add(v);
+  }
+  return [...lista];
+}
+
+// ── A tabela de cada serviço ────────────────────────────────────────────────
+async function dadosDosServicos(tipo, ids, db) {
+  if (tipo === 'tour') {
+    const [tours, cats] = await Promise.all([emLotes(ids, (l) => db.from('tours').select('*').in('id', l)), lerTudo(() => db.from('categories').select('*'))]);
+    const modal = new Map(cats.map((c) => [c.id, c.modal || null]));
+    return tours.map((t) => ({ ...t, modal: modal.get(t.category_id) || null, regioes: unicos([t.region_id, ...(t.region_ids || [])]) }));
+  }
+  const rotas = await emLotes(ids, (l) => db.from('transfer_routes').select('*').in('id', l));
+  const pais = new Map((await emLotes(unicos(rotas.map((r) => r.transfer_id)), (l) => db.from('transfers').select('*').in('id', l))).map((t) => [t.id, t]));
+  return rotas.map((r) => ({ ...r, modal: pais.get(r.transfer_id)?.modal || null, regioes: [], pai: pais.get(r.transfer_id) || null }));
+}
+
+/** O veículo pode fazer este serviço para esta agência? */
+export function serve(v, tipo, modal, agencia) {
+  if (!v || v[PERMITIDO[tipo]] === false) return false;
+  if (v.owner_operator_id && v.owner_operator_id !== agencia) return false;
+  if (v.is_transport === false) return tipo === 'tour';   // opcional acompanha qualquer passeio
+  return !modal || !v.modal || v.modal === modal;
+}
+
+// Preço da Turiva (ou da agência, no que ela criou) por veículo: Map(veículo → preço).
+function daRegra(s, tipo, { regras, gerais, porId, frota, agencia, regiao }) {
+  const lugar = (r) => (regiao && r.region_id === regiao ? 0 : r.region_id == null ? 1 : 2);
+  const tabela = new Map();
+  const juntar = (lista) => { for (const r of [...lista].sort((a, b) => lugar(a) - lugar(b))) if (!tabela.has(r.vehicle_id) && Number(r.base_price) > 0) tabela.set(r.vehicle_id, Number(r.base_price)); };
+  const ligadas = regras.filter((r) => r.is_active !== false && serve(porId.get(r.vehicle_id), tipo, s.modal, agencia));
+  // Passeio: só as regras das cidades dele (ou sem cidade), se houver alguma.
+  const daqui = s.regioes.length ? ligadas.filter((r) => r.region_id == null || s.regioes.includes(r.region_id)) : ligadas;
+  juntar(daqui.length ? daqui : ligadas);
+  if (tipo === 'tour' && !s.owner_operator_id) {
+    const desligados = new Set(regras.filter((r) => r.is_active === false).map((r) => r.vehicle_id));
+    juntar(gerais.filter((r) => !desligados.has(r.vehicle_id) && porId.get(r.vehicle_id)?.is_transport === false && serve(porId.get(r.vehicle_id), tipo, s.modal, agencia)
+      && (r.region_id == null || !s.regioes.length || s.regioes.includes(r.region_id))));
+  }
+  const matriz = tabela.size > 0;
+  // Rota da Turiva sem preço por veículo: a frota do meio dela, pelo valor da rota.
+  if (tipo === 'transfer' && !matriz && !s.owner_operator_id && !s.quote_only && Number(s.default_price) > 0) {
+    for (const v of frota) {
+      if (v.owner_operator_id || v.is_transport === false || v.is_transfer_allowed === false || (s.modal && v.modal !== s.modal) || (s.modal !== 'aereo' && v.requires_opt_in)) continue;
+      tabela.set(v.id, Number(s.default_price));
+    }
+  }
+  return { tabela, matriz };
+}
+
+/**
+ * Map(serviço → { servico, matriz, propria, pessoa, pessoa_turiva, veiculos }), em que
+ * `veiculos` é Map(veículo → { preco, turiva, meu, ativo, veiculo }). Traz também o
+ * que a agência desligou (`ativo: false`): quem vende passa por `aVenda`.
+ */
+export async function precosDaLoja(tipo, ids, { agencia, regiao = null, db = supabase } = {}) {
+  const lista = unicos(ids), saida = new Map();
+  if (!lista.length) return saida;
+  const campos = 'id, service_id, vehicle_id, base_price, region_id, is_active';
+  const [servicos, regras, gerais, frota, meus] = await Promise.all([
+    dadosDosServicos(tipo, lista, db),
+    emLotes(lista, (l) => db.from('vehicle_pricing_rules').select(campos).eq('service_type', tipo).in('service_id', l)),
+    tipo === 'tour' ? lerTudo(() => db.from('vehicle_pricing_rules').select(campos).eq('service_type', 'tour').is('service_id', null).eq('is_active', true)) : [],
+    lerTudo(() => db.from('vehicles').select('*')),
+    precosProprios(agencia, tipo, lista, db),
+  ]);
+  const porId = new Map(frota.map((v) => [v.id, v])), noAr = frota.filter((v) => v.is_active !== false), por = new Map();
+  for (const r of regras) por.set(r.service_id, [...(por.get(r.service_id) || []), r]);
+  for (const s of servicos) {
+    const doServico = por.get(s.id) || [], propria = !!s.owner_operator_id, dela = propria ? null : meus.get(s.id);
+    const { tabela, matriz } = daRegra(s, tipo, { regras: doServico, gerais, porId, frota: noAr, agencia, regiao });
+    const veiculos = new Map([...tabela].map(([v, preco]) => [v, propria ? { preco, turiva: null, meu: preco, ativo: true } : { preco, turiva: preco, meu: null, ativo: true }]));
+    // No que ela criou, o desligado continua com o valor guardado.
+    if (propria) for (const r of doServico) if (r.is_active === false && !veiculos.has(r.vehicle_id) && Number(r.base_price) > 0) veiculos.set(r.vehicle_id, { preco: Number(r.base_price), turiva: null, meu: Number(r.base_price), ativo: false });
+    for (const [v, p] of dela || []) {
+      if (v === PESSOA || !serve(porId.get(v), tipo, s.modal, agencia)) continue;
+      const turiva = veiculos.get(v)?.turiva ?? null;
+      if (turiva == null && !(p.preco > 0)) continue;
+      veiculos.set(v, { preco: p.preco ?? turiva, turiva, meu: p.preco, ativo: p.ativo });
+    }
+    for (const [v, e] of veiculos) e.veiculo = porId.get(v);
+    const pessoaTuriva = tipo === 'tour' && s.is_shared_enabled ? num(s.shared_price_per_person) : null;
+    saida.set(s.id, { servico: s, matriz: matriz || [...veiculos.values()].some((e) => e.meu != null), propria, veiculos,
+      pessoa_turiva: propria ? null : pessoaTuriva, pessoa_minha: propria ? pessoaTuriva : dela?.get(PESSOA)?.preco ?? null, pessoa: (tipo === 'tour' && s.is_shared_enabled ? dela?.get(PESSOA)?.preco : null) ?? pessoaTuriva });
+  }
+  return saida;
+}
+
+/** Só o que dá para vender: ligado, no ar e, com `fora`, da frota da agência. */
+export function aVenda(item, fora = []) {
+  const desligados = fora instanceof Set ? fora : new Set(fora || []);
+  return [...(item?.veiculos || [])].filter(([id, e]) => e.ativo && e.preco > 0 && e.veiculo?.is_active !== false && !desligados.has(id)).map(([id, e]) => ({ id, preco: e.preco, veiculo: e.veiculo }));
+}
+const transportes = (item, fora) => aVenda(item, fora).filter((x) => x.veiculo?.is_transport !== false);
+/** "A partir de": opcional não conta, senão o guia viraria o preço do passeio. */
+export const menorNaLoja = (item, fora) => { const p = transportes(item, fora).map((x) => x.preco); return p.length ? Math.min(...p) : null; };
+export const lugaresNaLoja = (item, fora) => Math.max(0, ...transportes(item, fora).map((x) => Number(x.veiculo.seat_capacity) || 0)) || null;
+
+/** Os veículos do serviço como o cliente os vê na loja, do mesmo formato do site. */
+export const cartoesDeVeiculo = (item) => aVenda(item)
+  .map(({ preco, veiculo: v }) => ({ id: v.id, name: v.name, vehicle_type: v.vehicle_type, seat_capacity: v.seat_capacity, luggage_capacity: v.luggage_capacity, image_url: v.image_url, description: v.description,
+    display_order: v.display_order, modal: v.modal ?? null, is_transport: v.is_transport !== false, base_price: preco }))
+  .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));

@@ -32,6 +32,7 @@ import { preferenciasDa } from '../services/escolhas.js';
 import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vendedores.js';
 import { notifyUser } from '../services/notify.js';
 import { precoMinimo } from '../lib/vendedores.js';
+import { aVenda, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
   periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe, diaDoTurno, ultimoCorte, corteDoCaixa, repassesDe, precisaFecharAuto, NOTA_FECHAMENTO_AUTO,
@@ -204,20 +205,35 @@ async function atendeCliente(req, clienteId) {
   return !!data;
 }
 
-// Desconto máximo do vendedor: confere cada serviço do catálogo que tem preço.
+// Quanto custa cada serviço no balcão: o que a agência definiu na tela Preços e, no
+// que ela não mexeu, o da Turiva. Map(serviço → item de precosDaLoja).
+async function tabelaDoBalcao(agencia, passeios, rotas) {
+  const [t, r] = await Promise.all([precosDaLoja('tour', passeios, { agencia }), precosDaLoja('transfer', rotas, { agencia })]);
+  return new Map([...t, ...r]);
+}
+
+// Desconto máximo do vendedor: confere cada serviço do catálogo que tem preço, pelo
+// valor por pessoa ou pelo do veículo (ou opcional) escolhido.
 const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
+export function abaixoDoMinimo(i, item, max) {
+  const s = item.servico, dele = aVenda(item).filter((x) => x.veiculo.name === i.veiculo).map((x) => x.preco), veiculo = dele.length ? Math.min(...dele) : null;
+  // [valor de tabela, quanto a venda cobrou]; vendido por veículo, só vale o dele.
+  const refs = [...(item.pessoa > 0 && !i.porVeiculo ? [[item.pessoa, i.preco]] : []), ...(veiculo > 0 ? [[veiculo, i.porVeiculo ? i.preco : i.total]] : [])];
+  if (!refs.length) refs.push([item.propria ? s.price_from_hint ?? s.default_price : s.default_price == null ? null : menorNaLoja(item) ?? s.default_price, i.preco]);
+  const minimos = refs.map(([tabela, cobrado]) => [precoMinimo(tabela, max), Number(cobrado)]).filter(([m]) => m !== null);
+  return minimos.length && minimos.every(([m, cobrado]) => cobrado < m) ? minimos[minimos.length - 1][0] : null;
+}
 async function descontoDemais(req, linha) {
   const max = req.vendedor?.desconto_max_pct;
   if (max === null || max === undefined || linha.kind === 'despesa') return null;
-  const itens = linha.items?.length ? linha.items.map((i) => ({ id: i.service_id, nome: i.name, preco: i.unit_price })) : [{ id: linha.detalhes?.service_id, nome: linha.description, preco: linha.total }];
+  const itens = linha.items?.length ? linha.items.map((i) => ({ id: i.service_id, nome: i.name, preco: i.unit_price, total: i.unit_price * i.qty, veiculo: i.veiculo || i.opcional, porVeiculo: !!i.pessoas }))
+    : [{ id: linha.detalhes?.service_id, nome: linha.description, preco: linha.total, total: linha.total, veiculo: linha.detalhes?.veiculo || linha.detalhes?.opcional }];
   const ids = [...new Set(itens.map((i) => i.id).filter(Boolean))];
   if (!ids.length) return null;
-  const [t, r] = await Promise.all([supabase.from('tours').select('id, price_from_hint, shared_price_per_person, owner_operator_id').in('id', ids), supabase.from('transfer_routes').select('id, default_price').in('id', ids)]);
-  if (t.error || r.error) throw t.error || r.error;
-  const precos = new Map([...t.data.map((x) => [x.id, x.owner_operator_id ? x.price_from_hint : x.shared_price_per_person]), ...r.data.map((x) => [x.id, x.default_price])]);
+  const tabela = await tabelaDoBalcao(req.user.id, ids, ids);
   for (const i of itens) {
-    const min = precoMinimo(precos.get(i.id), max);
-    if (min !== null && Number(i.preco) < min) return `Seu desconto máximo é ${String(max).replace('.', ',')}%. ${i.nome}: a partir de ${brl(min)}.`;
+    const min = tabela.has(i.id) ? abaixoDoMinimo(i, tabela.get(i.id), max) : null;
+    if (min !== null) return `Seu desconto máximo é ${String(max).replace('.', ',')}%. ${i.nome}: a partir de ${brl(min)}.`;
   }
   return null;
 }
@@ -306,6 +322,15 @@ router.get('/catalogo', async (req, res, next) => {
         origem: r.owner_operator_id ? 'proprio' : foraRotas.has(r.id) ? 'turiva' : 'loja', categoria: 'Transfers', categoria_ordem: 1000 });
     }
     for (const i of itens) if (i.origem === 'proprio') Object.assign(i, { categoria: 'Meus serviços', categoria_ordem: -1 });
+    // `pessoa`: valor por pessoa; `a_partir`: o menor valor por veículo.
+    const deRota = new Set((rotas || []).map((r) => r.id)), ids = itens.map((i) => i.id);
+    const tabela = await tabelaDoBalcao(req.user.id, ids.filter((id) => !deRota.has(id)), ids.filter((id) => deRota.has(id)));
+    for (const i of itens) {
+      const t = tabela.get(i.id);
+      if (!t) continue;
+      Object.assign(i, { pessoa: t.pessoa ?? null, a_partir: menorNaLoja(t, desligado?.veiculos) });
+      if (i.origem !== 'proprio' && !deRota.has(i.id)) i.price = t.pessoa ?? null;
+    }
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
     res.json(itens.filter((i) => !semMeio.has(i.id)).sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
   } catch (err) { next(err); }
@@ -338,8 +363,19 @@ router.get('/opcoes', async (req, res, next) => {
     if (vErr) ({ data: veiculos } = await meu(supabase.from('vehicles').select('id, name, vehicle_type, seat_capacity').eq('is_active', true)));
     // Mesma regra da loja: desligados, restritos sem liberação e os do meio desligado ficam fora.
     const meus = (veiculos || []).filter(v => !semVeiculo.has(v.id));
+    // `precos`: quanto custa cada serviço com cada veículo ou opcional da frota.
+    const deRota = new Set((rotas || []).map((r) => r.id)), lista = servicos.filter((s) => !semMeio.has(s.id)), ids = lista.map((s) => s.id);
+    const tabela = await tabelaDoBalcao(req.user.id, ids.filter((id) => !deRota.has(id)), ids.filter((id) => deRota.has(id)));
+    const precos = Object.fromEntries([...tabela].map(([id, t]) => [id, Object.fromEntries(aVenda(t, desligado?.veiculos).map((x) => [x.id, x.preco]))]));
+    for (const s of lista) {
+      const t = tabela.get(s.id);
+      if (!t) continue;
+      Object.assign(s, { pessoa: t.pessoa ?? null, a_partir: menorNaLoja(t, desligado?.veiculos) });
+      if (!t.propria && !deRota.has(s.id)) s.preco = t.pessoa ?? null;
+    }
     res.json({
-      servicos: servicos.filter((s) => !semMeio.has(s.id)),
+      precos,
+      servicos: lista,
       veiculos: meus.filter(v => v.is_transport !== false).map(v => ({ id: v.id, nome: v.name, lugares: v.seat_capacity })),
       opcionais: meus.filter(v => v.is_transport === false).map(v => ({ id: v.id, nome: v.name })),
     });

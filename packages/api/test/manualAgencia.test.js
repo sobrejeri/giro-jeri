@@ -33,7 +33,7 @@ test('toda tela aberta pelo manual existe no painel, inclusive a aba do endereç
 })
 test('assuntos: endereço único, ícone, foto e passos', () => {
   const pagina = readFileSync(SRC + 'pages/Manual.jsx', 'utf8')
-  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 21); assert.equal(GRUPOS.length, 6)
+  assert.equal(new Set(ASSUNTOS.map((a) => a.id)).size, ASSUNTOS.length); assert.equal(ASSUNTOS.length, 22); assert.equal(GRUPOS.length, 6)
   for (const a of ASSUNTOS) {
     assert.match(a.id, /^[a-z]+$/); assert.match(pagina, new RegExp(`[{ ]${a.icone}: [A-Z]`), a.icone)
     assert.ok(a.passos?.length >= 3 || a.areas?.length, a.id); assert.equal(a.aviso.length, 2)
@@ -43,7 +43,7 @@ test('assuntos: endereço único, ícone, foto e passos', () => {
 })
 test('agência e vendedor leem cada um o seu manual', () => {
   const ag = manualDe(), v = manualDe(true), admin = manualDe(false, true), ids = (m) => m.assuntos.map((a) => a.id)
-  assert.ok(ids(ag).includes('vendedores') && !ids(ag).includes('vendedor')); assert.equal(ag.assuntos.length, 18); assert.deepEqual(ag.duvidas, DUVIDAS)
+  assert.ok(ids(ag).includes('vendedores') && !ids(ag).includes('vendedor')); assert.equal(ag.assuntos.length, 19); assert.deepEqual(ag.duvidas, DUVIDAS)
   assert.ok(ids(admin).includes('cadastrosadmin') && ids(admin).includes('propostaadmin'))
   assert.ok(!ids(ag).includes('cadastrosadmin') && !ids(ag).includes('propostaadmin'))
   assert.ok(!ids(v).includes('regioes') && !ids(v).includes('perfil') && !ids(v).includes('cadastrosadmin'))

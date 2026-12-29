@@ -29,6 +29,7 @@ import { donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA } from '../services/numeroEmUso
 import { entraPeloDocumento } from '../services/acessoOperador.js';
 import { normalizeToE164 } from '../lib/phone.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
+import { precosDaAgencia } from './agencyPrices.js';
 import pdvRouter from './pdv.js';
 import { Router } from 'express';
 import { z }      from 'zod';
@@ -313,9 +314,11 @@ router.get('/:id/public', async (req, res, next) => {
     const cartao = (t, price_from) => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null, price_from });
     const dela = (proprios || []).filter((t) => (comCotacao || t.quote_only === false) && !fora?.doMeio.includes(t.id))
       .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
+    // No perfil (site oficial), o preço da Turiva; na loja, o que a agência definiu.
     const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
+    const naLoja = new Map((daTuriva || []).map((t) => [t.id, t.quote_only ? null : Number(t.preco_na_loja) || null]));
     const destaque = destaques ? new Set(destaques) : destacados;
-    const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? t.price_from : null, featured: destaque.has(t.id) }));
+    const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? naLoja.get(t.id) ?? t.price_from : null, featured: destaque.has(t.id) }));
     // No perfil, os destacados ("mais buscados") vêm antes. Com a mensalidade
     // vencida, o que é dela sai do ar.
     const services = [...(vencida ? [] : dela), ...outros].map((t) => ({ ...cartao(t, t.price_from), featured: destacados.has(t.id) }))
@@ -353,6 +356,7 @@ router.get('/loja/resultados', async (req, res, next) => {
 });
 router.use(externalBookings);   // /external-bookings — vendas fora da plataforma
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
+router.use('/catalogo/precos', precosDaAgencia);
 router.use('/catalogo', catalogoDaAgencia);
 router.use(vendedoresRouter); // /vendedores — equipe, comissão e relatórios; /minhas-vendas — o do vendedor
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)
@@ -486,7 +490,7 @@ router.get('/store', async (req, res, next) => {
     // Na primeira montagem nada está na loja antes da etapa da frota.
     const fora = montando ? await nadaNaLoja() : await foraDaLoja(req.user.id);
     const catalog = (await passeiosDaLoja(req.user.id, { ordem: store.tour_ids, fora })).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null,
-      price_from: t.quote_only ? null : t.shared_price_per_person || null, na_loja: t.na_loja }));
+      price_from: t.quote_only ? null : Number(t.preco_na_loja) || null, na_loja: t.na_loja }));
     // Enquanto a agência não escolhe os destaques aqui, valem os do perfil.
     if (!store.destaque_ids) {
       const { data: prefs } = await supabase.from('operator_service_preferences').select('entity_id')

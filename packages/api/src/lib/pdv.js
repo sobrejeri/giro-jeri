@@ -43,6 +43,8 @@ export const itemSchema = z.object({
   name:       z.string().trim().min(1).max(200),
   qty:        z.coerce.number().int().min(1).max(500),
   unit_price: dinheiro,
+  // Vendido por veículo: `qty` são os veículos, e aqui vai quantas pessoas.
+  pessoas:    z.coerce.number().int().min(1).max(500).optional(),
   // OS: veículo/opcional, executor e repasse de cada serviço da cesta.
   veiculo:    z.string().trim().max(120).optional().transform(v => v || undefined),
   opcional:   z.string().trim().max(120).optional().transform(v => v || undefined),
@@ -245,7 +247,7 @@ export function textoRecibo(mov, agencia) {
   const quando = quandoServico(mov);
   if (quando) linhas.push('Data do serviço: ' + quando);
   linhas.push('');
-  if (Array.isArray(mov.items) && mov.items.length) for (const i of mov.items) linhas.push(`${i.qty}x ${i.name} — ${brl(i.qty * i.unit_price)}`);
+  if (Array.isArray(mov.items) && mov.items.length) for (const i of mov.items) linhas.push(`${i.qty}x ${i.name}${i.pessoas ? ` (${[i.veiculo || i.opcional, i.pessoas + (i.pessoas === 1 ? ' pessoa' : ' pessoas')].filter(Boolean).join(', ')})` : ''} — ${brl(i.qty * i.unit_price)}`);
   else if (mov.description) linhas.push(mov.description);
   linhas.push('', `*Total: ${brl(mov.total)}*`, `Pagamento: ${ROTULO_FORMA[mov.payment_method] || mov.payment_method}${mov.status === 'pending' ? ' (a receber)' : ''}`);
   return linhas.join('\n');
@@ -277,7 +279,8 @@ export function textoOS(mov, agencia, para = 'executor', soExecutor = null) {
     : [{ name: mov.description, qty: null, veiculo: d.veiculo, opcional: d.opcional, executor: d.executor, repasse: d.repasse }]
   for (const it of itens) {
     l.push('• ' + (it.qty ? it.qty + 'x ' : '') + (it.name || 'Serviço'))
-    if (it.veiculo) l.push('  Veículo: ' + it.veiculo)
+    if (it.pessoas) l.push('  Pessoas: ' + it.pessoas)
+    if (it.veiculo) l.push('  Veículo: ' + it.veiculo + (it.pessoas && it.qty > 1 ? ' (' + it.qty + ')' : ''))
     if (it.opcional) l.push('  Opcional: ' + it.opcional)
     if (it.executor?.nome) l.push('  ' + (para === 'executor' ? 'Executor: ' : 'Motorista/guia: ') + it.executor.nome + (para !== 'executor' && it.executor.telefone ? ' · ' + it.executor.telefone : ''))
     if (para === 'executor') {

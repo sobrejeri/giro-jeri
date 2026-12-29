@@ -9,8 +9,8 @@ import * as L from '../../turista/src/lib/lojaAberta.js'
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const AG = 'ag', V = '11111111-1111-4111-8111-111111111111'
 // banco mínimo: cada tabela é uma lista; os filtros usados aqui de verdade
-const banco = (tabelas) => ({ from: (t) => { let l = tabelas[t] || []
-  const q = { select: () => q, order: () => q, eq: (k, v) => { l = l.filter((x) => x[k] === v); return q }, in: (k, v) => { l = l.filter((x) => v.includes(x[k])); return q }, not: (k) => { l = l.filter((x) => x[k] != null); return q },
+const banco = (tabelas) => ({ tabelas, from: (t) => { let l = tabelas[t] || []
+  const q = { select: () => q, order: () => q, range: () => q, eq: (k, v) => { l = l.filter((x) => x[k] === v); return q }, in: (k, v) => { l = l.filter((x) => v.includes(x[k])); return q }, not: (k) => { l = l.filter((x) => x[k] != null); return q },
     maybeSingle: async () => ({ data: l[0] || null }), then: (ok, no) => Promise.resolve({ data: l }).then(ok, no) }
   return q } })
 const erro409 = (p) => assert.rejects(p, (e) => e.status === 409 && e.cliente === true)
@@ -23,6 +23,10 @@ test('item de agência só sai pela loja dela, aprovado e no ar', async () => {
   await conferirCompra(item('dela', 'buggy'), AG, db); await conferirCompra(item('turiva', 'buggy'), null, db)
   await erro409(conferirCompra(item('dela'), null, db)); await erro409(conferirCompra(item('dela'), 'outra', db)); await erro409(conferirCompra(item('espera'), AG, db))
   await erro409(conferirCompra(item('turiva', 'quadri'), AG, db))
+  // Com preço dela na tela Preços, o veículo próprio também faz o passeio da Turiva: só na loja dela.
+  const linha = (x) => banco({ ...db.tabelas, agencia_precos: [{ id: 1, operator_id: AG, service_type: 'tour', service_id: 'turiva', vehicle_id: 'quadri', preco: 300, ativo: true, ...x }] })
+  assert.deepEqual([...(await conferirCompra(item('turiva', 'quadri'), AG, linha())).exclusivos], [AG])
+  await erro409(conferirCompra(item('turiva', 'quadri'), AG, linha({ ativo: false }))); await erro409(conferirCompra(item('turiva', 'quadri'), 'outra', linha())); await erro409(conferirCompra(item('turiva', 'quadri'), null, linha(), { oficial: true }))
 })
 test('temporada da agência: data exata ganha, vira o ano e nunca soma', async () => {
   const r = [{ id: 1, operator_id: AG, name: 'Alta', tipo: 'temporada', start_date: '2020-12-15', end_date: '2020-01-31', additional_type: 'percentage', additional_value: 20 }, { id: 2, operator_id: AG, name: 'Réveillon', tipo: 'data', start_date: '2026-12-30', end_date: '2027-01-01', additional_type: 'fixed', additional_value: 100 }]

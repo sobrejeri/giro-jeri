@@ -11,6 +11,7 @@ import MeuPlano from './pages/MeuPlano'
 import Manual from './pages/Manual'
 import Servicos from './pages/Servicos'
 import MeuCatalogo from './pages/MeuCatalogo'
+import Precos from './pages/Precos'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
 import ClienteFicha from './pages/ClienteFicha'
@@ -124,6 +125,7 @@ export default function App() {
         {/* Passeios, rotas e veículos agora ficam numa tela só (Serviços). */}
         <Route path="servicos"   element={<Servicos />} />
         <Route path="catalogo"   element={<MeuCatalogo />} />
+        <Route path="precos"     element={<Precos />} />
         <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
         <Route path="financeiro" element={<PorConta agencia={Financeiro} vendedor={MinhasVendas} />} />
         <Route path="passeios"   element={<Navigate to="/servicos#passeios" replace />} />

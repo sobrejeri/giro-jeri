@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, Loader2, MessageCircle, Printer, CheckCircle2, Wallet, QrCode, CreditCard, Banknote, MoreHorizontal, Eye, EyeOff, Pencil, Check } from 'lucide-react'
 import { api } from '../../lib/api'
+import { valorDoVeiculo } from '../../lib/valorDoVeiculo'
 import { useAuth } from '../../contexts/AuthContext'
 import { ehVendedor } from '../../lib/vendedores'
 
@@ -147,10 +148,15 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const total = paraNumero(f.total) || 0, repasse = despesa ? 0 : (paraNumero(f.repasse) || 0)
   const liquido = Math.round((total - repasse) * 100) / 100
   const cpfDig = f.cpf.replace(/\D/g, ''), cpfRuim = cpfDig.length > 0 && !cpfOk(cpfDig)
+  // Valor da tela Preços para o veículo ou opcional escolhido. O digitado à mão fica.
+  const valorDe = (servico, x, senao) => { const t = valorDoVeiculo(op, servico, x); return t ? { total: dinheiroDe(t.preco), daTabela: true } : { total: senao, daTabela: false } }
+  const escolherVeiculo = (e) => setF(x => { const n = { ...x, ...e }, sv = servicos.find(s => s.id === x.service_id)
+    return { ...n, ...(x.manual ? {} : valorDe(x.service_id, n, x.daTabela ? (sv?.preco ? dinheiroDe(sv.preco) : '') : x.total)) } })
+  const precoNaLista = (v) => { const p = op?.precos?.[f.service_id]?.[v.id]; return p > 0 ? ' · ' + brl(p) : '' }
   const escolherServico = (v) => {
     if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
     const sv = servicos.find(s => s.id === v)
-    setF(x => ({ ...x, service_id: v, outro: false, description: sv?.nome || '', total: sv?.preco ? dinheiroDe(sv.preco) : x.total }))
+    setF(x => ({ ...x, service_id: v, outro: false, manual: false, description: sv?.nome || '', ...valorDe(v, x, sv?.preco ? dinheiroDe(sv.preco) : x.total) }))
   }
   const m = useMutation({
     mutationFn: () => {
@@ -191,20 +197,21 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
           <Rotulo t="O que foi vendido *">
             <select value={f.outro ? '__outro' : f.service_id} onChange={e => escolherServico(e.target.value)} required={!f.outro} className={sel}>
               <option value="">Escolha o serviço</option>
-              {grupos.map(g => <optgroup key={g} label={g}>{servicos.filter(s => s.grupo === g).map(s => <option key={s.id} value={s.id}>{s.nome}{s.preco ? ' — ' + brl(s.preco) : ''}</option>)}</optgroup>)}
+              {grupos.map(g => <optgroup key={g} label={g}>{servicos.filter(s => s.grupo === g).map(s => <option key={s.id} value={s.id}>{s.nome}{s.preco ? ' — ' + brl(s.preco) : s.a_partir ? ' — a partir de ' + brl(s.a_partir) : ''}</option>)}</optgroup>)}
               <option value="__outro">Outro (digitar)</option>
             </select></Rotulo>
           {f.outro && <input autoFocus value={f.description} onChange={e => set('description', e.target.value)} maxLength={300} required placeholder="Descreva o serviço" aria-label="Descreva o serviço" className={campo}/>}
           <div className="grid grid-cols-2 gap-2">
-            <Rotulo t="Valor *"><input value={f.total} onChange={e => set('total', mascaraDinheiro(e.target.value))} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></Rotulo>
+            <Rotulo t="Valor *"><input value={f.total} onChange={e => { const v = mascaraDinheiro(e.target.value); setErro(null); setF(x => ({ ...x, total: v, manual: !!v, daTabela: false })) }} inputMode="numeric" required placeholder="R$ 0,00" className={campo}/></Rotulo>
             <Rotulo t="Veículo / opcional *">
               {(op?.veiculos || []).length + (op?.opcionais || []).length === 0 ? <input value={f.veiculo} onChange={e => setF(x => ({ ...x, veiculo: e.target.value, opcional: '' }))} maxLength={120} placeholder="Ex.: Buggy 01" className={campo}/> :
-              <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); setF(x => ({ ...x, veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' })) }} className={sel + ' h-[46px] truncate'}>
+              <select value={f.veiculo ? 'v:' + f.veiculo : f.opcional ? 'o:' + f.opcional : ''} onChange={e => { const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); escolherVeiculo({ veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }) }} className={sel + ' h-[46px] truncate'}>
                 <option value="">Escolha</option>
-                {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}</option>)}</optgroup>}
-                {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+                {(op?.veiculos || []).length > 0 && <optgroup label="Veículos">{op.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares} lugares)` : ''}{precoNaLista(v)}</option>)}</optgroup>}
+                {(op?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{op.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}{precoNaLista(v)}</option>)}</optgroup>}
               </select>}</Rotulo>
           </div>
+          {f.daTabela && <p className="-mt-1 text-[12px] font-semibold text-emerald-700">Valor da sua tabela para {f.veiculo || f.opcional}.</p>}
         </Secao>
         <Secao {...et.props(2)} titulo="Quando e onde" resumo={resumos.q}>
           <div className="grid grid-cols-2 gap-2">

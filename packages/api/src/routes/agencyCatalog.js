@@ -75,7 +75,7 @@ async function comFoto(dono, id, foto) {
 
 // Veículos que a agência pode precificar: os da Turiva com que ela trabalha e os
 // dela (os que ainda esperam aprovação aparecem, mas só vendem depois).
-async function veiculosUsaveis(dono) {
+export async function veiculosUsaveis(dono) {
   const [{ data, error }, fora] = await Promise.all([
     supabase.from('vehicles').select('*').or(`owner_operator_id.is.null,owner_operator_id.eq.${dono}`).order('display_order'),
     foraDaLoja(dono),

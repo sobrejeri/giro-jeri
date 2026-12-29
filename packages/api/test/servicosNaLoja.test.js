@@ -19,7 +19,7 @@ function banco({ prefs = PREFS, pacote = 'completo', erros = {}, semDono = false
       if (erros[t]) return { data: null, error: { message: 'x', code: 'XX' } }
       if (t === 'tours') return semDono && dono ? { data: null, error: { code: '42703' } } : { data: TOURS.map((x) => ({ ...x })), error: null }
       if (t === 'users') return { data: um ? { region_ids:['regiao'] } : [], error:null }
-      if (['vehicle_pricing_rules', 'transfer_routes', 'transfers', 'service_modals'].includes(t)) return { data: [], error: null }
+      if (['vehicle_pricing_rules', 'transfer_routes', 'transfers', 'service_modals', 'agencia_precos'].includes(t)) return { data: [], error: null }
       if (t === 'categories') return { data: [{id:'categoria-r',region_ids:['regiao']}], error:null }
       if (t === 'vehicles') return { data: [{ id: 'heli' }, { id: 'heli2' }], error: null }
       if (t === 'operator_service_preferences') return { data: prefs.filter((p) => filtros.every((f) => f(p))), error: null }

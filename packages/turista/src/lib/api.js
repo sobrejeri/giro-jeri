@@ -309,8 +309,9 @@ export const api = {
     if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
     return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja()}`)))
   },
-  getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles${regionId ? `?region_id=${regionId}` : ''}`).then(veiculosDaLoja),
-  calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body }),
+  // Na loja, os valores e a frota da agência (a tela Preços do painel dela).
+  getTourVehicles: (id, regionId) => request(`/api/tours/${id}/vehicles?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`).then(veiculosDaLoja),
+  calculateTour:   (id, body)    => request(`/api/tours/${id}/calculate`, { method: 'POST', body: naLoja(body) }),
 
   // Transfers
   getTransfers:       (params = {}) => request(`/api/transfers?${new URLSearchParams(params)}`),
@@ -321,8 +322,8 @@ export const api = {
   // Veículos que atendem UMA rota (matriz veículo × rota). Sem isso o app
   // listava todos os de transfer — dava para pedir buggy num trecho aéreo.
   getRouteVehicles:   (routeId, params = {}) =>
-    request(`/api/transfers/routes/${routeId}/vehicles?${new URLSearchParams(params)}`).then(veiculosDaLoja),
-  calculateTransfer:  (body)        => request('/api/transfers/calculate', { method: 'POST', body }),
+    request(`/api/transfers/routes/${routeId}/vehicles?${new URLSearchParams(comLoja(params))}`).then(veiculosDaLoja),
+  calculateTransfer:  (body)        => request('/api/transfers/calculate', { method: 'POST', body: naLoja(body) }),
   transferSurcharge:  (body)        => request('/api/transfers/surcharge', { method: 'POST', body }),
   // Alta temporada (público): regras ativas p/ sinalizar datas no calendário
   getSeasons:         (params = {}) => request(`/api/seasons?${new URLSearchParams(params)}`),

@@ -335,6 +335,9 @@ export const api = {
   salvarCatalogo:  (tipo, id, body) => request(`/api/operator/catalogo/${tipo}${id ? '/' + id : ''}`, { method: id ? 'PUT' : 'POST', body }),
   ativarCatalogo:  (tipo, id, ativo) => request(`/api/operator/catalogo/${tipo}/${id}/ativo`, { method: 'POST', body: { ativo } }),
   apagarCatalogo:  (tipo, id)       => request(`/api/operator/catalogo/${tipo}/${id}`, { method: 'DELETE' }),
+  // Valor de cada veículo e opcional nos serviços da agência (loja e balcão).
+  getPrecos:       ()               => request('/api/operator/catalogo/precos'),
+  salvarPrecos:    (itens)          => request('/api/operator/catalogo/precos', { method: 'PUT', body: { itens } }),
   salvarDiasFechados: (dias)        => request('/api/operator/catalogo/dias-fechados', { method: 'PUT', body: { dias } }),
 
   // Reputação: avaliações verificadas recebidas por este operador

@@ -6,7 +6,12 @@ import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
 import { useNavigate } from 'react-router-dom'
+import { aoEscolherVeiculo, aoTrocarModo, quantidadeDoItem, quantosVeiculos, temTabela, totalDoItem, valorDoVeiculo, valorInicial } from '../lib/valorDoVeiculo'
 import { brl, campo, hojeISO, paraNumero, EscolhaForma, Modal, MovimentoModal, ReciboModal, BotaoCaixa, TopoPdv, AvisoCaixaDinheiro, useCaixaParaDinheiro, mascaraDinheiro, dinheiroDe, Passageiros, passageirosInvalidos, passageirosParaEnvio, Secao, Rotulo, RodapeValor, campoData, useEtapas, FormaRepasse, repasseParaEnvio } from '../components/pdv/comum'
+
+const totalDe = (i) => totalDoItem(i, paraNumero(i.unit_price))
+// O valor vem em número da tabela de preços; no campo ele é texto (R$ 0,00).
+const comValor = ({ valor, ...r }) => (valor === undefined ? r : { ...r, unit_price: dinheiroDe(valor) })
 
 // PDV › Vender: serviços em carrosséis por categoria (um por linha, como
 // vitrine de loja) e a cesta — ao lado no PC, numa barra no celular. O
@@ -27,7 +32,7 @@ export default function PdvVender({ abas, onExtrato }) {
     for (const s of catalogo) { const k = s.categoria || 'Outros passeios'; if (!m.has(k)) m.set(k, []); m.get(k).push(s) }
     return [...m.entries()]
   }, [catalogo])
-  const total = cesta.reduce((s, i) => s + i.qty * (paraNumero(i.unit_price) || 0), 0)
+  const total = cesta.reduce((s, i) => s + totalDe(i), 0)
   const pessoas = cesta.reduce((s, i) => s + i.qty, 0)
   const semValor = cesta.some(i => !(paraNumero(i.unit_price) > 0))
   const semOS = cesta.some(i => faltaOS(i).length > 0) // veículo, executor e repasse são obrigatórios
@@ -35,9 +40,9 @@ export default function PdvVender({ abas, onExtrato }) {
   const avisoCesta = semValor ? 'Falta informar valor' : semOS ? 'Preencha os dados da OS' : null
   const resumoCesta = cesta.length ? `${cesta.length} ${cesta.length === 1 ? 'serviço' : 'serviços'} · ${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}` : 'Cesta vazia'
 
-  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: s.price != null ? dinheiroDe(s.price) : '', cover: s.cover_image_url }])
+  const add = s => setCesta(c => c.some(i => i.service_id === s.id) ? c : [...c, { key: s.id, service_id: s.id, name: s.name, qty: 1, unit_price: dinheiroDe(valorInicial(s)), pessoa: s.pessoa ?? null, por_veiculo: s.a_partir > 0, modo: 'pessoa', cover: s.cover_image_url }])
   const muda = (key, d) => setCesta(c => c.flatMap(i => i.key !== key ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }]))
-  const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v } : i))
+  const preco = (key, v) => setCesta(c => c.map(i => i.key === key ? { ...i, unit_price: v, manual: !!v } : i))
   const detalhe = (key, campos) => setCesta(c => c.map(i => i.key === key ? { ...i, ...campos } : i))
   const { data: opcoes } = useQuery({ queryKey: ['pdv', 'opcoes'], queryFn: () => api.pdvOpcoes(), staleTime: 60_000 })
 
@@ -47,7 +52,7 @@ export default function PdvVender({ abas, onExtrato }) {
       <button type="button" onClick={() => add(s)} disabled={!!item} className="block w-full text-left disabled:cursor-default" aria-label={item ? s.name + ' na cesta' : 'Adicionar ' + s.name}>
         <div className="aspect-[4/3] bg-gray-100">{s.cover_image_url ? <img src={s.cover_image_url} alt="" loading="lazy" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-gray-300"><Store size={24}/></div>}</div>
         <div className="px-2.5 pt-2 pb-2.5"><p className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-gray-900">{s.name}</p>
-          <p className="mt-1 text-[13px] font-bold text-gray-900">{s.price != null ? brl(s.price) : <span className="font-medium text-gray-500">Sob cotação</span>}</p></div>
+          <p className="mt-1 text-[13px] font-bold text-gray-900">{s.pessoa > 0 ? <>{brl(s.pessoa)} <span className="font-medium text-gray-500">por pessoa</span></> : s.a_partir > 0 ? <><span className="font-medium text-gray-500">a partir de</span> {brl(s.a_partir)}</> : s.price != null ? brl(s.price) : <span className="font-medium text-gray-500">Sob cotação</span>}</p></div>
       </button>
       {!item && <span className="pointer-events-none absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/95 text-brand shadow" aria-hidden="true"><Plus size={18}/></span>}
       {item && <div className="absolute inset-x-2 top-2 flex items-center justify-between rounded-full bg-white p-0.5 shadow-md">
@@ -74,9 +79,10 @@ export default function PdvVender({ abas, onExtrato }) {
               <button type="button" onClick={() => muda(i.key, 1)} aria-label="Mais uma pessoa" className="grid h-8 w-8 place-items-center"><Plus size={14}/></button>
             </div>
             <label className={'flex flex-1 items-center rounded-lg border px-2 ' + (falta ? 'border-amber-400 bg-amber-50' : 'border-gray-200')}>
-              <input value={i.unit_price} onChange={e => preco(i.key, mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="R$ 0,00 por pessoa" aria-label={'Valor por pessoa de ' + i.name} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
+              <input value={i.unit_price} onChange={e => preco(i.key, mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder={i.modo === 'veiculo' ? 'R$ 0,00' : 'R$ 0,00 por pessoa'} aria-label={`Valor ${i.modo === 'veiculo' ? 'por veículo' : 'por pessoa'} de ${i.name}`} className="h-8 w-full min-w-0 bg-transparent px-1 text-sm outline-none"/></label>
           </div>
-          {falta && <p className="mt-1 text-xs font-semibold text-amber-700">Sob cotação: informe o valor combinado.</p>}
+          {falta && <p className="mt-1 text-xs font-semibold text-amber-700">{i.por_veiculo && !(i.veiculo || i.opcional) ? 'Escolha o veículo: o valor da sua tabela entra sozinho.' : 'Sob cotação: informe o valor combinado.'}</p>}
+          <CobrarPor item={i} opcoes={opcoes} onChange={(campos) => detalhe(i.key, campos)}/>
           <DetalhesItem item={i} opcoes={opcoes} onChange={(campos) => detalhe(i.key, campos)}/>
         </div>
       </li> })}</ul> : <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center text-gray-500"><ShoppingBasket size={40} className="mb-2 text-gray-300"/><p className="font-semibold text-gray-700">Cesta vazia</p><p className="text-sm">Toque no + dos serviços para adicionar.</p></div>}
@@ -161,7 +167,7 @@ function Checkout({ cesta, total, onClose, onFeito }) {
       let c = cliente
       if (!c && novo && novoNome.trim()) c = await api.pdvCriarCliente({ name: novoNome.trim(), phone: novoTel || undefined })
       return api.pdvVenda({
-        items: cesta.map(i => ({ service_id: i.service_id, name: i.name, qty: i.qty, unit_price: paraNumero(i.unit_price),
+        items: cesta.map(i => ({ service_id: i.service_id, name: i.name, ...quantidadeDoItem(i), unit_price: paraNumero(i.unit_price),
           ...(i.veiculo ? { veiculo: i.veiculo } : {}), ...(i.opcional ? { opcional: i.opcional } : {}),
           ...(i.exNome || i.exTel || i.exPix ? { executor: { nome: i.exNome || undefined, telefone: i.exTel || undefined, pix: i.exPix || undefined } } : {}),
           ...(i.repasse ? { repasse: repasseParaEnvio(paraNumero(i.repasse), i.repassePago, vendedor ? 'dinheiro' : i.repasseForma) } : {}) })),
@@ -178,10 +184,10 @@ function Checkout({ cesta, total, onClose, onFeito }) {
     <form onSubmit={e => { e.preventDefault(); m.mutate() }} className="space-y-3">
       <Secao {...et.props(1)} titulo="Pedido" resumo={`${cesta.length} serviço(s) · ${brl(total)}`} podeAvancar={!semPreco && total > 0}>
         <div className="divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">{cesta.map(i => <div key={i.key} className="py-2.5">
-          <p className="flex justify-between gap-3"><span className="min-w-0 truncate font-semibold text-gray-900">{i.qty}x {i.name}</span><span className="font-semibold tabular-nums">{brl(i.qty * (paraNumero(i.unit_price) || 0))}</span></p>
-          {(i.veiculo || i.opcional || i.exNome || i.repasse) && <p className="mt-0.5 truncate text-[12px] text-gray-500">{[i.veiculo || i.opcional, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')}</p>}
+          <p className="flex justify-between gap-3"><span className="min-w-0 truncate font-semibold text-gray-900">{i.modo === 'veiculo' ? quantosVeiculos(i) : i.qty}x {i.name}</span><span className="font-semibold tabular-nums">{brl(totalDe(i))}</span></p>
+          {(i.veiculo || i.opcional || i.exNome || i.repasse) && <p className="mt-0.5 truncate text-[12px] text-gray-500">{[i.veiculo || i.opcional, i.modo === 'veiculo' ? `${i.qty} ${i.qty === 1 ? 'pessoa' : 'pessoas'}` : null, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')}</p>}
         </div>)}</div>
-        {semPreco && <p className="text-sm font-semibold text-amber-700">Informe o valor por pessoa de todos os serviços na cesta.</p>}
+        {semPreco && <p className="text-sm font-semibold text-amber-700">Informe o valor de todos os serviços na cesta.</p>}
       </Secao>
       <Secao {...et.props(2)} titulo="Cliente" resumo={[cliente?.name || (novo && novoNome) || 'Sem cliente', cpfDig.length === 11 ? 'CPF ok' : null, passageiros.length ? `+${passageiros.length} passageiro(s)` : null].filter(Boolean).join(' · ')} podeAvancar={!cpfRuimC && !passageirosInvalidos(passageiros)} falta="Confira o CPF e os nomes dos passageiros.">
         {cliente ? <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white p-2.5"><span className="flex-1 text-sm"><strong>{cliente.name}</strong>{cliente.phone ? ' · ' + cliente.phone : ''}</span>
@@ -232,10 +238,30 @@ function faltaOS(i) {
   if (!(i.veiculo || i.opcional)) f.push('veículo')
   if (!String(i.exNome || '').trim()) f.push('executor')
   if (!String(i.repasse || '').trim()) f.push('repasse')
-  else if (paraNumero(i.repasse) > i.qty * (paraNumero(i.unit_price) || 0)) f.push('repasse menor que o valor')
+  else if (paraNumero(i.repasse) > totalDe(i)) f.push('repasse menor que o valor')
   return f
 }
 const listaE = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0]
+
+// Por pessoa ou por veículo. Escolhido o veículo com valor na tela Preços, já vem por
+// veículo; quem vende pode voltar ao valor por pessoa com um toque.
+function CobrarPor({ item: i, opcoes, onChange }) {
+  if (!temTabela(opcoes) || !(i.veiculo || i.opcional)) return null
+  const porV = i.modo === 'veiculo', n = quantosVeiculos(i), tabela = valorDoVeiculo(opcoes, i.service_id, i), valor = paraNumero(i.unit_price) || 0
+  const nome = i.veiculo || i.opcional, daTabela = porV && tabela && valor === tabela.preco
+  return <div className="mt-2">
+    <div role="radiogroup" aria-label={'Como cobrar ' + i.name} className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-0.5">
+      {[['pessoa', 'Por pessoa'], ['veiculo', i.veiculo ? 'Por veículo' : 'Pelo serviço']].map(([k, r]) => <button key={k} type="button" role="radio" aria-checked={i.modo === k} onClick={() => i.modo !== k && onChange(comValor(aoTrocarModo(i, k, opcoes)))}
+        className={'h-8 rounded-md text-[12px] font-bold ' + (i.modo === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500')}>{r}</button>)}</div>
+    {porV && <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-gray-600">
+      <span className="min-w-0">{n > 1 && valor > 0 ? <>{n} × {brl(valor)} = <strong className="text-gray-900">{brl(totalDe(i))}</strong></> : daTabela ? 'Valor da sua tabela' : i.veiculo ? 'Quantos veículos' : 'Quantidade'}</span>
+      <span className="flex shrink-0 items-center rounded-full border border-gray-200 bg-white">
+        <button type="button" disabled={n <= 1} onClick={() => onChange({ nv: n - 1 })} aria-label={'Menos um: ' + nome} className="grid h-7 w-7 place-items-center disabled:opacity-30"><Minus size={12}/></button>
+        <span className="w-4 text-center font-bold text-gray-900">{n}</span>
+        <button type="button" disabled={n >= 50} onClick={() => onChange({ nv: n + 1 })} aria-label={'Mais um: ' + nome} className="grid h-7 w-7 place-items-center"><Plus size={12}/></button></span></div>}
+    {porV && i.lugares && i.qty > n * i.lugares && <p className="mt-1 text-[11px] font-semibold text-amber-700">{i.qty} pessoas para {n * i.lugares} lugares. Confira a quantidade.</p>}
+  </div>
+}
 
 // Detalhes da OS de cada serviço da cesta: veículo/opcional, executor, Pix e
 // repasse. Abre sozinho enquanto faltar algo obrigatório.
@@ -244,6 +270,7 @@ function DetalhesItem({ item: i, opcoes, onChange }) {
   const falta = faltaOS(i)
   const [aberto, setAberto] = useState(falta.length > 0)
   const [digitar, setDigitar] = useState(false)
+  const precoNaLista = (v) => { const p = opcoes?.precos?.[i.service_id]?.[v.id]; return p > 0 ? ' · ' + brl(p) : '' }
   const temLista = (opcoes?.veiculos || []).length + (opcoes?.opcionais || []).length > 0
   const resumo = [i.veiculo || i.opcional, i.exNome, i.repasse ? 'repasse ' + i.repasse : null].filter(Boolean).join(' · ')
   const campoP = 'block h-9 w-full min-w-0 rounded-lg border bg-white px-2 text-[13px] outline-none focus:ring-2 focus:ring-brand/30 '
@@ -257,10 +284,10 @@ function DetalhesItem({ item: i, opcoes, onChange }) {
     {aberto && <div className="mt-2 space-y-2 rounded-xl bg-gray-50 p-2.5">
       <label className={rot}>Veículo ou serviço opcional *
         {temLista && !digitar ? <select value={i.veiculo ? 'v:' + i.veiculo : i.opcional ? 'o:' + i.opcional : ''} aria-label={'Veículo ou opcional de ' + i.name}
-          onChange={e => { if (e.target.value === '__digitar') { setDigitar(true); onChange({ veiculo: '', opcional: '' }); return } const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); onChange({ veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }) }} className={campoP + borda(i.veiculo || i.opcional) + ' mt-0.5'}>
+          onChange={e => { if (e.target.value === '__digitar') { setDigitar(true); onChange(comValor(aoEscolherVeiculo(i, {}, opcoes))); return } const [k, ...r] = e.target.value.split(':'); const v = r.join(':'); onChange(comValor(aoEscolherVeiculo(i, { veiculo: k === 'v' ? v : '', opcional: k === 'o' ? v : '' }, opcoes))) }} className={campoP + borda(i.veiculo || i.opcional) + ' mt-0.5'}>
           <option value="">Escolha</option>
-          {(opcoes?.veiculos || []).length > 0 && <optgroup label="Veículos">{opcoes.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares})` : ''}</option>)}</optgroup>}
-          {(opcoes?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{opcoes.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}</option>)}</optgroup>}
+          {(opcoes?.veiculos || []).length > 0 && <optgroup label="Veículos">{opcoes.veiculos.map(v => <option key={v.id} value={'v:' + v.nome}>{v.nome}{v.lugares ? ` (${v.lugares})` : ''}{precoNaLista(v)}</option>)}</optgroup>}
+          {(opcoes?.opcionais || []).length > 0 && <optgroup label="Serviços opcionais">{opcoes.opcionais.map(v => <option key={v.id} value={'o:' + v.nome}>{v.nome}{precoNaLista(v)}</option>)}</optgroup>}
           <option value="__digitar">Outro (digitar)</option>
         </select>
         : <input value={i.veiculo || ''} onChange={e => onChange({ veiculo: e.target.value, opcional: '' })} maxLength={120} placeholder="Ex.: Buggy 01, Hilux prata" aria-label={'Veículo de ' + i.name} className={campoP + borda(i.veiculo) + ' mt-0.5'}/>}

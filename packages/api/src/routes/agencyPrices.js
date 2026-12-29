@@ -1,0 +1,172 @@
+// Tela "Preços" da agência (montada em /api/operator/catalogo/precos, já autenticada
+// e fora do alcance do vendedor).
+//   GET /   os serviços que ela vende, a frota dela e o valor de cada combinação
+//   PUT /   { itens: [{ tipo, servico_id, veiculo_id | null, preco | null, ativo }] }
+// veiculo_id vazio = valor por pessoa do passeio compartilhado.
+//   • serviço da Turiva: grava em agencia_precos e vale só na loja dela e no balcão.
+//     preco vazio e ligado = volta ao preço da Turiva;
+//   • serviço que ela criou: é o preço dele (vehicle_pricing_rules), em todo lugar.
+import { Router } from 'express';
+import { z } from 'zod';
+import { supabase } from '../supabase.js';
+import { catalogoPronto } from '../services/catalogoAgencia.js';
+import { foraDaLoja, passeiosDaLoja } from '../services/lojaPedidos.js';
+import { filtrarRotasDaRegiao } from '../services/regionScope.js';
+import { PESSOA, precosDaLoja, precosLiberados, serve } from '../services/precosAgencia.js';
+import { lerTudo } from '../services/escolhas.js';
+import { veiculosUsaveis } from './agencyCatalog.js';
+
+export const precosDaAgencia = Router();
+const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
+const rota = (fn) => async (req, res, next) => { try { await fn(req, res); } catch (e) { next(e); } };
+const agora = () => new Date().toISOString();
+const MAX = 400;
+
+export const precosSchema = z.object({
+  itens: z.array(z.object({
+    tipo: z.enum(['tour', 'transfer']),
+    servico_id: z.string().uuid(),
+    veiculo_id: z.string().uuid().nullable(),
+    preco: z.coerce.number().positive('Informe um valor maior que zero').max(999_999.99, 'Valor alto demais').transform((v) => Math.round(v * 100) / 100).nullable(),
+    ativo: z.boolean().default(true),
+  }).strict()).min(1, 'Nada para salvar').max(MAX, `Salve até ${MAX} valores por vez`),
+}).strict();
+
+/** Os serviços que ela vende: os da Turiva ligados em Serviços e os que ela criou. */
+async function servicosDaAgencia(agencia) {
+  // Sem contar a tela Preços: serviço com todos os veículos desligados aqui precisa
+  // continuar na lista, senão ela não teria como ligar de novo.
+  const fora = await foraDaLoja(agencia, supabase, { comPrecos: false });
+  const off = new Set(fora?.rotas), vivos = (q) => q.eq('owner_operator_id', agencia).neq('approval_status', 'archived').neq('approval_status', 'rejected').order('created_at', { ascending: false });
+  const ok = async (q) => { const { data, error } = await q; if (error) throw error; return data || []; };
+  const [turiva, meusPasseios, minhasRotas, rotas] = await Promise.all([
+    passeiosDaLoja(agencia, { fora }),
+    ok(vivos(supabase.from('tours').select('*'))),
+    ok(vivos(supabase.from('transfer_routes').select('*'))),
+    lerTudo(() => supabase.from('transfer_routes').select('*').is('owner_operator_id', null).eq('is_active', true)),
+  ]);
+  const daqui = await filtrarRotasDaRegiao(supabase, { id: agencia, user_type: 'operator' }, rotas.filter((r) => !off.has(r.id)));
+  const semCotacao = (x) => x.quote_only !== true;
+  return {
+    passeios: [...meusPasseios, ...turiva.filter((t) => t.na_loja)].filter(semCotacao),
+    rotas: [...minhasRotas, ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))].filter(semCotacao),
+  };
+}
+
+precosDaAgencia.use(async (req, res, next) => { try {
+  if (!await catalogoPronto()) { if (req.method === 'GET') return res.json({ available: false }); throw erro(503, 'Os preços da agência ainda não foram liberados no banco. Avise a Turiva.'); }
+  if (req.user.user_type !== 'operator') throw erro(409, 'Esta é uma conta de administração. Entre com a conta da agência para ver os preços dela.');
+  next();
+} catch (e) { next(e); } });
+
+async function painel(agencia) {
+  const [{ passeios, rotas }, veiculos, liberado, categorias] = await Promise.all([
+    servicosDaAgencia(agencia), veiculosUsaveis(agencia), precosLiberados(),
+    lerTudo(() => supabase.from('categories').select('*')),
+  ]);
+  const [t, r] = await Promise.all([precosDaLoja('tour', passeios.map((x) => x.id), { agencia }), precosDaLoja('transfer', rotas.map((x) => x.id), { agencia })]);
+  const cat = new Map(categorias.map((c) => [c.id, c])), naFrota = new Set(veiculos.map((v) => v.id)), celulas = [];
+  const servicos = [...passeios.map((x) => [x, t.get(x.id), 'tour']), ...rotas.map((x) => [x, r.get(x.id), 'transfer'])].filter(([, item]) => item).map(([x, item, tipo]) => {
+    if (tipo === 'tour' && x.is_shared_enabled) celulas.push({ s: x.id, v: PESSOA, turiva: item.pessoa_turiva, meu: item.pessoa_minha, ativo: true });
+    for (const [v, e] of item.veiculos) if (naFrota.has(v)) celulas.push({ s: x.id, v, turiva: e.turiva, meu: e.meu, ativo: e.ativo });
+    const c = tipo === 'tour' ? cat.get(x.category_id) : null;
+    return { id: x.id, tipo, nome: tipo === 'tour' ? x.name : `${x.origin_name} → ${x.destination_name}`, proprio: item.propria, categoria: c?.name || null, categoria_id: c?.id || null,
+      modal: item.servico.modal || null, por_pessoa: tipo === 'tour' && x.is_shared_enabled === true, em_analise: item.propria && x.approval_status !== 'approved' };
+  });
+  return {
+    available: true, proprios_liberado: liberado, servicos, celulas,
+    veiculos: veiculos.map((v) => ({ id: v.id, nome: v.name, imagem: v.image_url || null, lugares: v.seat_capacity || null, modal: v.modal || null, opcional: v.is_transport === false,
+      proprio: !!v.owner_operator_id, em_analise: !!v.owner_operator_id && v.approval_status !== 'approved', passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false })),
+  };
+}
+precosDaAgencia.get('/', rota(async (req, res) => { res.json(await painel(req.user.id)); }));
+
+// ── Gravar ──────────────────────────────────────────────────────────────────
+const chave = (l) => `${l.service_type}:${l.service_id}:${l.vehicle_id || PESSOA}`;
+
+/** Serviços da Turiva: a linha da agência. Sem valor e ligado = apaga a linha. */
+async function gravarNosDaTuriva(agencia, itens) {
+  if (!itens.length) return;
+  if (!await precosLiberados()) throw erro(503, 'Os preços próprios nos serviços da Turiva ainda não foram liberados. Avise a Turiva.');
+  const linhas = itens.map((i) => ({ operator_id: agencia, service_type: i.tipo, service_id: i.servico_id, vehicle_id: i.veiculo_id, preco: i.preco, ativo: i.ativo }));
+  for (let tentativa = 0; ; tentativa++) {
+    const ids = [...new Set(linhas.map((l) => l.service_id))], existe = new Map();
+    for (let i = 0; i < ids.length; i += 100) for (const l of await lerTudo(() => supabase.from('agencia_precos').select('*').eq('operator_id', agencia).in('service_id', ids.slice(i, i + 100)))) existe.set(chave(l), l);
+    const apagar = [], criar = [], mudar = [];
+    for (const l of linhas) {
+      const e = existe.get(chave(l));
+      if (l.preco == null && l.ativo) { if (e) apagar.push(e.id); }
+      else if (!e) criar.push(l);
+      else if (Number(e.preco) !== l.preco || (e.preco == null) !== (l.preco == null) || e.ativo !== l.ativo) mudar.push([e.id, { preco: l.preco, ativo: l.ativo, updated_at: agora() }]);
+    }
+    if (apagar.length) { const { error } = await supabase.from('agencia_precos').delete().eq('operator_id', agencia).in('id', apagar); if (error) throw error; }
+    for (let i = 0; i < mudar.length; i += 10) for (const { error } of await Promise.all(mudar.slice(i, i + 10).map(([id, l]) => supabase.from('agencia_precos').update(l).eq('id', id).eq('operator_id', agencia)))) if (error) throw error;
+    if (!criar.length) return;
+    const { error } = await supabase.from('agencia_precos').insert(criar);
+    if (!error) return;
+    // Dois toques ao mesmo tempo: a outra gravação já criou a linha; agora é só atualizar.
+    if (error.code !== '23505' || tentativa) throw error;
+  }
+}
+
+/** Serviço que ela criou: o preço dele, e o "a partir de" que sai do novo valor. */
+async function gravarNoProprio(agencia, tipo, item, itens, porId) {
+  const s = item.servico, valores = new Map([...item.veiculos].map(([v, e]) => [v, { preco: e.preco, ativo: e.ativo }]));
+  let pessoa = tipo === 'tour' && s.is_shared_enabled ? Number(s.shared_price_per_person) || null : null;
+  for (const i of itens) {
+    if (!i.veiculo_id) { if (i.preco == null) throw erro(400, `Informe o valor por pessoa de "${s.name}".`); pessoa = i.preco; } else if (i.preco == null) valores.delete(i.veiculo_id);
+    else valores.set(i.veiculo_id, { preco: i.preco, ativo: i.ativo });
+  }
+  const carros = [...valores].filter(([v, e]) => e.ativo && porId.get(v)?.is_transport !== false).map(([, e]) => e.preco);
+  if (!carros.length && !pessoa) throw erro(409, `Deixe pelo menos um veículo com valor em "${tipo === 'tour' ? s.name : `${s.origin_name} → ${s.destination_name}`}". Para parar de vender, pause o serviço em Meu catálogo.`);
+  const { data: regras, error } = await supabase.from('vehicle_pricing_rules').select('id, vehicle_id').eq('service_type', tipo).eq('service_id', s.id);
+  if (error) throw error;
+  const de = new Map((regras || []).map((r) => [r.vehicle_id, r.id]));
+  const certo = async (q) => { const { error: e } = await q; if (e) throw e; };
+  for (const i of itens.filter((x) => x.veiculo_id)) {
+    const id = de.get(i.veiculo_id);
+    if (i.preco == null) { if (id) await certo(supabase.from('vehicle_pricing_rules').delete().eq('id', id)); }
+    else if (id) await certo(supabase.from('vehicle_pricing_rules').update({ base_price: i.preco, is_active: i.ativo }).eq('id', id));
+    else await certo(supabase.from('vehicle_pricing_rules').insert({ vehicle_id: i.veiculo_id, base_price: i.preco, service_type: tipo, service_id: s.id, region_id: null, pricing_mode: 'per_vehicle', is_active: i.ativo }));
+  }
+  const menor = carros.length ? Math.min(...carros) : null;
+  if (tipo === 'tour') {
+    await certo(supabase.from('tours').update({ price_from_hint: Math.min(...[menor, pessoa].filter(Boolean)), is_private_enabled: menor != null, ...(s.is_shared_enabled ? { shared_price_per_person: pessoa } : {}), updated_at: agora() }).eq('id', s.id).eq('owner_operator_id', agencia));
+  } else {
+    await certo(supabase.from('transfer_routes').update({ default_price: menor, updated_at: agora() }).eq('id', s.id).eq('owner_operator_id', agencia));
+    await certo(supabase.from('transfers').update({ base_price: menor, updated_at: agora() }).eq('id', s.transfer_id).eq('owner_operator_id', agencia));
+  }
+}
+
+precosDaAgencia.put('/', rota(async (req, res) => {
+  const lido = precosSchema.safeParse(req.body || {});
+  if (!lido.success) throw erro(400, lido.error.issues[0]?.message || 'Dados inválidos');
+  const agencia = req.user.id;
+  // A mesma célula duas vezes: vale a última.
+  const itens = [...new Map(lido.data.itens.map((i) => [`${i.tipo}:${i.servico_id}:${i.veiculo_id}`, i])).values()];
+  const [{ passeios, rotas }, usaveis] = await Promise.all([servicosDaAgencia(agencia), veiculosUsaveis(agencia)]);
+  const vende = { tour: new Set(passeios.map((x) => x.id)), transfer: new Set(rotas.map((x) => x.id)) }, porId = new Map(usaveis.map((v) => [v.id, v]));
+  const ids = (tipo) => itens.filter((i) => i.tipo === tipo).map((i) => i.servico_id);
+  for (const i of itens) if (!vende[i.tipo].has(i.servico_id)) throw erro(404, 'Este serviço não está ligado na sua agência. Ligue em Serviços e tente de novo.');
+  const [t, r] = await Promise.all([precosDaLoja('tour', ids('tour'), { agencia }), precosDaLoja('transfer', ids('transfer'), { agencia })]);
+  const turiva = [], proprios = new Map();
+  for (const i of itens) {
+    const item = (i.tipo === 'tour' ? t : r).get(i.servico_id);
+    if (!i.veiculo_id) {
+      if (i.tipo !== 'tour' || !item.servico.is_shared_enabled) throw erro(400, 'Este serviço não é vendido por pessoa.');
+      if (!i.ativo) throw erro(400, 'O valor por pessoa não pode ser desligado. Para não vender, desligue o passeio em Serviços.');
+    } else {
+      const v = porId.get(i.veiculo_id);
+      if (!v) throw erro(400, 'Um dos veículos não está disponível para a sua agência.');
+      if (!serve(v, i.tipo, item.servico.modal, agencia)) throw erro(400, `"${v.name}" não combina com este serviço.`);
+      if (!item.propria && v.owner_operator_id && v.approval_status !== 'approved' && i.preco != null) throw erro(409, `"${v.name}" ainda está em análise. Depois de aprovado, defina o valor dele.`);
+      // Desligar o que não tem preço nenhum é o mesmo que não ter.
+      if (i.preco == null && !i.ativo && item.veiculos.get(i.veiculo_id)?.turiva == null) i.ativo = true;
+    }
+    if (item.propria) proprios.set(i.servico_id, [...(proprios.get(i.servico_id) || []), i]);
+    else turiva.push(i);
+  }
+  await gravarNosDaTuriva(agencia, turiva);
+  for (const [id, seus] of proprios) await gravarNoProprio(agencia, seus[0].tipo, (seus[0].tipo === 'tour' ? t : r).get(id), seus, porId);
+  res.json(await painel(agencia));
+}));

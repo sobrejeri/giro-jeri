@@ -1,6 +1,7 @@
 import { supabase } from '../supabase.js';
 import dayjs from 'dayjs';
 import { calcularSubtotalVeiculosTransfer } from './transferRoutePricing.js';
+import { PESSOA, precosProprios } from './precosAgencia.js';
 import { acrescimoDaAgencia, cupomServe, donoDoServico, motivoDaRecusa } from './catalogoAgencia.js';
 
 // =============================================================================
@@ -187,9 +188,19 @@ export async function applyCoupon(code, userId, regionId, serviceType, subtotal,
   return { discount, couponId: coupon.id };
 }
 
+// O valor da agência no formato de uma regra. Desligado por ela, não há regra.
+async function regraDaAgencia(vehicleId, { preco, ativo }) {
+  if (!ativo) return null;
+  const { data: v, error } = await supabase.from('vehicles').select('id, name, seat_capacity, image_url, is_active, is_tour_allowed').eq('id', vehicleId).maybeSingle();
+  if (error) throw error;
+  return v && v.is_tour_allowed !== false ? { base_price: preco, vehicles: v } : null;
+}
+
 // =============================================================================
 // CÁLCULO DE PASSEIO PRIVATIVO
 // Preço = soma dos veículos escolhidos + alta temporada - cupom
+// `agencia`: a dona da loja em que a compra acontece. O valor que ela definiu para o
+// veículo vale no lugar do preço da Turiva (services/precosAgencia.js).
 // =============================================================================
 
 export async function calculatePrivateTour({
@@ -200,12 +211,14 @@ export async function calculatePrivateTour({
   couponCode,
   userId,
   cupom = {}, // { lojaId, minimoSobre }
+  agencia = null,
 }) {
   if (!vehicles || vehicles.length === 0) {
     throw { status: 400, message: 'Selecione pelo menos um veículo' };
   }
 
   const dono = await donoDoServico('tour', tourId);
+  const meus = dono ? null : (await precosProprios(agencia, 'tour', [tourId])).get(tourId);
 
   // Busca regras de preço para cada veículo neste passeio
   let subtotal = 0;
@@ -224,7 +237,8 @@ export async function calculatePrivateTour({
       .eq('is_active', true);
     // Passeio de agência: só os veículos que ela precificou nele.
     busca = dono ? busca.eq('service_id', tourId) : busca.or(`service_id.eq.${tourId},service_id.is.null`);
-    const { data: rule } = await busca
+    const meu = meus?.get(v.vehicleId);
+    const { data: rule } = meu ? { data: await regraDaAgencia(v.vehicleId, meu) } : await busca
       .order('service_id', { ascending: false, nullsFirst: false }) // específico antes do genérico
       .limit(1)
       .single();
@@ -294,6 +308,7 @@ export async function calculateSharedTour({
   couponCode,
   userId,
   cupom = {}, // { lojaId, minimoSobre }
+  agencia = null,
 }) {
   const dono = await donoDoServico('tour', tourId);
   const { data: tour } = await supabase
@@ -306,6 +321,9 @@ export async function calculateSharedTour({
   if (!tour.is_shared_enabled) {
     throw { status: 400, message: 'Este passeio não aceita modo compartilhado' };
   }
+  // Na loja, o valor por pessoa que a agência definiu.
+  const meu = dono ? null : (await precosProprios(agencia, 'tour', [tourId])).get(tourId)?.get(PESSOA)?.preco;
+  if (meu > 0) tour.shared_price_per_person = meu;
   if (!tour.shared_price_per_person) {
     throw { status: 400, message: 'Preço por pessoa não configurado para este passeio' };
   }
@@ -359,12 +377,13 @@ export async function calculateTabbedTransfer({
   couponCode,
   userId,
   cupom = {}, // { lojaId, minimoSobre }
+  agencia = null,
 }) {
   // Valida antecedência mínima (por serviço, senão setting global)
   await validateTransferAdvance(serviceDate, serviceTime, { serviceId: routeId });
 
   const { subtotal, details } = await calcularSubtotalVeiculosTransfer(supabase, {
-    routeId, regionId, vehicles,
+    routeId, regionId, vehicles, agencia,
   });
   const dono = await donoDoServico('transfer', routeId);
   const { data: route } = await supabase.from('transfer_routes')

@@ -6,7 +6,7 @@
 import { supabase } from '../supabase.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
 
-const semColuna = (e) => ['42703', '42P01', 'PGRST204'].includes(e?.code);
+const semColuna = (e) => ['42703', '42P01', 'PGRST204', 'PGRST205'].includes(e?.code);
 const unicos = (l) => [...new Set((l || []).filter(Boolean))];
 const PAGINA = 1000;   // o banco devolve no máximo mil linhas por consulta
 export async function lerTudo(consulta) {

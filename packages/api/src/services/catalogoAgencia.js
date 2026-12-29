@@ -5,6 +5,7 @@
 import { supabase } from '../supabase.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
 import { agenciasSemCotacao, semTabela } from './mensalidade.js';
+import { precosProprios } from './precosAgencia.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
 const semColuna = (e) => e?.code === '42703';
@@ -158,7 +159,8 @@ export async function conferirDia(operatorId, dia, db = supabase) {
 // ── Compra ──────────────────────────────────────────────────────────────────
 // Última palavra antes de criar a reserva: item de agência só sai aprovado, no ar,
 // pela loja dela ou pelo site oficial (`oficial`), e o veículo de uma agência só
-// serve aos serviços dela. Devolve Map(serviço → dono); em `.exclusivos`, os donos
+// serve aos serviços dela e, na loja dela, aos da Turiva em que ela pôs preço para
+// ele. Devolve Map(serviço → dono); em `.exclusivos`, os donos
 // cujo veículo ou opcional próprio foi escolhido: só eles podem atender.
 export async function conferirCompra(itens, agenciaId = null, db = supabase, { oficial = false } = {}) {
   const fora = () => erro(409, 'Um dos itens não está mais disponível. Remova e escolha outro.');
@@ -187,8 +189,11 @@ export async function conferirCompra(itens, agenciaId = null, db = supabase, { o
     const daAgencia = new Map((error ? [] : data || []).map((v) => [v.id, v]));
     for (const i of lista) for (const v of i.vehicles || []) {
       const x = daAgencia.get(v.vehicle_id || v.vehicleId);
-      if (x && (donos.get(i.service_id) !== x.owner_operator_id || x.approval_status !== 'approved' || x.is_active === false)) throw fora();
-      if (x) donos.exclusivos.add(x.owner_operator_id);
+      if (!x) continue;
+      if (x.approval_status !== 'approved' || x.is_active === false) throw fora();
+      if (donos.get(i.service_id) !== x.owner_operator_id && (oficial || !agenciaId || x.owner_operator_id !== agenciaId || donos.has(i.service_id)
+        || !(await precosProprios(agenciaId, i.service_type, [i.service_id], db)).get(i.service_id)?.get(x.id)?.ativo)) throw fora();
+      donos.exclusivos.add(x.owner_operator_id);
     }
   }
   return donos;

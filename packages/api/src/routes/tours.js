@@ -8,7 +8,8 @@ import {
 } from '../services/priceEngine.js';
 import { filterByRadius } from '../services/geo.js';
 import { agenciasParadas, filtroDoSite, filtrosDaTuriva, marcarAgencia } from '../services/catalogoAgencia.js';
-import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { agenciaDaLoja, foraDaLoja } from '../services/lojaPedidos.js';
+import { cartoesDeVeiculo, menorNaLoja, precosDaLoja, precosProprios } from '../services/precosAgencia.js';
 import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
@@ -16,6 +17,14 @@ import { semCotacao } from '../services/mensalidade.js';
 import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine } from '../services/regionScope.js';
 
 const router = Router();
+
+// Na loja, o passeio da Turiva sai com o valor por pessoa da agência; sem nenhum
+// veículo ligado por ela, só no compartilhado.
+const naLojaDela = (t, item, fora) => {
+  if (!item || item.propria) return t;
+  const semPrivativo = t.is_private_enabled && t.is_shared_enabled && [...item.veiculos.values()].some((e) => !e.ativo) && menorNaLoja(item, fora) == null;
+  return { ...t, ...(item.pessoa != null ? { shared_price_per_person: item.pessoa } : {}), ...(semPrivativo ? { is_private_enabled: false } : {}) };
+};
 
 // ── GET /api/tours ─────────────────────────────────────
 /** O que a vitrine mostra. Usada pela tela e pelo assistente do cliente. */
@@ -141,8 +150,13 @@ export async function listarPasseios(query = {}) {
   try {
     const ids = (filtered || []).map((t) => t.id).filter(Boolean);
     if (ids.length) {
-      const minimo = await menoresPrecos('tour', ids);
-      filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
+      if (agencia) {
+        const [tabela, fora] = await Promise.all([precosDaLoja('tour', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
+        filtered = filtered.map((t) => ({ ...naLojaDela(t, tabela.get(t.id), fora?.veiculos), from_price: menorNaLoja(tabela.get(t.id), fora?.veiculos) }));
+      } else {
+        const minimo = await menoresPrecos('tour', ids);
+        filtered = filtered.map((t) => ({ ...t, from_price: minimo.get(t.id) ?? null }));
+      }
       semVeiculo = new Set(filtered.filter((t) => (t.agencia || t.own) && !t.is_shared_enabled && t.from_price == null).map((t) => t.id));
     }
   } catch (e) {
@@ -238,7 +252,12 @@ router.get('/:id', async (req, res, next) => {
         : data.approval_status === 'approved' && !(await agenciasParadas()).includes(data.owner_operator_id);
       if (!abre || (data.quote_only && await semCotacao(data.owner_operator_id))) return res.status(404).json({ error: 'Passeio não encontrado' });
     }
-    if (data.quote_only && req.query.loja && await semCotacao((await agenciaDaLoja(req.query.loja))?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
+    const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
+    if (data.quote_only && req.query.loja && await semCotacao(daLoja?.id)) return res.status(404).json({ error: 'Passeio não encontrado' });
+    if (daLoja && !data.owner_operator_id && (await precosProprios(daLoja.id, 'tour', [data.id])).size) {
+      const [tabela, fora] = await Promise.all([precosDaLoja('tour', [data.id], { agencia: daLoja.id }), foraDaLoja(daLoja.id)]);
+      return res.json(marcarAgencia(naLojaDela(data, tabela.get(data.id), fora?.veiculos)));
+    }
     res.json(marcarAgencia(data));
   } catch (err) { next(err); }
 });
@@ -246,6 +265,12 @@ router.get('/:id', async (req, res, next) => {
 // ── GET /api/tours/:id/vehicles — veículos disponíveis ─
 router.get('/:id/vehicles', async (req, res, next) => {
   try {
+    // Na loja de uma agência vale a tabela dela (o que ela não definiu, segue igual).
+    const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
+    if (daLoja) {
+      const item = (await precosDaLoja('tour', [req.params.id], { agencia: daLoja.id, regiao: req.query.region_id || null })).get(req.params.id);
+      return res.json(item ? cartoesDeVeiculo(item) : []);
+    }
     // Só os veículos ATIVOS para ESTE passeio (regra específica no Motor de
     // Preços, com o toggle ligado). Sem regras globais e sem fallback de
     // "todos os veículos" — assim o admin controla, por passeio, quais veículos
@@ -396,13 +421,14 @@ router.post('/:id/calculate', async (req, res, next) => {
   try {
     const {
       region_id, mode, service_date, people_count,
-      vehicles, coupon_code,
+      vehicles, coupon_code, loja,
     } = req.body;
 
     if (!region_id || !mode || !service_date) {
       return res.status(400).json({ error: 'region_id, mode e service_date são obrigatórios' });
     }
 
+    const agencia = loja ? (await agenciaDaLoja(loja))?.id || null : null;
     let result;
     if (mode === 'private') {
       result = await calculatePrivateTour({
@@ -412,6 +438,7 @@ router.post('/:id/calculate', async (req, res, next) => {
         vehicles:    vehicles || [],
         couponCode:  coupon_code,
         userId:      req.user?.id,
+        agencia,
       });
     } else if (mode === 'shared') {
       result = await calculateSharedTour({
@@ -421,6 +448,7 @@ router.post('/:id/calculate', async (req, res, next) => {
         peopleCount: Number(people_count),
         couponCode:  coupon_code,
         userId:      req.user?.id,
+        agencia,
       });
     } else {
       return res.status(400).json({ error: 'mode deve ser private ou shared' });
