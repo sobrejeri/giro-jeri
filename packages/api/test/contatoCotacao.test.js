@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta } from '../src/services/contatoCotacao.js';
+import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, protegerPartesReserva } from '../src/services/contatoCotacao.js';
 
 const agencia={id:'operadora',user_type:'operator'};
 const admin={id:'gestor',user_type:'admin'};
@@ -47,4 +47,16 @@ test('API: fila e histórico passam pela proteção; Admin manual usa regra excl
   assert.match(tr,/protegerContato\(q, req.user, liberados\)/);
   assert.match(tour,/propostaManual && req.user.user_type !== 'admin'/);
   assert.match(tr,/propostaManual && req.user.user_type !== 'admin'/);
+});
+
+test('detalhe da reserva pendente não entrega contato à agência nem ao turista',()=>{
+  const b={user_id:'viajante',operator_id:'operadora',status_commercial:'awaiting_payment',users:{phone:'88999999999'},operator:{phone:'88988888888'},special_notes:'Telefone 88999999999'};
+  assert.equal(protegerPartesReserva(b,agencia).users,null);
+  assert.equal(protegerPartesReserva(b,agencia).special_notes,'Telefone [contato protegido]');
+  assert.equal(protegerPartesReserva(b,{id:'viajante',user_type:'tourist'}).operator,null);
+  assert.equal(protegerPartesReserva({...b,status_commercial:'paid'},agencia).users.phone,'88999999999');
+  assert.equal(protegerPartesReserva(b,admin).users.phone,'88999999999');
+  assert.equal(protegerPartesReserva(b,agencia,true).users.phone,'88999999999');
+  const src=fs.readFileSync(new URL('../src/routes/bookings.js',import.meta.url),'utf8');
+  assert.match(src,/res\.json\(protegerPartesReserva\(data, req.user, lojaDireta\)\)/);
 });
