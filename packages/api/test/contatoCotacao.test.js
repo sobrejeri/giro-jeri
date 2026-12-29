@@ -50,8 +50,9 @@ test('API: fila e histórico passam pela proteção; Admin manual usa regra excl
 });
 
 test('detalhe da reserva pendente não entrega contato à agência nem ao turista',()=>{
-  const b={user_id:'viajante',operator_id:'operadora',status_commercial:'awaiting_payment',users:{phone:'88999999999'},operator:{phone:'88988888888'},special_notes:'Telefone 88999999999'};
+  const b={user_id:'viajante',operator_id:'operadora',status_commercial:'awaiting_payment',users:{phone:'88999999999'},operator:{phone:'88988888888'},special_notes:'Telefone 88999999999',payments:[{status:'pending',amount_gross:1,raw_response_json:{payer:{email:'cliente@example.com'}},card_holder_name:'Cliente Exemplo',gateway_checkout_url:'https://checkout.example'}]};
   assert.equal(protegerPartesReserva(b,agencia).users,null);
+  assert.deepEqual(protegerPartesReserva(b,agencia).payments,[{status:'pending',amount_gross:1}]);
   assert.equal(protegerPartesReserva(b,agencia).special_notes,'Telefone [contato protegido]');
   assert.equal(protegerPartesReserva(b,{id:'viajante',user_type:'tourist'}).operator,null);
   assert.equal(protegerPartesReserva({...b,status_commercial:'paid'},agencia).users.phone,'88999999999');
