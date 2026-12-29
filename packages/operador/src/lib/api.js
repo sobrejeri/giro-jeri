@@ -260,6 +260,9 @@ export const api = {
   // Regiões
   searchRegionLocations: (q) => request(`/api/regions/locations?q=${encodeURIComponent(q)}`),
   getMyRegions: () => request('/api/regions/mine'),
+  // Busca de lugares para o local de embarque, perto da cidade da agência.
+  buscarLugares: (q, r) => request('/api/transfers/places/autocomplete?' + new URLSearchParams({ q, ...(r ? { lat: r.center_latitude, lon: r.center_longitude } : {}) })),
+  detalheDoLugar: (id) => request('/api/transfers/places/details?place_id=' + encodeURIComponent(id)),
   setMyRegions: (region_ids) => request('/api/regions/mine',{method:'PUT',body:{region_ids}}),
   addMyRegion: (body) => request('/api/regions/mine',{method:'POST',body}),
   getRegions: () => request('/api/regions/catalog'),

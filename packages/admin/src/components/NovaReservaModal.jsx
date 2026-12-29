@@ -7,6 +7,7 @@ import { mascaraDinheiro, valorDaMascara } from '../lib/dinheiro'
 import { EscolherForma } from './PagamentoManual'
 import Modal from './ui/Modal'
 import Button from './ui/Button'
+import { embarqueDe } from '../../../api/src/lib/embarque.js'
 
 // Reserva vendida fora do site (balcão, telefone, WhatsApp).
 const VAZIO = {
@@ -82,13 +83,14 @@ function Formulario({ onClose, onSuccess }) {
     const ids = new Set(criados.map((x) => x.id))
     return [...base.filter((x) => !ids.has(x.id)), ...criados.map((x) => ({ id: x.id, nome: x.name, dono: x.agency.id, ...dela?.(x) }))].sort(porNome)
   }
-  const passeios = useMemo(() => juntar(lista(passeiosRaw).filter((t) => t.is_active !== false).map((t) => ({ id: t.id, nome: t.name, dono: t.owner_operator_id || '' })), 'passeio'), [passeiosRaw, criadosRaw])
+  const passeios = useMemo(() => juntar(lista(passeiosRaw).filter((t) => t.is_active !== false).map((t) => ({ id: t.id, nome: t.name, dono: t.owner_operator_id || '', local: embarqueDe(t)?.nome || '' })), 'passeio', (x) => ({ local: x.embarque?.nome || '' })), [passeiosRaw, criadosRaw])
   const rotas = useMemo(() => juntar(lista(rotasRaw).filter((r) => r.is_active !== false)
     .map((r) => ({ id: r.id, nome: `${r.origin_name} → ${r.destination_name}`, de: r.origin_name, para: r.destination_name, dono: r.owner_operator_id || '' })), 'rota', (x) => ({ de: x.origin_name, para: x.destination_name })), [rotasRaw, criadosRaw])
   const agencias = useMemo(() => lista(agenciasRaw).filter((u) => u.user_type === 'operator' && u.is_active !== false)
     .map((u) => ({ id: u.id, nome: u.full_name })).sort(porNome), [agenciasRaw])
 
   const deQuem = (dono) => (dono ? ` · ${agencias.find((a) => a.id === dono)?.nome || 'agência'}` : '')
+  const passeioAtual = f.service_type === 'tour' ? passeios.find((t) => t.id === f.service_id) : null
   const donoAtual = (f.service_type === 'tour' ? passeios : rotas).find((t) => t.id === f.service_id)?.dono || ''
 
   const mut = useMutation({
@@ -179,14 +181,14 @@ function Formulario({ onClose, onSuccess }) {
               <Campo rotulo="Passeio" erro={e.service_id}>
                 <select className={borda('service_id')} value={f.service_id} onChange={(ev) => {
                   // Passeio criado por uma agência: só ela atende.
-                  const dono = passeios.find((t) => t.id === ev.target.value)?.dono || ''
-                  muda({ service_id: ev.target.value, ...(dono || donoAtual ? { operator_id: dono } : {}) })
+                  const novo = passeios.find((t) => t.id === ev.target.value), dono = novo?.dono || ''
+                  muda({ service_id: ev.target.value, origin_text: novo?.local || (f.origin_text === passeioAtual?.local ? '' : f.origin_text), ...(dono || donoAtual ? { operator_id: dono } : {}) })
                 }}>
                   <option value="">Selecione…</option>
                   {passeios.map((t) => <option key={t.id} value={t.id}>{t.nome}{deQuem(t.dono)}</option>)}
                 </select>
               </Campo>
-              <Campo rotulo="Local de embarque (opcional)">
+              <Campo rotulo={passeioAtual?.local ? 'Local de embarque (do cadastro do passeio)' : 'Local de embarque (opcional)'}>
                 <input className={borda('origin_text')} value={f.origin_text} maxLength={300} onChange={(ev) => muda({ origin_text: ev.target.value })} placeholder="Pousada ou ponto de encontro" />
               </Campo>
             </> : <>

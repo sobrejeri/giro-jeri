@@ -37,6 +37,7 @@ import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js'
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
 import { nomesDasCotacoesDePasseio, fotosDasCotacoes, fotosDosVeiculos } from '../services/serviceDetails.js';
 import { createOsHandler, osLiberadaAoCliente } from './os.js';
+import { embarqueDaReserva } from '../services/embarque.js';
 
 const router = Router();
 montarRotasReembolsoManual(router,authenticate,requireOperator,supabase);
@@ -732,6 +733,10 @@ router.get('/:id', authenticate, async (req, res, next) => {
         console.error('[bookings/:id] leitura de booking_legs falhou (segue sem legs[]):', legsErr.message);
       }
     }
+
+    // Local definido no cadastro: a tela mostra a orientação e o mapa.
+    const embarque = await embarqueDaReserva(data);
+    if (embarque) data.embarque = embarque;
 
     // O aceite já atribui operator_id, mas ainda não confirma a Taxa de Reserva.
     // Tanto na loja própria quanto no site oficial o contato fica fechado.

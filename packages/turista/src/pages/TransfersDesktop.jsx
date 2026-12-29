@@ -146,6 +146,7 @@ export default function TransfersDesktop() {
   const [cart,   setCart]   = useState({})
   const [search, setSearch] = useState('')   // busca por origem/destino na vitrine
   const [pickup, setPickup] = useState('')   // local de embarque (pousada/endereço)
+  const [pickupMeta, setPickupMeta] = useState(null)
 
   /* ── Corrida personalizada ── */
   const [customOrigin,  setCustomOrigin]  = useState('')
@@ -521,7 +522,10 @@ export default function TransfersDesktop() {
       origin, dest,
       dateIso: date,
       time, people,
-      origin_text: pickup.trim() || undefined,   // local de embarque (o carrinho finaliza)
+      // Onde buscar o cliente; sem isso, a origem da rota.
+      pickup_place_name: pickup.trim() || matched.origin_name || null,
+      pickup_latitude:   pickup.trim() ? pickupMeta?.lat ?? null : matched.origin_latitude ?? null,
+      pickup_longitude:  pickup.trim() ? pickupMeta?.lon ?? null : matched.origin_longitude ?? null,
       region_id: region?.id || null,
       booking_cutoff_time: matched?.transfers?.booking_cutoff_time || null,
       min_advance_hours:   matched?.transfers?.min_advance_hours ?? null,
@@ -783,7 +787,7 @@ export default function TransfersDesktop() {
               <div className="mt-3">
                 <label className="text-[11px] text-gray-400 font-semibold">{t('transfersPg.pickupLabel', 'Local de embarque')}</label>
                 <div className="mt-1">
-                  <PlaceInput value={pickup} onChange={setPickup} placeholder={t('transfersPg.pickupPlaceholder', 'Nome da pousada ou endereço')} dotClass="bg-transparent" />
+                  <PlaceInput value={pickup} onChange={(v) => { setPickup(v); setPickupMeta(null) }} onPick={setPickupMeta} placeholder={t('transfersPg.pickupPlaceholder', 'Nome da pousada ou endereço')} dotClass="bg-transparent" />
                 </div>
               </div>
 

@@ -13,6 +13,8 @@ import StatusCatalogo from '../components/ui/StatusCatalogo'
 import { alterarStatusCatalogo, CHAVES_STATUS } from '../lib/statusCatalogo.mjs'
 import MenuAcoes from '../components/ui/MenuAcoes'
 import ParadasPasseio from '../components/ParadasPasseio'
+import LocalEmbarque from '../components/catalogo/LocalEmbarque'
+import { EMBARQUE_SEM_NOME, colunasDoEmbarque, embarqueDe } from '../../../api/src/lib/embarque.js'
 
 // Horários pré-definidos para o limite de solicitação (30 em 30 min, 06h–22h).
 // Categorias de um passeio: o array da 083 quando existe, senão a categoria
@@ -133,7 +135,7 @@ const TOUR_EMPTY = {
   shared_price_per_person: '', cover_image_url: '', is_active: true,
   latitude: null, longitude: null, service_radius_km: null,
   booking_cutoff_time: '', min_advance_hours: '', service_window_start: '', service_window_end: '',
-  meeting_point_name: '', meeting_latitude: '', meeting_longitude: '',
+  meeting_point_name: '', meeting_latitude: '', meeting_longitude: '', meeting_instructions: '',
   display_order: 0,
   // Sob cotação (migração 128): sem preço na vitrine; o cliente pede o valor no
   // "Montar meu passeio", que já abre com estas paradas.
@@ -411,6 +413,7 @@ export default function Catalogo() {
   const [tab, setTab]       = useState('tours')
   const [modal, setModal]   = useState(null)
   const [form, setForm]     = useState({})
+  const [embarqueForm, setEmbarqueForm] = useState(null)
   const [routeModal, setRouteModal] = useState(null)
   const [catModal, setCatModal] = useState(null)
   const [catForm, setCatForm]   = useState({})
@@ -704,11 +707,16 @@ export default function Catalogo() {
   })
 
   /* ── Open/close handlers ─────────────────────────────────── */
+  // Locais já cadastrados: um toque repete o mesmo ponto em outro passeio.
+  const locaisUsados = [...new Map(tours.map(embarqueDe).filter((e) => e && e.nome !== EMBARQUE_SEM_NOME).map((e) => [e.nome.toLowerCase(), e])).values()].slice(0, 8)
+  const ehVoo = (t) => catsDoPasseio(t).some((id) => categorias.find((c) => c.id === id)?.modal === 'aereo')
   function openNewTour() {
-    setForm(TOUR_EMPTY); setImageFile(null); setImagePreview(null)
+    setForm(TOUR_EMPTY); setEmbarqueForm(null); setImageFile(null); setImagePreview(null)
     setModal({ isNew: true })
   }
   function openEditTour(t) {
+    const local = embarqueDe(t)
+    setEmbarqueForm(local ? { ...local, nome: t.meeting_point_name || '' } : null)
     setForm({
       ...t,
       region_ids: t.region_ids || [],
@@ -1130,6 +1138,8 @@ export default function Catalogo() {
                     {t.categories?.name && <span className="text-brand/70"> · {t.categories.name}</span>}
                     <RegionTags ids={t.region_ids} prefixo=" · " />
                   </p>
+                  {embarqueDe(t) ? <p className="flex items-center gap-1 text-xs text-gray-400"><MapPin size={11} className="shrink-0 text-brand" aria-hidden="true" /><span className="truncate">Embarque: {embarqueDe(t).nome}</span></p>
+                    : ehVoo(t) && <p className="text-xs font-semibold text-amber-400">Sem local de embarque definido</p>}
                 </div>
                 <StatusCatalogo ativo={t.is_active === true} nome={t.name} disabled={statusMut.isPending} onChange={(ativo) => statusMut.mutate({ tipo: 'passeio', id: t.id, ativo })} />
                 <MenuAcoes
@@ -1781,28 +1791,9 @@ export default function Catalogo() {
               </p>
             </div>
 
-            {/* Local de embarque FIXO (ex.: heliponto do voo panorâmico). Quando
-                preenchido com coordenadas, o cliente NÃO escolhe o local de saída
-                — ele já vem definido, aparece pronto no carrinho e vira o pin de
-                localização no WhatsApp (turista e motorista). */}
-            <div className="space-y-2 border-t border-gray-800 pt-3">
-              <p className="text-xs font-medium text-gray-400">Local de embarque fixo (opcional)</p>
-              <p className="text-[11px] text-gray-500 -mt-1">
-                Para passeios com saída definida (ex.: voo de helicóptero). Preenchido, o cliente não escolhe o local: ele já aparece pronto e vira o pin de localização enviado no WhatsApp.
-              </p>
-              <Input label="Nome do ponto de embarque" value={form.meeting_point_name || ''}
-                onChange={(e) => setForm({ ...form, meeting_point_name: e.target.value })}
-                placeholder="Ex.: Heliponto de Jericoacoara" />
-              <div className="grid grid-cols-2 gap-3">
-                <Input label="Latitude" value={form.meeting_latitude ?? ''}
-                  onChange={(e) => setForm({ ...form, meeting_latitude: e.target.value })} placeholder="-2.7975" />
-                <Input label="Longitude" value={form.meeting_longitude ?? ''}
-                  onChange={(e) => setForm({ ...form, meeting_longitude: e.target.value })} placeholder="-40.5137" />
-              </div>
-              <p className="text-[11px] text-gray-500">
-                Coordenadas: no Google Maps, clique no ponto exato e copie os dois números. Sem coordenadas, o cliente escolhe o local normalmente.
-              </p>
-            </div>
+            {/* Definido aqui, o cliente só vê onde ir; sem ele, escolhe no carrinho. */}
+            <LocalEmbarque valor={embarqueForm} orientacaoAtual={form.meeting_instructions} sugestoes={locaisUsados} voo={ehVoo(form)}
+              onChange={(e) => { setEmbarqueForm(e); setForm((f) => ({ ...f, ...colunasDoEmbarque(e) })) }} />
 
             {/* Municípios de atuação saíram do passeio — a localização agora
                 vem da CATEGORIA. Destaque e "Passeio exclusivo" também foram

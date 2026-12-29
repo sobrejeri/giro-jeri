@@ -7,7 +7,7 @@ const { cartaoDeVeiculo, precosDaLoja, semValor } = await import('../src/service
 const { nomesPedidos, semOsVeiculos } = await import('../src/services/frotaDaCotacao.js')
 const { veiculosPedidosSchema } = await import('../src/services/veiculosSobCotacao.js')
 const { abrirCotacao, listaDaCotacao, marcadosParaCotar } = await import('../../turista/src/lib/pedirCotacao.js')
-const { precisaDePartida, roteiroDoPasseio, PARTIDA_A_COMBINAR } = await import('../../turista/src/lib/roteiroFixoPasseio.js')
+const { precisaDePartida, roteiroDoPasseio } = await import('../../turista/src/lib/roteiroFixoPasseio.js')
 const { estadoDaCelula, itemParaSalvar, PESSOA, resumoDaGrade } = await import('../../operador/src/lib/gradePrecos.js')
 
 const AG = 'ag', OUTRA = 'outra'
@@ -74,11 +74,11 @@ test('tela do pedido: que veículos aparecem', () => {
 })
 test('passeio com valor sai de onde o cliente está, ou do embarque fixo', () => {
   const tour = { id: 't', quote_only: false, quote_stops: [{ name: 'Lagoa' }] }, fixo = { ...tour, meeting_point_name: 'Heliponto', meeting_latitude: -2.8, meeting_longitude: -40.5 }
-  assert.deepEqual([precisaDePartida(tour), precisaDePartida(fixo), precisaDePartida({ ...tour, quote_only: true })], [true, false, false])
+  assert.deepEqual([precisaDePartida(tour), precisaDePartida(fixo), precisaDePartida({ ...tour, quote_only: true })], [true, false, true])
   assert.equal(roteiroDoPasseio(tour, { nome: ' a ' }), null); assert.equal(roteiroDoPasseio(null), null)
   assert.deepEqual(roteiroDoPasseio(tour, { nome: ' Pousada Exemplo ', lat: -2.7, lon: -40.4 }), { origin_place_name: 'Pousada Exemplo', origin_latitude: -2.7, origin_longitude: -40.4, stops: [{ name: 'Lagoa', lat: null, lng: null, outro: true }] })
   assert.equal('origin_latitude' in roteiroDoPasseio(tour, { nome: 'Pousada' }), false); assert.equal(roteiroDoPasseio(fixo, { nome: 'Outro lugar' }).origin_place_name, 'Heliponto')
-  assert.equal(roteiroDoPasseio({ id: 'q', quote_only: true }, {}).origin_place_name, PARTIDA_A_COMBINAR)
+  assert.equal(roteiroDoPasseio({ id: 'q', quote_only: true }, {}), null)
 })
 test('grade de preços: vazio vira "sob cotação" no Completo; "não faço" some', () => {
   const s = { id: 's', tipo: 'tour', modal: 'terrestre', por_pessoa: true, cotacao: true, sem_cotacao: ['hilux'] }, fixo = { ...s, cotacao: false }

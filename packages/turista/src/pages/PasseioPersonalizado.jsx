@@ -27,6 +27,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { useRegion } from '../contexts/RegionContext'
 import { aceitaCotacao } from '../lib/lojaAberta'
 import { roteiroDoPasseio, precisaDePartida } from '../lib/roteiroFixoPasseio'
+import { embarqueDe } from '../lib/embarqueFixo'
+import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
 import { listaDaCotacao } from '../lib/pedirCotacao'
@@ -270,8 +272,8 @@ export default function PasseioPersonalizado() {
     const { [id]: _antigo, ...resto } = m
     return n > 0 ? { ...resto, [id]: n } : resto
   })
-  // Para passeio selecionado, a rota vem do cadastro, inclusive quando o
-  // ponto de partida ainda será combinado. Para montagem livre, segue obrigatório.
+  // Passeio selecionado: a rota vem do cadastro e, sem local de embarque definido
+  // nele, o cliente informa de onde sai. Montagem livre: ponto de partida obrigatório.
   const veiculoEscolhido = escolhidos.length > 0
     || (!veiculosLoading && veiculos.length === 0 && vehicleText.trim().length >= 2)
   // Só o guia (sem transporte) também vale; o que não pode é pedir sem nada.
@@ -423,9 +425,6 @@ export default function PasseioPersonalizado() {
                   <p className="text-[11px] text-gray-500 leading-snug mt-0.5">
                     {passeio.short_description?.trim() || (loja ? 'Roteiro definido.' : 'Roteiro definido. Você recebe o valor pelo WhatsApp.')}
                   </p>
-                  {!comValor && !passeio.meeting_point_name && (
-                    <p className="text-[11px] text-gray-400 mt-1">{loja ? 'Ponto de partida a combinar com a agência.' : 'Ponto de partida a combinar com a Turiva.'}</p>
-                  )}
                 </div>
               </section>
             )}
@@ -433,7 +432,7 @@ export default function PasseioPersonalizado() {
             <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-start gap-3">
               <Zap size={14} className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[12px] text-amber-700 leading-relaxed">
-                {comValor ? `Escolha os detalhes. ${loja ? loja.nome : 'A Turiva'} envia o valor e você decide se aceita.` : loja ? `Monte seu roteiro. ${loja.nome} envia o valor e você decide se aceita.` : roteiroFixo
+                {comValor ? `Escolha os detalhes. ${loja ? loja.nome : 'A Turiva'} envia o valor e você decide se aceita.` : loja ? `Monte seu roteiro. ${loja.nome} envia o valor e você decide se aceita.` : roteiroFixo || pedePartida
                   ? 'Escolha os detalhes do passeio. A Turiva envia a proposta pelo WhatsApp oficial, sem compromisso.'
                   : passeioId
                     ? (carregandoPasseio ? 'Carregando o passeio selecionado…' : 'Confira se o passeio está disponível para cotação.')
@@ -496,7 +495,8 @@ export default function PasseioPersonalizado() {
               </section>
             )}
 
-            {/* Passeio com valor e sem embarque fixo: de onde o cliente sai. */}
+            {/* Local de embarque do cadastro; sem ele, o cliente diz de onde sai. */}
+            <PontoDeEmbarque embarque={embarqueDe(passeio)} />
             {pedePartida && (
               <section className="bg-white rounded-2xl border border-gray-100 relative overflow-visible">
                 <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide px-4 pt-3 pb-2">Onde buscamos você?</p>

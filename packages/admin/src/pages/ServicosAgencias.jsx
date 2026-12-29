@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, X, Store, Clock, Pencil } from 'lucide-react'
+import { Check, X, Store, Clock, MapPin, Pencil } from 'lucide-react'
+import { linkDoMapa } from '../../../api/src/lib/embarque.js'
 import { api } from '../lib/api'
 import EditarServicoAgencia from '../components/catalogo/EditarServicoAgencia'
 import StatusCatalogo from '../components/ui/StatusCatalogo'
@@ -82,6 +83,9 @@ export default function ServicosAgencias() {
         {(s.precos?.length > 0 || s.preco_pessoa) && <ul className="space-y-0.5 border-t border-gray-800 px-4 py-2 text-sm text-gray-400">
           {s.preco_pessoa && <li className="flex justify-between gap-3"><span>Compartilhado, por pessoa</span><span className="shrink-0 font-semibold text-gray-200">{brl(s.preco_pessoa)}</span></li>}
           {s.precos.map((p, i) => <li key={i} className="flex justify-between gap-3"><span>{p.nome}{p.pendente && <span className="ml-1.5 text-xs font-semibold text-amber-400">veículo aguardando aprovação</span>}</span><span className="shrink-0 font-semibold text-gray-200">{brl(p.preco)}</span></li>)}</ul>}
+        {s.embarque && <div className="flex items-start gap-2 border-t border-gray-800 px-4 py-2 text-sm text-gray-300"><MapPin size={15} className="mt-0.5 shrink-0 text-brand" aria-hidden="true"/>
+          <div className="min-w-0"><p className="break-words"><b>Embarque:</b> {s.embarque.nome}</p>{s.embarque.orientacao && <p className="whitespace-pre-line text-xs text-gray-400">{s.embarque.orientacao}</p>}
+            {linkDoMapa(s.embarque) && <a href={linkDoMapa(s.embarque)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand underline">Conferir no mapa</a>}</div></div>}
         {(s.full_description || s.includes_text || s.excludes_text) && <details className="border-t border-gray-800 px-4 py-2 text-sm text-gray-300"><summary className="cursor-pointer font-semibold text-gray-400">Detalhes</summary>
           {s.full_description && <p className="mt-2 whitespace-pre-line">{s.full_description}</p>}
           {s.includes_text && <p className="mt-2"><b>Inclui:</b> {s.includes_text}</p>}{s.excludes_text && <p className="mt-1"><b>Não inclui:</b> {s.excludes_text}</p>}</details>}

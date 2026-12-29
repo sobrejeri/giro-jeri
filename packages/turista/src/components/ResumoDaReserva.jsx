@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ExternalLink } from 'lucide-react'
 import Miniatura from './Miniatura'
 
 // Topo do detalhe da reserva e da janela da cotação: a situação e o serviço num
@@ -48,12 +49,14 @@ export function DadosDoServico({ foto, Icone, tipo, titulo, data, hora, pessoas,
       </div>)}
     </dl>
     {trajeto.length > 0 && <ol className="mt-4">
-      {trajeto.map(({ rotulo, valor }, i) => <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
+      {trajeto.map(({ rotulo, valor, nota, mapa }, i) => <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
         {i < trajeto.length - 1 && <span className="absolute bottom-0 left-[5px] top-4 w-0.5 bg-gray-200" />}
         <span className={`relative mt-1 h-3 w-3 shrink-0 rounded-full border-[3px] border-brand ${i === trajeto.length - 1 && i > 0 ? 'bg-brand' : 'bg-white'}`} />
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] leading-tight text-gray-500">{rotulo}</span>
           <span className="block break-words text-[14px] font-semibold leading-snug text-gray-900">{valor}</span>
+          {nota && <span className="mt-0.5 block whitespace-pre-line break-words text-[13px] leading-snug text-gray-600">{nota}</span>}
+          {mapa && <a href={mapa} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-[13px] font-bold text-brand hover:underline"><ExternalLink size={13} aria-hidden="true" /> {t('tourDetailPg.fixedBoardingMap')}</a>}
         </span>
       </li>)}
     </ol>}

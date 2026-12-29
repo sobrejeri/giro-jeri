@@ -33,6 +33,7 @@ import { executorDaAgencia, nomesDe, vendedoresProntos } from '../services/vende
 import { notifyUser } from '../services/notify.js';
 import { precoMinimo } from '../lib/vendedores.js';
 import { aVenda, menorNaLoja, precosDaLoja } from '../services/precosAgencia.js';
+import { embarquesDosPasseios } from '../services/embarque.js';
 import {
   vendaSchema, vendaLivreSchema, despesaSchema, clienteSchema, totalItens, codigoRecibo,
   periodo, resumo, esperadoNoCaixa, textoRecibo, textoOS, executoresDe, diaDoTurno, ultimoCorte, corteDoCaixa, repassesDe, precisaFecharAuto, NOTA_FECHAMENTO_AUTO,
@@ -290,6 +291,12 @@ async function registrar(req, res, linha) {
   }
 }
 
+// Local de embarque do cadastro: o balcão já abre preenchido.
+async function comEmbarque(itens) {
+  const locais = await embarquesDosPasseios(itens.map((i) => i.id));
+  for (const i of itens) if (locais.has(i.id)) i.embarque = locais.get(i.id).nome;
+}
+
 router.get('/catalogo', async (req, res, next) => {
   try {
     const itens = [];
@@ -332,6 +339,7 @@ router.get('/catalogo', async (req, res, next) => {
       if (i.origem !== 'proprio' && !deRota.has(i.id)) i.price = t.pessoa ?? null;
       else if (t.cotada) i.price = i.a_partir; // sob cotação: só o valor da agência
     }
+    await comEmbarque(itens);
     const ordem = { proprio: 0, loja: 1, turiva: 2 };
     res.json(itens.filter((i) => !semMeio.has(i.id)).sort((a, b) => (a.categoria_ordem - b.categoria_ordem) || ordem[a.origem] - ordem[b.origem]));
   } catch (err) { next(err); }
@@ -375,6 +383,7 @@ router.get('/opcoes', async (req, res, next) => {
       if (!t.propria && !deRota.has(s.id)) s.preco = t.pessoa ?? null;
       else if (t.cotada) s.preco = s.a_partir;
     }
+    await comEmbarque(lista);
     res.json({
       precos,
       servicos: lista,

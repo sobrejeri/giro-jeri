@@ -8,7 +8,7 @@ import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ShoppingCart, Trash2, Calendar, Clock, Users, Car, MapPin, Pencil,
@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import SeloDaLoja from '../components/SeloDaLoja'
 import { draftFromTour } from '../lib/cartDraft'
+import { embarqueDe, embarqueDoItem, embarqueNoItem, itemComEmbarqueDoCadastro } from '../lib/embarqueFixo'
+import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import { ehSobCotacao, linkCotacaoDoPasseio } from '../lib/sobCotacao'
 import { useRegion } from '../contexts/RegionContext'
 import { useCart } from '../contexts/CartContext'
@@ -239,6 +241,13 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     enabled:  !isTransfer,
     staleTime: 5 * 60 * 1000,
   })
+  // Local de embarque do cadastro: aparece pronto. Sem ele, o cliente escolhe.
+  const embarque = isTransfer ? null : tourInfo ? embarqueDe(tourInfo) : embarqueDoItem(item)
+  const perdeuEmbarque = !!item.embarque_fixo && !!tourInfo && !embarque
+  useEffect(() => { if (perdeuEmbarque) { setOrigin(''); setOriginGeo(null) } }, [perdeuEmbarque])
+  const localDeSaida = embarque
+    ? (tourInfo ? embarqueNoItem(tourInfo) : {})
+    : { embarque_fixo: false, embarque_orientacao: null, origin_text: originText.trim(), pickup_latitude: originGeo?.lat ?? null, pickup_longitude: originGeo?.lon ?? null, pickup_place_name: originGeo?.name || null }
   const allowsPrivate = tourInfo ? tourInfo.is_private_enabled !== false : item.allows_private !== false
   const allowsShared  = tourInfo ? !!tourInfo.is_shared_enabled        : !!item.allows_shared
   // O bloco aparece em TODO passeio, mesmo quando só um modo é vendido: a
@@ -386,7 +395,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   function cotar(v) {
     abrirCotacao(navigate, isTransfer ? 'transfer' : 'tour', item.id, {
       marcados: marcadosParaCotar(v, vehicles, people), data: dateIso, hora: time, pessoas: people,
-      origem: originText.trim() ? { nome: originText.trim(), lat: originGeo?.lat ?? null, lon: originGeo?.lon ?? null } : null,
+      origem: !embarque && originText.trim() ? { nome: originText.trim(), lat: originGeo?.lat ?? null, lon: originGeo?.lon ?? null } : null,
       ...(transportes.some((x) => x.qty > 0) ? {} : { carrinho: item.id }),
     })
   }
@@ -510,7 +519,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
   else if (!timeOk) missing.push(t('cartPg.editSheet.missingTimeLead'))
   if (!(people >= 1)) missing.push(t('cartPg.editSheet.missingPeople'))
   if (!compartilhado && qtyTotal < 1) missing.push(t('cartPg.editSheet.missingVehicle'))
-  if (!isTransfer && !originText.trim()) missing.push(t('cartPg.editSheet.missingOrigin'))
+  if (!isTransfer && !embarque && !originText.trim()) missing.push(t('cartPg.editSheet.missingOrigin'))
   const canSave = missing.length === 0 && capacityOk
   // Editor focado num só campo (chip do card): salva parcial. O botão fica
   // sempre ativo — o que o cliente escolheu ali é gravado, e o restante segue
@@ -526,7 +535,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     onSave({
       ...item,
       dateIso, time, people,
-      ...(isTransfer ? {} : { origin_text: originText.trim(), mode, pickup_latitude: originGeo?.lat ?? null, pickup_longitude: originGeo?.lon ?? null, pickup_place_name: originGeo?.name || null }),
+      ...(isTransfer ? {} : { mode, ...localDeSaida }),
       // No compartilhado o veículo não faz parte do pedido — guardar os que
       // sobraram de uma passagem pelo privativo mandaria veículo no payload.
       vehicles: compartilhado ? [] : vehicles,
@@ -559,7 +568,7 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
     const commit = (patch = {}) => onSave({
       ...item,
       dateIso, time, people,
-      ...(isTransfer ? {} : { origin_text: originText.trim(), mode, pickup_latitude: originGeo?.lat ?? null, pickup_longitude: originGeo?.lon ?? null, pickup_place_name: originGeo?.name || null }),
+      ...(isTransfer ? {} : { mode, ...localDeSaida }),
       vehicles: compartilhado ? [] : vehicles,
       total: totalCom(patch.dateIso),
       ...patch,
@@ -851,7 +860,8 @@ function EditSheet({ item, onSave, onClose, inline = false, focus = null }) {
             </div>
           )}
 
-          {(!focus || focus === 'local') && !isTransfer && (
+          {!focus && embarque && <PontoDeEmbarque embarque={embarque} />}
+          {(!focus || focus === 'local') && !isTransfer && !embarque && (
             <div>
               <label className={LBL}>{t('cartPg.editSheet.originLabel')} <Ok on={!!originText.trim()} /></label>
               <div className="mt-1">
@@ -1197,6 +1207,11 @@ function CartItemDetails({ item }) {
   )
 }
 
+// Translado com pousada informada, ou passeio em que o cliente escolheu de onde sai.
+const saidaEscolhida = (item) => (item.kind === 'transfer'
+  ? (item.pickup_place_name && item.pickup_place_name !== item.origin ? item.pickup_place_name : null)
+  : item.kind === 'tour' ? item.origin_text || null : null)
+
 /* ── Página do carrinho (estilo Mercado Livre) ─────────────────
    Prévia de todos os serviços (foto, valores, veículos) + Editar por item.
    "Solicitar tudo" só habilita quando TODOS os itens estão com os dados
@@ -1255,6 +1270,15 @@ export default function CartPage() {
     enabled: items.length > 0 && !done,
     staleTime: 5 * 60_000,
   })
+  // O carrinho fica guardado no aparelho: confere no cadastro se o passeio tem local
+  // de embarque definido (ou deixou de ter) antes de cobrar isso do cliente.
+  const passeios = items.filter(i => i.kind === 'tour')
+  const cadastros = useQueries({ queries: passeios.map(i => ({
+    queryKey: ['cart-item-detail', i.id], queryFn: () => api.getTour(i.id), staleTime: 5 * 60_000, enabled: !done,
+  })) })
+  const acertos = submitting || batch ? [] : passeios.map((i, n) => itemComEmbarqueDoCadastro(i, cadastros[n]?.data)).filter(Boolean)
+  const acertoKey = acertos.map(i => i.id + i.origin_text).join()
+  useEffect(() => { acertos.forEach(upsertItem) }, [acertoKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const cartIds = new Set(items.map(i => i.id))
   const catalogo = (Array.isArray(toursData) ? toursData : toursData?.data || toursData?.tours || [])
     .filter(tour => tour?.id && tour.is_active !== false && !cartIds.has(tour.id))
@@ -1604,6 +1628,16 @@ export default function CartPage() {
                 {/* Descrição (expande/recolhe ao clicar no card) */}
                 {expandedId === item.id && <CartItemDetails item={item} />}
 
+                {/* De onde sai: o local do cadastro, com mapa, ou o que o cliente escolheu. */}
+                {embarqueDoItem(item) ? (
+                  <PontoDeEmbarque embarque={embarqueDoItem(item)} className="mx-3 mb-3" />
+                ) : saidaEscolhida(item) && (
+                  <p className="flex items-start gap-1.5 px-3 pb-3 text-[12px] leading-snug text-gray-600">
+                    <MapPin size={13} className="mt-px shrink-0 text-brand" />
+                    <span className="min-w-0 break-words">{t('checkoutPg.labels.origin')}: <b className="font-semibold text-gray-800">{saidaEscolhida(item)}</b></span>
+                  </p>
+                )}
+
                 {/* Rodapé do card: status + editar. Item incompleto ganha os
                     campos que faltam como CHIPS (Escolher data, horário…) — cada
                     um abre o editor. Deixa claro o que falta, em vez de um
@@ -1648,21 +1682,6 @@ export default function CartPage() {
                           ...(mode === 'shared' ? { vehicles: [] } : {}),
                         })}
                       />
-                    )}
-
-                    {/* Embarque FIXO definido pelo operador (ex.: heliponto do
-                        voo): mostra pronto — o cliente não escolhe o local. */}
-                    {item.embarque_fixo && (
-                      <div className="px-3 pt-2">
-                        <div className="flex items-start gap-2 bg-brand/5 border border-brand/20 rounded-xl px-3 py-2.5">
-                          <MapPin size={15} className="text-brand shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-bold text-brand uppercase tracking-wide">Local de embarque</p>
-                            <p className="text-[13px] font-semibold text-gray-800 truncate">{item.origin_text || 'Definido pelo operador'}</p>
-                            <p className="text-[11px] text-gray-500">Ponto de saída já definido — você recebe a localização no WhatsApp.</p>
-                          </div>
-                        </div>
-                      </div>
                     )}
 
                     {/* Chips compactos: cada um abre o editor para preencher e

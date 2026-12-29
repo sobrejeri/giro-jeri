@@ -32,6 +32,7 @@ import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGat
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { MERCADO, primeiraDaFila } from '../services/precoDeMercado.js'
 import { baixaManual, responderErroManual } from '../services/reservaManual.js'
+import { embarqueDoPasseio, embarquesDosPasseios } from '../services/embarque.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js'
@@ -2595,21 +2596,6 @@ router.post('/validate-coupon', authenticate, async (req, res, next) => {
   }
 })
 
-// Embarque FIXO do passeio (migração 124): quando o admin define um ponto de
-// embarque com coordenadas em tours.meeting_*, ELE manda — a reserva nasce com
-// esse ponto (texto + coordenadas do pin), ignorando o que o cliente mandou.
-// Passeio sem ponto fixo (ou migração pendente) → devolve null e segue normal.
-async function embarqueFixoDoTour(service_type, service_id) {
-  if (service_type !== 'tour' || !service_id) return null
-  try {
-    const { data } = await supabase.from('tours')
-      .select('meeting_point_name, meeting_latitude, meeting_longitude')
-      .eq('id', service_id).maybeSingle()
-    if (data?.meeting_latitude != null && data?.meeting_longitude != null) return data
-  } catch { /* coluna ausente (migração 124 pendente) → segue sem o embarque fixo */ }
-  return null
-}
-
 router.post('/request', authenticate, async (req, res, next) => {
   try {
     const parsed = requestSchema.safeParse(nullToUndefined(req.body))
@@ -2697,8 +2683,8 @@ router.post('/request', authenticate, async (req, res, next) => {
       })
     }
 
-    // Embarque fixo do passeio (admin) tem prioridade sobre o que o cliente mandou.
-    const mp = await embarqueFixoDoTour(service_type, service_id)
+    // Local de embarque do cadastro tem prioridade sobre o que o cliente mandou.
+    const mp = service_type === 'tour' ? await embarqueDoPasseio(service_id) : null
     const bookingCode = `GJ${Date.now().toString(36).toUpperCase().slice(-6)}`
     const baseBooking = {
       booking_code:       bookingCode,
@@ -2710,11 +2696,11 @@ router.post('/request', authenticate, async (req, res, next) => {
       service_date:       service_date_iso,
       service_time:       service_time || null,
       people_count:       Number(people_count) || 1,
-      origin_text:        mp?.meeting_point_name || origin_text || null,
+      origin_text:        mp?.nome || origin_text || null,
       destination_text:   destination_text || null,
-      pickup_latitude:    mp ? Number(mp.meeting_latitude)  : (pickup_latitude ?? null),
-      pickup_longitude:   mp ? Number(mp.meeting_longitude) : (pickup_longitude ?? null),
-      pickup_place_name:  mp?.meeting_point_name || pickup_place_name || null,
+      pickup_latitude:    mp ? mp.lat : (pickup_latitude ?? null),
+      pickup_longitude:   mp ? mp.lon : (pickup_longitude ?? null),
+      pickup_place_name:  mp?.nome || pickup_place_name || null,
       subtotal_amount:          subtotal,
       season_additional_amount: seasonAdditional,
       total_amount:       chargedTotal,
@@ -2947,20 +2933,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     // 2) Cria as N reservas. Itens combináveis compartilham UM order_group_id
     //    (insert em lote = atômico); cada standalone recebe o seu. booking_code
     //    único por item.
-    // Embarque fixo dos passeios (admin, migração 124): resolve os pontos de uma
-    // vez; cada passeio com ponto definido nasce com esse embarque (texto +
-    // coords do pin), ignorando o que o cliente mandou.
-    const tourIds = [...new Set(prepared.filter((p) => p.it.service_type === 'tour').map((p) => p.it.service_id).filter(Boolean))]
-    const meetingByTour = new Map()
-    if (tourIds.length) {
-      try {
-        const { data: ts } = await supabase.from('tours')
-          .select('id, meeting_point_name, meeting_latitude, meeting_longitude').in('id', tourIds)
-        for (const t of (ts || [])) {
-          if (t.meeting_latitude != null && t.meeting_longitude != null) meetingByTour.set(t.id, t)
-        }
-      } catch { /* migração 124 pendente → segue sem embarque fixo */ }
-    }
+    // Local de embarque do cadastro: o passeio que tem um nasce com ele, ignorando
+    // o que o cliente mandou.
+    const embarques = await embarquesDosPasseios(prepared.filter((p) => p.it.service_type === 'tour').map((p) => p.it.service_id))
     const orderGroupId = crypto.randomUUID()
     // O aceite e o pagamento são do pedido inteiro. O que cada agência criou, ou vende
     // pelo menor valor, vira um pedido próprio, para ir a ela sem prender o resto.
@@ -2984,11 +2959,11 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       service_date:       it.service_date_iso,
       service_time:       it.service_time || null,
       people_count:       Number(it.people_count) || 1,
-      origin_text:        meetingByTour.get(it.service_id)?.meeting_point_name || it.origin_text || null,
+      origin_text:        embarques.get(it.service_id)?.nome || it.origin_text || null,
       destination_text:   it.destination_text || null,
-      pickup_latitude:    meetingByTour.get(it.service_id) ? Number(meetingByTour.get(it.service_id).meeting_latitude)  : (it.pickup_latitude ?? null),
-      pickup_longitude:   meetingByTour.get(it.service_id) ? Number(meetingByTour.get(it.service_id).meeting_longitude) : (it.pickup_longitude ?? null),
-      pickup_place_name:  meetingByTour.get(it.service_id)?.meeting_point_name || it.pickup_place_name || null,
+      pickup_latitude:    embarques.has(it.service_id) ? embarques.get(it.service_id).lat : (it.pickup_latitude ?? null),
+      pickup_longitude:   embarques.has(it.service_id) ? embarques.get(it.service_id).lon : (it.pickup_longitude ?? null),
+      pickup_place_name:  embarques.get(it.service_id)?.nome || it.pickup_place_name || null,
       subtotal_amount:          subtotal,
       season_additional_amount: seasonAdditional,
       total_amount:       chargedTotal,

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { linkDoMapa } from '../lib/embarqueFixo'
 
 const PHONE_NUMBER    = '(88) 9 8158-1999'
 
@@ -322,7 +323,10 @@ export default function BookingDetail() {
   const destinoCru = booking.destination_place_name || booking.destination_text || ''
   const destino = origem && destinoCru.startsWith(`${origem} → `) ? destinoCru.slice(origem.length + 3) : destinoCru
   const trajeto = [
-    ...(origem  ? [{ rotulo: t('bookingDetailPg.details.origin'), valor: origem }] : []),
+    // Local do cadastro do passeio: com a orientação e o ponto no mapa.
+    ...(origem  ? [booking.embarque
+      ? { rotulo: t('bookingDetailPg.details.boarding'), valor: booking.embarque.nome, nota: booking.embarque.orientacao, mapa: linkDoMapa(booking.embarque) }
+      : { rotulo: t('bookingDetailPg.details.origin'), valor: origem }] : []),
     ...(destino ? [{ rotulo: t(ehPasseio ? 'bookingDetailPg.details.itinerary' : 'bookingDetailPg.details.destination'), valor: destino }] : []),
   ]
   // Translado chamado "A → B" repetia o trajeto que já vem logo abaixo.

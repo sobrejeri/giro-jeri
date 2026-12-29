@@ -74,7 +74,7 @@ test('lista de passeios traz sob cotação numa consulta à parte e tolerante', 
   assert.match(tours, /console\.warn\('\[tours\] sob cotação indisponível/)
   // A consulta principal NÃO ganhou as colunas novas: sem a migração ela
   // derrubaria (ou empobreceria) a vitrine inteira.
-  const principal = tours.slice(tours.indexOf('const montar ='), tours.indexOf('let { data, error } = await montar('))
+  const principal = tours.slice(tours.indexOf('const montar ='), tours.indexOf('const comEmbarque'))
   assert.doesNotMatch(principal, /quote_only/)
 })
 

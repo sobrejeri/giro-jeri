@@ -490,6 +490,7 @@
       "passo2": "Recibes el precio",
       "passo3": "Solo pagas si aceptas",
       "proximoPasso": "Eliges la fecha y la hora en el próximo paso.",
+      "proximoPassoLocal": "Eliges la fecha, la hora y el lugar de salida en el próximo paso.",
       "pessoas": "Personas",
       "quantas": "¿Cuántas van?",
       "cadaUma": "{{valor}} por persona",
@@ -1331,6 +1332,7 @@
       "people": "Personas",
       "origin": "Origen",
       "destination": "Destino",
+      "boarding": "Punto de embarque",
       "itinerary": "Itinerario"
     },
     "header": {

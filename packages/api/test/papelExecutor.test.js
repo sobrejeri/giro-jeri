@@ -55,15 +55,16 @@ test('ponto de embarque fixo: o cliente vê o ponto e não escolhe "local de sa�
   const { temEmbarqueFixo } = await import('../../turista/src/lib/embarqueFixo.js')
   assert.equal(temEmbarqueFixo({ meeting_latitude: -2.79, meeting_longitude: -40.51 }), true)
   assert.equal(temEmbarqueFixo({ meeting_latitude: 0, meeting_longitude: 0 }), true)
-  assert.equal(temEmbarqueFixo({ meeting_point_name: 'Heliponto', meeting_latitude: null, meeting_longitude: null }), false, 'nome sem coordenada não é ponto fixo (mesma regra do servidor)')
+  assert.equal(temEmbarqueFixo({ meeting_point_name: 'Heliponto', meeting_latitude: null, meeting_longitude: null }), true, 'só o nome já define o local (mesma regra do servidor)')
+  assert.equal(temEmbarqueFixo({ meeting_latitude: -2.79 }), false)
   assert.equal(temEmbarqueFixo(undefined), false)
   const tela = ler('../../turista/src/pages/TourDetail.jsx')
   assert.match(tela, /\{embarqueFixo \? \(/)
-  assert.match(tela, /t\('tourDetailPg\.fixedBoardingLabel'\)/)
-  assert.match(tela, /google\.com\/maps\/search\/\?api=1&query=/)
+  assert.match(tela, /<PontoDeEmbarque embarque=\{embarqueFixo\}/)
+  assert.match(ler('../../turista/src/components/PontoDeEmbarque.jsx'), /fixedBoardingLabel[\s\S]*linkDoMapa\(embarque\)/)
   // O servidor continua sendo quem manda no local gravado.
   const pay = ler('../src/routes/payments.js')
-  assert.match(pay, /pickup_place_name:\s+mp\?\.meeting_point_name \|\| pickup_place_name \|\| null/)
+  assert.match(pay, /pickup_place_name:\s+mp\?\.nome \|\| pickup_place_name \|\| null/)
   for (const l of ['pt', 'en', 'es']) {
     const j = JSON.parse(ler(`../../turista/src/i18n/locales/${l}.json`)).tourDetailPg
     for (const k of ['fixedBoardingLabel', 'fixedBoardingHint', 'fixedBoardingMap', 'fixedBoardingFallback']) assert.ok(j[k], `${l}.${k}`)

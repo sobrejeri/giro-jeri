@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { normalizeToE164 } from '../lib/phone.js'
 import { donoDoServico } from './catalogoAgencia.js'
+import { embarqueDoPasseio } from './embarque.js'
 
 // O banco só conhece pix/crédito/débito como método; dinheiro e transferência
 // ficam na `forma`, dentro do registro do pagamento.
@@ -40,7 +41,10 @@ async function servicoDaReserva(db, b) {
     const { data, error } = await db.from('tours').select('id, region_id, owner_operator_id').eq('id', b.service_id).maybeSingle()
     if (error) throw error
     if (!data) throw erro(404, 'Passeio não encontrado.')
-    return { service_id: data.id, region_id: data.region_id, dono: data.owner_operator_id || null, origem: b.origin_text || null, destino: null }
+    // Sem outro local informado, vale o do cadastro, com o ponto no mapa.
+    const e = await embarqueDoPasseio(data.id, db)
+    const ponto = e && (!b.origin_text || b.origin_text === e.nome) ? e : null
+    return { service_id: data.id, region_id: data.region_id, dono: data.owner_operator_id || null, origem: ponto?.nome || b.origin_text || null, destino: null, lat: ponto?.lat, lon: ponto?.lon }
   }
   if (b.service_id) {
     const { data, error } = await db.from('transfer_routes')
@@ -106,6 +110,7 @@ export async function criarReservaManual(db, { corpo, admin, aprovar, hoje = hoj
     booking_mode: b.service_type === 'tour' ? b.booking_mode : 'private',
     service_date: b.service_date, service_time: b.service_time, people_count: b.people_count,
     origin_text: servico.origem, destination_text: servico.destino, pickup_place_name: servico.origem,
+    ...(servico.lat != null ? { pickup_latitude: servico.lat, pickup_longitude: servico.lon } : {}),
     special_notes: [outroNome ? `Cliente: ${b.customer_name}` : null, b.notes || null].filter(Boolean).join(' · ') || null,
     subtotal_amount: b.total_amount, total_amount: b.total_amount,
     status_commercial: 'awaiting_payment', status_operational: 'assigned',

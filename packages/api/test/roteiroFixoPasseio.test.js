@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { roteiroFixoDoPasseio, PARTIDA_A_COMBINAR } from '../../turista/src/lib/roteiroFixoPasseio.js'
+import { precisaDePartida, roteiroDoPasseio } from '../../turista/src/lib/roteiroFixoPasseio.js'
 
 const tour = (extras = {}) => ({
   id: 'd5d1fe86-8cf5-4d94-8326-fbf485348c7b',
@@ -12,17 +12,20 @@ const tour = (extras = {}) => ({
   ...extras,
 })
 
-test('passeio da imagem, sem paradas e sem ponto cadastrado: origem a combinar, nunca inventar rota', () => {
-  assert.deepEqual(roteiroFixoDoPasseio(tour()), {
-    origin_place_name: PARTIDA_A_COMBINAR,
-    stops: [],
-  })
+const POUSADA = { nome: 'Pousada Exemplo' }
+
+test('sem local de embarque no cadastro, quem informa de onde sai é o cliente; nunca inventar rota', () => {
+  assert.equal(precisaDePartida(tour()), true)
+  assert.equal(roteiroDoPasseio(tour(), {}), null, 'sem o local, o pedido não vai')
+  assert.deepEqual(roteiroDoPasseio(tour(), POUSADA), { origin_place_name: 'Pousada Exemplo', stops: [] })
+  assert.equal(precisaDePartida(tour({ meeting_point_name: 'Heliponto' })), false)
+  assert.equal(roteiroDoPasseio(tour({ meeting_point_name: 'Heliponto' }), POUSADA).origin_place_name, 'Heliponto', 'o cadastro vence')
 })
 
 test('passeio com ponto fixo e paradas cadastradas preserva roteiro do administrador', () => {
   const ponto = 'Ponto de saída — Vila'
   const stopId = 'd86e4a50-3f74-41da-97af-123456789abc'
-  const body = roteiroFixoDoPasseio(tour({
+  const body = roteiroDoPasseio(tour({
     meeting_point_name: ponto, meeting_latitude: -2.79, meeting_longitude: -40.51,
     quote_stops: [{ name: 'Praia do Preá', stop_id: stopId }, { name: 'Lagoa do Paraíso' }],
   }))
@@ -36,7 +39,7 @@ test('passeio com ponto fixo e paradas cadastradas preserva roteiro do administr
 })
 
 test('sem coordenadas válidas não envia 0, NaN ou coordenadas inventadas', () => {
-  const b = roteiroFixoDoPasseio(tour({
+  const b = roteiroDoPasseio(tour({
     meeting_point_name: 'Ponto combinado', meeting_latitude: null, meeting_longitude: null,
   }))
   assert.equal(b.origin_place_name, 'Ponto combinado')
@@ -45,16 +48,15 @@ test('sem coordenadas válidas não envia 0, NaN ou coordenadas inventadas', () 
 })
 
 test('nome de parada vazio ou stop_id inválido não quebra o envio', () => {
-  const b = roteiroFixoDoPasseio(tour({
+  const b = roteiroDoPasseio(tour({
     quote_stops: [{ name: '' }, null, { name: '  Dunas  ', stop_id: 'não-uuid' }],
-  }))
+  }), POUSADA)
   assert.deepEqual(b.stops, [{ name: 'Dunas', lat: null, lng: null, outro: true }])
 })
 
-test('montagem livre e passeio de preço fixo não recebem roteiro de cotação inventado', () => {
-  assert.equal(roteiroFixoDoPasseio(null), null)
-  assert.equal(roteiroFixoDoPasseio(tour({ quote_only: false })), null)
-  assert.equal(roteiroFixoDoPasseio(tour({ id: null })), null)
+test('montagem livre não recebe roteiro inventado', () => {
+  assert.equal(roteiroDoPasseio(null, POUSADA), null)
+  assert.equal(roteiroDoPasseio(tour({ id: null }), POUSADA), null)
 })
 
 test('tela oculta ROTEIRO só com passeio selecionado, preserva editor na montagem livre e dados no envio', () => {
@@ -63,7 +65,7 @@ test('tela oculta ROTEIRO só com passeio selecionado, preserva editor na montag
   assert.match(src, /\.\.\.\(roteiroFixo \|\| \{/)
   assert.match(src, /passeioId \? !!roteiroFixo : origin\.trim\(\)\.length >= 2/)
   assert.match(src, /Descrição do passeio: /, 'quando não há quote_stops a descrição acompanha a cotação')
-  assert.match(src, /Ponto de partida a combinar com a Turiva/)
+  assert.match(src, /<PontoDeEmbarque embarque=\{embarqueDe\(passeio\)\}/)
   assert.match(src, /Veículos desejados/)
   assert.match(src, /Serviços adicionais/)
 })

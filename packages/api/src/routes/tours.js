@@ -16,6 +16,7 @@ import { semModalOrfao } from '../services/modalidades.js';
 import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
+import { COLUNAS_EMBARQUE } from '../lib/embarque.js';
 import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine, cidadeDoPedido } from '../services/regionScope.js';
 
 const router = Router();
@@ -127,20 +128,21 @@ export async function listarPasseios(query = {}) {
     return q;
   };
 
-  let { data, error } = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA);
-  if (error?.code === '42703') {   // coluna inexistente
-    console.warn('[tours] colunas opcionais ausentes; tentando sem as da categoria:', error.message);
-    ({ data, error } = await montar(COLUNAS_APRESENTACAO, 'id, name, slug'));
-  }
-  if (error?.code === '42703') {
-    console.warn('[tours] colunas de apresentação ausentes; seguindo sem elas:', error.message);
-    ({ data, error } = await montar('', 'id, name, slug'));
+  // Local de embarque do cadastro (124): sem ele na lista, o carrinho pedia ao
+  // cliente um local de saída que o passeio já tem definido.
+  const comEmbarque = `${COLUNAS_APRESENTACAO} ${COLUNAS_EMBARQUE}, meeting_instructions,`;
+  const tentativas = [[comEmbarque, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA], [COLUNAS_APRESENTACAO, 'id, name, slug'], ['', 'id, name, slug']];
+  let data, error, colunas;
+  for (colunas of tentativas) {
+    ({ data, error } = await montar(...colunas));
+    if (error?.code !== '42703') break;   // só coluna inexistente tenta de novo
+    console.warn('[tours] coluna opcional ausente; tentando sem ela:', error.message);
   }
   if (error) throw error;
   data = await filtrarDonosVitrine(supabase,data,region_id);
   if (!loja) data = await semModalOrfao('tour', data, region_id, agenciasParadas);
   if (agencia) {
-    const proprios = await montar(COLUNAS_APRESENTACAO, COLUNAS_CATEGORIA, agencia.id);
+    const proprios = await montar(...colunas, agencia.id);
     if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
     const meus = await filtrarPasseiosDaRegiao(supabase,userLoja,proprios.data,regioesLoja);
     const ids = new Set(meus.map(t=>t.id));

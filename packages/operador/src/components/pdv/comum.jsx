@@ -156,7 +156,9 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
   const escolherServico = (v) => {
     if (v === '__outro') { setF(x => ({ ...x, service_id: '', outro: true, description: '' })); return }
     const sv = servicos.find(s => s.id === v)
-    setF(x => ({ ...x, service_id: v, outro: false, manual: false, description: sv?.nome || '', ...valorDe(v, x, sv?.preco ? dinheiroDe(sv.preco) : x.total) }))
+    // Local de embarque do cadastro entra sozinho; o que foi digitado à mão fica.
+    const antes = servicos.find(s => s.id === f.service_id)?.embarque
+    setF(x => ({ ...x, service_id: v, outro: false, manual: false, description: sv?.nome || '', embarque: sv?.embarque || (x.embarque === antes ? '' : x.embarque), ...valorDe(v, x, sv?.preco ? dinheiroDe(sv.preco) : x.total) }))
   }
   const m = useMutation({
     mutationFn: () => {

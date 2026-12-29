@@ -29,6 +29,7 @@ import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veic
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
 import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, CONTATO_NA_PROPOSTA } from '../services/contatoCotacao.js'
+import { embarqueDoPasseio } from '../services/embarque.js'
 
 const router = Router()
 
@@ -151,6 +152,9 @@ router.post('/', authenticate, async (req, res, next) => {
       await exigirQuemFacaCotacao(body.region_id, { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type })
     }
     const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date, body.region_id) : null
+    // Passeio com local de embarque no cadastro: o pedido nasce com ele.
+    const embarque = await embarqueDoPasseio(passeio?.id)
+    if (embarque) Object.assign(semEtiqueta, { origin_place_name: embarque.nome, origin_latitude: embarque.lat, origin_longitude: embarque.lon })
     const linha = { ...(pedido ? { id: pedido.id } : {}), ...semEtiqueta, user_id: req.user.id, source_channel: 'app', status: 'pending_quote' }
 
     let { data, error } = await supabase

@@ -1237,11 +1237,15 @@ export async function notifyClientPaymentConfirmed(supabase, booking, sinal = nu
   const loja = await daLoja(supabase, booking)
   const { tipo, rota, data } = await resumoDaReserva(supabase, booking)
   const parcial = sinal?.saldo > 0
+  // Carregado aqui: este arquivo recebe o banco de quem chama e não abre conexão própria.
+  const { embarqueDaReserva } = await import('./embarque.js')
+  const { orientacao } = await embarqueDaReserva(booking, supabase) || {}
   const message =
     `*${marca(loja)}* · ${sinal ? 'Reserva confirmada' : 'Pagamento confirmado'} ✅\n` +
     `\n` +
     `${parcial ? `Recebemos o sinal de ${fmtBRL(sinal.sinal / 100)} do` : 'Pagamento confirmado para a reserva de'} ${tipo.toLowerCase()} abaixo.\n` +
     `${rota ? `${rota}\n` : ''}` +
+    (orientacao ? `ℹ️ ${orientacao}\n` : '') +
     `🗓 ${data}${booking.service_time ? ' às ' + String(booking.service_time).slice(0,5) : ''}\n` +
     `🔖 ${booking.booking_code || '-'}\n` +
     (parcial ? `💰 Saldo no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `💰 Valor completo pago: nada a pagar no embarque\n` : '') +

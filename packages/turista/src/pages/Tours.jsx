@@ -18,6 +18,7 @@ import { useCart } from '../contexts/CartContext'
 import NotificationBell from '../components/NotificationBell'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
 import { draftFromTour } from '../lib/cartDraft'
+import { embarqueNoItem } from '../lib/embarqueFixo'
 import { highSeasonMonthSet, isHighSeasonIso, temAcrescimo } from '../lib/season'
 import OriginPicker from '../components/OriginPicker'
 import ToursDesktop from './ToursDesktop'
@@ -634,7 +635,7 @@ export default function Tours({ visual2026 = false }) {
       time:    existing?.time || '',
       people,
       region_id:   selectedTour.regions?.id || null,
-      origin_text: existing?.origin_text || '',
+      ...embarqueNoItem(selectedTour, existing),
       vehicles: existing?.vehicles || [],
       total:    Number(existing?.total) || 0,
     }

@@ -8,6 +8,8 @@ import { dificuldade } from '../../lib/dificuldade'
 import { precoDeEntrada } from '../../lib/precoCartao'
 import { ehSobCotacao } from '../../lib/sobCotacao'
 import { useSheetSwipe } from '../../lib/useSheetSwipe'
+import { embarqueDe } from '../../lib/embarqueFixo'
+import PontoDeEmbarque from '../PontoDeEmbarque'
 
 const itens = (texto) => String(texto || '').split(',').map((x) => x.trim()).filter(Boolean)
 
@@ -156,6 +158,8 @@ export default function TourSheet({ tour, mode, people, onPeople, inCart, onAdd,
             </div>
           )}
 
+          <PontoDeEmbarque embarque={embarqueDe(tour)} className="mt-4" />
+
           {/* Roteiro: o que está incluído e o que não está — para o cliente
               conferir antes de mandar para o carrinho (buscado por id). No
               visual novo as duas listas ficam num cartão só. */}
@@ -168,7 +172,7 @@ export default function TourSheet({ tour, mode, people, onPeople, inCart, onAdd,
 
           {!quoteOnly && (
             <p className="mt-4 flex items-start gap-2 text-[12.5px] leading-snug text-gray-500">
-              <CalendarDays size={15} className="mt-px shrink-0 text-gray-400" /> {t('toursPg.folha.proximoPasso')}
+              <CalendarDays size={15} className="mt-px shrink-0 text-gray-400" /> {t(embarqueDe(tour) ? 'toursPg.folha.proximoPasso' : 'toursPg.folha.proximoPassoLocal')}
             </p>
           )}
         </div>

@@ -490,6 +490,7 @@
       "passo2": "Recebe o valor",
       "passo3": "Só paga se aceitar",
       "proximoPasso": "Data e horário você escolhe no próximo passo.",
+      "proximoPassoLocal": "Data, horário e local de saída você escolhe no próximo passo.",
       "pessoas": "Pessoas",
       "quantas": "Quantas vão no passeio?",
       "cadaUma": "{{valor}} por pessoa",
@@ -898,7 +899,7 @@
     "privateOnly": "Apenas privativo",
     "originLabel": "Local de saída *",
     "selectLocation": "Selecionar local",
-    "fixedBoardingLabel": "Ponto de embarque",
+    "fixedBoardingLabel": "Local de embarque",
     "fixedBoardingHint": "Embarque fixo deste passeio — é aqui que você encontra a equipe.",
     "fixedBoardingMap": "Ver no mapa",
     "fixedBoardingFallback": "Local de embarque definido",
@@ -1317,6 +1318,7 @@
       "people": "Pessoas",
       "origin": "Origem",
       "destination": "Destino",
+      "boarding": "Local de embarque",
       "itinerary": "Roteiro"
     },
     "header": {

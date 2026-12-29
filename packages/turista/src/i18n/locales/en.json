@@ -490,6 +490,7 @@
       "passo2": "You receive the price",
       "passo3": "You only pay if you accept",
       "proximoPasso": "You choose the date and time in the next step.",
+      "proximoPassoLocal": "You choose the date, time and pickup location in the next step.",
       "pessoas": "People",
       "quantas": "How many are going?",
       "cadaUma": "{{valor}} per person",
@@ -1330,6 +1331,7 @@
       "people": "People",
       "origin": "Origin",
       "destination": "Destination",
+      "boarding": "Boarding point",
       "itinerary": "Itinerary"
     },
     "header": {

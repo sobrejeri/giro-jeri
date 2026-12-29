@@ -454,7 +454,7 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
       cover_image_url, category_id, category_ids, region_ids, is_featured, display_order,
       booking_cutoff_time, min_advance_hours, is_exclusive,
       service_window_start, service_window_end,
-      meeting_point_name, meeting_latitude, meeting_longitude,
+      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions,
       quote_only, quote_stops,
     } = req.body;
 
@@ -487,6 +487,7 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
     if (meeting_point_name) linha.meeting_point_name = meeting_point_name;
     if (meeting_latitude  != null && meeting_latitude  !== '') linha.meeting_latitude  = Number(meeting_latitude);
     if (meeting_longitude != null && meeting_longitude !== '') linha.meeting_longitude = Number(meeting_longitude);
+    if (meeting_instructions) linha.meeting_instructions = meeting_instructions;
     // Sob cotação (128): mesma regra do ponto de embarque — só entra quando
     // ligado, para criar passeio de valor fixo nunca depender da migração.
     if (quote_only) linha.quote_only = true;
@@ -526,7 +527,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
       latitude, longitude, service_radius_km, region_ids,
       booking_cutoff_time, min_advance_hours, is_exclusive,
       service_window_start, service_window_end,
-      meeting_point_name, meeting_latitude, meeting_longitude,
+      meeting_point_name, meeting_latitude, meeting_longitude, meeting_instructions,
       quote_only, quote_stops,
     } = req.body;
 
@@ -561,6 +562,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
     if (meeting_point_name !== undefined) update.meeting_point_name      = meeting_point_name || null;
     if (meeting_latitude   !== undefined) update.meeting_latitude        = meeting_latitude  === '' || meeting_latitude  === null ? null : Number(meeting_latitude);
     if (meeting_longitude  !== undefined) update.meeting_longitude       = meeting_longitude === '' || meeting_longitude === null ? null : Number(meeting_longitude);
+    if (meeting_instructions !== undefined) update.meeting_instructions   = meeting_instructions || null;
     // Sob cotação (128): o loop abaixo só descarta estas colunas quando a opção
     // está DESLIGADA (o padrão) — ligada sem a migração, o save avisa.
     if (quote_only         !== undefined) update.quote_only              = !!quote_only;

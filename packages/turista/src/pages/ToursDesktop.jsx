@@ -16,6 +16,8 @@ import VeiculosSobCotacao from '../components/VeiculosSobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
 import { abrirCotacao, marcadosParaCotar } from '../lib/pedirCotacao'
 import OriginPicker from '../components/OriginPicker'
+import PontoDeEmbarque from '../components/PontoDeEmbarque'
+import { embarqueDe, embarqueNoItem } from '../lib/embarqueFixo'
 import DesktopDatePicker from '../components/DesktopDatePicker'
 import NadaProntoNaCidade from '../components/NadaProntoNaCidade'
 import { duracao } from '../lib/formato'
@@ -332,6 +334,7 @@ export default function ToursDesktop() {
   })
   const landingTour = seoTourId && selectedTour ? { ...selectedTour, ...(landingDetail?.id === selectedTour.id ? landingDetail : {}) } : null
   const quoteOnly = ehSobCotacao(selectedTour)
+  const embarque = embarqueDe(selectedTour)
 
   // Modo inicial ao escolher um passeio: se só aceita um, usa esse; com os dois,
   // começa no compartilhado (mostra preço na hora) — igual ao TourDetail.
@@ -358,7 +361,7 @@ export default function ToursDesktop() {
   const { lista: semValor, pronto: semValorLido } = useVeiculosSobCotacao('tour', selectedId, region?.id, mode === 'private')
   const cotar = (v) => abrirCotacao(navigate, 'tour', selectedId, {
     marcados: marcadosParaCotar(v, [], people), data: date, pessoas: people,
-    origem: origin ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null,
+    origem: origin && !embarque ? { nome: origin.name, lat: origin.latitude, lon: origin.longitude } : null,
   })
 
   const suggestion = useMemo(() => suggest(vehicles, people, filter), [vehicles, people, filter])
@@ -428,7 +431,8 @@ export default function ToursDesktop() {
       time:    existing?.time || '',
       people,
       region_id:   selectedTour.region_id || selectedTour.regions?.id || region?.id || null,
-      origin_text: origin?.name || existing?.origin_text || '',
+      ...embarqueNoItem(selectedTour, origin
+        ? { origin_text: origin.name, pickup_latitude: origin.latitude, pickup_longitude: origin.longitude, pickup_place_name: origin.name } : existing),
       vehicles: mode === 'shared' ? [] : cartItems.map(({ vehicle, qty }) => ({
         id: vehicle.id, name: vehicle.name, qty,
         price: Number(vehicle.base_price) || 0, cap: vehicle.seat_capacity || null,
@@ -629,6 +633,7 @@ export default function ToursDesktop() {
               <div className="space-y-3">
                 <h2 className="font-bold text-gray-900">{selectedTour.name}</h2>
                 <p className="text-sm text-gray-600">Passeio sob cotação. Consulte os detalhes do roteiro e solicite um orçamento personalizado.</p>
+                <PontoDeEmbarque embarque={embarque} />
                 <button onClick={handleAddToCart} className="w-full rounded-xl py-3 bg-brand text-white font-bold">Solicitar cotação</button>
               </div>
             ) : (
@@ -700,7 +705,8 @@ export default function ToursDesktop() {
                   </div>
                 </div>
 
-                {/* Local de saída */}
+                {/* Local de saída: o do cadastro, pronto; sem ele, o cliente escolhe */}
+                {embarque ? <PontoDeEmbarque embarque={embarque} className="mt-3" /> : (
                 <div className="mt-3">
                   <label className="text-[11px] text-gray-400 font-semibold">{t('tourDetailPg.originLabel')}</label>
                   <button
@@ -715,6 +721,7 @@ export default function ToursDesktop() {
                     </span>
                   </button>
                 </div>
+                )}
 
                 {/* ── COMPARTILHADO ── */}
                 {mode === 'shared' && (

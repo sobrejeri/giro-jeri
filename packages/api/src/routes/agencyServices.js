@@ -16,6 +16,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { supabase } from '../supabase.js';
+import { embarqueDe } from '../lib/embarque.js';
 import { servicoSchema, slugServico, servicoParaPainel, CAMPOS_REVISAO } from '../lib/servicoAgencia.js';
 import { notifyUser } from '../services/notify.js';
 import { semCotacao } from '../services/mensalidade.js';
@@ -139,7 +140,7 @@ export const adminServices = Router();
 // O que a agência cria passa por aqui: passeio, rota e veículo. Cada um guarda a
 // situação na própria tabela; rota e veículo dependem da migração 20261225100000.
 const TIPOS = {
-  passeio: { tabela: 'tours', campos: '*', nome: (t) => t.name, cartao: (t) => ({ ...servicoParaPainel(t), quote_only: t.quote_only === true, preco_pessoa: t.is_shared_enabled && t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, includes_text: t.includes_text || null, excludes_text: t.excludes_text || null }) },
+  passeio: { tabela: 'tours', campos: '*', nome: (t) => t.name, cartao: (t) => ({ ...servicoParaPainel(t), quote_only: t.quote_only === true, preco_pessoa: t.is_shared_enabled && t.shared_price_per_person != null ? Number(t.shared_price_per_person) : null, includes_text: t.includes_text || null, excludes_text: t.excludes_text || null, embarque: embarqueDe(t) }) },
   rota: { tabela: 'transfer_routes', campos: '*', nome: (r) => `${r.origin_name} → ${r.destination_name}`,
     cartao: (r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, origin_name: r.origin_name, destination_name: r.destination_name, short_description: r.description || 'Translado', cover_image_url: r.cover_image_url || null, quote_only: r.quote_only === true,
       price_from: Number(r.default_price) || null, status: r.approval_status, approval_note: r.approval_note, is_active: r.is_active, created_at: r.created_at }) },

@@ -28,6 +28,7 @@ import {
   isSameDay, isBefore, addMonths, subMonths, getDay, isToday, addDays,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import PontoDeEmbarque from '../../components/PontoDeEmbarque'
 
 const ROTULO = 'mb-1.5 text-[13px] font-semibold text-gray-700'
 const CAMPO  = 'flex min-h-[50px] w-full items-center gap-3 rounded-xl border border-gray-300 px-3.5 text-left active:bg-gray-50'
@@ -599,7 +600,8 @@ function CheckoutSummaryInner() {
                 </button>
               </div>
               <div className="divide-y divide-gray-100 pb-1">
-                {ls.origin_text && <Linha Icone={MapPin} rotulo={t('checkoutPg.labels.origin')}>{ls.origin_text}</Linha>}
+                {ls.embarque ? <PontoDeEmbarque embarque={ls.embarque} className="my-2" />
+                  : ls.origin_text && <Linha Icone={MapPin} rotulo={t('checkoutPg.labels.origin')}>{ls.origin_text}</Linha>}
                 {ls.destination_text && <Linha Icone={MapPin} rotulo={t('checkoutPg.labels.destination')}>{ls.destination_text}</Linha>}
                 <Linha Icone={Calendar} rotulo={t('checkoutPg.labels.date')} onClick={() => setShowDP(true)}>{dateLabel}</Linha>
                 <div className="relative">
@@ -620,6 +622,7 @@ function CheckoutSummaryInner() {
           {/* ── Edição ──────────────────────────────────────── */}
           {editing && (
           <div className="space-y-4 border-t border-gray-200 p-4">
+            <PontoDeEmbarque embarque={ls.embarque} />
             {/* Date */}
             <div>
               <p className={ROTULO}>{t('checkoutPg.labels.date')}</p>
