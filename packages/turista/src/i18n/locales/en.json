@@ -17,6 +17,14 @@
     "reconnected": "Connection restored ✓"
   },
   "estacionamentoPg": {
+    "wait": {
+      "title": "Parking",
+      "badge": "Under development",
+      "heading": "Coming soon",
+      "message": "We're preparing our parking service to make your trip even easier. Soon you'll be able to find and reserve your parking space here.",
+      "tours": "Explore tours",
+      "transfers": "Explore transfers"
+    },
     "loading": "Loading…",
     "notFound": "Parking not found.",
     "covered": "Covered",

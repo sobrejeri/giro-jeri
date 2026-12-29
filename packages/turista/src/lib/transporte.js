@@ -36,3 +36,11 @@ export function capacidadeDaCombinacao(itens) {
     0,
   )
 }
+
+// No site geral, translado personalizado continua terrestre. Na loja, a API
+// já retorna a frota própria aprovada e veiculosDaLoja retira modalidades e
+// veículos não liberados. Não descarte os aéreos/aquáticos autorizados ali.
+export function veiculosParaTransladoPersonalizado(lista, naLoja = false) {
+  return somenteTransporte(lista).filter(v => v.is_active !== false && v.is_transfer_allowed === true
+    && (naLoja || (v.modal === 'terrestre' && v.requires_opt_in !== true)))
+}

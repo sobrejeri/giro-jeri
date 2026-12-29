@@ -5,7 +5,7 @@ import { format, parseISO } from 'date-fns'
 import DateSheet from './DateSheet'
 import { prepararCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import { api } from '../lib/api'
-import { somenteTransporte, somenteServicos } from '../lib/transporte'
+import { somenteTransporte, somenteServicos, veiculosParaTransladoPersonalizado } from '../lib/transporte'
 import { lojaAberta } from '../lib/lojaAberta'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
@@ -42,9 +42,10 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   const marcar = useCallback((ids) => setEscolha({ veiculos: ids, extras: [] }), [])
   // Rota com valor: aqui só porque o veículo escolhido não tem preço nela.
   const comValor = !!rota && !ehSobCotacao(rota)
+  const loja = lojaAberta()
   const semValor = useVeiculosSobCotacao('transfer', rota?.id, regionId, ativo)
   const frota = useQuery({
-    queryKey: ['transfer-quote-fleet', rota?.id, regionId],
+    queryKey: ['transfer-quote-fleet', rota?.id, regionId, loja?.id || null],
     queryFn: async () => {
       if (regionId) {
         const locais = frotaValida(await api.getRouteVehicles(rota.id, { region_id: regionId }))
@@ -58,7 +59,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     enabled: ativo && !!rota?.id,
   })
   const adicionais = useQuery({
-    queryKey: ['transfer-quote-catalog'],
+    queryKey: ['transfer-quote-catalog', loja?.id || null],
     queryFn: () => api.getVehicles({ is_active: 'true' }),
     enabled: ativo,
   })
@@ -66,8 +67,7 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   const cotaveis = somenteTransporte(semValor.lista)
   const veiculos = rota ? (!cotaveis.length ? daFrota
     : comValor ? [...cotaveis, ...daFrota.filter(v => !cotaveis.some(c => c.id === v.id)).map(v => ({ ...v, temValor: true }))] : cotaveis)
-    : frotaValida(adicionais.data)
-    .filter(v => v.is_transfer_allowed === true && v.modal === 'terrestre' && v.requires_opt_in !== true)
+    : veiculosParaTransladoPersonalizado(lista(adicionais.data), !!loja)
   const extras = somenteServicos(lista(adicionais.data)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
   const alternar = (grupo, id) => setEscolha(prev => ({
     ...prev, [grupo]: prev[grupo].includes(id) ? prev[grupo].filter(item => item !== id) : [...prev[grupo], id],

@@ -2,7 +2,7 @@
 // de reservar na hora, o cliente pede a cotação. O servidor diz quais são.
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
-import { aceitaCotacao } from './lojaAberta'
+import { aceitaCotacao, lojaAberta } from './lojaAberta'
 
 const VAZIA = []
 
@@ -10,7 +10,7 @@ const VAZIA = []
 export function useVeiculosSobCotacao(tipo, id, regionId, ativo = true) {
   const liga = ativo && !!id && aceitaCotacao()
   const { data, isFetched } = useQuery({
-    queryKey: ['veiculos-sob-cotacao', tipo, id, regionId || null],
+    queryKey: ['veiculos-sob-cotacao', tipo, id, regionId || null, lojaAberta()?.id || null],
     queryFn: () => (tipo === 'tour' ? api.getTourVehiclesCotacao(id, regionId) : api.getRouteVehiclesCotacao(id, regionId)),
     enabled: liga,
     staleTime: 5 * 60 * 1000,

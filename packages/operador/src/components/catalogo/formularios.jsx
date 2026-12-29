@@ -36,6 +36,30 @@ function RegioesHerdadas(){
  </div>
 }
 
+// A seleção de cada passeio/trecho é independente da cobertura da agência.
+// Novos serviços começam com as cidades que ela já atende; edição reabre a
+// seleção persistida. Cidades retiradas do Perfil não podem ser marcadas.
+function useRegioesServico(item){
+ const {data,isLoading,isError}=useQuery({queryKey:['minhas-regioes'],queryFn:()=>api.getMyRegions()})
+ const [escolha,setEscolha]=useState(null)
+ const minhas=new Set(data?.minhas||[])
+ const cidades=(data?.regioes||[]).filter(r=>minhas.has(r.id)&&r.is_active===true&&r.ativavel!==false)
+ const iniciais=item.id&&Array.isArray(item.region_ids)?item.region_ids:cidades.map(r=>r.id)
+ const ids=cidades.filter(r=>(escolha??iniciais).includes(r.id)).map(r=>r.id)
+ return {cidades,ids,isLoading,isError,ok:!isLoading&&!isError&&ids.length>0,
+  alternar:id=>setEscolha(ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]), todas:()=>setEscolha(cidades.map(r=>r.id)), limpar:()=>setEscolha([])}
+}
+function CidadesDoServico({r}){
+ return <fieldset className="rounded-xl border border-gray-200 p-3 space-y-2">
+  <legend className="px-1 text-xs font-bold text-gray-700">Cidades de atendimento deste serviço *</legend>
+  <p className="text-xs text-gray-500">Escolha onde este serviço ficará disponível. Somente os locais que sua agência atende aparecem aqui.</p>
+  {r.isLoading?<p className="text-xs text-gray-500">Carregando cidades…</p>:r.isError?<p role="alert" className="text-xs text-amber-800">Não foi possível consultar as cidades. Reabra o formulário.</p>:r.cidades.length?<>
+   <div className="flex items-center gap-3 text-xs"><span className="font-semibold">{r.ids.length} selecionada(s)</span><button type="button" onClick={r.todas} className="font-bold text-orange-600">Marcar todas</button><button type="button" onClick={r.limpar} className="text-gray-500">Limpar</button></div>
+   <div className="grid gap-1 sm:grid-cols-2 max-h-44 overflow-auto">{r.cidades.map(c=><label key={c.id} className="flex items-center gap-2 rounded-lg border bg-white p-2 text-xs"><input type="checkbox" checked={r.ids.includes(c.id)} onChange={()=>r.alternar(c.id)} className="h-4 w-4 accent-orange-600"/><span>{c.name}{c.state?' · '+c.state:''}</span></label>)}</div>
+  </>:<p role="alert" className="text-xs text-amber-800">Selecione os locais em Perfil → Regiões de atendimento antes de cadastrar.</p>}
+ </fieldset>
+}
+
 function Regras({ f, set }) {
   return <>
     <Rotulo t="Antecedência mínima"><select value={f.min_advance_hours} onChange={(e) => set('min_advance_hours', e.target.value)} className={campo + ' bg-white'}>
@@ -54,6 +78,7 @@ const regrasPara = (f) => ({ min_advance_hours: inteiro(f.min_advance_hours), bo
 
 export function FormPasseio({ item, dados, onClose, onSalvo }) {
   const novo = !item.id, podeEmbarque = !!dados.embarque, total = podeEmbarque ? 4 : 3, et = useEtapas(total, !novo)
+  const cidades = useRegioesServico(item)
   const [foto, setFoto] = useState(null)
   const { f, set, erro, setErro, m } = useForm('passeios', item, {
     name: item.name || '', category_id: item.category_id || '', short_description: item.short_description || '', full_description: item.full_description || '',
@@ -68,18 +93,19 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
   const usados = [...new Map((dados.passeios || []).filter((p) => p.id !== item.id && p.embarque).map((p) => [p.embarque.nome.toLowerCase(), p.embarque])).values()].slice(0, 6)
   const faltaLocal = f.embarque && (f.embarque.nome || '').trim().length < 2 ? 'Escreva o nome do local de embarque.' : null
   const salvar = () => {
+    if (!cidades.ok) return setErro('Selecione pelo menos uma cidade de atendimento.')
     if (!ok1) return setErro('Preencha nome, categoria e resumo (pelo menos 10 letras).')
     if (falta2) return setErro(falta2)
     if (podeEmbarque && faltaLocal) return setErro(faltaLocal)
-    m.mutate({ name: f.name, category_id: f.category_id, short_description: f.short_description, full_description: f.full_description, privativo: f.privativo, compartilhado: f.compartilhado, sob_cotacao: f.sob_cotacao,
+    m.mutate({ region_ids: cidades.ids, name: f.name, category_id: f.category_id, short_description: f.short_description, full_description: f.full_description, privativo: f.privativo, compartilhado: f.compartilhado, sob_cotacao: f.sob_cotacao,
       preco_pessoa: f.compartilhado && !f.sob_cotacao ? paraNumero(f.preco_pessoa) : null, preco_a_partir: f.sob_cotacao && paraNumero(f.preco_a_partir) > 0 ? paraNumero(f.preco_a_partir) : null, veiculos: f.privativo && !f.sob_cotacao ? precos : [],
       duration_hours: inteiro(f.duration_hours), max_people: inteiro(f.max_people), includes_text: virgulas(f.inclui), excludes_text: virgulas(f.nao), cancellation_policy_text: f.cancelamento, ...(podeEmbarque ? { embarque: f.embarque } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
   }
   const resumoPreco = f.sob_cotacao ? 'Sob cotação' : [f.compartilhado && `${f.preco_pessoa} por pessoa`, f.privativo && `${precos.length} ${precos.length === 1 ? 'opção' : 'opções'} no privativo`].filter(Boolean).join(' · ')
   return <Modal titulo={novo ? 'Novo passeio' : 'Editar passeio'} onClose={onClose} largo>
     <div className="space-y-3">
-      <Secao {...et.props(1)} titulo="O passeio" resumo={f.name} podeAvancar={!!ok1} falta="Preencha nome, categoria e resumo (pelo menos 10 letras).">
-        {novo&&<RegioesHerdadas/>}
+      <Secao {...et.props(1)} titulo="O passeio" resumo={f.name} podeAvancar={!!ok1 && cidades.ok} falta={!cidades.ok ? "Selecione pelo menos uma cidade de atendimento." : "Preencha nome, categoria e resumo (pelo menos 10 letras)."}>
+        <CidadesDoServico r={cidades}/>
         <Foto atual={foto || item.cover_image_url} onFoto={setFoto} onErro={setErro} rotulo="Foto do passeio"/>
         <Rotulo t="Nome *"><input value={f.name} onChange={(e) => set('name', e.target.value)} maxLength={120} placeholder="Ex.: Pôr do sol de quadriciclo" className={campo}/></Rotulo>
         <Rotulo t="Categoria *"><select value={f.category_id} onChange={(e) => set('category_id', e.target.value)} className={campo + ' bg-white'}><option value="">Escolha</option>{dados.opcoes.categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Rotulo>
@@ -114,6 +140,7 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
 
 export function FormRota({ item, dados, onClose, onSalvo }) {
   const novo = !item.id, et = useEtapas(3, !novo)
+  const cidades = useRegioesServico(item)
   const [foto, setFoto] = useState(null)
   const { f, set, erro, setErro, m } = useForm('rotas', item, { origin_name: item.origin_name || '', destination_name: item.destination_name || '', description: item.description || '', sob_cotacao: !!item.sob_cotacao, criar_volta: novo, precos: precosIniciais(item.veiculos), ...regrasDe(item) }, onSalvo)
   const veiculos = dados.opcoes.veiculos.filter((v) => v.translados && !v.opcional), precos = listaPrecos(f.precos, veiculos)
@@ -121,14 +148,15 @@ export function FormRota({ item, dados, onClose, onSalvo }) {
   const ok1 = f.origin_name.trim().length > 1 && f.destination_name.trim().length > 1 && !igual, ok2 = f.sob_cotacao || precos.length > 0
   const falta1 = igual && f.origin_name.trim() ? 'A origem e o destino precisam ser diferentes.' : 'Informe a origem e o destino.'
   const salvar = () => {
+    if (!cidades.ok) return setErro('Selecione pelo menos uma cidade de atendimento.')
     if (!ok1) return setErro(falta1)
     if (!ok2) return setErro('Informe o preço de pelo menos um veículo.')
-    m.mutate({ origin_name: f.origin_name, destination_name: f.destination_name, description: f.description, sob_cotacao: f.sob_cotacao, veiculos: f.sob_cotacao ? [] : precos, ...(novo ? { criar_volta: f.criar_volta } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
+    m.mutate({ region_ids: cidades.ids, origin_name: f.origin_name, destination_name: f.destination_name, description: f.description, sob_cotacao: f.sob_cotacao, veiculos: f.sob_cotacao ? [] : precos, ...(novo ? { criar_volta: f.criar_volta } : {}), ...regrasPara(f), ...(foto ? { foto } : {}) })
   }
   return <Modal titulo={novo ? 'Novo translado' : 'Editar translado'} onClose={onClose} largo>
     <div className="space-y-3">
-      <Secao {...et.props(1)} titulo="Trecho" resumo={`${f.origin_name} → ${f.destination_name}`} podeAvancar={ok1} falta={falta1}>
-        {novo&&<RegioesHerdadas/>}
+      <Secao {...et.props(1)} titulo="Trecho" resumo={`${f.origin_name} → ${f.destination_name}`} podeAvancar={ok1 && cidades.ok} falta={!cidades.ok ? 'Selecione pelo menos uma cidade de atendimento.' : falta1}>
+        <CidadesDoServico r={cidades}/>
         <Rotulo t="De onde sai *"><input value={f.origin_name} onChange={(e) => set('origin_name', e.target.value)} maxLength={120} placeholder="Ex.: Vila de Jericoacoara" className={campo}/></Rotulo>
         <Rotulo t="Para onde vai *"><input value={f.destination_name} onChange={(e) => set('destination_name', e.target.value)} maxLength={120} placeholder="Ex.: Aeroporto de Fortaleza" className={campo}/></Rotulo>
         {novo && <Opcao titulo="Criar também a volta" dica="O mesmo trecho ao contrário, com os mesmos preços." marcada={f.criar_volta} onChange={(v) => set('criar_volta', v)}/>}
