@@ -618,6 +618,7 @@ function TrechosSolicitados({ trechos }) {
 }
 
 function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = false }) {
+  const vendedor = ehVendedor(useAuth().user)
   const isTour = quote._kind === 'tour'
   const name   = quote.client_name || quote.users?.full_name || quote.user_name || 'Cliente'
   const origin = quote.origin_place_name || quote.origin_description || '—'
@@ -646,7 +647,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
 
       <div className="p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
-          {quote.da_loja && <span className="rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-bold text-white">Da sua loja</span>}
+          {quote.da_loja && <span className="rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-bold text-white">{vendedor ? 'Da loja da agência' : 'Da sua loja'}</span>}
           {legLabel && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">{legLabel}</span>}
           {isTour ? (
             <>

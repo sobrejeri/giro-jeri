@@ -60,7 +60,7 @@ export async function requestOtp({ userId, channel, destination, lang = 'pt' }) 
   // 1. Verificar cooldown: último OTP (ativo ou consumido) do mesmo canal
   const { data: lastOtp } = await supabase
     .from('otp_codes')
-    .select('created_at, resend_count')
+    .select('created_at, resend_count, consumed_at')
     .eq('user_id', userId)
     .eq('channel', channel)
     .order('created_at', { ascending: false })
@@ -71,9 +71,11 @@ export async function requestOtp({ userId, channel, destination, lang = 'pt' }) 
     const secondsSince = (Date.now() - new Date(lastOtp.created_at).getTime()) / 1000;
     if (secondsSince < COOLDOWN_SECONDS) {
       const retry_after = Math.ceil(COOLDOWN_SECONDS - secondsSince);
-      const err = new Error('Aguarde antes de solicitar um novo código.');
+      const usado = !!lastOtp.consumed_at;
+      const err = new Error(usado ? `Você acabou de usar um código. Peça outro em ${retry_after} segundo${retry_after === 1 ? '' : 's'}.` : 'Aguarde antes de solicitar um novo código.');
       err.status      = 429;
       err.retry_after = retry_after;
+      err.usado       = usado;
       throw err;
     }
   }

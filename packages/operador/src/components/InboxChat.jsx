@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { MessageCircle, X, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import ChatReserva from './ChatReserva'
 
 // Tempo relativo curto estilo WhatsApp.
@@ -22,6 +24,7 @@ export default function InboxChat() {
   const [aberto, setAberto]   = useState(false)
   const [conversa, setConversa] = useState(null) // booking selecionado
   const [menu, setMenu] = useState(null)
+  const podeExcluir = !ehVendedor(useAuth().user) // o histórico com o cliente é da agência
   const holdRef = useRef(null)
 
   const { data: convs } = useQuery({
@@ -34,7 +37,7 @@ export default function InboxChat() {
     mutationFn: (bid) => api.deleteConversation(bid),
     onSuccess:  () => { setMenu(null); qc.invalidateQueries({ queryKey: ['conversations'] }) },
   })
-  function pressStart(bid) { holdRef.current = setTimeout(() => setMenu(bid), 500) }
+  function pressStart(bid) { if (podeExcluir) holdRef.current = setTimeout(() => setMenu(bid), 500) }
   function pressEnd() { if (holdRef.current) { clearTimeout(holdRef.current); holdRef.current = null } }
   const lista = Array.isArray(convs) ? convs : []
   const naoLidas = lista.reduce((s, c) => s + (c.unread || 0), 0)
@@ -72,7 +75,7 @@ export default function InboxChat() {
                   onClick={() => setConversa(c)}
                   onTouchStart={() => pressStart(c.booking_id)} onTouchEnd={pressEnd} onTouchMove={pressEnd}
                   onMouseDown={() => pressStart(c.booking_id)} onMouseUp={pressEnd} onMouseLeave={pressEnd}
-                  onContextMenu={(e) => { e.preventDefault(); setMenu(c.booking_id) }}
+                  onContextMenu={(e) => { if (podeExcluir) { e.preventDefault(); setMenu(c.booking_id) } }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 border-b border-gray-50">
                   <div className="w-12 h-12 rounded-full bg-gray-200 shrink-0 overflow-hidden flex items-center justify-center">
                     {c.avatar ? <img src={c.avatar} alt="" className="w-full h-full object-cover" />

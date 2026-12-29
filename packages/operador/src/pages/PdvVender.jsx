@@ -92,7 +92,7 @@ export default function PdvVender({ abas, onExtrato }) {
     </div>
   </div>
 
-  return <div className="flex flex-col">
+  return <div className="-mx-4 flex flex-col lg:mx-0">
     <h1 className="sr-only">Vender</h1>
     <div className="lg:flex lg:flex-wrap lg:items-center lg:gap-2">
       {abas}

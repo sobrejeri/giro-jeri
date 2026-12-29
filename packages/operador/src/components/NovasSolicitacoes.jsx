@@ -14,6 +14,8 @@ import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { prioridade } from '../lib/servicoProprio'
 import { pessoas as nPessoas } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 import { Setas } from './Carrossel'
 import { Avatar } from './vendedores/pecas'
 
@@ -31,6 +33,7 @@ function prazo(expira, agora) {
 export default function NovasSolicitacoes({ onAbrirNovas }) {
   const qc = useQueryClient()
   const agora = useAgoraCotacoes()
+  const vendedor = ehVendedor(useAuth().user), daLoja = vendedor ? 'Da loja da agência' : 'Da sua loja'
   const { data: ob } = useQuery({ queryKey: ['operator-bookings'], queryFn: () => api.getOperatorBookings(), refetchInterval: 8000, staleTime: 3000 })
   const { data: tq } = useQuery({ queryKey: ['quotes-pending'], queryFn: () => api.getPendingQuotes(), refetchInterval: 20000 })
   const { data: pq } = useQuery({ queryKey: ['tour-quotes-pending'], queryFn: () => api.getPendingTourQuotes(), refetchInterval: 20000 })
@@ -103,7 +106,7 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
         {cartoes.map((c) => (
           <article key={c.id} className={`relative flex shrink-0 flex-col snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff7a1a] to-[#e24a00] p-3.5 text-white shadow-[0_14px_30px_-18px_rgba(226,68,0,.8)] ${cartoes.length === 1 ? 'w-full' : 'w-[calc(100%-1.25rem)]'} sm:w-[360px] lg:w-[calc((100%-0.5rem)/2)] xl:w-[calc((100%-1rem)/3)]`}>
             <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white/85">
-              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? 'Da sua loja' : 'Cotação'} · {c.grupo ? 'ida e volta' : 'defina o valor'}</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && ' · da sua loja'}{c.itens[0].servico_proprio && ' · serviço seu'}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? 'Da sua loja' : c.b.servico_proprio ? 'Serviço seu' : 'Nova solicitação'}</>}
+              {c.tipo === 'cotacao' ? <><Calculator size={13} aria-hidden="true" />{c.q.da_loja ? daLoja : 'Cotação'} · {c.grupo ? 'ida e volta' : 'defina o valor'}</> : c.tipo === 'combo' ? <><Package size={13} aria-hidden="true" />Pedido com {c.itens.length} serviços{c.itens[0].da_loja && (vendedor ? ' · da loja da agência' : ' · da sua loja')}{c.itens[0].servico_proprio && (vendedor ? ' · serviço da agência' : ' · serviço seu')}</> : <><Bell size={13} aria-hidden="true" />{c.b.da_loja ? daLoja : c.b.servico_proprio ? (vendedor ? 'Serviço da agência' : 'Serviço seu') : 'Nova solicitação'}</>}
             </p>
             {c.tipo === 'reserva' && <Reserva b={c.b} agora={agora} />}
             {c.tipo === 'combo' && <div className="mt-1.5 space-y-0.5">{c.itens.slice(0, 3).map((b) => <p key={b.id} className="truncate text-[14px] font-bold">{b.service_name || 'Serviço'}</p>)}

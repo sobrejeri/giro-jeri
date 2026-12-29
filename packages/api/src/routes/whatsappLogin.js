@@ -152,7 +152,8 @@ async function mandarCodigo(res, conta, e164, { lang, ...claims }, extra = {}) {
     envio = await requestOtp({ userId: conta.id, channel: 'whatsapp', destination: e164, lang });
   } catch (e) {
     // Pediu há menos de um minuto: o código que chegou ainda vale, a tela já o recebe.
-    if (e.status === 429) return res.status(429).json({ error: e.message, retry_after: e.retry_after, ...(e.retry_after <= 60 ? { login_token, destination, ...extra } : {}) });
+    // Se aquele já foi usado, não há código a digitar: a tela mostra o aviso.
+    if (e.status === 429) return res.status(429).json({ error: e.message, retry_after: e.retry_after, ...(e.retry_after <= 60 && !e.usado ? { login_token, destination, ...extra } : {}) });
     throw e;
   }
   if (!envio?.delivered) {

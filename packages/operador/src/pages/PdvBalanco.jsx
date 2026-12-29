@@ -34,7 +34,7 @@ export default function PdvBalanco({ abas, onVender }) {
   const lista = (r?.movimentos || []).filter(filtroAba[aba])
   const cards = [[TrendingUp, 'Balanço', res.balanco, 'bg-emerald-50 text-emerald-700', 'text-gray-900'], [Banknote, 'Vendas totais', res.vendas, 'bg-emerald-50 text-emerald-700', 'text-emerald-700'], [Receipt, 'Gastos totais', res.gastos, 'bg-red-50 text-red-600', 'text-red-600']]
 
-  return <div className="min-h-[calc(100vh-64px)]">
+  return <div className="-mx-4 min-h-[calc(100vh-64px)] lg:mx-0">
     <h1 className="sr-only">Extrato</h1>
     <div className="lg:flex lg:flex-wrap lg:items-center lg:gap-2">
       {abas}

@@ -55,6 +55,7 @@ import { cadastroPublico } from './routes/cadastroAgencia.js';
 import { reviewsRouter } from './routes/reviews.js';
 import { affiliateRouter } from './routes/affiliate.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
+import { chaveDeUso } from './lib/limiteDeUso.js';
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -124,13 +125,15 @@ app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '8mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Rate limiting
-const limiter = rateLimit({
+// Rate limiting: por sessão (ou endereço, sem login) e um teto por endereço, que
+// cabe uma equipe inteira no mesmo Wi-Fi.
+const limiteGeral = (max, keyGenerator) => rateLimit({
   windowMs: 15 * 60 * 1000,
-  max:      2000,
+  max,
+  ...(keyGenerator ? { keyGenerator } : {}),
   message:  { error: 'Muitas requisições. Tente novamente em alguns minutos.' },
 });
-app.use('/api/', limiter);
+app.use('/api/', limiteGeral(10000), limiteGeral(2000, chaveDeUso));
 
 // Rate limiting mais restrito para auth
 const authLimiter = rateLimit({

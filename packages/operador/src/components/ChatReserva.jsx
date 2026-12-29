@@ -3,12 +3,15 @@ import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { X, Send, Loader2, Check, CheckCheck, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
+import { ehVendedor } from '../lib/vendedores'
 
 // Chat da reserva no lado do operador (↔ cliente). Sheet com polling curto.
 export default function ChatReserva({ bookingId, open, onClose }) {
   const qc = useQueryClient()
   const [text, setText] = useState('')
   const [menu, setMenu] = useState(null)
+  const podeExcluir = !ehVendedor(useAuth().user) // o histórico com o cliente é da agência
   const holdRef = useRef(null)
   const fimRef = useRef(null)
 
@@ -30,7 +33,7 @@ export default function ChatReserva({ bookingId, open, onClose }) {
   })
 
   function pressStart(m) {
-    if (m.sender_role !== 'operator') return
+    if (m.sender_role !== 'operator' || !podeExcluir) return
     holdRef.current = setTimeout(() => setMenu({ id: m.id }), 500)
   }
   function pressEnd() { if (holdRef.current) { clearTimeout(holdRef.current); holdRef.current = null } }
@@ -68,7 +71,7 @@ export default function ChatReserva({ bookingId, open, onClose }) {
                   <div
                     onTouchStart={() => pressStart(m)} onTouchEnd={pressEnd} onTouchMove={pressEnd}
                     onMouseDown={() => pressStart(m)} onMouseUp={pressEnd} onMouseLeave={pressEnd}
-                    onContextMenu={(e) => { if (meu) { e.preventDefault(); setMenu({ id: m.id }) } }}
+                    onContextMenu={(e) => { if (meu && podeExcluir) { e.preventDefault(); setMenu({ id: m.id }) } }}
                     className={`px-3 py-2 rounded-2xl text-[13.5px] leading-snug select-none ${
                       meu ? 'bg-brand text-white rounded-br-sm' : 'bg-white text-gray-800 border border-gray-200 rounded-bl-sm'
                     }`}
