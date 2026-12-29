@@ -25,7 +25,9 @@ test('Serviços: rota com o nome na largura toda e preço + liga/desliga numa li
   assert.match(lista, /<div className="mt-2 flex items-center justify-between gap-2">\s*\{r\.quote_only \? \(\s*<span className=\{inativa \? 'opacity-60' : ''\}><SeloCotacao \/><\/span>\s*\) : \(\s*<span className=\{`text-sm font-bold text-brand/,
     'preço numa linha própria, embaixo do nome')
   // O botão de ativar/desativar continua à vista, com 1 toque.
-  assert.match(lista, /onClick=\{\(\) => toggleRouteMut\.mutate\(\{ id: r\.id, is_active: inativa \}\)\}/)
+  assert.match(lista, /<StatusCatalogo ativo=\{!inativa\}[^\n]*onChange=\{\(ativo\) => statusMut\.mutate\(\{ tipo: 'rota', id: r\.id, ativo \}\)\}/)
+  const controle = ler('../../admin/src/components/ui/StatusCatalogo.jsx')
+  assert.match(controle, /onClick=\{\(\) => onChange\(!ativo\)\}/, 'o controle alterna o estado com um toque')
 })
 
 test('Serviços: abas na largura da tela, números numa linha e filtros que avisam que rolam', () => {
