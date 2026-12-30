@@ -10,12 +10,13 @@ import {
   Store,
   CalendarCheck, Users, MapPin, Car, CheckCircle2, Compass,
   RefreshCw, AlertCircle, Zap, PhoneCall, MessageCircle,
-  DollarSign, Send, Clock, ShieldAlert, Package, ChevronRight, X, Truck, Lock } from 'lucide-react'
+  DollarSign, Send, Clock, ShieldAlert, Package, ChevronRight, X, Truck, Lock, Undo2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
 import { api } from '../lib/api'
-import { pessoas, quandoBR } from '../lib/textos'
+import { pessoas, quandoBR, tipoServico } from '../lib/textos'
+import { quando } from '../lib/aluguel'
 import { useAuth } from '../contexts/AuthContext'
 import { assinaturaZap, ehVendedor } from '../lib/vendedores'
 import ChatReserva from '../components/ChatReserva'
@@ -150,8 +151,9 @@ const PassarAVez = ({ fila, recusar, ocupado }) => <BotaoRecusar fila={fila} rec
 
 function PendingCard({ booking, onAccept, onRecusar, accepting, recusarFila }) {
   const isLeg  = booking.kind === 'leg'
-  const type   = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
-  const mode   = isLeg
+  const aluguel = booking.aluguel || null
+  const type   = tipoServico(booking)
+  const mode   = aluguel ? 'Quem aluga dirige' : isLeg
     ? (booking.vehicle_name || 'Privativo')
     : (booking.booking_mode === 'private' ? 'Privativo' : 'Compartilhado')
   const people = isLeg ? booking.pax_count   : booking.people_count
@@ -206,10 +208,11 @@ function PendingCard({ booking, onAccept, onRecusar, accepting, recusarFila }) {
             <TempoServico date={booking.service_date} time={booking.service_time} />
             {!alreadyPaid && !booking.fila?.minha && <PrazoAceite expiresAt={booking.acceptance_expires_at} />}
           </div>
-          <div className="flex items-center gap-2 text-[13px] text-gray-700">
+          {aluguel ? <p className="flex items-start gap-2 text-[13px] text-gray-700"><Undo2 size={13} className="mt-0.5 shrink-0 text-gray-400" />{booking.veiculos_pedidos}, devolve {quando(aluguel.fim)}</p>
+          : <div className="flex items-center gap-2 text-[13px] text-gray-700">
             <Users size={13} className="text-gray-400 shrink-0" />
             <span>{people ?? '—'} {people === 1 ? 'pessoa' : 'pessoas'}</span>
-          </div>
+          </div>}
           {booking.origin_text && (
             <div className="flex items-start gap-2 text-[13px] text-gray-700">
               <MapPin size={13} className="text-gray-400 shrink-0 mt-0.5" />
@@ -225,7 +228,7 @@ function PendingCard({ booking, onAccept, onRecusar, accepting, recusarFila }) {
         {/* Valor + botão */}
         <div className="flex items-center justify-between pt-1 border-t border-gray-100 gap-3">
           <div>
-            <p className="text-[11px] text-gray-400">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
+            <p className="text-[11px] text-gray-400">{isLeg ? 'Valor da perna' : aluguel ? 'Valor do aluguel' : 'Valor da reserva'}</p>
             <p className="text-[20px] font-extrabold text-brand">{fmt(price)}</p>
           </div>
           {!booking.fila?.garantida && <button
@@ -1084,7 +1087,7 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
       const r = await (isLeg ? api.acceptLeg(id) : api.acceptBooking(id))
       queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
       if (soNovas) queryClient.invalidateQueries({ queryKey: ['operational'] })
-      setToast({ message: textoAceite(r, 'Reserva aceita! Aguardando o cliente pagar.'), type: 'success' })
+      setToast({ message: r?.aluguel ? 'Aluguel aceito! Ele está na aba Aluguel, esperando o cliente pagar o sinal.' : textoAceite(r, 'Reserva aceita! Aguardando o cliente pagar.'), type: 'success' })
       if (!soNovas) setTab('mine')
     } catch (err) {
       if (err.message?.includes('já foi aceita')) {

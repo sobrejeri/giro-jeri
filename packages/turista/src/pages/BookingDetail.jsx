@@ -18,6 +18,7 @@ import { PageSpinner } from '../components/ui/Spinner'
 import ReviewSheet from '../components/ReviewSheet'
 import ChatReserva from '../components/ChatReserva'
 import OsDaReserva from '../components/OsDaReserva'
+import AluguelDaReserva, { VALORES_ALUGUEL, periodoTexto, quandoBR } from '../components/AluguelDaReserva'
 import {
   ChevronLeft, ChevronRight, ChevronDown, Clock, Car, Compass, Shield,
   MessageCircle, CheckCircle, Check, AlertTriangle, Phone, Copy,
@@ -228,6 +229,8 @@ export default function BookingDetail() {
     if (booking.service_date) {
       try { dStr = format(new Date(booking.service_date + 'T00:00:00'), "d MMM", { locale: ptBR }) } catch {}
     }
+    // Aluguel: já está reservado, falta só o Pix do sinal.
+    if (booking.service_type === 'rental') { navigate(`/checkout/sinal/${booking.id}`); return }
     navigate('/checkout/pagamento', {
       state: {
         service_name:        booking.booking_items?.[0]?.title_snapshot || booking.service_name
@@ -314,15 +317,22 @@ export default function BookingDetail() {
   }
   const timeStr = booking.service_time ? booking.service_time.slice(0, 5) : '—'
   const isPrivate = booking.booking_mode === 'private'
-  const typeLabel    = booking.service_type === 'tour' ? t('bookingDetailPg.service.tour') : t('bookingDetailPg.service.transfer')
   const ehPasseio    = booking.service_type === 'tour'
+  // Aluguel: quem dirige é o cliente. Tem retirada, devolução, termo e código de entrega.
+  const aluguel      = booking.aluguel || null, ehAluguel = booking.service_type === 'rental'
+  const typeLabel    = ehAluguel ? t('aluguelPg.reserva.tipo') : t(`bookingDetailPg.service.${ehPasseio ? 'tour' : 'transfer'}`)
+  const etapas       = !ehAluguel ? TIMELINE : [['waiting_acceptance', 'aceite', 'aceito'], ['waiting_payment', 'pagamento'], ['confirmed', 'confirmado'], ['in_progress', 'comVoce'], ['completed', 'devolvido']].map(([key, k, f]) => ({ key, label: t(`aluguelPg.reserva.etapas.${k}`), ...(f ? { feito: t(`aluguelPg.reserva.etapas.${f}`) } : {}) }))
+  const etapaAtual   = etapas.findIndex((s) => s.key === status)
   const pessoasDaReserva = booking.people_count || '—'
 
   const origem  = booking.pickup_place_name || booking.origin_text
   // Reservas antigas de cotação guardavam o embarque repetido no roteiro.
   const destinoCru = booking.destination_place_name || booking.destination_text || ''
   const destino = origem && destinoCru.startsWith(`${origem} → `) ? destinoCru.slice(origem.length + 3) : destinoCru
-  const trajeto = [
+  const trajeto = aluguel ? [
+    { rotulo: t('aluguelPg.reserva.retirar'), valor: quandoBR(aluguel.inicio), nota: aluguel.local?.nome || (!encerrada && aluguel.cidade ? t('aluguelPg.reserva.localDepois', { cidade: aluguel.cidade }) : aluguel.cidade), mapa: linkDoMapa(aluguel.local) },
+    { rotulo: t('aluguelPg.reserva.devolver'), valor: quandoBR(aluguel.fim) },
+  ] : [
     // Local do cadastro do passeio: com a orientação e o ponto no mapa.
     ...(origem  ? [booking.embarque
       ? { rotulo: t('bookingDetailPg.details.boarding'), valor: booking.embarque.nome, nota: booking.embarque.orientacao, mapa: linkDoMapa(booking.embarque) }
@@ -333,7 +343,7 @@ export default function BookingDetail() {
   const nomeRepeteTrajeto = !!booking.service_name && !!origem && !!destino && booking.service_name === `${origem} → ${destino}`
   const titulo   = nomeRepeteTrajeto ? typeLabel : (booking.service_name || typeLabel)
   const modo     = isPrivate ? t('bookingDetailPg.mode.private') : t('bookingDetailPg.mode.shared')
-  const tipo     = titulo === typeLabel ? modo : ehPasseio ? `${typeLabel} · ${modo}` : typeLabel
+  const tipo     = ehAluguel ? typeLabel : titulo === typeLabel ? modo : ehPasseio ? `${typeLabel} · ${modo}` : typeLabel
 
   const saldoWhats = booking.saldo_whatsapp || null
   const linhas     = linhasDeValor({ saldoWhats, externo, plano: planoSinal?.item, encerrada })
@@ -348,13 +358,13 @@ export default function BookingDetail() {
     if (msLeft <= 0) return <span className="font-semibold text-red-600">Prazo de pagamento vencido</span>
     const min = Math.round(msLeft / 60000), h = Math.floor(min / 60), m = min % 60
     const hhmm = new Date(deadlineMs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-    return <span className={`font-semibold ${msLeft <= 30 * 60000 ? 'text-red-600' : ''}`}>Pague até {hhmm} · faltam {h > 0 ? `${h}h ${m}min` : `${m} min`} para garantir a vaga</span>
+    return <span className={`font-semibold ${msLeft <= 30 * 60000 ? 'text-red-600' : ''}`}>Pague até {hhmm} · faltam {h > 0 ? `${h}h ${m}min` : `${m} min`} para garantir {booking.service_type === 'rental' ? 'o veículo' : 'a vaga'}</span>
   })() : null
   const apoio = {
-    waiting_acceptance: t(`bookingDetailPg.statusBanner.${podeConversar ? 'paidWaiting' : 'waitingAcceptance'}`),
-    waiting_payment:    <>{t('bookingDetailPg.statusBanner.waitingPayment')}{prazo && <span className="block">{prazo}</span>}</>,
+    waiting_acceptance: aluguel ? t(`aluguelPg.reserva.${aluguel.agencia ? 'esperandoAgencia' : 'esperando'}`, { agencia: aluguel.agencia?.nome, cidade: aluguel.cidade || '', quando: quandoBR(aluguel.aceite_ate) }) : t(`bookingDetailPg.statusBanner.${podeConversar ? 'paidWaiting' : 'waitingAcceptance'}`),
+    waiting_payment:    <>{t(ehAluguel ? 'aluguelPg.reserva.aguardando' : 'bookingDetailPg.statusBanner.waitingPayment')}{prazo && <span className="block">{prazo}</span>}</>,
     cancelled:          t('bookingDetailPg.statusBanner.cancelled'),
-    expired:            t('bookingDetailPg.statusBanner.expired'),
+    expired:            t(aluguel?.sem_aceite ? 'aluguelPg.reserva.semAceite' : 'bookingDetailPg.statusBanner.expired'),
   }[status]
   const cartao = 'rounded-2xl bg-white p-4 shadow-sm'
 
@@ -379,12 +389,12 @@ export default function BookingDetail() {
         <div className="space-y-3">
           {/* Situação + serviço, num cartão só */}
           <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
-            <FaixaDeSituacao tom={meta.tom} Icone={StatusIcon} titulo={meta.label} texto={apoio} pulsa={status === 'waiting_acceptance'}>
+            <FaixaDeSituacao tom={meta.tom} Icone={StatusIcon} titulo={ehAluguel && status === 'waiting_acceptance' ? t('aluguelPg.reserva.etapas.aceite') : meta.label} texto={apoio} pulsa={status === 'waiting_acceptance'}>
               {!encerrada && (
                 <div className="mt-3">
                   <div className="flex items-center gap-3">
                     <div className="flex flex-1 gap-1" aria-hidden="true">
-                      {TIMELINE.map((step, i) => <span key={step.key} className={`h-1.5 flex-1 rounded-full ${i <= currentIdx ? tomDaSituacao(meta.tom).barra : 'bg-black/10'}`} />)}
+                      {etapas.map((step, i) => <span key={step.key} className={`h-1.5 flex-1 rounded-full ${i <= etapaAtual ? tomDaSituacao(meta.tom).barra : 'bg-black/10'}`} />)}
                     </div>
                     <button type="button" onClick={() => setVerEtapas((v) => !v)} aria-expanded={verEtapas}
                       className={`-my-2 flex h-9 shrink-0 items-center gap-0.5 text-[13px] font-semibold ${tomDaSituacao(meta.tom).titulo}`}>
@@ -395,9 +405,9 @@ export default function BookingDetail() {
                   {verEtapas && (
                     <ol className="mt-3 space-y-2.5" aria-label={t('bookingDetailPg.timelineSection.title')}>
                       {/* Na finalizada, o último passo também conta como feito. */}
-                      {TIMELINE.map((step, i) => {
-                        const feito = i < currentIdx || (i === currentIdx && concluida)
-                        const agora = i === currentIdx && !concluida
+                      {etapas.map((step, i) => {
+                        const feito = i < etapaAtual || (i === etapaAtual && concluida)
+                        const agora = i === etapaAtual && !concluida
                         return (
                           <li key={step.key} className="flex items-center gap-2.5">
                             <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${feito ? 'bg-emerald-500 text-white' : agora ? 'bg-brand' : 'bg-black/10'}`}>
@@ -414,6 +424,7 @@ export default function BookingDetail() {
             </FaixaDeSituacao>
 
             <DadosDoServico foto={booking.cover_image_url} Icone={ehPasseio ? Compass : Car} tipo={tipo} titulo={titulo}
+              campos={aluguel ? [[t('aluguelPg.reserva.periodo'), periodoTexto(t, aluguel)], ...(aluguel.agencia ? [[t('aluguelPg.alugadoPor'), aluguel.agencia.nome]] : [])] : undefined}
               data={dateStr} hora={timeStr} pessoas={pessoasDaReserva} trajeto={trajeto} />
 
             <div className="flex items-center justify-between gap-3 border-t border-gray-100 py-1.5 pl-4 pr-2">
@@ -430,12 +441,14 @@ export default function BookingDetail() {
             <p role="status" className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">{t('bookingDetailPg.cancelReview')}</p>
           )}
 
+          {aluguel && !encerrada && <AluguelDaReserva booking={booking} />}
+
           {status === 'cancelled' && <DevolucaoCliente devolucao={booking.devolucao} />}
 
           {encerrada && (
-            <button type="button" onClick={() => navigate(ehPasseio ? '/passeios' : '/transfers')}
+            <button type="button" onClick={() => navigate(ehAluguel ? '/aluguel' : ehPasseio ? '/passeios' : '/transfers')}
               className="flex h-12 w-full items-center justify-center rounded-xl bg-brand text-[15px] font-bold text-white active:scale-[0.98] transition-transform">
-              {t(`bookingDetailPg.newBooking.${ehPasseio ? 'tour' : 'transfer'}`)}
+              {t(ehAluguel ? 'aluguelPg.reserva.novo' : `bookingDetailPg.newBooking.${ehPasseio ? 'tour' : 'transfer'}`)}
             </button>
           )}
 
@@ -525,8 +538,8 @@ export default function BookingDetail() {
                   <CheckCircle size={20} className="text-brand" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-gray-900">{t('bookingDetailPg.payCta.title')}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{t('bookingDetailPg.payCta.subtitle')} {pagaTudo(booking) ? t('bookingDetailPg.payCta.restFull') : t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}</p>
+                  <p className="text-sm font-bold text-gray-900">{t(ehAluguel ? 'aluguelPg.reserva.pagarTitulo' : 'bookingDetailPg.payCta.title')}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{ehAluguel ? `${t('aluguelPg.reserva.pagarTexto')} ${pagaTudo(booking) ? t('aluguelPg.reserva.pagarNada') : t('aluguelPg.reserva.pagarResto', { valor: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}` : <>{t('bookingDetailPg.payCta.subtitle')} {pagaTudo(booking) ? t('bookingDetailPg.payCta.restFull') : t('bookingDetailPg.payCta.rest', { amount: fmt(restanteDe(booking.total_amount, pctSinal(booking))) })}</>}</p>
                 </div>
               </div>
               <button
@@ -547,7 +560,7 @@ export default function BookingDetail() {
             </div>
           ) : (
             <section className={cartao}>
-              <h2 className="text-[16px] font-bold text-gray-900">{t(ehPasseio ? 'bookingDetailPg.review.title' : 'bookingDetailPg.review.titleTransfer')}</h2>
+              <h2 className="text-[16px] font-bold text-gray-900">{t(ehAluguel ? 'aluguelPg.reserva.avaliar' : ehPasseio ? 'bookingDetailPg.review.title' : 'bookingDetailPg.review.titleTransfer')}</h2>
               <p className="mt-0.5 text-[13px] leading-snug text-gray-500">{t('bookingDetailPg.review.subtitle')}</p>
               <div className="mt-2 flex justify-between sm:justify-start sm:gap-3">
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -612,7 +625,7 @@ export default function BookingDetail() {
                 {linhas.map((l) => (
                   <li key={l.chave} className="flex items-start gap-2 text-[14px]">
                     {l.ok ? <CheckCircle size={17} className="mt-0.5 shrink-0 text-emerald-600" /> : <Clock size={17} className="mt-0.5 shrink-0 text-amber-600" />}
-                    <span className="min-w-0 flex-1 text-gray-700">{t(`bookingDetailPg.values.${l.chave}`)}</span>
+                    <span className="min-w-0 flex-1 text-gray-700">{t((ehAluguel && VALORES_ALUGUEL[l.chave]) || `bookingDetailPg.values.${l.chave}`)}</span>
                     {l.centavos != null && <strong className="whitespace-nowrap font-bold text-gray-900">{fmt(l.centavos / 100)}</strong>}
                   </li>
                 ))}

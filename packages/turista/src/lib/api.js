@@ -382,6 +382,12 @@ export const api = {
   getMyBookings: ()     => request('/api/bookings?limit=200' + daLoja().replace('?', '&')),
 
   // ── Estacionamento (vertical própria) ──────────────────────────
+  // Aluguel de veículos: na loja, só os da agência dela.
+  alugueis:       (regiao, quando) => request(`/api/aluguel?${new URLSearchParams(comLoja({ ...(regiao ? { regiao } : {}), ...quando }))}`),
+  aluguel:        (id, regiao) => request(`/api/aluguel/${id}?${new URLSearchParams(comLoja(regiao ? { regiao } : {}))}`),
+  aluguelAgenda:  (id, params) => request(`/api/aluguel/${id}/agenda?${new URLSearchParams(comLoja(params))}`),
+  alugar:         (body)       => request('/api/aluguel/reservas', { method: 'POST', body: naLoja(body) }),
+  aceitarTermo:   (id)         => request(`/api/aluguel/reservas/${id}/termo`, { method: 'POST', body: { aceito: true } }),
   parkingLots:        (regionId) => request(`/api/parking/lots${regionId ? `?region_id=${regionId}` : ''}`),
   parkingLot:         (id)   => request(`/api/parking/lots/${id}`),
   parkingQuote:       (body) => request('/api/parking/quote', { method: 'POST', body }),

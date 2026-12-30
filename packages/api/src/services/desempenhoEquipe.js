@@ -9,6 +9,8 @@
 // Reserva ainda não paga, cancelada ou reembolsada aparece na LISTA (a empresa
 // acompanha), mas não soma no vendido.
 
+import { NomeDoTipo } from '../lib/tipoServico.js';
+
 const cent = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const FORA_DA_LISTA = ['draft'];
 
@@ -22,7 +24,7 @@ export function linhaPlataforma(b, companyId, nomes) {
     .find((p) => p.kind === 'commission' && p.payee_user_id === companyId && p.status !== 'cancelled') || null;
   return {
     id: b.id, origem: 'plataforma', codigo: b.booking_code,
-    servico: b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Translado'),
+    servico: b.service_name || NomeDoTipo(b.service_type),
     service_type: b.service_type, service_date: b.service_date, service_time: b.service_time || null,
     people_count: b.people_count, valor: cent(b.total_amount),
     vendedor_id: b.operator_id, vendedor: nomes.get(b.operator_id) || 'Operador',

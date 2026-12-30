@@ -8,13 +8,15 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useRegion } from '../../contexts/RegionContext'
 import { rolarAteAncora } from '../../lib/ancora'
 import { api } from '../../lib/api'
-import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, ParkingSquare, BookOpen } from 'lucide-react'
+import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, ParkingSquare, BookOpen, KeyRound } from 'lucide-react'
+import { useAlugueis } from '../../lib/useAlugueis'
 import SeloDaLoja from '../SeloDaLoja'
 import NotificationBell from '../NotificationBell'
 
 export default function TopNav({ collapsed, onToggle }) {
   const taxaAdmin = useTaxaJeriAdmin()
   const thirdService = terceiraAba(taxaAdmin)
+  const { veiculos: alugueis } = useAlugueis()
   const { user, token, logout } = useAuth()
   const { region, openPicker } = useRegion()
   const { t } = useTranslation()
@@ -41,6 +43,7 @@ export default function TopNav({ collapsed, onToggle }) {
     { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
     { to: '/passeios', label: t('nav.tours'), icon: Compass },
     { to: '/transfers', label: t('nav.transfers'), icon: Car },
+    ...(alugueis.length ? [{ to: '/aluguel', label: t('aluguelPg.aba'), icon: KeyRound }] : []),
     { to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:ParkingSquare },
     { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
     ...(token ? [

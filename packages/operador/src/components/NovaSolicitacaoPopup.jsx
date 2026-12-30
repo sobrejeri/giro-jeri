@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarCheck, Car, Users, MapPin, Check, X, BellRing } from 'lucide-react'
+import { CalendarCheck, Car, KeyRound, Users, MapPin, Check, X, BellRing } from 'lucide-react'
 import { hora, rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
-import { pessoas } from '../lib/textos'
+import { pessoas, tipoServico } from '../lib/textos'
+import { quando } from '../lib/aluguel'
 import TempoServico, { PrazoAceite } from './TempoServico'
 import { BotaoRecusar, FaixaDaFila, textoAceite, useRecusar } from './fila/NaFila'
 import { daEquipe, filaDoPedido, naFila } from '../lib/cooperativa'
@@ -206,7 +207,9 @@ export default function NovaSolicitacaoPopup() {
       setTimeout(() => setAviso(null), comFila ? 6000 : 3500)
       // Não precisa dispensar: aceita, sai de `pending` no próximo feed.
       // Leva ao cockpit (Operações) — a corrida aceita está no pipeline (Ativas).
-      navigate('/dashboard')
+      // O aluguel tem tela própria: é nela que a agência entrega e recebe o veículo.
+      if (u.item?.service_type === 'rental') navigate(`/aluguel?reserva=${u.item.id}`)
+      else navigate('/dashboard')
     } catch (err) {
       const jaAceita = err?.message?.includes('já foi aceita') || err?.message?.includes('já foi aceito') || (err?.status === 409 && u.item?.private_shared_tour !== true)
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
@@ -337,11 +340,11 @@ export default function NovaSolicitacaoPopup() {
               {items.map((it) => (
                 <div key={idDoItem(it)} className="flex items-center gap-2.5 bg-gray-50 rounded-xl px-3 py-2.5">
                   <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ${it.service_type === 'tour' ? 'bg-brand/10 text-brand' : 'bg-sky-100 text-sky-700'}`}>
-                    {it.service_type === 'tour' ? 'Passeio' : 'Transfer'}
+                    {tipoServico(it)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-bold leading-snug text-gray-900 line-clamp-2">
-                      {it.service_name || (it.service_type === 'tour' ? 'Passeio' : 'Transfer')}
+                      {it.service_name || tipoServico(it)}
                     </p>
                     <p className="text-[11px] text-gray-500 flex items-center gap-1.5 flex-wrap">
                       <span>
@@ -394,7 +397,8 @@ export default function NovaSolicitacaoPopup() {
 
   // ── Solicitação ÚNICA a aceitar ────────────────────────────────────────────
   const item   = atual.item
-  const tipo   = item?.service_type === 'tour' ? 'Novo passeio' : 'Novo transfer'
+  const aluguel = item?.service_type === 'rental'
+  const tipo   = `Novo ${tipoServico(item).toLowerCase()}`
   const isLeg  = item?.kind === 'leg'
   const modo   = isLeg ? (item?.vehicle_name || 'Privativo')
                        : (item?.booking_mode === 'private' ? 'Privativo' : 'Compartilhado')
@@ -425,7 +429,7 @@ export default function NovaSolicitacaoPopup() {
             <span className="inline-flex items-center gap-1.5 bg-white/95 text-brand text-[12px] font-extrabold uppercase tracking-wide px-3 py-1 rounded-full shadow">
               <BellRing size={13} className="animate-pulse" /> {tipo}
             </span>
-            <span className="bg-black/35 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">{modo}</span>
+            <span className="bg-black/35 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">{aluguel ? 'Quem aluga dirige' : modo}</span>
           </div>
         </div>
 
@@ -433,7 +437,7 @@ export default function NovaSolicitacaoPopup() {
         <div className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-[22px] font-extrabold text-gray-900 leading-tight">
-              {item.service_name || item.vehicle_name || (item.service_type === 'tour' ? 'Passeio' : 'Transfer')}
+              {item.service_name || item.vehicle_name || tipoServico(item)}
             </h2>
             {item.booking_code && (
               <span className="font-mono text-[11px] font-bold text-gray-400 shrink-0 mt-1">{item.booking_code}</span>
@@ -456,11 +460,15 @@ export default function NovaSolicitacaoPopup() {
                 <PrazoAceite expiresAt={item.acceptance_expires_at} />
               )}
             </div>
-            <div className="flex items-center gap-2.5 text-[15px] text-gray-800">
+            {!aluguel && <div className="flex items-center gap-2.5 text-[15px] text-gray-800">
               <Users size={18} className="text-brand shrink-0" />
               <span>{qtd ? pessoas(qtd) : '—'}</span>
-            </div>
-            {item.veiculos_pedidos && (
+            </div>}
+            {aluguel && <div className="flex items-start gap-2.5 text-[15px] text-gray-800">
+              <KeyRound size={18} className="text-brand shrink-0 mt-0.5" />
+              <span className="min-w-0 font-semibold">{item.veiculos_pedidos}, devolve {quando(item.aluguel.fim)}</span>
+            </div>}
+            {!aluguel && item.veiculos_pedidos && (
               <div className="flex items-start gap-2.5 text-[15px] text-gray-800">
                 <Car size={18} className="text-brand shrink-0 mt-0.5" />
                 <span className="min-w-0 font-semibold">{item.veiculos_pedidos}</span>
@@ -480,7 +488,7 @@ export default function NovaSolicitacaoPopup() {
           <FaixaDaFila fila={fila} />
           {!naVez && <AvisoServicoProprio item={item} />}
           <div className="border-t border-gray-100 pt-4 text-center">
-            <p className="text-[13px] text-gray-500 font-medium">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
+            <p className="text-[13px] text-gray-500 font-medium">{isLeg ? 'Valor da perna' : aluguel ? 'Valor do aluguel' : 'Valor da reserva'}</p>
             <p className="text-[38px] leading-none font-extrabold text-brand mt-1">{fmtBRL(valor)}</p>
           </div>
 
@@ -515,6 +523,7 @@ export default function NovaSolicitacaoPopup() {
               : daLoja ? 'Só a sua agência recebeu este pedido. Ele continua em Novas até você responder.'
               : item.empate && item.prioridade_ate ? `Recusar só esconde este aviso para você. Às ${hora(item.prioridade_ate)}, se ninguém aceitar, o pedido abre para as demais agências.`
               : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
+              : aluguel ? 'Recusar só esconde este aviso para você. O pedido continua na aba Aluguel até uma agência aceitar.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores, na aba Novas.'}
           </p>
           </>}

@@ -32,13 +32,13 @@ const INDISPONIVEL = { error: 'A mensalidade ainda não foi liberada no banco. R
 // que esconder um serviço de um cliente.
 async function servicosEmAberto(id) {
   const [r, v] = await Promise.all([
-    supabase.from('bookings').select('id', { count: 'exact', head: true }).eq('operator_id', id)
+    supabase.from('bookings').select('service_type', { count: 'exact' }).eq('operator_id', id)
       .in('status_operational', ['assigned', 'awaiting_dispatch', 'confirmed', 'en_route', 'in_progress']),
     supabase.from('pdv_movimentos').select('*').eq('operator_id', id).neq('status', 'cancelled').neq('kind', 'despesa')
       .order('created_at', { ascending: false }).limit(1000),
   ]);
   if (r.error) console.error('[mensalidade] contagem de reservas falhou:', r.error.message);
-  return { reservas: r.error ? 1 : r.count || 0, vendas: (v.data || []).filter((m) => vendaEmAberto(m)).length };
+  return { reservas: r.error ? 1 : r.count || 0, alugueis: (r.data || []).filter((b) => b.service_type === 'rental').length, vendas: (v.data || []).filter((m) => vendaEmAberto(m)).length };
 }
 
 export const operatorMensalidade = Router();

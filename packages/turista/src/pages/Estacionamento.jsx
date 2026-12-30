@@ -1,8 +1,9 @@
+import AbasDaLojinha from '../components/AbasDaLojinha'
 import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { MapPin, ChevronRight, ParkingSquare, Umbrella, Sun, Search, Compass, Car, Clock, ShoppingCart } from 'lucide-react'
+import { MapPin, ChevronRight, ParkingSquare, Umbrella, Sun, Search, Clock, ShoppingCart } from 'lucide-react'
 import SeloDaLoja from '../components/SeloDaLoja'
 import { useTranslation } from 'react-i18next'
 import { reais } from '../lib/sinal'
@@ -107,19 +108,7 @@ export default function Estacionamento() {
 
       <div className="t2026-content px-4 pt-4 pb-10 space-y-4">
       {/* Alternador Passeios | Translados | Vagas (mesma lojinha) */}
-      <div className="t2026-tabs flex bg-gray-100 rounded-2xl p-1">
-        <button onClick={() => navigate('/passeios')}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold text-gray-500 active:scale-95 transition-transform">
-          <Compass size={15} /> {t('estacionamentoPg.desktop.breadcrumbTours')}
-        </button>
-        <button onClick={() => navigate('/transfers')}
-          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold text-gray-500 active:scale-95 transition-transform">
-          <Car size={15} /> {t('estacionamentoPg.list.tabTransfers')}
-        </button>
-        <button className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[13px] font-bold bg-white text-brand shadow-sm" aria-current="page">
-          <ParkingSquare size={15} /> {t('estacionamentoPg.desktop.spotsCrumb')}
-        </button>
-      </div>
+      <AbasDaLojinha atual="vagas" />
 
       {/* Banner — carrossel das fotos (crossfade a cada 20s) + degradê; cidade conforme a região */}
       <div className="t2026-parking-banner relative rounded-2xl overflow-hidden text-white p-5 shadow-sm min-h-[128px] flex flex-col justify-center">

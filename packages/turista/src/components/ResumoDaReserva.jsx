@@ -31,9 +31,9 @@ export function FaixaDeSituacao({ tom, Icone, titulo, texto, pulsa = false, acao
   </div>
 }
 
-export function DadosDoServico({ foto, Icone, tipo, titulo, data, hora, pessoas, trajeto = [], id }) {
+export function DadosDoServico({ foto, Icone, tipo, titulo, data, hora, pessoas, campos, trajeto = [], id }) {
   const { t } = useTranslation()
-  const quando = [[t('bookingDetailPg.details.date'), data], [t('bookingDetailPg.details.time'), hora], [t('bookingDetailPg.details.people'), pessoas]]
+  const quando = campos || [[t('bookingDetailPg.details.date'), data], [t('bookingDetailPg.details.time'), hora], [t('bookingDetailPg.details.people'), pessoas]]
   return <div className="p-4">
     <div className="flex items-center gap-3">
       <Miniatura foto={foto} Icone={Icone} />
@@ -42,7 +42,7 @@ export function DadosDoServico({ foto, Icone, tipo, titulo, data, hora, pessoas,
         <h2 id={id} className="break-words text-[17px] font-bold leading-snug text-gray-900">{titulo}</h2>
       </div>
     </div>
-    <dl className="mt-4 grid grid-cols-[1.35fr_0.85fr_0.8fr] gap-2 rounded-2xl bg-gray-50 px-3.5 py-3">
+    <dl className={`mt-4 grid gap-2 rounded-2xl bg-gray-50 px-3.5 py-3 ${campos ? 'grid-cols-2' : 'grid-cols-[1.35fr_0.85fr_0.8fr]'}`}>
       {quando.map(([rotulo, valor]) => <div key={rotulo} className="min-w-0">
         <dt className="text-[12px] text-gray-500">{rotulo}</dt>
         <dd className="text-[14px] font-bold text-gray-900">{valor}</dd>

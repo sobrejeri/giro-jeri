@@ -8,6 +8,7 @@
 // (visão imediata) e como trava no pagamento.
 
 import { supabase } from '../supabase.js'
+import { nomeDoTipo } from '../lib/tipoServico.js'
 
 // Status "ativos e não pagos" — os únicos que podem virar cancelados por data.
 // (awaiting_acceptance = aguardando aceite; awaiting_payment = aceita, aguardando
@@ -26,7 +27,7 @@ function notificarCancelados(cancelados) {
   import('./notify.js').then(({ notifyUser }) => {
     for (const b of cancelados) {
       if (!b.user_id) continue
-      const tipo = b.service_type === 'transfer' ? 'translado' : 'passeio'
+      const tipo = nomeDoTipo(b.service_type)
       const dm = String(b.service_date || '').slice(0, 10).split('-')
       const dataBR = dm.length === 3 ? `${dm[2]}/${dm[1]}/${dm[0]}` : b.service_date
       notifyUser({

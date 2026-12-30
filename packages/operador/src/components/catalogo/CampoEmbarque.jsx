@@ -11,7 +11,7 @@ import { googleSuggestions, getPlaceDetails } from '../../../../turista/src/lib/
 const comPrazo=(promise,ms=6000)=>new Promise(resolve=>{const t=setTimeout(()=>resolve(null),ms);Promise.resolve(promise).then(x=>{clearTimeout(t);resolve(x)},()=>{clearTimeout(t);resolve(null)})})
 
 /* Nome, orientação e ponto no mapa de um local. */
-function Local({ valor, onChange, usados, cidadesDoServico = [] }) {
+export function Local({ valor, onChange, usados = [], cidadesDoServico = [], soLugar = false }) {
   const [busca, setBusca] = useState(''), [achados, setAchados] = useState(null)
   const [cidadeId,setCidadeId]=useState(''), [manual,setManual]=useState(false), [latitude,setLatitude]=useState(''), [longitude,setLongitude]=useState('')
   const [ocupado, setOcupado] = useState(false), [aviso, setAviso] = useState('')
@@ -61,8 +61,8 @@ function Local({ valor, onChange, usados, cidadesDoServico = [] }) {
 
   return <div className="space-y-3">
       {usados.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Locais já usados">{usados.map((u) => <button key={u.nome + u.lat} type="button" onClick={() => {vez.current++;setOcupado(false);setAchados(null);setAviso('');onChange({ ...EMBARQUE_VAZIO, ...u })}} className="max-w-full truncate rounded-full border border-gray-200 px-3 py-2 text-[13px] font-semibold text-gray-700">{u.nome}</button>)}</div>}
-      <Rotulo t="Nome do local *"><input value={valor.nome || ''} onChange={(e) => muda({ nome: e.target.value })} maxLength={300} placeholder="Ex.: Portal da praia principal" className={campo}/></Rotulo>
-      <Rotulo t="Orientação para o cliente (opcional)"><textarea value={valor.orientacao || ''} onChange={(e) => muda({ orientacao: e.target.value })} rows={2} maxLength={500} placeholder="Ex.: chegue 15 minutos antes e procure a equipe" className={campo}/></Rotulo>
+      <Rotulo t="Nome do local *"><input value={valor.nome || ''} onChange={(e) => muda({ nome: e.target.value })} maxLength={300} placeholder={soLugar ? 'Ex.: Garagem da agência, na entrada da vila' : 'Ex.: Portal da praia principal'} className={campo}/></Rotulo>
+      {!soLugar && <Rotulo t="Orientação para o cliente (opcional)"><textarea value={valor.orientacao || ''} onChange={(e) => muda({ orientacao: e.target.value })} rows={2} maxLength={500} placeholder="Ex.: chegue 15 minutos antes e procure a equipe" className={campo}/></Rotulo>}
       {valor.lat != null ? <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3">
         <MapPin size={18} className="shrink-0 text-emerald-700" aria-hidden="true"/><p className="min-w-0 flex-1 text-[13px] font-semibold text-emerald-800">Ponto marcado no mapa
           <a href={linkDoMapa(valor)} target="_blank" rel="noreferrer" className="mt-0.5 flex items-center gap-1 text-[13px] underline"><ExternalLink size={12} aria-hidden="true"/>Conferir no Google Maps</a></p>
@@ -78,7 +78,7 @@ function Local({ valor, onChange, usados, cidadesDoServico = [] }) {
           {!achados.length && <li className="px-3 py-3 text-[13px] text-gray-500">Nenhum resultado automático. Tente incluir cidade e estado ou marque o ponto por coordenadas.</li>}</ul>}
         <div className="flex flex-wrap items-center gap-x-4"><button type="button" onClick={aqui} disabled={ocupado} className="mt-1 inline-flex h-11 items-center gap-2 text-[14px] font-bold text-gray-900 disabled:opacity-50"><LocateFixed size={16} aria-hidden="true"/>Estou no local agora</button><button type="button" onClick={()=>setManual(v=>!v)} className="h-11 text-[13px] font-bold text-orange-600">Informar coordenadas</button>{busca.trim().length>=3&&<a className="text-[13px] font-semibold underline text-gray-700" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(busca.trim()+(cidade?.name?' '+cidade.name:''))} target="_blank" rel="noreferrer">Abrir Google Maps</a>}</div>
         {manual&&<div className="grid grid-cols-2 gap-2 rounded-lg border border-gray-200 p-2"><label className="text-[12px] text-gray-600">Latitude<input aria-label="Latitude do embarque" value={latitude} onChange={e=>setLatitude(e.target.value)} placeholder="-2.854211" className={campo} inputMode="decimal"/></label><label className="text-[12px] text-gray-600">Longitude<input aria-label="Longitude do embarque" value={longitude} onChange={e=>setLongitude(e.target.value)} placeholder="-40.406617" className={campo} inputMode="decimal"/></label><button type="button" className="col-span-2 rounded-lg bg-gray-900 px-2 py-2 text-sm font-bold text-white" onClick={()=>{const c=interpretarCoordenadas(latitude+'; '+longitude);if(!c||c.invalid)setAviso('Informe uma latitude e uma longitude válidas.');else marcar(c.lat,c.lon)}}>Usar coordenadas</button><p className="col-span-2 text-[11px] text-gray-500">No Google Maps, clique no ponto exato desejado e copie suas coordenadas. Não é necessário permitir GPS.</p></div>}
-        <p className="text-[12px] text-gray-500">Confirme o ponto exato de embarque antes de salvar. O cliente abrirá a rota no mapa e receberá a localização no WhatsApp.</p>
+        <p className="text-[12px] text-gray-500">Confirme o ponto exato antes de salvar. O cliente abrirá a rota no mapa e receberá a localização no WhatsApp.</p>
       </div>}
       {aviso && <p role="alert" className="text-[13px] font-semibold text-red-600">{aviso}</p>}
   </div>

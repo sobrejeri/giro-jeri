@@ -12,6 +12,7 @@ import Card, { CardBody } from '../components/ui/Card'
 import StatusCatalogo from '../components/ui/StatusCatalogo'
 import { alterarStatusCatalogo, CHAVES_STATUS } from '../lib/statusCatalogo.mjs'
 import MenuAcoes from '../components/ui/MenuAcoes'
+import AluguelCatalogo from '../components/aluguel/AluguelCatalogo'
 import ParadasPasseio from '../components/ParadasPasseio'
 import LocalEmbarque from '../components/catalogo/LocalEmbarque'
 import { COLUNA_OUTROS, EMBARQUE_SEM_NOME, colunasDoEmbarque, colunasDosOutros, embarquesDe, erroNosEmbarques } from '../../../api/src/lib/embarque.js'
@@ -233,6 +234,7 @@ const TABS = [
   { key: 'vehicles', label: 'Veículos'  },
   // Lista de paradas do "Montar meu passeio" (o cliente escolhe nela).
   { key: 'paradas',  label: 'Paradas'   },
+  { key: 'aluguel',  label: 'Aluguel'   },
 ]
 
 // ─── Apresentação do catálogo (redesign) ─────────────────────
@@ -1026,7 +1028,7 @@ export default function Catalogo() {
       {/* Filtro por município — uma linha só, rolável na horizontal (em vez de
           quebrar em 3-4 linhas e empurrar a lista para baixo). As paradas têm
           os municípios no próprio cadastro, então o filtro não vale lá. */}
-      {allRegions.length > 0 && tab !== 'paradas' && (
+      {allRegions.length > 0 && tab !== 'paradas' && tab !== 'aluguel' && (
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin -mx-1 px-1">
           <button
             onClick={() => setFilterRegion(null)}
@@ -1304,6 +1306,7 @@ export default function Catalogo() {
 
       {/* ── Veículos ───────────────────────────────────────────── */}
       {tab === 'paradas' && <ParadasPasseio />}
+      {tab === 'aluguel' && <AluguelCatalogo />}
 
       {tab === 'vehicles' && (
         <>

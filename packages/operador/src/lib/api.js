@@ -260,6 +260,15 @@ export const api = {
   // Regiões
   searchRegionLocations: (q) => request(`/api/regions/locations?q=${encodeURIComponent(q)}`),
   getMyRegions: () => request('/api/regions/mine'),
+  // Aluguel de veículos: o que ela aluga, a agenda, a entrega e a devolução.
+  aluguel: () => request('/api/operator/aluguel'),
+  aluguelRegras: (body) => request('/api/operator/aluguel/regras', { method: 'PUT', body }),
+  aluguelTenho: (id, body) => request('/api/operator/aluguel/veiculos/' + id, { method: 'PUT', body }),
+  aluguelSugerir: (texto) => request('/api/operator/aluguel/sugestoes', { method: 'POST', body: { texto } }),
+  aluguelBloquear: (body) => request('/api/operator/aluguel/bloqueios', { method: 'POST', body }),
+  aluguelDesbloquear: (id) => request('/api/operator/aluguel/bloqueios/' + id, { method: 'DELETE' }),
+  aluguelEntregar: (id, body) => request(`/api/operator/aluguel/reservas/${id}/entregar`, { method: 'POST', body }),
+  aluguelDevolver: (id, body) => request(`/api/operator/aluguel/reservas/${id}/devolver`, { method: 'POST', body }),
   // Busca de lugares para o local de embarque, perto da cidade da agência.
   buscarLugares: (q, r) => request('/api/transfers/places/autocomplete?' + new URLSearchParams({ q, ...(r ? { lat: r.center_latitude, lon: r.center_longitude } : {}) })),
   detalheDoLugar: (id) => request('/api/transfers/places/details?place_id=' + encodeURIComponent(id)),

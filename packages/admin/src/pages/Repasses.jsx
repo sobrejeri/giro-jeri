@@ -1,3 +1,4 @@
+import { NomeDoTipo } from '../../../api/src/lib/tipoServico.js'
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Wallet, Check, Undo2, Car, Phone, Calendar, Copy, UserCheck, AlertTriangle, ShieldCheck, Search } from 'lucide-react'
@@ -118,7 +119,8 @@ const SIT_TAG = {
   cancelado:            ['Cancelado',             'bg-red-500/15 text-red-400'],
 }
 function SituacaoTag({ r }) {
-  const [label, cls] = SIT_TAG[r.situacao] || [r.situacao, 'bg-gray-700 text-gray-300']
+  const [texto, cls] = SIT_TAG[r.situacao] || [r.situacao, 'bg-gray-700 text-gray-300']
+  const label = r.situacao === 'recebido_no_embarque' && r.service_type === 'rental' ? 'Recebido na entrega' : texto
   return (
     <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${cls}`}
       title={r.motivo_bloqueio || ''}>{label}</span>
@@ -315,7 +317,7 @@ function FilaLiberacao() {
                   <SituacaoTag r={r} />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {r.service_type === 'transfer' ? 'Transfer' : 'Passeio'} · {gwLabel(r.gateway)} · {fmtDataHora(r.completed_at)}
+                  {NomeDoTipo(r.service_type)} · {gwLabel(r.gateway)} · {fmtDataHora(r.completed_at)}
                 </p>
                 <div className="mt-1"><UserIdentity name={r.operador?.nome} userType={r.operador?.user_type} photo={r.operador?.photo} size={24} nameClass="text-gray-300" /></div>
                 {r.elegivel_liberar && <div className="mt-1 text-[11px] text-gray-400">Recebe: <strong className="text-gray-200">{r.beneficiario?.nome}</strong>{r.beneficiario?.user_type === 'company' ? ' (empresa)' : ''}<ChavePix chave={r.beneficiario?.pix_key} tipo={r.beneficiario?.pix_key_type} /></div>}
@@ -372,7 +374,7 @@ function FilaLiberacao() {
                   </td>
                   <td className="px-3 py-2">
                     <span className="font-mono text-gray-200">{r.booking_code}</span>
-                    <span className="block text-[11px] text-gray-500">{r.service_type === 'transfer' ? 'Transfer' : 'Passeio'}</span>
+                    <span className="block text-[11px] text-gray-500">{NomeDoTipo(r.service_type)}</span>
                   </td>
                   <td className="px-3 py-2">
                     <UserIdentity name={r.operador?.nome} userType={r.operador?.user_type} photo={r.operador?.photo} size={24} nameClass="text-gray-300" />
@@ -487,7 +489,7 @@ function Conciliacao() {
                   <li key={it.booking_id} className="py-2 flex items-start justify-between gap-3 flex-wrap">
                     <div className="min-w-0">
                       <span className="font-mono text-gray-200 text-[13px]">{it.booking_code || String(it.booking_id).slice(0, 8)}</span>
-                      <span className="text-[11px] text-gray-500 ml-2">{it.service_type === 'transfer' ? 'Transfer' : 'Passeio'}</span>
+                      <span className="text-[11px] text-gray-500 ml-2">{NomeDoTipo(it.service_type)}</span>
                       <p className="text-[12px] text-gray-400 mt-0.5">{it.detalhe}</p>
                     </div>
                     {it.valor ? <span className="text-[13px] font-semibold text-gray-200 tabular-nums shrink-0">{fmtR$(it.valor)}</span> : null}

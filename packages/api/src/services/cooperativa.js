@@ -6,6 +6,7 @@
 //
 // `rodar` faz tudo em sequência e pode ser repetido à vontade: roda a cada 20 segundos e
 // logo depois de cada pedido novo, aceite ou recusa. Agência comum não passa por aqui.
+import { ehAluguel } from '../lib/tipoServico.js';
 import { supabase } from '../supabase.js';
 import { aceitesDe, contaNaFila, depoisDaFalta, depoisDaRecusa, emMinutos, horaDeDescanso, impedimento, juntarFilas, ms, ocupacao, ordenar, PADRAO, porEscassez, categoriaDe, categorias, mesmaCategoria, pessoal, proximo, vezDe, vezNaPosicao } from '../lib/filaCooperativa.js';
 import { hojeJeri } from './bookingExpiry.js';
@@ -233,7 +234,7 @@ async function descobrir(e, prontas, db) {
     certo(db.from('bookings').select(RESERVA).eq('operator_id', op).in('status_commercial', ['awaiting_acceptance', 'awaiting_payment', 'paid']).in('status_operational', ['new', 'assigned', 'awaiting_dispatch', 'confirmed'])
       .gte('service_date', hoje).gte('created_at', coop.created_at).order('created_at').limit(300))]);
   const serve = (b) => pronta(b) && !pular(op, b.id) && !isPrivateOperatorFixture(b.id) && (b.operator_id || !b.acceptance_expires_at || ms(b.acceptance_expires_at) > agora);
-  let lista = [...abertas, ...minhas].filter(serve);
+  let lista = [...abertas, ...minhas].filter((b) => !ehAluguel(b) && serve(b)); // aluguel não tem motorista: quem aceita é a conta da cooperativa
   const jaTem = new Set((await emBlocos(lista.map((b) => b.id), (l) => db.from('cooperativa_vagas').select('ref_id').eq('operator_id', op).in('ref_id', l))).map((v) => v.ref_id));
   // Já despachada pela cooperativa: não precisa de fila.
   for (const a of await emBlocos(lista.filter((b) => b.operator_id && !jaTem.has(b.id)).map((b) => b.id), (l) => db.from('operational_assignments').select('booking_id').in('booking_id', l))) jaTem.add(a.booking_id);

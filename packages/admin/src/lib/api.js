@@ -254,6 +254,13 @@ export const api = {
   createModal:      (body)      => request('/api/catalog/modals', { method: 'POST', body }),
   updateModal:      (id, body)  => request(`/api/catalog/modals/${id}`, { method: 'PUT', body }),
   deleteModal:      (id)        => request(`/api/catalog/modals/${id}`, { method: 'DELETE' }),
+  // Aluguel de veículos (Catálogo → Aluguel): modelos, valores e termo.
+  aluguelCatalogo:     ()         => request('/api/admin/aluguel'),
+  aluguelSalvarModelo: (id, body) => request('/api/admin/aluguel/modelos' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body }),
+  aluguelAtivo:        (id, ativo) => request(`/api/admin/aluguel/modelos/${id}/ativo`, { method: 'POST', body: { ativo } }),
+  aluguelApagarModelo: (id)       => request('/api/admin/aluguel/modelos/' + id, { method: 'DELETE' }),
+  aluguelTermo:        (termo)    => request('/api/admin/aluguel/termo', { method: 'PUT', body: { termo } }),
+
   // Paradas do "Montar meu passeio" (Catálogo → Paradas, migração 127).
   getTourStopsAdmin: ()         => request('/api/tour-stops/admin'),
   createTourStop:    (body)     => request('/api/tour-stops', { method: 'POST', body }),

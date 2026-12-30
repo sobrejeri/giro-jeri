@@ -15,6 +15,7 @@ const paginas = {
   Transfers: ler('../../turista/src/pages/Transfers.jsx'),
   Estacionamento: ler('../../turista/src/pages/Estacionamento.jsx'),
 }
+const abasDaLojinha = ler('../../turista/src/components/AbasDaLojinha.jsx') // as abas são as mesmas em todas as telas da Lojinha
 const locais = Object.fromEntries(['pt', 'en', 'es'].map((l) => [l, JSON.parse(ler(`../../turista/src/i18n/locales/${l}.json`))]))
 
 test('o seletor usa a mesma troca do Perfil (setLang) e mostra bandeira + sigla', () => {
@@ -73,11 +74,12 @@ test('abas e "Saindo de" seguem o idioma escolhido (pt / en / es)', () => {
     assert.doesNotMatch(src, /aria-label="Trocar a cidade de saída"/, nome)
     assert.match(src, /aria-label=\{t\('homePg\.changeLeavingFrom'\)\}/, nome)
     assert.match(src, /\{t\('homePg\.leavingFrom'\)\}: <strong/, nome)
-    const abas = src.split('t2026-tabs')[1].split('</div>')[0]
-    for (const chave of ['estacionamentoPg.desktop.breadcrumbTours', 'estacionamentoPg.list.tabTransfers', 'estacionamentoPg.desktop.spotsCrumb']) {
-      assert.ok(abas.includes(`t('${chave}')`), `${nome}: aba ${chave} traduzida`)
-    }
+    assert.match(src, /<AbasDaLojinha atual="/, `${nome}: mostra as abas da Lojinha`)
   }
+  for (const chave of ['estacionamentoPg.desktop.breadcrumbTours', 'estacionamentoPg.list.tabTransfers', 'aluguelPg.aba', 'estacionamentoPg.desktop.spotsCrumb']) {
+    assert.ok(abasDaLojinha.includes(`t('${chave}')`), `aba ${chave} traduzida`)
+  }
+  assert.deepEqual(['pt', 'en', 'es'].map((l) => !!locais[l].aluguelPg.aba), [true, true, true])
   assert.equal(locais.pt.homePg.changeLeavingFrom, 'Trocar a cidade de saída')
   assert.equal(locais.en.homePg.changeLeavingFrom, 'Change departure city')
   assert.equal(locais.es.homePg.changeLeavingFrom, 'Cambiar la ciudad de salida')

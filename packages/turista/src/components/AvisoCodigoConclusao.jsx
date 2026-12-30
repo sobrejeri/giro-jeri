@@ -32,7 +32,7 @@ export default function AvisoCodigoConclusao() {
     enabled:  ehTurista,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
-    select:   (r) => (r?.data || []).filter((b) => b.status_operational === 'in_progress'),
+    select:   (r) => (r?.data || []).filter((b) => b.status_operational === 'in_progress' && b.service_type !== 'rental'),
   })
 
   const alvo = emAndamento[0]

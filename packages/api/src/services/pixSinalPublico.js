@@ -68,6 +68,8 @@ export async function desfazerSinalNaoPago(db,bookingId){
  }catch(e){console.error('[pix-sinal] desfazer',e.code||e.message);return false}
 }
 export const conciliarSinais=(uid,db)=>conciliarSinaisDoCliente(uid,l=>verificar(db,l,l.mp),db)
+// Confere uma tentativa e devolve em que pé ela está no Mercado Pago.
+export const conferirTentativa=(db,linha)=>verificar(db,linha,linha.mp)
 export async function avisoSinal(db,id){
  if(!valido(id))return false
  const {data,error}=await db.from('turiva_pix_sinal').select('tentativa,booking_id,vence').eq('mp',String(id)).maybeSingle()

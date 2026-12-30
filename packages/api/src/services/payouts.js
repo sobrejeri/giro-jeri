@@ -18,6 +18,7 @@ import { vendasSemComissao } from './lojaPedidos.js';
 // não do veículo: o repasse é do serviço, e um serviço pode ter vários veículos.
 export async function modalDaReserva(booking, db = supabase) {
   try {
+    if (booking?.service_type === 'rental') return null;
     if (booking?.service_type === 'transfer') {
       const { data } = await db
         .from('transfer_routes')

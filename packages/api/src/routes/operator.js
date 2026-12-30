@@ -35,6 +35,10 @@ import { donoDoNumeroNovo, NUMERO_DE_OUTRA_CONTA } from '../services/numeroEmUso
 import { entraPeloDocumento } from '../services/acessoOperador.js';
 import { normalizeToE164 } from '../lib/phone.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
+import { aceitarSeAluguel, aluguelDaAgencia } from './aluguel.js';
+import { duracao } from '../lib/aluguel.js';
+import { pedidosDaAgencia } from '../services/aluguel.js';
+import { ehAluguel, nomeDoTipo } from '../lib/tipoServico.js';
 import { precosDaAgencia } from './agencyPrices.js';
 import pdvRouter from './pdv.js';
 import { Router } from 'express';
@@ -86,7 +90,7 @@ async function pagamentoPendenteGate(_operatorId) {
 }
 
 // Rótulo amigável do serviço para o texto da notificação
-const serviceLabel = (t) => (t === 'transfer' ? 'translado' : 'passeio');
+const serviceLabel = nomeDoTipo;
 
 // Traduz o `status` cru do recebedor Pagar.me para o que a tela precisa saber:
 // a conta está apta a receber com split, ou está em análise, recusada, ou
@@ -183,7 +187,7 @@ const profileSchema = z.object({
 import { canRunTransferFixture, isPrivateOperatorFixture } from '../services/homologationBookings.js';
 import { createPrivateSharedTourRpcAcceptance, canAcceptPrivateSharedTour } from '../services/privateSharedTourAcceptance.js';
 import { fleetCompletionErrors, managedTransferComplete } from '../services/transferFleetCompletion.js';
-import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { nomesDasCotacoesDePasseio, nomesDosAlugueis } from '../services/serviceDetails.js';
 
 const router = Router();
 
@@ -365,6 +369,7 @@ router.use(externalBookings);   // /external-bookings — vendas fora da platafo
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
 router.use('/catalogo/precos', precosDaAgencia);
 router.use('/catalogo', catalogoDaAgencia);
+router.use('/aluguel', aluguelDaAgencia); // /aluguel — veículos que ela aluga, agenda, entrega e devolução
 router.use(cooperativaRouter); // /fila e /cooperativa — a fila única dos motoristas
 router.use(vendedoresRouter); // /vendedores — equipe, comissão e relatórios; /minhas-vendas — o do vendedor
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)
@@ -423,6 +428,7 @@ router.get('/reviews', async (req, res, next) => {
     const userById  = new Map((usersRes.data  || []).map((u) => [u.id, u]));
     const tourById  = new Map((toursRes.data  || []).map((t) => [t.id, t]));
     const routeById = new Map((routesRes.data || []).map((r) => [r.id, r]));
+    const alugados = await nomesDosAlugueis(supabase, rows);
     const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'Turista';
 
     const normTour = (r) => {
@@ -434,7 +440,7 @@ router.get('/reviews', async (req, res, next) => {
         comment:      r.comment_text,
         created_at:   r.created_at,
         service_type: r.service_type,
-        service_name: r.service_type === 'tour'
+        service_name: r.service_type === 'rental' ? alugados.get(r.service_id)?.nome || 'Aluguel' : r.service_type === 'tour'
           ? (tourById.get(r.service_id)?.name || 'Passeio')
           : route ? `${route.origin_name} → ${route.destination_name}` : 'Translado',
         author_name:  firstName(author?.full_name),
@@ -1243,7 +1249,7 @@ async function attachServiceNames(bookings) {
   if (list.length === 0) return list
 
   const tourIds = [...new Set(list.filter((b) => b.service_type === 'tour' && b.service_id).map((b) => b.service_id))]
-  const trIds   = [...new Set(list.filter((b) => b.service_type !== 'tour' && b.service_id).map((b) => b.service_id))]
+  const trIds   = [...new Set(list.filter((b) => b.service_type === 'transfer' && b.service_id).map((b) => b.service_id))]
   const names = new Map()
   const imgs  = new Map()
 
@@ -1258,9 +1264,11 @@ async function attachServiceNames(bookings) {
     for (const r of data || []) { names.set(r.id, `${r.origin_name} → ${r.destination_name}`); if (r.cover_image_url) imgs.set(r.id, r.cover_image_url) }
   }
 
+  for (const [id, v] of await nomesDosAlugueis(supabase, list)) { names.set(id, v.nome); if (v.foto) imgs.set(id, v.foto) }
+
   return list.map((b) => {
     // Transfer sem rota tabelada (cotação personalizada): usa origem → destino.
-    const fallback = b.service_type !== 'tour'
+    const fallback = b.service_type === 'transfer'
       ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ') || null
       : null
     return { ...b, service_name: names.get(b.service_id) || fallback, service_image_url: imgs.get(b.service_id) || null }
@@ -1444,6 +1452,12 @@ async function advanceBookingIfComboComplete(bookingId) {
 //    opção de pagar. O aceite do admin já não tinha a trava do prazo, e as
 //    pernas (fetchPendingLegs) já mostravam tudo para ele.
 // Sem a migration 037 (coluna 42703), todo mundo vê tudo como antes.
+// Os aluguéis que esta agência pode aceitar, com o período no lugar das pessoas.
+async function comAluguel(agencia, lista) {
+  if (!lista.length) return [];
+  const pedidos = await pedidosDaAgencia(agencia);
+  return lista.filter((b) => pedidos.has(b.id)).map((b) => { const p = pedidos.get(b.id); return { ...b, aluguel: p, people_count: null, acceptance_expires_at: p.aceite_ate, veiculos_pedidos: duracao(p.unidade, p.quantidade) }; });
+}
 router.get('/bookings', async (req, res, next) => {
   try {
     const isAdmin = req.user?.user_type === 'admin';
@@ -1507,7 +1521,8 @@ router.get('/bookings', async (req, res, next) => {
     if (reqRes.error) throw reqRes.error
 
     const nowMs = Date.now();
-    const all   = reqRes.data || [];
+    // Aluguel tem regra própria (quem tem o modelo livre naquele horário): entra adiante.
+    const all   = (reqRes.data || []).filter((b) => !ehAluguel(b));
     // exp NULL → tratado como "dentro da janela" (visível pra coop): nunca
     // some por engano. Coop vê dentro do prazo; admin vê todas.
     const within  = all.filter((b) => !b.acceptance_expires_at || new Date(b.acceptance_expires_at).getTime() > nowMs);
@@ -1609,7 +1624,8 @@ router.get('/bookings', async (req, res, next) => {
     // Mensalidade vencida ou vendedor desativado: solicitação nova não aparece; as
     // já aceitas seguem em `mine`.
     const semNovos = req.mensalidadeVencida || req.vendedor?.pausado;
-    const pendingRaw = (semNovos ? [] : [...daFila.filter((b) => !desligadas.has(b.id)), ...agendaPending])
+    const alugueis = semNovos || isAdmin || req.vendedor ? [] : await comAluguel(req.user.id, (reqRes.data || []).filter(ehAluguel));
+    const pendingRaw = (semNovos ? [] : [...daFila.filter((b) => !desligadas.has(b.id)), ...agendaPending, ...alugueis])
       .filter(b => !isPrivateOperatorFixture(b.id) || canAcceptPrivateSharedTour(b.id, req.user))
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 
@@ -1629,7 +1645,8 @@ router.get('/bookings', async (req, res, next) => {
     // — para o card do pedido mostrar cada serviço com seu status (inclusive
     // "Concluído") até o pedido inteiro terminar. Escopo restrito aos grupos com
     // trabalho em aberto (não traz todo o histórico de concluídas).
-    let mineAll = mineRaw || []
+    // Aluguel não é corrida: a entrega e a devolução ficam na aba Aluguel.
+    let mineAll = (mineRaw || []).filter((b) => !ehAluguel(b))
     const activeGroupIds = [...new Set((mineRaw || []).map((b) => b.order_group_id).filter(Boolean))]
     if (activeGroupIds.length > 0) {
       const { data: doneInGroups } = await supabase
@@ -1643,15 +1660,16 @@ router.get('/bookings', async (req, res, next) => {
     // Pedidos que já nasceram no nome desta agência e esperam o aceite: feitos na
     // loja dela, ou no site oficial com veículo ou opcional dela. Não passam pelos
     // filtros da fila geral: só ela atende.
-    const { data: daLoja, error: eLoja } = semNovos ? { data: [] } : await supabase
+    const { data: minhasNovas, error: eLoja } = semNovos ? { data: [] } : await supabase
       .from('bookings').select(BOOKING_COLUMNS)
       .eq('operator_id', req.user.id).eq('status_commercial', 'awaiting_acceptance')
       .order('created_at', { ascending: true })
     if (eLoja) throw eLoja
+    const daLoja = [...(minhasNovas || []).filter((b) => !ehAluguel(b)), ...(req.vendedor ? [] : await comAluguel(req.user.id, (minhasNovas || []).filter(ehAluguel)))];
     const naLoja = new Set();
     if (daLoja?.length) {
       const { donosDosPedidos } = await import('../services/lojaPedidos.js');
-      for (const [tipo, servico] of [['passeio', 'tour'], ['translado', 'transfer']]) {
+      for (const [tipo, servico] of [['passeio', 'tour'], ['translado', 'transfer'], ['aluguel', 'rental']]) {
         for (const id of (await donosDosPedidos(tipo, daLoja.filter((b) => b.service_type === servico).map((b) => b.id))).keys()) naLoja.add(id);
       }
     }
@@ -1952,7 +1970,7 @@ router.post('/bookings/group/:groupId/accept', soNasCidades('pedido', 'groupId')
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', soNasCidades('reserva'), bloquearOperacaoTesteArquivado, naFila('reserva'), createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
+router.post('/bookings/:id/accept', aceitarSeAluguel, soNasCidades('reserva'), bloquearOperacaoTesteArquivado, naFila('reserva'), createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(404).json({ error: 'Solicitação fora desta sessão.' });
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
@@ -2665,6 +2683,7 @@ router.get('/meus-recebimentos', async (req, res, next) => {
           .from('transfer_routes').select('id, origin_name, destination_name').in('id', idsRota);
         for (const r of rs || []) nomes.set(r.id, `${r.origin_name} → ${r.destination_name}`);
       }
+      for (const [id, v] of await nomesDosAlugueis(supabase, itens)) nomes.set(id, v.nome);
       for (const i of itens) i.service_name = nomes.get(i.service_id) || null;
     } catch (e) {
       console.error('[recebimentos] nome do serviço:', e?.message);

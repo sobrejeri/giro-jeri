@@ -2,12 +2,13 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
-import { LayoutDashboard, ListOrdered, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign } from 'lucide-react'
+import { LayoutDashboard, ListOrdered, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign, KeyRound } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { nomesDaEquipe } from '../../lib/cooperativa'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
+import { useAluguel } from '../../lib/aluguel'
 import { navDoVendedor } from '../vendedores/NavVendedor'
 import { AREA_EMPRESA } from '../../../../api/src/lib/areaEmpresa.js'
 
@@ -34,6 +35,7 @@ const NAV = [
   { to: '/vendedores', icon: Users,           label: 'Vendedores',   seg: 'tours', equipe: true },
   { to: '/estacionamento', icon: ParkingSquare, label: 'Estacionamento', seg: 'parking' },
   { to: '/servicos',   icon: Compass,         label: 'Serviços',     seg: 'tours'   }, // o que ela vende: da Turiva e o que ela cria
+  { to: '/aluguel',    icon: KeyRound,        label: 'Aluguel',      seg: 'tours', aluguel: true }, // veículos que a agência aluga
   { to: '/precos',     icon: CircleDollarSign, label: 'Preços',      seg: 'tours'   }, // valor por veículo e opcional
   { to: '/financeiro', icon: BarChart3,       label: 'Financeiro',   seg: 'tours'   },
   // Só para operador vinculado a uma empresa (ver `daEmpresa` abaixo).
@@ -72,13 +74,15 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   })
   const mensalidade = useMensalidade().data, vencida = !!mensalidade?.bloqueada
   const daEmpresa = !!perfil?.company_id
+  // Aluguel: aparece quando o banco já tem as tabelas.
+  const comAluguel = !!useAluguel({ ativo: user?.user_type === 'operator' && !ehParking }).data?.disponivel
   const vendedor = user?.user_type === 'seller'
   // Admin no painel Empresa: o menu mostra só o painel da empresa (antes
   // continuava mostrando o menu de Passeios, o que confundia).
   const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
     : vendedor ? navDoVendedor(user)
     : ehParking ? NAV_PARKING
-    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.coop || user?.cooperativa) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade))).map((i) => (i.equipe && user?.cooperativa ? { ...i, label: nomesDaEquipe(user.cooperativa).menu } : i))
+    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.coop || user?.cooperativa) && (!i.aluguel || comAluguel) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade))).map((i) => (i.equipe && user?.cooperativa ? { ...i, label: nomesDaEquipe(user.cooperativa).menu } : i))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
   const pendencias = usePendencias({ ativo: isAdmin })

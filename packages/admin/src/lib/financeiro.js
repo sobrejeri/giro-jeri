@@ -82,7 +82,7 @@ export function planilhaDoPeriodo({ titulo, resumo, reservas, agora = new Date()
   const soma = (l, k) => reais(l.reduce((t, x) => t + cent(x[k]), 0))
   const pagos = resumo.mensalidades?.pagamentos || [], ag = porAgencia(reservas, pagos, resumo), rep = resumo.repasse_agencias, can = resumo.canceladas
   const ganho = resumo.ganho_total ?? resumo.resultado_plataforma
-  const tipo = { tour: 'Passeio', transfer: 'Translado' }
+  const tipo = { tour: 'Passeio', transfer: 'Translado', rental: 'Aluguel' }
   return [
     { nome: 'Resumo', larguras: [46, 18], linhas: [
       [C('Turiva: fechamento financeiro')], ['Período', titulo], ['Gerado em', `${dataBR(agora)}`], [],

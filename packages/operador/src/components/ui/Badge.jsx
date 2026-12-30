@@ -25,6 +25,7 @@ const styles = {
   // serviço
   tour:             'bg-purple-100 text-purple-700',
   transfer:         'bg-sky-100 text-sky-700',
+  rental:           'bg-amber-100 text-amber-800',
   // tipo de usuário
   tourist:          'bg-green-100 text-green-700',
   operator:         'bg-indigo-100 text-indigo-700',
@@ -43,7 +44,7 @@ const labels = {
   pending_quote: 'Ag. Cotação', quoted: 'Cotado', accepted: 'Aceito',
   expired: 'Expirado', rejected: 'Rejeitado',
   pending: 'Pendente', ready: 'Pronto p/ pagar',
-  tour: 'Passeio', transfer: 'Transfer',
+  tour: 'Passeio', transfer: 'Transfer', rental: 'Aluguel',
   tourist: 'Turista', operator: 'Operador', admin: 'Admin',
   agency: 'Agência', finance: 'Financeiro', affiliate: 'Afiliado',
 }

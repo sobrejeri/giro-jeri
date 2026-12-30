@@ -2,15 +2,18 @@ import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format, parseISO } from 'date-fns'
-import { Search, ChevronLeft, ChevronRight, CalendarDays, Radio, Check, X, CheckCircle2, Package, Car, MapPin } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, CalendarDays, Radio, Check, X, CheckCircle2, Package, Car, KeyRound, MapPin } from 'lucide-react'
 import { api } from '../lib/api'
 import { PageSpinner } from '../components/ui/Spinner'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Input from '../components/ui/Input'
+import { diaBR, diaLocal, duracao, horaLocal } from '../../../api/src/lib/aluguel.js'
 import AgendaReservas from '../components/AgendaReservas'
 import BaixaManual, { BotaoBaixa, podeDarBaixa } from '../components/PagamentoManual'
 import Devolucao, { DevolucaoDaReserva, useDevolucoes } from '../components/Devolucao'
+
+const periodoDoAluguel = (b) => (b.aluguel ? `${duracao(b.aluguel.unidade, b.aluguel.quantidade)}, até ${diaBR(diaLocal(b.aluguel.fim))} ${horaLocal(b.aluguel.fim)}` : 'Aluguel de veículo')
 
 // Na ordem do ciclo de vida da reserva, não alfabética: é assim que a fila é
 // lida. `awaiting_acceptance` entrou no enum na migration 035 e nunca chegou
@@ -215,10 +218,21 @@ export default function Reservas() {
   const forceComplete = useMutation({
     mutationFn: (id) => api.forceCompleteBooking(id),
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['admin-bookings'] }),
+    onError:    (e) => alert(e.message || 'Não foi possível concluir.'),
   })
   function concluirSemPin(b) {
     if (!confirm(`Concluir a corrida ${b.booking_code} SEM o PIN do cliente?\n\nUse só em exceção (cliente sem acesso ao código). Ficará registrado que foi conclusão forçada pelo admin.`)) return
     forceComplete.mutate(b.id)
+  }
+
+  // Aluguel cujo período já passou e ninguém encerrou: o cliente não apareceu ou a agência
+  // não registrou a devolução.
+  const podeEncerrarAluguel = (b) => b.service_type === 'rental' && b.status_commercial === 'paid' && !['completed', 'cancelled'].includes(b.status_operational) && Date.parse(b.aluguel?.fim) < Date.now()
+  function encerrarAluguel(b) {
+    const texto = b.status_operational === 'in_progress'
+      ? `Encerrar o aluguel ${b.booking_code}?\n\nA agência entregou o veículo e não registrou a devolução. Confirme com ela que o veículo voltou.`
+      : `Encerrar o aluguel ${b.booking_code} sem retirada?\n\nO período terminou e a entrega não foi registrada. O sinal fica com a agência. Para devolver o dinheiro ao cliente, use a devolução.`
+    if (confirm(texto)) forceComplete.mutate(b.id)
   }
 
   const bookings = data?.data || []
@@ -253,13 +267,13 @@ export default function Reservas() {
   // Reutilizado avulso e dentro de um combo; serve mobile e desktop.
   const CardReserva = ({ b, dentroDeCombo = false }) => (
     <div className="flex items-center gap-3 px-3 sm:px-4 py-2.5 hover:bg-gray-800/30 transition-colors">
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${b.service_type === 'transfer' ? 'bg-teal-900/40 text-teal-300' : 'bg-orange-900/40 text-brand'}`}>
-        {b.service_type === 'transfer' ? <Car size={16} /> : <MapPin size={16} />}
+      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${b.service_type === 'transfer' ? 'bg-teal-900/40 text-teal-300' : b.service_type === 'rental' ? 'bg-amber-900/40 text-amber-300' : 'bg-orange-900/40 text-brand'}`}>
+        {b.service_type === 'transfer' ? <Car size={16} /> : b.service_type === 'rental' ? <KeyRound size={16} /> : <MapPin size={16} />}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-gray-200 truncate">
-            {b.service_name || (b.service_type === 'tour' ? 'Passeio' : 'Transfer')}
+            {b.service_name || (b.service_type === 'tour' ? 'Passeio' : b.service_type === 'rental' ? 'Aluguel' : 'Transfer')}
           </p>
           <span className="text-[10px] font-mono text-gray-500 shrink-0">{b.booking_code}</span>
           {!dentroDeCombo && b.combo && (
@@ -270,7 +284,7 @@ export default function Reservas() {
           )}
         </div>
         <p className="text-[11px] text-gray-500 truncate">
-          {b.users?.full_name || 'Cliente'} · {b.service_date ? format(parseISO(b.service_date), 'dd/MM/yyyy') : '—'}{b.service_time ? ` ${b.service_time.slice(0, 5)}` : ''} · {b.people_count || 1}p · {b.booking_mode === 'private' ? 'Privativo' : 'Compartilhado'}
+          {b.users?.full_name || 'Cliente'} · {b.service_date ? format(parseISO(b.service_date), 'dd/MM/yyyy') : '—'}{b.service_time ? ` ${b.service_time.slice(0, 5)}` : ''} · {b.service_type === 'rental' ? periodoDoAluguel(b) : `${b.people_count || 1}p · ${b.booking_mode === 'private' ? 'Privativo' : 'Compartilhado'}`}
         </p>
         <div className="flex items-center gap-2 mt-1 flex-wrap">
           {b.payment_method && <FormaPagamento metodo={b.payment_method} confirmado={b.payment_confirmed} />}
@@ -284,11 +298,16 @@ export default function Reservas() {
         <DevolucaoDaReserva b={b} resumo={devolucoes?.[b.id]} onClick={() => setDevolvendo(b)} />
         <div className="flex items-center gap-0.5">
           {/* Antes era só o ícone (sem nome, sem hover no celular). */}
-          <button onClick={() => setRoteando(b)} title="Quem recebeu esta solicitação, e por quê"
+          {b.service_type !== 'rental' && <button onClick={() => setRoteando(b)} title="Quem recebeu esta solicitação, e por quê"
             className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] text-gray-500 hover:text-brand hover:bg-gray-700/40 transition-colors">
             <Radio size={13} /> Roteamento
-          </button>
-          {b.status_operational === 'in_progress' && (
+          </button>}
+          {podeEncerrarAluguel(b) && (
+            <button onClick={() => encerrarAluguel(b)} disabled={forceComplete.isPending} className="inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold text-emerald-400 hover:bg-gray-700/40 disabled:opacity-50">
+              <CheckCircle2 size={13} /> Encerrar
+            </button>
+          )}
+          {b.service_type !== 'rental' && b.status_operational === 'in_progress' && (
             <button onClick={() => concluirSemPin(b)} disabled={forceComplete.isPending} title="Concluir sem o PIN (exceção — cliente sem acesso ao código)" className="p-1 text-gray-600 hover:text-emerald-500 transition-colors disabled:opacity-50">
               <CheckCircle2 size={14} />
             </button>
@@ -382,6 +401,7 @@ export default function Reservas() {
               <option value="">Todos os tipos</option>
               <option value="tour">Passeios</option>
               <option value="transfer">Transfers</option>
+              <option value="rental">Aluguel</option>
             </select>
           </div>
 

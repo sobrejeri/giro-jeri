@@ -1,3 +1,4 @@
+import { ehAluguel } from '../src/lib/tipoServico.js';
 import { semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado } from '../src/services/arquivoTeste20261226.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -160,9 +161,12 @@ check('marked request goes to intended region, is accepted once, and stays unpai
  } finally { markNext=false; }
 });
 `;
-Function('destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','dasCidades','pernasDasCidades','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia','exigirQuemFacaCompra','faixaDoSinal',
+Function('aceitarSeAluguel','comAluguel','ehAluguel','destinoDaReserva','z','assert','check','MAX_STORED_PASSENGERS','enforceLegacyPassengerLimit','semReservasTeste','reservaTesteArquivada','bloquearOperacaoTesteArquivado','comColegas','comVendedor','dasCidades','pernasDasCidades','quemChegouAntes','registrarAtendimento','cidadeDoPedido','agenciasParadas','exigirAgencia','exigirQuemFacaCompra','faixaDoSinal',
   [requestSchema, nullHelper, fixtures, priceEngine, stubs, requestHandler, cartHandler, queueHandler, acceptHandler, assertions].join('\n')
-)(destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado,
+)(
+  // Sem aluguel nestes pedidos: o aceite segue o caminho de sempre.
+  (req, res, next) => next(), async () => [], ehAluguel,
+  destinoDaReserva, z, assert, test, MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit, semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado,
   // Agência sem vendedores: nada muda na fila.
   async () => [], async (_req, linhas) => linhas, async (_req, linhas) => linhas, async (_req, linhas) => linhas, async () => null, async () => {},
   // Sem cidade escolhida no site, vale a do cadastro do passeio.

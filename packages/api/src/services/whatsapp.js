@@ -1,3 +1,4 @@
+import { lerLoja } from '../lib/lojaAgencia.js'
 import { ocultarContatoTexto } from './contatoCotacao.js';
 import { createHash } from 'node:crypto'
 import { vendedorDoAtendimento } from './vendedorDoAtendimento.js'
@@ -10,6 +11,7 @@ import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
 
 import { foneDespachoWhatsapp } from './fechamentoWhatsappOs.js';
 import { papelDe } from '../lib/papelExecutor.js';
+import { NomeDoTipo } from '../lib/tipoServico.js';
 import { foneLegivel } from '../lib/phone.js';
 import { PACOTES } from '../lib/mensalidade.js';
 import { saldosDasReservas } from './saldoReserva.js';
@@ -132,7 +134,7 @@ export function voltaSolicitadaWhatsApp(quote) {
 }
 
 function bookingSummary(booking) {
-  const tipo = booking.service_type === 'transfer' ? 'Translado' : 'Passeio'
+  const tipo = NomeDoTipo(booking.service_type)
   const rota = [booking.origin_text, booking.destination_text].filter(Boolean).join(' → ')
   const data = dataCivilWhatsApp(booking.service_date)
   return { tipo, rota, data }
@@ -830,6 +832,7 @@ export async function notifyAdminPaymentApproved(supabase, { booking, payment = 
   const { data } = bookingSummary(booking)
   const sinal  = payment?.sinal || null
   const parcial = sinal?.saldo > 0   // sinal de 100% = pagou tudo
+  const noFim  = booking.service_type === 'rental' ? 'na entrega do veículo' : 'no embarque'
   const valor  = fmtBRL(sinal ? sinal.sinal / 100 : booking.total_amount ?? payment?.amount_gross)
   const metodo = metodoPagamento(payment)
 
@@ -837,7 +840,7 @@ export async function notifyAdminPaymentApproved(supabase, { booking, payment = 
     `*TURIVA* · ${parcial ? 'Sinal recebido' : 'Pagamento aprovado'} 💰\n` +
     `\n` +
     `💰 *${valor}*${metodo ? ` · ${metodo}` : ''}\n` +
-    (parcial ? `🧾 Total ${fmtBRL(sinal.total / 100)} · saldo de ${fmtBRL(sinal.saldo / 100)} no embarque\n` : sinal ? `🧾 Valor completo, sem saldo no embarque\n` : '') +
+    (parcial ? `🧾 Total ${fmtBRL(sinal.total / 100)} · saldo de ${fmtBRL(sinal.saldo / 100)} ${noFim}\n` : sinal ? `🧾 Valor completo, sem saldo ${noFim}\n` : '') +
     `🙋 Cliente: ${cliente || '—'}\n` +
     `🧭 Operador: ${operador || 'a definir'}\n` +
     `🎟 Serviço: ${servico}\n` +
@@ -1123,6 +1126,29 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
   }
   const ok = await sendToMany([fone], `${topo}O cadastro da *${nome}* não foi aprovado neste momento.${cadastro.motivo ? `\n\n${cadastro.motivo}` : ''}`)
   return { sent: ok }
+}
+
+// ── ALUGUEL DE VEÍCULOS ──
+// Um formato só para o cliente e para a agência. Os textos ficam em avisosAluguel.js.
+export async function avisarAluguel(supabase, { booking, agencia = false, chamada, linhas, acao }) {
+  if (!isWhatsappEnabled() || !booking || isPrivateOperatorFixture(booking.id)) return { skipped: true }
+  const phone = await userPhone(supabase, agencia ? booking.operator_id : booking.user_id)
+  if (!phone) return { skipped: true }
+  const loja = agencia ? null : await daLoja(supabase, booking)
+  const texto = [`*${marca(loja)}* · ${chamada}`, '', ...linhas.filter((l) => typeof l === 'string')].join('\n')
+  return { sent: await enviarComLink(phone, texto, acao, agencia ? `${COOP_APP}/aluguel?reserva=${booking.id}` : linkBookingPay(booking.id, loja)) }
+}
+
+// Pedido novo: vai para cada agência com o modelo livre, com o link do próprio pedido.
+export async function avisarPedidoDeAluguel(supabase, { agencias, id, linhas, prazo, daLoja: naLoja }) {
+  if (!isWhatsappEnabled() || !agencias.length || isPrivateOperatorFixture(id)) return { skipped: true }
+  const { data } = await supabase.from('users').select('id, phone, store_settings').in('id', agencias)
+  // Pedido da loja: vai para o WhatsApp de atendimento dela, quando há um.
+  const fones = (data || []).map((u) => (naLoja && lerLoja(u.store_settings).whatsapp) || u.phone)
+  return { sent: await sendToMany(fones, avisoDePedido({
+    chamada: naLoja ? 'Pedido de aluguel na sua loja' : 'Novo pedido de aluguel', linhas, id, acao: 'Ver e aceitar',
+    aviso: `${naLoja ? 'Só a sua agência recebeu este pedido.' : agencias.length > 1 ? 'Outras agências também receberam: quem aceitar primeiro atende.' : 'O cliente está esperando.'} Responda até *${prazo}*. Nada foi cobrado ainda: o cliente paga depois do aceite.`,
+  })) }
 }
 
 // ── VENDEDOR DA AGÊNCIA ────────────────────────────────

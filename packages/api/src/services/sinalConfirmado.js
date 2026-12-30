@@ -58,7 +58,7 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
   const { notifyBookingPaid, sendConfirmationEmail, recordAffiliateCommission } = efeitos || await import('../routes/payments.js')
   const tentar = async (nome, fn) => { try { await fn() } catch (e) { console.error('[sinal] %s falhou booking=%s err=%s', nome, booking.id, e?.message) } }
 
-  await tentar('cotação paga', async () => {
+  if (booking.service_type !== 'rental') await tentar('cotação paga', async () => {
     const tabela = booking.service_type === 'transfer' ? 'transfer_quotes' : 'tour_quotes'
     const { error: e } = await db.from(tabela).update({ status: 'paid' }).eq('booking_id', booking.id).eq('status', 'accepted')
     if (e) throw e

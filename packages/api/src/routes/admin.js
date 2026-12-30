@@ -13,6 +13,7 @@ import {
   TETO_POR_DISPARO,
 } from '../services/couponBroadcast.js';
 import { adminServices } from './agencyServices.js';
+import { aluguelDoAdmin } from './aluguel.js';
 import { catalogoPronto, filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { adminStores } from './agencyStores.js';
 import { adminMensalidades } from './mensalidade.js';
@@ -48,12 +49,13 @@ import { empresaDoOperador, semVinculoNoBanco, MSG_MIGRACAO_EMPRESA } from '../l
 import { verificarSegredosDeCadastro, verificarColunas, verificarTabela } from '../lib/goLiveDiagnostics.js';
 import { papelValido } from '../lib/papelExecutor.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
+import { ehAluguel } from '../lib/tipoServico.js';
 import { montarLinhaFila, conciliarReserva, ORDEM_CONCILIACAO } from '../services/payoutQueue.js';
 import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 
 import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
 import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture, RESERVA_TESTE_000025 } from '../services/homologationBookings.js';
-import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { anexarPeriodoDoAluguel, nomesDasCotacoesDePasseio, nomesDosAlugueis } from '../services/serviceDetails.js';
 import { cooperativaDe, cooperativas, ligarCooperativa, pessoaDaFila } from '../services/cooperativa.js';
 
 const router = Router();
@@ -64,6 +66,7 @@ router.use('/agency-stores', requireAdmin, adminStores);
 router.use('/mensalidades', requireAdmin, adminMensalidades);
 router.use('/taxas', requireAdmin, adminTaxas);
 router.use('/cadastros', requireAdmin, cadastroAdmin);
+router.use('/aluguel', requireAdmin, aluguelDoAdmin); // /admin/aluguel — modelos, valores e termo
 
 // ── GET /api/admin/stats ───────────────────────────────
 router.get('/stats', requireAdmin, async (req, res, next) => {
@@ -1703,7 +1706,8 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     }
     if (error) throw error;
     // Vendedor: só as reservas que ele atende, sem documento nem Pix de quem executa.
-    data = await comVendedor(req, data || []);
+    // Aluguel não tem despacho: quem aluga dirige, e a entrega fica na aba Aluguel.
+    data = await comVendedor(req, (data || []).filter((b) => !ehAluguel(b)));
     if (req.vendedor) for (const b of data) for (const a of b.operational_assignments || []) { delete a.driver_document; delete a.driver_pix_key; delete a.driver_pix_key_type; }
 
     // Sem embed por FK (frágil) — busca clientes e operadores à parte e junta em memória.
@@ -1980,6 +1984,18 @@ router.post('/bookings/:id/force-complete', requireAdmin, bloquearOperacaoTesteA
     const b = upd.data?.[0];
     if (!b) return res.status(409).json({ error: 'Reserva não encontrada ou ainda não paga.' });
 
+    // Aluguel: fecha a devolução que a agência não registrou, para liberar o veículo.
+    let semRetirada = false;
+    if (ehAluguel(b)) {
+      const { data: r, error } = await supabase.from('aluguel_reservas').select('entregue_em, devolvido_em').eq('booking_id', b.id).maybeSingle();
+      if (error) throw error;
+      semRetirada = !r?.entregue_em;
+      if (r?.entregue_em && !r.devolvido_em) {
+        const { error: e } = await supabase.from('aluguel_reservas').update({ devolvido_em: patch.completed_at, devolvido_por: req.user.id }).eq('booking_id', b.id).is('devolvido_em', null);
+        if (e) throw e;
+      }
+    }
+
     // Repasse do motorista a partir do despacho gravado (idempotente).
     try {
       const { data: a } = await supabase
@@ -2006,8 +2022,9 @@ router.post('/bookings/:id/force-complete', requireAdmin, bloquearOperacaoTesteA
       userId:      b.user_id,
       bookingId:   b.id,
       templateKey: 'booking_completed',
-      title:       'Serviço finalizado ✅',
-      body:        `Seu serviço (${b.booking_code}) foi concluído. Conte como foi: avalie sua experiência!`,
+      title:       semRetirada ? 'Aluguel encerrado' : 'Serviço finalizado ✅',
+      body:        semRetirada ? `O período do aluguel ${b.booking_code} terminou sem a retirada do veículo e a reserva foi encerrada. Se tiver dúvida, fale com a Turiva.`
+        : `Seu serviço (${b.booking_code}) foi concluído. Conte como foi: avalie sua experiência!`,
     });
     res.json({ ok: true });
   } catch (err) { next(err); }
@@ -2567,13 +2584,13 @@ router.get('/operator-performance', requireAdmin, async (req, res, next) => {
           name:        b.operator?.full_name || '—',
           user_type:   b.operator?.user_type || null,
           photo:       b.operator?.profile_photo_url || null,
-          revenue:     0, tours: 0, transfers: 0, total: 0, completed: 0,
+          revenue:     0, tours: 0, transfers: 0, rentals: 0, total: 0, completed: 0,
         });
       }
       const row    = map.get(id);
       const amount = Number(b.total_amount) || 0;
       row.total += 1;
-      if (b.service_type === 'transfer') row.transfers += 1; else row.tours += 1;
+      if (ehAluguel(b)) row.rentals += 1; else if (b.service_type === 'transfer') row.transfers += 1; else row.tours += 1;
       if (b.status_commercial === 'paid') row.revenue += amount;
       if (b.status_operational === 'completed') row.completed += 1;
     }
@@ -4103,6 +4120,8 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       ...STATUS.map(contar),
       semStatus(supabase.from('bookings').select('id', { count: 'exact', head: true })),
     ]);
+    // Filtro "Aluguel" num banco que ainda não tem esse tipo: lista vazia, não erro.
+    if (principal.error?.code === '22P02' && service_type === 'rental') return res.json({ data: [], total: 0, counts: { todos: 0 }, page: Number(page) });
     const { data, error, count } = principal;
     if (error) throw error;
 
@@ -4177,6 +4196,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
     const porTour = new Map((rTours.data || []).map((t) => [t.id, t]));
     const cotados = await nomesDasCotacoesDePasseio(supabase, idsTour.filter((id) => !porTour.has(id)));
     const porRota = new Map((rRotas.data || []).map((r) => [r.id, r]));
+    const alugados = await nomesDosAlugueis(supabase, linhas);
     const tamanhoDoGrupo = new Map();
     for (const b of rGrupos.data || []) {
       tamanhoDoGrupo.set(b.order_group_id, (tamanhoDoGrupo.get(b.order_group_id) || 0) + 1);
@@ -4189,7 +4209,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       return {
         ...b,
         users: byId.get(b.user_id) || null,
-        service_name: t?.name || cotados.get(b.service_id)
+        service_name: t?.name || cotados.get(b.service_id) || alugados.get(b.service_id)?.nome
           || (r ? `${r.origin_name} → ${r.destination_name}` : null)
           || (b.service_type === 'transfer' ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ') || null : null),
         // Passeio tem categoria própria; no translado, o "tipo de translado"
@@ -4201,6 +4221,7 @@ router.get('/bookings', requireAdmin, async (req, res, next) => {
       };
     });
 
+    await anexarPeriodoDoAluguel(supabase, enriched);
     res.json({ data: enriched, total: count || 0, counts, page: Number(page) });
   } catch (err) { next(err); }
 });

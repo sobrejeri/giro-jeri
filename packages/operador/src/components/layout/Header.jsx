@@ -23,6 +23,7 @@ const TITLES = {
   '/perfil':     'Meu Perfil',
   '/servicos':   'Serviços',
   '/precos':     'Preços',
+  '/aluguel':    'Aluguel',
   '/publicacoes': 'Publicações',
   '/caixa':      'Caixa',
   '/clientes':   'Clientes',

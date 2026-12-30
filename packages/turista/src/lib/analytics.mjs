@@ -3,7 +3,7 @@
 const KEY='turiva_analytics_consent_v1'
 export const ANALYTICS_CHOICE_EVENT='turiva:analytics-choice'
 const hosts=new Set(['turivabrasil.com','www.turivabrasil.com'])
-const publicPages=new Set(['/','/eventos','/jericoacoara','/prea','/passeios','/transfers','/passeio-personalizado','/estacionamento','/turiva'])
+const publicPages=new Set(['/','/eventos','/jericoacoara','/prea','/passeios','/transfers','/passeio-personalizado','/estacionamento','/aluguel','/turiva'])
 let configured=null
 let lastPage=null
 let active=false

@@ -1,10 +1,11 @@
 import {useEffect,useState} from 'react'
 import {useParams,Link,useNavigate} from 'react-router-dom'
 import {useTranslation} from 'react-i18next'
-import {useQueryClient} from '@tanstack/react-query'
+import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {AlertTriangle,CheckCircle2,Info} from 'lucide-react'
 import {api} from '../../lib/api'
 import {textoPct} from '../../lib/sinal'
+import {quandoBR} from '../../components/AluguelDaReserva'
 import {BOTAO_CHEIO,BOTAO_CLARO,CARTAO,COLUNA_UNICA_PC,CodigoPix,Contagem,Esperando,SeloPix,TopoCheckout,Valores,moeda as emReais} from './pecas'
 const moeda=c=>emReais(c/100)
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
@@ -63,7 +64,10 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
  },[bid,v?.estado])
  // Aberto por link direto (/checkout/sinal/…): a tela traz o próprio topo.
  const solto=!reserva&&!embutido
- const tela=c=>solto?<div className="min-h-screen"><TopoCheckout titulo={t('payment.title')} onVoltar={()=>navigate('/minhas-reservas')} passo={v?.estado==='aprovado'?4:3} largura="lg:max-w-[728px]"/><main className={'space-y-3 px-4 pb-10 pt-4 lg:pt-6 '+COLUNA_UNICA_PC}>{c}</main></div>:c
+ // Aluguel: mostra o veículo e o período, e o saldo é pago na entrega.
+ const {data:dela}=useQuery({queryKey:['booking',bid],queryFn:()=>api.getBooking(bid),enabled:solto&&!!bid,retry:1})
+ const alug=dela?.service_type==='rental'?dela.aluguel:null,onde=alug?'na entrega':'no embarque'
+ const tela=c=>solto?<div className="min-h-screen"><TopoCheckout titulo={t('payment.title')} onVoltar={()=>navigate('/minhas-reservas')} passo={dela?.service_type==='rental'?0:v?.estado==='aprovado'?4:3} largura="lg:max-w-[728px]"/><main className={'space-y-3 px-4 pb-10 pt-4 lg:pt-6 '+COLUNA_UNICA_PC}>{c}</main></div>:c
  const minhasReservas=<Link className="flex min-h-[44px] items-center justify-center text-[14px] font-semibold text-gray-700" to="/minhas-reservas">Minhas reservas</Link>
  if(!bid||v?.estado==='indisponivel')return tela(<section className={(embutido?'':CARTAO+' ')+'space-y-3 p-4'}>
   <h2 className="text-[16px] font-bold text-gray-900">Sinal indisponível para esta reserva</h2>
@@ -81,8 +85,8 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
    <p className="mt-0.5 text-[14px] text-emerald-900">Sua reserva está confirmada. Não pague novamente.</p>
   </div>
   <div className="space-y-4 p-4">
-   <Valores linhas={[{rotulo:'Você pagou',valor:moeda(v.sinal)},!tudo&&{rotulo:'Restante para pagar no embarque',valor:moeda(v.saldo)}]}/>
-   {tudo&&<p className="text-[14px] text-gray-700">Valor completo pago. Nada a pagar no embarque.</p>}
+   <Valores linhas={[{rotulo:'Você pagou',valor:moeda(v.sinal)},!tudo&&{rotulo:'Restante para pagar '+onde,valor:moeda(v.saldo)}]}/>
+   {tudo&&<p className="text-[14px] text-gray-700">Valor completo pago. Nada a pagar {onde}.</p>}
    <Link className={BOTAO_CHEIO} to={'/minhas-reservas/'+bid}>Ver minha reserva</Link>
   </div>
  </section>)
@@ -91,6 +95,10 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
  const pendente=v?.estado==='pendente'&&v.codigo
  const conferirAgora=(erro||['pendente','expirado','gerando'].includes(v?.estado))&&<button type="button" disabled={busy} onClick={()=>executar('conferir')} className={BOTAO_CLARO}>{busy?'Conferindo…':pendente?'Já paguei, conferir agora':'Conferir pagamento'}</button>
  return tela(<>
+ {alug&&<section className={CARTAO+' flex items-center gap-3 p-3.5'}>
+  {alug.veiculo?.foto&&<img src={alug.veiculo.foto} alt="" className="h-16 w-20 shrink-0 rounded-xl bg-gray-100 object-cover"/>}
+  <div className="min-w-0"><h2 className="truncate text-[15px] font-bold text-gray-900">{alug.veiculo?.nome}</h2><p className="text-[13px] leading-snug text-gray-700">Retirada: {quandoBR(alug.inicio)}<br/>Devolução: {quandoBR(alug.fim)}</p></div>
+ </section>}
  <section className={embutido?'':CARTAO}>
  {v&&<div className={embutido?'px-1 pb-4':'p-4'}>
   <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -101,8 +109,8 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
    </div>
    {pendente&&<Contagem ate={v.vence}/>}
   </div>
-  {tudo?<p className="mt-3 rounded-xl bg-gray-50 px-3.5 py-3 text-[14px] text-gray-700">Nada a pagar no embarque.</p>
-   :<Valores className="mt-3 rounded-xl bg-gray-50 px-3.5 py-3" linhas={[{rotulo:'Total da reserva',valor:moeda(v.total)},{rotulo:v.teste?'Saldo simulado':'Restante, pago no embarque',valor:moeda(v.saldo)}]}/>}
+  {tudo?<p className="mt-3 rounded-xl bg-gray-50 px-3.5 py-3 text-[14px] text-gray-700">Nada a pagar {onde}.</p>
+   :<Valores className="mt-3 rounded-xl bg-gray-50 px-3.5 py-3" linhas={[{rotulo:'Total da reserva',valor:moeda(v.total)},{rotulo:v.teste?'Saldo simulado':'Restante, pago '+onde,valor:moeda(v.saldo)}]}/>}
  </div>}
  <div className={'space-y-4 '+(embutido?'px-1':'p-4')+(v?' border-t border-gray-200'+(embutido?' pt-4':''):'')}>
  {v?.teste&&<p className="text-[13px] text-amber-800">Teste isolado · Pix real de R$ 1,00. Sem viagem. Saldo simulado.</p>}

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
+import { nomesDosAlugueis } from '../services/serviceDetails.js';
 
 export const reviewsRouter = Router();
 
@@ -57,6 +58,7 @@ reviewsRouter.get('/', async (req, res, next) => {
     const tourById  = new Map((toursRes.data || []).map((t) => [t.id, t]));
     const routeById = new Map((routesRes.data || []).map((r) => [r.id, r]));
 
+    const alugados = await nomesDosAlugueis(supabase, list);
     const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'Turista';
 
     res.json({
@@ -71,7 +73,7 @@ reviewsRouter.get('/', async (req, res, next) => {
           comment:       r.comment_text,
           created_at:    r.created_at,
           service_type:  r.service_type,
-          service_name:  r.service_type === 'tour'
+          service_name:  r.service_type === 'rental' ? alugados.get(r.service_id)?.nome || 'Aluguel' : r.service_type === 'tour'
             ? (tourById.get(r.service_id)?.name || 'Passeio')
             : route ? `${route.origin_name} → ${route.destination_name}` : 'Translado',
           author_name:   firstName(author?.full_name),

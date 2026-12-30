@@ -1,3 +1,4 @@
+import { useAlugueis } from '../lib/useAlugueis'
 import { useTaxaJeriAdmin, terceiraAba } from '../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { linkInterno } from '../lib/lojaAtual'
@@ -18,7 +19,7 @@ import {
   Star, Clock, Heart, ArrowRight, Compass, Car, Users,
   ShieldCheck, MapPin, CalendarCheck, Headphones, Lock, RefreshCcw,
   ChevronDown, Instagram, Send, Sparkles, HeartHandshake, Plane,
-  Sun, Search, Smartphone, Waves, Mountain, ParkingSquare, Route, Sunset, CarFront, MessageCircle,
+  Sun, Search, Smartphone, Waves, Mountain, KeyRound, ParkingSquare, Route, Sunset, CarFront, MessageCircle,
 } from 'lucide-react'
 import { waSupportLink } from '../lib/support'
 import { nomeDaCidade, nomeCurtoDaCidade, guiaDaCidade, tituloBannerRegional, imagemBannerRegional, etiquetaServico } from '../lib/homeRegional.mjs'
@@ -275,6 +276,7 @@ const CONFIANCA = [
 export default function HomeDesktop() {
   const taxaAdmin = useTaxaJeriAdmin()
   const thirdService = terceiraAba(taxaAdmin)
+  const { veiculos: alugueis } = useAlugueis()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { hash } = useLocation()
@@ -504,6 +506,9 @@ export default function HomeDesktop() {
           ))}
           {aceitaCotacao() && <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <Route size={17} /> {t('homePg.svcCustomTitle')}
+          </Link>}
+          {alugueis.length > 0 && <Link to="/aluguel" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+            <KeyRound size={17} /> {t('aluguelPg.aba')}
           </Link>}
           <Link to={thirdService} className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             {taxaAdmin ? <TaxaTicket size={17} className="shrink-0"/> : <ParkingSquare size={17}/>} {taxaAdmin ? t('taxaJeri.title') : t('homePg.svcParkingTitle')}

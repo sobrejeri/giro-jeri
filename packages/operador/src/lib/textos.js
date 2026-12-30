@@ -9,7 +9,9 @@ export const dataBR = (iso) => {
 /** 29/12/2026 às 14:00 */
 export const quandoBR = (dia, hora) => [dataBR(dia), hora ? String(hora).slice(0, 5) : ''].filter(Boolean).join(' às ')
 /** Nome do passeio ou da rota; sem ele, só o tipo. */
-export const nomeServico = (b) => b?.service_name || (b?.service_type === 'tour' ? 'Passeio' : 'Transfer')
+// O nome do tipo nos selos e cartões.
+export const tipoServico = (b) => (b?.service_type === 'tour' ? 'Passeio' : b?.service_type === 'rental' ? 'Aluguel' : 'Transfer')
+export const nomeServico = (b) => b?.service_name || (b?.service_type === 'tour' ? 'Passeio' : b?.service_type === 'rental' ? 'Aluguel' : 'Transfer')
 /** 88999990000 → (88) 99999-0000. Número de fora do Brasil fica como está. */
 export const telefoneBR = (v) => {
   const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')

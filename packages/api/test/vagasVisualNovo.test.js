@@ -8,6 +8,7 @@ import fs from 'node:fs'
 
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const vagas = ler('../../turista/src/pages/Estacionamento.jsx')
+const abasDaLojinha = ler('../../turista/src/components/AbasDaLojinha.jsx') // as abas são as mesmas em todas as telas da Lojinha
 const css = ler('../../turista/src/pages/ToursVisual2026.css')
 
 test('Vagas (celular) ganha o cabeçalho laranja e o cartão de cidade da Lojinha', () => {
@@ -20,9 +21,9 @@ test('Vagas (celular) ganha o cabeçalho laranja e o cartão de cidade da Lojinh
 })
 
 test('a aba ativa é Vagas', () => {
-  const abas = vagas.split('t2026-tabs')[1].split('t2026-parking-banner')[0]
-  const atual = abas.match(/<button className="[^"]*" aria-current="page">[\s\S]*?<\/button>/)?.[0] ?? ''
-  assert.match(atual, /spotsCrumb/)
+  assert.match(vagas, /<AbasDaLojinha atual="vagas" \/>/)
+  assert.match(abasDaLojinha, /\['vagas', [^\n]*spotsCrumb/)
+  assert.match(abasDaLojinha, /aria-current=\{id === atual \? 'page' : undefined\}/)
 })
 
 test('a lupa do cabeçalho leva até a busca da página (sem busca duplicada)', () => {
@@ -40,7 +41,7 @@ test('banner, busca, título e cards no padrão do visual novo', () => {
 
 test('barra inferior: Lojinha acesa e Descubra laranja também em Vagas', () => {
   const nav = ler('../../turista/src/components/layout/BottomNav.jsx')
-  assert.match(nav, /label: 'Lojinha', tambem: \['\/transfers', '\/estacionamento'\]/)
-  assert.match(nav, /<Aba to="\/passeios" icon=\{Store\} label="Lojinha" tambem=\{\['\/transfers', '\/estacionamento'\]\} \/>/)
+  assert.match(nav, /label: 'Lojinha', tambem: \['\/transfers', '\/estacionamento', '\/aluguel'\]/)
+  assert.match(nav, /<Aba to="\/passeios" icon=\{Store\} label="Lojinha" tambem=\{\['\/transfers', '\/estacionamento', '\/aluguel'\]\} \/>/)
   assert.match(nav, /\|\| pathname === '\/transfers' \|\| pathname === '\/estacionamento'/)
 })

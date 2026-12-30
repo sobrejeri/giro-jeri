@@ -4301,6 +4301,12 @@ function avisarAdminRecusa({ bookingId = null, code = null, valor = null, motivo
 export function notifyBookingPaid(booking, payment = null) {
   if (!booking || isPrivateOperatorFixture(booking.id)) return
   const sinal = payment?.sinal || null
+  // Aluguel tem os próprios textos: retirada, documentos, termo e devolução.
+  if (booking.service_type === 'rental') {
+    notifyAdminPaymentApproved(supabase, { booking, payment }).catch((err) => console.error('[whatsapp] aviso admin pagamento falhou:', err.message))
+    import('../services/avisosAluguel.js').then((m) => m.avisarAluguelPago(booking, sinal, { whatsappCliente: payment?.whatsappCliente })).catch((err) => console.error('[aluguel] avisos do pagamento falharam:', err.message))
+    return
+  }
   const parcial = sinal?.saldo > 0
   const saldo = parcial ? brl(sinal.saldo / 100) : null
 

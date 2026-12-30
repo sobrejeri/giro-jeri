@@ -12,6 +12,7 @@ import { modaisDesligados, servicosDosModais } from './modalidades.js';
 import { PESSOA, precosProprios, serve, veiculosComAEscolha } from './precosAgencia.js';
 import { cotacoesDesligadas, trechosDoGrupo } from './servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
+import { nomeDoTipo } from '../lib/tipoServico.js';
 import { filtrarCotacoesDaRegiao, regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, REGIAO_FORA } from './regionScope.js';
 
 const erro = (status, message) => Object.assign(new Error(message), { status, cliente: true });
@@ -267,7 +268,7 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
 // decide é o banco, na hora): por isso insiste e, se não der, avisa o admin. A
 // reserva já existe e já é da agência, então a compra nunca cai por isso.
 export async function marcarReservasDaLoja(reservas, operatorId, db = supabase, { avisar, espera = 400 } = {}) {
-  const linhas = (reservas || []).map((b) => ({ tipo: b.service_type === 'transfer' ? 'translado' : 'passeio', cotacao_id: b.id, operator_id: operatorId }));
+  const linhas = (reservas || []).map((b) => ({ tipo: nomeDoTipo(b.service_type), cotacao_id: b.id, operator_id: operatorId }));
   if (!linhas.length) return true;
   let erroFinal = null;
   for (let n = 0; n < 3; n++) {

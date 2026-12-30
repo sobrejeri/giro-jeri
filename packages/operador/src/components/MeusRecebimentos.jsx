@@ -1,8 +1,9 @@
+import { NomeDoTipo } from '../../../api/src/lib/tipoServico.js'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Wallet, Clock, CheckCircle2, Compass, Car } from 'lucide-react'
+import { Wallet, Clock, CheckCircle2, Compass, Car, KeyRound } from 'lucide-react'
 import { api } from '../lib/api'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 
@@ -154,7 +155,7 @@ export default function MeusRecebimentos() {
         ) : (
           <div className="divide-y divide-gray-50 border border-gray-100 rounded-xl overflow-hidden">
             {itens.map((i) => {
-              const Icone = i.service_type === 'transfer' ? Car : Compass
+              const Icone = i.service_type === 'rental' ? KeyRound : i.service_type === 'transfer' ? Car : Compass
               let quando = '—'
               if (i.service_date) {
                 try { quando = format(parseISO(i.service_date), "d 'de' MMM", { locale: ptBR }) } catch { /* data ruim não quebra a linha */ }
@@ -166,13 +167,13 @@ export default function MeusRecebimentos() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold text-gray-900 truncate">
-                      {i.service_name || (i.service_type === 'transfer' ? 'Translado' : 'Passeio')}
+                      {i.service_name || NomeDoTipo(i.service_type)}
                     </p>
                     <p className="text-[11px] text-gray-400 truncate">
                       {quando}
                       {i.service_time ? ` · ${i.service_time.slice(0, 5)}` : ''}
                       {i.booking_code ? ` · ${i.booking_code}` : ''}
-                      {' · '}{KIND_LABEL[i.kind] || i.kind}
+                      {' · '}{i.service_type === 'rental' && i.kind === 'embarque' ? 'Saldo na entrega' : KIND_LABEL[i.kind] || i.kind}
                     </p>
                   </div>
                   <div className="text-right shrink-0">

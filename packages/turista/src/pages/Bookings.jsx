@@ -1,3 +1,4 @@
+import { VALORES_ALUGUEL, periodoTexto, quandoBR } from '../components/AluguelDaReserva'
 import DevolucaoCliente from '../components/DevolucaoCliente'
 import FalhaAoCarregar from '../components/FalhaAoCarregar'
 import { pilotoEstacionamentoNoHistorico, reservasEstacionamentoDaAba } from '../lib/estacionamentoPilotoHistorico.mjs'
@@ -49,7 +50,7 @@ const VAGA_ENCERRADA = ['expired_no_payment', 'expired_no_answer', 'rejected', '
 
 const fmt = reais
 // "17 dez · 08:00 · 2 pessoas"
-const dadosDe = (x) => [['Data', fmtDate(x.service_date)], ['Horário', x.service_time?.slice(0, 5)], ['Pessoas', x.people_count ? String(x.people_count) : null]]
+const dadosDe = (x, t) => (x.aluguel && t ? [[t('aluguelPg.reserva.retirar'), quandoBR(x.aluguel.inicio)], [t('aluguelPg.reserva.periodo'), periodoTexto(t, x.aluguel)]] : [['Data', fmtDate(x.service_date)], ['Horário', x.service_time?.slice(0, 5)], ['Pessoas', x.people_count ? String(x.people_count) : null]])
 
 /* ── Overlay ────────────────────────────────────────────────────
  * Portal para o <body> + trava do scroll da página de trás.
@@ -109,9 +110,9 @@ function CancelDialog({ booking, onConfirm, onClose, loading, error }) {
 const sinalVisivel = (externo) => externo.estado === 'pendente' || externo.estado === 'confirmado'
 
 // Os valores do cartão saem da mesma conta do detalhe (lib/valoresDaReserva).
-function linhasDoCartao(t, valores, piloto = false) {
+function linhasDoCartao(t, valores, piloto = false, aluguel = false) {
   return linhasDeValor(valores).map((l) => ({
-    rotulo: piloto && l.chave === 'saldoDireto' ? 'Saldo demonstrativo' : t(`bookingDetailPg.values.${l.chave}`),
+    rotulo: piloto && l.chave === 'saldoDireto' ? 'Saldo demonstrativo' : t((aluguel && VALORES_ALUGUEL[l.chave]) || `bookingDetailPg.values.${l.chave}`),
     valor: l.centavos == null ? null : reais(l.centavos / 100), ok: l.ok,
   }))
 }
@@ -133,7 +134,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   const emAberto = !encerrada && status !== 'completed'
   const externo = useSinalExterno(booking.id, emAberto && (status === 'waiting_payment' || booking.payment_model === 'deposit'))
   const mostraSinal = emAberto && sinalVisivel(externo)
-  const isTour  = booking.service_type === 'tour'
+  const isTour  = booking.service_type === 'tour', ehAluguel = booking.service_type === 'rental'
 
   const route   = booking.pickup_place_name && booking.destination_place_name
     ? `${booking.pickup_place_name} → ${booking.destination_place_name}`
@@ -142,7 +143,7 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   // Nome real do serviço quando o backend consegue resolvê-lo; o código da
   // reserva vira a linha de apoio (identifica sem roubar o lugar do nome).
   const pilotoPix = isSinalPixPrivado(booking)
-  const categoria = isTour ? t('checkout.tour') : t('checkout.transfer')
+  const categoria = ehAluguel ? t('aluguelPg.reserva.tipo') : isTour ? t('checkout.tour') : t('checkout.transfer')
   const serviceName = pilotoPix ? 'Pix privado de teste' : (booking.service_name || route || categoria)
 
   const acoes = encerrada ? [] : [
@@ -161,12 +162,12 @@ function BookingCard({ booking, onCancel, onDetail, onPay, onReview, reviewed = 
   const linhas = encerrada ? [] : linhasDoCartao(t, {
     saldoWhats: booking.saldo_whatsapp, externo: mostraSinal ? externo : { estado: 'interno' },
     plano: !pilotoPix && booking.sinal && sinalEmAberto(booking) ? { sinal: booking.sinal.sinal_centavos, saldo: booking.sinal.saldo_centavos, pago: true } : null,
-  }, doTestePeloWhats(booking.booking_code))
+  }, doTestePeloWhats(booking.booking_code), ehAluguel)
   return (
     <CartaoReserva onAbrir={() => (pilotoPix ? onPay?.(booking) : onDetail?.(booking.id))}
       tom={TOM_DO_STATUS[status]} IconeSituacao={status === 'expired' ? Clock : undefined}
       situacao={mostraSinal ? (externo.estado === 'confirmado' ? 'Sinal confirmado' : 'Sinal pendente') : t(`bookings.status.${status}`)} codigo={booking.booking_code}
-      foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada} tipo={categoria} titulo={serviceName} dados={dadosDe(booking)}
+      foto={booking.cover_image_url} Icone={isTour ? Compass : Car} apagado={encerrada} tipo={categoria} titulo={serviceName} dados={dadosDe(booking, t)}
       linhas={linhas} rotuloValor={pilotoPix ? 'Sinal de teste' : rotuloDoTotal(status, booking)} valor={fmt(pilotoPix ? 1 : booking.total_amount)} acoes={acoes}>
       {status === 'cancelled' && <DevolucaoCliente devolucao={booking.devolucao} />}
       {groupSize >= 2 && status === 'waiting_payment' && <p className="flex items-start gap-1.5 text-[13px] leading-snug text-gray-600"><Package size={15} className="mt-px shrink-0 text-brand" /> Faz parte de um pedido com {groupSize} serviços: dá para pagar todos juntos.</p>}
@@ -925,6 +926,7 @@ export default function Bookings() {
       navigate(`/piloto-pix?reserva=${encodeURIComponent(booking.id)}`)
       return
     }
+    if (booking.service_type === 'rental') { navigate(`/checkout/sinal/${booking.id}`); return }
     let dateStr = '—'
     if (booking.service_date) {
       try { dateStr = format(new Date(booking.service_date + 'T00:00:00'), "d MMM", { locale: ptBR }) } catch {}

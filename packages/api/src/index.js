@@ -47,6 +47,7 @@ import { createAjudaRouter } from './routes/ajuda.js';
 import { criarOrcamentoGroq } from './services/ajudaChat.js';
 import { createAssistenteRouter } from './routes/assistente.js';
 import parkingRoutes   from './routes/parking.js';
+import { aluguelPublico } from './routes/aluguel.js';
 import marketingRoutes from './routes/marketing.js';
 import { regionsRouter } from './routes/regions.js';
 import { seasonsRouter } from './routes/seasons.js';
@@ -278,6 +279,7 @@ app.use('/api/taxa-consulta', createTaxaConsultaRouter({authenticate,requireAdmi
 const orcamentoGroq = criarOrcamentoGroq();
 app.use('/api/ajuda', createAjudaRouter({ authenticate, orcamento: orcamentoGroq })); // chat da agência sobre o painel; desligado sem GROQ_API_KEY
 app.use('/api/assistente', createAssistenteRouter({ authenticate, orcamento: orcamentoGroq })); // assistente do cliente no site; só Admin até ASSISTENTE_CLIENTE=true
+app.use('/api/aluguel',   aluguelPublico);    // aluguel de veículos por hora ou diária
 app.use('/api/parking',   parkingRoutes);     // estacionamento (vertical própria)
 app.use('/api/marketing', marketingRoutes);   // feed de catálogo p/ anúncios (público)
 

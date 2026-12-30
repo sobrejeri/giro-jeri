@@ -71,6 +71,25 @@ export async function fotosDosVeiculos(supabase, bookingIds) {
   return fotos;
 }
 
+// Modelos de aluguel: Map(id → { nome, foto }). Sem a tabela (SQL pendente), vazio.
+export async function nomesDosAlugueis(supabase, reservas) {
+  const nomes = new Map(), ids = [...new Set((reservas || []).filter((b) => b?.service_type === 'rental' && b.service_id).map((b) => b.service_id))];
+  if (!ids.length) return nomes;
+  const { data, error } = await supabase.from('aluguel_modelos').select('id, nome, fotos').in('id', ids);
+  if (error) console.error('[serviceDetails] aluguel:', error.message);
+  for (const v of data || []) nomes.set(v.id, { nome: v.nome, foto: v.fotos?.[0] || null });
+  return nomes;
+}
+
+// Na lista, o aluguel mostra por quanto tempo e até quando: { unidade, quantidade, inicio, fim }.
+export async function anexarPeriodoDoAluguel(supabase, reservas) {
+  const porId = new Map((reservas || []).filter((b) => b?.service_type === 'rental').map((b) => [b.id, b]));
+  if (!porId.size) return;
+  const { data, error } = await supabase.from('aluguel_reservas').select('booking_id, unidade, quantidade, inicio, fim').in('booking_id', [...porId.keys()]);
+  if (error) console.error('[serviceDetails] período do aluguel:', error.message);
+  for (const { booking_id, ...periodo } of data || []) porId.get(booking_id).aluguel = periodo;
+}
+
 // Anexa { service_name, service_description, service_duration_hours } a cada
 // reserva da lista. `service_id` aponta para tours OU transfer_routes conforme
 // o service_type.
@@ -79,7 +98,7 @@ export async function attachServiceDetails(supabase, bookings) {
   if (list.length === 0) return list;
 
   const tourIds = [...new Set(list.filter((b) => b.service_type === 'tour' && b.service_id).map((b) => b.service_id))];
-  const routeIds = [...new Set(list.filter((b) => b.service_type !== 'tour' && b.service_id).map((b) => b.service_id))];
+  const routeIds = [...new Set(list.filter((b) => b.service_type === 'transfer' && b.service_id).map((b) => b.service_id))];
   const byId = new Map();
 
   try {
@@ -99,6 +118,7 @@ export async function attachServiceDetails(supabase, bookings) {
         byId.set(id, { service_name: nome, service_description: null, service_duration_hours: null });
       }
     }
+    for (const [id, v] of await nomesDosAlugueis(supabase, list)) byId.set(id, { service_name: v.nome, service_description: null, service_duration_hours: null });
     if (routeIds.length) {
       const { data } = await supabase
         .from('transfer_routes')
@@ -121,7 +141,7 @@ export async function attachServiceDetails(supabase, bookings) {
     const extra = byId.get(b.service_id);
     if (extra) return { ...b, ...extra };
     // Transfer sem rota tabelada (cotação personalizada): usa origem → destino.
-    const rota = b.service_type !== 'tour'
+    const rota = b.service_type === 'transfer'
       ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ')
       : null;
     return { ...b, service_name: rota || null, service_description: null, service_duration_hours: null };

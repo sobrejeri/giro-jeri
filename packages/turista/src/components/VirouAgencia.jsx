@@ -14,7 +14,7 @@ const AVISO = 'giro_virou_agencia'
 const guardar = (id) => { try { if (id) localStorage.setItem(AVISO, id); else localStorage.removeItem(AVISO) } catch { /* sem espaço */ } }
 const guardado = (id) => { try { return !!id && localStorage.getItem(AVISO) === id } catch { return false } }
 // Pagamento e reserva em andamento não são interrompidos.
-const OCUPADO = /^\/(checkout|minhas-reservas|estacionamento\/|piloto|login|cadastro|redefinir-senha)/
+const OCUPADO = /^\/(checkout|minhas-reservas|estacionamento\/|aluguel\/|piloto|login|cadastro|redefinir-senha)/
 
 export default function VirouAgencia() {
   const { user, token, refresh, logout } = useAuth(), { pathname } = useLocation()

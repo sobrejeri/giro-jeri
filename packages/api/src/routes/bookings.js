@@ -14,6 +14,7 @@ import { comSinal } from '../services/sinal.js';
 import { protegerPartesReserva } from '../services/contatoCotacao.js';
 import { comVendedor } from '../services/vendedores.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
+import { ehAluguel, nomeDoTipo } from '../lib/tipoServico.js';
 import {
   calculatePrivateTour,
   calculateSharedTour,
@@ -29,13 +30,14 @@ import { onPaymentApproved, getOperatorMp } from './payments.js';
 import { checkQuoteOnly } from '../services/sobCotacao.js';
 import { MERCADO } from '../services/precoDeMercado.js';
 
-const serviceLabelBk = (t) => (t === 'transfer' ? 'translado' : 'passeio');
+const serviceLabelBk = nomeDoTipo;
 
 import { isHomologationBooking, isPrivateOperatorFixture } from '../services/homologationBookings.js';
 import { managedTransferOwnerPin } from '../services/transferFleetCompletion.js';
 
 import { MAX_STORED_PASSENGERS, enforceLegacyPassengerLimit } from '../services/bookingPassengerCount.js';
-import { nomesDasCotacoesDePasseio, fotosDasCotacoes, fotosDosVeiculos } from '../services/serviceDetails.js';
+import { nomesDasCotacoesDePasseio, nomesDosAlugueis, anexarPeriodoDoAluguel, fotosDasCotacoes, fotosDosVeiculos } from '../services/serviceDetails.js';
+import { aluguelDaReserva } from '../services/aluguel.js';
 import { createOsHandler, osLiberadaAoCliente } from './os.js';
 import { embarqueDaReserva } from '../services/embarque.js';
 
@@ -410,6 +412,7 @@ async function enrichServiceInfo(bookings) {
     }
   }
 
+  for (const [id, v] of await nomesDosAlugueis(supabase, bookings)) info.set(id, { name: v.nome, cover: v.foto });
   const fotosCotadas = await fotosDasCotacoes(supabase, 'transfer', routeIds.filter(x => !info.has(x)));
 
   for (const b of bookings) {
@@ -501,6 +504,7 @@ router.get('/', authenticate, async (req, res, next) => {
 
     await enrichServiceInfo(data || []).catch(() => {});
     await anexarSinal(data || []).catch(() => {});
+    await anexarPeriodoDoAluguel(supabase, data || []);
     await comSinal(data || []).catch((e) => console.error('[sinal] reservas:', e?.message));
     await anexarDevolucaoCliente(supabase, data || []).catch(e => console.error('[devolução cliente]', e.code || 'indisponível'));
     const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
@@ -738,6 +742,8 @@ router.get('/:id', authenticate, async (req, res, next) => {
     // Local definido no cadastro: a tela mostra a orientação e o mapa.
     const embarque = await embarqueDaReserva(data);
     if (embarque) data.embarque = embarque;
+    // Aluguel: período, termo de responsabilidade, código de entrega e devolução.
+    if (ehAluguel(data)) data.aluguel = await aluguelDaReserva(data, { cliente: data.user_id === req.user.id });
 
     // O aceite já atribui operator_id, mas ainda não confirma a Taxa de Reserva.
     // Tanto na loja própria quanto no site oficial o contato fica fechado.

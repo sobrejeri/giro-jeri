@@ -11,7 +11,7 @@ import { semVinculoNoBanco } from '../lib/vinculoEmpresa.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import { montarDesempenho } from '../services/desempenhoEquipe.js';
 import { CAMPOS_EXTERNA, semTabelaExterna } from './externalBookings.js';
-import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { nomesDasCotacoesDePasseio, nomesDosAlugueis } from '../services/serviceDetails.js';
 
 const router = Router();
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,7 +25,7 @@ function periodoPadrao() {
 }
 
 async function nomesDosServicos(reservas) {
-  const ids = (tipo) => [...new Set(reservas.filter((b) => (b.service_type === 'tour') === tipo && b.service_id).map((b) => b.service_id))];
+  const ids = (tour) => [...new Set(reservas.filter((b) => b.service_type === (tour ? 'tour' : 'transfer') && b.service_id).map((b) => b.service_id))];
   const nomes = new Map();
   const [tours, rotas] = await Promise.all([
     ids(true).length ? supabase.from('tours').select('id, name').in('id', ids(true)) : { data: [] },
@@ -34,10 +34,11 @@ async function nomesDosServicos(reservas) {
   for (const t of tours.data || []) nomes.set(t.id, t.name);
   for (const [id, nome] of await nomesDasCotacoesDePasseio(supabase, ids(true).filter((x) => !nomes.has(x)))) nomes.set(id, nome);
   for (const r of rotas.data || []) nomes.set(r.id, `${r.origin_name} → ${r.destination_name}`);
+  for (const [id, v] of await nomesDosAlugueis(supabase, reservas)) nomes.set(id, v.nome);
   return reservas.map((b) => ({
     ...b,
     service_name: nomes.get(b.service_id)
-      || (b.service_type !== 'tour' ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ') || null : null),
+      || (b.service_type === 'transfer' ? [b.origin_text, b.destination_text].filter(Boolean).join(' → ') || null : null),
   }));
 }
 

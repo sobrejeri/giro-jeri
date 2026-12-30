@@ -28,6 +28,8 @@ import ToursVisualSwitcher from './pages/ToursVisualSwitcher'
 import TourDetail      from './pages/TourDetail'
 import Transfers       from './pages/Transfers'
 import PasseioPersonalizado from './pages/PasseioPersonalizado'
+import Aluguel               from './pages/Aluguel'
+import AluguelDetalhe        from './pages/AluguelDetalhe'
 import Estacionamento        from './pages/Estacionamento'
 import EstacionamentoDisponibilidade from './components/EstacionamentoDisponibilidade'
 import EstacionamentoDetalhe from './pages/EstacionamentoDetalhe'
@@ -203,6 +205,8 @@ export default function App() {
         <Route path="passeios/:id"        element={<TourDetail />} />
         <Route path="transfers"           element={<Transfers />} />
         {TAXA_JERI_HML && <Route path="taxa-turismo" element={<TaxaAdminRoute />} />}
+        <Route path="aluguel"             element={<Aluguel />} />
+        <Route path="aluguel/:id"         element={<AluguelDetalhe />} />
         <Route path="estacionamento" element={<EstacionamentoDisponibilidade><Estacionamento /></EstacionamentoDisponibilidade>} />
         <Route path="estacionamento/piloto-cartao" element={<PrivateRoute><EstacionamentoPilotoCartao /></PrivateRoute>} />
         <Route path="estacionamento/:id"  element={<EstacionamentoDisponibilidade><EstacionamentoDetalhe /></EstacionamentoDisponibilidade>} />

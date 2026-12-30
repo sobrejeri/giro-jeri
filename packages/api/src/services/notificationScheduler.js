@@ -138,7 +138,7 @@ async function runServiceReminders() {
     if (diff <= 0 || diff > JANELA_AVISO) continue
 
     const hhmm  = String(b.service_time).slice(0, 5)
-    const label = b.service_type === 'tour' ? 'passeio' : 'transfer'
+    const label = b.service_type === 'tour' ? 'passeio' : b.service_type === 'rental' ? 'aluguel' : 'transfer'
 
     // Cliente
     if (b.user_id && await claim(b.user_id, 'service_soon', b.id)) {
@@ -153,7 +153,7 @@ async function runServiceReminders() {
       await notifyUser({
         userId: b.operator_id, bookingId: b.id, templateKey: 'service_soon',
         title: 'Serviço em breve ⏰',
-        body: `${label === 'passeio' ? 'Passeio' : 'Transfer'} ${b.booking_code} às ${hhmm}. Prepare o embarque.`,
+        body: label === 'aluguel' ? `Aluguel ${b.booking_code}: o cliente retira às ${hhmm}. Deixe o veículo pronto.` : `${label === 'passeio' ? 'Passeio' : 'Transfer'} ${b.booking_code} às ${hhmm}. Prepare o embarque.`,
       })
     }
   }
@@ -223,6 +223,9 @@ async function tick() {
   try { await runParkingDeadlines() } catch (e) { console.error('[scheduler] parking-deadlines:', e.message) }
   // Reservas de passeio/translado NÃO PAGAS cuja data já passou → Canceladas.
   try { await cancelExpiredUnpaidBookings() } catch (e) { console.error('[scheduler] booking-date-expiry:', e.message) }
+  // Aluguel: prazo do sinal vencido solta o veículo; devolução chegando ou atrasada avisa.
+  try { const m = await import('./aluguel.js'); await m.encerrarVencidos() } catch (e) { console.error('[scheduler] aluguel-prazos:', e.message) }
+  try { const m = await import('./avisosAluguel.js'); await m.lembrarDevolucoes({ jaFoi: claim }) } catch (e) { console.error('[scheduler] aluguel-devolucoes:', e.message) }
   try { await runServiceReminders() } catch (e) { console.error('[scheduler] service-soon:', e.message) }
   try { await runCartReminders() } catch (e) { console.error('[scheduler] cart:', e.message) }
   try { await runCartPending() } catch (e) { console.error('[scheduler] cart-pending:', e.message) }

@@ -44,7 +44,7 @@ export async function sinalDaCasa(db = supabase) {
 /** Põe `sinal_pct` em cada reserva: é o que o cliente paga no Pix para confirmar. */
 export async function comSinal(reservas, db = supabase) {
   if (!await sinalLivre(db)) return anexarPctDoSinal(reservas, db);
-  const mapa = await emLotes((reservas || []).filter((b) => ['tour', 'transfer'].includes(b?.service_type)).map((b) => b.id), (p_ids) => db.rpc('turiva_sinais_das_reservas', { p_ids }));
+  const mapa = await emLotes((reservas || []).filter((b) => ['tour', 'transfer', 'rental'].includes(b?.service_type)).map((b) => b.id), (p_ids) => db.rpc('turiva_sinais_das_reservas', { p_ids }));
   for (const b of reservas || []) if (mapa.has(b?.id)) b.sinal_pct = mapa.get(b.id);
   return reservas;
 }

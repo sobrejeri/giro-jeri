@@ -106,7 +106,7 @@ export default function Layout() {
   }, [navOpen, restrito, podeConcluir, pathname])
   if (cobrir && !podeConcluir) {
     return <BloqueioMensalidade m={m} conferindo={mensalidade.isFetching} onConferir={() => mensalidade.refetch()}
-      onConcluir={() => { setConcluindo(true); navigate(m.abertos.reservas ? '/dashboard' : '/caixa?aba=extrato', { replace: true }) }} />
+      onConcluir={() => { setConcluindo(true); navigate(m.abertos.reservas ? (m.abertos.alugueis === m.abertos.reservas ? '/aluguel' : '/dashboard') : '/caixa?aba=extrato', { replace: true }) }} />
   }
   if (vendedor && !telaDoVendedor(pathname)) return <Navigate to="/dashboard" replace />
   if (cobrir && !TELAS_CONCLUIR.includes(pathname) && !pathname.startsWith('/manual/')) return <Navigate to="/dashboard" replace />

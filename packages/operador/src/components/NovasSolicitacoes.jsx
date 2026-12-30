@@ -12,7 +12,7 @@ import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
 import { useAgoraCotacoes } from '../lib/useAgoraCotacoes'
 import { prioridade } from '../lib/servicoProprio'
-import { pessoas as nPessoas } from '../lib/textos'
+import { pessoas as nPessoas, tipoServico } from '../lib/textos'
 import { useCarrossel } from '../lib/useCarrossel'
 import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
@@ -78,10 +78,11 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     try {
       const r = await (leg ? api.acceptLeg(b.leg_id) : api.acceptBooking(b.id))
       setSaindo((s) => new Set(s).add(c.id))
-      setAviso({ ok: true, texto: textoAceite(r, 'Aceita! Foi para Ativas — aguardando o cliente pagar.') })
+      setAviso({ ok: true, texto: r?.aluguel ? 'Aceito! O aluguel está na aba Aluguel, esperando o cliente pagar o sinal.' : textoAceite(r, 'Aceita! Foi para Ativas — aguardando o cliente pagar.') })
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
       qc.invalidateQueries({ queryKey: ['operational'] })
       qc.invalidateQueries({ queryKey: ['fila'] })
+      if (r?.aluguel) qc.invalidateQueries({ queryKey: ['aluguel-agencia'] })
     } catch (e) {
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
       setAviso({ ok: false, texto: /já foi aceita/i.test(e.message || '') && !c.fila ? 'Outra agência aceitou antes de você.' : (e.message || 'Não foi possível aceitar.') })
@@ -162,12 +163,12 @@ function Reserva({ b, agora }) {
   const pessoas = leg ? b.pax_count : b.people_count
   const p = prazo(b.acceptance_expires_at, agora)
   return <div className="mt-1.5">
-    <p className="truncate text-[15px] font-bold">{b.service_name || b.vehicle_name || (b.service_type === 'tour' ? 'Passeio' : 'Transfer')}</p>
+    <p className="truncate text-[15px] font-bold">{b.service_name || b.vehicle_name || tipoServico(b)}</p>
     <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-white/85">
       <span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(b.service_date, b.service_time) || '—'}</span>
       {pessoas ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(pessoas)}</span> : null}
     </p>
-    {b.veiculos_pedidos && <p className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold"><Car size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.veiculos_pedidos}</span></p>}
+    {b.veiculos_pedidos && <p className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold"><Car size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.aluguel ? `Aluguel · ${b.veiculos_pedidos}` : b.veiculos_pedidos}</span></p>}
     {b.origin_text && <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-white/85"><MapPin size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.origin_text}{b.destination_text ? ` → ${b.destination_text}` : ''}</span></p>}
     {b.prioridade_ate && !b.fila?.minha && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora, b.empate)}</p>}
     {p && !b.fila?.minha && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}

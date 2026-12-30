@@ -12,7 +12,7 @@ export default function BottomNav() {
   const { pathname, search } = useLocation()
   // Visual novo da Lojinha (e de Translados e Vagas, abas dela): Descubra em laranja.
   const turivaVisualPreview = (pathname === '/passeios' && readToursVisualPreview(search).isNew)
-    || pathname === '/transfers' || pathname === '/estacionamento' || pathname === '/taxa-turismo'
+    || pathname === '/transfers' || pathname === '/estacionamento' || pathname.startsWith('/aluguel') || pathname === '/taxa-turismo'
   const { t }        = useTranslation()
   const { user }     = useAuth()
 
@@ -111,7 +111,7 @@ export default function BottomNav() {
     return (
       <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white z-50 border-t border-gray-100 lg:hidden">
         <div className="flex items-end justify-around px-2 pt-1.5 pb-2">
-          <Aba to="/passeios" icon={Store} label="Lojinha" tambem={['/transfers', '/estacionamento']} />
+          <Aba to="/passeios" icon={Store} label="Lojinha" tambem={['/transfers', '/estacionamento', '/aluguel']} />
           <Aba to="/eventos" icon={Sparkles} label={t('nav.events')} />
 
           {FabPublicar}
@@ -128,7 +128,7 @@ export default function BottomNav() {
   // publica — o botão do meio abre a Descubra, não o compositor de "Publicar".
   const LADO_ESQ = [
     // Translados e Vagas são abas DENTRO da Lojinha: a Lojinha continua acesa.
-    { to: '/passeios',  icon: Store,     label: 'Lojinha', tambem: ['/transfers', '/estacionamento'] },
+    { to: '/passeios',  icon: Store,     label: 'Lojinha', tambem: ['/transfers', '/estacionamento', '/aluguel'] },
     { to: '/afiliado',  icon: Megaphone, label: 'Afiliado' },
   ]
   const LADO_DIR = [

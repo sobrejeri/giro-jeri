@@ -36,7 +36,7 @@ export default function ReviewSheet({ booking, nota = 0, onClose, onDone }) {
   })
 
   const serviceName = booking.service_name
-    || (booking.service_type === 'tour' ? 'Passeio' : 'Transfer') + ' · ' + booking.booking_code
+    || ({ tour: 'Passeio', rental: 'Aluguel' }[booking.service_type] || 'Transfer') + ' · ' + booking.booking_code
 
   return (
     <Overlay>

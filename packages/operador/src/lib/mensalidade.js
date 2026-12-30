@@ -15,7 +15,7 @@ export function contador(m) {
 export const linkZap = (tel, texto = '') => { const n = String(tel || '').replace(/\D/g, ''); return n ? `https://wa.me/${n.length <= 11 ? '55' + n : n}${texto ? '?text=' + encodeURIComponent(texto) : ''}` : null }
 
 // Mensalidade vencida: as telas usadas para concluir o que já foi assumido.
-export const TELAS_CONCLUIR = ['/dashboard', '/caixa', '/financeiro', '/manual']
+export const TELAS_CONCLUIR = ['/dashboard', '/caixa', '/aluguel', '/financeiro', '/manual']
 
 // ── Planos ──────────────────────────────────────────────
 // A comissão vem do servidor ({ min, max, categorias }), do jeito que o admin

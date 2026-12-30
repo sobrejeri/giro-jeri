@@ -436,6 +436,7 @@ function RankingOperadores() {
 
   const operators = data?.operators || []
   const totals    = data?.totals
+  const comAluguel = operators.some((o) => o.rentals > 0)
   const sorted    = [...operators].sort((a, b) => (Number(b[sortBy]) || 0) - (Number(a[sortBy]) || 0))
   const maxVal    = Math.max(1, ...sorted.map((o) => Number(o[sortBy]) || 0))
 
@@ -444,6 +445,7 @@ function RankingOperadores() {
     { key: 'net',        label: 'Repasse',      money: true },
     { key: 'tours',      label: 'Passeios'      },
     { key: 'transfers',  label: 'Transfers'     },
+    ...(comAluguel ? [{ key: 'rentals', label: 'Aluguéis' }] : []),
     { key: 'total',      label: 'Total'         },
     { key: 'completed',  label: 'Concluídas'    },
     { key: 'ticket_avg', label: 'Ticket médio', money: true },
@@ -538,6 +540,7 @@ function RankingOperadores() {
                     </td>
                     <td className="py-2.5 px-2 text-center text-gray-300">{o.tours}</td>
                     <td className="py-2.5 px-2 text-center text-gray-300">{o.transfers}</td>
+                    {comAluguel && <td className="py-2.5 px-2 text-center text-gray-300">{o.rentals || 0}</td>}
                     <td className="py-2.5 px-2 text-center text-gray-300">{o.total}</td>
                     <td className="py-2.5 px-2 text-center text-gray-400">{o.completed}</td>
                     <td className="py-2.5 px-2 text-right text-gray-300 whitespace-nowrap">{fmt(o.ticket_avg)}</td>
@@ -555,6 +558,7 @@ function RankingOperadores() {
                     </td>
                     <td className="py-2.5 px-2 text-center">{totals.tours}</td>
                     <td className="py-2.5 px-2 text-center">{totals.transfers}</td>
+                    {comAluguel && <td className="py-2.5 px-2 text-center">{sorted.reduce((t, o) => t + (o.rentals || 0), 0)}</td>}
                     <td className="py-2.5 px-2 text-center">{totals.total}</td>
                     <td className="py-2.5 px-2 text-center">—</td>
                     <td className="py-2.5 px-2 text-right">—</td>

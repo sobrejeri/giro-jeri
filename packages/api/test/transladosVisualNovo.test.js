@@ -10,6 +10,7 @@ import fs from 'node:fs'
 
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const transfers = ler('../../turista/src/pages/Transfers.jsx')
+const abasDaLojinha = ler('../../turista/src/components/AbasDaLojinha.jsx') // as abas são as mesmas em todas as telas da Lojinha
 const css = ler('../../turista/src/pages/ToursVisual2026.css')
 
 test('Translados (celular) usa o cabeçalho laranja, o cartão de cidade e as abas da Lojinha', () => {
@@ -17,9 +18,11 @@ test('Translados (celular) usa o cabeçalho laranja, o cartão de cidade e as ab
   assert.match(transfers, /<div className="t2026-header /)
   assert.match(transfers, /className="t2026-location [^"]*"/)
   assert.match(transfers, /onClick=\{openPicker\}/, 'o cartão troca a cidade, como a faixa antiga')
-  assert.match(transfers, /<div className="t2026-tabs [^"]*" data-taxa=\{taxaAdmin \? 'sim' : undefined\}>/)
+  assert.match(transfers, /<AbasDaLojinha atual="transfers" \/>/)
+  assert.match(abasDaLojinha, /<div className="t2026-tabs [^"]*" data-taxa=\{taxa \|\| comAluguel \? 'sim' : undefined\}/)
   assert.match(css, /\.t2026-tabs\[data-taxa\] > button \{\s*flex: 1 1 auto;/, 'cada aba ocupa o que o nome pede')
-  assert.match(transfers, /TaxaTicket size=\{15\} className="shrink-0"/)
+  assert.match(abasDaLojinha, /taxa \? TaxaTicket : ParkingSquare/)
+  assert.match(abasDaLojinha, /<Icone size=\{15\} className="shrink-0"/)
   assert.match(transfers, /<div className="t2026-mode /)
   assert.match(transfers, /import '\.\/ToursVisual2026\.css'/)
 })
@@ -27,10 +30,9 @@ test('Translados (celular) usa o cabeçalho laranja, o cartão de cidade e as ab
 test('a aba ativa é a da tela atual (não mais "a primeira")', () => {
   assert.match(css, /\.t2026-tabs > button\[aria-current="page"\]/)
   assert.doesNotMatch(css, /\.t2026-tabs > button:first-child/)
-  const abas = transfers.split('t2026-tabs')[1].split('t2026-mode')[0]
-  const atual = abas.match(/aria-current="page"[\s\S]*?<\/button>/)?.[0] ?? ''
-  // O rótulo agora vem do i18n (Translados / Transfers / Traslados).
-  assert.match(atual, /Translados|t\('estacionamentoPg\.list\.tabTransfers'\)/, 'em Translados quem fica laranja é Translados')
+  assert.match(abasDaLojinha, /aria-current=\{id === atual \? 'page' : undefined\}/)
+  // O rótulo vem do i18n (Translados / Transfers / Traslados).
+  assert.match(abasDaLojinha, /\['transfers', '\/transfers', Car, t\('estacionamentoPg\.list\.tabTransfers'\)\]/, 'em Translados quem fica laranja é Translados')
 })
 
 test('o ícone do "Translado personalizado" não encolhe até virar um ponto', () => {

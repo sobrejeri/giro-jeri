@@ -10,6 +10,7 @@ import MinhaLoja from './pages/MinhaLoja'
 import MeuPlano from './pages/MeuPlano'
 import Manual from './pages/Manual'
 import Servicos from './pages/Servicos'
+import Aluguel from './pages/Aluguel'
 import Precos from './pages/Precos'
 import PdvCaixa from './pages/PdvCaixa'
 import PdvClientes from './pages/PdvClientes'
@@ -143,6 +144,7 @@ export default function App() {
         <Route path="servicos"   element={<Servicos />} />
         <Route path="catalogo"   element={<ParaServicos />} />
         <Route path="precos"     element={<Precos />} />
+        <Route path="aluguel"    element={<SoAgencia><Aluguel /></SoAgencia>} />
         <Route path="veiculos"   element={<Navigate to="/servicos#veiculos" replace />} />
         <Route path="financeiro" element={<PorConta agencia={Financeiro} vendedor={MinhasVendas} />} />
         <Route path="passeios"   element={<Navigate to="/servicos#passeios" replace />} />

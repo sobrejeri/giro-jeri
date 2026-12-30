@@ -17,7 +17,7 @@ import { verifyOsToken } from '../lib/osToken.js';
 import { vendedorDoAtendimento } from '../services/vendedorDoAtendimento.js';
 
 /** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
-export const osLiberadaAoCliente = (b) => b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
+export const osLiberadaAoCliente = (b) => b?.service_type !== 'rental' && b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
 
 // Logo da agência no PDF: só do nosso armazenamento, pequeno e sem segurar o
 // download. Sem ele, o cabeçalho sai com as iniciais.

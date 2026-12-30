@@ -65,6 +65,7 @@ const CONCLUIR = [
   `PATCH /api/operator/driver-payouts/${ID}`,
   `PATCH /api/operator/external-bookings/${ID}`,
   `POST /api/admin/operational/${ID}/(assign|os-link|fleet-dispatch)`,
+  `POST /api/operator/aluguel/reservas/${ID}/(entregar|devolver)`,
   `PATCH /api/bookings/${ID}/status`,
   `POST /api/bookings/${ID}/controle-sinal`,
   `PATCH /api/operator/pdv/movimentos/${ID}`,
