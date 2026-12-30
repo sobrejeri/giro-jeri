@@ -4,7 +4,7 @@ import { Navigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
-  Megaphone, Copy, Check, Loader2, Wallet, Clock, Sparkles, Share2, TrendingUp, KeyRound, AlertTriangle,
+  Megaphone, Copy, Check, Loader2, Wallet, Clock, Sparkles, Share2, TrendingUp, KeyRound, AlertTriangle, CalendarCheck,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
@@ -196,8 +196,8 @@ function DailyChart({ days }) {
 
 // Página do programa de afiliados "DIVULGOU, GANHOU": qualquer usuário logado
 // ativa o próprio link com 1 toque, compartilha no WhatsApp e acompanha as
-// comissões (% do Admin sobre reservas pagas de quem ele indicou; repasse manual
-// via PIX em até 7 dias). O próprio link/código não vale para o dono.
+// comissões (% do Admin sobre reservas pagas de quem ele indicou; PIX nos dias 5
+// e 20, só de serviço concluído). O próprio link/código não vale para o dono.
 export default function Affiliate() {
   const { t, i18n } = useTranslation()
   const { token } = useAuth()
@@ -416,6 +416,17 @@ export default function Affiliate() {
               </div>
             </div>
 
+            {data?.pagamento?.dia && (
+              <div className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center gap-3">
+                <span className="w-10 h-10 rounded-full bg-brand/10 text-brand flex items-center justify-center shrink-0"><CalendarCheck size={18} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-gray-900">{t('affiliatePg.nextPayment', { date: format(new Date(`${data.pagamento.dia}T12:00:00`), 'dd/MM') })}</p>
+                  <p className="text-[12px] text-gray-500 leading-snug mt-0.5">{t(data.pagamento.quantidade ? 'affiliatePg.nextPaymentNote' : 'affiliatePg.nextPaymentNone')}</p>
+                </div>
+                {data.pagamento.quantidade > 0 && <p className="text-[17px] font-extrabold text-gray-900 shrink-0">{fmtBRL(data.pagamento.total)}</p>}
+              </div>
+            )}
+
             {/* Chave PIX de recebimento */}
             <PixCard
               pixKey={data?.pix_key || null}
@@ -438,6 +449,9 @@ export default function Affiliate() {
                     // realizado — não entra no repasse) · pendente.
                     const isPaid      = c.payout_status === 'paid'
                     const isCancelled = c.payout_status === 'cancelled'
+                    // `situacao` vem do servidor: só o serviço concluído libera a comissão.
+                    const liberada    = c.situacao === 'liberada' || c.situacao === 'pagar'
+                    const espera      = c.situacao === 'aguardando'
                     return (
                     <div key={c.id} className="flex items-center justify-between px-4 py-3">
                       <div className="min-w-0">
@@ -448,9 +462,9 @@ export default function Affiliate() {
                           {c.created_at ? format(new Date(c.created_at), diaMes, { locale }) : ''}
                           {isCancelled
                             ? t('affiliatePg.cancelledNote')
-                            : (!isPaid && c.payout_due_date
-                                ? t('affiliatePg.payoutDueLabel', { date: format(new Date(`${c.payout_due_date}T12:00:00`), 'dd/MM') })
-                                : '')}
+                            : isPaid ? '' : c.pagamento_em
+                              ? t(espera ? 'affiliatePg.payoutForecast' : 'affiliatePg.payoutDueLabel', { date: format(new Date(`${c.pagamento_em}T12:00:00`), 'dd/MM') })
+                              : t('affiliatePg.payoutWaiting')}
                         </p>
                       </div>
                       <div className="text-right shrink-0 ml-3">
@@ -458,11 +472,13 @@ export default function Affiliate() {
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           isPaid ? 'bg-emerald-50 text-emerald-600'
                           : isCancelled ? 'bg-gray-100 text-gray-500'
+                          : liberada ? 'bg-brand/10 text-brand'
                           : 'bg-amber-50 text-amber-600'
                         }`}>
                           {isPaid ? t('affiliatePg.paid')
                             : isCancelled ? t('affiliatePg.cancelledStatus')
-                            : t('affiliatePg.pendingStatus')}
+                            : liberada ? t('affiliatePg.released')
+                            : t(espera ? 'affiliatePg.waitingStatus' : 'affiliatePg.pendingStatus')}
                         </span>
                       </div>
                     </div>

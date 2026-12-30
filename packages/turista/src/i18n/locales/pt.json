@@ -1732,7 +1732,7 @@
     "back": "Voltar",
     "title": "Divulgou, Ganhou",
     "heroTitle": "Indique amigos e ganhe {{percent}}% de cada reserva paga 🤑",
-    "heroDesc": "Compartilhe seu link. Quem entrar por ele fica ligado a você por 30 dias — toda reserva paga vira comissão sua, repassada via PIX em até 7 dias.",
+    "heroDesc": "Compartilhe seu link. Quem entrar por ele fica ligado a você por 30 dias, e toda reserva paga vira comissão sua. Pagamos via PIX nos dias 5 e 20.",
     "activating": "Ativando…",
     "tryAgain": "Tentar de novo",
     "activateButton": "Ativar meu link de afiliado",
@@ -1754,7 +1754,14 @@
     "reservationFallback": "Reserva",
     "serviceTransfer": "Translado",
     "serviceTour": "Passeio",
-    "payoutDueLabel": " · repasse até {{date}}",
+    "payoutDueLabel": " · paga em {{date}}",
+    "payoutForecast": " · previsão {{date}}",
+    "payoutWaiting": " · depois do serviço concluído",
+    "released": "Liberada",
+    "waitingStatus": "Esperando o serviço",
+    "nextPayment": "Próximo pagamento: {{date}}",
+    "nextPaymentNone": "Nenhuma comissão liberada ainda. Ela é liberada quando o serviço é concluído.",
+    "nextPaymentNote": "Só de serviços concluídos.",
     "paid": "Pago",
     "pendingStatus": "Pendente",
     "cancelledStatus": "Cancelada",
@@ -1772,9 +1779,9 @@
       "post": " para você."
     },
     "step4": {
-      "pre": "O repasse é feito via ",
-      "bold": "PIX em até 7 dias",
-      "post": "."
+      "pre": "Pagamos via PIX ",
+      "bold": "nos dias 5 e 20 de cada mês",
+      "post": ". Entram as comissões dos serviços concluídos até a véspera."
     },
     "ownerWarning": {
       "pre": "⚠️ Seu link e seu código valem só para ",

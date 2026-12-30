@@ -6,26 +6,27 @@ import { supabase } from '../supabase.js'
 import { isPrivateOperatorFixture } from './homologationBookings.js'
 import { modalDaReserva, pctDaPlataforma } from './payouts.js'
 import { vendasSemComissao } from './lojaPedidos.js'
-import { chaveDoAviso, fracaoDoPix, repasseDoSinal, reservasDeSinal } from './razaoSinal.js'
+import { NOTA_DIRETO, chaveDoAviso, fracaoDoPix, repasseDoSinal, reservasDeSinal } from './razaoSinal.js'
 
 const DIA = 24 * 3600e3
 
 // Percentual da Turiva no dia da venda: fica guardado com o aviso, para uma
 // mudança futura no cadastro não reescrever o que já foi vendido.
-async function pctDeHoje(db, booking) {
-  const slug = await modalDaReserva(booking).catch(() => null)
+export async function pctDeHoje(db, booking) {
+  const slug = await modalDaReserva(booking, db).catch(() => null)
   const [modal, geral] = await Promise.all([
     slug ? db.from('service_modals').select('platform_commission_pct').eq('slug', slug).maybeSingle() : { data: null },
     db.from('system_settings').select('setting_value').eq('setting_key', 'payment_split_admin_pct').maybeSingle(),
   ])
-  return pctDaPlataforma(booking, modal.data, geral.data?.setting_value)
+  return pctDaPlataforma(booking, modal.data, geral.data?.setting_value, db)
 }
 
 /**
  * @param {string} bookingId
- * @param {{ origem?: 'pix'|'externo', aprovadoEm?: string, whatsappCliente?: boolean, db?: object, efeitos?: object }} o
+ * `direto`: o sinal foi dividido na hora pelo Mercado Pago ({ turiva, pct, liquido }, em centavos).
+ * @param {{ origem?: 'pix'|'externo', aprovadoEm?: string, whatsappCliente?: boolean, direto?: object, db?: object, efeitos?: object }} o
  */
-export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoEm = null, whatsappCliente = true, db = supabase, efeitos = null } = {}) {
+export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoEm = null, whatsappCliente = true, direto = null, db = supabase, efeitos = null } = {}) {
   if (!bookingId || isPrivateOperatorFixture(bookingId)) return { feito: false, motivo: 'homologação' }
   // Aviso de pagamento antigo reenviado pelo Mercado Pago não vira notícia nova.
   if (aprovadoEm && Date.now() - new Date(aprovadoEm).getTime() > DIA) return { feito: false, motivo: 'antigo' }
@@ -41,12 +42,12 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
   // Venda na loja da própria agência, plano Completo: sem comissão da Turiva. Se a
   // leitura falhar, a conferência de hora em hora lança o repasse.
   const semComissao = (await vendasSemComissao([booking], db).catch((e) => { console.error('[sinal] plano da agência:', e?.message); return null }))?.has(booking.id) === true
-  const pct = semComissao ? 0 : await pctDeHoje(db, booking).catch(() => null)
+  const pct = direto ? direto.pct : semComissao ? 0 : await pctDeHoje(db, booking).catch(() => null)
   // A UNIQUE de gateway_event_id decide quem avisa: a tela do cliente e o webhook
   // confirmam ao mesmo tempo, e só o primeiro passa.
   const { error: jaFoi } = await db.from('payment_events').insert({
     gateway_event_id: chaveDoAviso(booking.id), event_name: 'sinal.confirmado',
-    event_payload_json: { booking_id: booking.id, origem, pct, ...sinal },
+    event_payload_json: { booking_id: booking.id, origem, pct, ...sinal, ...(direto ? { direto: true } : {}) },
     processing_status: 'processed', processed_at: new Date().toISOString(),
   })
   if (jaFoi) {
@@ -63,18 +64,20 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
     if (e) throw e
   })
   // A comissão é % do total e sai do sinal; o que sobra é da agência, em Repasses.
-  const taxa = semComissao && origem === 'pix'
+  const taxa = (semComissao || direto) && origem === 'pix'
     ? Math.round(sinal.sinal * fracaoDoPix((await db.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value)) : 0
-  const devido = pct == null ? 0 : repasseDoSinal({ sinal: sinal.sinal, comissao: Math.round(sinal.total * pct / 100), taxa, semComissao })
+  const devido = direto?.liquido != null ? direto.liquido
+    : pct == null && !direto ? 0 : repasseDoSinal({ sinal: sinal.sinal, comissao: direto ? direto.turiva : Math.round(sinal.total * pct / 100), taxa, semComissao, direto: !!direto })
   if (devido > 0 && booking.operator_id) await tentar('repasse da diferença', async () => {
-    const { error: e } = await db.from('booking_payouts').upsert([{ booking_id: booking.id, kind: 'commission',
-      payee_user_id: booking.operator_id, amount: devido / 100, status: 'pending' }], { onConflict: 'booking_id,kind', ignoreDuplicates: true })
+    // Dividido na hora: já está na conta da agência, e a linha nasce paga para ninguém pagar de novo.
+    const { error: e } = await db.from('booking_payouts').upsert([{ booking_id: booking.id, kind: 'commission', payee_user_id: booking.operator_id, amount: devido / 100,
+      ...(direto ? { status: 'paid', paid_at: aprovadoEm || new Date().toISOString(), notes: NOTA_DIRETO } : { status: 'pending' }) }], { onConflict: 'booking_id,kind', ignoreDuplicates: true })
     if (e && e.code !== '42P01') throw e
   })
   await tentar('comissão do afiliado', () => recordAffiliateCommission(booking))
   await tentar('avisos', () => notifyBookingPaid(booking, {
     amount_gross: sinal.sinal / 100, payment_method: origem === 'pix' ? 'pix' : null, whatsappCliente,
-    sinal: devido > 0 && booking.operator_id ? { ...sinal, repasse: devido, semComissao } : sinal,
+    sinal: devido > 0 && booking.operator_id ? { ...sinal, repasse: devido, semComissao, ...(direto ? { direto: true } : {}) } : sinal,
   }))
   tentar('e-mail', () => sendConfirmationEmail(booking))
   return { feito: true }
@@ -89,14 +92,15 @@ export async function aposSinalConfirmado(bookingId, { origem = 'pix', aprovadoE
  */
 export async function garantirRepassesDaLoja({ db = supabase, dias = 10 } = {}) {
   const vendas = (await reservasDeSinal({ desde: new Date(Date.now() - dias * DIA).toISOString(), db }))
-    .filter((r) => (r.semComissao || (r.taxaGuardada && r.origem !== 'whatsapp')) && r.booking.operator_id && repasseDoSinal(r) > 0)
+    .filter((r) => (r.semComissao || r.direto || (r.taxaGuardada && r.origem !== 'whatsapp')) && r.booking.operator_id && repasseDoSinal(r) > 0)
   let novos = 0
   for (let i = 0; i < vendas.length; i += 100) {
     const lote = vendas.slice(i, i + 100)
     const { data: tem, error } = await db.from('booking_payouts').select('booking_id').eq('kind', 'commission').in('booking_id', lote.map((r) => r.booking.id))
     if (error) { if (error.code === '42P01') return novos; throw error }
     const ja = new Set((tem || []).map((p) => p.booking_id))
-    const linhas = lote.filter((r) => !ja.has(r.booking.id)).map((r) => ({ booking_id: r.booking.id, kind: 'commission', payee_user_id: r.booking.operator_id, amount: repasseDoSinal(r) / 100, status: 'pending' }))
+    const linhas = lote.filter((r) => !ja.has(r.booking.id)).map((r) => ({ booking_id: r.booking.id, kind: 'commission', payee_user_id: r.booking.operator_id, amount: repasseDoSinal(r) / 100,
+      ...(r.direto ? { status: 'paid', paid_at: r.em, notes: NOTA_DIRETO } : { status: 'pending' }) }))
     if (!linhas.length) continue
     const { error: e } = await db.from('booking_payouts').upsert(linhas, { onConflict: 'booking_id,kind', ignoreDuplicates: true })
     if (e) throw e

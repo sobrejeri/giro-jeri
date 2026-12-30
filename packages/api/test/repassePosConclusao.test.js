@@ -42,7 +42,7 @@ test('montarLinhaFila: cliente não pagou → NÃO elegível', () => {
 
 test('PUT /payouts/:id só baixa (paid) se a reserva estiver concluída', () => {
   const i = admin.indexOf("router.put('/payouts/:id'")
-  const r = admin.slice(i, i + 900).replace(/\s+/g, ' ')
+  const r = admin.slice(i, i + 1400).replace(/\s+/g, ' ')
   assert.ok(/body\.status === 'paid'/.test(r) && /status_operational !== 'completed'/.test(r),
     'precisa barrar baixa de reserva não concluída')
 })

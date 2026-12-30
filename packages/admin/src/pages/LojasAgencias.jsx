@@ -4,7 +4,7 @@ import { ExternalLink, Search, Settings2, Store } from 'lucide-react'
 import VerifiedBadge from '../../../turista/src/components/VerifiedBadge.jsx'
 import { api } from '../lib/api'
 import { AjustesMensalidade, GerirMensalidade, brl, nomeDoPlano, textoMensalidade } from '../components/Mensalidade'
-import { EditarTaxaAgencia, EditarTaxaPadrao, ResumoTaxas, TaxaDaAgencia, useTaxas } from '../components/Taxas'
+import { EditarTaxaAgencia, EditarTaxaPadrao, RecebimentoNaHora, ResumoTaxas, TaxaDaAgencia, useTaxas } from '../components/Taxas'
 
 // Tudo o que é combinado com cada agência: mensalidade (em dia ou vencida), taxa da
 // Turiva nas vendas, loja no ar e loja personalizada (o app com a marca dela).
@@ -55,6 +55,7 @@ export default function LojasAgencias() {
     {mens.data?.available && !mens.data.ajustes.pix_chave && mens.data.ajustes.pix_automatico !== 'true' && <p className="mt-4 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Cadastre a chave Pix em “Pix e valor”: é ela que a agência vê na hora de pagar.</p>}
     {mens.data?.available && <p className="mt-4 text-sm text-gray-400">Recebido neste mês: <strong className="text-gray-100">{brl(mens.data.recebido_mes)}</strong></p>}
     <ResumoTaxas consulta={taxas} onEditar={() => setTaxa('padrao')}/>
+    <RecebimentoNaHora consulta={taxas}/>
     <div className="scrollbar-hide -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar">{FILTROS.filter(([k]) => planos || !['essencial', 'completo'].includes(k)).map(([k, r, f]) => chip(k, r + (k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : '')))}
       {taxas.data && chip('taxa', `Taxa própria ${proprias}`)}</div>
     <label className="relative mt-4 block max-w-sm"><span className="sr-only">Buscar agência</span>

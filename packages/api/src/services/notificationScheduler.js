@@ -228,7 +228,9 @@ async function tick() {
   try { await runCartPending() } catch (e) { console.error('[scheduler] cart-pending:', e.message) }
   try { const m = await import('./mensalidadePix.js'); await m.conferirPendentes() } catch (e) { console.error('[scheduler] mensalidade-pix:', e.message) }
   try { const m = await import('./sinalConfirmado.js'); await m.garantirRepassesDaLoja() } catch (e) { console.error('[scheduler] repasse-loja:', e.message) }
+  try { const m = await import('./recebimentoDireto.js'); await m.renovarContas() } catch (e) { console.error('[scheduler] mp-contas:', e.message) }
   try { const m = await import('./mensalidade.js'); await m.lembrarVencimentos({ avisar: notifyUser, zap: (x) => avisarVencimentoDoPlano(supabase, x) }) } catch (e) { console.error('[scheduler] mensalidade:', e.message) }
+  try { if (fortaleza().hour >= 8) { const m = await import('./pagamentoAfiliados.js'); await m.lembrarPagamento() } } catch (e) { console.error('[scheduler] afiliados:', e.message) }
   try {
     // Aniversário uma vez ao dia, por volta das 9h (Fortaleza); o dedupe por
     // ano garante 1x mesmo se o horário casar em ticks seguidos.

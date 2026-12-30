@@ -1732,7 +1732,7 @@
     "back": "Volver",
     "title": "Compartiste, Ganaste",
     "heroTitle": "Recomienda amigos y gana {{percent}}% de cada reserva pagada 🤑",
-    "heroDesc": "Comparte tu link. Quien entre por él queda vinculado a ti durante 30 días — cada reserva pagada se convierte en tu comisión, transferida vía PIX en hasta 7 días.",
+    "heroDesc": "Comparte tu link. Quien entre por él queda vinculado a ti durante 30 días, y cada reserva pagada se convierte en tu comisión. Pagamos vía PIX los días 5 y 20.",
     "activating": "Activando…",
     "tryAgain": "Intentar de nuevo",
     "activateButton": "Activar mi link de afiliado",
@@ -1754,7 +1754,14 @@
     "reservationFallback": "Reserva",
     "serviceTransfer": "Traslado",
     "serviceTour": "Paseo",
-    "payoutDueLabel": " · pago hasta {{date}}",
+    "payoutDueLabel": " · se paga el {{date}}",
+    "payoutForecast": " · previsto {{date}}",
+    "payoutWaiting": " · después de realizado el servicio",
+    "released": "Liberada",
+    "waitingStatus": "Esperando el servicio",
+    "nextPayment": "Próximo pago: {{date}}",
+    "nextPaymentNone": "Aún no hay comisión liberada. Se libera cuando el servicio se completa.",
+    "nextPaymentNote": "Solo de servicios completados.",
     "paid": "Pagado",
     "pendingStatus": "Pendiente",
     "cancelledStatus": "Cancelada",
@@ -1772,9 +1779,9 @@
       "post": " para ti."
     },
     "step4": {
-      "pre": "El pago se realiza vía ",
-      "bold": "PIX en hasta 7 días",
-      "post": "."
+      "pre": "Pagamos vía PIX ",
+      "bold": "los días 5 y 20 de cada mes",
+      "post": ". Entran las comisiones de los servicios completados hasta el día anterior."
     },
     "ownerWarning": {
       "pre": "⚠️ Tu link y tu código solo valen para ",

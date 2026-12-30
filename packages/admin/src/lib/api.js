@@ -156,6 +156,7 @@ export const api = {
   // Taxas da Turiva: padrão da casa e taxa própria de cada agência.
   getTaxas:             ()       => request('/api/admin/taxas'),
   salvarTaxaPadrao:     (body)   => request('/api/admin/taxas', { method: 'PUT', body }),
+  ligarRecebimentoDireto: (ligado) => request('/api/admin/taxas/direto', { method: 'PUT', body: { ligado } }),
   salvarTaxaAgencia:    (id, body) => request('/api/admin/taxas/' + id, { method: 'PUT', body }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
@@ -317,6 +318,7 @@ export const api = {
   // Devolução do que entrou numa reserva cancelada (só registro, sem mover dinheiro).
   getDevolucoes:      (ids)      => request(`/api/bookings/controle/reembolsos-manuais?ids=${encodeURIComponent(ids.join(','))}`),
   getDevolucao:       (id)       => request(`/api/bookings/${id}/reembolso-manual`),
+  devolverPeloMercadoPago: (id, valor_centavos) => request(`/api/bookings/${id}/reembolso-mercado-pago`, { method: 'POST', body: { valor_centavos, confirmo: true } }),
   registrarDevolucao: (id, body) => request(`/api/bookings/${id}/reembolso-manual`, { method: 'POST', body }),
   getAdminBookings:     (params = {}) => request(`/api/admin/bookings?${new URLSearchParams(params)}`),
   forceCompleteBooking: (id) => request(`/api/admin/bookings/${id}/force-complete`, { method: 'POST', body: {} }),
@@ -333,6 +335,8 @@ export const api = {
 
   // Cupons
   getCommissions: (params = {}) => request(`/api/admin/commissions?${new URLSearchParams(params)}`),
+  getPagamentoAfiliados: () => request('/api/admin/commissions/proximo'),
+  pagarComissoes: (body) => request('/api/admin/commissions/pagar', { method: 'POST', body }),
   payCommission:  (id)          => request(`/api/admin/commissions/${id}/pay`, { method: 'PUT' }),
 
   // Repasse ao motorista (pagamento manual, fora da plataforma)

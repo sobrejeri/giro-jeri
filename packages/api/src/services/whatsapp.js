@@ -405,7 +405,7 @@ export async function notifyAffiliateCommission(supabase, { affiliateId, booking
     `${tipo} · 🗓 ${data} · 🔖 ${booking.booking_code || '-'}\n` +
     `\n` +
     `💰 Sua comissão: *${fmtBRL(amount)}*\n` +
-    `O repasse é feito via PIX em até *7 dias*.\n` +
+    `Pagamos via PIX nos dias *5 e 20*, depois que o serviço é concluído.\n` +
     `\n` +
     `Acompanhe no app: ${TURISTA_APP}/afiliado\n` +
     `Continue divulgando — divulgou, ganhou! 🚀`
@@ -414,7 +414,7 @@ export async function notifyAffiliateCommission(supabase, { affiliateId, booking
 }
 
 /** WhatsApp para o AFILIADO — o Admin fez o PIX da comissão e marcou como pago. */
-export async function notifyAffiliatePaid(supabase, { affiliateId, bookingCode, amount }) {
+export async function notifyAffiliatePaid(supabase, { affiliateId, bookingCode, amount, quantidade = 1 }) {
   if (!isWhatsappEnabled() || !affiliateId) return { skipped: true }
   const phone = await userPhone(supabase, affiliateId)
   if (!phone) return { skipped: true, reason: 'afiliado sem telefone' }
@@ -423,7 +423,7 @@ export async function notifyAffiliatePaid(supabase, { affiliateId, bookingCode, 
     `*TURIVA* · Comissão paga 💸\n` +
     `\n` +
     `O PIX da sua comissão foi feito: *${fmtBRL(amount)}*\n` +
-    `🔖 Reserva ${bookingCode || '-'}\n` +
+    `🔖 ${quantidade > 1 ? `${quantidade} reservas indicadas por você` : `Reserva ${bookingCode || '-'}`}\n` +
     `\n` +
     `Veja no app: ${TURISTA_APP}/afiliado\n` +
     `Obrigado por divulgar! 🚀`)
@@ -1323,7 +1323,9 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
     `🗓 ${data}\n` +
     `💰 *${fmtBRL(booking.total_amount)}*\n` +
     (parcial ? `🤝 Receba no embarque: *${fmtBRL(sinal.saldo / 100)}*\n` : sinal ? `✅ Nada a receber no embarque\n` : '') +
-    (!paraVendedor && sinal?.repasse > 0 ? (sinal.semComissao
+    (!paraVendedor && sinal?.repasse > 0 ? (sinal.direto
+      ? `🏦 *${fmtBRL(sinal.repasse / 100)}* ${parcial ? 'do sinal ' : ''}já caíram na conta do Mercado Pago da agência\n`
+      : sinal.semComissao
       ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n`
       : `🏦 Sua parte do sinal: *${fmtBRL(sinal.repasse / 100)}*. A Turiva te passa depois do serviço concluído\n`) : '') +
     `🔖 ${booking.booking_code || '-'}\n` +

@@ -1184,8 +1184,8 @@ function TabPagamentos({ settings, qc }) {
                   <b className="text-gray-400">Desligada:</b> a Turiva recebe tudo e repassa depois.
                 </p>
                 <p className="text-xs text-gray-500 mt-2 leading-relaxed">
-                  Não vale para passeios e translados: neles o cliente paga só o sinal, que cai na conta
-                  da Turiva, e a parte da agência sai em Repasses depois do serviço.
+                  Não vale para passeios e translados. Para eles, use “Agência recebe na hora”, em
+                  Pessoas e empresas, na aba Mensalidade, taxas e lojas.
                 </p>
               </div>
             </label>

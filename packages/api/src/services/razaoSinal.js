@@ -11,8 +11,8 @@
 //   turiva_sinais_externos      sinal conferido pelo admin (WhatsApp)
 //   turiva_fechamentos_whatsapp cotação fechada pelo WhatsApp
 //
-// Cada reserva vira dois blocos: o sinal (dinheiro que entrou na Turiva) e o saldo
-// (`presencial`, pago direto a quem atende).
+// Cada reserva vira dois blocos: o sinal (dinheiro que entrou na Turiva, ou foi dividido
+// na hora com a agência: `direto`) e o saldo (`presencial`, pago direto a quem atende).
 import { supabase } from '../supabase.js'
 import { modalDaReserva } from './payouts.js'
 import { vendasSemComissao } from './lojaPedidos.js'
@@ -20,6 +20,8 @@ import { isPrivateOperatorFixture, RESERVA_TESTE_000025 } from './homologationBo
 
 export const GW_LABELS = { mercado_pago: 'Mercado Pago', pagarme: 'Pagar.me', manual: 'Manual', whatsapp: 'WhatsApp', embarque: 'No embarque', mensalidade: 'Mensalidades', outros: 'Outros' }
 export const chaveDoAviso = (bookingId) => `sinal-confirmado:${bookingId}`
+
+export const NOTA_DIRETO = 'Recebido direto no Mercado Pago'
 
 const LOTE = 100
 const FORA = ['cancelled', 'refunded', 'expired']
@@ -49,16 +51,19 @@ const opcional = (p) => p.catch((e) => { if (ausente(e)) return []; throw e })
 
 async function confirmacoes(db, desde) {
   const corte = (q, col) => (desde ? q.gte(col, desde) : q).order('booking_id')
+  const doPix = (colunas) => paginas(() => corte(db.from('turiva_pix_sinal').select(colunas)
+    .not('aprovado', 'is', null).eq('teste', false).eq('revisao', false), 'aprovado'))
   const [pix, externos, fechados] = await Promise.all([
-    opcional(paginas(() => corte(db.from('turiva_pix_sinal').select('booking_id, aprovado')
-      .not('aprovado', 'is', null).eq('teste', false).eq('revisao', false), 'aprovado'))),
+    // Sem o SQL da divisão na hora, todo sinal entrou na conta da Turiva.
+    opcional(doPix('booking_id, aprovado, recebedor_mp, parte_turiva, parte_pct, liquido').catch((e) => { if (['42703', 'PGRST204'].includes(e?.code)) return doPix('booking_id, aprovado'); throw e })),
     opcional(paginas(() => corte(db.from('turiva_sinais_externos').select('booking_id, confirmado_em')
       .not('confirmado_em', 'is', null), 'confirmado_em'))),
     opcional(paginas(() => corte(db.from('turiva_fechamentos_whatsapp')
       .select('booking_id, total_centavos, pago_centavos, registrado_em, saldo_recebido_em'), 'registrado_em'))),
   ])
   const porReserva = new Map()
-  for (const x of pix) porReserva.set(x.booking_id, { origem: 'pix', em: x.aprovado })
+  for (const x of pix) porReserva.set(x.booking_id, { origem: 'pix', em: x.aprovado,
+    ...(x.recebedor_mp ? { direto: { turiva: Number(x.parte_turiva || 0), pct: Number(x.parte_pct || 0), liquido: x.liquido == null ? null : Number(x.liquido) } } : {}) })
   for (const x of externos) porReserva.set(x.booking_id, { origem: 'externo', em: x.confirmado_em })
   for (const x of fechados) porReserva.set(x.booking_id, { origem: 'whatsapp', em: x.registrado_em,
     total: Number(x.total_centavos), sinal: Number(x.pago_centavos), saldoEm: x.saldo_recebido_em || null })
@@ -134,10 +139,14 @@ export async function reservasDeSinal({ desde = null, ate = null, operadorId = n
       const total = c.total ?? Number(p?.total_centavos), sinal = c.sinal ?? Number(p?.sinal_centavos)
       if (!(total > 0) || !(sinal > 0) || sinal > total) return []
       const taxaDaVenda = pct.get(b.id)
-      return [{ booking: b, origem: c.origem, em: c.em, total, sinal, saldo: total - sinal, saldoEm: c.saldoEm || null,
+      const linha = { booking: b, origem: c.origem, em: c.em, total, sinal, saldo: total - sinal, saldoEm: c.saldoEm || null,
         semComissao: sem.has(b.id), comissao: sem.has(b.id) ? 0 : Math.round(total * taxaDaVenda.pct / 100),
         pct: sem.has(b.id) ? 0 : taxaDaVenda.pct, taxaGuardada: taxaDaVenda.guardada,
-        taxa: c.origem === 'pix' ? Math.round(sinal * pctPix) : 0 }]
+        taxa: c.origem === 'pix' ? Math.round(sinal * pctPix) : 0 }
+      // Dividido na hora: valem a comissão descontada e o valor que caiu na conta da agência.
+      if (c.direto) Object.assign(linha, { direto: true, comissao: c.direto.turiva, pct: c.direto.pct, taxaGuardada: true,
+        ...(c.direto.liquido != null ? { taxa: Math.max(0, sinal - c.direto.turiva - c.direto.liquido) } : {}) })
+      return [linha]
     })
   } catch (e) {
     // O Financeiro continua abrindo com o restante; o motivo fica no log.
@@ -187,9 +196,11 @@ export const fracaoDoPix = (v) => (v != null && v !== '' && Number.isFinite(Numb
 /**
  * Parte do sinal que a Turiva passa para a agência, em centavos: o que sobra da
  * comissão, que é % do valor TOTAL. Na venda da loja própria (plano Completo) não há
- * comissão, e a taxa do Mercado Pago sai da parte da agência.
+ * comissão, e a taxa do Mercado Pago sai da parte da agência. Também sai dela quando o
+ * sinal é dividido na hora (`direto`): a cobrança é da conta da agência.
  */
-export const repasseDoSinal = (r) => Math.max(0, r.sinal - Math.min(r.comissao, r.sinal) - (r.semComissao ? r.taxa : 0))
+export const taxaDaAgencia = (r) => (r.semComissao || r.direto ? r.taxa : 0)
+export const repasseDoSinal = (r) => Math.max(0, r.sinal - Math.min(r.comissao, r.sinal) - taxaDaAgencia(r))
 
 /** As mesmas reservas como linhas do razão, prontas para somar com as antigas. */
 export async function razaoSinal(filtro = {}) {
@@ -201,14 +212,14 @@ export function linhasDaReserva(r) {
   // A comissão sai do sinal; se for maior que ele, o resto fica no saldo.
   const comSinal = Math.min(r.comissao, r.sinal), comSaldo = Math.min(r.comissao - comSinal, r.saldo)
   const base = (gateway_name, payment_method, presencial) => ({
-    booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true, ...(r.semComissao ? { sem_comissao: true } : {}),
+    booking_id: b.id, region_id: b.region_id, financial_status: 'pending', leg_id: null, presencial, do_sinal: true, ...(r.semComissao ? { sem_comissao: true } : {}), ...(r.direto ? { direto: true } : {}),
     effective_date: diaJeri(r.em), created_at: new Date(r.em).toISOString(),
     payments: { gateway_name, payment_method, paid_at: r.em },
     bookings: { booking_code: b.booking_code, operator_id: b.operator_id, service_type: b.service_type, service_id: b.service_id, created_at: b.created_at },
   })
   const bloco = (b0, bruto, taxa, comissao) => [
-    ['booking_gross', bruto, 'inflow'], [r.semComissao ? 'taxa_agencia' : 'gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],
-    ['commission_platform', comissao, 'outflow'], ['payout_operator', bruto - comissao - (r.semComissao ? taxa : 0), 'outflow'],
+    ['booking_gross', bruto, 'inflow'], [taxaDaAgencia(r) ? 'taxa_agencia' : 'gateway_fee', taxa, 'outflow'], ['booking_net', bruto - taxa, 'inflow'],
+    ['commission_platform', comissao, 'outflow'], ['payout_operator', bruto - comissao - (taxaDaAgencia(r) ? taxa : 0), 'outflow'],
   ].filter(([, v]) => v > 0).map(([entry_type, v, direction]) => ({ ...b0, entry_type, amount: reais(v), direction }))
   return [
     ...bloco(base(r.origem === 'pix' ? 'mercado_pago' : 'whatsapp', r.origem === 'pix' ? 'pix' : 'externo', false), r.sinal, r.taxa, comSinal),
@@ -229,7 +240,7 @@ export async function comPagamentoDoSinal(linhas, db = supabase) {
     const r = porId.get(b.id)
     if (!r || (b.payments || []).some((p) => p.status === 'approved')) return b
     return { ...b,
-      sinal: { total: r.total / 100, saldo: r.saldo / 100, comissao: r.comissao / 100, ...(r.semComissao ? { sem_comissao: true, taxa: r.taxa / 100 } : {}) },
+      sinal: { total: r.total / 100, saldo: r.saldo / 100, comissao: r.comissao / 100, ...(r.semComissao || r.direto ? { taxa: r.taxa / 100 } : {}), ...(r.semComissao ? { sem_comissao: true } : {}), ...(r.direto ? { direto: true } : {}) },
       payments: [{ status: 'approved', gateway_name: r.origem === 'pix' ? 'mercado_pago' : 'whatsapp',
         amount_gross: r.sinal / 100, paid_at: r.em, split_operator_id: null }] }
   })

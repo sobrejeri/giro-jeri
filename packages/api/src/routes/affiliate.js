@@ -1,8 +1,8 @@
 // ── affiliate.js ────────────────────────────────────────
 // Programa de afiliados "DIVULGOU, GANHOU": qualquer usuário logado ativa seu
 // código com 1 toque (/a/<CÓDIGO> no app do turista) e ganha comissão sobre
-// reservas pagas de quem indicou (% em system_settings, padrão 5%; repasse
-// manual via PIX em até 7 dias — fora do split automático).
+// reservas pagas de quem indicou (% em system_settings, padrão 5%; PIX nos
+// dias 5 e 20, só de serviço concluído — fora do split automático).
 //
 // Segurança: o resolve público expõe só o primeiro nome + foto (selo
 // "Indicado por X"). A atribuição real acontece no servidor, em
@@ -13,6 +13,8 @@ import { supabase } from '../supabase.js';
 import { authenticate } from '../middleware/auth.js';
 import { isValidCPF } from '../lib/document.js';
 import { resolveAffiliate } from '../services/affiliateCommission.js';
+import { comSituacao } from '../services/pagamentoAfiliados.js';
+import { DIAS_PAGAMENTO, diaLocal, pagamentoAPartirDe } from '../lib/pagamentoAfiliado.js';
 
 export { resolveAffiliate };
 
@@ -95,7 +97,7 @@ affiliateRouter.get('/me', authenticate, async (req, res, next) => {
 
     const { data: commissions } = await supabase
       .from('commissions')
-      .select('id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, total_amount )')
+      .select('id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, service_date, status_operational, status_commercial, completed_at, total_amount )')
       .eq('affiliate_id', req.user.id)
       .order('created_at', { ascending: false })
       .limit(100);
@@ -106,6 +108,9 @@ affiliateRouter.get('/me', authenticate, async (req, res, next) => {
       .filter((c) => st.includes(c.payout_status))
       .reduce((s, c) => s + Number(c.commission_amount || 0), 0) * 100) / 100;
     const valem = todas.filter((c) => c.payout_status !== 'cancelled');
+    // Só o que já foi concluído entra no próximo dia 5 ou 20.
+    const hoje = diaLocal(), proximo = pagamentoAPartirDe(hoje);
+    const noProximo = todas.filter((c) => ['pagar', 'liberada'].includes(c.situacao) && c.pagamento_em <= proximo);
     const desde = Date.now() - 100 * 86400000; // cobre 15 dias e os dois meses anteriores
 
     res.json({
@@ -113,7 +118,8 @@ affiliateRouter.get('/me', authenticate, async (req, res, next) => {
       percent,
       pix_key:      me.affiliate_pix_key || null,
       pix_key_type: me.affiliate_pix_key_type || null,
-      commissions: commissions || [],
+      commissions: (commissions || []).map((c) => { const { bookings: b, ...x } = comSituacao(c, hoje); return { ...x, pagamento_em: x.pagamento_em && x.pagamento_em < hoje ? proximo : x.pagamento_em, bookings: b && { booking_code: b.booking_code, service_type: b.service_type, service_date: b.service_date, total_amount: b.total_amount } }; }),
+      pagamento: { dias: DIAS_PAGAMENTO, dia: proximo, total: noProximo.reduce((s, c) => s + Math.round(Number(c.commission_amount) * 100), 0) / 100, quantidade: noProximo.length },
       totals: { pending: sum('pending', 'ready'), paid: sum('paid'), count: valem.length },
       serie: valem.filter((c) => Date.parse(c.created_at) >= desde)
         .map((c) => ({ created_at: c.created_at, commission_amount: c.commission_amount })),
@@ -126,10 +132,10 @@ async function comissoesDoAfiliado(id) {
   const todas = [];
   for (let de = 0; ; de += 1000) {
     const { data, error } = await supabase.from('commissions')
-      .select('commission_amount, payout_status, created_at')
+      .select('commission_amount, payout_status, created_at, bookings ( service_date, status_operational, status_commercial, completed_at )')
       .eq('affiliate_id', id).order('created_at', { ascending: false }).order('id').range(de, de + 999);
     if (error) throw error;
-    todas.push(...(data || []));
+    todas.push(...(data || []).map((c) => comSituacao(c)));
     if ((data || []).length < 1000) return todas;
   }
 }

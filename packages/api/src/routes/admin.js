@@ -23,10 +23,13 @@ import { jaCreditado } from '../services/settlement.js';
 import { iniciosDoPeriodo, intervalo, diaDoLancamento } from '../services/periodos.js';
 import { afiliadosDoPeriodo, lerRazao, mensalidadesDoPeriodo, repassesDasReservas, sinaisCancelados, situacaoDasMensalidades } from '../services/financeiroMes.js';
 import { vendasDaLoja } from '../services/lojaPedidos.js';
+import { comissoesAguardando, comSituacao, dadosDosAfiliados, pagarComissoes, proximoPagamento } from '../services/pagamentoAfiliados.js';
 import { comVendedor, executorDaAgencia } from '../services/vendedores.js';
 import { protegerOperacao } from '../services/contatoCotacao.js';
 import { hojeJeri } from '../services/bookingExpiry.js';
-import { razaoSinal, reservasDeSinal, comPagamentoDoSinal, guardarTaxasDasVendas, paginas, GW_LABELS } from '../services/razaoSinal.js';
+import { NOTA_DIRETO, razaoSinal, reservasDeSinal, comPagamentoDoSinal, guardarTaxasDasVendas, paginas, GW_LABELS } from '../services/razaoSinal.js';
+import { recebidosDiretos } from '../services/recebimentoDireto.js';
+import { isMarketplaceConfigured } from '../services/mercadoPago.js';
 import { adminTaxas } from './taxas.js';
 import { fechamentosWhatsapp, resumoOsWhatsapp, foneDespachoWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { linkSenhaPainel, notifyDispatchOS } from '../services/whatsapp.js';
@@ -1201,6 +1204,8 @@ router.get('/diagnostico/go-live', requireAdmin, async (_req, res, next) => {
       mpProd ? 'produção' : (mpToken ? 'MODO TESTE — dinheiro fictício' : 'não configurado'))
     add('credencial', 'Webhook do Mercado Pago', has('MERCADO_PAGO_WEBHOOK_SECRET'), 'critico',
       has('MERCADO_PAGO_WEBHOOK_SECRET') ? 'assinatura configurada' : 'sem assinatura do webhook')
+    add('credencial', 'Mercado Pago (agências conectarem a conta)', isMarketplaceConfigured(), 'importante',
+      isMarketplaceConfigured() ? 'configurado' : 'faltam MP_CLIENT_ID e MP_CLIENT_SECRET')
     // O OTP e os tokens aceitam chaves próprias OU derivação segura da service role.
     // Exigir os dois segredos dedicados aqui gerava falso crítico em instalações válidas.
     const segredos = verificarSegredosDeCadastro(env)
@@ -1233,6 +1238,7 @@ router.get('/diagnostico/go-live', requireAdmin, async (_req, res, next) => {
     add('migracao', 'Fila da cooperativa',                await colExists('cooperativa_vagas', 'id'), 'importante', 'fila única da equipe')
     add('migracao', 'Repasses da cooperativa',            await colExists('cooperativas', 'parte_pct') && await colExists('cooperativa_repasses', 'chave'), 'importante', 'quanto cada pessoa tem a receber')
     add('migracao', 'Sinal ajustável',                    await tableExists('agencia_sinais') && await colExists('bookings', 'sinal_bps'), 'importante', 'sinal com qualquer porcentagem')
+    add('migracao', 'Sinal dividido na hora',             await colExists('turiva_pix_sinal', 'recebedor_mp'), 'importante', 'a agência recebe a parte dela direto no Mercado Pago')
     add('migracao', 'Passeio personalizado (125)',        await tableExists('tour_quotes'),               'opcional',   'só se for ligar a cotação de passeio')
 
     // Migrações 128–133: checam objetos essenciais, sem consultar dados privados.
@@ -2250,68 +2256,41 @@ router.patch('/driver-payouts/:id', requireAdmin, async (req, res, next) => {
 // deixou "tabela futura"), então o join com users é manual.
 router.get('/commissions', requireAdmin, async (req, res, next) => {
   try {
-    const { status } = req.query;
+    const { status, situacao } = req.query;
+    if (situacao === 'aguardando') return res.json(await comissoesAguardando());
     let query = supabase
       .from('commissions')
-      .select('id, booking_id, affiliate_id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, service_date, status_operational, total_amount )')
+      .select('id, booking_id, affiliate_id, commission_percent, commission_amount, payout_status, payout_due_date, payout_paid_at, created_at, bookings ( booking_code, service_type, service_date, status_operational, status_commercial, completed_at, total_amount )')
       .not('affiliate_id', 'is', null)
       .order('created_at', { ascending: false })
       .limit(300);
     if (status) query = query.eq('payout_status', status);
     const { data: rows, error } = await query;
     if (error) throw error;
-
-    const ids = [...new Set((rows || []).map((r) => r.affiliate_id))];
-    let byId = {};
-    if (ids.length) {
-      // Chave PIX junto — fallback sem as colunas enquanto a 056 não roda
-      let { data: users, error: uErr } = await supabase
-        .from('users')
-        .select('id, full_name, email, phone, affiliate_code, affiliate_pix_key, affiliate_pix_key_type')
-        .in('id', ids);
-      if (uErr?.code === '42703') {
-        const retry = await supabase.from('users')
-          .select('id, full_name, email, phone, affiliate_code').in('id', ids);
-        users = retry.data;
-      }
-      byId = Object.fromEntries((users || []).map((u) => [u.id, u]));
-    }
-    res.json((rows || []).map((r) => ({ ...r, affiliate: byId[r.affiliate_id] || null })));
+    const quem = await dadosDosAfiliados((rows || []).map((r) => r.affiliate_id));
+    res.json((rows || []).map((r) => ({ ...comSituacao(r), affiliate: quem[r.affiliate_id] || null })));
   } catch (err) { next(err); }
 });
 
-// ── PUT /api/admin/commissions/:id/pay ─────────────────
-// Repasse manual feito via PIX → marca como pago e avisa o afiliado.
+// ── Pagamento dos afiliados (dias 5 e 20) ──────────────
+router.get('/commissions/proximo', requireAdmin, async (req, res, next) => {
+  try { res.set('Cache-Control', 'no-store'); res.json(await proximoPagamento()); } catch (err) { next(err); }
+});
+const pagamentoAfiliado = z.object({ affiliate_id: z.string().uuid(), ids: z.array(z.string().uuid()).min(1).max(1000), total_centavos: z.number().int().positive() }).strict();
+router.post('/commissions/pagar', requireAdmin, async (req, res, next) => {
+  try {
+    const p = pagamentoAfiliado.safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Confira as comissões e o valor.' });
+    res.json(await pagarComissoes({ affiliateId: p.data.affiliate_id, ids: p.data.ids, totalCentavos: p.data.total_centavos }));
+  } catch (err) { err.status ? res.status(err.status).json({ error: err.message }) : next(err); }
+});
+// Uma comissão só (tela antiga aberta). A mesma regra: serviço concluído.
 router.put('/commissions/:id/pay', requireAdmin, async (req, res, next) => {
   try {
-    const { data: row, error } = await supabase
-      .from('commissions')
-      .update({ payout_status: 'paid', payout_paid_at: new Date().toISOString() })
-      .eq('id', req.params.id)
-      // Só paga o que está realmente a pagar. Antes era .neq('payout_status','paid'),
-      // que ACEITAVA 'cancelled': com a tela em cache, o admin ressuscitava o
-      // repasse de uma reserva que o cliente já havia cancelado.
-      .in('payout_status', ['pending', 'ready'])
-      .select('id, affiliate_id, commission_amount, booking_id, bookings ( booking_code )')
-      .maybeSingle();
-    if (error) throw error;
-    if (!row) return res.status(409).json({ error: 'Esta comissão não está a pagar (já foi paga ou a reserva foi cancelada). Atualize a lista.' });
-
-    if (row.affiliate_id) {
-      const fmtBRL = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-      notifyUser({
-        userId:      row.affiliate_id,
-        bookingId:   row.booking_id,
-        templateKey: 'affiliate_payout',
-        title:       'Comissão paga 💸',
-        body:        `Sua comissão de ${fmtBRL(row.commission_amount)} (reserva ${row.bookings?.booking_code || ''}) foi repassada via PIX. Obrigado por divulgar!`,
-      });
-      const { notifyAffiliatePaid } = await import('../services/whatsapp.js');
-      notifyAffiliatePaid(supabase, { affiliateId: row.affiliate_id, bookingCode: row.bookings?.booking_code, amount: row.commission_amount })
-        .catch((err) => console.error('[whatsapp] aviso de comissão paga falhou:', err.message));
-    }
-    res.json({ ok: true, id: row.id });
-  } catch (err) { next(err); }
+    if (!z.string().uuid().safeParse(req.params.id).success) return res.status(404).json({ error: 'Comissão não encontrada.' });
+    await pagarComissoes({ ids: [req.params.id] });
+    res.json({ ok: true, id: req.params.id });
+  } catch (err) { err.status ? res.status(err.status).json({ error: err.message }) : next(err); }
 });
 
 // ── GET /api/admin/coupons ─────────────────────────────
@@ -3077,7 +3056,10 @@ router.get('/payouts/conciliacao', requireAdmin, async (req, res, next) => {
     }
 
     const todas = [];
-    for (const b of await comPagamentoDoSinal(bookings)) todas.push(...conciliarReserva(b));
+    // Cancelada com o sinal já na conta da agência: quem devolve não é a Turiva.
+    const diretos = await recebidosDiretos((bookings || []).filter((b) => ['cancelled', 'refunded', 'disputed'].includes(b.status_commercial)
+      && (b.booking_payouts || []).some((p) => p.kind === 'commission' && p.status === 'paid')).map((b) => b.id));
+    for (const b of await comPagamentoDoSinal(bookings)) todas.push(...conciliarReserva(diretos.has(b.id) ? { ...b, direto: true } : b));
 
     const porTipo = new Map();
     for (const d of todas) {
@@ -3170,6 +3152,10 @@ router.get('/payouts', requireAdmin, async (req, res, next) => {
       if (p.status === 'pending' && ['cancelled', 'refunded'].includes(p.bookings?.status_commercial)) p.status = 'cancelled';
     }
     if (status && status !== 'todos') data = (data || []).filter((p) => p.status === status);
+
+    // Sinal dividido na hora: já caiu na conta da agência, sem baixa para desfazer.
+    const comDireto = (data || []).filter((p) => p.kind === 'commission' && p.status === 'paid' && p.notes?.startsWith(NOTA_DIRETO));
+    for (const p of comDireto) { p.kind = 'gateway'; p.gateway_split = true; }
 
     // ── O que o GATEWAY já pagou direto (split) ─────────────────────────────
     // Cobrança dividida no ato deposita a parte do operador na conta dele, e
@@ -3322,6 +3308,11 @@ const payoutSchema = z.object({
 router.put('/payouts/:id', requireAdmin, async (req, res, next) => {
   try {
     const body = payoutSchema.parse(req.body);
+    // Voltar este para "a pagar" faria a Turiva pagar o que já caiu na conta da agência.
+    const { data: linha } = await supabase.from('booking_payouts').select('booking_id, kind').eq('id', req.params.id).maybeSingle();
+    if (linha?.kind === 'commission' && (await recebidosDiretos([linha.booking_id])).size) {
+      return res.status(409).json({ error: 'Este valor caiu direto na conta da agência no Mercado Pago. Não há repasse para mudar.' });
+    }
     // Repasse SÓ depois da reserva concluída (mesma regra da Fila de liberação).
     // Confere no servidor para não depender da tela.
     if (body.status === 'paid') {

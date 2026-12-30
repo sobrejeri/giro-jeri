@@ -23,9 +23,9 @@ export function semVinculoNoBanco(error) {
 }
 
 // Empresa à qual o operador está vinculado (id) — ou null.
-export async function empresaDoOperador(operatorId) {
+export async function empresaDoOperador(operatorId, db = supabase) {
   if (!operatorId) return null
-  const { data, error } = await supabase.from('users')
+  const { data, error } = await db.from('users')
     .select('company_id').eq('id', operatorId).maybeSingle()
   if (error) {
     if (semVinculoNoBanco(error)) return null

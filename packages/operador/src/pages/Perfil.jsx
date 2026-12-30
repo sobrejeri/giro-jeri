@@ -60,7 +60,7 @@ export default function Perfil() {
   // Volta do Mercado Pago (?mp=connected | ?mp=erro): avisa e limpa o endereço.
   useEffect(() => {
     const url = new URL(window.location.href), volta = url.searchParams.get('mp'); if (!volta) return
-    setAviso(volta === 'connected' ? { texto: 'Mercado Pago conectado' } : { texto: 'Não foi possível conectar o Mercado Pago. Tente de novo.', erro: true })
+    setAviso(volta === 'connected' ? { texto: 'Mercado Pago conectado' } : { texto: url.searchParams.get('motivo') === 'pix_aberto' ? 'Um cliente está com o Pix aberto na conta atual. Troque a conta daqui a pouco.' : 'Não foi possível conectar o Mercado Pago. Tente de novo.', erro: true })
     qc.invalidateQueries({ queryKey: ['mp-status'] })
     url.searchParams.delete('mp'); url.searchParams.delete('motivo'); window.history.replaceState({}, '', url.toString())
   }, [qc])
@@ -127,7 +127,7 @@ export default function Perfil() {
         {/* Vinculado a uma empresa, quem recebe é ela: sem Pix nem conta própria aqui. */}
         {profileDaEmpresa(perfil) || <>
           <Linha icone={QrCode} rot={perfil.pix_key ? `Chave Pix · ${rotuloPix(perfil.pix_key_type)}` : 'Chave Pix'} val={verPix(perfil.pix_key_type, perfil.pix_key)} vazio="Não informada" onClick={() => setAberto('pix')}/>
-          <Linha icone={Wallet} rot="Mercado Pago" val={mp.isLoading ? 'Consultando…' : mp.isError ? 'Não foi possível consultar' : conectado ? 'Conta conectada' : mp.data?.configured === false ? 'Ainda não liberado' : 'Não conectado'} onClick={() => setAberto('mp')}/>
+          <Linha icone={Wallet} rot="Mercado Pago" val={mp.isLoading ? 'Consultando…' : mp.isError ? 'Não foi possível consultar' : conectado ? (mp.data?.valida === false ? 'Conecte a conta de novo' : 'Conta conectada') : mp.data?.configured === false ? 'Ainda não liberado' : 'Não conectado'} onClick={() => setAberto('mp')}/>
           {PAGARME_PROFILE_ENABLED && pagarme?.configured && <Linha icone={CreditCard} rot="Cartão (Pagar.me)" val={pagarme.registered ? 'Cadastro enviado' : 'Não cadastrado'} onClick={() => setAberto('pagarme')}/>}</>}
       </Grupo>
     </div>

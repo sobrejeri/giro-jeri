@@ -22,6 +22,7 @@ import { PRIORIDADE_MIN, destinoDaReserva, empatadas, lembrarEmpate, prioridadeD
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
 import { sweepExpiredLegBookings } from '../services/legFlow.js'
+import { pagamentoDoConcluido } from '../lib/pagamentoAfiliado.js'
 import { hojeJeri } from '../services/bookingExpiry.js'
 import {
   reivindicarAprovacao as claimAprovacao,
@@ -4358,7 +4359,7 @@ export function notifyBookingPaid(booking, payment = null) {
       templateKey: 'payment_received',
       title:       sinal ? 'Reserva confirmada 💰' : 'Pagamento recebido 💰',
       body:        sinal
-        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? (sinal.semComissao ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ` Sua parte do sinal: ${brl(sinal.repasse / 100)}, repassada pela Turiva depois do serviço.`) : ''}`
+        ? `O cliente pagou o ${parcial ? 'sinal' : 'valor completo'} do ${tipo} ${booking.booking_code}. Preencha o despacho${parcial ? ` e receba ${saldo} no embarque` : '. Nada a receber no embarque'}.${sinal.repasse > 0 ? (sinal.direto ? ` Já caíram ${brl(sinal.repasse / 100)} na conta do Mercado Pago da agência.` : sinal.semComissao ? ` Venda da sua loja, sem comissão: a Turiva te passa ${brl(sinal.repasse / 100)}${parcial ? ' do sinal' : ''}.` : ` Sua parte do sinal: ${brl(sinal.repasse / 100)}, repassada pela Turiva depois do serviço.`) : ''}`
         : `O cliente pagou o ${tipo} ${booking.booking_code}. Pode confirmar e seguir com o atendimento.`,
       // O que a Turiva repassa é assunto da agência.
       corpoVendedor: sinal?.repasse > 0
@@ -4519,9 +4520,9 @@ async function onGroupPaymentApproved(payment) {
 
 // ── Comissão do programa de afiliados ───────────────────
 // Gerada quando a reserva indicada é paga. % vem de system_settings
-// (affiliate_commission_percent, padrão 5). Repasse manual via PIX em até
-// 7 dias corridos (payout_due_date) — o admin marca como pago na tela
-// Afiliados. Idempotente: índice único (booking_id, affiliate_id) faz o
+// (affiliate_commission_percent, padrão 5). O PIX sai nos dias 5 e 20, só de
+// serviço concluído (lib/pagamentoAfiliado.js) — o admin marca como pago na tela
+// Afiliados; payout_due_date é só a previsão pela data do serviço. Idempotente: índice único (booking_id, affiliate_id) faz o
 // INSERT duplicado (webhook + polling) falhar com 23505, engolido em silêncio.
 export async function recordAffiliateCommission(booking) {
   if (!booking?.affiliate_id) return
@@ -4551,7 +4552,7 @@ export async function recordAffiliateCommission(booking) {
     platform_amount:    Math.round((total - amount) * 100) / 100,
     operator_amount:    0,
     payout_status:      'pending',
-    payout_due_date:    new Date(Date.parse(`${hojeJeri()}T12:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10),
+    payout_due_date:    pagamentoDoConcluido([hojeJeri(), String(booking.service_date || '').slice(0, 10)].sort()[1]),
   })
   if (error) {
     if (error.code === '23505') return // já lançada (webhook+polling) — ok
@@ -4564,7 +4565,7 @@ export async function recordAffiliateCommission(booking) {
     bookingId:   booking.id,
     templateKey: 'affiliate_commission',
     title:       'Você ganhou uma comissão! 🤑',
-    body:        `Uma reserva indicada por você foi paga (${booking.booking_code}). Sua comissão de ${fmtBRL(amount)} será repassada via PIX em até 7 dias.`,
+    body:        `Uma reserva indicada por você foi paga (${booking.booking_code}). Sua comissão de ${fmtBRL(amount)} é paga via PIX nos dias 5 e 20, depois que o serviço for concluído.`,
   })
 
   // WhatsApp automático pro afiliado — mesmo evento (pagamento aprovado).

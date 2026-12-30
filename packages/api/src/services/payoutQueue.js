@@ -69,8 +69,8 @@ export function montarLinhaFila(b) {
       : b.status_commercial === 'disputed' ? 'reserva em contestação' : 'reserva cancelada';
   } else if (!b.completed_at) {
     situacao = 'conciliacao'; motivoBloqueio = 'sem data de conclusão registrada';
-  } else if (pagoPeloGateway) {
-    situacao = 'repassado_gateway';   // split direto na conta do operador
+  } else if (pagoPeloGateway || (b.sinal?.direto && doOperador?.status !== 'cancelled')) {
+    situacao = 'repassado_gateway';   // dividido na hora: já caiu na conta de quem atende
   } else if (!pagoCliente) {
     situacao = 'aguardando_pagamento';
   } else if (!doOperador && b.sinal) {
@@ -115,9 +115,10 @@ export function montarLinhaFila(b) {
     gateway,
     valor_pago:      b.sinal ? b.sinal.total : valorPago,
     plataforma_valor: b.sinal ? b.sinal.comissao : plataformaValor,
+    direto:          b.sinal?.direto === true,
     operador_valor:  doOperador ? Number(doOperador.amount) : b.sinal ? cent(b.sinal.total - b.sinal.comissao) : null,   // previsto, do cálculo da venda
     sem_comissao:    b.sinal?.sem_comissao === true,   // loja própria, plano Completo
-    taxa_agencia:    b.sinal?.sem_comissao ? b.sinal.taxa : 0,
+    taxa_agencia:    b.sinal?.sem_comissao || b.sinal?.direto ? b.sinal.taxa : 0,
     payout_id:       doOperador?.id || null,
     payout_status:   doOperador?.status || null,
     situacao,
@@ -154,14 +155,15 @@ export function conciliarReserva(b) {
     && aprovados.some((p) => p.split_operator_id && p.split_operator_id === b.operator.id));
 
   // 1. Pagou o operador sem o cliente ter pago. (dinheiro saiu, não entrou)
-  if (somaPagos > 0 && !pagoCliente) {
+  if (somaPagos > 0 && !pagoCliente && !b.direto) {
     div.push({ ...base, tipo: 'pago_sem_recebimento', gravidade: 'alta', valor: somaPagos,
       detalhe: 'repasse marcado como pago, mas nenhum pagamento do cliente foi aprovado' });
   }
   // 2. Pagou o operador numa reserva revertida (estornada/cancelada/contestada).
   if (somaPagos > 0 && revertida) {
     div.push({ ...base, tipo: 'pago_reserva_revertida', gravidade: 'alta', valor: somaPagos,
-      detalhe: `repasse pago, mas a reserva está "${b.status_commercial}"` });
+      detalhe: b.direto ? 'reserva cancelada e a parte da agência ainda está na conta dela no Mercado Pago. Se o cliente tem direito, devolva em Reservas'
+        : `repasse pago, mas a reserva está "${b.status_commercial}"` });
   }
   // 3. Repasse (a pagar + pago) maior que o recebido do cliente.
   if (pagoCliente && somaDevida > recebido + 0.01) {

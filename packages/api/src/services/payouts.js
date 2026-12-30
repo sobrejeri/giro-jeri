@@ -16,17 +16,17 @@ import { vendasSemComissao } from './lojaPedidos.js';
 
 // Modal do serviço da reserva. Vem da CATEGORIA (mesma fonte do roteamento),
 // não do veículo: o repasse é do serviço, e um serviço pode ter vários veículos.
-export async function modalDaReserva(booking) {
+export async function modalDaReserva(booking, db = supabase) {
   try {
     if (booking?.service_type === 'transfer') {
-      const { data } = await supabase
+      const { data } = await db
         .from('transfer_routes')
         .select('transfers ( modal )')
         .eq('id', booking.service_id)
         .maybeSingle();
       return data?.transfers?.modal || null;
     }
-    const { data } = await supabase
+    const { data } = await db
       .from('tours')
       .select('categories ( modal )')
       .eq('id', booking?.service_id)
@@ -149,13 +149,13 @@ export function repartirReserva(total, operador, modal, pctPlataformaGeral = 0) 
  * modal é o padrão de uma categoria de serviço. Esta ordem também preserva
  * exatamente o que o razão já fazia — o número que hoje está no ar não muda.
  */
-export async function pctDaPlataforma(booking, modal, geral) {
+export async function pctDaPlataforma(booking, modal, geral, db = supabase) {
   // Venda na loja da própria agência, plano Completo: a Turiva não cobra comissão.
-  try { if ((await vendasSemComissao([booking])).has(booking?.id)) return 0; }
+  try { if ((await vendasSemComissao([booking], db)).has(booking?.id)) return 0; }
   catch (err) { console.error('[payouts] plano da agência indisponível:', err?.message); }
   if (booking?.operator_id) {
     try {
-      const { data: op } = await supabase
+      const { data: op } = await db
         .from('users').select('platform_split_pct, user_type').eq('id', booking.operator_id).maybeSingle();
       // Reserva manual atendida pela própria Turiva: não há repasse a pagar.
       if (op?.user_type === 'admin' && booking.source_channel === 'admin_manual') return 100;

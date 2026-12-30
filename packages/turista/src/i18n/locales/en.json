@@ -1731,7 +1731,7 @@
     "back": "Back",
     "title": "Share and Earn",
     "heroTitle": "Refer friends and earn {{percent}}% of every paid booking 🤑",
-    "heroDesc": "Share your link. Anyone who enters through it stays linked to you for 30 days — every paid booking becomes your commission, transferred via PIX within 7 days.",
+    "heroDesc": "Share your link. Anyone who enters through it stays linked to you for 30 days, and every paid booking becomes your commission. We pay via PIX on the 5th and the 20th.",
     "activating": "Activating…",
     "tryAgain": "Try again",
     "activateButton": "Activate my affiliate link",
@@ -1753,7 +1753,14 @@
     "reservationFallback": "Booking",
     "serviceTransfer": "Transfer",
     "serviceTour": "Tour",
-    "payoutDueLabel": " · payout by {{date}}",
+    "payoutDueLabel": " · paid on {{date}}",
+    "payoutForecast": " · expected {{date}}",
+    "payoutWaiting": " · after the service is completed",
+    "released": "Released",
+    "waitingStatus": "Waiting for the service",
+    "nextPayment": "Next payment: {{date}}",
+    "nextPaymentNone": "No commission released yet. It is released once the service is completed.",
+    "nextPaymentNote": "Completed services only.",
     "paid": "Paid",
     "pendingStatus": "Pending",
     "cancelledStatus": "Cancelled",
@@ -1771,9 +1778,9 @@
       "post": " for you."
     },
     "step4": {
-      "pre": "The payout is made via ",
-      "bold": "PIX within 7 days",
-      "post": "."
+      "pre": "We pay via PIX ",
+      "bold": "on the 5th and the 20th of each month",
+      "post": ". Commissions from services completed up to the day before are included."
     },
     "ownerWarning": {
       "pre": "⚠️ Your link and your code only count for ",

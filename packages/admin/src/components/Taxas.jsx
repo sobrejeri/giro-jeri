@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Building2, Percent, Wallet, Car } from 'lucide-react'
+import { Building2, Percent, Wallet, Car, CheckCircle, Circle } from 'lucide-react'
 import { api } from '../lib/api'
 import Modal from './ui/Modal'
 import { SINAL_PADRAO, dividir, lerPct, pctDaAgencia, taxaDe, textoPct } from '../../../api/src/lib/taxas.js'
@@ -40,13 +40,13 @@ const Parte = ({ icone: Ic, nome, pct, valor, nota, cor, compacto }) => <div cla
     <p className={'shrink-0 font-bold tabular-nums text-white ' + (compacto ? 'text-base' : 'text-lg lg:mt-1 lg:text-2xl')}>{brl(valor)}</p></div>
 
 // As três partes de uma venda, com o exemplo em reais.
-function Partes({ turiva, sinal, compacto = false }) {
+function Partes({ turiva, sinal, nota = 'Repasse após o serviço', compacto = false }) {
   const d = dividir(EXEMPLO, turiva, { sinal }), resto = somar(100, -sinal)
   return <div>
     <div className="flex items-baseline justify-between gap-3 text-sm"><p className="font-semibold text-gray-300">Sinal de {textoPct(sinal)}, no Pix</p><p className="font-bold tabular-nums text-gray-100">{brl(d.sinal)}</p></div>
     <div className={'divide-y divide-gray-800 ' + (compacto ? '' : 'lg:mt-3 lg:grid lg:grid-cols-3 lg:gap-6 lg:divide-y-0')}>
       <Parte compacto={compacto} icone={Building2} nome="Turiva" pct={textoPct(turiva)} valor={d.turiva} nota="Do valor total" cor="bg-orange-500/15 text-orange-300"/>
-      <Parte compacto={compacto} icone={Wallet} nome="Agência" pct={textoPct(pctDaAgencia(turiva, sinal))} valor={d.agencia} nota={d.agencia ? 'Repasse após o serviço' : 'O sinal fica todo com a Turiva'} cor="bg-emerald-500/15 text-emerald-300"/>
+      <Parte compacto={compacto} icone={Wallet} nome="Agência" pct={textoPct(pctDaAgencia(turiva, sinal))} valor={d.agencia} nota={d.agencia ? nota : 'O sinal fica todo com a Turiva'} cor="bg-emerald-500/15 text-emerald-300"/>
       <Parte compacto={compacto} icone={Car} nome="No embarque" pct={textoPct(resto)} valor={d.embarque} nota={resto ? 'Direto a quem atende' : 'O cliente já pagou tudo'} cor="bg-sky-500/15 text-sky-300"/>
     </div></div>
 }
@@ -55,7 +55,8 @@ function Partes({ turiva, sinal, compacto = false }) {
 function CustosDaTuriva({ t, turiva, sinal }) {
   const d = dividir(EXEMPLO, turiva, { sinal, pix: t.pix, afiliado: t.afiliado })
   const semGanho = t.afiliado > 0 && d.turiva - d.afiliado - d.pix <= 0
-  return <><p className="text-xs leading-relaxed text-gray-500">Da parte da Turiva ainda saem a taxa do Pix ({brl(d.pix)} neste exemplo){t.afiliado > 0 ? ` e, em venda com indicação, a comissão do afiliado (${textoPct(t.afiliado)} do total, ${brl(d.afiliado)})` : ''}.</p>
+  return <>{t.direto?.ligado ? <p className="text-xs leading-relaxed text-gray-500">Com a conta conectada, a taxa do Pix ({brl(d.pix)} neste exemplo) sai da parte da agência. Sem conta, sai da parte da Turiva.{t.afiliado > 0 && ` Em venda com indicação, a Turiva ainda paga a comissão do afiliado (${textoPct(t.afiliado)} do total, ${brl(d.afiliado)}).`}</p>
+    : <p className="text-xs leading-relaxed text-gray-500">Da parte da Turiva ainda saem a taxa do Pix ({brl(d.pix)} neste exemplo){t.afiliado > 0 ? ` e, em venda com indicação, a comissão do afiliado (${textoPct(t.afiliado)} do total, ${brl(d.afiliado)})` : ''}.</p>}
     {semGanho && <p className="mt-2 rounded-lg bg-amber-900/30 p-3 text-sm text-amber-200">Em venda com indicação não sobra nada para a Turiva: ela recebe {brl(d.turiva)} e paga {brl(d.afiliado)} ao afiliado. <Link to="/afiliados" className="font-bold underline">Ajustar em Afiliados</Link></p>}</>
 }
 
@@ -71,11 +72,35 @@ export function ResumoTaxas({ consulta, onEditar }) {
     <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-3"><div className="min-w-0 flex-1 basis-64"><h2 className="font-bold text-gray-100">Como cada venda é dividida</h2>
       <p className="text-sm text-gray-500">Exemplo: reserva de {brl(EXEMPLO)}</p></div>
       <button type="button" onClick={onEditar} className="flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-gray-100 px-3 text-sm font-bold text-gray-900 sm:w-auto"><Percent size={15} aria-hidden="true"/>Mudar taxa padrão</button></div>
-    <Partes turiva={t.padrao} sinal={sinal}/>
+    <Partes turiva={t.padrao} sinal={sinal} nota={t.direto?.ligado ? 'Na hora, com conta conectada' : undefined}/>
     <div className="mt-3 border-t border-gray-800 pt-3"><CustosDaTuriva t={t} turiva={t.padrao} sinal={sinal}/>
       {proprias.length > 0 && <p className="mt-2 text-sm text-gray-300">Diferente por tipo de serviço. {proprias.map(c => textoDoTipo(t, c)).join(' · ')}</p>}</div>
   </section>
 }
+
+// A parte da agência cai na conta dela quando o cliente paga. Servidor antigo: não aparece.
+export function RecebimentoNaHora({ consulta }) {
+  const qc = useQueryClient(), t = consulta.data, d = t?.direto
+  const mudar = useMutation({ mutationFn: ligado => api.ligarRecebimentoDireto(ligado), onSuccess: x => qc.setQueryData(['taxas'], x) })
+  if (!d) return null
+  const contas = Object.values(d.contas), ok = contas.filter(x => x === 'conectada').length, vencidas = contas.length - ok
+  const pronto = d.banco && d.aplicativo && d.turiva
+  const falta = [[d.banco, 'Comando do recebimento na hora rodado no Supabase'], [d.aplicativo, 'MP_CLIENT_ID e MP_CLIENT_SECRET preenchidos no Render'], [d.turiva, 'Conta da Turiva que recebe o sinal definida no Render']]
+  return <section aria-label="Receber na hora pelo Mercado Pago" className="mt-3 rounded-2xl border border-gray-800 bg-gray-900 p-4 lg:p-5">
+    <div className="flex items-start gap-4"><div className="min-w-0 flex-1"><h2 className="font-bold text-gray-100">Agência recebe na hora</h2>
+      <p className="mt-0.5 text-sm leading-relaxed text-gray-400">{d.ligado ? 'Ligado. O Mercado Pago divide o sinal quando o cliente paga: a parte da agência cai na conta dela e a da Turiva na sua.' : 'Desligado. A Turiva recebe o sinal inteiro e passa a parte da agência em Repasses, depois do serviço.'}</p></div>
+      <button type="button" role="switch" aria-checked={d.ligado} aria-label="Agência recebe na hora" disabled={mudar.isPending || (!pronto && !d.ligado)} onClick={() => mudar.mutate(!d.ligado)} className="grid h-11 shrink-0 place-items-center disabled:opacity-40">
+        <span className={'relative block h-7 w-12 rounded-full transition-colors ' + (d.ligado ? 'bg-emerald-600' : 'bg-gray-700')}><span className={'absolute left-0 top-0.5 h-6 w-6 rounded-full bg-white transition-transform ' + (d.ligado ? 'translate-x-[22px]' : 'translate-x-0.5')}/></span></button></div>
+    {mudar.isError && <div className="mt-3"><Erro>{mudar.error.message}</Erro></div>}
+    {!pronto ? <div className="mt-3 border-t border-gray-800 pt-3"><p className="text-sm font-semibold text-gray-200">Falta para poder ligar</p>
+        <ul className="mt-2 space-y-1.5 text-sm">{falta.map(([feito, texto]) => <li key={texto} className={'flex items-start gap-2 ' + (feito ? 'text-gray-500' : 'text-amber-200')}>{feito ? <CheckCircle size={16} className="mt-0.5 shrink-0 text-emerald-500" aria-label="Feito"/> : <Circle size={16} className="mt-0.5 shrink-0" aria-label="Falta"/>}{texto}</li>)}</ul></div>
+      : <div className="mt-3 border-t border-gray-800 pt-3 text-sm leading-relaxed text-gray-400">
+        <p><strong className="text-gray-100">{ok === 0 ? 'Nenhuma agência conectou a conta ainda.' : ok === 1 ? '1 agência com conta conectada.' : `${ok} agências com conta conectada.`}</strong>{vencidas > 0 && <span className="text-amber-200"> {vencidas === 1 ? '1 precisa conectar de novo.' : `${vencidas} precisam conectar de novo.`}</span>} Cada uma conecta em Meu Perfil, no painel dela. Sem conta, segue em Repasses.</p>
+        <p className="mt-1">A taxa do Mercado Pago sai da parte da agência. Motorista, guia e serviço opcional recebem no embarque.</p></div>}
+  </section>
+}
+
+const CONTA = { conectada: ['text-emerald-400', 'recebe na hora', 'conta conectada'], vencida: ['text-amber-300', 'conectar conta de novo', 'conectar conta de novo'] }
 
 /** Linha da taxa no cartão de cada agência. */
 export function TaxaDaAgencia({ t, agencia, completo, onEditar }) {
@@ -83,7 +108,8 @@ export function TaxaDaAgencia({ t, agencia, completo, onEditar }) {
   if (!x) return null
   return <div className="mt-3 flex items-center gap-3 border-t border-gray-800 pt-3">
     <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-gray-100">Turiva {faixaTuriva(x)} <span className="font-normal text-gray-500">·</span> agência {faixaTuriva(x.agencia)}</p>
-      <p className="mt-0.5 text-xs text-gray-500">Sinal {faixaTuriva(x.sinal)} · <span className={x.propria ? 'font-semibold text-amber-300' : ''}>{x.propria ? 'taxa própria' : 'taxa padrão'}</span>{completo && ' · zero na loja dela'}</p></div>
+      <p className="mt-0.5 text-xs text-gray-500">Sinal {faixaTuriva(x.sinal)} · <span className={x.propria ? 'font-semibold text-amber-300' : ''}>{x.propria ? 'taxa própria' : 'taxa padrão'}</span>{completo && ' · zero na loja dela'}</p>
+      {t.direto?.banco && <p className="mt-0.5 text-xs text-gray-500">Mercado Pago: <span className={CONTA[t.direto.contas[agencia.id]]?.[0] || ''}>{CONTA[t.direto.contas[agencia.id]]?.[t.direto.ligado ? 1 : 2] || 'sem conta conectada'}</span></p>}</div>
     <button type="button" onClick={onEditar} aria-label={'Mudar a taxa de ' + agencia.name} className="h-10 min-w-[6.75rem] shrink-0 rounded-lg border border-gray-700 px-3 text-sm font-bold text-gray-200">Mudar taxa</button>
   </div>
 }
@@ -175,7 +201,7 @@ export function EditarTaxaAgencia({ t, agencia, completo, onClose }) {
     {propria && !t.livre && <SemSql/>}
     {propria && <DoisCampos livre={t.livre} partes={inicio} onChange={setPartes}/>}
     {propria && partes.erro ? <Erro>{partes.erro}</Erro>
-      : <div className="rounded-xl bg-gray-900 p-4"><p className="mb-3 text-xs text-gray-500">Reserva de {brl(EXEMPLO)}</p><Partes {...(propria ? partes : { turiva: t.padrao, sinal: Math.max(daCasa(t), t.padrao) })} compacto/>
+      : <div className="rounded-xl bg-gray-900 p-4"><p className="mb-3 text-xs text-gray-500">Reserva de {brl(EXEMPLO)}</p><Partes {...(propria ? partes : { turiva: t.padrao, sinal: Math.max(daCasa(t), t.padrao) })} nota={t.direto?.ligado && t.direto.contas[agencia.id] === 'conectada' ? 'Na hora, na conta dela' : undefined} compacto/>
         {!propria && (semAcordo.min !== semAcordo.max || semAcordo.sinal.min !== semAcordo.sinal.max) && <p className="border-t border-gray-800 pt-3 text-xs text-gray-500">{t.categorias.map(c => textoDoTipo(t, c)).join(' · ')}</p>}</div>}
     {completo && <p className="text-sm text-gray-400">No plano Completo, a venda na loja da própria agência não paga comissão, e ela escolhe o sinal. Esta taxa vale nas vendas pelo turivabrasil.com.</p>}
     <Rodape acao={acao} livre={t.livre} ok={!propria || !partes.erro} mudou={mudou}/>

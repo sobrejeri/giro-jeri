@@ -11,6 +11,7 @@ import { authenticate, requireOperator } from '../middleware/auth.js'
 import {
   isMarketplaceConfigured, buildOAuthAuthorizeUrl, exchangeOAuthCode,
 } from '../services/mercadoPago.js'
+import { contaDaAgencia, diretoLigado, pixDiretoAberto } from '../services/recebimentoDireto.js'
 
 const router = Router()
 
@@ -42,7 +43,10 @@ function verifyState(state) {
 const apiBase     = () => (process.env.RENDER_EXTERNAL_URL || process.env.API_BASE_URL || '').replace(/\/$/, '')
 const redirectUri = () => `${apiBase()}/api/mp/callback`
 // Para onde o operador volta depois de autorizar (tela de Perfil do app dela).
-const returnUrl   = () => (process.env.MP_OAUTH_RETURN_URL || process.env.COOP_URL || '').replace(/\/$/, '')
+const returnUrl   = () => (process.env.MP_OAUTH_RETURN_URL || process.env.COOP_APP_URL || process.env.COOP_URL || 'https://turivabrasil.com/operador').replace(/\/$/, '')
+
+// Cliente com o Pix na mão: trocar ou desligar a conta agora deixaria o pagamento sem dono.
+const pixAberto = (vence) => `Um cliente está com o Pix aberto na sua conta. Tente de novo depois das ${new Date(vence).toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' })}.`
 
 // ── GET /api/mp/connect-url ────────────────────────────
 // Devolve a URL de autorização do Mercado Pago para o operador logado.
@@ -84,7 +88,10 @@ router.get('/status', authenticate, requireOperator, async (req, res, next) => {
       .select('mp_user_id, mp_connected_at')
       .eq('id', req.user.id)
       .single()
+    const [direto, conta] = await Promise.all([diretoLigado(), data?.mp_user_id ? contaDaAgencia(req.user.id).catch(() => null) : null])
     res.json({
+      direto, // a parte dela cai na hora; sem isso, a conta fica pronta e o repasse segue manual
+      valida: !data?.mp_user_id || !!conta,
       configured:   isMarketplaceConfigured(),
       connected:    !!data?.mp_user_id,
       mp_user_id:   data?.mp_user_id || null,
@@ -96,6 +103,8 @@ router.get('/status', authenticate, requireOperator, async (req, res, next) => {
 // ── POST /api/mp/disconnect ────────────────────────────
 router.post('/disconnect', authenticate, requireOperator, requireIndependentReceiving, async (req, res, next) => {
   try {
+    const vence = await pixDiretoAberto(req.user.id)
+    if (vence) return res.status(409).json({ error: pixAberto(vence) })
     await supabase.from('users').update({
       mp_user_id: null, mp_access_token: null, mp_refresh_token: null,
       mp_public_key: null, mp_token_expires_at: null, mp_connected_at: null,
@@ -128,6 +137,8 @@ router.get('/callback', async (req, res) => {
     const expiresAt = tok.expires_in
       ? new Date(Date.now() + Number(tok.expires_in) * 1000).toISOString()
       : null
+    const { data: atual } = await supabase.from('users').select('mp_user_id').eq('id', operatorId).maybeSingle()
+    if (atual?.mp_user_id && String(atual.mp_user_id) !== String(tok.user_id) && await pixDiretoAberto(operatorId)) return back({ mp: 'erro', motivo: 'pix_aberto' })
 
     const { data: saved, error: saveError } = await supabase.from('users').update({
       mp_user_id:          tok.user_id != null ? String(tok.user_id) : null,

@@ -12,7 +12,9 @@ function ensaio(estado='registrado') {
     const req={user:{id,user_type:role},params:{id},body}
     const res={codigo:200,set(k,v){this[k]=v},status(n){this.codigo=n;return this},sendStatus(n){this.codigo=n;return this},json(o){this.body=o;return this}}
     const [, , admin, handler]=rotas[method+':/:id/reembolso-manual']
-    await admin(req,res,()=>handler(req,res,e=>{throw e}))
+    let fim
+    await admin(req,res,()=>{fim=handler(req,res,e=>{throw e})})
+    await fim
     return res
   }
   return {chamada,acessos}

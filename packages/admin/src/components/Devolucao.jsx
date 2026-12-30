@@ -52,6 +52,28 @@ export default function Devolucao({ reserva, onClose }) {
   return reserva ? <Registro key={reserva.id} reserva={reserva} onClose={onClose} /> : null
 }
 
+// Sinal dividido na hora: o dinheiro está na conta da agência. O servidor devolve por lá,
+// e o Mercado Pago tira de cada conta a parte dela.
+function PeloMercadoPago({ reserva, info, onFeito, onOutro }) {
+  const d = info.direto, revisao = info.estado === 'pix_em_revisao', falta = revisao ? Math.max(0, d.sinal - d.devolvido) : info.restante_centavos
+  const [digitado, setDigitado] = useState(null), [ok, setOk] = useState(false)
+  const valor = digitado ?? mascaraDinheiro(String(falta)), centavos = Number(valor.replace(/\D/g, '') || 0), passou = centavos > falta
+  const devolver = useMutation({ mutationFn: () => api.devolverPeloMercadoPago(reserva.id, centavos), onSuccess: r => { setDigitado(null); setOk(false); return onFeito(r) } })
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok && centavos > 0 && !passou && !devolver.isPending) devolver.mutate() }}>
+      <label className="block text-[12px] font-semibold text-gray-300">Valor a devolver
+        <input className={campo} inputMode="numeric" value={valor} onChange={(e) => setDigitado(mascaraDinheiro(e.target.value))} placeholder="R$ 0,00" /></label>
+      {passou && <p className="text-[12px] text-red-300">O valor é maior que o que falta devolver.</p>}
+      <label className="flex items-start gap-2.5 text-[13px] leading-snug text-gray-300">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-orange-500" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+        O cliente tem direito à devolução. Ela sai agora das duas contas e não pode ser desfeita.</label>
+      {devolver.isError && <p role="alert" className="rounded-xl bg-red-900/25 px-3.5 py-3 text-[13px] leading-snug text-red-300">{devolver.error?.message || 'Não foi possível devolver. Tente de novo.'}</p>}
+      <Button type="submit" className="w-full" disabled={!ok || !centavos || passou || devolver.isPending}>{devolver.isPending ? 'Devolvendo…' : `Devolver ${centavos ? brl(centavos) : ''} pelo Mercado Pago`}</Button>
+      {!revisao && <button type="button" onClick={onOutro} className="min-h-10 w-full text-[13px] font-semibold text-gray-400 underline">Já devolvi de outro jeito</button>}
+    </form>
+  )
+}
+
 function Registro({ reserva, onClose }) {
   const qc = useQueryClient()
   const consulta = useQuery({ queryKey: ['admin-devolucao', reserva.id], queryFn: () => api.getDevolucao(reserva.id), staleTime: 0, gcTime: 0, retry: false })
@@ -62,6 +84,9 @@ function Registro({ reserva, onClose }) {
   const [digitado, setDigitado] = useState(null)
   const valor = digitado ?? (pode ? mascaraDinheiro(String(info.restante_centavos)) : '')
   const centavos = Number(valor.replace(/\D/g, '') || 0)
+  const [outro, setOutro] = useState(false), [feito, setFeito] = useState(null)
+  const direto = info?.direto, emRevisao = !!direto && info.estado === 'pix_em_revisao'
+  const peloMp = !consulta.isError && direto?.conectada && !outro && (emRevisao ? direto.devolvido < direto.sinal : pode)
   const [f, setF] = useState({ data: hoje(), meio: '', referencia: '', conferido: false })
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const passou = pode && centavos > info.restante_centavos
@@ -74,17 +99,20 @@ function Registro({ reserva, onClose }) {
     },
   })
   return (
-    <Modal open onClose={() => { if (!salvar.isPending) onClose() }} title={semValor ? 'Devolução' : 'Registrar devolução'} size="sm">
+    <Modal open onClose={() => { if (!salvar.isPending) onClose() }} title={semValor || peloMp ? 'Devolução' : 'Registrar devolução'} size="sm">
       <div className="space-y-4">
         <p className="text-[13px] leading-snug text-gray-400">
-          Reserva <strong className="text-gray-100">{reserva.booking_code}</strong>.{!semValor && ' Faça a devolução no Mercado Pago ou no banco e depois registre aqui. Este registro não movimenta dinheiro.'}
+          Reserva <strong className="text-gray-100">{reserva.booking_code}</strong>.{!semValor && !peloMp && ' Faça a devolução no Mercado Pago ou no banco e depois registre aqui. Este registro não movimenta dinheiro.'}
         </p>
         {consulta.isPending && <p role="status" className="text-[13px] text-gray-400">Conferindo o pagamento…</p>}
         {consulta.isError && <p role="alert" className="rounded-xl bg-red-900/25 px-3.5 py-3 text-[13px] text-red-300">{consulta.error.message}</p>}
         {info?.aviso && <p role="status" className="rounded-xl bg-amber-900/25 px-3.5 py-3 text-[13px] leading-snug text-amber-200">{info.aviso}</p>}
+        {direto && <p className="rounded-xl bg-gray-900 px-3.5 py-3 text-[13px] leading-snug text-gray-300">O Mercado Pago dividiu este sinal na hora: <strong className="text-gray-100">{brl(direto.parte_agencia)}</strong> para {direto.agencia} e <strong className="text-gray-100">{brl(direto.turiva)}</strong> para a Turiva. A devolução sai das duas contas na mesma proporção.
+          {!direto.conectada && ' A agência desconectou a conta. Peça para ela devolver pelo aplicativo do Mercado Pago e depois registre aqui.'}
+          {direto.devolvido > (info.registrado_centavos || 0) && ` O Mercado Pago já devolveu ${brl(direto.devolvido)} ao cliente.`}</p>}
         {info?.estado === 'ok' && (
           <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 rounded-xl bg-gray-900 px-3.5 py-3 text-[13px]">
-            <dt className="text-gray-400">Entrou na Turiva</dt><dd className="font-semibold text-gray-100">{brl(info.teto_centavos)}</dd>
+            <dt className="text-gray-400">{direto ? 'Pago pelo cliente' : 'Entrou na Turiva'}</dt><dd className="font-semibold text-gray-100">{brl(info.teto_centavos)}</dd>
             <dt className="text-gray-400">Já devolvido</dt><dd className="font-semibold text-gray-100">{brl(info.registrado_centavos)}</dd>
             {pode && <><dt className="text-gray-400">Falta devolver</dt><dd className="font-semibold text-gray-100">{brl(info.restante_centavos)}</dd></>}
           </dl>
@@ -100,7 +128,10 @@ function Registro({ reserva, onClose }) {
           </ul>
         )}
         {salvar.isSuccess && !salvar.isPending && <p role="status" className="rounded-xl bg-emerald-900/25 px-3.5 py-3 text-[13px] text-emerald-200">Devolução registrada.</p>}
-        {pode && (
+        {feito && <p role="status" className="rounded-xl bg-emerald-900/25 px-3.5 py-3 text-[13px] leading-snug text-emerald-200">{feito.processando ? 'O Mercado Pago recebeu a devolução e está processando.' : 'Devolvido ao cliente pelo Mercado Pago.'}{!feito.registrado && ` Registre abaixo com o comprovante ${feito.referencia}.`}</p>}
+        {peloMp && <PeloMercadoPago reserva={reserva} info={info} onOutro={() => setOutro(true)}
+          onFeito={(r) => { setFeito(r); if (!r.registrado) setOutro(true); return Promise.all([consulta.refetch(), qc.invalidateQueries({ queryKey: ['admin-devolucoes'] })]) }} />}
+        {pode && !peloMp && (
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (pronto && !salvar.isPending) salvar.mutate() }}>
             <div className="grid grid-cols-2 gap-2">
               <label className="min-w-0 text-[12px] font-semibold text-gray-300">Valor devolvido

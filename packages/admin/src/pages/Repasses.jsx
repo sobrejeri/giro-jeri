@@ -110,7 +110,7 @@ function gwLabel(g) {
 const SIT_TAG = {
   pronto_para_liberar:  ['Pronto para liberar',   'bg-green-500/15 text-green-400'],
   pago:                 ['Repassado',             'bg-gray-600/30 text-gray-300'],
-  repassado_gateway:    ['Repassado (gateway)',   'bg-gray-600/30 text-gray-300'],
+  repassado_gateway:    ['Pago na hora',          'bg-gray-600/30 text-gray-300'],
   recebido_no_embarque: ['Recebido no embarque',  'bg-green-500/15 text-green-400'],
   aguardando_pagamento: ['Aguardando pagamento',  'bg-yellow-500/15 text-yellow-400'],
   conciliacao:          ['Conciliação',           'bg-yellow-500/15 text-yellow-400'],
@@ -812,7 +812,7 @@ function RepassesOperadores() {
                         <p className="text-[13px] text-gray-300">
                           {p.bookings?.booking_code || '—'}
                           <span className="text-gray-500">
-                            {' · '}{p.kind === 'gateway' ? 'split (direto na conta)'
+                            {' · '}{p.kind === 'gateway' ? 'direto na conta da agência'
                                    : p.kind === 'commission' ? 'parte da agência' : 'execução'}
                             {p.bookings?.service_date ? ` · ${fmtDia(p.bookings.service_date)}` : ''}
                           </span>
@@ -873,7 +873,7 @@ function RepassesOperadores() {
                           botão "desfazer" aqui sugeriria que dá para reverter um
                           depósito que a plataforma nem fez. */}
                       {p.gateway_split ? (
-                        <span className="text-[11.5px] font-bold text-emerald-500">pago pelo gateway</span>
+                        <span className="text-[11.5px] font-bold text-emerald-500">pago pelo Mercado Pago</span>
                       ) : p.status === 'pending' ? (
                         <button onClick={() => baixaMut.mutate({ id: p.id, body: { status: 'paid' } })}
                           className="text-[11.5px] font-bold text-emerald-400 hover:underline">marcar pago</button>

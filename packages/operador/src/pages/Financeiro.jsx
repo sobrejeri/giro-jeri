@@ -218,7 +218,7 @@ export default function Financeiro() {
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. {summary.taxa_pagamento > 0 ? 'Nas vendas sem comissão da sua loja, a taxa do Mercado Pago sai do seu valor. Nas outras, quem paga é a Turiva.' : 'A taxa do meio de pagamento é paga pela Turiva, não sai do seu valor.'}</p>
+            <p className="mt-3 text-[11px] text-gray-400">Inclui passeios e o seu estacionamento. {summary.taxa_pagamento > 0 ? 'A taxa do Mercado Pago sai do seu valor nas vendas sem comissão da sua loja e nas que caem direto na sua conta. Nas outras, quem paga é a Turiva.' : 'A taxa do meio de pagamento é paga pela Turiva, não sai do seu valor.'}</p>
             {/* Gráfico por gateway: bruto × o que o operador RECEBE (após taxa de
                 gateway E comissão da plataforma) de cada meio. */}
             <div className="mt-4 h-56">

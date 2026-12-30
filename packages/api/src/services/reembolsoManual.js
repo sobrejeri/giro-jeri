@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isPrivateOperatorFixture } from './homologationBookings.js'
+import { devolverDireto, sinalDireto } from './devolucaoDireta.js'
 
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i
 const tabela = 'turiva_reembolsos_manuais'
@@ -13,6 +14,7 @@ const schema = z.object({
   referencia: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._:/-]{5,79}$/).refine(s=>!s.includes('://')),
   ja_devolvido: z.literal(true),
 }).strict()
+const devolverSchema = z.object({ valor_centavos: z.number().int().positive().max(999999999), confirmo: z.literal(true) }).strict()
 const falhas = {
   negado:[403,'Somente o Admin pode registrar devoluções.'],
   nao_encontrada:[404,'Reserva não encontrada.'],
@@ -63,7 +65,9 @@ export function montarRotasReembolsoManual(router, authenticate, requireOperator
         if (error) throw error
         const estado=data?.estado
         if (method==='get' && ['ok','sem_pagamento_comprovado','pagamento_ambiguo','pix_em_revisao'].includes(estado)) {
-          return res.json({...data,aviso:falhas[estado]?.[1] || null})
+          // Sinal dividido na hora: o dinheiro está na conta da agência, não na da Turiva.
+          const direto = await sinalDireto(db,req.params.id).catch(()=>null)
+          return res.json({...data,aviso:falhas[estado]?.[1] || null,...(direto?{direto}:{})})
         }
         if (method==='post' && estado==='registrado') return res.json({estado})
         if (falhas[estado]) return res.status(falhas[estado][0]).json({error:falhas[estado][1]})
@@ -71,4 +75,16 @@ export function montarRotasReembolsoManual(router, authenticate, requireOperator
       } catch(e) { next(e) }
     })
   }
+  router.post('/:id/reembolso-mercado-pago',authenticate,requireOperator,admin,async(req,res,next)=>{
+    try {
+      if (!uuid.test(req.params.id || '')) return res.sendStatus(404)
+      if (isPrivateOperatorFixture(req.params.id)) return res.status(409).json({error:'Esta reserva é um piloto privado.'})
+      const parsed=devolverSchema.safeParse(req.body)
+      if (!parsed.success) return res.status(400).json({error:'Confira o valor e confirme a devolução.'})
+      const r=await devolverDireto(db,{ator:req.user.id,bookingId:req.params.id,valor:parsed.data.valor_centavos})
+      if (r.estado==='devolvido') return res.json(r)
+      const f=falhas[r.estado] || [409,'Não foi possível devolver agora. Atualize a tela.']
+      return res.status(f[0]).json({error:f[1]})
+    } catch(e) { if (e?.publico) return res.status(e.status).json({error:e.message}); next(e) }
+  })
 }

@@ -46,7 +46,8 @@ import { supabase } from '../supabase.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { notifyUser } from '../services/notify.js';
 import { jaCreditado } from '../services/settlement.js';
-import { fracaoDoPix, razaoSinal, reservasDeSinal, GW_LABELS } from '../services/razaoSinal.js';
+import { fracaoDoPix, paginas, porIds, razaoSinal, reservasDeSinal, GW_LABELS } from '../services/razaoSinal.js';
+import { recebidosDiretos } from '../services/recebimentoDireto.js';
 import {
   notifyAdminExpiredBooking, notifyClientBookingAccepted,
   notifyClientRideStarted, notifyClientRideCompleted, notifyClientReviewRequest,
@@ -2494,12 +2495,8 @@ function sumByType(rows, entryType, direction) {
 }
 // IDs das reservas dessa operador. Retorna [] se ela ainda não tem nenhuma.
 async function operatorBookingIds(operatorId) {
-  const { data, error } = await supabase
-    .from('bookings')
-    .select('id')
-    .eq('operator_id', operatorId);
-  if (error) throw error;
-  return (data || []).map((b) => b.id);
+  const data = await paginas(() => supabase.from('bookings').select('id').eq('operator_id', operatorId).order('id'));
+  return data.map((b) => b.id);
 }
 
 // ── GET /api/operator/meus-recebimentos ─────────────────
@@ -2566,9 +2563,11 @@ router.get('/meus-recebimentos', async (req, res, next) => {
     const vale = (r) => r.status === 'paid' || !['cancelled', 'refunded'].includes(r.bookings?.status_commercial);
     // Venda na loja própria, plano Completo: o sinal volta para a agência.
     const daLoja = await vendasSemComissao((data || []).map((r) => r.bookings)).catch(() => new Set());
+    // Sinal dividido na hora: caiu na conta do Mercado Pago da agência.
+    const diretos = await recebidosDiretos((data || []).filter((r) => r.kind === 'commission' && r.status === 'paid').map((r) => r.bookings?.id)).catch(() => new Map());
     const itens = (data || []).filter(vale).filter(dentro).map((r) => ({
       id:           r.id,
-      kind:         r.kind !== 'commission' ? r.kind : daLoja.has(r.bookings?.id) ? 'sinal_loja' : r.bookings?.payment_model === 'deposit' ? 'sinal_agencia' : r.kind,
+      kind:         r.kind !== 'commission' ? r.kind : diretos.has(r.bookings?.id) ? 'gateway' : daLoja.has(r.bookings?.id) ? 'sinal_loja' : r.bookings?.payment_model === 'deposit' ? 'sinal_agencia' : r.kind,
       amount:       Number(r.amount) || 0,
       status:       r.status,
       paid_at:      r.paid_at,
@@ -2694,14 +2693,14 @@ router.get('/financial', async (req, res, next) => {
 
     const bookingIds = await operatorBookingIds(req.user.id);
     // Sem reserva ainda pode haver estacionamento: segue com o razão vazio.
-    const { data: doRazao, error } = !bookingIds.length ? { data: [] } : await supabase
+    // De 100 em 100: com centenas de reservas, o endereço da consulta passaria do limite.
+    const doRazao = await porIds(bookingIds, (ids) => supabase
       .from('financial_ledger')
       .select('entry_type, amount, direction, financial_status, payments(gateway_name, payment_method, paid_at)')
-      .in('booking_id', bookingIds)
-      .gte('created_at', starts[period] || starts.month);
-    if (error) throw error;
+      .in('booking_id', ids)
+      .gte('created_at', starts[period] || starts.month));
     const sinais = await razaoSinal({ desde: starts[period] || starts.month, operadorId: req.user.id });
-    const data = [...(doRazao || []), ...sinais];
+    const data = [...doRazao, ...sinais];
 
     let   bruto     = sumByType(data, 'booking_gross',        'inflow');
     const taxas     = sumByType(data, 'gateway_fee',          'outflow');
@@ -2801,16 +2800,14 @@ router.get('/financial-daily', async (req, res, next) => {
 
     const bookingIds = await operatorBookingIds(req.user.id);
 
-    const { data: doRazao, error } = !bookingIds.length ? { data: [] } : await supabase
+    const doRazao = await porIds(bookingIds, (ids) => supabase
       .from('financial_ledger')
       .select('amount, effective_date, created_at, payments ( gateway_name )')
-      .in('booking_id', bookingIds)
+      .in('booking_id', ids)
       .eq('entry_type', 'payout_operator')
       .eq('direction', 'outflow')
-      .gte('effective_date', since)
-      .order('effective_date');
-    if (error) throw error;
-    const data = [...(doRazao || []), ...(await razaoSinal({ desde: `${since}T03:00:00.000Z`, operadorId: req.user.id }))
+      .gte('effective_date', since));
+    const data = [...doRazao, ...(await razaoSinal({ desde: `${since}T03:00:00.000Z`, operadorId: req.user.id }))
       .filter((r) => r.entry_type === 'payout_operator')];
 
     const canonGw = (g) => {

@@ -50,6 +50,7 @@ export default function ReembolsoManual({ reserva, onClose }) {
       {query.isPending && <p role="status" className="text-sm">Conferindo o pagamento original…</p>}
       {query.isError && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}
       {info?.aviso && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{info.aviso}</p>}
+      {info?.direto && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Este sinal caiu na conta da agência no Mercado Pago. Para devolver, use Reservas no painel do Admin.</p>}
       {info?.estado === 'ok' && <div className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">
         <p>Pagamento comprovado na reserva: <strong>{moeda(info.teto_centavos)}</strong></p>
         <p>Devolução já registrada: <strong>{moeda(info.registrado_centavos)}</strong></p>

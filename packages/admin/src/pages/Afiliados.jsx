@@ -7,30 +7,40 @@ import { PageSpinner } from '../components/ui/Spinner'
 import Button from '../components/ui/Button'
 import Card, { CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
+import { PessoasParaPagar, ResumoPagamento } from '../components/PagamentoAfiliados'
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
-// Comissão só vale para serviço realizado: pagar antes do dia arrisca pagar por
-// uma reserva que ainda pode ser cancelada.
-const aindaVem = (c) => c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && c.bookings?.status_operational !== 'completed'
-  && String(c.bookings?.service_date || '') >= hoje()
+// Só serviço concluído é pago. `situacao` vem do servidor; sem ela (API antiga),
+// vale a reserva concluída.
+const liberada = (c) => (c.situacao ? ['pagar', 'liberada'].includes(c.situacao) : c.bookings?.status_operational === 'completed')
 const fmtDia = (iso) => {
   if (!iso) return '—'
   const dia = String(iso)
   return format(new Date(dia.length > 10 ? dia : `${dia}T12:00:00`), 'dd/MM/yyyy')
 }
 
+const quando = (c) => (c.pagamento_em ? `${liberada(c) ? 'Paga em' : 'Previsão'} ${fmtDia(c.pagamento_em)}` : 'Depois de concluir')
+function Situacao({ c }) {
+  if (c.payout_status === 'paid' || c.payout_status === 'cancelled') return <Badge value={c.payout_status} />
+  return <span className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${liberada(c) ? 'bg-emerald-900/40 text-emerald-400' : 'bg-gray-700 text-gray-300'}`}>{liberada(c) ? 'Liberada' : 'Esperando o serviço'}</span>
+}
+
 // Programa de afiliados: comissões geradas quando reservas indicadas são
-// pagas (5% padrão). O repasse é MANUAL via PIX (em até 7 dias) — aqui
-// o admin acompanha as pendências e marca como pago após transferir.
+// pagas (5% padrão). O PIX sai nos dias 5 e 20, um por pessoa, só de serviço
+// concluído — aqui o admin vê quanto pagar e registra o que já transferiu.
 export default function Afiliados() {
-  const [status, setStatus] = useState('pending')
+  const [status, setStatus] = useState('pagar')
   const [copied, setCopied] = useState(null)
   const qc = useQueryClient()
 
+  // Site no ar antes do servidor novo: a rota não existe e a aba mostra a lista de antes.
+  const proximo = useQuery({ queryKey: ['admin-afiliados-pagamento'], queryFn: () => api.getPagamentoAfiliados(), retry: 1 })
+  const p = proximo.data?.pessoas ? proximo.data : null
+  const lista = status !== 'pagar' || (!p && !proximo.isLoading)
   const { data, isLoading, isError } = useQuery({
     queryKey: ['admin-commissions', status],
-    queryFn:  () => api.getCommissions(status === 'all' ? {} : { status }),
+    queryFn:  () => api.getCommissions(status === 'all' ? {} : status === 'aguardando' ? { status: 'pending', situacao: 'aguardando' } : { status: status === 'pagar' ? 'pending' : status }),
+    enabled:  lista,
   })
 
   // ── Taxa de comissão (ajuste manual do admin) ──────────
@@ -54,21 +64,15 @@ export default function Afiliados() {
 
   const payMut = useMutation({
     mutationFn: (id) => api.payCommission(id),
-    onSettled:  () => qc.invalidateQueries({ queryKey: ['admin-commissions'] }),
+    onSettled:  () => { qc.invalidateQueries({ queryKey: ['admin-commissions'] }); qc.invalidateQueries({ queryKey: ['admin-afiliados-pagamento'] }) },
   })
 
   function marcarPago(c) {
     const quem = c.affiliate?.full_name || 'o afiliado', chave = c.affiliate?.affiliate_pix_key
-    if (window.confirm(`${aindaVem(c) ? `Atenção: o serviço é no dia ${fmtDia(c.bookings.service_date)} e ainda pode ser cancelado.\n\n` : ''}Confirmar que o PIX de ${fmtBRL(c.commission_amount)} para ${quem}${chave ? ` (chave: ${chave})` : ''} já foi feito?`)) payMut.mutate(c.id)
+    if (window.confirm(`Confirmar que o PIX de ${fmtBRL(c.commission_amount)} para ${quem}${chave ? ` (chave: ${chave})` : ''} já foi feito?`)) payMut.mutate(c.id)
   }
 
-  const rows = data || []
-  // A pagar = nem paga, nem cancelada (cancelada = reserva cancelada, sem
-  // serviço prestado → não gera repasse).
-  const totalPending = rows
-    .filter((c) => c.payout_status !== 'paid' && c.payout_status !== 'cancelled')
-    .reduce((s, c) => s + Number(c.commission_amount || 0), 0)
-
+  const rows = (data || []).filter((c) => (status === 'aguardando' ? !liberada(c) : status === 'pagar' ? liberada(c) : true))
   function copyText(id, text) {
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(id)
@@ -78,10 +82,12 @@ export default function Afiliados() {
 
   const PIX_LABEL = { cpf: 'CPF', phone: 'Celular', email: 'E-mail', random: 'Aleatória' }
 
-  if (isLoading) return <PageSpinner />
+  if (proximo.isLoading) return <PageSpinner />
 
   return (
     <div className="space-y-4">
+      {p && <ResumoPagamento p={p} />}
+
       {/* Taxa de comissão */}
       <Card>
         <CardBody className="flex flex-wrap items-center gap-4">
@@ -112,37 +118,25 @@ export default function Afiliados() {
         </CardBody>
       </Card>
 
-      {/* Filtro + resumo */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          {[['pending', 'Pendentes'], ['paid', 'Pagas'], ['cancelled', 'Canceladas'], ['all', 'Todas']].map(([id, label]) => (
-            <button
-              key={id}
-              onClick={() => setStatus(id)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                status === id ? 'bg-orange-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {status !== 'paid' && status !== 'cancelled' && rows.length > 0 && (
-          <p className="text-sm text-gray-400">
-            A repassar: <span className="font-bold text-orange-400">{fmtBRL(totalPending)}</span>
-          </p>
-        )}
+      <div role="tablist" aria-label="Comissões" className="-mx-1 flex gap-2 overflow-x-auto px-1 [scrollbar-width:none]">
+        {[['pagar', 'A pagar'], ['aguardando', 'Esperando o serviço'], ['paid', 'Pagas'], ['cancelled', 'Canceladas'], ['all', 'Todas']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={status === id} onClick={() => setStatus(id)}
+            className={`min-h-[40px] shrink-0 rounded-full px-4 text-sm font-semibold transition-colors ${status === id ? 'bg-white text-gray-900' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
       {payMut.isError && <p role="alert" className="rounded-lg border border-red-800 bg-red-900/30 px-3 py-2 text-sm text-red-300">{payMut.error?.message || 'Não foi possível marcar como pago. Tente de novo.'}</p>}
-      {isError ? (
+      {!lista ? <PessoasParaPagar p={p} /> : isLoading ? <PageSpinner /> : isError ? (
         <Card><CardBody className="py-10 text-center text-sm text-gray-400">Não foi possível carregar as comissões. Confira a internet e abra de novo.</CardBody></Card>
       ) : rows.length === 0 ? (
         <Card>
           <CardBody className="py-14 text-center">
             <Megaphone size={32} className="mx-auto text-gray-600 mb-3" />
             <p className="text-gray-400 font-medium">
-              {status === 'pending' ? 'Nenhuma comissão pendente 🎉'
+              {status === 'pagar' ? 'Nenhuma comissão para pagar.'
+                : status === 'aguardando' ? 'Nenhuma comissão esperando o serviço.'
                 : status === 'cancelled' ? 'Nenhuma comissão cancelada.'
                 : 'Nenhuma comissão encontrada.'}
             </p>
@@ -159,7 +153,7 @@ export default function Afiliados() {
               <div key={c.id} className="p-3 rounded-xl bg-gray-900/40 border border-gray-700/60 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold text-gray-100 truncate min-w-0">{c.affiliate?.full_name || '—'}</p>
-                  <Badge value={c.payout_status || 'pending'} />
+                  <Situacao c={c} />
                 </div>
                 {c.affiliate?.affiliate_pix_key ? (
                   <button onClick={() => copyText(c.id, c.affiliate.affiliate_pix_key)} className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-mono max-w-full">
@@ -176,12 +170,12 @@ export default function Afiliados() {
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <p className="text-gray-300 truncate">{c.bookings?.booking_code || '—'} · {c.bookings?.service_type === 'transfer' ? 'Translado' : 'Passeio'}</p>
-                    <p className="text-gray-500">{c.payout_status === 'paid' ? `Pago em ${fmtDia(c.payout_paid_at)}` : c.payout_status === 'cancelled' ? 'Reserva cancelada' : `Repasse até ${fmtDia(c.payout_due_date)}`}</p>
-                    {c.bookings?.service_date && <p className={aindaVem(c) ? 'text-amber-400' : 'text-gray-500'}>{aindaVem(c) ? 'Serviço só em ' : 'Serviço em '}{fmtDia(c.bookings.service_date)}</p>}
+                    <p className="text-gray-500">{c.payout_status === 'paid' ? `Pago em ${fmtDia(c.payout_paid_at)}` : c.payout_status === 'cancelled' ? 'Reserva cancelada' : quando(c)}</p>
+                    {c.bookings?.service_date && <p className="text-gray-500">Serviço em {fmtDia(c.bookings.service_date)}</p>}
                   </div>
                   <p className="font-bold text-orange-400 shrink-0">{fmtBRL(c.commission_amount)} <span className="text-gray-500 font-normal">({Number(c.commission_percent)}%)</span></p>
                 </div>
-                {c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && (
+                {c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && liberada(c) && (
                   <Button size="sm" className="w-full" disabled={payMut.isPending}
                     onClick={() => marcarPago(c)}>
                     Marcar pago
@@ -198,7 +192,7 @@ export default function Afiliados() {
                   <th className="px-4 py-3 font-semibold">Afiliado</th>
                   <th className="px-4 py-3 font-semibold">Reserva</th>
                   <th className="px-4 py-3 font-semibold">Comissão</th>
-                  <th className="px-4 py-3 font-semibold">{status === 'paid' ? 'Pago em' : 'Repasse até'}</th>
+                  <th className="px-4 py-3 font-semibold">{status === 'paid' ? 'Pago em' : 'Pagamento'}</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold text-right">Ação</th>
                 </tr>
@@ -239,27 +233,25 @@ export default function Afiliados() {
                       <p className="text-xs text-gray-500">
                         {c.bookings?.service_type === 'transfer' ? 'Translado' : 'Passeio'} · {fmtBRL(c.bookings?.total_amount)}
                       </p>
-                      {c.bookings?.service_date && <p className={'text-xs ' + (aindaVem(c) ? 'text-amber-400' : 'text-gray-500')}>{aindaVem(c) ? 'Serviço só em ' : 'Serviço em '}{fmtDia(c.bookings.service_date)}</p>}
+                      {c.bookings?.service_date && <p className="text-xs text-gray-500">Serviço em {fmtDia(c.bookings.service_date)}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-bold text-orange-400">{fmtBRL(c.commission_amount)}</p>
                       <p className="text-xs text-gray-500">{Number(c.commission_percent)}%</p>
                     </td>
                     <td className="px-4 py-3 text-gray-300">
-                      {c.payout_status === 'paid' ? fmtDia(c.payout_paid_at) : c.payout_status === 'cancelled' ? '—' : fmtDia(c.payout_due_date)}
+                      {c.payout_status === 'paid' ? fmtDia(c.payout_paid_at) : c.payout_status === 'cancelled' ? '—' : quando(c)}
                       {status === 'all' && c.payout_status === 'paid' && <p className="text-xs text-gray-500">data do PIX</p>}
                     </td>
                     <td className="px-4 py-3">
-                      {/* O Badge recebe `value` (não variant/children) — com
-                          variant a coluna renderizava VAZIA. */}
-                      <Badge value={c.payout_status || 'pending'} />
+                      <Situacao c={c} />
                       {c.payout_status === 'cancelled' && (
                         <p className="text-[11px] text-gray-500 mt-1">reserva cancelada</p>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {/* Cancelada = serviço não realizado: não há repasse a fazer. */}
-                      {c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && (
+                      {/* Cancelada ou serviço por fazer: não há Pix a fazer. */}
+                      {c.payout_status !== 'paid' && c.payout_status !== 'cancelled' && liberada(c) && (
                         <Button
                           size="sm"
                           disabled={payMut.isPending}

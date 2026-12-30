@@ -1,5 +1,7 @@
-import {createPixPayment,getMpPaymentCompleto,cancelarPagamentoMp} from './mercadoPago.js'
+import {getMpPaymentCompleto,cancelarPagamentoMp} from './mercadoPago.js'
+import {emitirSinal,liquidoDoPagamento,recebedorDaTentativa} from './recebimentoDireto.js'
 import {isPrivateOperatorFixture} from './homologationBookings.js'
+import {registrarDevolucaoDireta} from './devolucaoDireta.js'
 import {aposSinalConfirmado,conciliarSinaisDoCliente} from './sinalConfirmado.js'
 export const testeSinal='11b69274-ccc8-484a-ab0a-ae2cb636585e'
 const valido=id=>/^[1-9][0-9]{0,19}$/.test(String(id))
@@ -15,24 +17,36 @@ export async function reservarIntegral(db,b,uid){
 // a pessoa só não pagou a tempo.
 const semPagamento=p=>['cancelled','rejected'].includes(p.status)&&!p.date_approved&&
  Number(p.transaction_amount_refunded??0)===0&&!p.refunds?.length
-const pertence=(p,linha,mp)=>!!p&&String(p.id)===String(mp)&&p.external_reference==='turiva-sinal:'+linha.tentativa&&
- p.live_mode===true&&p.payment_method_id==='pix'&&p.currency_id==='BRL'&&valido(p.collector_id)&&String(p.collector_id)===process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP
+// A cobrança é da conta que ficou gravada na tentativa: a da agência, no sinal dividido
+// na hora, ou a da Turiva.
+const pertence=(p,linha,mp,quem)=>!!p&&String(p.id)===String(mp)&&p.external_reference==='turiva-sinal:'+linha.tentativa&&
+ p.live_mode===true&&p.payment_method_id==='pix'&&p.currency_id==='BRL'&&valido(p.collector_id)&&String(p.collector_id)===(quem?.conta||process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP)
+// Com a autorização da agência; se ela foi retirada, tenta a da Turiva, dona do aplicativo.
+async function consultar(mp,quem){
+ return (quem?.token&&await getMpPaymentCompleto(mp,quem.token))||await getMpPaymentCompleto(mp)
+}
+const cancelar=async(mp,quem)=>(quem?.token&&await cancelarPagamentoMp(mp,quem.token))||await cancelarPagamentoMp(mp)
 async function verificar(db,linha,mp){
- let p=await getMpPaymentCompleto(mp)
+ const quem=await recebedorDaTentativa(db,linha.tentativa)
+ let p=await consultar(mp,quem)
  if(!p)throw new Error('Consulta Pix indisponível')
- if(!pertence(p,linha,mp))return 'revisao'
+ if(!pertence(p,linha,mp,quem))return 'revisao'
  // Venceu e ainda está aberta lá: encerra antes de oferecer outro Pix.
- if(p.status==='pending'&&linha.vence&&new Date(linha.vence)<=new Date())p=await cancelarPagamentoMp(mp)||p
- if(!pertence(p,linha,mp))return 'revisao'
+ if(p.status==='pending'&&linha.vence&&new Date(linha.vence)<=new Date())p=await cancelar(mp,quem)||p
+ if(!pertence(p,linha,mp,quem))return 'revisao'
  if(p.status==='pending'||p.status==='in_process')return 'pendente'
  if(semPagamento(p))return 'expirado'
  if(p.status!=='approved'||!p.date_approved||Number(p.transaction_amount_refunded??0)!==0||p.refunds?.length){
   const {error}=await db.rpc('turiva_pix_alerta',{tid:linha.tentativa,pagamento:String(mp)})
   if(error)throw error
+  if(quem&&linha.booking_id)await registrarDevolucaoDireta(db,{tentativa:linha.tentativa,booking_id:linha.booking_id,mp,quem,p})
   return 'revisao'
  }
+ const caiu=quem?liquidoDoPagamento(p,quem.turiva):null
+ if(caiu!=null&&caiu!==quem.liquido)await rpc(db,'turiva_pix_direto_valores',{tid:linha.tentativa,pagamento:String(mp),caiu})
  const estado=await rpc(db,'turiva_pix_gravar',{tid:linha.tentativa,pagamento:String(mp),aprovado_em:p.date_approved,valor:Math.round(Number(p.transaction_amount)*100)})
- if(estado==='aprovado'&&linha.booking_id)await aposSinalConfirmado(linha.booking_id,{aprovadoEm:p.date_approved})
+ if(estado==='aprovado'&&linha.booking_id)await aposSinalConfirmado(linha.booking_id,{aprovadoEm:p.date_approved,
+  direto:quem?{turiva:quem.turiva,pct:quem.pct??0,liquido:caiu??quem.liquido}:null})
   .catch(e=>console.error('[pix-sinal] avisos',e.code||e.message))
  return estado
 }
@@ -47,10 +61,10 @@ export async function desfazerSinalNaoPago(db,bookingId){
  try{
   const {data:l}=await db.from('turiva_pix_sinal').select('tentativa,mp,aprovado,teste').eq('booking_id',bookingId).maybeSingle()
   if(!l||l.aprovado||l.teste||!l.mp)return false
-  const anterior=await getMpPaymentCompleto(l.mp)
-  if(!pertence(anterior,l,l.mp)||(!semPagamento(anterior)&&anterior.status!=='pending'))return false
-  const p=semPagamento(anterior)?anterior:await cancelarPagamentoMp(l.mp)
-  return pertence(p,l,l.mp)&&semPagamento(p)&&await renovar(db,l,l.mp)
+  const quem=await recebedorDaTentativa(db,l.tentativa),anterior=await consultar(l.mp,quem)
+  if(!pertence(anterior,l,l.mp,quem)||(!semPagamento(anterior)&&anterior.status!=='pending'))return false
+  const p=semPagamento(anterior)?anterior:await cancelar(l.mp,quem)
+  return pertence(p,l,l.mp,quem)&&semPagamento(p)&&await renovar(db,l,l.mp)
  }catch(e){console.error('[pix-sinal] desfazer',e.code||e.message);return false}
 }
 export const conciliarSinais=(uid,db)=>conciliarSinaisDoCliente(uid,l=>verificar(db,l,l.mp),db)
@@ -86,7 +100,7 @@ export function instalarSinal(router,auth,db,habilitado){
     v=await rpc(db,'turiva_pix_preparar',{bid,comprador:req.user.id,modo:'sinal',esperado:total})
     if(!v)return negar()
     if(v.estado==='emitir'||v.estado==='gerando'){
-     const p=await createPixPayment({amount:v.sinal/100,description:v.teste?'Turiva Brasil – teste isolado de sinal':v.saldo===0?'Turiva Brasil – pagamento da reserva':'Turiva Brasil – sinal de reserva',
+     const p=await emitirSinal(db,v,bid,{amount:v.sinal/100,description:v.teste?'Turiva Brasil – teste isolado de sinal':v.saldo===0?'Turiva Brasil – pagamento da reserva':'Turiva Brasil – sinal de reserva',
       payerDoc:cpf,payerEmail:req.user.email,payerName:req.user.full_name,externalRef:'turiva-sinal:'+v.tentativa,
       sinalKey:v.tentativa,sinalVence:v.vence})
      if(!valido(p.mp_id)||!['pending','approved'].includes(p.status))return negar()

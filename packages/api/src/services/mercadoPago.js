@@ -1,4 +1,4 @@
-import { MercadoPagoConfig, Payment } from 'mercadopago'
+import { MercadoPagoConfig, Payment, PaymentRefund } from 'mercadopago'
 import { checkPilotPixReceiver } from './parking/pilotPixReceiver.js'
 
 const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MP_ACCESS_TOKEN || ''
@@ -63,7 +63,7 @@ function mpDate(d) {
          `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.000${sign}${oh}:${om}`
 }
 
-export async function createPixPayment({ sinalKey, sinalVence, amount, description, payerEmail, payerName, payerDoc, externalRef, sellerAccessToken, applicationFee }) {
+export async function createPixPayment({ sinalKey, sinalVence, sinalRecebedor, amount, description, payerEmail, payerName, payerDoc, externalRef, sellerAccessToken, applicationFee }) {
   const client = paymentClientFor(sellerAccessToken)
   // Sem token nenhum (nem da plataforma, nem do operador) = configuração
   // ausente. Erro claro em vez de um PIX falso que só "expira".
@@ -97,7 +97,7 @@ export async function createPixPayment({ sinalKey, sinalVence, amount, descripti
   }
 
   const response = await client.create(sinalKey?{body,requestOptions:{idempotencyKey:sinalKey}}:{body})
-  if(sinalKey&&(response.live_mode!==true||String(response.collector_id)!==process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP||response.external_reference!==String(externalRef)||Math.round(Number(response.transaction_amount)*100)!==Math.round(amount*100)))throw Error('Divergência na emissão do Pix')
+  if(sinalKey&&(response.live_mode!==true||String(response.collector_id)!==String(sinalRecebedor||process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP)||response.external_reference!==String(externalRef)||Math.round(Number(response.transaction_amount)*100)!==Math.round(amount*100)))throw Error('Divergência na emissão do Pix')
 
   return {
     mp_id:         String(response.id),
@@ -540,11 +540,20 @@ export async function getMpPaymentCompleto(mpId, sellerAccessToken) {
 
 // Encerra um Pix que passou do prazo sem pagamento. Devolve o estado final: se o
 // cliente pagou no último segundo, o Mercado Pago recusa e vem 'approved'.
-export async function cancelarPagamentoMp(mpId) {
-  const client = paymentClientFor()
+export async function cancelarPagamentoMp(mpId, sellerAccessToken) {
+  const client = paymentClientFor(sellerAccessToken)
   if (!client) return null
   try { await client.cancel({ id: mpId }) } catch (err) { console.error('[mp] cancelamento do Pix vencido falhou:', err?.message) }
-  return getMpPaymentCompleto(mpId)
+  return getMpPaymentCompleto(mpId, sellerAccessToken)
+}
+
+// Devolve ao cliente, tudo ou uma parte. No sinal dividido, a cobrança é da conta da
+// agência, e o Mercado Pago tira de cada conta a parte dela. Mesma chave = mesma devolução.
+export async function devolverPagamentoMp(mpId, { valor = null, sellerAccessToken, chave }) {
+  const token = sellerAccessToken || accessToken
+  if (!token) throw new Error('Mercado Pago não configurado')
+  const refund = new PaymentRefund(configMp(token)), requestOptions = { idempotencyKey: chave }
+  return valor == null ? refund.total({ payment_id: mpId, requestOptions }) : refund.create({ payment_id: mpId, body: { amount: valorParaMP(valor, 'amount') }, requestOptions })
 }
 
 export async function getMpPaymentStatus(mpId, sellerAccessToken) {

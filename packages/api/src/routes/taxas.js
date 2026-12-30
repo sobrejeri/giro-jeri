@@ -1,6 +1,7 @@
 // Taxas da Turiva no painel do admin (montado em /api/admin/taxas, exige admin).
 //   GET /taxas       padrão da casa, por tipo de serviço e por agência
 //   PUT /taxas       { padrao, sinal, categorias?: { slug: % | null }, sinais?: { slug: % | null } }
+//   PUT /taxas/direto { ligado }   agência com conta conectada recebe a parte dela na hora
 //   PUT /taxas/:id   { pct: % | null, sinal?: % | null }   null = volta para o padrão
 // Taxa própria (da agência ou do tipo) guarda sempre as duas: mudar o padrão não mexe nela.
 // `pct`/`padrao` é a parte da Turiva e `sinal` é ela mais a da agência. Tudo é % do valor
@@ -12,6 +13,8 @@ import { SINAL_PADRAO, textoPct } from '../lib/taxas.js';
 import { fracaoDoPix, guardarTaxasDasVendas } from '../services/razaoSinal.js';
 import { guardarRepassesFeitos } from '../services/repassesCooperativa.js';
 import { CHAVE_SINAL, sinalLivre } from '../services/sinal.js';
+import { isMarketplaceConfigured } from '../services/mercadoPago.js';
+import { CHAVE_DIRETO, diretoLigado, diretoNoBanco } from '../services/recebimentoDireto.js';
 
 const CHAVE = 'payment_split_admin_pct';
 const numero = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -25,6 +28,14 @@ const NAO_CABE = (turiva, sinal, onde = '') => `A parte da Turiva${onde} (${text
 const SEM_SQL = 'Para usar um sinal diferente de 15%, rode antes o comando do sinal ajustável no Supabase.';
 const recusa = (status, message) => Object.assign(new Error(message), { status });
 
+// Divisão na hora: o que está ligado, o que falta e quem já conectou a conta.
+async function lerDireto() {
+  const [banco, ligado, { data, error }] = await Promise.all([diretoNoBanco(), diretoLigado(),
+    supabase.from('users').select('id, mp_token_expires_at').eq('user_type', 'operator').not('mp_user_id', 'is', null).not('mp_access_token', 'is', null)]);
+  if (error) throw error;
+  const contas = Object.fromEntries((data || []).map((u) => [u.id, !u.mp_token_expires_at || Date.parse(u.mp_token_expires_at) > Date.now() ? 'conectada' : 'vencida']));
+  return { banco, aplicativo: isMarketplaceConfigured(), turiva: !!process.env.TURIVA_SINAL_REAL_RECEBEDOR_MP, ligado: banco && ligado, contas };
+}
 async function ler() {
   const livre = await sinalLivre(), mais = livre ? ', sinal_pct' : '';
   const [cfg, meios, ops] = await Promise.all([
@@ -39,7 +50,7 @@ async function ler() {
   return {
     livre, sinal: (livre ? numero(s[CHAVE_SINAL]) : null) ?? SINAL_PADRAO, padrao: numero(s[CHAVE]), afiliado: numero(s.affiliate_commission_percent) ?? 5, pix: fracaoDoPix(s.gateway_fee_pct_pix),
     categorias: (meios.data || []).map((m) => ({ slug: m.slug, nome: m.name, pct: numero(m.platform_commission_pct), sinal: numero(m.sinal_pct) })),
-    agencias: de('platform_split_pct'), sinais: de('sinal_pct'),
+    agencias: de('platform_split_pct'), sinais: de('sinal_pct'), direto: await lerDireto(),
   };
 }
 const validar = (schema, corpo) => {
@@ -77,6 +88,15 @@ adminTaxas.put('/', rota(async (req, res) => {
     if (Object.keys(linha).length) await certo(supabase.from('service_modals').update(linha).eq('slug', c.slug));
   }
   await anotar(req, { entity_type: 'system_settings', entity_id: null, old_values_json: { padrao: antes.padrao, sinal: antes.sinal, categorias: antes.categorias }, new_values_json: { acao: 'taxa_padrao', ...d } });
+  res.json(await ler());
+}));
+
+adminTaxas.put('/direto', rota(async (req, res) => {
+  const { ligado } = validar(z.object({ ligado: z.boolean() }).strict(), req.body), d = await lerDireto();
+  if (ligado && !d.banco) throw recusa(503, 'Para dividir na hora, rode antes o comando do recebimento direto no Supabase.');
+  if (ligado && !d.aplicativo) throw recusa(503, 'Falta configurar o aplicativo do Mercado Pago no Render: MP_CLIENT_ID e MP_CLIENT_SECRET.');
+  await certo(supabase.from('system_settings').upsert([{ setting_key: CHAVE_DIRETO, setting_value: String(ligado), updated_by_user_id: req.user.id }], { onConflict: 'setting_key' }));
+  await anotar(req, { entity_type: 'system_settings', entity_id: null, old_values_json: { ligado: d.ligado }, new_values_json: { acao: 'sinal_recebimento_direto', ligado } });
   res.json(await ler());
 }));
 
