@@ -68,3 +68,16 @@ const repeat=await exec(handler('complete'),winner,{pin:tables.bookings[0].compl
 await new Promise(r=>setTimeout(r,100))
 console.log('REPETIR CONCLUSÃO:',JSON.stringify({status:repeat.status,notificacoesAntes:n1,notificacoesDepois:count(),mudouData:finished!==tables.bookings[0].completed_at}))
 assert.equal(repeat.data.already,true);assert.equal(count(),n1);assert.equal(tables.bookings[0].completed_at,finished)
+// O WhatsApp é capturado localmente: sem envio, sem telefone real.
+await check('chamada WhatsApp usa link do novo aplicativo Motorista',async()=>{
+  const {chamarMotorista}=await import('../src/services/whatsapp.js')
+  const keys=['ZAPI_INSTANCE_ID','ZAPI_INSTANCE_TOKEN','ZAPI_CLIENT_TOKEN']
+  const backup=keys.map(k=>process.env[k]);keys.forEach(k=>process.env[k]='ficticio')
+  const previous=globalThis.fetch;let message
+  globalThis.fetch=async(_url,opts)=>{message=JSON.parse(opts.body).message;return {ok:true,text:async()=>'{}'}}
+  try{
+    assert.equal(await chamarMotorista(supabase,{phone:'5500000000000',prazo:'3 minutos',veiculo:'Buggy',reserva:tables.bookings[0],tipo:'reserva',cotacoes:[]}),true)
+    assert.ok(message.includes('/motorista/reservas?pedido='+booking),message)
+    assert.ok(!message.includes('/operador/reservas?pedido='))
+  }finally{globalThis.fetch=previous;keys.forEach((k,i)=>backup[i]===undefined?delete process.env[k]:process.env[k]=backup[i])}
+})
