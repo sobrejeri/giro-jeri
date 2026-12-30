@@ -7,6 +7,8 @@ import {resolve,extname} from 'node:path'
 import {chromium, devices} from '@playwright/test'
 import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
+let motoristaDisponivel = true
+const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
 const tipos = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpeg':'image/jpeg'}
 const server=http.createServer(async(req,res)=>{
@@ -20,6 +22,19 @@ const server=http.createServer(async(req,res)=>{
       return json({user,token:`token-${p}`,refresh_token:`refresh-${p}`})
     }
     if(url.pathname==='/api/auth/me'){const p=(req.headers.authorization||'').replace('Bearer token-','');return perfis[p]?json({user:perfis[p]}):json({error:'Não autorizado'},401)}
+    if(url.pathname==='/api/operator/fila/disponivel' && req.method==='POST'){
+      let body='';for await(const c of req)body+=c
+      motoristaDisponivel=JSON.parse(body).disponivel
+      return json({ok:true,disponivel:motoristaDisponivel})
+    }
+    if(url.pathname==='/api/operator/fila'){
+      const situacao=motoristaDisponivel?'livre':'indisponivel'
+      return json({papel:'driver',regras:{minutos_aceite:3,minutos_pagamento:120,recusas_max:3,faltas_max:3},
+        eu:{id:'mo',disponivel:motoristaDisponivel,situacao},
+        filas:[{id:'buggy',nome:'Buggy',opcional:false,motoristas:[{id:'mo',nome:'Motorista Fictício',eu:true,posicao:1,situacao,categoria:'Motorista'}]}],
+        chamando:motoristaDisponivel?[{id:'v1',tipo:'reserva',ref_id:pedidoMotorista,servico:'Passeio fictício',data:'2027-02-10',hora:'09:00',pessoas:2,veiculo:'Buggy',posso_aceitar:true,chamando:{eu:true,vence_em:new Date(Date.now()+180000).toISOString()},chamados:[]}]:[],
+        marcados:[]})
+    }
     if(url.pathname.includes('vapid'))return json({key:null})
     if(url.pathname==='/api/operator/bookings')return json({bookings:[]})
     if(url.pathname==='/api/admin/operational')return json({columns:{},summary:{}})
@@ -52,6 +67,20 @@ try{
   await page.getByText('Esta conta pertence ao Turiva Vendas.',{exact:false}).waitFor(); assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),null)
   await page.getByRole('link',{name:'Abrir Turiva Vendas'}).click();await page.waitForURL('**/vendas/login');await login('22222222222');await page.waitForURL('**/vendas/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
   await abrir('motorista');await login('33333333333');await page.waitForURL('**/motorista/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),'token-motorista');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
+  // O PWA Motorista abre sua própria fila e atualiza a disponibilidade.
+  await page.goto(`${base}/motorista/fila`)
+  const disponibilidade=page.getByRole('switch',{name:'Disponível para receber pedidos'})
+  await disponibilidade.waitFor()
+  assert.equal(await disponibilidade.getAttribute('aria-checked'),'true')
+  await page.getByText('É a sua vez',{exact:true}).waitFor()
+  await disponibilidade.click()
+  await page.getByText('Seu lugar está guardado.',{exact:false}).waitFor()
+  assert.equal(await disponibilidade.getAttribute('aria-checked'),'false')
+  await disponibilidade.click()
+  await page.getByText('É a sua vez',{exact:true}).waitFor()
+  await page.getByRole('link',{name:/Ver e aceitar/}).click()
+  await page.waitForURL('**/motorista/dashboard?tab=novas&pedido='+pedidoMotorista)
+  console.log('Motorista: fila, disponibilidade e link da sua chamada no próprio PWA OK')
   await page.goto(`${base}/motorista/reservas?pedido=teste`); await page.waitForURL('**/motorista/dashboard*'); assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'/motorista/manifest.webmanifest')
   await abrir('agencia');await login('11111111111');await page.waitForURL('**/agencia/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_agencia_token')),'token-agencia')
   // Trocar entre URLs mantém as três sessões e os caminhos internos.
