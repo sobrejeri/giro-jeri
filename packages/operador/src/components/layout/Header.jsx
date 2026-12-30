@@ -3,7 +3,7 @@ import { Menu } from 'lucide-react'
 import NotificationBell from '../NotificationBell'
 import InboxChat from '../InboxChat'
 import { useAuth } from '../../contexts/AuthContext'
-import { nomesDaEquipe } from '../../lib/cooperativa'
+import { daEquipe, nomesDaEquipe } from '../../lib/cooperativa'
 import { Avatar } from '../vendedores/pecas'
 import { usePendencias } from '../../lib/pendencias'
 
@@ -51,7 +51,7 @@ export default function Header({ onMenu = () => {} }) {
   if (user?.user_type === 'seller') return <header className="flex h-16 shrink-0 items-center gap-2 bg-white px-4 sm:px-6 lg:border-b lg:border-gray-100">
     <button type="button" onClick={onMenu} aria-label="Abrir menu" className="flex min-w-0 items-center gap-2.5 rounded-full text-left lg:hidden"><Avatar pessoa={{ id: user.id, nome: user.full_name, foto: user.profile_photo_url }}/>
       <span className="min-w-0"><span className="block truncate text-[15px] font-bold leading-tight text-gray-900">{user.full_name}</span><span className="block truncate text-[12px] text-gray-500">{user.vendedor?.motorista || 'Vendas'} · {user.agencia?.nome || 'agência'}</span></span></button>
-    <h1 className="hidden truncate text-lg font-semibold text-gray-900 lg:block">{pathname === '/financeiro' ? 'Minhas vendas' : title}</h1>
+    <h1 className="hidden truncate text-lg font-semibold text-gray-900 lg:block">{pathname === '/financeiro' && !daEquipe(user) ? 'Minhas vendas' : title}</h1>
     <div className="ml-auto flex shrink-0 items-center gap-1"><InboxChat/><NotificationBell bookingsPath="/reservas"/></div>
   </header>
 

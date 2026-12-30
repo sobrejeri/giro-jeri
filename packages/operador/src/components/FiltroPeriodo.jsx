@@ -2,19 +2,19 @@ import { useSearchParams } from 'react-router-dom'
 import { hojeCaixa, lerFiltro, PERIODOS } from '../lib/vendedores'
 
 // Filtro de período: Hoje, 7, 15 e 30 dias, ou início e fim. Fica na URL, para
-// continuar igual ao abrir um vendedor e voltar.
-export function usePeriodo() {
+// continuar igual ao abrir um vendedor e voltar. `padrao`: o atalho de quem ainda não escolheu.
+export function usePeriodo(padrao = 'hoje') {
   const [params, setParams] = useSearchParams()
-  const f = lerFiltro({ p: params.get('p'), de: params.get('de'), ate: params.get('ate') })
+  const f = lerFiltro({ p: params.get('p') || padrao, de: params.get('de'), ate: params.get('ate') })
   const mudar = (novo) => setParams((atual) => {
     const x = new URLSearchParams(atual)
     for (const k of ['p', 'de', 'ate']) x.delete(k)
-    if (novo.tipo !== 'hoje') x.set('p', novo.tipo)
+    if (novo.tipo !== padrao) x.set('p', novo.tipo)
     if (novo.tipo === 'datas') { x.set('de', novo.de); x.set('ate', novo.ate) }
     return x
   }, { replace: true })
   // `onde` é o filtro por lugar da equipe: segue junto ao abrir a ficha e voltar.
-  const onde = params.get('onde'), x = new URLSearchParams({ ...(f.tipo === 'hoje' ? {} : f.tipo === 'datas' ? { p: 'datas', de: f.de, ate: f.ate } : { p: f.tipo }), ...(onde ? { onde } : {}) })
+  const onde = params.get('onde'), x = new URLSearchParams({ ...(f.tipo === padrao ? {} : f.tipo === 'datas' ? { p: 'datas', de: f.de, ate: f.ate } : { p: f.tipo }), ...(onde ? { onde } : {}) })
   const busca = x.size ? '?' + x : ''
   return { ...f, mudar, busca }
 }

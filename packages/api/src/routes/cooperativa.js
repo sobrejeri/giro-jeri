@@ -8,14 +8,25 @@
 //   POST   /cooperativa/ordem           muda a posição de alguém, com o motivo
 //   PUT    /cooperativa/regras          prazos e limites
 //   GET    /cooperativa/historico       últimas mudanças de ordem e respostas
+//   GET    /cooperativa/repasses                 quanto cada pessoa fez, tem a receber e já recebeu (?completo=1 traz os serviços)
+//   GET    /cooperativa/repasses/:pessoa         os serviços e os pagamentos de uma pessoa
+//   PUT    /cooperativa/repasses/regra           quanto do serviço é de quem fez
+//   PUT    /cooperativa/repasses/valor           o valor de um serviço
+//   POST   /cooperativa/repasses/pagar           registra um pagamento, com um ou vários serviços
+//   POST   /cooperativa/repasses/desfazer        desfaz um pagamento
+//   GET    /meus-repasses                        a pessoa da fila vê os dela
 //
-// O motorista só alcança /fila (lista em lib/vendedores.js).
+// O motorista só alcança /fila e /meus-repasses (lista em lib/vendedores.js).
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { cooperativaDe, escalar, esquecerCooperativas, gravarMotorista, recusar, reordenar, rodar, telaDaFila } from '../services/cooperativa.js';
 import { equipeAtiva, nomesDe } from '../services/vendedores.js';
 import { emMinutos } from '../lib/filaCooperativa.js';
+import { lerPeriodo } from '../lib/vendedores.js';
+import { definirValor, desfazerAcerto, mudarRegra, pagarServicos, repassesDaEquipe, repassesDaPessoa } from '../services/repassesCooperativa.js';
+import { pagarRepassesDoBalcao } from './pdv.js';
+import { notifyUser } from '../services/notify.js';
 
 const router = Router();
 const uuid = (v) => z.string().uuid().safeParse(v).success;
@@ -28,7 +39,7 @@ const rota = (fn, { soCooperativa = false } = {}) => async (req, res, next) => {
     if (soCooperativa && req.vendedor) throw erro(403, 'Só a cooperativa faz isso.');
     res.set('Cache-Control', 'no-store');
     return await fn(req, res, op, coop);
-  } catch (e) { return e.status ? res.status(e.status).json({ error: e.message }) : next(e); }
+  } catch (e) { return e.status ? res.status(e.status).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) : next(e); }
 };
 const ler = (schema, corpo) => { const p = schema.safeParse(corpo || {}); if (!p.success) throw erro(400, p.error.issues[0]?.message || 'Confira os dados.'); return p.data; };
 const auditar = (op, id, valores) => supabase.from('audit_logs').insert({ user_id: op, entity_type: 'fila', entity_id: id, action_type: 'update', new_values_json: valores })
@@ -119,6 +130,48 @@ router.get('/cooperativa/historico', rota(async (req, res, op) => {
   res.json({ itens: [...(logs || []).map((l) => ({ id: l.id, em: l.created_at, tipo: 'cooperativa', texto: mudou(l) })),
     ...chamadas.map((c) => ({ id: `${c.vaga_id}${c.driver_id}`, em: c.respondida_em || c.vence_em, tipo: c.resposta, texto: `${quem(c.driver_id)} ${FEZ[c.resposta]}: ${da.get(c.vaga_id)?.booking_id ? `reserva ${cod.get(da.get(c.vaga_id).booking_id) || ''}` : 'cotação'}${veic.get(c.vehicle_id) ? `, ${veic.get(c.vehicle_id)}` : ''}` }))]
     .sort((a, b) => String(b.em).localeCompare(String(a.em))).slice(0, 60) });
+}, { soCooperativa: true }));
+
+// ── Repasses ────────────────────────────────────────────────────────────────
+const datas = (req) => { const p = lerPeriodo(req.query); if (p.erro) throw erro(400, p.erro); return p; };
+const registrar = (op, pessoa, valores) => supabase.from('audit_logs').insert({ user_id: op, entity_type: 'repasse_cooperativa', entity_id: uuid(pessoa) ? pessoa : op, action_type: 'update', new_values_json: valores })
+  .then(({ error }) => { if (error) console.error('[repasses] auditoria:', error.message); }, () => {});
+const brl = (v) => `R$ ${Math.abs(v).toFixed(2).replace('.', ',')}`;
+const chave = z.string().trim().min(3).max(90), PESSOA = z.string().regex(/^(fora-[0-9a-f]{16}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i, 'Pessoa não encontrada.');
+
+router.get('/cooperativa/repasses', rota(async (req, res, op) => { res.json(await repassesDaEquipe(op, datas(req), { completo: req.query.completo === '1' })); }, { soCooperativa: true }));
+router.get('/cooperativa/repasses/:pessoa', rota(async (req, res, op) => {
+  if (!PESSOA.safeParse(req.params.pessoa).success) throw erro(404, 'Pessoa não encontrada na equipe.');
+  res.json(await repassesDaPessoa(op, req.params.pessoa, datas(req)));
+}, { soCooperativa: true }));
+router.get('/meus-repasses', rota(async (req, res, op) => {
+  if (!req.vendedor) throw erro(404, 'Esta tela é de quem está na fila.');
+  res.json(await repassesDaPessoa(op, req.vendedor.id, datas(req), { paraEla: true }));
+}));
+
+const pct = z.number({ invalid_type_error: 'Informe o percentual.' }).min(0, 'O percentual vai de 0 a 100.').max(100, 'O percentual vai de 0 a 100.').transform((v) => Math.round(v * 100) / 100);
+router.put('/cooperativa/repasses/regra', rota(async (req, res, op) => {
+  const r = await mudarRegra(op, ler(z.object({ pessoa_pct: pct.nullable() }).strict(), req.body));
+  await registrar(op, op, { pessoa_pct: r.pessoa_pct });
+  res.json(r);
+}, { soCooperativa: true }));
+const valor = z.number({ invalid_type_error: 'Informe o valor.' }).min(0, 'Informe o valor.').max(1_000_000).transform((v) => Math.round(v * 100) / 100);
+router.put('/cooperativa/repasses/valor', rota(async (req, res, op) => {
+  const d = ler(z.object({ chave, valor: valor.nullable() }).strict(), req.body), s = await definirValor(op, d.chave, d.valor);
+  await registrar(op, s.pessoa, { codigo: s.codigo, valor: d.valor });
+  res.json({ ok: true });
+}, { soCooperativa: true }));
+router.post('/cooperativa/repasses/pagar', rota(async (req, res, op) => {
+  const d = ler(z.object({ pessoa: PESSOA, itens: z.array(chave).min(1, 'Escolha pelo menos um serviço.').max(300), forma: z.enum(['pix', 'dinheiro', 'outro'], { errorMap: () => ({ message: 'Escolha como foi pago.' }) }), nota: z.string().trim().max(300).optional(), total: z.number() }).strict(), req.body);
+  const r = await pagarServicos(op, d, (lista, mais) => pagarRepassesDoBalcao(req, lista, d.forma === 'outro' ? 'pix' : d.forma, mais));
+  await registrar(op, d.pessoa, { pago: r.valor, forma: d.forma, servicos: r.servicos.map((s) => s.codigo), acerto: r.acerto });
+  if (uuid(d.pessoa)) notifyUser({ userId: d.pessoa, templateKey: 'vendedor_comissao', title: r.valor >= 0 ? 'Repasse pago' : 'Acerto registrado', body: `A cooperativa registrou ${r.valor >= 0 ? `o pagamento de ${brl(r.valor)}` : `o recebimento de ${brl(r.valor)} seu`}, de ${r.servicos.length === 1 ? '1 serviço' : `${r.servicos.length} serviços`}. Veja no Financeiro.`, onlyApps: ['operador'] });
+  res.status(201).json({ acerto: r.acerto, em: r.em, valor: r.valor, servicos: r.servicos.length });
+}, { soCooperativa: true }));
+router.post('/cooperativa/repasses/desfazer', rota(async (req, res, op) => {
+  const { acerto } = ler(z.object({ acerto: chave }).strict(), req.body), r = await desfazerAcerto(op, acerto);
+  await registrar(op, r.pessoa, { desfeito: r.valor, acerto });
+  res.json({ ok: true, ficaram: r.ficaram });
 }, { soCooperativa: true }));
 
 export default router;

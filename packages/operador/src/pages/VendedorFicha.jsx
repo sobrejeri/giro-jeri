@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ban, Car, Loader2, MessageCircle, Pencil, Play, Send, Trash2, UserX } from 'lucide-react'
+import { ArrowLeft, Ban, Car, ChevronRight, Loader2, MessageCircle, Pencil, Play, Send, Trash2, UserX } from 'lucide-react'
 import { api } from '../lib/api'
 import { brl, campo, dinheiroDe, mascaraDinheiro, Modal, paraNumero, ReciboModal, ROTULO_FORMA, zapDe } from '../components/pdv/comum'
 import Turno from '../components/pdv/Turno'
@@ -41,6 +41,7 @@ export default function VendedorFicha() {
       <div className="space-y-3">
         <CartaoVendas r={s} periodo={f} hoje={hojeCaixa()} meta={v.meta_mensal} vendidoNoMes={r.vendido_no_mes}/>
         <CaixaDeHoje caixa={s.caixa_aberto} vazio={fora ? 'Sem acesso ao caixa.' : `${primeiroNome(v.nome)} não está com o caixa aberto agora.`}/>
+        {coop && <Link to={`/financeiro?aba=repasses&pessoa=${v.id}`} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-white px-4 text-[15px] font-bold text-gray-900 shadow-sm ring-1 ring-gray-100">Repasses de {primeiroNome(v.nome)}<ChevronRight size={18} className="text-gray-400" aria-hidden="true"/></Link>}
         {coop && !fora && <NaFila v={v} frota={coop.frota} onAlterar={() => setModal({ editar: true })} onMudou={recarregar}/>}
         {!fora && mostraCidades(r.regioes, v) && <Cartao titulo="Cidades que atende" lado={<button type="button" onClick={() => setModal({ editar: true })} className="h-9 rounded-lg px-2 text-sm font-bold text-brand-600">Alterar</button>}>
           {!v.cidades ? <p className="py-1 text-sm text-gray-700">Todas as cidades da {casa}</p> : v.cidades.length ? <ListaCidades regioes={r.regioes.filter((x) => v.cidades.includes(x.id))}/>

@@ -334,6 +334,14 @@ export const api = {
   coopOrdem:       (body)     => request('/api/operator/cooperativa/ordem', { method: 'POST', body }),
   coopRegras:      (body)     => request('/api/operator/cooperativa/regras', { method: 'PUT', body }),
   coopHistorico:   ()         => request('/api/operator/cooperativa/historico'),
+  // Repasses da cooperativa: quanto cada pessoa fez, tem a receber e já recebeu
+  repasses:        (p)        => request('/api/operator/cooperativa/repasses?' + new URLSearchParams(p)),
+  repassesPessoa:  (id, p)    => request(`/api/operator/cooperativa/repasses/${encodeURIComponent(id)}?` + new URLSearchParams(p)),
+  repasseRegra:    (body)     => request('/api/operator/cooperativa/repasses/regra', { method: 'PUT', body }),
+  repasseValor:    (body)     => request('/api/operator/cooperativa/repasses/valor', { method: 'PUT', body }),
+  repassePagar:    (body)     => request('/api/operator/cooperativa/repasses/pagar', { method: 'POST', body }),
+  repasseDesfazer: (acerto)   => request('/api/operator/cooperativa/repasses/desfazer', { method: 'POST', body: { acerto } }),
+  meusRepasses:    (p)        => request('/api/operator/meus-repasses?' + new URLSearchParams(p)),
   passarReserva:   (bookingId, vendedor_id) => request('/api/operator/vendedores/reservas/' + bookingId, { method: 'POST', body: { vendedor_id } }),
   minhasVendas:    (p)        => request('/api/operator/minhas-vendas?' + new URLSearchParams(p)),
   // Serviços próprios da agência (aprovação do admin)

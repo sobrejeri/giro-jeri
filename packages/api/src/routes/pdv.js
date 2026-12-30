@@ -256,7 +256,29 @@ async function pixDoExecutor(req, linha) {
   return false;
 }
 
-const registroRepasse = (r, forma, caixaId) => ({ indice: r.indice, valor: r.valor, forma, caixa_id: caixaId, em: new Date().toISOString() });
+const registroRepasse = (r, forma, caixaId, mais = {}) => ({ indice: r.indice, valor: r.valor, forma, caixa_id: caixaId, em: new Date().toISOString(), ...mais });
+// Marca como pago um repasse da venda `m` (já lida e conferida).
+async function darBaixa(req, m, r, forma, caixaId, mais) {
+  const feito = { pago: true, forma };
+  const detalhes = { ...(m.detalhes || {}), repasses_pagos: [...(m.detalhes?.repasses_pagos || []), registroRepasse(r, forma, caixaId, mais)] };
+  if (r.indice === null) detalhes.repasse = { ...detalhes.repasse, ...feito };
+  const items = r.indice === null ? m.items : m.items.map((i, k) => k === r.indice ? { ...i, repasse: { ...i.repasse, ...feito } } : i);
+  const { data, error } = await supabase.from('pdv_movimentos').update({ items, detalhes }).eq('id', m.id).eq('operator_id', req.user.id).select(await cols()).single();
+  if (error) throw error;
+  return data;
+}
+/** Cooperativa: paga de uma vez os repasses do balcão de uma pessoa. `lista`: [{ mov_id, indice }]. */
+export async function pagarRepassesDoBalcao(req, lista, forma, mais) {
+  const caixa = await caixaAberto(req);
+  if (!caixa) throw Object.assign(new Error('Abra o caixa para pagar serviços do balcão, ou desmarque esses serviços.'), { status: 409, code: 'caixa_fechado' });
+  for (const { mov_id, indice } of lista) {
+    const { data: m, error } = await supabase.from('pdv_movimentos').select(await cols()).eq('id', mov_id).eq('operator_id', req.user.id).maybeSingle();
+    if (error) throw error;
+    const r = m && m.status !== 'cancelled' && repassesDe(m).find((x) => x.indice === indice);
+    if (!r || r.pago) throw Object.assign(new Error('Um serviço do balcão mudou. Atualize a tela.'), { status: 409 });
+    await darBaixa(req, m, r, forma, caixa.id, mais);
+  }
+}
 
 async function registrar(req, res, linha) {
   try {
@@ -535,13 +557,7 @@ router.post('/movimentos/:id/repasse-pago', async (req, res, next) => {
     const r = m && m.status !== 'cancelled' && repassesDe(m).find(x => x.indice === p.data.indice);
     if (!r) return res.status(404).json({ error: 'Repasse não encontrado' });
     if (r.pago) return res.status(409).json({ error: 'Este repasse já está pago.' });
-    const feito = { pago: true, forma: p.data.forma };
-    const detalhes = { ...(m.detalhes || {}), repasses_pagos: [...(m.detalhes?.repasses_pagos || []), registroRepasse(r, p.data.forma, caixa.id)] };
-    if (r.indice === null) detalhes.repasse = { ...detalhes.repasse, ...feito };
-    const items = r.indice === null ? m.items : m.items.map((i, k) => k === r.indice ? { ...i, repasse: { ...i.repasse, ...feito } } : i);
-    const { data, error: upErr } = await supabase.from('pdv_movimentos').update({ items, detalhes }).eq('id', m.id).eq('operator_id', req.user.id).select(await cols()).single();
-    if (upErr) throw upErr;
-    res.json(data);
+    res.json(await darBaixa(req, m, r, p.data.forma, caixa.id));
   } catch (err) {
     if (semTabela(err)) return res.status(503).json({ error: AVISO });
     next(err);

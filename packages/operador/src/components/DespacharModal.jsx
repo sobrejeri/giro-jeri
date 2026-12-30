@@ -399,7 +399,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
           <div>
             <p className="text-[12px] font-bold text-gray-800">Dados para o repasse</p>
-            <p className="text-[11px] text-gray-500">Obrigatório — é para onde o admin manda o valor da corrida.</p>
+            <p className="text-[11px] text-gray-500">Obrigatório: é para onde vai o valor combinado com quem executa.</p>
           </div>
           <Input label="CPF / CNPJ de quem executa *" placeholder="000.000.000-00"
             value={form.driver_document}

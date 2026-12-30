@@ -119,7 +119,9 @@ test('veículos: a agência escolhe dentro do que a administração liberou', as
 test('Financeiro e repasses no estilo app de banco', () => {
   const f = ler('../../operador/src/pages/Financeiro.jsx')
   assert.match(f, /rounded-3xl bg-\[#121214\]/)
-  assert.match(f, /'motoristas', 'Repasses', 'motoristas e executores'/)
+  // A agência comum continua com a lista por motorista; a cooperativa vê por pessoa.
+  assert.match(f, /'motoristas', 'Repasses', coop \? 'o que cada pessoa fez' : 'motoristas e executores'/)
+  assert.match(f, /coop \? <RepassesCooperativa \/> : <RepassesMotoristas \/>/)
   assert.match(ler('../../operador/src/components/RepassesMotoristas.jsx'), /A pagar a motoristas e executores/)
 })
 

@@ -47,6 +47,7 @@ export const GRUPOS = [
       ['Se não puder atender', 'Toque em **Não posso atender** e confirme. O pedido passa para o próximo na hora e você fica no mesmo lugar. Depois de 3 recusas seguidas, você vai para o final daquela fila.'],
       ['Só o serviço pago gasta a vez', 'Depois do aceite, o cliente tem 1 hora para pagar, e nesse tempo você guarda o lugar. Quando ele paga, você vai para o final da fila. Se não pagar, continua na frente. Se cancelar depois de pago, você volta ao lugar que tinha.'],
       ['Despache com os seus dados', 'Na reserva paga, toque em **Despachar**. O seu nome, WhatsApp e veículo já vêm do cadastro: confira e confirme.'],
+      ['Acompanhe os seus repasses', 'Em **Financeiro**, veja quanto você fez, o que os clientes pagaram no embarque, quanto tem a receber da cooperativa e os pagamentos já feitos. O serviço entra na conta depois de concluído.'],
     ], aviso: ['Data ocupada', 'Quem já tem serviço naquele dia é pulado e não perde o lugar. No translado, só o horário fica ocupado. Todos veem a fila e os serviços marcados da cooperativa, mas cada pessoa só mexe nos seus.'] },
   ] },
   { titulo: 'Serviços e loja', assuntos: [
@@ -162,6 +163,7 @@ export const GRUPOS = [
       ['Acompanhe e ajuste', 'Em **Fila**, veja quem está sendo chamado e os serviços marcados. Toque em uma pessoa para mudar o lugar, com o motivo, ou parar de chamar por enquanto. Use **Trocar** no serviço marcado para passar a outra pessoa. Tudo fica em **Histórico**.'],
       ['Mude as regras', 'Em **Regras**, escolha o tempo para aceitar, o tempo para o cliente pagar e o limite de recusas e de pedidos sem resposta.'],
       ['Despache com os dados certos', 'Ao tocar em **Despachar**, os dados de quem aceitou já vêm preenchidos, com a categoria da pessoa. Quem não usa veículo próprio não precisa de placa.'],
+      ['Acerte com a equipe', 'Em **Financeiro › Repasses**, veja quanto cada pessoa fez, tem a receber e já recebeu. A conta sai sozinha: a taxa da Turiva, a parte da cooperativa e o resto para quem fez, menos o que a pessoa já recebeu no embarque. Em **Divisão do valor**, mude a parte da cooperativa se precisar. Abra a pessoa, escolha os serviços e toque em **Registrar pagamento**. O pagamento é feito por você, fora do painel.'],
     ], aviso: ['Quando ninguém aceita', 'Se a fila acabar, você recebe um aviso. Quem foi chamado ainda pode aceitar, e a cooperativa também pode aceitar e escolher quem vai. Vendas do **Caixa** não gastam a vez.'] },
     { id: 'vendedores', de: 'agencia', icone: 'equipe', titulo: 'Monte sua equipe de vendas', caminho: 'Menu › Vendedores', abrir: ['/vendedores', 'Abrir Vendedores'], passos: [
       ['Cadastre o vendedor', 'Toque em **Novo vendedor**. Informe nome, CPF, WhatsApp e comissão. Se quiser, defina desconto máximo e meta. Se a agência atende mais de uma cidade, escolha onde a pessoa trabalha: **Todas as cidades da agência** ou **Só algumas cidades**. Quem já tem conta de cliente pode usar o mesmo número; o acesso de cliente permanece separado. Não pode existir outro acesso ao painel com o número. Toque em **Enviar acesso pelo WhatsApp** para enviar o link de criação de senha.'],
@@ -225,6 +227,7 @@ export const DUVIDAS_DA_FILA = [
   ['Fiquei sem internet na minha vez. Perco o lugar?', 'Não. O próximo também é chamado, mas quem não respondeu continua na frente para o próximo pedido e ainda pode aceitar enquanto ninguém aceitou. Só depois de 3 pedidos seguidos sem resposta a pessoa fica indisponível, com o lugar guardado.', '/fila', 'Abrir Fila'],
   ['Quando a pessoa vai para o final da fila?', 'Quando o cliente paga o serviço que ela aceitou. O último lugar é sempre de quem aceitou o serviço pago mais recente. Aceitar e o cliente não pagar não muda o lugar. Recusar 3 pedidos seguidos também leva para o final.', '/fila', 'Abrir Fila'],
   ['O pedido tem dois veículos. Quem atende?', 'São chamadas duas pessoas, cada uma na fila do seu veículo. A reserva é confirmada para o cliente quando a equipe estiver completa.', '/fila', 'Abrir Fila'],
+  ['Por que alguém da equipe aparece com valor a devolver?', 'Porque recebeu do cliente, no embarque, mais do que a parte dessa pessoa. Isso acontece quando a taxa da Turiva somada à parte da cooperativa é maior que o sinal pago pela loja. O valor é descontado no próximo pagamento.', '/financeiro?aba=repasses', 'Abrir Repasses'],
   ['Quantas pessoas a cooperativa pode cadastrar?', 'Quantas quiser, em qualquer plano.', '/vendedores', 'Abrir a equipe'],
 ]
 

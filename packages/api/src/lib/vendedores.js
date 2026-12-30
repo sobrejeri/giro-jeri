@@ -16,7 +16,7 @@ const REGRAS = [
     `POST /api/notifications/${ID}/read`, `DELETE /api/notifications/${ID}`,
   ]),
   ...regras('agencia', [
-    'GET /api/operator/(bookings|executores|mensalidade|minhas-vendas)',
+    'GET /api/operator/(bookings|executores|mensalidade|minhas-vendas|meus-repasses)',
     'GET /api/regions/catalog',
     'GET /api/operator/fila', 'POST /api/operator/fila/disponivel', `POST /api/operator/fila/recusar/${ID}`,
     `POST /api/operator/bookings/(group/)?${ID}/accept`, `POST /api/operator/legs/${ID}/accept`,

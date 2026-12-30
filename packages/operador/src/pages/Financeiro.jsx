@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar, Legend,
@@ -13,6 +13,8 @@ import { PageSpinner } from '../components/ui/Spinner'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import MeusRecebimentos from '../components/MeusRecebimentos'
 import RepassesMotoristas from '../components/RepassesMotoristas'
+import RepassesCooperativa from '../components/repasses/RepassesCooperativa'
+import { useAuth } from '../contexts/AuthContext'
 
 const fmt = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -92,7 +94,10 @@ const CustomTooltip = ({ active, payload, label }) => {
 }
 
 export default function Financeiro() {
-  const [tab, setTab]       = useState('resumo')
+  // A aba fica na URL: a ficha de cada pessoa da cooperativa abre direto nos repasses.
+  const [params, setParams] = useSearchParams(), coop = useAuth().user?.cooperativa
+  const tab = params.get('aba') === 'repasses' ? 'motoristas' : 'resumo', pessoa = tab === 'motoristas' && coop && params.get('pessoa')
+  const setTab = (id) => setParams(id === 'motoristas' ? { aba: 'repasses' } : {}, { replace: true })
   const [period, setPeriod] = useState('month')
   const [oculto, setOculto] = useState(() => { try { return localStorage.getItem('pdv_ocultar') === '1' } catch { return false } })
   const alternarOculto = () => setOculto((o) => { try { localStorage.setItem('pdv_ocultar', o ? '0' : '1') } catch { /* sem armazenamento */ } return !o })
@@ -131,8 +136,8 @@ export default function Financeiro() {
   return (
     <div className="space-y-5">
       {/* Abas no estilo de app de banco: dois quadrados (o que entra × o que você paga). */}
-      <div className="grid grid-cols-2 gap-2 sm:max-w-md" role="tablist" aria-label="Financeiro">
-        {[['resumo', 'Recebimentos', 'o que entra', TrendingUp], ['motoristas', 'Repasses', 'motoristas e executores', Wallet]].map(([id, rot, sub, Ic]) => (
+      {!pessoa && <><div className="grid grid-cols-2 gap-2 sm:max-w-md" role="tablist" aria-label="Financeiro">
+        {[['resumo', 'Recebimentos', 'o que entra', TrendingUp], ['motoristas', 'Repasses', coop ? 'o que cada pessoa fez' : 'motoristas e executores', Wallet]].map(([id, rot, sub, Ic]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`flex flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${tab === id ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200'}`}>
             <Ic size={18} aria-hidden="true" className={tab === id ? 'text-brand' : 'text-gray-500'} />
@@ -142,10 +147,10 @@ export default function Financeiro() {
         ))}
       </div>
       {/* Aqui entram só as reservas da plataforma; o balcão (PDV) tem relatório próprio. */}
-      <p className="rounded-xl bg-gray-50 px-3 py-2.5 text-[13px] text-gray-600">Aqui ficam as reservas feitas pela plataforma. As <strong>vendas do balcão</strong> estão em <Link to="/caixa?aba=extrato" replace className="font-semibold text-brand underline">Caixa › Extrato</Link>.</p>
+      {!(coop && tab === 'motoristas') && <p className="rounded-xl bg-gray-50 px-3 py-2.5 text-[13px] text-gray-600">Aqui ficam as reservas feitas pela plataforma. As <strong>vendas do balcão</strong> estão em <Link to="/caixa?aba=extrato" replace className="font-semibold text-brand underline">Caixa › Extrato</Link>.</p>}</>}
 
       {tab === 'motoristas' ? (
-        <RepassesMotoristas />
+        coop ? <RepassesCooperativa /> : <RepassesMotoristas />
       ) : (loadSummary || loadDaily) ? (
         <PageSpinner />
       ) : (

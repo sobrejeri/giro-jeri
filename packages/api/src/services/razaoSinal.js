@@ -77,7 +77,7 @@ async function modalDoServico(b) {
 
 // Mesma ordem de `pctDaPlataforma`, mas para muitas reservas de uma vez. A taxa do
 // dia da venda (guardada no aviso do pagamento) vale mais que o cadastro de hoje.
-async function percentuais(db, reservas) {
+export async function percentuais(db, reservas) {
   const operadores = [...new Set(reservas.map((b) => b.operator_id).filter(Boolean))]
   const [avisos, ops, meios, geral] = await Promise.all([
     opcional(porIds(reservas.map((b) => chaveDoAviso(b.id)), (l) =>
