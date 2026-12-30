@@ -4,7 +4,7 @@
    abria SEM ESTILO. Agora HTML é rede-primeiro (sempre pega o deploy novo) e os
    assets são cache-primeiro (abre offline). Junto com a auto-atualização no
    main.jsx, novos deploys aplicam sozinhos. */
-const VERSION = 'op-v3'
+const VERSION = 'op-v4'
 const PASTA = new URL(self.registration.scope).pathname.split('/').filter(Boolean).at(-1) || 'operador'
 const PREFIXO = `turiva-pwa-${PASTA}-`
 const SHELL_CACHE = `${PREFIXO}shell-${VERSION}`
@@ -85,11 +85,15 @@ self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch (_) {}
   const title = data.title || 'Giro Jeri'
+  // A cotação não tem bookingId; o servidor informa a referência sem usar a FK de reserva.
+  const filaId = data.templateKey === 'fila_chamada' && typeof data.url === 'string' && data.url.startsWith('reservas?')
+    ? new URLSearchParams(data.url.slice('reservas?'.length)).get('pedido') : null
+  const pedido = filaId || (['new_booking', 'payment_received', 'fila_chamada'].includes(data.templateKey) ? data.bookingId : null)
   const options = {
     body:    data.body || '',
     tag:     data.templateKey || 'giro-jeri',
     // Pedido novo ou pagamento: abre a própria reserva, como o link do WhatsApp.
-    data:    { url: self.registration.scope + 'reservas' + (data.bookingId && ['new_booking', 'payment_received'].includes(data.templateKey) ? '?pedido=' + data.bookingId : '') },
+    data:    { url: self.registration.scope + 'reservas' + (pedido ? '?pedido=' + encodeURIComponent(pedido) : '') },
     vibrate: [80, 40, 80],
   }
   event.waitUntil(Promise.all([
@@ -102,10 +106,10 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = (event.notification.data && event.notification.data.url) || self.registration.scope
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
       for (const c of list) {
         if (c.url.startsWith(self.registration.scope)) {
-          if ('navigate' in c) { try { c.navigate(url) } catch (_) {} }
+          if ('navigate' in c) { try { await c.navigate(url) } catch (_) { continue } }
           if ('focus' in c) return c.focus()
         }
       }

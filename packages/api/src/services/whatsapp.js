@@ -62,6 +62,8 @@ const linkCoopRides   = ()   => `${COOP_APP}/reservas`;
 // Link do PRÓPRIO pedido (reserva ou cotação): abre o painel já nele, com o botão de
 // aceitar ou o campo do valor. Quem está sem login entra e cai no mesmo lugar.
 const linkPedido      = (id) => linkCoopRides() + (id ? `?pedido=${id}` : '');
+// Quem está na fila tem seu próprio PWA; os outros avisos mantêm o painel antigo.
+const linkPedidoMotorista = (id) => `${COOP_APP.endsWith('/operador') ? COOP_APP.replace(/\/operador$/, '/motorista') : TURISTA_APP + '/motorista'}/reservas${id ? '?pedido=' + encodeURIComponent(id) : ''}`;
 // Link público da Ordem de Serviço (token assinado) — abre sem login e tem
 // botão de baixar. Substitui o envio do PDF como anexo, que esbarrava em
 // limite de tamanho no caminho app -> API -> Z-API.
@@ -186,8 +188,8 @@ async function enviarComLink(phone, message, rotulo, url) {
 // quantas pessoas, o que falta fazer e o link do próprio pedido.
 const quantasPessoas = (n) => `${Number(n) || 1} ${Number(n) > 1 ? 'pessoas' : 'pessoa'}`;
 const diaEHora = (data, hora) => dataCivilWhatsApp(data) + (hora ? ` às ${String(hora).slice(0, 5)}` : '');
-function avisoDePedido({ chamada, linhas, aviso, acao, id }) {
-  return textoComLink([`*TURIVA* · ${chamada} 🔔`, '', ...linhas.filter(Boolean), '', aviso].join('\n'), acao, linkPedido(id));
+function avisoDePedido({ chamada, linhas, aviso, acao, id, link = linkPedido(id) }) {
+  return textoComLink([`*TURIVA* · ${chamada} 🔔`, '', ...linhas.filter(Boolean), '', aviso].join('\n'), acao, link);
 }
 // O que o cliente reservou. Um pedido com vários serviços vira uma mensagem só.
 async function linhasDasReservas(db, reservas) {
@@ -231,6 +233,7 @@ export async function chamarMotorista(db, { phone, prazo, veiculo, emoji = '🚘
     chamada: reserva ? 'É a sua vez' : 'É a sua vez: cotação', linhas: [...linhas, `${emoji} Sua vaga: *${textoSimples(veiculo)}*`],
     aviso: `Responda em *${prazo}*. Depois disso o pedido também vai para o próximo da fila, e quem aceitar primeiro atende. Sem resposta, você continua no seu lugar.`,
     acao: reserva ? 'Aceitar ou recusar' : volta ? 'Enviar os dois valores' : 'Enviar o valor', id: reserva?.id || q.id,
+    link: linkPedidoMotorista(reserva?.id || q.id),
   }))
 }
 

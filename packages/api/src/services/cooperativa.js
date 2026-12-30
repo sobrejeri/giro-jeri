@@ -418,8 +418,9 @@ export async function rodarTodas(db = supabase) {
 }
 
 // ── Avisos ──────────────────────────────────────────────────────────────────
-function avisar(userId, title, body, bookingId = null, templateKey = 'fila') {
-  import('./notify.js').then((n) => n.notifyUser({ userId, bookingId, templateKey, title, body, onlyApps: ['operador'] })).catch(falhou('aviso'));
+function avisar(userId, title, body, bookingId = null, templateKey = 'fila', pedidoId = null) {
+  const url = pedidoId ? `reservas?pedido=${encodeURIComponent(pedidoId)}` : null;
+  import('./notify.js').then((n) => n.notifyUser({ userId, bookingId, templateKey, title, body, onlyApps: ['operador'], url })).catch(falhou('aviso'));
 }
 const nomeVeiculo = (e, id) => e.veiculos.get(id)?.name || 'veículo';
 async function avisarChamada(e, v, pessoa) {
@@ -427,7 +428,7 @@ async function avisarChamada(e, v, pessoa) {
   const irmas = v.reserva ? e.vagas.filter((x) => x.booking_id === v.booking_id) : [v];
   const veiculo = nomeVeiculo(e, pessoa.vehicle_id) + (irmas.length > 1 ? ` (${irmas.indexOf(v) + 1} de ${irmas.length} vagas)` : '');
   const prazo = emMinutos(e.coop.minutos_aceite);
-  avisar(pessoa.driver_id, v.reserva ? 'É a sua vez 🔔' : 'É a sua vez: cotação 🔔', `${v.reserva ? 'Aceite' : 'Envie o valor'} em ${prazo}. Depois, o pedido também vai para o próximo da fila. Veículo: ${veiculo}.`, v.booking_id, 'fila_chamada');
+  avisar(pessoa.driver_id, v.reserva ? 'É a sua vez 🔔' : 'É a sua vez: cotação 🔔', `${v.reserva ? 'Aceite' : 'Envie o valor'} em ${prazo}. Depois, o pedido também vai para o próximo da fila. Veículo: ${veiculo}.`, v.booking_id, 'fila_chamada', v.ref_id);
   await chamarMotorista(supabase, { phone: pessoa.phone, prazo, veiculo, emoji: dirige(e, pessoa.vehicle_id) ? '🚘' : '🧭', reserva: v.reserva, tipo: v.tipo, cotacoes: v.cotacoes });
 }
 function avisarFalta(e, v) {

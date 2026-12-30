@@ -2467,15 +2467,21 @@ router.post('/bookings/:id/complete', bloquearOperacaoTesteArquivado, async (req
       .eq('operator_id', req.user.id)
       .eq('status_commercial', 'paid')
       .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name')
-    let updateRes = await (diretoWhatsapp ? concluir.eq('status_operational', 'in_progress') : concluir)
+    // A conclusão é atômica: só uma requisição pode mudar o estado e avisar.
+    // A cooperativa exige também que o motorista tenha iniciado o serviço.
+    const precisaIniciar = diretoWhatsapp || !!req.vendedor?.motorista
+    const soEmAberto = (q) => precisaIniciar
+      ? q.eq('status_operational', 'in_progress')
+      : q.not('status_operational', 'in', '(completed,cancelled)')
+    let updateRes = await soEmAberto(concluir)
     if (!diretoWhatsapp && updateRes.error?.code === '42703') {
-      updateRes = await supabase
+      updateRes = await soEmAberto(supabase
         .from('bookings')
         .update(patch)
         .eq('id', req.params.id)
         .eq('operator_id', req.user.id)
         .eq('status_commercial', 'paid')
-        .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name')
+        .select('id, user_id, service_type, booking_code, service_date, service_time, origin_text, destination_text, pickup_place_name'))
     }
     const { data, error } = updateRes
     if(error?.message==='sinal_sem_saldo')return res.status(409).json({error:'Inicie o serviço e registre o recebimento em Saldos presenciais antes de concluir.'})
@@ -2483,6 +2489,11 @@ router.post('/bookings/:id/complete', bloquearOperacaoTesteArquivado, async (req
     if(['sinal_em_revisao','wa_cancelamento_em_revisao'].includes(error?.message))return res.status(409).json({error:'Confira a revisão do sinal com o Admin.'})
     if (error) throw error
     if (!data || data.length === 0) {
+      const { data: atual } = await supabase.from('bookings').select('status_operational, status_commercial')
+        .eq('id', req.params.id).eq('operator_id', req.user.id).maybeSingle()
+      if (atual?.status_operational === 'completed') return res.json({ ok: true, already: true })
+      if (atual?.status_operational === 'cancelled') return res.status(409).json({ error: 'Esta corrida foi cancelada.' })
+      if (atual?.status_commercial === 'paid' && precisaIniciar) return res.status(409).json({ error: 'Inicie o serviço antes de concluir.' })
       return res.status(409).json({ error: 'Esta corrida ainda não foi paga pelo cliente.' })
     }
     const b = data?.[0]
