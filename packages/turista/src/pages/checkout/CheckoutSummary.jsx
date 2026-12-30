@@ -29,6 +29,8 @@ import {
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import PontoDeEmbarque from '../../components/PontoDeEmbarque'
+import PedidoDividido from '../../components/PedidoDividido'
+import { divisaoDoErro, emPartes } from '../../lib/pedidoDividido'
 
 const ROTULO = 'mb-1.5 text-[13px] font-semibold text-gray-700'
 const CAMPO  = 'flex min-h-[50px] w-full items-center gap-3 rounded-xl border border-gray-300 px-3.5 text-left active:bg-gray-50'
@@ -222,6 +224,7 @@ function CheckoutSummaryInner() {
   })
   const [requesting,    setRequesting] = useState(false)
   const [reqError,      setReqError]   = useState('')
+  const [divisao,       setDivisao]    = useState(null) // veículos de agências diferentes: as partes do pedido
   const [people,   setPeople]        = useState(ls?.people_count || 2)
   // Chegou sem horário (página do passeio): já abre no primeiro que vale, dentro
   // da janela de saída do serviço. Passeio sem janela sai de dia, como no carrinho.
@@ -487,20 +490,26 @@ function CheckoutSummaryInner() {
 
   // Solicita a reserva (SEM pagar). A reserva fica aguardando um operador
   // aceitar; o pagamento acontece depois, em Minhas Reservas.
-  async function handleRequest() {
+  async function handleRequest(partes = null) {
     if (requesting || !canProceed) return
     setRequesting(true)
     setReqError('')
     try {
-      const result = await api.requestBooking(paymentState)
+      const enviados = partes ? emPartes([paymentState], partes) : null
+      const criadas = enviados ? (await api.cartRequest(enviados.map((e) => e.payload), { affiliate_code: paymentState.affiliate_code }))?.bookings || [] : null
+      const result = criadas ? criadas[0] : await api.requestBooking(paymentState)
+      setDivisao(null)
+      const feitas = !criadas ? [{ name: ls.service_name, booking_code: result.booking_code }]
+        : criadas.map((b, i) => ({
+          name: [ls.service_name, enviados[b.item ?? i]?.rotulo].filter(Boolean).join(' · '), booking_code: b.booking_code, booking_id: b.booking_id,
+          order_group_id: b.order_group_id, amount: Number(b.amount) || 0, quando: [dateLabel, time].filter(Boolean).join(' às '),
+        }))
       // Solicitação enviada: tira o rascunho deste serviço do carrinho flutuante
       if (ls?.service_id) removeCartItem(ls.service_id)
 
       // Fluxo "Solicitar tudo": há mais itens na fila → próximo Resumo.
       const cb = ls?.cartBatch
-      const doneResults = cb
-        ? [...(cb.results || []), { name: ls.service_name, booking_code: result.booking_code }]
-        : null
+      const doneResults = cb ? [...(cb.results || []), ...feitas] : criadas ? feitas : null
       if (cb && cb.index + 1 < cb.queue.length) {
         const next = cb.queue[cb.index + 1]
         navigate('/checkout/resumo', {
@@ -534,10 +543,13 @@ function CheckoutSummaryInner() {
           booking_id:   result.booking_id,
           booking_code: result.booking_code,
           amount:       result.amount,
+          ...(criadas ? { order_group_id: result.order_group_id } : {}),
           ...(doneResults ? { batchResults: doneResults } : {}),
         },
       })
     } catch (err) {
+      const nova = divisaoDoErro(err)
+      if (nova) { setDivisao(nova); return }
       setReqError(err?.message || t('checkoutPg.error.requestFailed'))
     } finally {
       setRequesting(false)
@@ -815,7 +827,7 @@ function CheckoutSummaryInner() {
             {t('checkoutPg.editMode.save')}
           </button>
         ) : (
-          <button type="button" onClick={canProceed ? handleRequest : undefined} disabled={!canProceed || requesting} className={BOTAO_CHEIO}>
+          <button type="button" onClick={canProceed ? () => handleRequest() : undefined} disabled={!canProceed || requesting} className={BOTAO_CHEIO}>
             {requesting ? t('checkoutPg.common.sending')
               : !hasPricing ? t('checkoutPg.footer.noPriceConfigured')
               : !time ? t('checkoutPg.footer.selectTime')
@@ -827,6 +839,12 @@ function CheckoutSummaryInner() {
         </aside>
       </main>
 
+      {divisao && (
+        <PedidoDividido grupos={divisao.map((d) => ({ nome: ls.service_name, partes: d.partes }))}
+          total={divisao[0].partes.every((p) => p.valor > 0) ? divisao[0].partes.reduce((s, p) => s + p.valor, 0) : null}
+          cupom={appliedCoupon?.code} enviando={requesting} erro={reqError}
+          onConfirmar={() => handleRequest(divisao)} onMudar={() => { setDivisao(null); setReqError('') }} />
+      )}
       {showDatePicker && (
         <DatePickerSheet value={date} onChange={setDate} onClose={() => setShowDP(false)} minDate={minDate} regras={regrasDaData} />
       )}

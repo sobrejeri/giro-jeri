@@ -156,11 +156,12 @@ export async function requiredVehiclesByBooking(supabase, bookings) {
   const semVeiculo = list.filter((b) => !result.has(b.id) && b.service_id);
   if (semVeiculo.length > 0) {
     const serviceIds = [...new Set(semVeiculo.map((b) => b.service_id))];
-    const { data: rules } = await supabase
+    const { data: regras } = await supabase
       .from('vehicle_pricing_rules')
       .select('service_id, vehicle_id')
       .eq('is_active', true)
       .in('service_id', serviceIds);
+    const rules = [...(regras || []), ...await comPrecoDeAgencia(supabase, regras)];
 
     // Serviço adicional com preço no passeio (o guia) não é exigido de quem
     // atende: no compartilhado ninguém o escolheu, e o operador que desligou o
@@ -181,6 +182,19 @@ export async function requiredVehiclesByBooking(supabase, bookings) {
 
   // Set → array
   return Object.assign(new Map([...result].map(([k, v]) => [k, [...v]])), { opcoes });
+}
+
+// O veículo em que uma agência pôs valor neste serviço também faz o serviço: sem isso,
+// quem só tem quadriciclo não receberia o compartilhado de um passeio em que a Turiva não
+// deu preço ao quadriciclo. Só onde a Turiva já diz quais são os veículos.
+async function comPrecoDeAgencia(supabase, regras) {
+  const ids = [...new Set((regras || []).map((r) => r.service_id))];
+  if (!ids.length) return [];
+  try {
+    const { data, error } = await supabase.from('agencia_precos').select('service_id, vehicle_id, preco, ativo').in('service_id', ids);
+    if (error) throw error;
+    return (data || []).filter((l) => l.vehicle_id && l.ativo !== false && Number(l.preco) > 0);
+  } catch { return []; } // sem a tabela, valem só os da Turiva
 }
 
 // Dos veículos com preço num passeio, os que não são opção de transporte para
@@ -408,8 +422,8 @@ export function operatorServesVehicles(opId, vehicleIds, optIn, prefs, combo = f
 // lista do painel, os avisos, o aceite e a explicação do admin usam a MESMA
 // conta (`recusaPeloVeiculo`): divergir faria a agência ser avisada de um pedido
 // que não aparece para ela, ou aceitar o que não faz.
-async function contextoDosVeiculos(supabase, reservas, operatorIds) {
-  const exigidos = await requiredVehiclesByBooking(supabase, reservas);
+async function contextoDosVeiculos(supabase, reservas, operatorIds, veiculos = null) {
+  const exigidos = veiculos || await requiredVehiclesByBooking(supabase, reservas);
   const ids = [...new Set([...exigidos.values()].flat())];
   if (!ids.length) return { exigidos };
   const [optIn, prefs, modalPorVeiculo] = await Promise.all([
@@ -441,6 +455,12 @@ export function recusaPeloVeiculo(ctx, opId, bookingId) {
   const meios = modais.size ? [...modais] : [undefined];
   const temUm = meios.every((m) => ids.some((v) => (ctx.modalPorVeiculo.get(v) ?? m) === m && trabalha([v])));
   return temUm ? null : 'não trabalha com nenhum dos veículos deste serviço';
+}
+
+// Antes de a reserva existir: (agência, [veículo]) → ela atenderia um pedido com todos?
+export async function leitorDeAtendimento(supabase, vehicleIds, operatorIds) {
+  const ctx = await contextoDosVeiculos(supabase, [], operatorIds, new Map([['pedido', vehicleIds]]));
+  return (opId, ids) => !recusaPeloVeiculo({ ...ctx, exigidos: new Map([['pedido', ids]]) }, opId, 'pedido');
 }
 
 // Destas reservas, as que não são para esta agência por causa do veículo.
@@ -520,7 +540,7 @@ export async function operadoresDaCotacao(supabase, modalSlug, servico = null) {
   const meios = servico.service_id || servico.vehicle_type
     ? await modaisDasCotacoes([{ ...servico, id: 'pedido' }], supabase).then((m) => [...m.get('pedido')], () => [modalSlug]) : [modalSlug];
   const doMeio = menos(await comCotacao(await agenciasDosModais(supabase, meios.filter(Boolean)), supabase), await quemDesligou([servico], supabase));
-  // Serviço com valor pedido para um veículo sem valor: só quem trabalha com ele.
+  // Só quem trabalha com os veículos e os opcionais pedidos.
   const ops = menos(doMeio, (await semOsVeiculos([{ ...servico, id: 'pedido' }], doMeio.map((o) => o.id), supabase)).get('pedido') || new Set());
   try {
     const mapa = await operatorRegionSets(supabase, ops.map(o => o.id));

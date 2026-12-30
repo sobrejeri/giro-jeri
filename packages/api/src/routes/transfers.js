@@ -26,6 +26,7 @@ import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
 import { exigirQuemCote, exigirQuemFacaCotacao, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { semModalOrfao } from '../services/modalidades.js';
+import { recusaDaCotacao } from '../services/pedidoDividido.js';
 import { conferirVeiculosPedidos, veiculosPedidosSchema, veiculosSobCotacao } from '../services/veiculosSobCotacao.js';
 import { colunaFaltante } from '../lib/colunaFaltante.js';
 import dayjs from 'dayjs';
@@ -560,6 +561,8 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       const criou = await donoDoServico('transfer', selected.id);
       if (criou && !(await respondeCotacao(criou))) return res.status(404).json({ error: ROTA_PARADA });
       await exigirQuemCote(selected.transfers.region_id);
+      const recusa = criou ? null : await recusaDaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id, special_notes: body.special_notes });
+      if (recusa) return res.status(409).json(recusa);
       await exigirQuemFacaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id });
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
         p_ator: req.user.id,
@@ -619,9 +622,13 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       criou = await donoDoServico('transfer', rota.id);
       if (criou && !(await respondeCotacao(criou))) return res.status(404).json({ error: ROTA_PARADA });
     }
-    if (rota) await conferirVeiculosPedidos('transfer', rota.id, veiculos, { loja: slugLoja, cidade: body.region_id });
     if (!slugLoja) {
       await exigirQuemCote(body.region_id);
+      const recusa = criou ? null : await recusaDaCotacao(body.region_id, { service_type: 'transfer', service_id: rota?.id, special_notes: body.special_notes });
+      if (recusa) return res.status(409).json(recusa);
+    }
+    if (rota) await conferirVeiculosPedidos('transfer', rota.id, veiculos, { loja: slugLoja, cidade: body.region_id });
+    if (!slugLoja) {
       await exigirQuemFacaCotacao(body.region_id, { service_type: 'transfer', service_id: rota?.id });
     }
     const pedido = slugLoja ? await reservarPedido('translado', slugLoja, supabase, undefined, body.service_date, body.region_id) : null;

@@ -40,6 +40,8 @@ import { format, startOfDay } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import DateSheet from '../components/DateSheet'
 import RoteiroTrilha, { extrairParadas } from '../components/RoteiroTrilha'
+import PedidoDividido from '../components/PedidoDividido'
+import { divisaoDoErro, emPartes } from '../lib/pedidoDividido'
 import { highSeasonMonthSet, acrescimoDoDia, rotuloDoDia } from '../lib/season'
 import './ToursVisual2026.css'
 
@@ -1247,6 +1249,8 @@ export default function CartPage() {
   const [batch, setBatch] = useState(null)         // snapshot durante envio
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(null)
+  // Veículos de agências diferentes: { itens, divisao } até o cliente confirmar.
+  const [dividido, setDividido] = useState(null)
   const [parkEdit, setParkEdit] = useState(null)   // item de estacionamento em edição
   const [done, setDone] = useState(false)
 
@@ -1407,7 +1411,7 @@ export default function CartPage() {
   const definedCount = items.filter((i) => itemMissing(i).length === 0).length
   const pendingCount = items.length - definedCount
 
-  async function submitAll() {
+  async function submitAll(divisao = null) {
     if (submitting || !allComplete) return
     if (!user) { navigate('/login', { state: { from: '/carrinho' } }); return }
     const snapshot = [...items]
@@ -1477,27 +1481,34 @@ export default function CartPage() {
       const partner = getPartnerAttribution()
       const affiliate = getAffiliateAttribution()
       const preferredOp = getPreferredOp()
-      const created = await api.cartRequest(
-        outros.map((it) => ({
-          ...requestPayloadFor(it),
-          ...(appliedCoupon && couponEligible(it) ? { coupon_code: appliedCoupon.code } : {}),
-          // Prioridade da lojinha (janela de 45s) — só quando não é venda direta.
-          ...(!partner?.slug && preferredOp?.id ? { preferred_operator_id: preferredOp.id } : {}),
-        })),
-        {
+      const enviados = emPartes(outros.map((it) => ({
+        ...requestPayloadFor(it),
+        ...(appliedCoupon && couponEligible(it) ? { coupon_code: appliedCoupon.code } : {}),
+        // Prioridade da lojinha (janela de 45s) — só quando não é venda direta.
+        ...(!partner?.slug && preferredOp?.id ? { preferred_operator_id: preferredOp.id } : {}),
+      })), divisao)
+      let created
+      try {
+        created = await api.cartRequest(enviados.map((e) => e.payload), {
           ...(partner?.slug ? { partner_slug: partner.slug } : {}),
           ...(affiliate?.code ? { affiliate_code: affiliate.code } : {}),
-        },
-      )
-      // Casa cada reserva ao item por service_id (permite repetição do mesmo
-      // serviço no carrinho consumindo em ordem).
-      const byService = new Map()
-      for (const b of created?.bookings || []) {
-        if (!byService.has(b.service_id)) byService.set(b.service_id, [])
-        byService.get(b.service_id).push(b)
+        })
+      } catch (err) {
+        // Nada foi criado: o cliente confere as partes e confirma.
+        const nova = divisaoDoErro(err)
+        if (!nova) throw err
+        setBatch(null); setResults({})
+        setDividido({ itens: outros, divisao: nova })
+        return
       }
+      setDividido(null)
+      // Casa cada reserva ao item: pela posição em que foi enviado ou, sem ela, por
+      // service_id (o mesmo serviço repetido no carrinho é consumido em ordem).
+      const byService = new Map()
+      for (const e of enviados) byService.set(outros[e.i].id, [...(byService.get(outros[e.i].id) || []), e])
+      const deQual = new Map((created?.bookings || []).map((b) => [b, enviados[b.item] || byService.get(b.service_id)?.shift()]))
       for (const it of outros) {
-        const b = byService.get(it.id)?.shift()
+        const b = [...deQual].find(([, e]) => e && outros[e.i] === it)?.[0]
         res[it.id] = { status: 'ok', code: b?.booking_code }
         removeItem(it.id)
       }
@@ -1511,12 +1522,12 @@ export default function CartPage() {
         const primeiro = bookings[0]
         const itemPrim = outros.find((it) => it.id === primeiro.service_id) || outros[0]
         const batchResults = bookings.map((b) => {
-          const it = outros.find((x) => x.id === b.service_id)
+          const e = deQual.get(b), it = e ? outros[e.i] : outros.find((x) => x.id === b.service_id)
           return {
             booking_code: b.booking_code,
             booking_id:   b.booking_id || b.id,
             order_group_id: b.order_group_id || created?.order_group_id || null,
-            name:         it?.name || 'Reserva',
+            name:         [it?.name || 'Reserva', e?.rotulo].filter(Boolean).join(' · '),
             quando:       it?.dateIso ? [dayLabel(it.dateIso), it.time].filter(Boolean).join(' às ') : null,
             service_type: it?.kind === 'transfer' ? 'transfer' : 'tour',
             amount:       Number(b.amount) || Number(it?.total) || 0,
@@ -1552,6 +1563,14 @@ export default function CartPage() {
 
   return (
     <div className="min-h-screen turiva-tours-visual2026 t2026-cart" style={{ paddingBottom: footerH ? footerH + 16 : 160 }}>
+      {dividido && (
+        <PedidoDividido
+          grupos={dividido.divisao.map((d) => ({ nome: dividido.itens[d.item]?.name, partes: d.partes }))}
+          total={dividido.divisao.length === dividido.itens.length && dividido.divisao.every((d) => d.partes.every((p) => p.valor > 0))
+            ? dividido.divisao.flatMap((d) => d.partes).reduce((soma, p) => soma + p.valor, 0) : null}
+          cupom={appliedCoupon?.code} enviando={submitting} erro={submitError}
+          onConfirmar={() => submitAll(dividido.divisao)} onMudar={() => { setDividido(null); setSubmitError(null) }} />
+      )}
       {/* `turiva-tours-visual2026 t2026-cart`: visual novo da Lojinha (só no
           celular — as regras ficam no @media do CSS; o PC não muda). */}
       <CartHeader count={items.length} partnerName={partnerName} />
@@ -1903,7 +1922,7 @@ export default function CartPage() {
               </div>
               <SinalDaLoja />
               <button
-                onClick={submitAll}
+                onClick={() => submitAll()}
                 disabled={!allComplete || submitting}
                 className="t2026-cart-cta w-full inline-flex items-center justify-center gap-2 bg-brand text-white font-bold rounded-2xl py-3 text-[14px] active:scale-[0.98] transition-transform disabled:opacity-50 disabled:active:scale-100"
               >

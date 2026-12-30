@@ -1,4 +1,23 @@
 {
+  "pedidoDividido": {
+    "cotacoesEnviadas": "We sent {{n}} requests, one to each agency. Each one sends the price for its part. Follow them in My Bookings.",
+    "titulo_one": "Your request goes to one agency",
+    "titulo_other": "Your request goes to {{count}} agencies",
+    "explica": "No agency here has everything you chose. Each one handles its own part, on the same day and time.",
+    "explicaCotacao": "No agency here has everything you chose. Each one sends the price for its own part.",
+    "parte": "Part {{n}}",
+    "pessoas_one": "{{count}} person",
+    "pessoas_other": "{{count}} people",
+    "total": "Total",
+    "cupom": "The {{codigo}} coupon discount is applied when you confirm.",
+    "aceite": "Each agency confirms its own part, and you pay a deposit for each one.",
+    "confirmar": "Confirm and request",
+    "confirmarCotacao_one": "Request the quote",
+    "confirmarCotacao_other": "Request {{count}} quotes",
+    "mudar": "Change my selection",
+    "fechar": "Close",
+    "faltou": "One part has already been sent. This one is missing: {{motivo}}"
+  },
   "sobCotacao": {
     "titulo": "On request",
     "explica": "No set price yet. Ask, get the price and only pay if you accept.",

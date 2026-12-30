@@ -121,7 +121,7 @@ function daRegra(s, tipo, { regras, gerais, porId, frota, agencia, regiao }) {
 /** O menor valor entre as agências, linha por linha, no formato do que uma delas definiu. */
 function doMercado(d, s, tipo, tabela, porId, tirados) {
   const mercado = new Map(), dela = new Map();
-  const linhas = new Set([...tabela.keys(), ...[...d.valores.values()].flatMap((l) => [...l.keys()])]);
+  const linhas = new Set([...tabela.keys(), ...[...d.valores.values()].flatMap((l) => [...l.keys()])]), fazem = [];
   for (const v of linhas) {
     if (v === PESSOA) continue;
     const veiculo = porId.get(v);
@@ -129,8 +129,9 @@ function doMercado(d, s, tipo, tabela, porId, tirados) {
     if (!veiculo || veiculo.is_active === false || tirados.has(v) || !serve(veiculo, tipo, s.modal, MERCADO)) continue;
     const m = menorValor(d, v, tabela.get(v) ?? null, veiculo);
     if (m) mercado.set(v, m);
+    if (veiculo.is_transport !== false && (tabela.has(v) || m)) fazem.push(veiculo);
   }
-  if (tipo === 'tour' && s.is_shared_enabled) { const m = menorValor(d, PESSOA, s.quote_only ? null : num(s.shared_price_per_person)); if (m) mercado.set(PESSOA, m); }
+  if (tipo === 'tour' && s.is_shared_enabled) { const m = menorValor(d, PESSOA, s.quote_only ? null : num(s.shared_price_per_person), null, fazem); if (m) mercado.set(PESSOA, m); }
   // O que ficou igual ao da Turiva não muda nada.
   for (const [v, m] of mercado) if ([...m.quem.values()].every((desde) => desde != null) || m.preco !== tabela.get(v)) dela.set(v, { preco: m.preco, ativo: true });
   return { mercado, dela };

@@ -7,7 +7,7 @@ import { donosDosServicos } from './escolhas.js';
 import { agenciasQueFazem, exigirQuemFaca, modaisDasCotacoes } from './modalidades.js';
 import { exigirAgencia, temAgencia } from './regionScope.js';
 
-const naoRespondem = async () => (await Promise.all([agenciasParadas(), agenciasSemCotacao()])).flat();
+export const naoRespondem = async () => (await Promise.all([agenciasParadas(), agenciasSemCotacao()])).flat();
 export const SEM_QUEM_COTE = 'Ainda não há agência respondendo cotações nesta cidade. Escolha outra cidade ou um serviço com valor fixo.';
 export const exigirQuemCote = (cidade) => exigirAgencia(supabase, cidade, naoRespondem, SEM_QUEM_COTE);
 /** O meio pedido (voo, buggy…) precisa ter quem faça na cidade e responda cotação. */

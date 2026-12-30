@@ -2,11 +2,12 @@
 // cliente vê sempre o MENOR valor. Cada agência entra com o valor que definiu em
 // Preços ou, sem ele, com o da Turiva; no que é sob cotação, só com o dela. Só disputa
 // quem pode atender: em dia, da cidade, com o serviço ligado e o veículo na frota.
-// Quem tem o menor valor recebe o pedido primeiro (`quemVendePorMenos`).
+// Quem tem o menor valor recebe o pedido primeiro (`quemVendePorMenos`); as empatadas,
+// ao mesmo tempo.
 //
 // Para ler os preços do site oficial, use `agencia: MERCADO` onde a loja usa o id dela.
 import { supabase } from '../supabase.js';
-import { agenciasParadas } from './catalogoAgencia.js';
+import { agenciasParadas, conferirDia } from './catalogoAgencia.js';
 import { lerTudo } from './escolhas.js';
 import { leitorDaFrota } from './frotaDaCotacao.js';
 import { agenciasQueFazem } from './modalidades.js';
@@ -56,11 +57,13 @@ export async function disputas(tipo, servicos, { regiao = null, cidades = null, 
 /**
  * O menor valor de uma linha (veículo ou 'pessoa'). `quem`: Map(agência → desde quando
  * ela tem esse valor, ou null se segue o da Turiva). Null = nenhuma agência disputa.
+ * `opcoes`: os veículos que fazem o compartilhado; só disputa quem trabalha com algum.
  */
-export function menorValor(disputa, linha, turiva, veiculo = null) {
+export function menorValor(disputa, linha, turiva, veiculo = null, opcoes = []) {
   let preco = null, quem = new Map();
   for (const a of disputa?.quem || []) {
     if (veiculo && !disputa.trabalha(a, veiculo)) continue;
+    if (opcoes.length && !opcoes.some((v) => disputa.trabalha(a, v))) continue;
     const l = disputa.valores.get(a)?.get(linha);
     if (l?.ativo === false) continue;
     const v = Number(l?.preco ?? turiva);
@@ -82,33 +85,25 @@ export async function mercadoDe(tipo, ids, { regiao = null, cidades = null, db =
 }
 
 /**
- * Quem recebe o pedido primeiro: a agência que tem o menor valor em tudo o que o cliente
- * escolheu. No empate, a que pôs o valor antes. Null = o pedido abre para todas: o menor
- * é o preço da Turiva, seguido por mais de uma, ou cada veículo é mais barato numa agência.
+ * Quem recebe o pedido primeiro: [agência] que tem o menor valor em tudo o que o cliente
+ * escolheu. No empate, todas elas, e quem aceitar primeiro atende. Vazio = o pedido abre
+ * para todas: ninguém disputa, ou cada veículo é mais barato numa agência.
  */
 export function quemVendePorMenos(item, linhas) {
   let ficam = null;
   for (const linha of linhas || []) {
     const m = item?.mercado?.get(linha);
-    if (!m) continue;
-    if (!ficam) { ficam = new Map(m.quem); continue; }
-    for (const [a, desde] of [...ficam]) {
-      if (!m.quem.has(a)) ficam.delete(a);
-      else if (desde == null || (m.quem.get(a) != null && m.quem.get(a) < desde)) ficam.set(a, m.quem.get(a) ?? desde);
-    }
+    if (m) ficam = ficam ? ficam.filter((a) => m.quem.has(a)) : [...m.quem.keys()];
   }
-  const lista = [...(ficam || [])];
-  if (lista.length < 2) return lista[0]?.[0] || null;
-  if (lista.some(([, desde]) => desde == null)) return null;
-  return lista.sort((a, b) => a[1].localeCompare(b[1]))[0][0];
+  return ficam || [];
 }
 
-/** O mesmo, a partir de um item da compra. Falha de leitura não segura o pedido. */
-export async function primeiraDaFila({ service_type, service_id, booking_mode, vehicles }, cidade, db = supabase) {
+/** O mesmo, a partir de um item da compra e só com quem atende no dia. Falha de leitura não segura o pedido. */
+export async function primeirasDaFila({ service_type, service_id, booking_mode, vehicles, service_date_iso }, cidade, db = supabase) {
   try {
-    if (!service_id || !['tour', 'transfer'].includes(service_type)) return null;
+    if (!service_id || !['tour', 'transfer'].includes(service_type)) return [];
     const item = (await mercadoDe(service_type, [service_id], { regiao: cidade, db })).get(service_id);
-    if (!item) return null;
-    return quemVendePorMenos(item, service_type === 'tour' && booking_mode === 'shared' ? [PESSOA] : (vehicles || []).map((v) => v.vehicle_id || v.vehicleId));
-  } catch (e) { console.error('[mercado] quem tem o menor valor:', e?.message); return null; }
+    const quem = quemVendePorMenos(item, service_type === 'tour' && booking_mode === 'shared' ? [PESSOA] : (vehicles || []).map((v) => v.vehicle_id || v.vehicleId));
+    return (await Promise.all(quem.map((a) => conferirDia(a, service_date_iso, db).then(() => a, () => null)))).filter(Boolean);
+  } catch (e) { console.error('[mercado] quem tem o menor valor:', e?.message); return []; }
 }

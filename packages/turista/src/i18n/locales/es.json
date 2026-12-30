@@ -1,4 +1,23 @@
 {
+  "pedidoDividido": {
+    "cotacoesEnviadas": "Enviamos {{n}} solicitudes, una a cada agencia. Cada una envía el precio de su parte. Síguelas en Mis Reservas.",
+    "titulo_one": "Tu pedido va a una agencia",
+    "titulo_other": "Tu pedido va a {{count}} agencias",
+    "explica": "Ninguna agencia de aquí tiene todo lo que elegiste. Cada una se encarga de su parte, el mismo día y hora.",
+    "explicaCotacao": "Ninguna agencia de aquí tiene todo lo que elegiste. Cada una envía el precio de su parte.",
+    "parte": "Parte {{n}}",
+    "pessoas_one": "{{count}} persona",
+    "pessoas_other": "{{count}} personas",
+    "total": "Total",
+    "cupom": "El descuento del cupón {{codigo}} se aplica al confirmar.",
+    "aceite": "Cada agencia confirma su parte, y pagas la seña de cada una.",
+    "confirmar": "Confirmar y solicitar",
+    "confirmarCotacao_one": "Pedir la cotización",
+    "confirmarCotacao_other": "Pedir las {{count}} cotizaciones",
+    "mudar": "Cambiar mi elección",
+    "fechar": "Cerrar",
+    "faltou": "Una parte ya fue enviada. Falta esta: {{motivo}}"
+  },
   "sobCotacao": {
     "titulo": "Bajo cotización",
     "explica": "Aún sin precio. Lo pides, recibes el valor y solo pagas si aceptas.",

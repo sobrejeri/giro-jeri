@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Calendar, Car, Plus, Check } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import DateSheet from './DateSheet'
-import { prepararCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
+import { conferirCotacaoIdaVolta, prepararCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
 import { api } from '../lib/api'
 import { somenteTransporte, somenteServicos, veiculosParaTransladoPersonalizado } from '../lib/transporte'
 import { lojaAberta } from '../lib/lojaAberta'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import { divisaoDoErro, partesDaCotacao } from '../lib/pedidoDividido'
+import PedidoDividido from './PedidoDividido'
 
 const lista = (r) => Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : []
 const frotaValida = (r) => somenteTransporte(lista(r)).filter(v => v.is_active !== false && v.is_transfer_allowed !== false)
@@ -59,8 +62,9 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     enabled: ativo && !!rota?.id,
   })
   const adicionais = useQuery({
-    queryKey: ['transfer-quote-catalog', loja?.id || null],
-    queryFn: () => api.getVehicles({ is_active: 'true' }),
+    queryKey: ['transfer-quote-catalog', loja?.id || null, regionId || null],
+    // `cotar_em`: só o que alguma agência desta cidade tem.
+    queryFn: () => api.getVehicles({ is_active: 'true', ...(regionId ? { cotar_em: regionId } : {}) }),
     enabled: ativo,
   })
   const daFrota = frota.data || []
@@ -74,10 +78,13 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   }))
   const veiculosEscolhidos = veiculos.filter(v => escolha.veiculos.includes(v.id))
   const extrasEscolhidos = extras.filter(v => escolha.extras.includes(v.id))
-  const especificar = (notas) => {
+  const escolhas = [...veiculosEscolhidos, ...extrasEscolhidos]
+  // `parte`: só estas escolhas, quando o pedido é dividido entre agências.
+  const especificar = (notas, parte = escolhas) => {
+    const daParte = (lista) => lista.filter(v => parte.some(p => p.id === v.id)).map(nomeLimpo)
     return [
-      veiculosEscolhidos.length ? 'Veículos desejados: ' + veiculosEscolhidos.map(nomeLimpo).join(', ') : '',
-      extrasEscolhidos.length ? 'Serviços adicionais: ' + extrasEscolhidos.map(nomeLimpo).join(', ') : '',
+      daParte(veiculosEscolhidos).length ? 'Veículos desejados: ' + daParte(veiculosEscolhidos).join(', ') : '',
+      daParte(extrasEscolhidos).length ? 'Serviços adicionais: ' + daParte(extrasEscolhidos).join(', ') : '',
       rota && idaVolta && voltaValida
         ? `Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ${rota.destination_name} → ${rota.origin_name}, ${dataVolta.split('-').reverse().join('/')} às ${horaVolta} (Fortaleza).`
         : '',
@@ -96,7 +103,8 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
   return {
     pendencia, faltaItem, marcar, veiculosEscolhidos,
     // O servidor confere se alguma agência faz a rota com eles.
-    pedidos: rota && cotaveis.length ? veiculosEscolhidos.map(v => ({ vehicle_id: v.id, qty: 1 })) : undefined,
+    pedidos: (parte = escolhas) => (rota && cotaveis.length ? veiculosEscolhidos.filter(v => parte.some(p => p.id === v.id)).map(v => ({ vehicle_id: v.id, qty: 1 })) : undefined),
+    escolhas,
     // Ida e volta no mesmo pedido: rota sob cotação ou, na loja da agência, qualquer uma.
     aceitaVolta: !!rota && (!comValor || !!lojaAberta()),
     veiculos, extras, escolha, alternar, especificar, pedidoExtra, setPedidoExtra,
@@ -106,6 +114,55 @@ export function useOpcoesCotacaoTranslado(rota, regionId, dataIda, horaIda, ativ
     falhou: rota ? frota.isError : adicionais.isError,
     refazer: rota ? frota.refetch : adicionais.refetch,
   }
+}
+
+/**
+ * Envia a cotação. Quando nenhuma agência tem tudo, devolve a folha com as partes; ao
+ * confirmar, vai uma cotação para cada. `montar(escolhas, pessoas)`: o corpo do pedido.
+ */
+export function useEnvioDaCotacao({ opcoes, pessoas, montar, aoEnviar }) {
+  const { t } = useTranslation()
+  const [partes, setPartes] = useState(null)
+  const quantos = useRef(0) // em quantos pedidos saiu, mesmo que um falhe no meio
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const limpar = useCallback(() => setErro(''), [])
+  const mandar = async (parte, quantas) => {
+    const pedido = opcoes.montarPedido(montar(parte, quantas))
+    conferirCotacaoIdaVolta(pedido, await api.requestQuote(pedido))
+    return pedido
+  }
+  async function enviar() {
+    setEnviando(true); setErro('')
+    try {
+      aoEnviar(await mandar(opcoes.escolhas, pessoas))
+    } catch (err) {
+      const divisao = divisaoDoErro(err), emPartes = divisao && partesDaCotacao(divisao, opcoes.escolhas, pessoas)
+      if (emPartes) { quantos.current = emPartes.length; setPartes(emPartes) }
+      else setErro(err.message || t('transfersPg.quoteError'))
+    } finally { setEnviando(false) }
+  }
+  // Se uma parte falhar, fica na folha só o que ainda falta.
+  async function confirmar() {
+    let faltam = partes, pedido = null
+    setEnviando(true); setErro('')
+    try {
+      while (faltam.length) {
+        pedido = await mandar(faltam[0].escolhas, faltam[0].people_count)
+        faltam = faltam.slice(1)
+        if (faltam.length) setPartes(faltam)
+      }
+      setPartes(null)
+      aoEnviar(pedido, quantos.current)
+    } catch (err) {
+      const motivo = err.message || t('transfersPg.quoteError')
+      setErro(faltam.length < partes.length ? t('pedidoDividido.faltou', { motivo }) : motivo)
+    } finally { setEnviando(false) }
+  }
+  const folha = partes && (
+    <PedidoDividido grupos={[{ partes }]} cotacao enviando={enviando} erro={erro} onConfirmar={confirmar} onMudar={() => { setPartes(null); setErro('') }} />
+  )
+  return { enviar, enviando, erro: partes ? '' : erro, limpar, folha }
 }
 
 function Opcao({ item, ligado, onClick, extra = false }) {

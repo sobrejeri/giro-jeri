@@ -54,7 +54,7 @@ export function resumoDaGrade(veiculos, servicos, mapa) {
 /** O menor preço do turivabrasil.com nesta célula. Igual ao da Turiva, sem valor da
  *  agência, não acrescenta nada: a linha já mostra o preço da Turiva. */
 export const textoDoSite = (c, brl) => (c?.site == null || c.ativo === false || (c.meu == null && c.site === c.turiva) ? null
-  : `Menor no site: ${brl(c.site)}${c.primeira ? ' · é o seu' : ''}`)
+  : `Menor no site: ${brl(c.site)}${c.primeira ? ' · é o seu' : c.empate ? ' · empatado com o seu' : ''}`)
 
 /** O que mandar para salvar uma célula; null = nada mudou. `valor` já em número. */
 export function itemParaSalvar(s, v, c, { valor, ativo }) {

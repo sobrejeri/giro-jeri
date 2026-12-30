@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarCheck, Users, MapPin, Check, X, BellRing } from 'lucide-react'
-import { rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
+import { CalendarCheck, Car, Users, MapPin, Check, X, BellRing } from 'lucide-react'
+import { hora, rotuloServicoProprio, temPrioridade } from '../lib/servicoProprio'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { pessoas } from '../lib/textos'
@@ -300,6 +300,7 @@ export default function NovaSolicitacaoPopup() {
                       </span>
                       <TempoServico date={it.service_date} time={it.service_time} />
                     </p>
+                    {it.veiculos_pedidos && <p className="mt-0.5 text-[12px] font-semibold text-gray-700">{it.veiculos_pedidos}</p>}
                   </div>
                   <span className="text-[13px] font-bold text-gray-700 shrink-0">{fmtBRL(it.total_amount)}</span>
                 </div>
@@ -405,6 +406,12 @@ export default function NovaSolicitacaoPopup() {
               <Users size={18} className="text-brand shrink-0" />
               <span>{qtd ? pessoas(qtd) : '—'}</span>
             </div>
+            {item.veiculos_pedidos && (
+              <div className="flex items-start gap-2.5 text-[15px] text-gray-800">
+                <Car size={18} className="text-brand shrink-0 mt-0.5" />
+                <span className="min-w-0 font-semibold">{item.veiculos_pedidos}</span>
+              </div>
+            )}
             {local && (
               <div className="flex items-start gap-2.5 text-[15px] text-gray-800">
                 <MapPin size={18} className="text-brand shrink-0 mt-0.5" />
@@ -450,6 +457,7 @@ export default function NovaSolicitacaoPopup() {
             {item.shared_tour_agenda_only
               ? 'Recusar só esconde este aviso. A solicitação continua na sua fila para revisão.'
               : daLoja ? 'Só a sua agência recebeu este pedido. Ele continua em Novas até você responder.'
+              : item.empate && item.prioridade_ate ? `Recusar só esconde este aviso para você. Às ${hora(item.prioridade_ate)}, se ninguém aceitar, o pedido abre para as demais agências.`
               : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores, na aba Novas.'}
           </p>

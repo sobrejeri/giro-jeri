@@ -460,7 +460,7 @@ export async function notifyOperatorsNewBooking(supabase, booking, { exceto = nu
   const porAgencia = new Map()
   for (const b of reservas?.length ? reservas : [booking]) {
     for (const op of await agenciasDaReserva(supabase, b.id)) {
-      if (op.id === exceto) continue
+      if ([exceto].flat().includes(op.id)) continue
       if (!porAgencia.has(op.id)) porAgencia.set(op.id, { ...op, reservas: [] })
       porAgencia.get(op.id).reservas.push(b)
     }
@@ -720,7 +720,7 @@ export async function notifyAgenciaPedidoLoja(supabase, agencia, { reservas, id,
 
 // Pedido do site oficial para um serviço que a agência criou, ou vendido pelo valor
 // dela (`menor`): ela sabe primeiro. `minutos`: até quando só ela pode aceitar.
-export async function notifyDonoDoServico(supabase, donoId, { reservas, id, minutos, menor = false, regiao, ...cotacao }) {
+export async function notifyDonoDoServico(supabase, donoId, { reservas, id, minutos, menor = false, empate = false, regiao, ...cotacao }) {
   if (!isWhatsappEnabled()) return { skipped: true }
   const phone = await userPhone(supabase, donoId)
   const linhas = reservas ? await linhasDasReservas(supabase, reservas) : linhasDaCotacao(cotacao)
@@ -731,6 +731,7 @@ export async function notifyDonoDoServico(supabase, donoId, { reservas, id, minu
       chamada: reservas ? 'Nova solicitação' : 'Nova cotação', id: alvo, acao: reservas ? 'Ver e aceitar' : acaoDaCotacao(cotacao),
       linhas,
       aviso: (menor ? `🧡 Pedido pelo ${vendedor ? 'valor da agência' : 'seu valor'}, o menor do site.\n` : `🧡 Pediram um serviço ${vendedor ? 'da agência' : 'seu'}.\n`) + (!reservas ? `Só ${quem.toLowerCase()} recebeu este pedido. ${COMO_COTAR}`
+        : empate ? `Outra agência tem o mesmo valor e também recebeu: *quem aceitar primeiro atende*.`
         : minutos ? `${quem} tem *${minutos} minutos* para aceitar antes que o pedido abra para outras agências.`
           : `Só ${quem.toLowerCase()} recebeu este pedido. Aceite para o cliente poder pagar.`),
     })

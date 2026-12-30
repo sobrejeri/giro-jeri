@@ -16,7 +16,9 @@ import { calculatePrivateTour, calculateSharedTour, getDateSurcharge, validateAd
 import { agenciasParadas, conferirCompra, conferirDia, cupomServe, donoDoServico, motivoDaRecusa } from '../services/catalogoAgencia.js'
 import { cidadeDoPedido, exigirAgencia } from '../services/regionScope.js'
 import { exigirQuemFacaCompra } from '../services/modalidades.js'
-import { PRIORIDADE_MIN, destinoDaReserva, prioridadeDoDono } from '../services/prioridadeAgencia.js'
+import { DIVIDIR } from '../lib/partes.js'
+import { dividirCompra, separarCarrinho } from '../services/pedidoDividido.js'
+import { PRIORIDADE_MIN, destinoDaReserva, empatadas, lembrarEmpate, prioridadeDoDono } from '../services/prioridadeAgencia.js'
 import { calcularSubtotalVeiculosTransfer } from '../services/transferRoutePricing.js'
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js'
 import { sweepExpiredLegBookings } from '../services/legFlow.js'
@@ -30,7 +32,7 @@ import {
 } from '../services/paymentFlow.js'
 import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGate.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
-import { MERCADO, primeiraDaFila } from '../services/precoDeMercado.js'
+import { MERCADO, primeirasDaFila } from '../services/precoDeMercado.js'
 import { baixaManual, responderErroManual } from '../services/reservaManual.js'
 import { embarqueDoPedido, embarquesDoPasseio, embarquesDosPasseios } from '../services/embarque.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
@@ -224,31 +226,36 @@ function avisarPedidoDaLoja(agencia, reservas) {
     .catch((err) => console.error('[whatsapp] pedido da loja falhou:', err.message))
 }
 
-// Quem tem o menor valor do que foi comprado no site oficial, se atende naquele dia.
-async function liderNoDia(item, cidade) {
-  const id = await primeiraDaFila(item, cidade)
-  return id && await conferirDia(id, item.service_date_iso).then(() => id, () => null)
+// Nenhuma agência da cidade tem todos os veículos: a tela mostra as partes, com o valor de
+// cada uma, e o cliente confirma antes de qualquer reserva existir. `partidos`: [[posição, partes]].
+async function responderDivisao(res, partidos, itens, userId, cidadeDe) {
+  const divisao = await Promise.all(partidos.map(async ([item, partes]) => ({ item, partes: await Promise.all(partes.map(async (p) => {
+    const { total, autoritativo } = await computeChargedTotal({ data: { ...itens[item], ...p, coupon_code: undefined }, userId, cidade: cidadeDe(itens[item]) })
+    return { ...p, valor: autoritativo ? total : null }
+  })) })))
+  return res.status(409).json({ error: 'Nenhuma agência desta cidade tem todos os veículos deste pedido. Faça um pedido para cada veículo.', cliente: true, codigo: DIVIDIR, divisao })
 }
 
 // Serviço criado por uma agência ou vendido pelo valor dela (`menor`), comprado no site
-// oficial: ela sabe primeiro.
-function avisarDonoDoServico(donoId, reservas, exclusivo, menor = false) {
+// oficial: ela sabe primeiro. No empate de menor valor, todas elas (`donos`).
+function avisarDonoDoServico(donos, reservas, exclusivo, menor = false) {
   const b = reservas[0]
   if (!b) return
   const varios = reservas.length > 1
   const titulo = varios ? `Pedido com ${reservas.length} serviços` : b.service_type === 'transfer' ? 'Translado' : 'Passeio'
   const rota = varios ? null : [b.origin_text, b.destination_text].filter(Boolean).join(' → ')
   const quando = `${fmtDateBR(b.service_date)}${b.service_time ? ` às ${String(b.service_time).slice(0, 5)}` : ''}`
-  notifyUser({ userId: donoId, bookingId: b.id, templateKey: 'new_booking', title: menor ? 'Você tem o menor valor 🧡' : 'Pediram o seu serviço 🧡',
-    body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só você recebeu: aceite para o cliente poder pagar.' : `Você tem ${PRIORIDADE_MIN} minutos para aceitar antes das outras agências.`}` })
+  const empate = donos.length > 1
+  for (const userId of donos) notifyUser({ userId, bookingId: b.id, templateKey: 'new_booking', title: menor ? 'Você tem o menor valor 🧡' : 'Pediram o seu serviço 🧡',
+    body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só você recebeu: aceite para o cliente poder pagar.' : empate ? 'Outra agência tem o mesmo valor: quem aceitar primeiro atende.' : `Você tem ${PRIORIDADE_MIN} minutos para aceitar antes das outras agências.`}` })
   notifyAdmins({ bookingId: b.id, templateKey: 'new_booking', title: menor ? 'Pedido para a agência de menor valor' : 'Solicitação de serviço de agência',
-    body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só a agência que criou atende.' : `A agência ${menor ? 'de menor valor' : 'que criou'} tem ${PRIORIDADE_MIN} minutos de prioridade.`}` })
-  notifyDonoDoServico(supabase, donoId, { reservas, minutos: exclusivo ? null : PRIORIDADE_MIN, menor })
+    body: `${titulo}${rota ? ` · ${rota}` : ''} para ${quando} (${b.booking_code}). ${exclusivo ? 'Só a agência que criou atende.' : empate ? `As ${donos.length} agências de menor valor têm ${PRIORIDADE_MIN} minutos de prioridade.` : `A agência ${menor ? 'de menor valor' : 'que criou'} tem ${PRIORIDADE_MIN} minutos de prioridade.`}` })
+  for (const dono of donos) notifyDonoDoServico(supabase, dono, { reservas, minutos: exclusivo ? null : PRIORIDADE_MIN, menor, empate })
     .catch((err) => console.error('[whatsapp] pedido do serviço próprio falhou:', err.message))
 }
 // Passaram os 15 minutos sem aceite: as outras agências ficam sabendo.
 export async function avisarPedidoAberto(b, reservas = [b]) {
-  const exceto = b.preferred_operator_id || null
+  const exceto = b.preferred_operator_id ? [b.preferred_operator_id] : (await empatadas([b])).get(b.id) || []
   for (const r of reservas) {
     const rota = [r.origin_text, r.destination_text].filter(Boolean).join(' → ')
     await notifyOperatorsAndAdmin({
@@ -2656,9 +2663,9 @@ router.post('/request', authenticate, async (req, res, next) => {
     // Quem criou o serviço tem 15 min; a preferência do cliente por um operador
     // (perfil dele) segue com a janela de 45 s, se não for venda por link.
     // No serviço da Turiva que mais de uma agência vende, os 15 min são de quem tem o
-    // menor valor (se ela atende no dia).
-    const lider = partner || dono ? null : await liderNoDia(parsed.data, cidade)
-    const prioridade = exclusivo ? null : dono || lider ? prioridadeDoDono(dono || lider)
+    // menor valor (das que atendem no dia). No empate, de todas elas.
+    const primeiras = partner || dono ? [] : await primeirasDaFila(parsed.data, cidade)
+    const prioridade = exclusivo ? null : dono || primeiras.length ? prioridadeDoDono(dono || primeiras)
       : (!partner_slug && !parsed.data.loja && preferred_operator_id)
         ? { preferred_operator_id, priority_until: new Date(Date.now() + 45_000).toISOString() }
         : null
@@ -2682,6 +2689,8 @@ router.post('/request', authenticate, async (req, res, next) => {
         error: 'Não foi possível calcular o valor desta reserva. Refaça a seleção e tente novamente.',
       })
     }
+    const partes = partner || criador ? null : await dividirCompra(parsed.data, cidade)
+    if (partes) return await responderDivisao(res, [[0, partes]], [parsed.data], req.user.id, () => cidade)
 
     // Local de embarque do cadastro tem prioridade sobre o que o cliente mandou. Com mais
     // de um, vale o que ele escolheu entre os cadastrados.
@@ -2733,6 +2742,7 @@ router.post('/request', authenticate, async (req, res, next) => {
       booking = retry.data; bErr = retry.error
     }
     if (bErr) throw bErr
+    if (primeiras.length > 1) lembrarEmpate([booking.id], primeiras)
 
     if (compraNaLoja) await compraNaLoja.marcarReservasDaLoja([booking], partner.id)
     if (vehicles.length > 0) {
@@ -2769,8 +2779,8 @@ router.post('/request', authenticate, async (req, res, next) => {
       // telefone não. Fire-and-forget: WhatsApp nunca derruba a criação da venda.
       notifyOperatorDirectSale(supabase, booking, partner.id).catch((err) =>
         console.error('[whatsapp] aviso de venda direta falhou:', err.message))
-    } else if (dono || lider) {
-      avisarDonoDoServico(dono || lider, [booking], exclusivo, !!lider)
+    } else if (dono || primeiras.length) {
+      avisarDonoDoServico(dono ? [dono] : primeiras, [booking], exclusivo, !dono)
     } else {
       // Notifica os operadores da nova solicitação (ANTES do pagamento) —
       // elas aceitam e só então o cliente paga.
@@ -2839,8 +2849,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     }
     const dias = new Map(items.map((it) => { const r = rumoDe(it), quem = r.parceiro?.id || r.dono; return [`${quem}|${it.service_date_iso}`, [quem, it.service_date_iso]] }))
     for (const [quem, dia] of dias.values()) await conferirDia(quem, dia)
-    // Serviço da Turiva que mais de uma agência vende: vai primeiro para quem tem o menor valor.
-    const lideres = new Map(partner ? [] : await Promise.all(items.map(async (it) => [it, donos.get(it.service_id) ? null : await liderNoDia(it, cidades.get(it))])))
+    // Serviço da Turiva que mais de uma agência vende: vai primeiro para quem tem o menor
+    // valor (no empate, para todas elas).
+    const lideres = new Map(partner ? [] : await Promise.all(items.map(async (it) => [it, donos.get(it.service_id) ? [] : await primeirasDaFila(it, cidades.get(it))])))
     // Loja da agência: mesma regra do site oficial (a agência aceita, depois o
     // cliente paga). O pedido já nasce no nome dela, então nenhuma outra o vê.
     const pernas = (compraNaLoja || donos.exclusivos.size) ? await isBookingLegsEngineEnabled() : false
@@ -2911,6 +2922,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       }
     }
 
+    const partidos = partner ? [] : (await Promise.all(items.map(async (it, i) => [i, donos.get(it.service_id) ? null : await dividirCompra(it, cidades.get(it))]))).filter(([, partes]) => partes)
+    if (partidos.length) return await responderDivisao(res, partidos, items, req.user.id, (it) => cidades.get(it))
+
     // Serviços "não combináveis" (ex.: aéreo) saem do grupo compartilhado: cada
     // um ganha um order_group_id PRÓPRIO, para ser solicitado/cobrado à parte e
     // passar pelo split de operador único. Resolve por item via o modal
@@ -2940,11 +2954,17 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     const embarques = new Map(prepared.filter((p) => p.it.service_type === 'tour').map(({ it }) => [it, embarqueDoPedido(locais.get(it.service_id), it, it.service_name)]))
     const orderGroupId = crypto.randomUUID()
     // O aceite e o pagamento são do pedido inteiro. O que cada agência criou, ou vende
-    // pelo menor valor, vira um pedido próprio, para ir a ela sem prender o resto.
-    const grupos = new Map()
+    // pelo menor valor, vira um pedido próprio, para ir a ela sem prender o resto. O
+    // resto também se separa quando nenhuma agência faz tudo: junto, ninguém o receberia.
+    const grupos = new Map(), separado = new Map()
+    const soltos = partner ? [] : prepared.filter(({ it }, i) => !standaloneByIndex[i] && !rumoDe(it).dono && !lideres.get(it)?.length).map(({ it }) => it)
+    for (const [n, parte] of (await separarCarrinho(soltos, cidades)).entries()) {
+      const grupo = n ? crypto.randomUUID() : orderGroupId
+      for (const i of parte) separado.set(soltos[i], grupo)
+    }
     const grupoDe = (it) => {
-      const dono = rumoDe(it).dono || lideres.get(it)
-      if (!dono) return orderGroupId
+      const dono = rumoDe(it).dono || [...(lideres.get(it) || [])].sort().join()
+      if (!dono) return separado.get(it) || orderGroupId
       if (!grupos.has(dono)) grupos.set(dono, crypto.randomUUID())
       return grupos.get(dono)
     }
@@ -2988,7 +3008,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       const it = prepByCode.get(bookingCode)?.it
       const { dono, exclusivo } = rumoDe(it)
       if (dono) return exclusivo ? {} : prioridadeDoDono(dono, now)
-      if (lideres.get(it)) return prioridadeDoDono(lideres.get(it), now)
+      if (lideres.get(it)?.length) return prioridadeDoDono(lideres.get(it), now)
       return (!partner && it?.preferred_operator_id)
         ? { preferred_operator_id: it.preferred_operator_id, priority_until: new Date(now + 45_000).toISOString() }
         : {}
@@ -3010,6 +3030,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       }
     }
     if (bErr) throw bErr
+    for (const b of bookings) if (lideres.get(bySrc.get(b.booking_code))?.length > 1) lembrarEmpate([b.id], lideres.get(bySrc.get(b.booking_code)))
 
     if (compraNaLoja) await compraNaLoja.marcarReservasDaLoja(bookings, partner.id)
 
@@ -3041,10 +3062,11 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       }
       const rumo = rumoDe(src)
       if (rumo.parceiro) continue // venda direta: sem fila; um aviso único abaixo
-      const primeira = rumo.dono || lideres.get(src)
-      if (primeira) { // quem criou, ou tem o menor valor, sabe primeiro; um aviso por pedido
-        if (!porDono.has(primeira)) porDono.set(primeira, { reservas: [], exclusivo: rumo.exclusivo, menor: !rumo.dono })
-        porDono.get(primeira).reservas.push(b)
+      const primeiras = rumo.dono ? [rumo.dono] : lideres.get(src) || []
+      if (primeiras.length) { // quem criou, ou tem o menor valor, sabe primeiro; um aviso por pedido
+        const chave = [...primeiras].sort().join()
+        if (!porDono.has(chave)) porDono.set(chave, { primeiras, reservas: [], exclusivo: rumo.exclusivo, menor: !rumo.dono })
+        porDono.get(chave).reservas.push(b)
         continue
       }
       abertas.push(b)
@@ -3060,9 +3082,11 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     }
 
     // Um WhatsApp por pedido, com todos os serviços dele.
-    if (abertas.length) notifyOperatorsNewBooking(supabase, abertas[0], { reservas: abertas }).catch((err) =>
+    const porPedido = new Map()
+    for (const b of abertas) porPedido.set(b.order_group_id, [...(porPedido.get(b.order_group_id) || []), b])
+    for (const reservas of porPedido.values()) notifyOperatorsNewBooking(supabase, reservas[0], { reservas }).catch((err) =>
       console.error('[whatsapp] notificação de operadores falhou:', err.message))
-    for (const [dono, { reservas, exclusivo, menor }] of porDono) avisarDonoDoServico(dono, reservas, exclusivo, menor)
+    for (const { primeiras, reservas, exclusivo, menor } of porDono.values()) avisarDonoDoServico(primeiras, reservas, exclusivo, menor)
     const daVenda = partner ? bookings.filter((b) => b.operator_id === partner.id && rumoDe(bySrc.get(b.booking_code)).parceiro) : []
     if (aguardaAceite) avisarPedidoDaLoja(partner, bookings)
     else if (daVenda.length) {
@@ -3085,7 +3109,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       partner_name:   partner?.full_name || null,
       bookings: bookings.map((b) => ({
         booking_id: b.id, booking_code: b.booking_code, order_group_id: b.order_group_id || null,
-        service_id: b.service_id, amount: b.total_amount,
+        service_id: b.service_id, amount: b.total_amount, item: prepared.indexOf(prepByCode.get(b.booking_code)),
         status_commercial: b.status_commercial,
       })),
     })

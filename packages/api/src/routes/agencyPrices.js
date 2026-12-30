@@ -5,7 +5,7 @@
 // veiculo_id vazio = valor por pessoa do passeio compartilhado.
 //   • serviço da Turiva: grava em agencia_precos e vale na loja dela, no balcão e na
 //     disputa do site oficial, que mostra o menor valor entre as agências (`site` na
-//     célula; `primeira` = é ela quem recebe o pedido antes).
+//     célula; `primeira` = é ela quem recebe o pedido antes; `empate` = ela e outras).
 //     preco vazio e ligado = volta ao preço da Turiva;
 //   • o que a Turiva deixou sob cotação também entra: com o valor da agência, sai com
 //     preço fixo na loja, no balcão e no site, em qualquer plano (`sob_cotacao`);
@@ -77,7 +77,9 @@ async function painel(agencia) {
   // O menor valor no site oficial, nas cidades dela, e se é ela quem recebe primeiro.
   const cidades = [...await regioesDaAgencia(supabase, { id: agencia, user_type: 'operator' })], mercado = new Map();
   if (liberado) for (const [tipo, lista] of [['tour', passeios], ['transfer', rotas]]) for (const [id, item] of await mercadoDe(tipo, lista.map((x) => x.id), { cidades })) mercado.set(id, item);
-  const noSite = (s, v) => { const i = mercado.get(s), m = i?.mercado.get(v); return m ? { site: m.preco, primeira: quemVendePorMenos(i, [v]) === agencia } : {}; };
+  const noSite = (s, v) => { const i = mercado.get(s), m = i?.mercado.get(v); if (!m) return {};
+    const quem = quemVendePorMenos(i, [v]), dela = quem.includes(agencia);
+    return { site: m.preco, primeira: dela && quem.length === 1, ...(dela && quem.length > 1 ? { empate: true } : {}) }; };
   const cat = new Map(categorias.map((c) => [c.id, c])), naFrota = new Set(veiculos.map((v) => v.id)), celulas = [];
   const servicos = [...passeios.map((x) => [x, t.get(x.id), 'tour']), ...rotas.map((x) => [x, r.get(x.id), 'transfer'])].filter(([, item]) => item && (liberado || !item.cotada)).map(([x, item, tipo]) => {
     if (tipo === 'tour' && x.is_shared_enabled) celulas.push({ s: x.id, v: PESSOA, turiva: item.pessoa_turiva, meu: item.pessoa_minha, ativo: true, ...noSite(x.id, PESSOA) });

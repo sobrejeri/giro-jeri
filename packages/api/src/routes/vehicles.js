@@ -4,8 +4,10 @@ import { authenticate, requireOperator, requireAdmin } from '../middleware/auth.
 import { filterByRadius } from '../services/geo.js';
 import { filtrosDaTuriva } from '../services/catalogoAgencia.js';
 import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { comQuemCote } from '../services/pedidoDividido.js';
 
 const router = Router();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Monta o payload apenas com colunas reais da tabela `vehicles`.
 // O frontend reaproveita o objeto vindo do GET (que traz o join `regions` e
@@ -58,7 +60,7 @@ async function gravarVeiculo(executar, payload) {
 // GET /api/vehicles — lista veículos (público)
 router.get('/', async (req, res, next) => {
   try {
-    const { region_id, vehicle_type, is_active, lat, lon, radius, loja } = req.query;
+    const { region_id, vehicle_type, is_active, lat, lon, radius, loja, cotar_em } = req.query;
     const montar = () => supabase
       .from('vehicles')
       .select('*, regions ( id, name, center_latitude, center_longitude, service_radius_km )')
@@ -73,6 +75,8 @@ router.get('/', async (req, res, next) => {
     let { data, error } = await query;
     if (error) throw error;
     const agencia = loja ? await agenciaDaLoja(loja) : null;
+    // Pedido sob medida no site oficial: só o que alguma agência daquela cidade tem.
+    if (!loja && UUID.test(cotar_em || '')) data = await comQuemCote(data || [], cotar_em);
     if (agencia) {
       const proprios = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved').eq('is_active', true);
       if (proprios.error && proprios.error.code !== '42703') throw proprios.error;

@@ -71,7 +71,7 @@ const supabase={from(table){
 const getDateSurcharge=async()=>0, applyCoupon=async()=>({discount:0,couponId:null});
 `;
 const stubs = `const computeChargedTotal=async({data,userId})=>{const r=await calculateSharedTour({tourId:data.service_id,regionId:data.region_id,userId,peopleCount:data.people_count,serviceDate:data.service_date_iso});return {total:r.totalAmount,subtotal:r.subtotalAmount,seasonAdditional:r.seasonAdditional,couponId:null,autoritativo:true}};
-const MERCADO='mercado',liderNoDia=async()=>null,validateAdvance=async()=>{},checkQuoteOnly=async()=>null,checkBookingCutoff=async()=>null,checkServiceWindow=async()=>null;
+const MERCADO='mercado',DIVIDIR='dividir_pedido',primeirasDaFila=async()=>[],dividirCompra=async()=>null,separarCarrinho=async l=>[[...l.keys()]],lembrarEmpate=()=>{},empatadas=async()=>new Map(),soPara=async()=>new Map(),validateAdvance=async()=>{},checkQuoteOnly=async()=>null,checkBookingCutoff=async()=>null,checkServiceWindow=async()=>null;
 const planScopedSharedTourAgendaInsert=async()=>markNext
  ? {shared_tour_agenda_only:true,shared_tour_agenda_operator_id:'qa-same-region'} : {};
 const scopedAgendaRows=async(db,ids)=>new Map(rows.filter(x=>x.shared_tour_agenda_only && ids.includes(x.id)).map(x=>[x.id,x]));
@@ -86,7 +86,7 @@ const partnerModule={},affiliateModule={},embarquesDoPasseio=async()=>[],embarqu
 const insertBookingVehicles=async()=>{throw Error('shared request attempted to insert vehicles')};
 const notifyOperatorsNewBooking=async(db,b)=>notifications.push(['mock-whatsapp',b.id]),notifyOperatorsAndAdmin=b=>notifications.push(['mock-app',b.bookingId]);const fmtDateBR=s=>s;
 const mensagemDeValidacao=e=>e.message;
-const BOOKING_COLUMNS='id,people_count'; const attachCustomers=async r=>r, attachServiceNames=async r=>r;
+const BOOKING_COLUMNS='id,people_count'; const attachCustomers=async r=>r, attachServiceNames=async r=>r, comVeiculosPedidos=async r=>r;
 const canAcceptPrivateSharedTour=()=>false,isPrivateOperatorFixture=()=>false,isBookingLegsEngineEnabled=async()=>true;
 const fetchPendingLegs=async()=>[],attachLegContext=async r=>r;
 const fleetModule={

@@ -9,7 +9,7 @@ import { semOsVeiculos } from './frotaDaCotacao.js';
 import { modaisDasCotacoes, modaisDesligados } from './modalidades.js';
 import { servicosDoOperador } from './prioridadeAgencia.js';
 
-export const SERVICO_DESLIGADO = 'Este serviço está desligado na sua agência. Ligue em Serviços (a modalidade fica na aba Veículos) para atender os pedidos dele.';
+export const SERVICO_DESLIGADO = 'Este serviço, ou um veículo dele, está desligado na sua agência. Ligue em Serviços (veículos e modalidades ficam na aba Veículos) para atender.';
 export const PEDIDO_COM_DESLIGADO = 'Este pedido tem um serviço que você desligou na tela Serviços. Ligue de novo para aceitar o pedido inteiro.';
 
 const chave = (s) => `${s.service_type}:${s.service_id}`;
@@ -90,9 +90,9 @@ export async function reservasDesligadas(reservas, operatorId, db = supabase, { 
 }
 
 // O mesmo para as cotações. Set(cotacao.id). Sob medida (sem passeio nem rota do
-// catálogo) não tem chave em Serviços: segue só a modalidade (quem só voa não
-// recebe pedido de buggy). No serviço que tem valor, o pedido é por causa do veículo:
-// quem não trabalha com ele também não recebe. O que ela já respondeu fica. Na ida e volta, só a ida
+// catálogo) não tem chave em Serviços: valem a modalidade (quem só voa não recebe
+// pedido de buggy) e os veículos e opcionais pedidos: quem não trabalha com um deles
+// também não recebe. O que ela já respondeu fica. Na ida e volta, só a ida
 // guarda a rota: a volta acompanha.
 export async function cotacoesDesligadas(tipo, ids, operatorId, db = supabase) {
   const [service_type, tabela, coluna, mais] = tipo === 'passeio' ? ['tour', 'tour_quotes', 'tour_id', ', vehicle_type'] : ['transfer', 'transfer_quotes', 'route_id', ''];

@@ -25,6 +25,7 @@ import { cotacoesNaRegiao, REGIAO_FORA } from '../services/regionScope.js'
 import { exigirQuemCote, exigirQuemFacaCotacao } from '../services/cotacaoNaCidade.js'
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js'
 import { respondeCotacao } from '../services/catalogoAgencia.js'
+import { recusaDaCotacao } from '../services/pedidoDividido.js'
 import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veiculosSobCotacao.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
@@ -149,9 +150,15 @@ router.post('/', authenticate, async (req, res, next) => {
     const embarque = embarqueDoPedido(await embarquesDoPasseio(passeio?.id), body)
 
     const { loja: slugLoja, tour_id: _tourId, vehicles, affiliate_code: indicadoPor, services: _servicos, ...semEtiqueta } = body
-    if (passeio) await conferirVeiculosPedidos('tour', passeio.id, vehicles, { loja: slugLoja, cidade: body.region_id })
     if (!slugLoja) {
       await exigirQuemCote(body.region_id)
+      // Veículo e opcional: alguma agência da cidade tem tudo? Senão, o cliente divide o pedido.
+      const recusa = passeio && (await donosDosPasseios([passeio.id])).size ? null
+        : await recusaDaCotacao(body.region_id, { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type, special_notes: body.special_notes })
+      if (recusa) return res.status(409).json(recusa)
+    }
+    if (passeio) await conferirVeiculosPedidos('tour', passeio.id, vehicles, { loja: slugLoja, cidade: body.region_id })
+    if (!slugLoja) {
       await exigirQuemFacaCotacao(body.region_id, { service_type: 'tour', service_id: passeio?.id, vehicle_type: body.vehicle_type })
     }
     const pedido = slugLoja ? await reservarPedido('passeio', slugLoja, supabase, undefined, body.service_date, body.region_id) : null

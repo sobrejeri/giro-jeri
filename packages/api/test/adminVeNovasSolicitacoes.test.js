@@ -25,8 +25,8 @@ test('o feed do admin traz todas as solicitações aguardando aceite', () => {
 test('a janela da lojinha (45s do operador preferido) vale também para o admin', () => {
   const j = feed.indexOf('Janela de prioridade da lojinha')
   const bloco = feed.slice(j, j + 900)
-  assert.match(bloco, /b\.preferred_operator_id === req\.user\.id/)
-  assert.doesNotMatch(bloco, /if \(!isAdmin\) \{\s*const nowP/, 'o filtro não pula mais o admin')
+  assert.match(bloco, /const donas = await soPara\(acceptanceRows\);\s*acceptanceRows = acceptanceRows\.filter\(\(b\) => !donas\.has\(b\.id\) \|\| donas\.get\(b\.id\)\.includes\(req\.user\.id\)\)/)
+  assert.doesNotMatch(bloco, /isAdmin \?|!isAdmin/, 'o filtro não pula mais o admin')
 })
 
 test('o aceite do admin continua sem a trava do prazo', () => {

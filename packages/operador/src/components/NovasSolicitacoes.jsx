@@ -6,7 +6,7 @@
 // aba "Novas", onde já existe o fluxo completo.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarCheck, Users, MapPin, Check, Loader2, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
+import { Bell, CalendarCheck, Car, Users, MapPin, Check, Loader2, ChevronRight, Package, Calculator, Clock, Star } from 'lucide-react'
 import { operatorQuoteRows, transferLegLabel } from '../lib/operatorQuoteGroups.mjs'
 import { api } from '../lib/api'
 import { horarioCotacao } from '../lib/cotacaoHorario.mjs'
@@ -159,8 +159,9 @@ function Reserva({ b, agora }) {
       <span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(b.service_date, b.service_time) || '—'}</span>
       {pessoas ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(pessoas)}</span> : null}
     </p>
+    {b.veiculos_pedidos && <p className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold"><Car size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.veiculos_pedidos}</span></p>}
     {b.origin_text && <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-white/85"><MapPin size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.origin_text}{b.destination_text ? ` → ${b.destination_text}` : ''}</span></p>}
-    {b.prioridade_ate && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora)}</p>}
+    {b.prioridade_ate && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora, b.empate)}</p>}
     {p && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}
   </div>
 }

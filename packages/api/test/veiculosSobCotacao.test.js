@@ -39,7 +39,7 @@ test('o pedido guarda os nomes: passeio e translado', () => {
   assert.deepEqual(nomesPedidos({ service_type: 'tour', vehicle_type: '2× Buggy + 1× Hilux', special_notes: 'Descrição do passeio: praia · Serviços: Guia · sem pressa' }), ['buggy', 'hilux', 'guia'])
   assert.deepEqual(nomesPedidos({ service_type: 'tour', vehicle_type: '5 veículos (ver observações)', special_notes: 'Veículos: 3× Buggy + 2× Hilux' }).slice(1), ['buggy', 'hilux'])
   assert.deepEqual(nomesPedidos({ service_type: 'tour', special_notes: 'Serviços: Guia (sem transporte)' }), ['guia'])
-  assert.deepEqual(nomesPedidos({ service_type: 'transfer', special_notes: 'Veículos desejados: Hilux, Buggy\nServiços adicionais: Guia\nChego cedo' }), ['hilux', 'buggy'])
+  assert.deepEqual(nomesPedidos({ service_type: 'transfer', special_notes: 'Veículos desejados: Hilux, Buggy\nServiços adicionais: Guia\nChego cedo' }), ['hilux', 'buggy', 'guia'])
   assert.deepEqual(nomesPedidos({ service_type: 'transfer', special_notes: null }), [])
 })
 test('vai só para quem trabalha com os veículos pedidos', async () => {
@@ -49,7 +49,9 @@ test('vai só para quem trabalha com os veículos pedidos', async () => {
   assert.deepEqual(await quem({ vehicle_type: '1× Buggy azul' }), [OUTRA], 'veículo próprio só a dona tem')
   assert.deepEqual(await quem({ vehicle_type: '1× Helicóptero' }, { operator_service_preferences: [pref(OUTRA, 'heli', true)] }), [AG], 'o restrito, só quem foi liberado')
   assert.deepEqual(await quem({ vehicle_type: '1× Kombi antiga' }, semHilux), [], 'nome fora do cadastro não esconde o pedido')
-  assert.deepEqual(await quem({ service_id: 'q', vehicle_type: '1× Hilux' }, semHilux), [], 'passeio já sob cotação segue a regra de sempre')
+  for (const service_id of ['q', null]) assert.deepEqual(await quem({ service_id, vehicle_type: '1× Hilux' }, semHilux), [AG], 'sob cotação e sob medida: também pela frota')
+  assert.deepEqual(await quem({ service_id: null, special_notes: 'Serviços: Guia (sem transporte)' }, { operator_service_preferences: [pref(OUTRA, 'guia', false)] }), [OUTRA], 'o opcional conta como o veículo')
+  assert.deepEqual(await quem({ service_type: 'transfer', service_id: null, special_notes: 'Veículos desejados: Hilux\nServiços adicionais: Guia' }, { operator_service_preferences: [pref(OUTRA, 'guia', false)] }), [OUTRA])
   assert.deepEqual(await quem({ vehicle_type: '1× Hilux' }, { operator_service_preferences: null }), [], 'falha de leitura nunca esconde')
 })
 test('pedido: quantidade e identificação dos veículos', () => {

@@ -30,25 +30,25 @@ test('menor valor: fica fora quem desligou, não tem o veículo ou não está na
   assert.deepEqual([...menorValor(disputa(['a', 'b'], { a: { v: linha(900) } }), 'v', null).quem.keys()], ['a'])
 })
 const item = (mercado) => ({ mercado: new Map(Object.entries(mercado).map(([l, quem]) => [l, { preco: 1, quem: new Map(Object.entries(quem)) }])) })
-test('quem recebe primeiro: a única; no empate, a que pôs o valor antes; no preço da Turiva, todas', () => {
-  assert.equal(quemVendePorMenos(item({ v: { a: '2026-01-01' } }), ['v']), 'a')
-  assert.equal(quemVendePorMenos(item({ v: { a: '2026-03-01', b: '2026-01-01' } }), ['v']), 'b')
-  assert.equal(quemVendePorMenos(item({ v: { a: null, b: null } }), ['v']), null)
-  assert.equal(quemVendePorMenos(item({ v: { a: '2026-01-01', b: null } }), ['v']), null)
-  assert.equal(quemVendePorMenos(item({}), ['v']), null); assert.equal(quemVendePorMenos(null, ['v']), null)
+const primeiras = (...x) => quemVendePorMenos(...x).sort()
+test('quem recebe primeiro: a única; no empate, todas as empatadas, com valor próprio ou no preço da Turiva', () => {
+  assert.deepEqual(primeiras(item({ v: { a: '2026-01-01' } }), ['v']), ['a'])
+  assert.deepEqual(primeiras(item({ v: { a: '2026-03-01', b: '2026-01-01' } }), ['v']), ['a', 'b'], 'não importa quem pôs o valor antes')
+  assert.deepEqual(primeiras(item({ v: { a: null, b: null } }), ['v']), ['a', 'b'], 'quem cobra mais que a Turiva espera')
+  assert.deepEqual(primeiras(item({ v: { a: '2026-01-01', b: null } }), ['v']), ['a', 'b'])
+  assert.deepEqual(primeiras(item({}), ['v']), []); assert.deepEqual(primeiras(null, ['v']), [])
 })
 test('dois veículos: precisa ter o menor nos dois; senão abre para todas', () => {
-  assert.equal(quemVendePorMenos(item({ v: { a: '1', b: '2' }, w: { b: '3' } }), ['v', 'w']), 'b')
-  assert.equal(quemVendePorMenos(item({ v: { a: '1' }, w: { b: '3' } }), ['v', 'w']), null)
-  // Empate nos dois: vale o primeiro valor que cada uma pôs.
-  assert.equal(quemVendePorMenos(item({ v: { a: '1', b: '2' }, w: { a: '9', b: '3' } }), ['v', 'w']), 'a')
-  assert.equal(quemVendePorMenos(item({ v: { a: null, b: '2' }, w: { a: '1', b: '3' } }), ['v', 'w']), 'a')
+  assert.deepEqual(primeiras(item({ v: { a: '1', b: '2' }, w: { b: '3' } }), ['v', 'w']), ['b'])
+  assert.deepEqual(primeiras(item({ v: { a: '1' }, w: { b: '3' } }), ['v', 'w']), [])
+  assert.deepEqual(primeiras(item({ v: { a: '1', b: '2' }, w: { a: '9', b: '3' } }), ['v', 'w']), ['a', 'b'])
 })
 
 const brl = (v) => 'R$ ' + v
 test('Preços: a célula diz o menor do site e se é o dela', () => {
   assert.equal(textoDoSite({ ativo: true, site: 450, primeira: true }, brl), 'Menor no site: R$ 450 · é o seu')
   assert.equal(textoDoSite({ ativo: true, site: 450, turiva: 490, primeira: false }, brl), 'Menor no site: R$ 450')
+  assert.equal(textoDoSite({ ativo: true, site: 450, primeira: false, empate: true }, brl), 'Menor no site: R$ 450 · empatado com o seu')
   for (const c of [undefined, { ativo: true }, { ativo: false, site: 450 }, { ativo: true, site: 490, turiva: 490 }]) assert.equal(textoDoSite(c, brl), null)
 })
 test('serviço sob cotação: o valor da agência vira preço fixo no cartão', () => {
@@ -70,6 +70,7 @@ test('aviso do pedido: serviço criado por ela e pedido pelo menor preço', () =
   const ate = new Date(Date.now() + 6e5).toISOString()
   assert.equal(temPrioridade({}), false); assert.ok(temPrioridade({ menor_valor: true })); assert.ok(temPrioridade({ servico_proprio: true }))
   assert.match(rotuloServicoProprio({ menor_valor: true, prioridade_ate: ate }), /^Você tem o menor preço · só você recebeu até \d\d:\d\d$/)
+  assert.match(rotuloServicoProprio({ menor_valor: true, empate: true, prioridade_ate: ate }), /empatado com outra agência · quem aceitar primeiro atende$/)
   assert.match(rotuloServicoProprio({ servico_proprio: true, prioridade_ate: ate }), /^Serviço da sua agência · só ela recebeu até/)
   assert.equal(rotuloServicoProprio({ menor_valor: true, prioridade_ate: '2020-01-01' }), 'Você tem o menor preço · já aberto para outras')
 })
@@ -81,4 +82,10 @@ test('Serviços e Meu catálogo são uma tela só; os endereços antigos continu
   for (const aba of ['passeios', 'rotas', 'veiculos', 'temporadas', 'cupons', 'agenda']) assert.ok(tela.includes(`['${aba}',`), aba)
   assert.match(tela, /Criados por você/); assert.match(tela, /Catálogo da Turiva/)
   for (const f of ['../src/lib/manualAgencia.js', '../src/lib/faqTurivaDados.js', '../src/routes/agencyPrices.js', '../src/routes/agencyServices.js', '../src/services/servicoDesligado.js']) assert.doesNotMatch(ler(f), /Meu catálogo|['"]\/catalogo/, f)
+})
+
+test('compartilhado: só disputa quem trabalha com um veículo que faz o passeio', () => {
+  const d = disputa(['a', 'b'], { a: { pessoa: linha(80) }, b: { pessoa: linha(70) } }, (a, v) => a === 'a' && v === 'buggy')
+  assert.deepEqual([...menorValor(d, 'pessoa', 95, null, ['buggy', 'hilux']).quem.keys()], ['a'], 'b é mais barata, mas não tem com o que ir')
+  assert.deepEqual([...menorValor(d, 'pessoa', 95).quem.keys()], ['b'], 'sem veículos no cadastro, não filtra')
 })

@@ -34,5 +34,5 @@ test('desktop e celular usam o componente e o catálogo separados por loja', () 
   for (const p of ['pages/Transfers.jsx','pages/TransfersDesktop.jsx']) assert.match(ler(p), /<OpcoesCotacaoTranslado opcoes=\{opcoesCotacao\}/);
   const hook = ler('components/OpcoesCotacaoTranslado.jsx');
   assert.match(hook, /veiculosParaTransladoPersonalizado\(lista\(adicionais.data\), !!loja\)/);
-  assert.match(hook, /\['transfer-quote-catalog', loja\?\.id \|\| null\]/);
+  assert.match(hook, /\['transfer-quote-catalog', loja\?\.id \|\| null, regionId \|\| null\]/);
 });

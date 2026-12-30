@@ -6,6 +6,7 @@
 // "Minhas reservas", e a cotação vira uma reserva normal (service_type='tour').
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { format, startOfDay, isToday, isSameDay, addDays } from 'date-fns'
@@ -32,6 +33,8 @@ import EscolherEmbarque from '../components/EscolherEmbarque'
 import PontoDeEmbarque from '../components/PontoDeEmbarque'
 import { ehSobCotacao } from '../lib/sobCotacao'
 import { useVeiculosSobCotacao } from '../lib/veiculosSobCotacao'
+import PedidoDividido from '../components/PedidoDividido'
+import { divisaoDoErro, partesDaCotacao } from '../lib/pedidoDividido'
 import { listaDaCotacao } from '../lib/pedirCotacao'
 import { useCart } from '../contexts/CartContext'
 import { avaliarPrazoCotacaoPasseio } from '../../../api/src/lib/tourQuoteSchedule.js'
@@ -101,6 +104,7 @@ function VeiculoLinha({ v, qty, onMais, onMenos, nota }) {
 export default function PasseioPersonalizado() {
   const navigate = useNavigate()
   const { token, user } = useAuth()
+  const { t } = useTranslation()
   const loja = useLoja() // pedido feito dentro da loja de uma agência
   const { region } = useRegion()
   // Partida: busca de lugar, com os lugares perto da localização escolhida
@@ -173,6 +177,8 @@ export default function PasseioPersonalizado() {
   const [contatoNome, setContatoNome] = useState('')
   const [contatoTel,  setContatoTel]  = useState('')
   const [envioCodigo, setEnvioCodigo] = useState(null)
+  const [partes, setPartes] = useState(null) // nenhuma agência tem tudo: o pedido em partes, até o cliente confirmar
+  const pedidoEm = useRef(0) // em quantas partes o pedido saiu, mesmo que uma falhe no meio
   const [showDate, setShowDate] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -217,8 +223,9 @@ export default function PasseioPersonalizado() {
   // para passeio; quem transporta gente vai para "Veículos" e o serviço
   // adicional (guia), para a seção dele — mesmo critério do resto do app.
   const { data: veiculosData, isLoading: catalogoLoading } = useQuery({
-    queryKey:  ['vehicles', 'tour-custom'],
-    queryFn:   () => api.getVehicles({ is_active: 'true' }),
+    queryKey:  ['vehicles', 'tour-custom', region?.id || null],
+    // `cotar_em`: só o que alguma agência desta cidade tem.
+    queryFn:   () => api.getVehicles({ is_active: 'true', ...(region?.id ? { cotar_em: region.id } : {}) }),
     staleTime: 5 * 60_000,
   })
   // Passeio escolhido: os veículos e serviços que fazem ELE. Montagem livre (ou
@@ -267,6 +274,7 @@ export default function PasseioPersonalizado() {
   // Escolha atual (na ordem do catálogo) e quantos lugares ela soma.
   const escolhidos     = veiculos.filter((v) => (qtdVeiculos[v.id] || 0) > 0).map((v) => ({ ...v, qty: qtdVeiculos[v.id] }))
   const totalVeiculos  = escolhidos.reduce((s, v) => s + v.qty, 0)
+  const escolhas       = [...escolhidos, ...servicosEscolhidos.map((s) => ({ ...s, qty: 1 }))]
   const lugares        = escolhidos.reduce((s, v) => s + v.qty * (Number(v.seat_capacity) || 0), 0)
   const faltamLugares  = Math.max(0, people - lugares)
   const mudarQtd = (id, delta) => setQtdVeiculos((m) => {
@@ -322,8 +330,30 @@ export default function PasseioPersonalizado() {
     await enviarPedido()
   }
 
-  async function enviarPedido() {
+  // Uma cotação para cada parte. Se uma falhar, fica na folha só o que ainda falta.
+  async function enviarPartes() {
+    let faltam = partes
+    const emQuantas = pedidoEm.current || partes.length
+    pedidoEm.current = emQuantas
     setLoading(true); setError('')
+    try {
+      while (faltam.length) {
+        await api.requestTourQuote(montarPedido(faltam[0].escolhas, faltam[0].people_count))
+        faltam = faltam.slice(1)
+        if (faltam.length) setPartes(faltam)
+      }
+      setPartes(null); pedidoEm.current = 0
+      pedidoEnviado(emQuantas)
+    } catch (err) {
+      const motivo = err.message || 'Não foi possível enviar o pedido. Tente novamente.'
+      setError(faltam.length < partes.length ? t('pedidoDividido.faltou', { motivo }) : motivo)
+    } finally { setLoading(false) }
+  }
+
+  // O pedido com estas escolhas (veículos e serviços opcionais).
+  function montarPedido(escolhas, pessoas) {
+    const escolhidos = escolhas.filter((v) => v.is_transport !== false), servicosEscolhidos = escolhas.filter((v) => v.is_transport === false)
+    const totalVeiculos = escolhidos.reduce((s, v) => s + v.qty, 0)
     // Veículos para a cooperativa: "2× Buggy + 1× Quadriciclo". O campo aceita
     // até 80 caracteres; se a lista não couber, vai um resumo curto nele e a
     // lista completa segue nas observações (nada se perde).
@@ -345,43 +375,55 @@ export default function PasseioPersonalizado() {
         ? `Serviços: ${servicosEscolhidos.map((s) => s.name).join(' + ')}${vehicleType ? '' : ' (sem transporte)'}` : null,
       notes.trim() || null,
     ].filter(Boolean).join(' · ').slice(0, 2000) || undefined
+    return {
+      region_id: region.id,
+      // Sob cotação na vitrine: usa o roteiro do cadastro, sem pedir que o
+      // turista preencha novamente. Montagem livre preserva o editor antigo.
+      ...(roteiroFixo || {
+        origin_place_name: origin.trim(),
+        origin_latitude: originMeta?.lat ?? undefined,
+        origin_longitude: originMeta?.lon ?? undefined,
+        stops: stops.filter((s) => s.name.trim()).map((s) => ({
+          name: s.name.trim(), lat: null, lng: null,
+          ...(s.stopId ? { stop_id: s.stopId } : {}),
+          ...(s.outro ? { outro: true } : {}),
+        })),
+      }),
+      vehicle_type:  vehicleType,
+      services:      servicosEscolhidos.map((s) => s.name),
+      service_date:  format(date, 'yyyy-MM-dd'),
+      service_time:  time,
+      people_count:  pessoas,
+      special_notes: observacoes,
+      // Etiqueta do passeio da vitrine (sob cotação), quando veio de um.
+      ...(passeio?.id ? { tour_id: passeio.id } : {}),
+      // O servidor confere se alguma agência faz o passeio com eles.
+      ...(doPasseio ? { vehicles: [...escolhidos.map((v) => ({ vehicle_id: v.id, qty: v.qty })), ...servicosEscolhidos.map((s) => ({ vehicle_id: s.id, qty: 1 }))] } : {}),
+    }
+  }
+
+  // O que foi pedido: sai do carrinho e abre "aguardando a Turiva".
+  function pedidoEnviado(emQuantas = 1) {
+    if (vindo?.carrinho && vindo.carrinho === passeio?.id) tirarDoCarrinho(passeio.id)
+    setSuccess({
+      titulo:   passeio?.name || 'Passeio personalizado',
+      roteiro:  roteiroFixo ? (passeio?.short_description?.trim() || '') : [origin.trim(), ...stops.map((x) => x.name.trim()).filter(Boolean)].join(' → '),
+      quando:   `${format(date, "EEE, dd/MM", { locale: ptBR })} às ${time}`,
+      pessoas:  people,
+      partes:   emQuantas,
+      veiculos: montarPedido(escolhas, people).vehicle_type || '',
+      servicos: servicosEscolhidos.map((x) => x.name),
+    })
+  }
+
+  async function enviarPedido() {
+    setLoading(true); setError('')
     try {
-      await api.requestTourQuote({
-        region_id: region.id,
-        // Sob cotação na vitrine: usa o roteiro do cadastro, sem pedir que o
-        // turista preencha novamente. Montagem livre preserva o editor antigo.
-        ...(roteiroFixo || {
-          origin_place_name: origin.trim(),
-          origin_latitude: originMeta?.lat ?? undefined,
-          origin_longitude: originMeta?.lon ?? undefined,
-          stops: stops.filter((s) => s.name.trim()).map((s) => ({
-            name: s.name.trim(), lat: null, lng: null,
-            ...(s.stopId ? { stop_id: s.stopId } : {}),
-            ...(s.outro ? { outro: true } : {}),
-          })),
-        }),
-        vehicle_type:  vehicleType,
-        services:      servicosEscolhidos.map((s) => s.name),
-        service_date:  format(date, 'yyyy-MM-dd'),
-        service_time:  time,
-        people_count:  people,
-        special_notes: observacoes,
-        // Etiqueta do passeio da vitrine (sob cotação), quando veio de um.
-        ...(passeio?.id ? { tour_id: passeio.id } : {}),
-        // O servidor confere se alguma agência faz o passeio com eles.
-        ...(doPasseio ? { vehicles: [...escolhidos.map((v) => ({ vehicle_id: v.id, qty: v.qty })), ...servicosEscolhidos.map((s) => ({ vehicle_id: s.id, qty: 1 }))] } : {}),
-      })
-      if (vindo?.carrinho && vindo.carrinho === passeio?.id) tirarDoCarrinho(passeio.id)
-      // Resumo do que foi pedido, para a tela de "aguardando a Turiva".
-      setSuccess({
-        titulo:   passeio?.name || 'Passeio personalizado',
-        roteiro:  roteiroFixo ? (passeio?.short_description?.trim() || '') : [origin.trim(), ...stops.map((x) => x.name.trim()).filter(Boolean)].join(' → '),
-        quando:   `${format(date, "EEE, dd/MM", { locale: ptBR })} às ${time}`,
-        pessoas:  people,
-        veiculos: vehicleType || '',
-        servicos: servicosEscolhidos.map((x) => x.name),
-      })
+      await api.requestTourQuote(montarPedido(escolhas, people))
+      pedidoEnviado()
     } catch (err) {
+      const divisao = divisaoDoErro(err), emPartes = divisao && partesDaCotacao(divisao, escolhas, people)
+      if (emPartes) { pedidoEm.current = 0; setPartes(emPartes); return }
       setError(err.message || 'Não foi possível enviar o pedido. Tente novamente.')
     } finally {
       setLoading(false)
@@ -779,6 +821,10 @@ export default function PasseioPersonalizado() {
         )}
 
         {/* Código do WhatsApp: confirmou → já entra e o pedido sai em seguida. */}
+        {partes && !success && (
+          <PedidoDividido grupos={[{ nome: passeio?.name, partes }]} cotacao enviando={loading} erro={error}
+            onConfirmar={enviarPartes} onMudar={() => { setPartes(null); setError('') }} />
+        )}
         {envioCodigo && !success && createPortal(
           <div className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label="Confirmar WhatsApp">
             <div className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl px-6 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] relative">
@@ -849,7 +895,7 @@ function mascararTelefone(tel) {
 }
 
 export function PedidoEnviado({ resumo, telefone, onVer, onOutro, outro = 'Montar outro passeio' }) {
-  const loja = useLoja()
+  const loja = useLoja(), partes = !loja && resumo.partes > 1 ? resumo.partes : 0 // agências diferentes, uma cotação para cada
   // Entra no lugar do formulário, na mesma tela: sem subir, quem tocou no botão
   // lá embaixo não via o "Pedido enviado!".
   useEffect(() => { window.scrollTo(0, 0) }, [])
@@ -862,8 +908,8 @@ export function PedidoEnviado({ resumo, telefone, onVer, onOutro, outro = 'Monta
     { t: 'Tudo confirmado', d: 'Os detalhes ficam em Reservas.', estado: 'depois' },
   ] : [
     { t: 'Pedido recebido', d: 'Já está com a equipe Turiva.', estado: 'feito' },
-    { t: 'A Turiva te chama no WhatsApp', d: tel ? `Do nosso número oficial para o seu ${tel}, com o valor do passeio.` : 'Do nosso número oficial, com o valor do passeio.', estado: 'agora' },
-    { t: 'Você aceita e paga', d: 'Só se a proposta servir para você.', estado: 'depois' },
+    { t: 'A Turiva te chama no WhatsApp', d: tel ? `Do nosso número oficial para o seu ${tel}, com o valor ${partes ? 'de cada parte' : 'do passeio'}.` : `Do nosso número oficial, com o valor ${partes ? 'de cada parte' : 'do passeio'}.`, estado: 'agora' },
+    { t: partes ? 'Você aceita e paga cada parte' : 'Você aceita e paga', d: 'Só se a proposta servir para você.', estado: 'depois' },
     { t: 'Passeio confirmado', d: 'Tudo fica em "Minhas reservas".', estado: 'depois' },
   ]
   return (
@@ -872,8 +918,8 @@ export function PedidoEnviado({ resumo, telefone, onVer, onOutro, outro = 'Monta
         <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center mx-auto mb-3">
           <CheckCircle2 size={30} className="text-white" />
         </div>
-        <p className="text-[20px] font-extrabold leading-tight">Pedido enviado!</p>
-        <p className="text-[13px] text-white/90 mt-1.5 leading-relaxed">{loja ? `${loja.nome} vai conferir e enviar o valor.` : 'Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.'}</p>
+        <p className="text-[20px] font-extrabold leading-tight">{partes ? `${partes} pedidos enviados!` : 'Pedido enviado!'}</p>
+        <p className="text-[13px] text-white/90 mt-1.5 leading-relaxed">{loja ? `${loja.nome} vai conferir e enviar o valor.` : partes ? 'Cada agência envia o valor da sua parte, e a Turiva te chama no WhatsApp oficial.' : 'Agora é com a Turiva: vamos te chamar no nosso WhatsApp oficial com o valor.'}</p>
       </div>
 
       <section className="bg-white rounded-2xl border border-gray-100 px-4 py-3.5">

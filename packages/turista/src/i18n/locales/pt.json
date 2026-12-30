@@ -1,4 +1,23 @@
 {
+  "pedidoDividido": {
+    "cotacoesEnviadas": "Foram {{n}} pedidos, um para cada agência. Cada uma envia o valor da sua parte. Acompanhe em Minhas Reservas.",
+    "titulo_one": "Seu pedido vai para uma agência",
+    "titulo_other": "Seu pedido vai para {{count}} agências",
+    "explica": "Nenhuma agência daqui tem tudo o que você escolheu. Cada uma cuida da sua parte, no mesmo dia e horário.",
+    "explicaCotacao": "Nenhuma agência daqui tem tudo o que você escolheu. Cada uma envia o valor da sua parte.",
+    "parte": "Parte {{n}}",
+    "pessoas_one": "{{count}} pessoa",
+    "pessoas_other": "{{count}} pessoas",
+    "total": "Total",
+    "cupom": "O desconto do cupom {{codigo}} entra ao confirmar.",
+    "aceite": "Cada agência confirma a sua parte, e você paga o sinal de cada uma.",
+    "confirmar": "Confirmar e solicitar",
+    "confirmarCotacao_one": "Pedir a cotação",
+    "confirmarCotacao_other": "Pedir as {{count}} cotações",
+    "mudar": "Mudar a escolha",
+    "fechar": "Fechar",
+    "faltou": "Uma parte já foi enviada. Falta esta: {{motivo}}"
+  },
   "sobCotacao": {
     "titulo": "Sob cotação",
     "explica": "Ainda sem valor. Você pede, recebe o preço e só paga se aceitar.",

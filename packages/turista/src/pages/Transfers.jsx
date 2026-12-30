@@ -1,8 +1,7 @@
 import { useTaxaJeriAdmin, terceiraAba } from '../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
-import { conferirCotacaoIdaVolta } from '../lib/cotacaoIdaVolta'
-import OpcoesCotacaoTranslado, { useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
+import OpcoesCotacaoTranslado, { useEnvioDaCotacao, useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { useTelaPc } from '../lib/telaPc'
 import { createPortal } from 'react-dom'
@@ -631,13 +630,40 @@ export default function Transfers() {
   const [customPeople,   setCustomPeople]   = useState(Number(cotar?.pessoas) || 2)
   const [customNotes,    setCustomNotes]    = useState('')
   const [showCustomDate, setShowCustomDate] = useState(false)
-  const [customLoading,  setCustomLoading]  = useState(false)
   const [customSuccess,  setCustomSuccess]  = useState(false)
-  const [customError,    setCustomError]    = useState('')
   // A rota escolhida na vitrine fica fixa até o cliente abrir o modo livre.
   const [customRoute,    setCustomRoute]    = useState(null)
   const rotaDaVitrine = customRoute
   const opcoesCotacao = useOpcoesCotacaoTranslado(rotaDaVitrine, region?.id, format(customDate, 'yyyy-MM-dd'), customTime, mode === 'custom')
+  // Envia o pedido; com veículos de agências diferentes, abre a folha que divide.
+  const cotacao = useEnvioDaCotacao({
+    opcoes: opcoesCotacao, pessoas: customPeople,
+    montar: (escolhas, pessoas) => ({
+      region_id:                region?.id || '',
+      origin_place_name:        customOrigin.trim(),
+      origin_place_id:          customOriginMeta?.place_id || undefined,
+      origin_latitude:          customOriginMeta?.lat ?? undefined,
+      origin_longitude:         customOriginMeta?.lon ?? undefined,
+      origin_address_text:      customOriginMeta?.address || undefined,
+      destination_place_name:   customDest.trim(),
+      destination_place_id:     customDestMeta?.place_id || undefined,
+      destination_latitude:     customDestMeta?.lat ?? undefined,
+      destination_longitude:    customDestMeta?.lon ?? undefined,
+      destination_address_text: customDestMeta?.address || undefined,
+      service_date:             format(customDate, 'yyyy-MM-dd'),
+      service_time:             customTime,
+      people_count:             pessoas,
+      luggage_count:            0,
+      special_notes:            opcoesCotacao.especificar(customNotes, escolhas),
+      ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
+      vehicles:                 opcoesCotacao.pedidos(escolhas),
+    }),
+    aoEnviar: (pedido, quantos = 1) => {
+      setCustomSuccess(quantos > 1 ? quantos : pedido.chave_grupo ? 'ida-volta' : true)
+      if (rotaDaVitrine && rascunhoCotado.current === rotaDaVitrine.id) dropCartItem(rotaDaVitrine.id)
+    },
+  })
+  const { enviando: customLoading, erro: customError, limpar: limparErroDaCotacao } = cotacao
   const { resetar: resetarOpcoesCotacao, marcar: marcarNaCotacao } = opcoesCotacao
   const rascunhoCotado = useRef(null) // item do carrinho que virou este pedido
   const abrirCotacaoDaRota = useCallback((r, dados = null) => {
@@ -657,46 +683,14 @@ export default function Transfers() {
       setCustomNotes(dados.observacao || '')
     }
     rascunhoCotado.current = dados?.carrinho || null
-    setCustomSuccess(false); setCustomError('')
+    setCustomSuccess(false); limparErroDaCotacao()
     setMode('custom')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [resetarOpcoesCotacao, marcarNaCotacao])
+  }, [resetarOpcoesCotacao, marcarNaCotacao, limparErroDaCotacao])
 
-  async function handleRequestQuote() {
+  function handleRequestQuote() {
     if (!token) { navigate('/login', { state: { from: '/transfers' } }); return }
-    if (!canCustomBook) return
-    setCustomLoading(true)
-    setCustomError('')
-    try {
-      const pedido = opcoesCotacao.montarPedido({
-        region_id:                region?.id || '',
-        origin_place_name:        customOrigin.trim(),
-        origin_place_id:          customOriginMeta?.place_id || undefined,
-        origin_latitude:          customOriginMeta?.lat ?? undefined,
-        origin_longitude:         customOriginMeta?.lon ?? undefined,
-        origin_address_text:      customOriginMeta?.address || undefined,
-        destination_place_name:   customDest.trim(),
-        destination_place_id:     customDestMeta?.place_id || undefined,
-        destination_latitude:     customDestMeta?.lat ?? undefined,
-        destination_longitude:    customDestMeta?.lon ?? undefined,
-        destination_address_text: customDestMeta?.address || undefined,
-        service_date:             format(customDate, 'yyyy-MM-dd'),
-        service_time:             customTime,
-        people_count:             customPeople,
-        luggage_count:            0,
-        special_notes:            opcoesCotacao.especificar(customNotes),
-        ...(rotaDaVitrine ? { route_id: rotaDaVitrine.id } : {}),
-        vehicles:                 opcoesCotacao.pedidos,
-      })
-      const resposta = await api.requestQuote(pedido)
-      conferirCotacaoIdaVolta(pedido, resposta)
-      setCustomSuccess(pedido.chave_grupo ? 'ida-volta' : true)
-      if (rotaDaVitrine && rascunhoCotado.current === rotaDaVitrine.id) dropCartItem(rotaDaVitrine.id)
-    } catch (err) {
-      setCustomError(err.message || t('transfersPg.quoteError'))
-    } finally {
-      setCustomLoading(false)
-    }
+    if (canCustomBook) cotacao.enviar()
   }
 
   const customDateLabel = isToday(customDate) ? t('transfersPg.today')
@@ -709,7 +703,7 @@ export default function Transfers() {
       setCustomRoute(null); resetarOpcoesCotacao()
       setCustomOrigin(''); setCustomDest(''); setCustomOriginMeta(null); setCustomDestMeta(null)
     }
-    setMode('custom'); setCustomSuccess(false); setCustomError('')
+    setMode('custom'); setCustomSuccess(false); limparErroDaCotacao()
   }
 
   // Trocou para uma cidade sem cotação: volta às rotas com preço.
@@ -1123,7 +1117,7 @@ export default function Transfers() {
               </div>
               <p className="text-[18px] font-extrabold text-gray-900 mb-2">{t('transfersPg.quoteRequestedTitle')}</p>
               <p className="text-[13px] text-gray-500 max-w-[240px] mb-6">
-                {customSuccess === 'ida-volta' ? 'Ida e volta enviadas no mesmo pedido. Acompanhe o status de cada trecho em Minhas Reservas.' : t('transfersPg.quoteSuccessDesc')}
+                {customSuccess > 1 ? t('pedidoDividido.cotacoesEnviadas', { n: customSuccess }) : customSuccess === 'ida-volta' ? 'Ida e volta enviadas no mesmo pedido. Acompanhe o status de cada trecho em Minhas Reservas.' : t('transfersPg.quoteSuccessDesc')}
               </p>
               <button
                 onClick={() => navigate('/minhas-reservas')}
@@ -1197,6 +1191,7 @@ export default function Transfers() {
                 </section>
               )}
               <OpcoesCotacaoTranslado opcoes={opcoesCotacao} />
+              {cotacao.folha}
 
               {/* Data & Horário */}
               <section className="bg-white rounded-2xl border border-gray-100">

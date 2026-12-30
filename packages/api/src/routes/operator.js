@@ -2,6 +2,7 @@ import { ocultarContatoTexto } from '../services/contatoCotacao.js';
 import { semReservasTeste, reservaTesteArquivada, bloquearOperacaoTesteArquivado } from '../services/arquivoTeste20261226.js';
 import { fechamentosWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { scopedAgendaRows, getScopedAgendaOperator } from '../services/sharedTourAgendaRouting.js';
+import { comVeiculosPedidos } from '../services/veiculosDoPedido.js'
 /**
  * /api/operator — Perfil e preferências de serviço do operador/operador
  * GET   /api/operator/profile               — dados pessoais + conta de recebimento
@@ -21,7 +22,7 @@ import vendedoresRouter from './vendedores.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
-import { prioridadeLonga, reservadaParaOutra, servicosDoOperador } from '../services/prioridadeAgencia.js';
+import { prioridadeLonga, reservadaParaOutra, servicosDoOperador, soPara } from '../services/prioridadeAgencia.js';
 import { agenciasPorEscolha, comecarPelaEscolha, nuncaTrabalhou, preferenciasDa } from '../services/escolhas.js';
 import { esquecerExclusivos, meiosExclusivos, modaisDesligados } from '../services/modalidades.js';
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
@@ -1506,17 +1507,11 @@ router.get('/bookings', async (req, res, next) => {
 
     // Janela de prioridade da lojinha (migration 102): dentro dela, o pedido só aparece
     // para o operador preferido; depois, entra na fila de todos. São 15 min para
-    // a agência que criou o serviço e ~45s para o operador escolhido pelo cliente. Colunas ausentes (sem migration) → campo undefined → sem
+    // a agência que criou o serviço (ou as de menor valor) e ~45s para o operador escolhido pelo cliente. Colunas ausentes (sem migration) → campo undefined → sem
     // efeito. Vale também para o admin, que agora vê os pedidos novos: a
     // promessa da janela exclusiva é do operador.
-    {
-      const nowP = Date.now();
-      acceptanceRows = acceptanceRows.filter((b) => {
-        if (!b.priority_until || !b.preferred_operator_id) return true;
-        if (new Date(b.priority_until).getTime() <= nowP) return true;
-        return b.preferred_operator_id === req.user.id;
-      });
-    }
+    const donas = await soPara(acceptanceRows);
+    acceptanceRows = acceptanceRows.filter((b) => !donas.has(b.id) || donas.get(b.id).includes(req.user.id));
 
     // Serviço que este operador criou conserva prioridade e regras de veículo,
     // mas novos pedidos só aparecem nas regiões marcadas.
@@ -1524,7 +1519,7 @@ router.get('/bookings', async (req, res, next) => {
     acceptanceRows = acceptanceRows.map((b) => (meus.has(b.service_id)
       ? { ...b, servico_proprio: true, prioridade_ate: b.priority_until && new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null }
       // Serviço da Turiva em que ela tem o menor valor do site: os mesmos 15 minutos.
-      : !isAdmin && b.preferred_operator_id === req.user.id && prioridadeLonga(b) ? { ...b, menor_valor: true, prioridade_ate: new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
+      : !isAdmin && (donas.has(b.id) || b.preferred_operator_id === req.user.id) && prioridadeLonga(b) ? { ...b, menor_valor: true, ...(donas.get(b.id)?.length > 1 ? { empate: true } : {}), prioridade_ate: new Date(b.priority_until).getTime() > nowMs ? b.priority_until : null } : b));
 
     console.log('[operator/bookings] role=%s aguardando=%d dentro_prazo=%d fora_prazo=%d mostra=%d',
       req.user?.user_type, all.length, within.length, expired.length, acceptanceRows.length);
@@ -1660,7 +1655,7 @@ router.get('/bookings', async (req, res, next) => {
     const colegas = req.vendedor && !semNovos ? await attachServiceNames(await comColegas(req)) : undefined;
 
     const [pending, mine] = await Promise.all([
-      attachCustomers(semReservasTeste(novos)).then(attachServiceNames).then(rows => rows.map(b =>
+      attachCustomers(semReservasTeste(novos)).then(attachServiceNames).then((l) => comVeiculosPedidos(l)).then(rows => rows.map(b =>
         canAcceptPrivateSharedTour(b.id, req.user) ? { ...b, private_shared_tour: true } : b)),
       attachCustomers(semReservasTeste(mineAll)).then(attachServiceNames),
     ])
