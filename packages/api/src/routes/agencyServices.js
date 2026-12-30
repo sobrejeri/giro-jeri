@@ -20,6 +20,8 @@ import { embarqueDe, embarquesDe } from '../lib/embarque.js';
 import { servicoSchema, slugServico, servicoParaPainel, CAMPOS_REVISAO } from '../lib/servicoAgencia.js';
 import { notifyUser } from '../services/notify.js';
 import { semCotacao } from '../services/mensalidade.js';
+import { tipoBloqueado } from '../services/escolhas.js';
+import { TIPO_BLOQUEADO } from '../lib/tiposLiberados.js';
 
 const CAMPOS = 'id, name, short_description, full_description, duration_hours, price_from_hint, cover_image_url, approval_status, approval_note, is_active, created_at, owner_operator_id';
 const semMigracao = (e) => !!e && (e.code === '42703' || /owner_operator_id|approval_status|price_from_hint/.test(e.message || ''));
@@ -72,6 +74,7 @@ operatorServices.get('/services', async (req, res, next) => {
 
 operatorServices.post('/services', async (req, res, next) => {
   try {
+    if (req.user.user_type === 'operator' && await tipoBloqueado(req.user.id, 'tour')) return res.status(403).json({ error: TIPO_BLOQUEADO });
     if (await semCotacao(req.user)) return res.status(409).json({ error: 'Este tipo de serviço é sob cotação, do plano Completo. Cadastre com valor fixo em Serviços.' });
     const parsed = servicoSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Dados inválidos' });

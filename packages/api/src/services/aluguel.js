@@ -6,8 +6,10 @@ import { randomInt } from 'node:crypto';
 import { supabase } from '../supabase.js';
 import { DIAS_A_FRENTE, TERMO_PADRAO, TIPOS_ALUGUEL, calcularAluguel, diasLivres, horariosDoDia, livresDoModelo, livresNoPeriodo, periodoAluguel, prazoDoAceite, prazoDoPagamento, problemaNaAgencia, situacaoAluguel, diaLocal, diaBR, horaLocal, duracao, reais } from '../lib/aluguel.js';
 import { SINAL_PADRAO } from '../lib/taxas.js';
+import { TIPO_BLOQUEADO } from '../lib/tiposLiberados.js';
 import { agenciasParadas, diasFechados } from './catalogoAgencia.js';
 import { ocultarContatoTexto } from './contatoCotacao.js';
+import { bloqueiosDasAgencias, tipoBloqueado } from './escolhas.js';
 import { agenciaDaLoja, marcarReservasDaLoja } from './lojaPedidos.js';
 import { agenciaBloqueada } from './mensalidade.js';
 import { podeAtenderRegiao } from './regionScope.js';
@@ -50,22 +52,22 @@ const modelosNoAr = async (db, id = null) => {
   return await ler(q.order('created_at')) || [];
 };
 
-// Quem entrega cada modelo agora: agência ligada e em dia, que atende a cidade em que diz
-// entregar. Cada agência entrega em uma cidade e um lugar.
+// Quem entrega cada modelo agora: agência ligada, em dia e liberada pela Turiva para
+// alugar, que atende a cidade em que diz entregar. Cada agência entrega em uma cidade e um lugar.
 async function frotasNoAr(db, modelos) {
   if (!modelos.length) return [];
   const linhas = await ler(db.from('aluguel_frota').select('id, modelo_id, operator_id, quantidade').eq('is_active', true).in('modelo_id', modelos.map((v) => v.id))) || [];
   const donos = unicos(linhas.map((f) => f.operator_id));
   if (!donos.length) return [];
-  const [usuarios, regras, paradas] = await Promise.all([
+  const [usuarios, regras, paradas, bloqueios] = await Promise.all([
     ler(db.from('users').select('id, full_name, username, partner_slug, profile_photo_url, region_ids, is_active, user_type').in('id', donos)),
-    ler(db.from('aluguel_agencias').select('*').in('operator_id', donos)), agenciasParadas(db),
+    ler(db.from('aluguel_agencias').select('*').in('operator_id', donos)), agenciasParadas(db), bloqueiosDasAgencias(donos, db),
   ]);
   const cidades = unicos((regras || []).map((g) => g.region_id));
   const regioes = cidades.length ? await ler(db.from('regions').select('id, name, city, is_active').in('id', cidades)) : [];
   const U = mapaDe(usuarios), G = mapaDe(regras, 'operator_id'), R = mapaDe(regioes), M = mapaDe(modelos);
   return linhas.map((f) => ({ ...f, agencia: U.get(f.operator_id), regras: G.get(f.operator_id), regiao: R.get(G.get(f.operator_id)?.region_id) }))
-    .filter((f) => f.agencia?.is_active !== false && f.agencia?.user_type === 'operator' && !paradas.includes(f.operator_id) && f.regras?.local_texto && f.regiao && f.regiao.is_active !== false
+    .filter((f) => f.agencia?.is_active !== false && f.agencia?.user_type === 'operator' && !paradas.includes(f.operator_id) && !bloqueios.get(f.operator_id)?.has('rental') && f.regras?.local_texto && f.regiao && f.regiao.is_active !== false
       && podeAtenderRegiao(new Set(f.agencia.region_ids || []), f.regiao.id) && valeNaCidade(M.get(f.modelo_id), f.regiao.id));
 }
 
@@ -116,6 +118,13 @@ export async function vitrineAluguel({ regiao = null, loja = null, quando = null
     const saida = quando ? (await comAgenda(lista, db)).map((o) => ({ ...publicar(o), livres: livresDoModelo(o.v, o.camadas, quando), total: calcularAluguel(o.v, quando)?.total })).filter((v) => v.livres > 0) : lista.map(publicar);
     const menor = (v) => v.total ?? Math.min(...[v.preco_hora, v.preco_dia].filter((n) => n > 0));
     return saida.sort((a, b) => menor(a) - menor(b));
+  } catch (e) { if (semAluguel(e)) return []; throw e; }
+}
+/** Os modelos que esta agência entrega agora, para a loja e o perfil dela. */
+export async function alugueisDaAgencia(operatorId, db = supabase) {
+  try {
+    const modelos = await modelosNoAr(db), dela = new Map((await frotasNoAr(db, modelos)).filter((f) => f.operator_id === operatorId).map((f) => [f.modelo_id, f.regiao.id]));
+    return modelos.filter((v) => dela.has(v.id)).map((v) => ({ ...modeloPublico(v), region_id: dela.get(v.id) }));
   } catch (e) { if (semAluguel(e)) return []; throw e; }
 }
 /** As cidades em que há veículo para alugar agora: [{ region_id }]. */
@@ -225,7 +234,9 @@ const NAO_ACEITOU = {
 /** A primeira agência que aceita fica com o pedido, e o cliente recebe o prazo para pagar o sinal. */
 export async function aceitarAluguel({ agencia, ator = agencia, reserva }, db = supabase) {
   if (await agenciaBloqueada(agencia, db)) throw falha(409, 'Com a mensalidade vencida não dá para aceitar pedidos novos.');
-  const r = await ler(db.from('aluguel_reservas').select('inicio').eq('booking_id', reserva).maybeSingle());
+  const r = await ler(db.from('aluguel_reservas').select('inicio, loja_id').eq('booking_id', reserva).maybeSingle());
+  // O pedido feito na loja dela antes do bloqueio continua dela.
+  if (r && r.loja_id !== agencia && await tipoBloqueado(agencia, 'rental', db)) throw falha(403, TIPO_BLOQUEADO);
   const estado = r ? await rpc(db, 'turiva_aluguel_aceitar', { p_agencia: agencia, p_ator: ator, p_reserva: reserva, p_pagar_ate: prazoDoPagamento(r.inicio) }) : 'negado';
   if (estado !== 'ok') { const [status, texto] = NAO_ACEITOU[estado] || NAO_ACEITOU.ja_foi; throw falha(status, texto, { code: estado }); }
   avisos().then((m) => m.avisarAceiteAluguel(reserva, db)).catch((e) => console.error('[aluguel] aviso do aceite:', e.message));
@@ -339,10 +350,11 @@ export async function painelAluguel(agencia, db = supabase) {
 /** Todos os modelos, com quantas agências têm e quantos ao todo. */
 export async function catalogoDoAdmin(db = supabase) {
   const [modelos, frota, termo] = await Promise.all([ler(db.from('aluguel_modelos').select('*').is('arquivado_em', null).order('created_at')), ler(db.from('aluguel_frota').select('modelo_id, operator_id, quantidade').eq('is_active', true)), termoDoAluguel(db)]);
+  const bloqueios = await bloqueiosDasAgencias(null, db), liberada = (f) => !bloqueios.get(f.operator_id)?.has('rental');
   const donos = unicos((frota || []).map((f) => f.operator_id)), nomes = mapaDe(donos.length ? await ler(db.from('users').select('id, full_name').in('id', donos)) : []);
   return {
     termo, termo_padrao: TERMO_PADRAO, tipos: TIPOS_ALUGUEL,
-    modelos: (modelos || []).map((v) => { const l = (frota || []).filter((f) => f.modelo_id === v.id); return { ...modeloPublico(v), regioes: v.regioes || [], is_active: v.is_active, unidades: l.reduce((s, f) => s + f.quantidade, 0), agencias: l.map((f) => ({ id: f.operator_id, nome: nomes.get(f.operator_id)?.full_name || 'Agência', quantidade: f.quantidade })) }; }),
+    modelos: (modelos || []).map((v) => { const l = (frota || []).filter((f) => f.modelo_id === v.id && liberada(f)); return { ...modeloPublico(v), regioes: v.regioes || [], is_active: v.is_active, unidades: l.reduce((s, f) => s + f.quantidade, 0), agencias: l.map((f) => ({ id: f.operator_id, nome: nomes.get(f.operator_id)?.full_name || 'Agência', quantidade: f.quantidade })) }; }),
   };
 }
 

@@ -1,4 +1,5 @@
 import { logoDaMarca, nomeDaMarca, lojaAberta, diaFechado } from '../lib/lojaAberta'
+import { useTelas } from '../lib/useTelas'
 import SinalDaLoja from '../components/SinalDaLoja'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import ServicosAdicionais from '../components/ServicosAdicionais'
@@ -54,7 +55,7 @@ const base = import.meta.env.BASE_URL
    dá o tom "viagem" logo na abertura. Quando a reserva veio pelo link de um
    operador, mostra "Reservando com <nome>", que é a promessa da venda direta. */
 function CartHeader({ count, partnerName }) {
-  const navigate = useNavigate()
+  const navigate = useNavigate(), { linha } = useTelas()
   return (
     <header className="t2026-cart-header relative overflow-hidden bg-gradient-to-b from-[#FFF3E6] to-white">
       {/* Sol/brilho decorativo, discreto, à direita */}
@@ -72,7 +73,7 @@ function CartHeader({ count, partnerName }) {
             <img src={logoDaMarca()} alt="" className="w-8 h-8 rounded-lg shrink-0 lg:hidden" />
             <div className="min-w-0 leading-none lg:hidden">
               <p className="font-giro font-bold text-[15px] text-gray-900 tracking-[0.02em]">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
-              <p className="text-[10px] text-brand font-semibold mt-0.5">{lojaAberta() ? 'Passeios & Transfers' : 'Viagens que ficam'}</p>
+              <p className="text-[10px] text-brand font-semibold mt-0.5">{lojaAberta() ? linha : 'Viagens que ficam'}</p>
             </div>
           </div>
           {count > 0 && (

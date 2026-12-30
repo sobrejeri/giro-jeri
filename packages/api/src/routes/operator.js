@@ -27,7 +27,8 @@ import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
 import { prioridadeLonga, reservadaParaOutra, servicosDoOperador, soPara } from '../services/prioridadeAgencia.js';
-import { agenciasPorEscolha, comecarPelaEscolha, nuncaTrabalhou, preferenciasDa } from '../services/escolhas.js';
+import { comecarPelaEscolha, nuncaTrabalhou, preferenciasDa, regrasDasAgencias, tipoBloqueado } from '../services/escolhas.js';
+import { TIPO_BLOQUEADO, telasDaLoja } from '../lib/tiposLiberados.js';
 import { esquecerExclusivos, meiosExclusivos, modaisDesligados } from '../services/modalidades.js';
 import { PEDIDO_COM_DESLIGADO, SERVICO_DESLIGADO, reservasDesligadas } from '../services/servicoDesligado.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
@@ -37,7 +38,7 @@ import { normalizeToE164 } from '../lib/phone.js';
 import { catalogoDaAgencia } from './agencyCatalog.js';
 import { aceitarSeAluguel, aluguelDaAgencia } from './aluguel.js';
 import { duracao } from '../lib/aluguel.js';
-import { pedidosDaAgencia } from '../services/aluguel.js';
+import { alugueisDaAgencia, pedidosDaAgencia } from '../services/aluguel.js';
 import { ehAluguel, nomeDoTipo } from '../lib/tipoServico.js';
 import { precosDaAgencia } from './agencyPrices.js';
 import pdvRouter from './pdv.js';
@@ -330,6 +331,15 @@ router.get('/:id/public', async (req, res, next) => {
     const naLoja = new Map((daTuriva || []).map((t) => [t.id, t.quote_only ? null : Number(t.preco_na_loja) || null]));
     const destaque = destaques ? new Set(destaques) : destacados;
     const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? naLoja.get(t.id) ?? t.price_from : null, featured: destaque.has(t.id) }));
+    // As telas da loja: só as do que ela presta, e em que cidades. Falhou a leitura de
+    // uma lista, a tela dela aparece. O aluguel é um lugar só, em qualquer cidade.
+    const rotasDela = await rotasDaAgencia(data.id).catch((e) => { console.error('[loja] translados:', e.message); return null; });
+    const alugueis = await alugueisDaAgencia(data.id).catch((e) => { console.error('[loja] aluguel:', e.message); return []; });
+    store.telas = telasDaLoja({ cidades: ondeAtende?.region_ids || [], bloqueados: fora?.bloqueados,
+      passeios: semFrotaAinda || !daTuriva ? null : [...dela.map((d) => (proprios || []).find((t) => t.id === d.id)), ...daTuriva],
+      rotas: semFrotaAinda || !rotasDela ? null : rotasDela.map((r) => r.transfers), alugueis });
+    const store_alugueis = alugueis.map(({ id, nome, tipo, fotos, lugares, cambio, region_id, preco_hora, preco_dia }) => ({ id, nome, tipo, foto: fotos[0] || null, lugares, cambio, region_id, ...(comPreco ? { preco_hora, preco_dia } : {}) }));
+    const store_translados = store.personalizada ? undefined : (semFrotaAinda ? [] : rotasDela || []).map((r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, cover_image_url: r.cover_image_url || null }));
     // No perfil, os destacados ("mais buscados") vêm antes. Com a mensalidade
     // vencida, o que é dela sai do ar.
     const services = [...(vencida ? [] : dela), ...outros].map((t) => ({ ...cartao(t, t.price_from), featured: destacados.has(t.id) }))
@@ -337,8 +347,7 @@ router.get('/:id/public', async (req, res, next) => {
 
     // Perfil no app (`?rotas=1`): também os translados que ela faz. A loja não
     // pede: lá a lista de rotas já vem recortada.
-    const rotas = req.query.rotas === '1'
-      ? await rotasDaAgencia(data.id).catch((e) => { console.error('[perfil] translados:', e.message); return []; }) : null;
+    const rotas = req.query.rotas === '1' ? rotasDela || [] : null;
     const cidade = (await cidadesDasAgencias([data.id], supabase).catch(() => new Map())).get(data.id) || null;
 
     res.json({
@@ -355,6 +364,8 @@ router.get('/:id/public', async (req, res, next) => {
       services,
       store,
       store_services,
+      store_alugueis,
+      store_translados,
     });
   } catch (err) { next(err); }
 });
@@ -502,7 +513,7 @@ router.get('/store', async (req, res, next) => {
     const store = lerLoja(data.store_settings), montando = emMontagem(store);
     // Catálogo da Turiva; `na_loja` vem da tela Serviços (`por_servicos` avisa o painel).
     // Na primeira montagem nada está na loja antes da etapa da frota.
-    const fora = montando ? await nadaNaLoja() : await foraDaLoja(req.user.id);
+    const fora = montando ? await nadaNaLoja(req.user.id) : await foraDaLoja(req.user.id);
     const catalog = (await passeiosDaLoja(req.user.id, { ordem: store.tour_ids, fora })).map(t => ({ id: t.id, name: t.name, cover_image_url: t.cover_image_url || null,
       price_from: t.quote_only ? null : Number(t.preco_na_loja) || null, na_loja: t.na_loja }));
     // Enquanto a agência não escolhe os destaques aqui, valem os do perfil.
@@ -516,7 +527,8 @@ router.get('/store', async (req, res, next) => {
     const livre = await sinalLivre();
     const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id), livre, padrao: livre ? await sinalPadraoDe(req.user.id) : SINAL_PADRAO,
       taxa_pix: fracaoDoPix((await supabase.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value) } : null;
-    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: store.personalizada && !montando ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true,
+    res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: (store.personalizada || store.servicos_bloqueados.includes('tour')) && !montando ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true,
+      alugueis_na_loja: (await alugueisDaAgencia(req.user.id).catch(err=>{console.error('[loja] aluguel:',err.message);return []})).length,
       // Etapas em ordem: a dos serviços só fica pronta quando a agência a salva.
       em_ordem: true, comeca_do_zero: montando && req.user.user_type === 'operator' && await nuncaTrabalhou(req.user.id),
       // O recorte que a prévia usa (a loja no ar recebe o mesmo de GET /operator/:id).
@@ -564,7 +576,7 @@ router.put('/store', async (req, res, next) => {
       const { count } = await supabase.from('tours').select('id', { count: 'exact', head: true })
         .eq('owner_operator_id', req.user.id).eq('approval_status', 'approved').eq('is_active', true);
       const falta = faltaNaLoja(proxima, { foto: atual.profile_photo_url, capa: atual.cover_photo_url,
-        passeios: (count || 0) + (await passeiosDaLoja(req.user.id)).filter((t) => t.na_loja).length, rotas: proxima.personalizada ? await contarRotasLoja(req.user.id) : 0 });
+        passeios: (count || 0) + (await passeiosDaLoja(req.user.id)).filter((t) => t.na_loja).length, rotas: await contarRotasLoja(req.user.id), alugueis: (await alugueisDaAgencia(req.user.id)).length });
       if (falta.length) return res.status(400).json({ error: `Para ligar a loja, falta: ${falta.join(', ')}.` });
     }
     const { error: upErr } = await supabase.from('users').update({ store_settings: proxima, updated_at: new Date().toISOString() }).eq('id', req.user.id);
@@ -1027,7 +1039,8 @@ async function escolhaDeVeiculoDaAgencia(operatorId, vehicleId, ligar, type='veh
 // Agência nova que ainda não ligou nenhum passeio ou rota: não recebe pedido, e o
 // painel avisa (Operações).
 async function semServicoLigado(operatorId) {
-  if (!(await agenciasPorEscolha([operatorId])).size) return false;
+  const { escolhem, bloqueios } = await regrasDasAgencias([operatorId]), sem = bloqueios.get(operatorId);
+  if (!escolhem.size || (sem?.has('tour') && sem.has('transfer'))) return false;
   const [ligou, dela] = await Promise.all([
     supabase.from('operator_service_preferences').select('id').eq('operator_id', operatorId).in('entity_type', ['tour', 'transfer']).eq('is_active', true).limit(1),
     supabase.from('tours').select('id').eq('owner_operator_id', operatorId).eq('is_active', true).limit(1),
@@ -1056,6 +1069,7 @@ router.put('/preferences', async (req, res, next) => {
     const p = loteSchema.safeParse(req.body || {});
     if (!p.success) return res.status(400).json({ error: 'Lista de serviços inválida.' });
     const { type, is_active } = p.data, ids = [...new Set(p.data.ids)];
+    if (is_active && await tipoBloqueado(req.user.id, type)) return res.status(403).json({ error: TIPO_BLOQUEADO });
     if (is_active && !(await servicosNoEstado(supabase, req.user, type, ids))) return res.status(403).json({ error: ESTADO_FORA });
     const { data, error } = await supabase.from('operator_service_preferences')
       .upsert(ids.map((entity_id) => ({ operator_id: req.user.id, entity_type: type, entity_id, is_active, updated_at: new Date().toISOString() })), { onConflict: 'operator_id,entity_type,entity_id' })
@@ -1082,6 +1096,7 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
     // A escolha da agência fica marcada em notes ('__agencia'), para ela poder
     // religar só o que ELA desligou — o bloqueio do admin continua valendo.
     if (req.vendedor) return res.status(403).json({error:'Apenas a agência configura o catálogo.'});
+    if (['tour','transfer'].includes(type) && is_active !== false && await tipoBloqueado(req.user.id, type)) return res.status(403).json({error:TIPO_BLOQUEADO});
     if (type==='modal' && req.user.user_type!=='operator') return res.status(403).json({error:'Use o painel administrativo.'});
     if (req.user.user_type === 'operator' && type!=='modal' && (type==='vehicle'||is_active !== false) && !(await servicoNoEstado(supabase, req.user, type, entityId))) return res.status(403).json({error:type==='vehicle'?'Veículo indisponível para esta agência.':ESTADO_FORA});
 
@@ -1129,6 +1144,7 @@ router.put('/preferences/:type/:entityId/featured', async (req, res, next) => {
     }
 
     if (featured) {
+      if (await tipoBloqueado(req.user.id, type)) return res.status(403).json({ error: TIPO_BLOQUEADO });
       if(req.user.user_type==='operator'&&!(await servicoNaRegiao(supabase,req.user,type,entityId)))return res.status(403).json({error:REGIAO_FORA});
       // Trava de 5: conta destaques atuais (ignora o próprio, se já marcado).
       const { data: atuais, error: cErr } = await supabase

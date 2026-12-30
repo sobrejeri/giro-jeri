@@ -84,15 +84,16 @@ export default function Aluguel() {
   if (!data?.disponivel) return <div className="mx-auto max-w-md py-20 text-center"><KeyRound size={30} className="mx-auto text-gray-300" aria-hidden="true"/><p className="mt-3 text-sm text-gray-600">O aluguel de veículos ainda não foi liberado para a sua conta.</p></div>
 
   const veiculos = data.veiculos || [], meus = veiculos.filter((v) => v.frota_id), semRegras = !data.regras?.region_id, noAr = semRegras ? 0 : veiculos.filter((v) => v.ativo && v.no_ar).reduce((n, v) => n + v.quantidade, 0), pedidos = data.pedidos || []
-  const aba = abaEscolhida || (pedidos.length || data.reservas?.length ? 'agenda' : semRegras ? 'regras' : !noAr ? 'veiculos' : 'agenda'), nomeDe = new Map(meus.map((v) => [v.frota_id, v.nome]))
+  const aba = data.bloqueado ? 'agenda' : abaEscolhida || (pedidos.length || data.reservas?.length ? 'agenda' : semRegras ? 'regras' : !noAr ? 'veiculos' : 'agenda'), nomeDe = new Map(meus.map((v) => [v.frota_id, v.nome]))
   const vivos = GRUPOS.filter(([k]) => k !== 'fim' && g[k].length), foraHoje = g.atrasados.filter((r) => r.situacao === 'atrasado').length + g.receber.length + g.com.length
   const lista = (l) => <ul className="grid gap-2 lg:grid-cols-2 lg:items-start">{l.map((r) => <Reserva key={r.id} r={r} aberta={aberta === r.id} onAbrir={() => setAberta(aberta === r.id ? null : r.id)} onEntregar={() => setFolha({ tipo: 'entregar', r })} onDevolver={() => setFolha({ tipo: 'devolver', r })} onAceitar={() => responder.mutate({ r, sim: true })} onRecusar={() => responder.mutate({ r, sim: false })} ocupado={responder.isPending}/>)}</ul>
   return <div className="space-y-4">
     <section className="rounded-3xl bg-[#121214] p-5 text-white">
       <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><h1 className="text-xl font-extrabold">Aluguel de veículos</h1><p className="mt-1 text-[13px] leading-snug text-zinc-300">Quem aluga dirige. O sinal entra pelo site; documentos, saldo e caução são na entrega.</p></div><KeyRound size={24} className="shrink-0 text-brand" aria-hidden="true"/></div>
-      <dl className="mt-4 grid grid-cols-3 divide-x divide-white/10">{[pedidos.length ? ['Pedidos novos', pedidos.length] : ['Entregar hoje', g.entregar.length], ['Com o cliente', foraHoje], ['Veículos no ar', noAr]].map(([r, n], i) => <div key={r} className={i ? 'pl-3 sm:pl-5' : 'pr-3'}><dt className="text-[12px] leading-tight text-zinc-400">{r}</dt><dd className="mt-1 text-2xl font-extrabold tabular-nums">{n}</dd></div>)}</dl>
+      <dl className="mt-4 grid grid-cols-3 divide-x divide-white/10">{[pedidos.length ? ['Pedidos novos', pedidos.length] : ['Entregar hoje', g.entregar.length], ['Com o cliente', foraHoje], ['Veículos no ar', data.bloqueado ? 0 : noAr]].map(([r, n], i) => <div key={r} className={i ? 'pl-3 sm:pl-5' : 'pr-3'}><dt className="text-[12px] leading-tight text-zinc-400">{r}</dt><dd className="mt-1 text-2xl font-extrabold tabular-nums">{n}</dd></div>)}</dl>
     </section>
-    <Abas aba={aba} onAba={(k) => { setAba(k); setAviso(null) }}/>
+    {data.bloqueado ? <p className="rounded-2xl bg-amber-50 p-4 text-[13px] text-amber-950 ring-1 ring-amber-200">O aluguel de veículos não está mais liberado para a sua agência. Conclua as reservas abaixo; pedidos novos não chegam.</p>
+      : <Abas aba={aba} onAba={(k) => { setAba(k); setAviso(null) }}/>}
     {aviso && <p role={aviso.erro ? 'alert' : 'status'} className={'flex items-center gap-2 rounded-2xl p-3 text-sm font-semibold ' + (aviso.erro ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800')}>{!aviso.erro && <CheckCircle2 size={17} className="shrink-0" aria-hidden="true"/>}{aviso.texto}</p>}
 
     {aba === 'agenda' && <>

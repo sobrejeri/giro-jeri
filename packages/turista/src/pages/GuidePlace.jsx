@@ -1,4 +1,4 @@
-import { trocarMarca } from '../lib/lojaAberta'
+import { telasDaqui, trocarMarca } from '../lib/lojaAberta'
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -109,8 +109,8 @@ function PlaceProfile({ place }) {
     <section className={bloco + ' space-y-3'}>
       <h2 className="text-lg font-bold">Planeje a visita</h2>
       <div className="flex flex-wrap gap-2">
-        <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/passeios/">Ver passeios <ArrowRight size={15} aria-hidden="true"/></Link>
-        <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/transfers/">Ver transfers <ArrowRight size={15} aria-hidden="true"/></Link>
+        {vende('passeios') && <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/passeios/">Ver passeios <ArrowRight size={15} aria-hidden="true"/></Link>}
+        {vende('transfers') && <Link className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-3.5 py-2 text-sm font-semibold text-gray-800" to="/transfers/">Ver transfers <ArrowRight size={15} aria-hidden="true"/></Link>}
       </div>
     </section>
     {related.length > 0 && <section className={bloco}>
@@ -125,6 +125,9 @@ function PlaceProfile({ place }) {
     </div>
   </main>
 }
+
+// Na loja da agência, o atalho só aparece para o que ela presta.
+const vende = (tela) => telasDaqui()?.includes(tela) !== false
 
 export default function GuidePlace() {
   const { slug } = useParams()

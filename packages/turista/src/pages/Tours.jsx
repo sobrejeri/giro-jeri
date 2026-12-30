@@ -1,5 +1,6 @@
 import AbasDaLojinha from '../components/AbasDaLojinha'
 import { logoDaMarca, nomeDaMarca, aceitaCotacao, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
+import { useTelas } from '../lib/useTelas'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
 import { createPortal } from 'react-dom'
@@ -273,6 +274,7 @@ export default function Tours({ visual2026 = false }) {
   const seoId = new URLSearchParams(urlSearch).get('passeio')
   const seoTourId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seoId || '') ? seoId.toLowerCase() : null
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
+  const telas = useTelas()
 
   const { items: savedCartItems, upsertItem: saveCartItem, removeItem: dropCartItem, count: cartCount } = useCart()
 
@@ -719,7 +721,7 @@ export default function Tours({ visual2026 = false }) {
             <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
               <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
-              <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
+              <p className="text-[11.5px] text-gray-500 leading-none mt-1">{telas.linha}</p>
             </div>
           </div>
           <div className="absolute right-0 flex items-center gap-2">

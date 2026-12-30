@@ -4,6 +4,7 @@ import { ExternalLink, Search, Settings2, Store } from 'lucide-react'
 import VerifiedBadge from '../../../turista/src/components/VerifiedBadge.jsx'
 import { api } from '../lib/api'
 import { AjustesMensalidade, GerirMensalidade, brl, nomeDoPlano, textoMensalidade } from '../components/Mensalidade'
+import { ServicosDaAgencia } from '../components/ServicosLiberados'
 import { EditarTaxaAgencia, EditarTaxaPadrao, RecebimentoNaHora, ResumoTaxas, TaxaDaAgencia, useTaxas } from '../components/Taxas'
 
 // Tudo o que é combinado com cada agência: mensalidade (em dia ou vencida), taxa da
@@ -19,6 +20,7 @@ const FILTROS = [
   ['essencial', 'Essencial', m => m?.pacote === 'essencial'],
   ['completo', 'Completo', m => m?.pacote === 'completo'],
 ]
+const comBloqueio = s => s.servicos_bloqueados?.length > 0
 // Quem avisou que pagou vem primeiro; depois, do vencimento mais antigo ao mais distante.
 const urgencia = m => m?.avisou_pagamento_em ? -1e6 : !m?.controlada ? 1e6 : m.dias === null ? 1e5 : m.dias
 
@@ -43,7 +45,7 @@ export default function LojasAgencias() {
     className={'h-9 shrink-0 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{texto}</button>
   const q = busca.trim().toLowerCase()
   const lojas = (data?.stores || []).filter(s => !q || (s.name + ' ' + (s.slug || '')).toLowerCase().includes(q))
-    .filter(s => filtro === 'taxa' ? comTaxaPropria(s) : FILTROS.find(f => f[0] === filtro)[2](de(s.id)))
+    .filter(s => filtro === 'taxa' ? comTaxaPropria(s) : filtro === 'servicos' ? comBloqueio(s) : FILTROS.find(f => f[0] === filtro)[2](de(s.id)))
     .sort((a, b) => urgencia(de(a.id)) - urgencia(de(b.id)))
 
   return <div className="max-w-5xl mx-auto p-4 lg:p-6">
@@ -57,7 +59,7 @@ export default function LojasAgencias() {
     <ResumoTaxas consulta={taxas} onEditar={() => setTaxa('padrao')}/>
     <RecebimentoNaHora consulta={taxas}/>
     <div className="scrollbar-hide -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar">{FILTROS.filter(([k]) => planos || !['essencial', 'completo'].includes(k)).map(([k, r, f]) => chip(k, r + (k !== 'todas' && mens.data ? ' ' + (data?.stores || []).filter(s => f(de(s.id))).length : '')))}
-      {taxas.data && chip('taxa', `Taxa própria ${proprias}`)}</div>
+      {taxas.data && chip('taxa', `Taxa própria ${proprias}`)}{(filtro === 'servicos' || data?.stores?.some(comBloqueio)) && chip('servicos', `Serviço bloqueado ${data.stores.filter(comBloqueio).length}`)}</div>
     <label className="relative mt-4 block max-w-sm"><span className="sr-only">Buscar agência</span>
       <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true"/>
       <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar agência" className="h-10 w-full rounded-lg border border-gray-700 bg-gray-800 pl-9 pr-3 text-sm text-gray-100"/></label>
@@ -84,6 +86,7 @@ export default function LojasAgencias() {
           <button type="button" onClick={() => setGerir(s)} className={'h-10 shrink-0 rounded-lg px-3 text-sm font-bold ' + (de(s.id)?.bloqueada || de(s.id)?.avisou_pagamento_em ? 'bg-emerald-600 text-white' : 'border border-gray-700 text-gray-200')}>{de(s.id)?.controlada ? 'Mensalidade' : 'Iniciar'}</button>
         </div>}
         {taxas.data && <TaxaDaAgencia t={taxas.data} agencia={s} completo={de(s.id)?.pacote === 'completo'} onEditar={() => setTaxa(s)}/>}
+        {Array.isArray(s.servicos_bloqueados) && <div className="mt-3 border-t border-gray-800 pt-3"><p className="mb-2 text-xs font-semibold text-gray-400">Serviços que a agência pode fazer</p><ServicosDaAgencia agencia={s}/></div>}
       </li>)}</ul>}
     {taxa === 'padrao' && <EditarTaxaPadrao t={taxas.data} quantas={(data?.stores?.length || 0) - proprias} proprias={proprias} onClose={() => setTaxa(null)}/>}
     {taxa && taxa !== 'padrao' && <EditarTaxaAgencia t={taxas.data} agencia={taxa} completo={de(taxa.id)?.pacote === 'completo'} onClose={() => setTaxa(null)}/>}

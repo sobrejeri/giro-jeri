@@ -237,7 +237,7 @@ export default function ProfileDesktop() {
           <p className="mt-2 text-[15px] text-gray-500">Entre ou crie sua conta grátis para reservar e acompanhar tudo pelo app.</p>
           <ul className="mt-6 space-y-4">
             {[
-              { Icon: CalendarCheck, titulo: 'Suas reservas', texto: 'Passeios e transfers com data, horário e status.' },
+              { Icon: CalendarCheck, titulo: 'Suas reservas', texto: 'Data, horário e situação de cada uma.' },
               { Icon: Star, titulo: trocarMarca('Pontos Turiva'), texto: 'Ganhe 1 ponto a cada R$ 1 em reservas pagas.' },
               { Icon: Heart, titulo: 'Favoritos', texto: 'Guarde os passeios que você quer fazer.' },
             ].map(({ Icon, titulo, texto }) => (

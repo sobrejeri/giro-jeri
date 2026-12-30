@@ -18,6 +18,8 @@ import { lerLoja } from '../lib/lojaAgencia.js';
 import { cupomSchema, diasSchema, passeioSchema, rotaSchema, temporadaSchema, veiculoSchema } from '../lib/catalogoAgencia.js';
 import { catalogoPronto, cupomDeLojaLiberado, diasFechados, temporadasDaAgencia } from '../services/catalogoAgencia.js';
 import { foraDaLoja } from '../services/lojaPedidos.js';
+import { tipoBloqueado } from '../services/escolhas.js';
+import { TIPO_BLOQUEADO } from '../lib/tiposLiberados.js';
 import { modaisDesligados } from '../services/modalidades.js';
 import { NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
@@ -137,6 +139,8 @@ export const revisao = (antes, depois, campos) => (antes.approval_status === 're
 // Só mexe no local de embarque quando a tela mandou.
 const colunasDeEmbarque = (f) => (f.embarque === undefined ? {} : { ...colunasDoEmbarque(f.embarque), ...colunasDosOutros(f.embarque, f.outros_embarques) });
 const nomeDe = (req) => req.user.full_name || 'Uma agência';
+// Passeios e translados são liberados pela Turiva, agência por agência.
+const exigirTipo = async (user, tipo) => { if (user.user_type === 'operator' && await tipoBloqueado(user.id, tipo)) throw erro(403, TIPO_BLOQUEADO); };
 
 const operacao = (f) => ({ min_advance_hours: f.min_advance_hours ?? null, booking_cutoff_time: f.booking_cutoff_time ?? null, service_window_start: f.service_window_start ?? null, service_window_end: f.service_window_end ?? null });
 const operacaoPainel = (t) => ({ min_advance_hours: t?.min_advance_hours ?? null, booking_cutoff_time: hhmm(t?.booking_cutoff_time), service_window_start: hhmm(t?.service_window_start), service_window_end: hhmm(t?.service_window_end) });
@@ -199,6 +203,7 @@ catalogoDaAgencia.get('/', rota(async (req, res) => {
 
 // ── Passeios ────────────────────────────────────────────────────────────────
 async function linhaDoPasseio(req, f) {
+  await exigirTipo(req.user, 'tour');
   if (f.sob_cotacao && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
   const { data: cat, error } = await supabase.from('categories').select('*').eq('id', f.category_id).eq('is_active', true).maybeSingle();
   if (error) throw error;
@@ -244,6 +249,7 @@ catalogoDaAgencia.put('/passeios/:id', rota(async (req, res) => {
 // ── Rotas de translado ──────────────────────────────────────────────────────
 // Prazo e horário moram no "translado" pai; cada rota da agência tem o seu.
 async function linhaDaRota(req, f) {
+  await exigirTipo(req.user, 'transfer');
   if (f.sob_cotacao && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
   const usaveis = await veiculosUsaveis(req.user.id);
   const precos = f.sob_cotacao ? [] : f.veiculos;
@@ -319,12 +325,13 @@ catalogoDaAgencia.put('/veiculos/:id', rota(async (req, res) => {
 }));
 
 // Pausar, voltar e arquivar: iguais para os três.
-for (const [caminho, tabela] of [['passeios', 'tours'], ['rotas', 'transfer_routes'], ['veiculos', 'vehicles']]) {
+for (const [caminho, tabela, tipo] of [['passeios', 'tours', 'tour'], ['rotas', 'transfer_routes', 'transfer'], ['veiculos', 'vehicles']]) {
   catalogoDaAgencia.post(`/${caminho}/:id/ativo`, rota(async (req, res) => {
     const atual = await meu(tabela, req.params.id, req.user.id);
     if (atual.approval_status !== 'approved') throw erro(409, 'Aguarde a aprovação da Turiva para colocar no ar.');
     const ativo = req.body?.ativo === true;
     if (ativo && atual.quote_only && await semCotacao(req.user)) throw erro(409, NO_COMPLETO);
+    if (ativo && tipo) await exigirTipo(req.user, tipo);
     await mudar(tabela, atual.id, req.user.id, { is_active: ativo });
     res.json({ ok: true, is_active: ativo });
   }));

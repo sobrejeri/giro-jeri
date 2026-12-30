@@ -164,6 +164,7 @@ export async function listarPasseios(query = {}) {
     if (ids.length) {
       if (agencia) {
         const [tabela, fora] = await Promise.all([precosDaLoja('tour', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id)]);
+        if (fora?.bloqueados.includes('tour')) return [];
         filtered = filtered.map((t) => ({ ...naLojaDela(t, tabela.get(t.id), fora), from_price: menorNaLoja(tabela.get(t.id), fora?.veiculos) }));
       } else {
         const [minimo, mercado] = await Promise.all([menoresPrecos('tour', ids), mercadoDe('tour', ids, { regiao: region_id })]);

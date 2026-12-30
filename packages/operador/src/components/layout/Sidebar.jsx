@@ -9,6 +9,7 @@ import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
 import { useAluguel } from '../../lib/aluguel'
+import { soAluga } from '../../lib/tiposLiberados'
 import { navDoVendedor } from '../vendedores/NavVendedor'
 import { AREA_EMPRESA } from '../../../../api/src/lib/areaEmpresa.js'
 
@@ -82,7 +83,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
     : vendedor ? navDoVendedor(user)
     : ehParking ? NAV_PARKING
-    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.coop || user?.cooperativa) && (!i.aluguel || comAluguel) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade))).map((i) => (i.equipe && user?.cooperativa ? { ...i, label: nomesDaEquipe(user.cooperativa).menu } : i))
+    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.coop || user?.cooperativa) && (!i.aluguel || comAluguel) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade)) && (i.to !== '/precos' || !soAluga(user))).map((i) => (i.to === '/servicos' && soAluga(user) ? { ...i, icon: CalendarCheck, label: 'Cidades e agenda' } : i.equipe && user?.cooperativa ? { ...i, label: nomesDaEquipe(user.cooperativa).menu } : i))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
   const pendencias = usePendencias({ ativo: isAdmin })

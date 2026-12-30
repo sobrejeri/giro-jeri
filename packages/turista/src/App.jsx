@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { aceitaCotacao } from './lib/lojaAberta'
+import { useTelas } from './lib/useTelas'
 import { useAuth } from './contexts/AuthContext'
 import { api } from './lib/api'
 import { initMarketing, trackPageView } from './lib/marketing'
@@ -123,8 +124,17 @@ function TaxaAdminRoute(){
   return visible ? <TaxaTurismo /> : <Navigate to="/passeios" replace />
 }
 
+// Na loja, só abrem as telas do que a agência presta: as outras levam à primeira dela.
+function SeTem({ tela, children }) {
+  const telas = useTelas()
+  return telas[tela] === false ? <Navigate to={telas.inicio} replace /> : children
+}
+
 function InicioPorPapel() {
   const { user } = useAuth()
+  const { passeios, inicio } = useTelas()
+  // A página de início é a dos passeios: sem eles, a loja abre no que a agência presta.
+  if (!passeios) return <Navigate to={inicio} replace />
   const isCreator = user?.user_type === 'admin' || user?.user_type === 'operator'
   if (isCreator) return <Navigate to="/passeios" replace />
   return <Home />
@@ -200,14 +210,14 @@ export default function App() {
         <Route path="destinos/:slug"      element={<GuidePlace />} />
         <Route path="turiva"              element={<PerfilPublico />} />
         <Route path="op/:id"              element={<PerfilOperador />} />
-        <Route path="passeios"            element={<ToursVisualSwitcher />} />
-        <Route path="passeio-personalizado" element={aceitaCotacao() ? <PasseioPersonalizado /> : <Navigate to="/passeios" replace />} />
+        <Route path="passeios"            element={<SeTem tela="passeios"><ToursVisualSwitcher /></SeTem>} />
+        <Route path="passeio-personalizado" element={<SeTem tela="passeios">{aceitaCotacao() ? <PasseioPersonalizado /> : <Navigate to="/passeios" replace />}</SeTem>} />
         <Route path="passeios/:id"        element={<TourDetail />} />
-        <Route path="transfers"           element={<Transfers />} />
+        <Route path="transfers"           element={<SeTem tela="transfers"><Transfers /></SeTem>} />
         {TAXA_JERI_HML && <Route path="taxa-turismo" element={<TaxaAdminRoute />} />}
-        <Route path="aluguel"             element={<Aluguel />} />
+        <Route path="aluguel"             element={<SeTem tela="aluguel"><Aluguel /></SeTem>} />
         <Route path="aluguel/:id"         element={<AluguelDetalhe />} />
-        <Route path="estacionamento" element={<EstacionamentoDisponibilidade><Estacionamento /></EstacionamentoDisponibilidade>} />
+        <Route path="estacionamento" element={<SeTem tela="vagas"><EstacionamentoDisponibilidade><Estacionamento /></EstacionamentoDisponibilidade></SeTem>} />
         <Route path="estacionamento/piloto-cartao" element={<PrivateRoute><EstacionamentoPilotoCartao /></PrivateRoute>} />
         <Route path="estacionamento/:id"  element={<EstacionamentoDisponibilidade><EstacionamentoDetalhe /></EstacionamentoDisponibilidade>} />
         <Route path="estacionamento/:id/pagar" element={<PrivateRoute><EstacionamentoPagamento /></PrivateRoute>} />

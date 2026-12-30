@@ -13,7 +13,7 @@ const EXEMPLO = 200
 /** A porcentagem que vale agora, com o que está escrito no formulário. */
 export const sinalAtual = (sinal, form) => (!sinal?.completo ? sinal?.padrao ?? 15 : sinal.livre ? lerSinal(form.sinal_loja).pct ?? sinal.padrao : form.sinal_pct)
 
-export default function SinalDaLoja({ sinal, form, onMudar }) {
+export default function SinalDaLoja({ sinal, form, onMudar, soAluga }) {
   const livre = !!sinal.livre, atual = sinalAtual(sinal, form), padrao = sinal.padrao ?? 15, { erro } = lerSinal(form.sinal_loja)
   const c = contaDoSinal(EXEMPLO, atual, sinal.taxa_pix), seguindo = !String(form.sinal_loja ?? '').trim()
   const conta = [
@@ -33,7 +33,7 @@ export default function SinalDaLoja({ sinal, form, onMudar }) {
             className={'h-14 w-full rounded-xl border bg-white pl-3 pr-9 text-right text-[22px] font-extrabold tabular-nums text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand/40 ' + (erro ? 'border-red-400' : 'border-gray-200')}/><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-lg font-bold text-gray-500">%</span></span></label>
         {erro && <p role="alert" className="mt-1.5 text-[13px] font-semibold text-red-700">{erro}</p>}
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Atalhos">{atalho(seguindo, `Padrão (${textoPct(padrao)})`, '')}{ATALHOS.filter((v) => v !== padrao).map((v) => atalho(!seguindo && !erro && atual === v, `${v}%`, String(v)))}</div>
-        <p className="mt-3 text-[13px] leading-snug text-gray-500">Um serviço pode ter outro sinal: em <Link to="/servicos" className="font-bold text-brand">Serviços</Link>, toque em Definir preço. Nos que você criou, em <Link to="/precos" className="font-bold text-brand">Preços</Link>.</p></>}
+        {!soAluga && <p className="mt-3 text-[13px] leading-snug text-gray-500">Um serviço pode ter outro sinal: em <Link to="/servicos" className="font-bold text-brand">Serviços</Link>, toque em Definir preço. Nos que você criou, em <Link to="/precos" className="font-bold text-brand">Preços</Link>.</p>}</>}
       {livre && !sinal.completo && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-3.5 py-3 text-[14px] font-semibold text-gray-800">Sinal da sua loja<span className="inline-flex items-center gap-2 text-[22px] font-extrabold tabular-nums text-gray-900"><Lock size={15} className="text-gray-400" aria-label="Só muda no plano Completo"/>{textoPct(padrao)}</span></p>}
       {!livre && <div role="radiogroup" aria-labelledby="titulo-sinal" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{OPCOES.map(([v, dica]) => {
         const on = v === atual, preso = !sinal.completo && v !== 15

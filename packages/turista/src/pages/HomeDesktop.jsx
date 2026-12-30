@@ -1,4 +1,5 @@
 import { useAlugueis } from '../lib/useAlugueis'
+import { useTelas } from '../lib/useTelas'
 import { useTaxaJeriAdmin, terceiraAba } from '../lib/taxaJeriFeature'
 import { Ticket as TaxaTicket } from 'lucide-react'
 import { linkInterno } from '../lib/lojaAtual'
@@ -276,7 +277,7 @@ const CONFIANCA = [
 export default function HomeDesktop() {
   const taxaAdmin = useTaxaJeriAdmin()
   const thirdService = terceiraAba(taxaAdmin)
-  const { veiculos: alugueis } = useAlugueis()
+  const { veiculos: alugueis } = useAlugueis(), telas = useTelas()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { hash } = useLocation()
@@ -350,7 +351,8 @@ export default function HomeDesktop() {
   })
 
   // Estado do box de busca
-  const [tab,       setTab]       = useState('passeios') // 'passeios' | 'transfers'
+  const [aba,       setTab]       = useState('passeios') // 'passeios' | 'transfers'
+  const tab = telas.transfers ? aba : 'passeios'         // loja sem translados: só passeios
   const [tOrigin,   setTOrigin]   = useState('')          // transfer: saindo de
   const [tDest,     setTDest]     = useState('')          // transfer: para onde
   const [date,      setDate]      = useState(todayIso())
@@ -495,8 +497,8 @@ export default function HomeDesktop() {
         <div className="flex items-end gap-1.5 pl-2">
           {[
             ['passeios', Compass, t('homePg.toursCardTitle')],
-            ['transfers', CarFront, t('homePg.transfersCardTitle')],
-          ].map(([id, Icone, rotulo]) => (
+            telas.transfers && ['transfers', CarFront, t('homePg.transfersCardTitle')],
+          ].filter(Boolean).map(([id, Icone, rotulo]) => (
             <button key={id} type="button" onClick={() => setTab(id)}
               className={`inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold transition-colors ${
                 tab === id ? 'bg-white text-gray-900' : 'bg-black/35 hover:bg-black/45 text-white backdrop-blur-md'
@@ -507,12 +509,12 @@ export default function HomeDesktop() {
           {aceitaCotacao() && <Link to="/passeio-personalizado" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <Route size={17} /> {t('homePg.svcCustomTitle')}
           </Link>}
-          {alugueis.length > 0 && <Link to="/aluguel" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+          {(telas.aluguel ?? alugueis.length > 0) && <Link to="/aluguel" className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             <KeyRound size={17} /> {t('aluguelPg.aba')}
           </Link>}
-          <Link to={thirdService} className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
+          {telas.vagas && <Link to={thirdService} className="inline-flex items-center gap-2 rounded-t-2xl px-5 py-3 text-[14px] font-bold bg-black/35 hover:bg-black/45 text-white backdrop-blur-md transition-colors">
             {taxaAdmin ? <TaxaTicket size={17} className="shrink-0"/> : <ParkingSquare size={17}/>} {taxaAdmin ? t('taxaJeri.title') : t('homePg.svcParkingTitle')}
-          </Link>
+          </Link>}
         </div>
         <div className="bg-white rounded-2xl rounded-tl-none shadow-[0_18px_50px_-12px_rgba(0,0,0,.28)] border border-gray-100 p-2.5 flex items-stretch gap-1">
           {tab === 'transfers' ? (
@@ -956,7 +958,7 @@ export default function HomeDesktop() {
             <ul className="space-y-2 text-[13px] text-gray-500">
               {guiaLocal && <li><a href={linkInterno(guiaLocal)} className="hover:text-brand transition-colors">{t('homePg.guideOf',{place:cidade})}</a></li>}
               <li><Link to="/passeios"  className="hover:text-brand transition-colors">{t('homePg.toursCardTitle')}</Link></li>
-              <li><Link to="/transfers" className="hover:text-brand transition-colors">{t('homePg.transfersCardTitle')}</Link></li>
+              {telas.transfers && <li><Link to="/transfers" className="hover:text-brand transition-colors">{t('homePg.transfersCardTitle')}</Link></li>}
               <li><Link to="/eventos"   className="hover:text-brand transition-colors">{cidade ? t('homePg.discoverPlace',{place:cidade}) : t('homePg.discoverDefault')}</Link></li>
               <li><Link to="/minhas-reservas" className="hover:text-brand transition-colors">{t('homePg.footerMyBookings')}</Link></li>
               <li><Link to="/afiliado"  className="hover:text-brand transition-colors">{t('homePg.footerAffiliate')}</Link></li>

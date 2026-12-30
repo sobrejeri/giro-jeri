@@ -8,7 +8,7 @@ const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const T0 = Date.parse('2026-12-23T12:00:00Z'), iso = (min) => new Date(T0 + min * 6e4).toISOString()
 const banco = (tabelas) => ({ from: (t) => { let l = tabelas[t] || [], muda = null
   const f = (fn) => { l = l.filter(fn); return q }
-  const q = { select: () => q, order: () => q, limit: () => q, update: (v) => { muda = v; return q }, eq: (k, v) => f((x) => x[k] === v), in: (k, v) => f((x) => v.includes(x[k])), is: (k, v) => f((x) => (x[k] ?? null) === v),
+  const q = { select: () => q, order: () => q, limit: () => q, range: () => q, update: (v) => { muda = v; return q }, eq: (k, v) => f((x) => x[k] === v), in: (k, v) => f((x) => v.includes(x[k])), is: (k, v) => f((x) => (x[k] ?? null) === v),
     not: (k) => f((x) => x[k] != null), lt: (k, v) => f((x) => x[k] != null && x[k] < v), gte: (k, v) => f((x) => x[k] != null && x[k] >= v), then: (ok, no) => Promise.resolve().then(() => { if (muda) l.forEach((x) => Object.assign(x, muda)); return { data: l.map((x) => ({ ...x })) } }).then(ok, no) }
   return q } })
 const catalogo = () => ({ tours: [{ id: 'tA', owner_operator_id: 'A', approval_status: 'approved', is_active: true }, { id: 'tB', owner_operator_id: 'B', approval_status: 'approved', is_active: true }, { id: 'espera', owner_operator_id: 'A', approval_status: 'pending', is_active: false }, { id: 'turiva', owner_operator_id: null, is_active: true }],

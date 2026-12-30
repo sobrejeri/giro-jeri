@@ -20,7 +20,7 @@ import ReviewSheet from '../components/ReviewSheet'
 import { COTACAO_ATIVA, COTACAO_ENCERRADA, cotacoesDaAba, cotacoesSemReserva, reservasDaAba } from '../lib/abasReservas'
 import CartaoReserva, { Botao } from '../components/CartaoReserva'
 import { FaixaDeSituacao, DadosDoServico } from '../components/ResumoDaReserva'
-import { aceitaCotacao } from '../lib/lojaAberta'
+import { aceitaCotacao, telasDaqui } from '../lib/lojaAberta'
 import { PageSpinner } from '../components/ui/Spinner'
 import {
   Clock, Car, Search, Compass, Star, AlertTriangle, Loader2,
@@ -555,7 +555,7 @@ function ParkingReservas({ ativas, aAvaliar, encerradas }) {
                 </Botao>
               )}
               {/* Translado sugerido (spec 3.4): leva ao fluxo de transfer existente. */}
-              {['confirmed', 'in_lot'].includes(r.status) && (
+              {['confirmed', 'in_lot'].includes(r.status) && telasDaqui()?.includes('transfers') !== false && (
                 <Botao largo onClick={() => navigate('/transfers')}><Car size={15} /> Precisa de translado até o pátio?</Botao>
               )}
             </>}

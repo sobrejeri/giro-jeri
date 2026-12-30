@@ -86,10 +86,11 @@ test('Minha loja no celular: cabe na tela, avisa o erro e desliga sem depender d
 
 test('primeira montagem em etapas: uma por vez, salva antes de seguir e ligar é a última', () => {
   const t = ler('../../operador/src/pages/MinhaLoja.jsx'), m = ler('../../operador/src/components/loja/MontarLoja.jsx')
-  assert.deepEqual([...t.matchAll(/\{ titulo: '([^']+)', feita:/g)].map((x) => x[1]), ['Contato', 'Logo e cor', 'Foto de capa', 'Descrição', 'Regiões de atendimento', 'Frota e serviços opcionais'])
-  assert.match(t, /titulo: personalizada\?'Passeios e translados':'Passeios', feita: servicosOk/, 'a última etapa de catálogo respeita o tipo de loja')
+  assert.deepEqual([...t.matchAll(/\{ titulo: '([^']+)', feita:/g)].map((x) => x[1]), ['Contato', 'Logo e cor', 'Foto de capa', 'Descrição', 'Regiões de atendimento', 'Veículos para alugar', 'Frota e serviços opcionais'])
+  assert.match(t, /\.\.\.\(soAluga \? \[\{ titulo: 'Veículos para alugar'[\s\S]+?\}\] : \[\s+\{ titulo: 'Frota e serviços opcionais'/, 'quem só aluga troca frota e passeios por uma etapa só')
+  assert.match(t, /titulo: vende\.replace\(' ou ', ' e '\), feita: servicosOk/, 'a última etapa fala só do que a agência pode vender')
   assert.match(t, /const FROTA = 6 /, 'posição da etapa da frota na lista acima')
-  assert.match(t, /servicosOk = frotaOk && temServico && \(data\.em_ordem \? data\.store\.servicos_conferidos === true : true\)/, 'passeios nunca ficam prontos sozinhos')
+  assert.match(t, /conferida = data\.em_ordem \? data\.store\.servicos_conferidos === true : true\s[\s\S]{0,120}?const servicosOk = frotaOk && temServico && conferida/, 'passeios nunca ficam prontos sozinhos')
   assert.match(m, /liberada=\{e\.feita \|\| atual === i \+ 1\}/, 'a próxima só abre com a anterior pronta')
   assert.match(m, /falta < 0 && atual === final \?/, 'ligar só com tudo pronto')
   assert.match(t, /salvar\.mutate\(corpo\(\), \{ onSuccess: \(\) => setEtapa\(seguinte\(n\)\) \}\)/, 'erro ao salvar não avança')

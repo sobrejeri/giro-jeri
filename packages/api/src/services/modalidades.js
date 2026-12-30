@@ -7,7 +7,7 @@
 // helicóptero). Só trabalha com ele quem foi liberado; para as outras é como se
 // estivesse desligado.
 import { supabase } from '../supabase.js';
-import { leitorDeEscolhas } from './escolhas.js';
+import { bloqueiosDasAgencias, leitorDeEscolhas } from './escolhas.js';
 
 const semColuna = (e) => e?.code === '42703' || e?.code === '42P01';
 const unicos = (l) => [...new Set((l || []).filter(Boolean))];
@@ -139,10 +139,11 @@ export async function modaisSemQuemFaca(cidade, paradas, db = supabase) {
   const [primeira, ...outras] = (await agenciasDaCidade(cidade, paradas, db)).map((a) => a.semMeio());
   return new Set([...(primeira || [])].filter((m) => outras.every((o) => o.has(m))));
 }
-// As agências da cidade que fazem todos estes meios e não desligaram o serviço.
+// As agências da cidade que fazem todos estes meios e não desligaram o serviço (sob
+// medida, sem `service_id`: as que podem fazer aquele tipo).
 function queFazem(agencias, meios, servico) {
   const lista = [...meios];
-  return agencias.filter((a) => { const sem = a.semMeio(lista.length > 1); return !lista.some((m) => sem.has(m)) && !(servico?.service_id && a.desligado(servico)); });
+  return agencias.filter((a) => { const sem = a.semMeio(lista.length > 1); return !lista.some((m) => sem.has(m)) && !(servico?.service_type && a.desligado(servico)); });
 }
 // Alguma faz? Cidade sem agência é outra regra (exigirAgencia).
 const alguemFaz = (agencias, meios, servico) => !agencias.length || queFazem(agencias, meios, servico).length > 0;
@@ -152,18 +153,19 @@ export const agenciasQueFazem = async (cidade, meios, servico, paradas, db = sup
 
 /**
  * Tira da vitrine oficial o serviço da Turiva que ninguém da cidade faz (pelo meio ou
- * porque todas desligaram) e o que a agência criou num meio que ela mesma desligou.
+ * porque todas desligaram) e o que a agência criou num meio que ela mesma desligou ou num
+ * tipo que a Turiva não liberou mais para ela.
  * Falha de leitura não esvazia a vitrine.
  */
 export async function semModalOrfao(tipo, linhas, cidade, paradas, db = supabase) {
   if (!linhas?.length) return linhas || [];
   try {
     const donos = unicos(linhas.map((l) => l.owner_operator_id));
-    const [agencias, dono] = await Promise.all([cidade ? agenciasDaCidade(cidade, paradas, db) : [], donos.length ? modaisDesligados(donos, db) : new Map()]);
-    if (!agencias.length && !dono.size) return linhas;
+    const [agencias, dono, bloqueios] = await Promise.all([cidade ? agenciasDaCidade(cidade, paradas, db) : [], donos.length ? modaisDesligados(donos, db) : new Map(), donos.length ? bloqueiosDasAgencias(donos, db) : new Map()]);
+    if (!agencias.length && !dono.size && !bloqueios.size) return linhas;
     const meios = await modalDosServicos(linhas.map((l) => ({ service_type: tipo, service_id: l.id })), db);
     return linhas.filter((l) => { const servico = { service_type: tipo, service_id: l.id }, meio = meios.get(`${tipo}:${l.id}`);
-      return l.owner_operator_id ? !dono.get(l.owner_operator_id)?.has(meio) : alguemFaz(agencias, meio ? [meio] : [], servico); });
+      return l.owner_operator_id ? !dono.get(l.owner_operator_id)?.has(meio) && !bloqueios.get(l.owner_operator_id)?.has(tipo) : alguemFaz(agencias, meio ? [meio] : [], servico); });
   } catch (e) { console.error('[modalidade] vitrine sem o filtro:', e?.message); return linhas; }
 }
 

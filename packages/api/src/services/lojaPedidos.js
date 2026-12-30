@@ -7,7 +7,7 @@ import { lerLoja, SINAL_PADRAO } from '../lib/lojaAgencia.js';
 import { hojeFortaleza, somarDias } from '../lib/mensalidade.js';
 import { agenciaBloqueada, noCompleto, semCotacao, semTabela } from './mensalidade.js';
 import { conferirCompra, conferirDia } from './catalogoAgencia.js';
-import { catalogoDaTuriva, donosDosServicos, lerTudo, preferenciasDa } from './escolhas.js';
+import { catalogoDaTuriva, donosDosServicos, lerTudo, preferenciasDa, servicosBloqueados } from './escolhas.js';
 import { modaisDesligados, servicosDosModais } from './modalidades.js';
 import { PESSOA, precosProprios, serve, veiculosComAEscolha } from './precosAgencia.js';
 import { cotacoesDesligadas, trechosDoGrupo } from './servicoDesligado.js';
@@ -40,6 +40,7 @@ export async function reservarPedido(tipo, slug, db = supabase, id = randomUUID(
     throw erro(409, 'Esta loja não está recebendo pedidos agora.');
   }
   if (regionId && !podeAtenderRegiao(await regioesDaAgencia(db, { id: a.id, user_type: 'operator' }), regionId)) throw erro(409, REGIAO_FORA);
+  if (a.loja.servicos_bloqueados.includes(tipo === 'passeio' ? 'tour' : 'transfer')) throw erro(409, `Esta loja não trabalha com ${tipo === 'passeio' ? 'passeios' : 'translados'}. Escolha outro serviço.`);
   if (await semCotacao(a.id, db)) throw erro(409, 'Esta agência trabalha com valores fixos. Escolha um dos serviços da loja ou fale com ela pelo WhatsApp.');
   await conferirDia(a.id, dia, db);
   const cotacao_id = id;
@@ -100,7 +101,8 @@ async function veiculosSemValor(dono, [passeios, rotas], db) {
 // está em escolhas.js). Aqui, o que ficou de fora: passeios, rotas e veículos
 // desligados, os veículos restritos que o admin não liberou para ela, o serviço que
 // nenhum veículo da frota dela faz e tudo o que é de uma modalidade que ela não opera
-// (`doMeio`: vale também para o que a própria agência criou).
+// (`doMeio`: vale também para o que a própria agência criou). O que a Turiva não liberou
+// para ela (`bloqueados`: tipos inteiros) entra em `doMeio` pelo mesmo motivo.
 // Conta também a tela Preços: veículo desligado num serviço não o faz, e o que ela
 // acrescentou faz. `comPrecos: false` = só a tela Serviços (é o que a de Preços lista).
 // No plano Completo: `comCotacao`, os serviços com veículo da frota dela sem valor; e
@@ -108,11 +110,12 @@ async function veiculosSemValor(dono, [passeios, rotas], db) {
 // O contrário é `fixados`: sob cotação no catálogo e com valor que a agência definiu
 // (id → o menor deles). Na loja dela saem com preço fixo, em qualquer plano.
 export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true } = {}) {
-  const [prefs, restritos, frota, meus] = await Promise.all([
+  const [prefs, restritos, frota, meus, bloqueio] = await Promise.all([
     preferenciasDa(operatorId, db).catch((e) => { console.error('[loja] preferências:', e?.message); return null; }),
     db.from('vehicles').select('id').eq('requires_opt_in', true),
     veiculosDosServicos(operatorId, db),
     comPrecos ? Promise.all(['tour', 'transfer'].map((t) => precosProprios(operatorId, t, null, db))) : [new Map(), new Map()],
+    servicosBloqueados(operatorId, db),
   ]);
   if (!prefs) return null;
   await aplicarEscolhas(frota, meus, db);
@@ -125,6 +128,7 @@ export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true }
   // é erro mesmo, senão a loja voltaria a mostrar o que a agência não opera.
   const meios = [...((await modaisDesligados([operatorId], db)).get(operatorId) || [])];
   const doMeio = await servicosDosModais(meios, db);
+  doMeio.passeios.push(...bloqueio.passeios); doMeio.rotas.push(...bloqueio.rotas);
   let porModal = [];
   if (meios.length) {
     const { data, error } = await db.from('vehicles').select('id').in('modal', meios).eq('is_transport', true);
@@ -140,7 +144,7 @@ export async function foraDaLoja(operatorId, db = supabase, { comPrecos = true }
   // Sem veículo com valor; o passeio que nunca teve nenhum só conta se não sai no compartilhado.
   const soCotacao = [...parados.filter((k) => cota.has(k)), ...comCotacao.filter((k) => !frota.has(k) && semValor.get(k).sozinho)].map(id);
   return { passeios: juntar(de('tour', false), doMeio.passeios, semFrota('tour')), rotas: juntar(de('transfer', false), doMeio.rotas, semFrota('transfer')),
-    veiculos, doMeio: juntar(doMeio.passeios, doMeio.rotas), comCotacao: comCotacao.map(id), soCotacao,
+    veiculos, bloqueados: bloqueio.tipos, doMeio: juntar(doMeio.passeios, doMeio.rotas), comCotacao: comCotacao.map(id), soCotacao,
     fixados: Object.fromEntries(comPreco.map(([s, l]) => [s, l.filter(([v]) => v === PESSOA || !semVeiculo.has(v)).map(([, preco]) => preco)]).filter(([, l]) => l.length).map(([s, l]) => [s, Math.min(...l)])) };
 }
 // Serviços sob cotação da Turiva em que a agência pôs preço: [serviço, [[veículo | pessoa, valor]]].
@@ -177,9 +181,9 @@ async function aplicarEscolhas(frota, [passeios, rotas], db) {
   }
 }
 /** Loja que ainda não passou pela etapa da frota: nada da Turiva aparece nela. */
-export async function nadaNaLoja(db = supabase) {
-  const [turiva, veiculos] = await Promise.all([catalogoDaTuriva(db), lerTudo(() => db.from('vehicles').select('id, owner_operator_id').is('owner_operator_id', null))]);
-  return { ...turiva, veiculos: veiculos.map((v) => v.id), doMeio: [], comCotacao: [], soCotacao: [], fixados: {} };
+export async function nadaNaLoja(operatorId, db = supabase) {
+  const [turiva, bloqueio, veiculos] = await Promise.all([catalogoDaTuriva(db), servicosBloqueados(operatorId, db), lerTudo(() => db.from('vehicles').select('id, owner_operator_id').is('owner_operator_id', null))]);
+  return { ...turiva, veiculos: veiculos.map((v) => v.id), bloqueados: bloqueio.tipos, doMeio: [...bloqueio.passeios, ...bloqueio.rotas], comCotacao: [], soCotacao: [], fixados: {} };
 }
 
 /** Serviço de valor fixo que, na loja desta agência, só sai por cotação. */

@@ -2117,6 +2117,7 @@
     }
   },
   "aluguelPg": {
+    "falarComAgencia": "Hablar por WhatsApp",
     "aba": "Alquiler",
     "titulo": "Alquiler de vehículos",
     "sub": "Elige el vehículo, pide la reserva y conduce tú mismo",

@@ -16,6 +16,7 @@ import { buildChannels }                     from './otp.js';
 import { VENDEDOR_BLOQUEADO } from '../lib/vendedores.js';
 import { nomesDasCidades } from '../services/vendedores.js';
 import { cooperativaDe } from '../services/cooperativa.js';
+import { bloqueiosDasAgencias } from '../services/escolhas.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { contaDoOperador, entraPeloDocumento } from '../services/acessoOperador.js';
 
@@ -574,7 +575,9 @@ router.get('/me', authenticate, async (req, res, next) => {
       .from('users').select('cover_photo_url').eq('id', req.user.id).maybeSingle();
     if (cover && 'cover_photo_url' in cover) profile.cover_photo_url = cover.cover_photo_url;
 
-    if (profile.user_type === 'operator' ) { const c = await cooperativaDe(profile.id); if (c) profile.cooperativa = c.papel; }
+    if (profile.user_type === 'operator' ) { const c = await cooperativaDe(profile.id); if (c) profile.cooperativa = c.papel;
+      // Tipos de serviço que a Turiva não liberou: o painel esconde o que não é dela.
+      const semTipo = await bloqueiosDasAgencias([profile.id]).then((m) => m.get(profile.id), () => null); if (semTipo) profile.servicos_bloqueados = [...semTipo]; }
     // Vendedor: em nome de qual agência ele trabalha e o que pode fazer.
     if (req.vendedor) {
       const { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado, cidades, motorista } = req.vendedor;

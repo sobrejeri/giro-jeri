@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { daEquipe, nomesDaEquipe } from '../../lib/cooperativa'
 import { Avatar } from '../vendedores/pecas'
 import { usePendencias } from '../../lib/pendencias'
+import { soAluga } from '../../lib/tiposLiberados'
 
 const TITLES = {
   '/dashboard':  'Operações',
@@ -41,7 +42,7 @@ const TITLES = {
 export default function Header({ onMenu = () => {} }) {
   const { pathname } = useLocation()
   const { user } = useAuth(), equipe = pathname.startsWith('/vendedores') && user?.cooperativa ? nomesDaEquipe(user.cooperativa) : null
-  const title = (equipe && (pathname === '/vendedores' ? equipe.menu : equipe.Um)) || TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : pathname.startsWith('/manual/') ? 'Manual' : pathname.startsWith('/vendedores/') ? 'Vendedor' : 'Painel Operacional')
+  const title = (pathname === '/servicos' && soAluga(user) && 'Cidades e agenda') || (equipe && (pathname === '/vendedores' ? equipe.menu : equipe.Um)) || TITLES[pathname] || (pathname.startsWith('/clientes/') ? 'Cliente' : pathname.startsWith('/manual/') ? 'Manual' : pathname.startsWith('/vendedores/') ? 'Vendedor' : 'Painel Operacional')
   // No celular o seletor de painel fica dentro do menu fechado: a bolinha
   // aparece também no botão do menu quando algum painel tem pendência.
   const isAdmin = user?.user_type === 'admin'

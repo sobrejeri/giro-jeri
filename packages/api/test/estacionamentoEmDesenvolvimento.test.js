@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 const ler = p => readFileSync(new URL(p, import.meta.url),'utf8');
 test('aviso ocupa catálogo e detalhe públicos enquanto pausado sem desmontar reservas antigas',()=>{
  const app=ler('../../turista/src/App.jsx');
- assert.match(app,/path="estacionamento" element=\{<EstacionamentoDisponibilidade><Estacionamento \/><\/EstacionamentoDisponibilidade>/);
+ assert.match(app,/path="estacionamento" element=\{<SeTem tela="vagas"><EstacionamentoDisponibilidade><Estacionamento \/><\/EstacionamentoDisponibilidade>/);
  assert.match(app,/path="estacionamento\/:id"\s+element=\{<EstacionamentoDisponibilidade><EstacionamentoDetalhe \/><\/EstacionamentoDisponibilidade>/);
  assert.match(app,/path="estacionamento\/reserva\/:id" element=\{<PrivateRoute><EstacionamentoReserva/);
  const tela=ler('../../turista/src/components/EstacionamentoDisponibilidade.jsx');

@@ -1,7 +1,16 @@
+import { telasDaqui } from '../lib/lojaAberta.js'
+
+/** A loja que só aluga veículos, em qualquer cidade, fala de aluguel em todos os textos. */
+export const soAluguel = () => { const t = telasDaqui(); return t?.length === 1 && t[0] === 'aluguel' }
+
 // Pedido de cotação pelo WhatsApp da agência. `pedido` é o nome do passeio ou
-// { passeio, data: 'AAAA-MM-DD', pessoas }.
+// { passeio, data: 'AAAA-MM-DD', pessoas }; { veiculo } é um pedido de aluguel.
 export function linkCotacao(whatsapp, agencia, pedido) {
-  const { passeio, data, pessoas } = typeof pedido === 'string' ? { passeio: pedido } : pedido || {}
+  const { passeio, data, pessoas, veiculo } = typeof pedido === 'string' ? { passeio: pedido } : pedido || {}
+  if (veiculo || (!passeio && soAluguel())) {
+    const quero = veiculo ? `Olá, ${agencia}! Vi na sua loja e quero alugar: ${veiculo}.` : `Olá, ${agencia}! Vi sua loja e quero alugar um veículo.`
+    return `https://wa.me/${whatsapp}?text=${encodeURIComponent(quero + '\nDia e hora:\nPor quanto tempo:')}`
+  }
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data || '') ? data.split('-').reverse().join('/') : ''
   const campos = `Data:${dia ? ' ' + dia : ''}\nNúmero de pessoas:${pessoas ? ' ' + pessoas : ''}`
   const texto = passeio

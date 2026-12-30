@@ -6,6 +6,10 @@ import { useAuth } from '../../contexts/AuthContext'
 import { api } from '../../lib/api'
 import { resolveStatusReserva } from '../../lib/statusReserva'
 import { readToursVisualPreview } from '../../lib/toursVisualPreview'
+import { useTelas } from '../../lib/useTelas'
+
+// Telas de serviço: todas são abas DENTRO da Lojinha, que continua acesa.
+const LOJINHA = ['/passeios', '/transfers', '/estacionamento', '/aluguel']
 
 export default function BottomNav() {
   const navigate     = useNavigate()
@@ -15,6 +19,7 @@ export default function BottomNav() {
     || pathname === '/transfers' || pathname === '/estacionamento' || pathname.startsWith('/aluguel') || pathname === '/taxa-turismo'
   const { t }        = useTranslation()
   const { user }     = useAuth()
+  const { inicio }   = useTelas()
 
   // Admin/operador têm o menu enxuto: Lojinha · Descubra · Publicar · Reservas · Perfil.
   const isCreator = user?.user_type === 'admin' || user?.user_type === 'operator'
@@ -38,7 +43,7 @@ export default function BottomNav() {
 
   const Aba = ({ to, icon: Icon, label, exact, badge = 0, tambem = [] }) => {
     const active = (exact ? pathname === to : pathname.startsWith(to)) || tambem.some((p) => pathname.startsWith(p))
-      || (to === '/passeios' && pathname === '/taxa-turismo')
+      || (label === 'Lojinha' && pathname === '/taxa-turismo')
     return (
       <button
         onClick={() => navigate(to)}
@@ -111,7 +116,7 @@ export default function BottomNav() {
     return (
       <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white z-50 border-t border-gray-100 lg:hidden">
         <div className="flex items-end justify-around px-2 pt-1.5 pb-2">
-          <Aba to="/passeios" icon={Store} label="Lojinha" tambem={['/transfers', '/estacionamento', '/aluguel']} />
+          <Aba to={inicio} icon={Store} label="Lojinha" tambem={LOJINHA} />
           <Aba to="/eventos" icon={Sparkles} label={t('nav.events')} />
 
           {FabPublicar}
@@ -127,8 +132,7 @@ export default function BottomNav() {
   // Mesmo estilo do criador (Descubra central em destaque), mas o turista não
   // publica — o botão do meio abre a Descubra, não o compositor de "Publicar".
   const LADO_ESQ = [
-    // Translados e Vagas são abas DENTRO da Lojinha: a Lojinha continua acesa.
-    { to: '/passeios',  icon: Store,     label: 'Lojinha', tambem: ['/transfers', '/estacionamento', '/aluguel'] },
+    { to: inicio,       icon: Store,     label: 'Lojinha', tambem: LOJINHA },
     { to: '/afiliado',  icon: Megaphone, label: 'Afiliado' },
   ]
   const LADO_DIR = [

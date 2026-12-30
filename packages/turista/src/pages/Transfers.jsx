@@ -1,5 +1,6 @@
 import AbasDaLojinha from '../components/AbasDaLojinha'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
+import { useTelas } from '../lib/useTelas'
 import OpcoesCotacaoTranslado, { useEnvioDaCotacao, useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { useTelaPc } from '../lib/telaPc'
@@ -550,6 +551,7 @@ export default function Transfers() {
   const { upsertItem: saveCartItem, items: savedCartItems, removeItem: dropCartItem, count: cartCount } = useCart()
   const { token } = useAuth()
   const { region, userCoords, getServiceQuery, openPicker } = useRegion()
+  const telas = useTelas()
   const pontos = pontosDaRegiao(region) // atalhos de pontos turísticos (translado personalizado)
   const { favs, toggleFav } = useFavorites()
 
@@ -996,7 +998,7 @@ export default function Transfers() {
             <img src={logoDaMarca()} alt="" className="w-10 h-10 rounded-2xl shrink-0" />
             <div className="min-w-0 leading-none">
               <p className="font-giro font-bold text-[19px] text-gray-900 tracking-[0.02em] leading-none">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
-              <p className="text-[11.5px] text-gray-500 leading-none mt-1">Passeios &amp; Transfers</p>
+              <p className="text-[11.5px] text-gray-500 leading-none mt-1">{telas.linha}</p>
             </div>
           </div>
           <div className="absolute right-0 flex items-center gap-1.5">

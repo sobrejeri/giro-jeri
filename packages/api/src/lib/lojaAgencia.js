@@ -3,6 +3,7 @@
 // agência o cadastra aqui e liga a loja: o telefone do cadastro nunca sai.
 import { z } from 'zod';
 import { SINAL_PADRAO } from './taxas.js';
+import { lerBloqueados } from './tiposLiberados.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -70,6 +71,8 @@ export function lerLoja(raw) {
     // Loja completa com a marca da agência. Só o admin libera (não está no
     // lojaSchema: a agência não consegue ligar sozinha).
     personalizada: s.personalizada === true,
+    // Tipos de serviço que a Turiva não liberou para ela. Também só o admin muda.
+    servicos_bloqueados: lerBloqueados(s.servicos_bloqueados),
     whatsapp,
     bio: str(s.bio, 280),
     city: str(s.city, 60),
@@ -97,9 +100,14 @@ export function lerLoja(raw) {
 export const emMontagem = (loja) => !loja.active && !loja.frota_conferida;
 
 // O que falta para a loja ir ao ar. O link só é compartilhado com ela pronta.
-// `passeios`: quantos ela mostra, entre os próprios e os ligados em Serviços.
-export function faltaNaLoja(loja, { foto, capa, passeios = 0, rotas = 0 } = {}) {
-  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [passeios > 0 || (loja.personalizada && rotas > 0), loja.personalizada ? 'passeios ou translados' : 'passeios'], [loja.bio, 'descrição'], [capa, 'foto de capa']]
+// `passeios`: quantos ela mostra, entre os próprios e os ligados em Serviços. Quem só
+// aluga veículos abre a loja com eles.
+export function faltaNaLoja(loja, { foto, capa, passeios = 0, rotas = 0, alugueis = 0 } = {}) {
+  const sem = loja.servicos_bloqueados || [];
+  // Translado sozinho abre a loja completa; na simples, só a de quem não faz passeios.
+  const comRota = !sem.includes('transfer') && (loja.personalizada || sem.includes('tour'));
+  const oque = [!sem.includes('tour') && 'passeios', comRota && 'translados'].filter(Boolean).join(' ou ') || 'veículos para alugar';
+  return [[loja.whatsapp, 'WhatsApp'], [foto, 'logo'], [passeios > 0 || alugueis > 0 || (comRota && rotas > 0), oque], [loja.bio, 'descrição'], [capa, 'foto de capa']]
     .filter(([ok]) => !ok).map(([, nome]) => nome);
 }
 export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma conta de administração: entre com a conta da agência para ligar a loja.';
@@ -108,7 +116,7 @@ export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, destaque_ids, sinal_pct, sinal_loja, frota_conferida, servicos_conferidos, servicos_por_escolha, ...publico } = l; // eslint-disable-line no-unused-vars
+  const { tour_ids, destaque_ids, sinal_pct, sinal_loja, frota_conferida, servicos_conferidos, servicos_por_escolha, servicos_bloqueados, ...publico } = l; // eslint-disable-line no-unused-vars
   if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }

@@ -5,6 +5,7 @@ import { Building2, Check, Copy, MessageCircle, Pencil, Send, X } from 'lucide-r
 import { api } from '../lib/api'
 import Modal from '../components/ui/Modal'
 import { Escolha, EscolhaPlano, nomeDoPlano } from '../components/Mensalidade'
+import { EscolhaDosTipos } from '../components/ServicosLiberados'
 import { diasGratis, emMeses, hojeFortaleza, somarDias } from '../../../api/src/lib/mensalidade.js'
 
 // Cadastros de agências feitos pelo link. A conta do painel só nasce quando o
@@ -29,7 +30,8 @@ const PeloMeuWhatsApp = ({ c, link }) => <a href={`https://wa.me/${c.phone_e164.
 const Linha = ({ nome, children }) => children ? <div className="flex gap-3 py-1.5"><dt className="w-24 shrink-0 text-gray-400">{nome}</dt><dd className="min-w-0 flex-1 break-words text-gray-200">{children}</dd></div> : null
 const Avisos = ({ lista }) => lista?.length ? <ul className="space-y-1 rounded-xl bg-amber-900/30 p-3 text-sm text-amber-200">{lista.map(a => <li key={a}>{a}</li>)}</ul> : null
 
-function Aprovar({ c, onClose, aoMudar }) {
+function Aprovar({ c, onClose, aoMudar, escolheServicos }) {
+  const [bloqueados, setBloqueados] = useState([])
   const mens = useQuery({ queryKey: ['mensalidades'], queryFn: () => api.getMensalidades() })
   const planos = !!mens.data?.planos_prontos, temMensalidade = mens.data?.available
   const [como, setComo] = useState('teste')
@@ -39,7 +41,7 @@ function Aprovar({ c, onClose, aoMudar }) {
   const [pacoteEscolhido, setPacote] = useState(null), pacote = pacoteEscolhido ?? (oferta ? 'completo' : c.pacote || 'completo')
   const opcoes = [...new Set([7, 15, 30, 60, ...(oferta ? [oferta] : [])])].sort((a, b) => a - b).map(d => [String(d), `${d} dias`])
   const n = Number(dias), valido = como === 'depois' || !temMensalidade || (n >= 1 && n <= 366)
-  const acao = useMutation({ mutationFn: () => api.aprovarCadastro(c.id, { teste: como === 'teste' && temMensalidade ? { dias: n, pacote: planos ? pacote : null } : null }), onSuccess: aoMudar })
+  const acao = useMutation({ mutationFn: () => api.aprovarCadastro(c.id, { teste: como === 'teste' && temMensalidade ? { dias: n, pacote: planos ? pacote : null } : null, ...(bloqueados.length ? { bloqueados } : {}) }), onSuccess: aoMudar })
   if (acao.data) return <Modal open onClose={onClose} title="Agência aprovada"><div className="space-y-4">
     <p className="text-[15px] text-gray-200">A conta da <strong className="text-white">{c.agencia}</strong> está pronta.{!acao.data.avisos.some(a => /WhatsApp não saiu/.test(a)) && ` Enviamos o link para criar a senha no WhatsApp ${fone(c.phone_e164)}.`}</p>
     <Avisos lista={acao.data.avisos}/>
@@ -48,6 +50,8 @@ function Aprovar({ c, onClose, aoMudar }) {
     <div className="grid grid-cols-2 gap-2"><Copiar texto={acao.data.link} rotulo="Copiar acesso"/><button type="button" onClick={onClose} className="h-11 rounded-xl bg-emerald-600 font-bold text-white">Concluir</button></div></div></Modal>
   return <Modal open onClose={onClose} title={'Aprovar ' + c.agencia}><form className="space-y-5" onSubmit={e => { e.preventDefault(); acao.mutate() }}>
     <p className="text-[15px] leading-relaxed text-gray-300">A agência passa a entrar no painel e a receber os pedidos de <strong className="text-white">{c.regioes.join(', ') || 'suas cidades'}</strong>, inclusive os do site oficial.</p>
+    {escolheServicos && <div><p className="mb-1.5 text-sm font-semibold text-gray-300">Serviços que ela pode fazer</p><EscolhaDosTipos valor={bloqueados} onMudar={setBloqueados}/>
+      <p className="mt-1.5 text-xs text-gray-400">Toque para bloquear o que ela não faz. Dá para mudar depois, em Mensalidade, taxas e lojas.</p></div>}
     {mens.isLoading ? <p className="text-sm text-gray-500">Carregando planos…</p> : temMensalidade && <>
       <Escolha rotulo="Mensalidade" itens={[['teste', 'Teste grátis'], ['depois', 'Sem cobrança agora']]} valor={como} onChange={setComo}/>
       {como === 'teste' ? <><Escolha rotulo="Duração do teste" itens={opcoes} valor={dias} onChange={setDias}/>
@@ -124,7 +128,7 @@ export default function Cadastros() {
               {c.status !== 'recusado' && <button type="button" onClick={() => setJanela({ c, tipo: 'recusado' })} className={borda}><X size={16} aria-hidden="true"/>Recusar</button>}</div></div>}
         </li>)}</ul>}
     </>}
-    {janela?.tipo === 'aprovar' && <Aprovar c={janela.c} onClose={() => setJanela(null)} aoMudar={aoMudar}/>}
+    {janela?.tipo === 'aprovar' && <Aprovar c={janela.c} escolheServicos={!!data?.escolhe_servicos} onClose={() => setJanela(null)} aoMudar={aoMudar}/>}
     {janela && janela.tipo !== 'aprovar' && <Devolver c={janela.c} tipo={janela.tipo} onClose={() => setJanela(null)} aoMudar={aoMudar}/>}
   </div>
 }

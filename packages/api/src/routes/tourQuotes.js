@@ -141,7 +141,7 @@ router.post('/', authenticate, async (req, res, next) => {
       if (tourErr) throw tourErr
       if (!t) return res.status(404).json({ error: 'Passeio indisponível. Selecione novamente.' })
       const criou = (await donosDosPasseios([t.id])).get(t.id)
-      if (criou && (await semCotacao(criou) || (!body.loja && !(await respondeCotacao(criou))))) return res.status(404).json({ error: 'Este passeio não está recebendo pedidos agora. Escolha outro.' })
+      if (criou && (await semCotacao(criou) || (!body.loja && !(await respondeCotacao(criou, 'tour'))))) return res.status(404).json({ error: 'Este passeio não está recebendo pedidos agora. Escolha outro.' })
       passeio = t
     }
     const prazo = avaliarPrazoCotacaoPasseio({

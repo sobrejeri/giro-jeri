@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Car, Info, Loader2, Plus, RotateCcw, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
@@ -8,6 +8,8 @@ import { PageSpinner } from '../components/ui/Spinner'
 import { Segmento } from '../components/catalogo/pecas'
 import CampoSinal, { sinalDeSempre, sinalDoServico, useSinalDoServico } from '../components/catalogo/SinalDoServico'
 import { textoPct } from '../lib/sinalLoja'
+import { useAuth } from '../contexts/AuthContext'
+import { semTipo, soAluga } from '../lib/tiposLiberados'
 import { brl, campo, dinheiroDe, mascaraDinheiro, Modal, paraNumero } from '../components/pdv/comum'
 
 // Preços da agência: veículos e serviços opcionais nas linhas, serviços nas colunas,
@@ -19,7 +21,8 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 export default function Precos() {
   const qc = useQueryClient()
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['precos-agencia'], queryFn: () => api.getPrecos(), retry: 1 })
-  const [aba, setAba] = useState('tour'), [cat, setCat] = useState(''), [busca, setBusca] = useState('')
+  const { user } = useAuth(), tipos = [['tour', 'Passeios'], ['transfer', 'Translados']].filter(([k]) => !semTipo(user, k))
+  const [escolhida, setAba] = useState('tour'), aba = tipos.length === 1 ? tipos[0][0] : escolhida, [cat, setCat] = useState(''), [busca, setBusca] = useState('')
   const [celula, setCelula] = useState(null), [aviso, setAviso] = useState(null), [sinalDe, setSinalDe] = useState(null)
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t) }, [aviso])
 
@@ -37,6 +40,8 @@ export default function Precos() {
     onSuccess: (novo) => { qc.setQueryData(['precos-agencia'], novo); for (const k of ['pdv', 'meu-catalogo', 'minha-loja']) qc.invalidateQueries({ queryKey: [k] }); setCelula(null); setAviso('Salvo. Já está valendo.') },
   })
 
+  // Quem só aluga não tem valor para definir: no aluguel o preço é o do catálogo da Turiva.
+  if (soAluga(user)) return <Navigate to="/aluguel" replace />
   if (isLoading) return <PageSpinner />
   if (isError && error?.status !== 404) return <div className="p-8 text-center"><p className="font-semibold text-gray-900">Não foi possível carregar os seus preços.</p><button type="button" onClick={() => refetch()} className="mt-3 rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white">Tentar de novo</button></div>
   if (!data?.available) return <p className="mx-auto max-w-md p-8 text-center text-gray-600">Os preços da agência ainda não foram liberados. Avise a administração da Turiva.</p>
@@ -60,7 +65,7 @@ export default function Precos() {
     {!data.proprios_liberado && <p role="status" className="flex gap-2 rounded-2xl bg-amber-50 p-4 text-[13px] text-amber-950 ring-1 ring-amber-200"><Info size={17} className="mt-0.5 shrink-0" aria-hidden="true"/>Por enquanto, só dá para mudar o valor do que você criou. Os serviços da Turiva serão liberados em breve.</p>}
 
     <div className="space-y-3 lg:flex lg:flex-wrap lg:items-center lg:gap-3 lg:space-y-0">
-      <div className="lg:w-[300px]"><Segmento rotulo="Tipo de serviço" valor={aba} onChange={trocarAba} opcoes={[['tour', 'Passeios'], ['transfer', 'Translados']]}/></div>
+      {tipos.length > 1 && <div className="lg:w-[300px]"><Segmento rotulo="Tipo de serviço" valor={aba} onChange={trocarAba} opcoes={tipos}/></div>}
       <label className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 lg:w-[300px]"><Search size={17} className="text-gray-400" aria-hidden="true"/>
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={aba === 'tour' ? 'Buscar passeio' : 'Buscar trecho'} aria-label={aba === 'tour' ? 'Buscar passeio' : 'Buscar trecho'} className="h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none"/>
         {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="text-gray-400"><X size={16}/></button>}</label>

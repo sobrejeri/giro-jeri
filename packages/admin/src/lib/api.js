@@ -160,6 +160,7 @@ export const api = {
   salvarTaxaAgencia:    (id, body) => request('/api/admin/taxas/' + id, { method: 'PUT', body }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
+  setAgencyServices:    (id, bloqueados) => request('/api/admin/agency-stores/' + id + '/servicos', { method: 'PUT', body: { bloqueados } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),
   getAgencyServiceEdit: (id, tipo) => request(`/api/admin/agency-services/${id}/edit?tipo=${encodeURIComponent(tipo)}`),
   editAgencyService: (id, tipo, body) => request(`/api/admin/agency-services/${id}/edit?tipo=${encodeURIComponent(tipo)}`, { method: 'PUT', body }),

@@ -10,6 +10,20 @@ let semCotacao = false
 export const cidadeSemCotacao = (sim) => { semCotacao = !!sim }
 export const aceitaCotacao = () => (aberta ? aberta.cotacao !== false : !semCotacao)
 
+// ── Telas ───────────────────────────────────────────────
+// A loja mostra só as telas do que a agência presta na cidade escolhida: quem só aluga
+// veículos fica só com Aluguel. Sem cidade, vale o que ela presta em qualquer uma.
+// `null` = todas (site oficial ou servidor antigo).
+export const CAMINHO_DA_TELA = { passeios: '/passeios', transfers: '/transfers', aluguel: '/aluguel' }
+export function telasDaqui(regiao) {
+  const t = aberta?.telas
+  if (!t) return null
+  const nomes = Object.keys(CAMINHO_DA_TELA)
+  const aqui = regiao ? nomes.filter((k) => t[k] === true || t[k]?.includes(regiao)) : []
+  const lista = aqui.length ? aqui : nomes.filter((k) => t[k] === true || t[k]?.length > 0)
+  return lista.length ? lista : ['passeios']
+}
+
 // ── Marca ───────────────────────────────────────────────
 export const nomeDaMarca = (oficial = 'Turiva') => aberta?.nome || oficial
 export function logoDaMarca() {

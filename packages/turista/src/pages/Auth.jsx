@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { api } from '../lib/api'
 import { MapPin, Eye, EyeOff, ArrowLeft, CheckCircle2, MessageCircle } from 'lucide-react'
 import { useLoja } from '../loja/LojaContext'
+import { useTelas } from '../lib/useTelas'
 import { LogoDaLoja } from '../loja/pecas'
 import PhoneInput from '../components/PhoneInput'
 import { destinoSeguro } from '../lib/destinoSeguro'
@@ -50,6 +51,7 @@ export default function Auth({ defaultTab = 'login' }) {
   const { login } = useAuth()
   const { t }     = useTranslation()
   const loja      = useLoja()
+  const telas = useTelas()
   // Destino após login: state do PrivateRoute (deep link) ou ?next= (sessão
   // que caiu no meio do uso). Só aceita caminho interno (começa com "/" e não
   // "//") pra evitar open-redirect.
@@ -243,7 +245,7 @@ export default function Auth({ defaultTab = 'login' }) {
           {tab === 'register' ? 'Crie sua conta' : tab === 'forgot' ? 'Recuperar senha' : loja && !loja.personalizada ? 'Entre para ver suas reservas' : 'Entre na ' + (loja?.nome || 'Turiva')}
         </h1>
         <p className="text-[14px] text-gray-500 mt-1">
-          {tab === 'register' ? 'É grátis e leva menos de 1 minuto.' : tab === 'forgot' ? 'Enviamos um link para você criar uma nova senha.' : t('auth.subtitle')}
+          {tab === 'register' ? 'É grátis e leva menos de 1 minuto.' : tab === 'forgot' ? 'Enviamos um link para você criar uma nova senha.' : telas.daLoja ? telas.linha : t('auth.subtitle')}
         </p>
       </div>
 

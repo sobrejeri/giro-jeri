@@ -2116,6 +2116,7 @@
     }
   },
   "aluguelPg": {
+    "falarComAgencia": "Chat on WhatsApp",
     "aba": "Rental",
     "titulo": "Vehicle rental",
     "sub": "Choose a vehicle, request it and drive it yourself",

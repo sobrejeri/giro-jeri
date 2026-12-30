@@ -17,6 +17,7 @@ import Modal from '../components/ui/Modal'
 import Input, { Select } from '../components/ui/Input'
 import Card from '../components/ui/Card'
 import MunicipiosSelector from '../components/MunicipiosSelector'
+import ServicosLiberados from '../components/ServicosLiberados'
 import { AcessoLiberado, CamposAcesso, corpoDoAcesso, documentoDaConta, documentoLegivel, faltaNoAcesso, foneLegivel, situacaoDoAcesso } from '../components/AcessoPainel'
 import { formatDoc } from '../../../operador/src/lib/documento.js'
 import { fleetCopy } from '../copy/fleet'
@@ -735,7 +736,7 @@ export default function Usuarios() {
                 value={form.operator_segment || 'tours_transfers'}
                 onChange={(e) => setForm({ ...form, operator_segment: e.target.value })}
               >
-                <option value="tours_transfers">Passeios &amp; Translados</option>
+                <option value="tours_transfers">Passeios, translados e aluguel</option>
                 <option value="parking">Estacionamento</option>
               </Select>
             )}
@@ -748,7 +749,7 @@ export default function Usuarios() {
                 onChange={(next) => setForm({ ...form, region_ids: next })}
               />
             )}
-            {modal?.mode === 'edit' && modal.user.user_type === 'operator' && form.user_type === 'operator' && form.operator_segment !== 'parking' && <Cooperativa user={modal.user} />}
+            {modal?.mode === 'edit' && modal.user.user_type === 'operator' && form.user_type === 'operator' && form.operator_segment !== 'parking' && <><Cooperativa user={modal.user} /><ServicosLiberados id={modal.user.id} /></>}
             {/* Recebimento — só para operadores */}
             {modal?.mode === 'edit' && modal.user.user_type === 'operator' && (
               <div className="border border-gray-700 rounded-xl p-3 space-y-2">

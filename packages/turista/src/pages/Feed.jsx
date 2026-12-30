@@ -1,4 +1,4 @@
-import { trocarMarca } from '../lib/lojaAberta'
+import { telasDaqui, trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -1254,7 +1254,7 @@ export default function Feed() {
             }} className={`shrink-0 inline-flex items-center justify-center rounded-full ${buscaAberta ? 'bg-brand text-white' : 'bg-white text-gray-600'}`} aria-label={t('feedPg.searchPlaceholder')} aria-expanded={buscaAberta}><Search size={17}/></button>}
             {desktop ? <>
               <button onClick={() => setFilter('tudo')} aria-pressed={filter === 'tudo'} className={filter === 'tudo' ? 'bg-brand text-white' : 'bg-white text-gray-700'}>Tudo</button>
-              <Link to="/passeios"><Compass size={16}/> Passeios</Link>
+              {telasDaqui()?.includes('passeios') !== false && <Link to="/passeios"><Compass size={16}/> Passeios</Link>}
               <Link to="/eventos/?aba=guia"><BookOpen size={16}/> Dicas</Link>
               <button onClick={() => setFilter('eventos')} aria-pressed={filter === 'eventos'} className={filter === 'eventos' ? 'bg-brand text-white' : 'bg-white text-gray-700'}><CalendarDays size={16}/> Eventos</button>
               <label className="turiva-premium-more"><span className="sr-only">Mais categorias</span><select aria-label="Mais categorias" value={['tudo','eventos'].includes(filter) ? '' : filter} onChange={e => setFilter(e.target.value || 'tudo')}><option value="">Mais categorias</option>{filtersAll.filter(x => !['tudo','eventos'].includes(x.id)).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select><ChevronDown size={15}/></label>

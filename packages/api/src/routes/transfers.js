@@ -189,6 +189,7 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
   // Na loja de uma agência, os valores e a frota dela.
   if (agencia) {
     const [tabela, fora, soFixos] = await Promise.all([precosDaLoja('transfer', ids, { agencia: agencia.id, regiao: region_id || null }), foraDaLoja(agencia.id), semCotacao(agencia.id)]);
+    if (fora?.bloqueados.includes('transfer')) return [];
     return data.map((r) => {
       const item = tabela.get(r.id), menor = menorNaLoja(item, fora?.veiculos);
       if (!r.own && fora?.soCotacao?.includes(r.id)) return { ...r, ...SO_NA_LOJA, from_price: null, has_vehicle_prices: false, max_pessoas: null };
@@ -562,7 +563,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
         return res.status(201).json(daLoja);
       }
       const criou = await donoDoServico('transfer', selected.id);
-      if (criou && !(await respondeCotacao(criou))) return res.status(404).json({ error: ROTA_PARADA });
+      if (criou && !(await respondeCotacao(criou, 'transfer'))) return res.status(404).json({ error: ROTA_PARADA });
       await exigirQuemCote(selected.transfers.region_id);
       const recusa = criou ? null : await recusaDaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id, special_notes: body.special_notes });
       if (recusa) return res.status(409).json(recusa);
@@ -623,7 +624,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
     if (rota && !slugLoja) {
       criou = await donoDoServico('transfer', rota.id);
-      if (criou && !(await respondeCotacao(criou))) return res.status(404).json({ error: ROTA_PARADA });
+      if (criou && !(await respondeCotacao(criou, 'transfer'))) return res.status(404).json({ error: ROTA_PARADA });
     }
     if (!slugLoja) {
       await exigirQuemCote(body.region_id);

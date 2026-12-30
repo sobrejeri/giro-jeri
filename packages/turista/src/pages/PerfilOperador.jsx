@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Grid3x3, Loader2, MapPin, Play, Star, Store, Zap } from 'lucide-react'
+import { ChevronLeft, Grid3x3, KeyRound, Loader2, MapPin, Play, Star, Store, Zap } from 'lucide-react'
 import { api } from '../lib/api'
 import LiveAvatarStories from '../components/LiveAvatarStories'
 import Stories from '../components/Stories'
@@ -65,7 +65,9 @@ export default function PerfilOperador() {
     [op, catalogo, lojaVisitada],
   )
   const rotas = useMemo(() => rotasDoPerfil(op?.translados, catalogoRotas), [op, catalogoRotas])
-  const totalServicos = services.length + rotas.length
+  // O aluguel é do site oficial: na loja de outra agência só entra o que ela mesma tem.
+  const alugueis = lojaVisitada ? [] : op?.store_alugueis || []
+  const totalServicos = services.length + rotas.length + alugueis.length
   const lendoRotas = !!op?.translados?.length && rotasPendentes
   const secoes = useMemo(() => secoesDoPerfil(services, op?.full_name || ''), [services, op])
 
@@ -90,6 +92,13 @@ export default function PerfilOperador() {
     const cidade = cidadeDaRota(r, region, regions)
     if (cidade) selectRegion(cidade)
     navigate('/transfers?rota=' + r.id)
+  }
+
+  // O veículo fica na cidade da agência: a página dele abre nela.
+  function abrirAluguel(v) {
+    const cidade = v.region_id !== region?.id && regions.find((r) => r.id === v.region_id)
+    if (cidade) selectRegion(cidade)
+    navigate('/aluguel/' + v.id)
   }
 
   // Joga no carrinho como rascunho: data, pessoas e veículos são pedidos lá.
@@ -180,7 +189,8 @@ export default function PerfilOperador() {
             {atual === 'servicos' ? (
               totalServicos === 0 && !lendoRotas ? <Vazio>Nenhum serviço disponível agora.</Vazio> : (
                 <>
-                  {!lojaVisitada && (
+                  {/* No aluguel não há prioridade: atende quem tem o veículo e aceita primeiro. */}
+                  {!lojaVisitada && services.length + rotas.length > 0 && (
                     <p className="mx-4 mt-3 flex items-start gap-2 text-[12.5px] leading-snug text-gray-600 lg:mx-0">
                       <Zap size={14} aria-hidden="true" className="mt-[1px] shrink-0 fill-brand text-brand" />
                       <span>Reservando por aqui, <strong className="font-semibold text-gray-800">{op.full_name}</strong> tem prioridade no atendimento.</span>
@@ -205,6 +215,11 @@ export default function PerfilOperador() {
                       {rotas.map((r) => (r.transfers?.is_exclusive
                         ? <ExclusiveCard key={r.id} route={r} onSelect={() => abrirRota(r)} />
                         : <PresetCard key={r.id} route={r} bg="from-gray-300 to-gray-200" onSelect={() => abrirRota(r)} />))}
+                    </Secao>
+                  )}
+                  {alugueis.length > 0 && (
+                    <Secao titulo="Aluguel de veículos" total={alugueis.length}>
+                      {alugueis.map((v) => <VeiculoDoPerfil key={v.id} v={v} onAbrir={() => abrirAluguel(v)} />)}
                     </Secao>
                   )}
                 </>
@@ -245,6 +260,23 @@ function Secao({ titulo, total, children }) {
         {children}
       </div>
     </section>
+  )
+}
+
+// Veículo para alugar, no tamanho dos outros cartões do perfil.
+function VeiculoDoPerfil({ v, onAbrir }) {
+  const [semFoto, setSemFoto] = useState(!v.foto), brl = (n) => 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: Number(n) % 1 ? 2 : 0 })
+  const [valor, por] = v.preco_dia > 0 ? [v.preco_dia, 'por diária'] : v.preco_hora > 0 ? [v.preco_hora, 'por hora'] : []
+  return (
+    <button type="button" onClick={onAbrir} className="flex w-[44%] min-w-[166px] max-w-[230px] shrink-0 snap-start flex-col overflow-hidden rounded-[22px] bg-white text-left shadow-sm transition-transform active:scale-[0.98]">
+      {semFoto ? <span className="flex aspect-[4/3] w-full items-center justify-center bg-brand/10 text-brand"><KeyRound size={30} aria-hidden="true" /></span>
+        : <img src={v.foto} alt="" loading="lazy" onError={() => setSemFoto(true)} className="aspect-[4/3] w-full bg-gray-100 object-cover" />}
+      <span className="flex flex-1 flex-col p-3">
+        <span className="line-clamp-2 text-[14px] font-bold leading-snug text-gray-900">{v.nome}</span>
+        <span className="mt-0.5 text-[12px] text-gray-500">Você dirige</span>
+        <span className="mt-auto border-t border-gray-100 pt-2">{valor ? <><span className="block text-[11px] text-gray-500">{por}</span><strong className="text-[17px] font-bold leading-tight text-brand">{brl(valor)}</strong></> : <strong className="text-[14px] text-brand">Ver veículo</strong>}</span>
+      </span>
+    </button>
   )
 }
 

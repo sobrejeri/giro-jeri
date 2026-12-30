@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Car, Compass, Flame, Plus, Route as RouteIcon, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Car, Compass, Flame, KeyRound, Plus, Route as RouteIcon, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useServicosLigados } from '../../lib/servicosLigados'
 import { Chave } from './pecas'
@@ -18,16 +18,32 @@ function Linha({ t, detalhe, children }) {
 }
 
 // O que aparece na loja se decide na tela Serviços: aqui fica só o resumo.
-const TIPOS = [['passeios', 'Passeios', Compass], ['rotas', 'Rotas', RouteIcon], ['veiculos', 'Veículos', Car]]
-export function ServicosNaLoja({ personalizada, proprios }) {
+const TIPOS = [['passeios', 'Passeios', Compass], ['rotas', 'Translados', RouteIcon], ['veiculos', 'Veículos', Car]]
+const tile = 'flex min-w-0 flex-col gap-1 rounded-2xl bg-white/[0.07] p-3 active:bg-white/15'
+const noAr = (n) => (n ? `${n} ${n === 1 ? 'veículo' : 'veículos'} no ar` : 'Nenhum veículo no ar')
+
+/** Aluguel na loja: quantos veículos estão no ar e o caminho para marcar mais. `montando`: dentro da etapa da montagem. */
+export function AluguelNaLoja({ quantos, montando }) {
+  return <section className={montando ? '' : 'rounded-3xl bg-[#121214] p-3 text-white'} aria-label="Veículos para alugar">
+    <div className={montando ? '' : 'px-2 pb-3 pt-2'}>{!montando && <h2 className="text-[16px] font-bold leading-tight">A sua loja abre no aluguel</h2>}
+      <p className={'mt-1 text-[13px] leading-relaxed ' + (montando ? 'text-gray-600' : 'text-white/65')}>O cliente vê os veículos que você marcou em <strong className={montando ? 'text-gray-900' : 'text-white'}>Aluguel</strong>. Lá você preenche as regras (cidade, onde retira e horário) e diz quantos de cada tem.</p></div>
+    <Link to="/aluguel" className={'flex items-center gap-3 rounded-2xl p-3 text-white ' + (montando ? 'mt-3 bg-[#121214]' : 'bg-white/[0.07] active:bg-white/15')}>
+      <KeyRound size={20} className="shrink-0 text-brand" aria-hidden="true"/><span className="min-w-0 flex-1"><span className="block text-[14px] font-bold">{noAr(quantos)}</span><span className="block text-[12px] text-white/60">{quantos ? 'Mudar veículos, quantidade ou regras' : 'Marcar os meus veículos'}</span></span><ArrowRight size={16} aria-hidden="true"/></Link>
+  </section>
+}
+
+export function ServicosNaLoja({ personalizada, proprios, sem = [], alugueis = 0 }) {
   const { contagem, soFixos, carregando } = useServicosLigados({ porEstado: true })
+  // No Essencial, a loja mostra os passeios; quem só faz translado mostra os trechos.
+  const tipos = TIPOS.filter(([k]) => !(k === 'passeios' && sem.includes('tour')) && !(k === 'rotas' && sem.includes('transfer')) && (personalizada || k === 'passeios' || (k === 'rotas' && sem.includes('tour'))))
   return <section className="rounded-3xl bg-[#121214] p-3 text-white" aria-label="O que aparece na loja">
     <div className="px-2 pb-3 pt-2"><h2 className="text-[16px] font-bold leading-tight">O que aparece na loja</h2>
       <p className="mt-1 text-[13px] leading-relaxed text-white/65">Você escolhe em <strong className="text-white">Serviços</strong>: ligou lá, aparece na loja; desligou, sai e os pedidos dele no site da Turiva param de chegar.{soFixos && ' No plano Essencial, só os de valor fixo.'}{personalizada && ' O cliente vê os que atendem a cidade escolhida em “Saindo de”.'}</p></div>
-    <div className={'grid gap-2 ' + (personalizada ? 'grid-cols-3' : 'grid-cols-1')}>{TIPOS.filter(([k]) => personalizada || k === 'passeios').map(([k, nome, Ic]) =>
-      <Link key={k} to={'/servicos#' + k} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-white/[0.07] p-3 active:bg-white/15">
+    <div className={'grid gap-2 ' + ['', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-2 sm:grid-cols-4'][tipos.length + (alugueis > 0 ? 1 : 0)]}>{tipos.map(([k, nome, Ic]) =>
+      <Link key={k} to={'/servicos#' + k} className={tile}>
         <Ic size={18} className="text-brand" aria-hidden="true"/><span className="text-[13px] font-semibold">{nome}</span>
-        <span className="text-[12px] text-white/60">{carregando ? '…' : `${contagem[k][0]} de ${contagem[k][1]}`}</span></Link>)}</div>
+        <span className="text-[12px] text-white/60">{carregando ? '…' : `${contagem[k][0]} de ${contagem[k][1]}`}</span></Link>)}
+      {alugueis > 0 && <Link to="/aluguel" className={tile}><KeyRound size={18} className="text-brand" aria-hidden="true"/><span className="text-[13px] font-semibold">Aluguel</span><span className="text-[12px] text-white/60">{noAr(alugueis)}</span></Link>}</div>
     <Link to="/servicos" className="mt-2 flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand text-[14px] font-bold text-white">Escolher em Serviços<ArrowRight size={16} aria-hidden="true"/></Link>
     {proprios > 0 && <p className="px-2 pb-1 pt-3 text-[12px] text-white/60">{proprios === 1 ? 'Mais 1 passeio criado por você, que também aparece na loja.' : `Mais ${proprios} passeios criados por você, que também aparecem na loja.`}</p>}
   </section>

@@ -57,10 +57,10 @@ async function servicosDaAgencia(agencia, { comCotacao = false } = {}) {
   ]);
   const daqui = await filtrarRotasDaRegiao(supabase, { id: agencia, user_type: 'operator' }, rotas.filter((r) => !off.has(r.id)));
   // O que ela criou sob cotação segue sem valor: ela muda isso em Serviços.
-  const comValor = (x) => comCotacao || x.quote_only !== true;
+  const comValor = (x) => comCotacao || x.quote_only !== true, meus = (tipo, l) => (fora?.bloqueados.includes(tipo) ? [] : l.filter(comValor));
   return {
-    passeios: [...meusPasseios.filter(comValor), ...turiva.filter((t) => !semPasseio.has(t.id))],
-    rotas: [...minhasRotas.filter(comValor), ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))],
+    passeios: [...meus('tour', meusPasseios), ...turiva.filter((t) => !semPasseio.has(t.id))],
+    rotas: [...meus('transfer', minhasRotas), ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))],
   };
 }
 

@@ -4,6 +4,7 @@
 // agenda dela; nunca na loja de outra agência. O catálogo da Turiva não muda.
 import { supabase } from '../supabase.js';
 import { hojeFortaleza } from '../lib/mensalidade.js';
+import { bloqueiosDasAgencias } from './escolhas.js';
 import { agenciasSemCotacao, semTabela } from './mensalidade.js';
 import { precosProprios } from './precosAgencia.js';
 
@@ -77,10 +78,11 @@ export function rotasDoSite(rotas) {
   return ficam.filter((r) => !r.agencia || !daTuriva.has(chave(r))).sort((a, b) => semPreco(a) - semPreco(b));
 }
 
-// Esta agência recebe cotação do que ela criou, pelo site oficial?
-export async function respondeCotacao(dono) {
-  const [paradas, soFixos] = await Promise.all([agenciasParadas(), agenciasSemCotacao()]);
-  return !paradas.includes(dono) && !soFixos.includes(dono);
+// Esta agência recebe cotação do que ela criou, pelo site oficial? `tipo`: 'tour' ou
+// 'transfer', que a Turiva pode não ter liberado.
+export async function respondeCotacao(dono, tipo) {
+  const [paradas, soFixos, bloqueios] = await Promise.all([agenciasParadas(), agenciasSemCotacao(), bloqueiosDasAgencias([dono])]);
+  return !paradas.includes(dono) && !soFixos.includes(dono) && !bloqueios.get(dono)?.has(tipo);
 }
 
 // Listas de trabalho (vitrine da loja, admin, anúncios): só o catálogo da
@@ -188,8 +190,8 @@ export async function conferirCompra(itens, agenciaId = null, db = supabase, { o
     }
   }
   if (oficial && donos.size) {
-    const paradas = new Set(await agenciasParadas(db));
-    for (const dono of donos.values()) if (dono !== agenciaId && paradas.has(dono)) throw fora();
+    const [paradas, bloqueios] = await Promise.all([agenciasParadas(db), bloqueiosDasAgencias([...new Set(donos.values())], db)]);
+    for (const i of lista) { const dono = donos.get(i.service_id); if (dono && ((dono !== agenciaId && paradas.includes(dono)) || bloqueios.get(dono)?.has(i.service_type))) throw fora(); }
   }
   const veiculos = [...new Set(lista.flatMap((i) => (i.vehicles || []).map((v) => v.vehicle_id || v.vehicleId)).filter(Boolean))];
   if (veiculos.length) {

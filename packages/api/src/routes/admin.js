@@ -3608,6 +3608,7 @@ router.put('/operators/:operatorId/modals/:modalId', requireAdmin, async (req, r
       throw error;
     }
 
+    esquecerExclusivos(); // vale na hora, sem esperar os 30 segundos do que está guardado
     res.json(data);
   } catch (err) {
     if (err instanceof z.ZodError) {

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { supabase } from '../supabase.js';
 import { assinarCadastro, cadastroSchema, lerCadastro, paraAgencia, situacaoDoCadastro } from '../lib/cadastroAgencia.js';
 import { lerLoja } from '../lib/lojaAgencia.js';
+import { TIPOS_LIBERAVEIS } from '../lib/tiposLiberados.js';
 import { PACOTES, descontoAnual, diasGratis, emMeses, precoAnual, precoDoPacote } from '../lib/mensalidade.js';
 import { normalizeToE164 } from '../lib/phone.js';
 import { DIAS_PRIMEIRO_ACESSO, signResetToken } from '../lib/resetToken.js';
@@ -163,7 +164,7 @@ cadastroAdmin.get('/', rota(async (req, res) => {
   // Número que já é de outra conta: o admin vê antes de tentar aprovar.
   const donos = new Map(await Promise.all(data.filter((x) => EM_ABERTO.includes(x.status)).slice(0, 50).map(async (x) => [x.id, await donoDoNumero(x.phone_e164)])));
   const nome = new Map((regioes || []).map((x) => [x.id, x.name])), conta = new Map((contas.data || []).map((x) => [x.id, x]));
-  res.json({ available: true, aberto: abertoAgora, total: { pendente: p.count || 0, correcao: c.count || 0, aprovado: a.count || 0, recusado: r.count || 0 },
+  res.json({ available: true, escolhe_servicos: true, aberto: abertoAgora, total: { pendente: p.count || 0, correcao: c.count || 0, aprovado: a.count || 0, recusado: r.count || 0 },
     itens: data.map(({ revisado_por: _r, ...x }) => { const u = conta.get(x.user_id); return { ...x, regioes: (x.region_ids || []).map((i) => nome.get(i)).filter(Boolean), ...(donos.get(x.id) ? { numero_em_uso: donos.get(x.id) } : {}), ...(x.status === 'aprovado' ? { conta: u ? (u.password_reset_version || u.last_login_at ? 'ativa' : 'sem_senha') : 'apagada' } : {}) }; }) });
 }));
 
@@ -180,9 +181,11 @@ async function lerUm(id) {
   if (error) throw error;
   return data;
 }
-const aprovarSchema = z.object({ teste: z.object({ dias: z.number().int().min(1).max(366), pacote: z.enum(Object.keys(PACOTES)).nullable() }).strict().nullable() }).strict();
+const aprovarSchema = z.object({ teste: z.object({ dias: z.number().int().min(1).max(366), pacote: z.enum(Object.keys(PACOTES)).nullable() }).strict().nullable(),
+  // O que a agência não vai fazer (passeios, translados, aluguel). Pelo menos um fica.
+  bloqueados: z.array(z.enum(Object.keys(TIPOS_LIBERAVEIS))).max(2).optional() }).strict();
 cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
-  const { teste } = aprovarSchema.parse(req.body), agora = new Date().toISOString(), antes = await lerUm(req.params.id);
+  const { teste, bloqueados } = aprovarSchema.parse(req.body), agora = new Date().toISOString(), antes = await lerUm(req.params.id);
   if (!antes) return recusa(res, 404, 'Cadastro não encontrado.');
   // Reserva a aprovação antes de criar a conta: dois toques não criam duas. Se o
   // servidor cair no meio, dá para aprovar de novo depois de 2 minutos.
@@ -210,7 +213,7 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
     const whats = digitos(c.phone_e164);
     conta = await criarOperador({ perfil: { full_name: c.agencia, email: c.email, phone: c.phone_e164, document_number: c.document_number, document_type: c.document_type, region_ids: c.region_ids,
       ...(arrobaLivre ? { username: c.username } : {}), ...(foneLivre ? { phone_e164: c.phone_e164, phone_verified: true, phone_verified_at: c.enviado_em } : {}),
-      store_settings: { ...lerLoja({ whatsapp: /^\d{12,13}$/.test(whats) ? whats : null, instagram: c.instagram }), active: false } } });
+      store_settings: { ...lerLoja({ whatsapp: /^\d{12,13}$/.test(whats) ? whats : null, instagram: c.instagram, servicos_bloqueados: bloqueados }), active: false } } });
     const { error: eV } = await supabase.from('agencia_cadastros').update({ user_id: conta.id }).eq('id', c.id);
     if (eV) throw eV;
   } catch (e) { if (!conta) await devolver(); throw e; }
@@ -226,7 +229,7 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
   const token = signResetToken(conta.id, 0, DIAS_PRIMEIRO_ACESSO * 1440);
   const envio = await avisar('aprovado', c, { token, dias: DIAS_PRIMEIRO_ACESSO, gratis });
   if (!envio.sent) avisos.push('O WhatsApp não saiu. Copie o link e envie para a agência.');
-  await anotar(req, c.id, 'aprovado', { user_id: conta.id, teste });
+  await anotar(req, c.id, 'aprovado', { user_id: conta.id, teste, ...(bloqueados?.length ? { bloqueados } : {}) });
   res.json({ ok: true, user_id: conta.id, link: linkSenhaPainel(token), avisos });
 }));
 

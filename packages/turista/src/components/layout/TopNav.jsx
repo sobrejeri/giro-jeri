@@ -10,13 +10,14 @@ import { rolarAteAncora } from '../../lib/ancora'
 import { api } from '../../lib/api'
 import { MapPin, LogOut, User, ChevronDown, Home, Compass, Car, Calendar, Info, Menu, ParkingSquare, BookOpen, KeyRound } from 'lucide-react'
 import { useAlugueis } from '../../lib/useAlugueis'
+import { useTelas } from '../../lib/useTelas'
 import SeloDaLoja from '../SeloDaLoja'
 import NotificationBell from '../NotificationBell'
 
 export default function TopNav({ collapsed, onToggle }) {
   const taxaAdmin = useTaxaJeriAdmin()
   const thirdService = terceiraAba(taxaAdmin)
-  const { veiculos: alugueis } = useAlugueis()
+  const { veiculos: alugueis } = useAlugueis(), telas = useTelas()
   const { user, token, logout } = useAuth()
   const { region, openPicker } = useRegion()
   const { t } = useTranslation()
@@ -40,11 +41,11 @@ export default function TopNav({ collapsed, onToggle }) {
   }
 
   const links = [
-    { to: '/', label: t('nav.home', 'Início'), icon: Home, end: true },
-    { to: '/passeios', label: t('nav.tours'), icon: Compass },
-    { to: '/transfers', label: t('nav.transfers'), icon: Car },
-    ...(alugueis.length ? [{ to: '/aluguel', label: t('aluguelPg.aba'), icon: KeyRound }] : []),
-    { to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:ParkingSquare },
+    // Loja sem passeios abre direto no que a agência presta: não tem a página de início.
+    ...(telas.passeios ? [{ to: '/', label: t('nav.home', 'Início'), icon: Home, end: true }, { to: '/passeios', label: t('nav.tours'), icon: Compass }] : []),
+    ...(telas.transfers ? [{ to: '/transfers', label: t('nav.transfers'), icon: Car }] : []),
+    ...(telas.aluguel ?? alugueis.length > 0 ? [{ to: '/aluguel', label: t('aluguelPg.aba'), icon: KeyRound }] : []),
+    ...(telas.vagas ? [{ to: thirdService, label: taxaAdmin?t('taxaJeri.title'):'Estacionamento', icon: taxaAdmin?TaxaTicket:ParkingSquare }] : []),
     { to: '/eventos', label: t('nav.discoverVillage'), icon: BookOpen },
     ...(token ? [
       { to: '/minhas-reservas', label: t('nav.bookings'), icon: Calendar },
@@ -61,7 +62,7 @@ export default function TopNav({ collapsed, onToggle }) {
           <img src={logoDaMarca()} alt="" className="w-9 h-9 rounded-xl shrink-0" />
           <span className="turiva-sidebar-label min-w-0">
             <span className="block font-giro font-bold text-lg tracking-wide leading-tight">{nomeDaMarca('TURIVA')}<SeloDaLoja /></span>
-            <span className="block text-[10px] text-gray-500 whitespace-nowrap">Passeios &amp; Transfers</span>
+            <span className="block text-[10px] text-gray-500 whitespace-nowrap">{telas.linha}</span>
           </span>
         </Link>
         <nav className="turiva-side-nav" aria-label="Navegação principal">
@@ -71,9 +72,9 @@ export default function TopNav({ collapsed, onToggle }) {
               <span className="turiva-sidebar-label">{label}</span>
             </NavLink>
           ))}
-          <a href={linkInterno('#sobre')} onClick={irParaSobre} className="turiva-side-link" title={t('nav.about')} aria-label={t('nav.about')}>
+          {telas.passeios && <a href={linkInterno('#sobre')} onClick={irParaSobre} className="turiva-side-link" title={t('nav.about')} aria-label={t('nav.about')}>
             <Info size={20} strokeWidth={1.8} className="shrink-0" /><span className="turiva-sidebar-label">{t('nav.about')}</span>
-          </a>
+          </a>}
         </nav>
         <div className="turiva-sidebar-dunes" aria-hidden="true" />
       </aside>
@@ -96,7 +97,7 @@ export default function TopNav({ collapsed, onToggle }) {
             <button onClick={handleLogout} aria-label={t('nav.logout')} title={t('nav.logout')} className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"><LogOut size={17} /></button>
           </> : <>
             <Link to="/login" className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-gray-700 h-9 px-3 border border-gray-200 rounded-lg hover:bg-gray-50"><User size={16} /> {t('nav.login')}</Link>
-            <Link to="/passeios" className="inline-flex items-center whitespace-nowrap h-9 px-4 bg-brand text-white text-sm font-semibold rounded-lg hover:bg-brand-600">{t('nav.bookNow')}</Link>
+            <Link to={telas.inicio} className="inline-flex items-center whitespace-nowrap h-9 px-4 bg-brand text-white text-sm font-semibold rounded-lg hover:bg-brand-600">{t('nav.bookNow')}</Link>
           </>}
         </div>
       </div>

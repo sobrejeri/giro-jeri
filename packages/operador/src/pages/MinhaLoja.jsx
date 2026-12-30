@@ -8,7 +8,7 @@ import { PageSpinner } from '../components/ui/Spinner'
 import ResultadosLoja from '../components/ResultadosLoja'
 import MeusServicos from '../components/MeusServicos'
 import { ConvitePersonalizada } from '../components/Mensalidade'
-import PasseiosDaLoja, { ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
+import PasseiosDaLoja, { AluguelNaLoja, ServicosNaLoja } from '../components/loja/PasseiosDaLoja'
 import RegioesAtendimento from '../components/RegioesAtendimento'
 import ServicosTuriva, { EscolhaDosServicos } from '../components/catalogo/ServicosTuriva'
 import { regioesDoCatalogo } from '../lib/configuracaoCatalogo'
@@ -34,7 +34,7 @@ const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || ''), sinal_loja: 
 // novos ficam escondidos e não são enviados).
 const corpoDe = (f, completo, sinal) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
   ...(completo ? { nome: f.nome || '' } : {}), ...(!sinal?.completo ? {} : sinal.livre ? { sinal_loja: lerSinal(f.sinal_loja).pct ?? null } : { sinal_pct: f.sinal_pct }) })
-const FROTA = 6 // posição da etapa "Frota e serviços opcionais" na montagem
+const FROTA = 6 // posição da etapa "Frota e serviços opcionais" na montagem (ou "Veículos para alugar")
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
 export default function MinhaLoja() {
@@ -192,12 +192,16 @@ export default function MinhaLoja() {
   // Quem decide o que aparece é a tela Serviços (`na_loja` vem do servidor).
   const porServicos = data.por_servicos === true
   const passeiosNaLoja = porServicos ? (data.catalog || []).filter(t => t.na_loja).length + proprios.length : (data.store.tour_ids || (personalizada ? data.catalog || [] : []).map(t => t.id)).filter(id => (data.catalog || []).some(t => t.id === id)).length + proprios.length
-  const rotasNaLoja=personalizada?Number(data.rotas_na_loja||0):0
-  const temServico=passeiosNaLoja>0||rotasNaLoja>0
+  // O que a Turiva liberou: a loja, as etapas e os textos falam só disso.
+  const sem = data.store.servicos_bloqueados || [], semPasseio = sem.includes('tour'), soAluga = semPasseio && sem.includes('transfer')
+  const comRotas = !sem.includes('transfer') && (personalizada || semPasseio), alugueisNaLoja = Number(data.alugueis_na_loja || 0)
+  const rotasNaLoja = comRotas ? Number(data.rotas_na_loja || 0) : 0
+  const temServico=passeiosNaLoja>0||rotasNaLoja>0||alugueisNaLoja>0
+  const vende = [!semPasseio && 'Passeios', comRotas && 'translados'].filter(Boolean).join(' ou ').replace(/^t/, 'T')
   const passos = [
     [zapOk, 'WhatsApp da agência', 'por onde o cliente fala com você', 'contato'],
     ...(perfil ? [[!!perfil.profile_photo_url, 'Logo', 'a marca da sua agência', 'visual']] : []),
-    [temServico, personalizada?'Passeios ou translados na loja':'Passeios na loja', porServicos ? 'ligue em Serviços o que você vende' : 'escolha o que você vende', 'passeios'],
+    [temServico, soAluga ? 'Veículos para alugar' : vende + ' na loja', soAluga ? 'marque em Aluguel o que você tem' : porServicos ? 'ligue em Serviços o que você vende' : 'escolha o que você vende', 'passeios'],
     [!!(form.bio || '').trim(), 'Descrição', personalizada ? 'aparece ao enviar o link' : 'conte o que você faz', 'visual'],
     [!!capaAtual, 'Foto de capa', 'deixa a loja com a sua cara', 'visual'],
   ]
@@ -207,7 +211,7 @@ export default function MinhaLoja() {
   // `previa` (servidor novo): o que ficou de fora em Serviços, para a prévia não
   // mostrar o que a agência ainda não ligou.
   const rascunho = { ...salvo, ...data.previa, ...corpo(), sinal_pct: sinalAtual(data.sinal, form), instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
-  const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ...(data.sinal && personalizada ? [['pagamento', 'Pagamento']] : []), ['resultados', 'Resultados']]
+  const abas = [['visual', 'Visual'], ['passeios', soAluga ? 'Aluguel' : porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ...(data.sinal && personalizada ? [['pagamento', 'Pagamento']] : []), ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
   const dicaCapa = personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'
@@ -239,7 +243,7 @@ export default function MinhaLoja() {
     {completo && data.cover_url && !capa && <button type="button" disabled={enviarCapa.isPending} onClick={() => { if (window.confirm('Remover a foto de capa? Ela também sai do seu perfil.')) enviarCapa.mutate(null) }} className="inline-flex h-10 items-center gap-2 text-sm font-semibold text-red-600"><Trash2 size={15} aria-hidden="true"/>Remover capa</button>}
   </>
   const camposDescricao = <>
-    <Texto rotulo="Sobre a agência" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder="Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região."/>
+    <Texto rotulo="Sobre a agência" valor={form.bio} onChange={v => set('bio', v)} max={280} linhas={4} placeholder={soAluga ? 'Ex.: Quadriciclos e motos para alugar, com retirada no centro da vila.' : 'Ex.: Passeios de buggy e 4x4 por Jeri e lagoas, com guias da região.'}/>
   </>
   const camposContato = <>
     <label className="block text-sm font-semibold text-gray-700">WhatsApp da agência <span className="text-red-600">*</span>
@@ -250,7 +254,7 @@ export default function MinhaLoja() {
     <Texto rotulo="Instagram" valor={form.instagram} onChange={v => set('instagram', v)} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="@suaagencia"/>
     <Texto rotulo="Cidade" valor={form.city} onChange={v => set('city', v)} max={60} placeholder="Jijoca de Jericoacoara"/>
   </>
-  const listaPasseios = (!porServicos || !personalizada) && <PasseiosDaLoja escolher={!porServicos} catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
+  const listaPasseios = !semPasseio && (!porServicos || !personalizada) && <PasseiosDaLoja escolher={!porServicos} catalogo={data.catalog || []} proprios={proprios} loja={data.store} completo={completo} personalizada={personalizada} salvando={vitrine.isPending} onChange={c => vitrine.mutate(c)}/>
   const criarServicos = catalogo.data?.available ? <Link to="/servicos" className="flex items-center gap-3 rounded-2xl bg-[#121214] p-4 text-white">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10"><PackagePlus size={19} aria-hidden="true"/></span>
             <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">Criar os meus serviços</span><span className="block text-[12px] text-white/60">Passeios, translados, veículos, temporadas e cupons da sua agência</span></span>
@@ -258,21 +262,26 @@ export default function MinhaLoja() {
           </Link> : catalogo.isLoading ? null : <MeusServicos/>
 
   // Montagem em etapas: só conta o que já está salvo.
-  const plural = passeiosNaLoja === 1 ? '1 passeio' : `${passeiosNaLoja} passeios`
+  const conta = (n, um) => `${n} ${um}${n === 1 ? '' : 's'}`
   const logoOk = !!perfil?.profile_photo_url || semPerfil
   const frotaOk = data.store.frota_conferida === true
+  // Vindo da tela Aluguel, o número muda sozinho: quem só aluga não tem frota nem passeios para ligar.
+  const conferida = data.em_ordem ? data.store.servicos_conferidos === true : true
   // Servidor sem `em_ordem` ainda não guarda a confirmação dos serviços.
-  const servicosOk = frotaOk && temServico && (data.em_ordem ? data.store.servicos_conferidos === true : true)
+  const servicosOk = frotaOk && temServico && conferida
   const etapas = [
     { titulo: 'Contato', feita: !!data.store.whatsapp, ok: zapOk, falta: 'Informe o WhatsApp da agência com DDD.', resumo: mascara(data.store.whatsapp || ''), conteudo: camposContato },
     { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
     { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.estados.join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
+    ...(soAluga ? [{ titulo: 'Veículos para alugar', feita: alugueisNaLoja > 0 && conferida, ok: alugueisNaLoja > 0 && !zerar.isPending, falta: 'Marque pelo menos um veículo em Aluguel para continuar.', resumo: conta(alugueisNaLoja, 'veículo'),
+      conteudo: naFrota && !zerar.isError ? <PageSpinner/> : <AluguelNaLoja montando quantos={alugueisNaLoja}/> }] : [
     { titulo: 'Frota e serviços opcionais', feita: frotaOk, ok: frotaPronta && !naFrota, falta: 'Ligue uma modalidade e marque pelo menos um veículo para continuar.', resumo: 'Frota conferida',
       conteudo: zerar.isError ? <div className="rounded-xl bg-red-50 p-4"><p role="alert" className="text-sm font-semibold text-red-700">Não foi possível abrir a escolha da frota.</p><button type="button" onClick={() => zerar.mutate()} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>
         : naFrota ? <PageSpinner/> : <ServicosTuriva somenteFrota onPronto={setFrotaPronta}/> },
-    { titulo: personalizada?'Passeios e translados':'Passeios', feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? (personalizada?'Ligue pelo menos um passeio ou translado compatível para continuar.':'Ligue pelo menos um passeio em Serviços para continuar.') : 'Ative pelo menos um passeio para continuar.', resumo: plural+(personalizada?' · '+rotasNaLoja+' translados':''), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<EscolhaDosServicos/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+    { titulo: vende.replace(' ou ', ' e '), feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? `Ligue pelo menos um ${[!semPasseio && 'passeio', comRotas && 'translado'].filter(Boolean).join(' ou ')} para continuar.` : 'Ative pelo menos um passeio para continuar.', resumo: [!semPasseio && conta(passeiosNaLoja, 'passeio'), comRotas && conta(rotasNaLoja, 'translado')].filter(Boolean).join(' · '), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<EscolhaDosServicos sem={comRotas ? sem : [...sem, 'transfer']}/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+    ]),
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
   const seguinte = n => { const i = etapas.findIndex((e, k) => k + 1 !== n && !e.feita); return i < 0 ? etapas.length + 1 : i + 1 }
@@ -285,7 +294,7 @@ export default function MinhaLoja() {
   function continuar(n) {
     // Frota e serviços: salvar é a confirmação da agência. A frota muda o que entra
     // na loja, então os números são lidos de novo antes de seguir.
-    const confirma = n === FROTA && frotaPronta ? { frota_conferida: true } : n === FROTA + 1 && data.em_ordem ? { servicos_conferidos: true } : null
+    const confirma = soAluga && n === FROTA ? { servicos_conferidos: true } : n === FROTA && frotaPronta ? { frota_conferida: true } : n === FROTA + 1 && data.em_ordem ? { servicos_conferidos: true } : null
     if (confirma) return salvar.mutate({ ...corpo(), ...confirma }, { onSuccess: async () => { if (n === FROTA) await refetch(); setEtapa(seguinte(n)) } })
     if (!zapOk) return pedirZap()
     if (!pendente) return setEtapa(seguinte(n))
@@ -296,7 +305,7 @@ export default function MinhaLoja() {
 
   return <div className="mx-auto max-w-5xl lg:max-w-none">
     <div className="mb-5 hidden lg:block">
-      <p className="text-sm text-gray-500">Uma página da sua agência para divulgar no Instagram e no WhatsApp. {personalizada ? 'O cliente reserva e paga como no site da Turiva, e tudo vai direto para você.' : 'O cliente escolhe o passeio e pede a cotação direto no seu WhatsApp.'}</p></div>
+      <p className="text-sm text-gray-500">Uma página da sua agência para divulgar no Instagram e no WhatsApp. {personalizada ? 'O cliente reserva e paga como no site da Turiva, e tudo vai direto para você.' : `O cliente escolhe o ${soAluga ? 'veículo' : 'serviço'} e fala direto no seu WhatsApp.`}</p></div>
 
     {/* grid-cols-1: sem ele, no celular a coluna crescia até caber o nome mais
         comprido dos serviços e a tela saía cortada. */}
@@ -354,13 +363,15 @@ export default function MinhaLoja() {
             {camposContato}
           </Bloco>}
 
-          {aba === 'pagamento' && <SinalDaLoja sinal={data.sinal} form={form} onMudar={set}/>}
+          {aba === 'pagamento' && <SinalDaLoja sinal={data.sinal} form={form} onMudar={set} soAluga={soAluga}/>}
         </form>
 
         {aba === 'passeios' && <>
-          {porServicos && <ServicosNaLoja personalizada={personalizada} proprios={proprios.length}/>}
-          {listaPasseios}
-          {criarServicos}
+          {soAluga ? <AluguelNaLoja quantos={alugueisNaLoja}/> : <>
+            {porServicos && <ServicosNaLoja personalizada={personalizada} proprios={proprios.length} sem={sem} alugueis={alugueisNaLoja}/>}
+            {listaPasseios}
+            {criarServicos}
+          </>}
         </>}
         {aba === 'resultados' && <ResultadosLoja personalizada={personalizada}/>}
         </div>

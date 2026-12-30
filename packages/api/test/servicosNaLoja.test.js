@@ -33,8 +33,8 @@ const naLoja = async (id, opcoes) => (await passeiosDaLoja(id, opcoes)).filter((
 
 test('fora da loja: o que foi desligado em Serviços e o veículo restrito sem liberação', async () => {
   // Sem nenhum veículo com valor: no Completo o passeio fica, sob cotação ('c' está desligado em Serviços).
-  assert.deepEqual(await foraDaLoja('ag', banco()), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: ['a', 'c', 'd'], soCotacao: ['a', 'c', 'd'], fixados: {} })
-  assert.deepEqual(await foraDaLoja('ag-fixo', banco({ pacote: 'essencial' })), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: [], soCotacao: [], fixados: {} })
+  assert.deepEqual(await foraDaLoja('ag', banco()), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: ['a', 'c', 'd'], soCotacao: ['a', 'c', 'd'], fixados: {}, bloqueados: [] })
+  assert.deepEqual(await foraDaLoja('ag-fixo', banco({ pacote: 'essencial' })), { passeios: ['c'], rotas: ['r1'], veiculos: ['buggy', 'heli'], doMeio: [], comCotacao: [], soCotacao: [], fixados: {}, bloqueados: [] })
   assert.equal(await foraDaLoja('ag', banco({ erros: { operator_service_preferences: true } })), null)
 })
 test('passeios da loja: sem linha = ligado; a ordem salva só arruma, não esconde', async () => {

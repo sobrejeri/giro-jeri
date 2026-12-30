@@ -1,9 +1,12 @@
-import { Component, useEffect, useRef, useState } from 'react'
+import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Store, Megaphone, Sparkles, CalendarCheck, User } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useTelas } from '../../lib/useTelas'
 import Tours from '../../pages/Tours'
+import Transfers from '../../pages/Transfers'
+import Aluguel from '../../pages/Aluguel'
 import Affiliate from '../../pages/Affiliate'
 import Feed from '../../pages/Feed'
 import Bookings from '../../pages/Bookings'
@@ -17,14 +20,17 @@ import Profile from '../../pages/Profile'
 // Turista: Lojinha · Afiliado · Descubra · Reservas · Perfil.
 // Criador (admin/operador): Lojinha · Descubra · Reservas · Perfil (o botão
 // "Publicar" é uma ação, não uma tela, então fica fora do arrasto).
-const TOURIST = ['/passeios', '/afiliado', '/eventos', '/minhas-reservas', '/perfil']
-const CREATOR = ['/passeios', '/eventos', '/minhas-reservas', '/perfil']
+// A Lojinha abre em `inicio`: Passeios no site oficial; na loja, o que a agência presta.
+const TOURIST = ['/afiliado', '/eventos', '/minhas-reservas', '/perfil']
+const CREATOR = ['/eventos', '/minhas-reservas', '/perfil']
 
 // Componente de cada aba (para desenhar a vizinha durante o arrasto), se exige
 // login, e o rótulo/ícone do painel de reserva (usado quando a vizinha exige
 // login e o visitante está deslogado, ou se algo falhar ao pré-desenhar).
 const META = {
   '/passeios':        { Comp: Tours,     auth: false, label: 'Lojinha',  Icon: Store },
+  '/transfers':       { Comp: Transfers, auth: false, label: 'Lojinha',  Icon: Store },
+  '/aluguel':         { Comp: Aluguel,   auth: false, label: 'Lojinha',  Icon: Store },
   '/afiliado':        { Comp: Affiliate, auth: true,  label: 'Afiliado', Icon: Megaphone },
   '/eventos':         { Comp: Feed,      auth: false, label: 'Descubra', Icon: Sparkles },
   '/minhas-reservas': { Comp: Bookings,  auth: true,  label: 'Reservas', Icon: CalendarCheck },
@@ -60,7 +66,8 @@ export default function SwipeTabs({ children }) {
   const { pathname } = useLocation()
   const { user, token } = useAuth()
   const isCreator = user?.user_type === 'admin' || user?.user_type === 'operator'
-  const TABS = isCreator ? CREATOR : TOURIST
+  const { inicio } = useTelas()
+  const TABS = useMemo(() => [inicio, ...(isCreator ? CREATOR : TOURIST)], [inicio, isCreator])
 
   const wrapRef = useRef(null)
   const [dx, setDx]       = useState(0)

@@ -19,7 +19,7 @@ test('Translados (celular) usa o cabeçalho laranja, o cartão de cidade e as ab
   assert.match(transfers, /className="t2026-location [^"]*"/)
   assert.match(transfers, /onClick=\{openPicker\}/, 'o cartão troca a cidade, como a faixa antiga')
   assert.match(transfers, /<AbasDaLojinha atual="transfers" \/>/)
-  assert.match(abasDaLojinha, /<div className="t2026-tabs [^"]*" data-taxa=\{taxa \|\| comAluguel \? 'sim' : undefined\}/)
+  assert.match(abasDaLojinha, /<div className="t2026-tabs [^"]*" data-taxa=\{\(taxa && telas\.vagas\) \|\| comAluguel \? 'sim' : undefined\}/)
   assert.match(css, /\.t2026-tabs\[data-taxa\] > button \{\s*flex: 1 1 auto;/, 'cada aba ocupa o que o nome pede')
   assert.match(abasDaLojinha, /taxa \? TaxaTicket : ParkingSquare/)
   assert.match(abasDaLojinha, /<Icone size=\{15\} className="shrink-0"/)
@@ -32,7 +32,7 @@ test('a aba ativa é a da tela atual (não mais "a primeira")', () => {
   assert.doesNotMatch(css, /\.t2026-tabs > button:first-child/)
   assert.match(abasDaLojinha, /aria-current=\{id === atual \? 'page' : undefined\}/)
   // O rótulo vem do i18n (Translados / Transfers / Traslados).
-  assert.match(abasDaLojinha, /\['transfers', '\/transfers', Car, t\('estacionamentoPg\.list\.tabTransfers'\)\]/, 'em Translados quem fica laranja é Translados')
+  assert.match(abasDaLojinha, /telas\.transfers && \['transfers', '\/transfers', Car, t\('estacionamentoPg\.list\.tabTransfers'\)\]/, 'em Translados quem fica laranja é Translados')
 })
 
 test('o ícone do "Translado personalizado" não encolhe até virar um ponto', () => {
@@ -53,8 +53,9 @@ test('no celular a faixa "Saindo de" sai (o cartão a substitui) e no PC a cidad
 test('barra inferior: Lojinha acesa em Translados e Descubra em laranja, como na Lojinha', () => {
   const nav = ler('../../turista/src/components/layout/BottomNav.jsx')
   // A lista pode crescer com as outras abas da Lojinha (ex.: Vagas).
-  assert.match(nav, /label: 'Lojinha', tambem: \[[^\]]*'\/transfers'[^\]]*\]/)
-  assert.match(nav, /<Aba to="\/passeios" icon=\{Store\} label="Lojinha" tambem=\{\[[^\]]*'\/transfers'[^\]]*\]\} \/>/)
+  assert.match(nav, /const LOJINHA = \[[^\]]*'\/transfers'[^\]]*\]/)
+  assert.match(nav, /label: 'Lojinha', tambem: LOJINHA/)
+  assert.match(nav, /<Aba to=\{inicio\} icon=\{Store\} label="Lojinha" tambem=\{LOJINHA\} \/>/)
   assert.match(nav, /tambem\.some\(\(p\) => pathname\.startsWith\(p\)\)/)
   assert.match(nav, /const turivaVisualPreview = [^\n]*\n?[^\n]*pathname === '\/transfers'/)
 })

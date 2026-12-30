@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Car, ChevronLeft, ChevronRight, KeyRound, MapPin, ShoppingCart } from 'lucide-react'
 import AbasDaLojinha from '../components/AbasDaLojinha'
+import ApresentacaoDaLoja from '../components/ApresentacaoDaLoja'
 import BuscaAluguel, { buscaInicial, guardarBusca } from '../components/BuscaAluguel'
 import FalhaAoCarregar from '../components/FalhaAoCarregar'
 import HeaderLanguagePicker from '../components/HeaderLanguagePicker'
@@ -15,6 +16,8 @@ import { logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { setSEO } from '../lib/seo'
 import { reais } from '../lib/sinal'
 import { useAlugueis, useAlugueisLivres } from '../lib/useAlugueis'
+import { useTelas } from '../lib/useTelas'
+import { soAluguel } from '../loja/cotacao'
 import './ToursVisual2026.css'
 
 /** Lugares, câmbio e habilitação, em etiquetas. */
@@ -67,7 +70,7 @@ function CarrosselDoTipo({ tipo, lista, cartao }) {
 }
 
 export default function Aluguel() {
-  const { t } = useTranslation(), navigate = useNavigate(), { region, openPicker } = useRegion(), { count } = useCart()
+  const { t } = useTranslation(), navigate = useNavigate(), { region, openPicker } = useRegion(), { count } = useCart(), telas = useTelas()
   // A lista da cidade diz o que existe (horários e jeitos de alugar); a outra, o que está livre no período.
   const { veiculos, isLoading, isError, refetch, isFetching } = useAlugueis(), [tipo, setTipo] = useState(null), [quando, setQuando] = useState(buscaInicial)
   const busca = useAlugueisLivres(quando), livres = busca.veiculos, mudar = (x) => { setQuando(x); guardarBusca(x) }
@@ -88,28 +91,31 @@ export default function Aluguel() {
             <img src={logoDaMarca()} alt="" className="h-10 w-10 shrink-0 rounded-2xl" />
             <div className="min-w-0 leading-none">
               <p className="font-giro text-[19px] font-bold leading-none tracking-[0.02em] text-gray-900">{nomeDaMarca('TURIVA')}<SeloDaLoja /></p>
-              <p className="mt-1 text-[11.5px] leading-none text-gray-500">Passeios &amp; Transfers</p>
+              <p className="mt-1 text-[11.5px] leading-none text-gray-500">{telas.linha}</p>
             </div>
           </div>
           <div className="absolute right-0 flex items-center gap-2">
             <NotificationBell />
-            <button type="button" onClick={() => navigate('/carrinho')} aria-label={t('toursPg.cartAria')} className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition-transform active:scale-95">
+            {/* O aluguel não passa pelo carrinho: na loja que só aluga, ele não aparece. */}
+            {(telas.passeios || telas.transfers) && <button type="button" onClick={() => navigate('/carrinho')} aria-label={t('toursPg.cartAria')} className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600 transition-transform active:scale-95">
               <ShoppingCart size={16} />
               {count > 0 && <span className="absolute -right-1 -top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{count}</span>}
-            </button>
+            </button>}
           </div>
         </div>
         <HeaderLanguagePicker />
       </div>
-      <button type="button" onClick={openPicker} aria-label={t('homePg.changeLeavingFrom')}
+      {/* A loja que só aluga entrega em um lugar só: a cidade não muda nada aqui. */}
+      {!soAluguel() && <button type="button" onClick={openPicker} aria-label={t('homePg.changeLeavingFrom')}
         className="t2026-location relative z-10 mx-4 -mt-5 flex w-[calc(100%-2rem)] items-center gap-3 rounded-[18px] bg-white px-4 py-3 text-left shadow-md lg:hidden">
         <MapPin size={19} className="shrink-0 text-brand" />
         <span className="min-w-0 flex-1 truncate text-[13px] text-gray-500">{t('homePg.leavingFrom')}: <strong className="ml-1 text-[15px] text-gray-900">{region?.name || 'Jericoacoara'}</strong></span>
         <ChevronRight size={18} className="shrink-0 text-gray-500" />
-      </button>
+      </button>}
 
       <main className="t2026-content space-y-4 px-4 pb-10 pt-4 lg:px-8 lg:pt-8">
-        <div className="lg:hidden"><AbasDaLojinha atual="aluguel" /></div>
+        {telas.daLoja && telas.inicio === '/aluguel' && <ApresentacaoDaLoja />}
+        <div className="empty:hidden lg:hidden"><AbasDaLojinha atual="aluguel" /></div>
         <div>
           <h1 className="text-[22px] font-bold leading-tight text-gray-900 lg:text-[28px]">{t('aluguelPg.titulo')}</h1>
           <p className="mt-1 text-[14px] text-gray-600 lg:text-[15px]">{t('aluguelPg.sub')}</p>

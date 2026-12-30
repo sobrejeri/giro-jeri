@@ -24,7 +24,9 @@ import { authenticate } from '../middleware/auth.js';
 import { CNHS, MAX_DIAS, MAX_HORAS, TIPOS_ALUGUEL, livresNoPeriodo, problemaDoCondutor } from '../lib/aluguel.js';
 import { SEM_SQL, aceitarAluguel, aceitarTermo, agendaAluguel, catalogoDoAdmin, detalheAluguel, falha, gravarTermo, painelAluguel, pedirAluguel, semAluguel, vitrineAluguel } from '../services/aluguel.js';
 import { ehAluguel } from '../lib/tipoServico.js';
+import { TIPO_BLOQUEADO } from '../lib/tiposLiberados.js';
 import { escolheSinal, sinalLivre } from '../services/sinal.js';
+import { tipoBloqueado } from '../services/escolhas.js';
 import { avisarDevolucao, avisarEntrega } from '../services/avisosAluguel.js';
 import { esquecerRegioesComServico } from '../services/regioesComServico.js';
 import { avisarAdmins, enviarFoto, regioesDaAgencia } from './agencyServices.js';
@@ -75,7 +77,13 @@ aluguelDaAgencia.use((req, res, next) => (req.user.user_type === 'operator' ? ne
   : req.method === 'GET' ? res.json({ disponivel: false }) : res.status(409).json({ error: 'Entre com a conta da agência para cuidar dos aluguéis.' })));
 
 aluguelDaAgencia.get('/', rota(async (req, res) => {
-  try { res.json({ disponivel: true, ...await painelAluguel(req.user.id) }); }
+  try {
+    const p = await painelAluguel(req.user.id);
+    if (!await tipoBloqueado(req.user.id, 'rental')) return res.json({ disponivel: true, ...p });
+    // Bloqueado no Admin: a tela só fica para concluir o que já estava em andamento.
+    const emAberto = p.pedidos.length > 0 || p.reservas.some((r) => !r.devolvido_em);
+    res.json(emAberto ? { disponivel: true, bloqueado: true, ...p, veiculos: p.veiculos.filter((v) => v.frota_id) } : { disponivel: false, bloqueado: true });
+  }
   catch (e) { if (semAluguel(e)) return res.json({ disponivel: false }); throw e; }
 }));
 
@@ -94,7 +102,9 @@ const regrasSchema = z.object({
   region_id: uuid, local_texto: z.string().trim().min(3, 'Diga onde o cliente retira o veículo').max(200), lat: z.number().min(-90).max(90).nullish(), lng: z.number().min(-180).max(180).nullish(),
   abre: hora, fecha: hora, antecedencia_min: z.number().int().min(60, 'A antecedência mínima é de 1 hora').max(10080), intervalo_min: z.number().int().min(0).max(1440),
 }).refine((r) => r.abre < r.fecha, 'O horário de abrir precisa ser antes do de fechar');
-aluguelDaAgencia.put('/regras', rota(async (req, res) => {
+// Sem a liberação da Turiva, ela só conclui os aluguéis que já aceitou.
+const liberado = rota(async (req, _res, next) => { if (await tipoBloqueado(req.user.id, 'rental')) throw falha(403, TIPO_BLOQUEADO); next(); });
+aluguelDaAgencia.put('/regras', liberado, rota(async (req, res) => {
   const r = regrasSchema.parse(req.body || {});
   if (!(await regioesDaAgencia(req.user.id)).includes(r.region_id)) throw falha(409, 'Escolha uma cidade que a sua agência atende. As cidades ficam em Meu Perfil.');
   const l = await um(supabase.from('aluguel_agencias').upsert({ ...r, operator_id: req.user.id, atualizado_em: new Date().toISOString() }).select('*').single());
@@ -110,7 +120,7 @@ async function gravarSinal(agencia, id, pct) {
     : supabase.from('agencia_sinais').upsert({ ...linha, sinal_pct: pct, updated_at: new Date().toISOString() }, { onConflict: 'operator_id,service_type,service_id' }).select('service_id'));
 }
 const tenho = z.object({ ativo: z.boolean(), quantidade: z.number().int().min(1, 'Informe quantos você tem').max(500), sinal_pct: z.number().min(1).max(100).nullish() });
-aluguelDaAgencia.put('/veiculos/:id', rota(async (req, res) => {
+aluguelDaAgencia.put('/veiculos/:id', liberado, rota(async (req, res) => {
   const d = tenho.parse(req.body || {}), modelo_id = uuid.parse(req.params.id);
   const m = await um(supabase.from('aluguel_modelos').select('id, is_active, arquivado_em').eq('id', modelo_id).maybeSingle());
   if (!m || (d.ativo && (!m.is_active || m.arquivado_em))) throw falha(404, 'Este modelo não está mais no catálogo da Turiva.');
@@ -119,7 +129,7 @@ aluguelDaAgencia.put('/veiculos/:id', rota(async (req, res) => {
   esquecerRegioesComServico();
   res.json(f);
 }));
-aluguelDaAgencia.post('/sugestoes', rota(async (req, res) => {
+aluguelDaAgencia.post('/sugestoes', liberado, rota(async (req, res) => {
   const { texto } = z.object({ texto: z.string().trim().min(3, 'Escreva qual veículo você tem').max(200) }).parse(req.body || {});
   await avisarAdmins('Veículo para incluir no aluguel', `${req.user.full_name || 'Uma agência'} pediu: ${texto}`);
   res.json({ ok: true });

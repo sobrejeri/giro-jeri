@@ -64,7 +64,7 @@ const pedidoCom = ({ service_type, service_id }, nomes) => ({ id: 'pedido', serv
   ...(service_type === 'tour' ? { vehicle_type: nomes.join(' + ') } : { special_notes: `Veículos desejados: ${nomes.join(', ')}` }) });
 async function quemReceberia(cidade, pedido, db) {
   const meios = (await modaisDasCotacoes([pedido], db)).get(pedido.id);
-  const agencias = await agenciasQueFazem(cidade, [...meios], pedido.service_id ? pedido : null, naoRespondem, db);
+  const agencias = await agenciasQueFazem(cidade, [...meios], pedido, naoRespondem, db);
   const fora = (await semOsVeiculos([pedido], agencias, db)).get(pedido.id);
   return fora ? agencias.filter((a) => !fora.has(a)) : agencias;
 }
@@ -93,7 +93,7 @@ export async function recusaDaCotacao(cidade, servico, db = supabase) {
 export async function comQuemCote(veiculos, cidade, db = supabase) {
   try {
     const pedidos = veiculos.map((v) => ({ ...pedidoCom({ service_type: 'tour' }, [limpo(v.name)]), id: v.id })), meios = await modaisDasCotacoes(pedidos, db), fazem = new Map();
-    for (const m of unicos([...meios.values()].flatMap((s) => [...s]))) fazem.set(m, await agenciasQueFazem(cidade, [m], null, naoRespondem, db));
+    for (const m of unicos([...meios.values()].flatMap((s) => [...s]))) fazem.set(m, await agenciasQueFazem(cidade, [m], { service_type: 'tour' }, naoRespondem, db));
     const todas = unicos([...fazem.values()].flat());
     if (!todas.length) return veiculos; // cidade sem quem cote é outro aviso (exigirQuemCote)
     const fora = await semOsVeiculos(pedidos, todas, db);

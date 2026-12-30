@@ -18,20 +18,21 @@ let guardado = null;   // { em, promessa }
  * sem preço fixo, que só valem onde há quem responda; `comPreco`: 'agência|serviço' em
  * que ela mesma definiu o valor (tela Preços) e não precisa responder cotação; `semMeio`: as modalidades
  * que cada agência não faz (passeio de buggy não abre a cidade de quem só voa);
- * `desligado`: (agência, tipo, serviço) → ela não escolheu ou desligou o serviço.
+ * `desligado`: (agência, tipo, serviço) → ela não escolheu ou desligou o serviço; sem o
+ * serviço, a Turiva não liberou aquele tipo para ela.
  */
 export function regioesAtendidas({ passeiosVisiveis, rotasVisiveis, passeios, rotas, categorias, agencias, vagas, semCotacao = [], sobCotacao = new Set(), comPreco = new Set(), semMeio = new Map(), desligado = () => false }) {
   const caladas = new Set(semCotacao), lista = (agencias || []).map((u) => ({ id: u.id, cidades: new Set(u.region_ids || []) }));
   // Agência que não trabalha com meio nenhum (acabou de entrar) não responde cotação.
   const meios = [...new Set([...(categorias || []).map((c) => c.modal), ...(rotas || []).map((r) => r.transfers?.modal)].filter(Boolean))];
-  const semTrabalho = (u) => meios.length > 0 && meios.every((m) => semMeio.get(u.id)?.has(m));
+  const semTrabalho = (u) => (meios.length > 0 && meios.every((m) => semMeio.get(u.id)?.has(m))) || (desligado(u.id, 'tour') && desligado(u.id, 'transfer'));
   const comCotacao = new Set(lista.filter((u) => !caladas.has(u.id) && !semTrabalho(u)).flatMap((u) => [...u.cidades]));
   const categoria = new Map((categorias || []).map((c) => [c.id, c]));
   // Estacionamento: quem atende é o dono da vaga, então não depende de agência.
   const atendidas = new Set((vagas || []).map((v) => v.region_id).filter(Boolean));
   // Serviço de agência vale onde ele foi cadastrado E a agência ainda atende.
   const somar = (tipo, s, dono, ids, meio) => {
-    const quem = lista.filter((u) => (dono ? u.id === dono : !desligado(u.id, tipo, s.id)) && !(sobCotacao.has(s.id) && caladas.has(u.id) && !comPreco.has(`${u.id}|${s.id}`)) && !semMeio.get(u.id)?.has(meio));
+    const quem = lista.filter((u) => (dono ? u.id === dono && !desligado(u.id, tipo) : !desligado(u.id, tipo, s.id)) && !(sobCotacao.has(s.id) && caladas.has(u.id) && !comPreco.has(`${u.id}|${s.id}`)) && !semMeio.get(u.id)?.has(meio));
     for (const id of ids) if (quem.some((u) => u.cidades.has(id))) atendidas.add(id);
   };
   for (const p of passeios || []) {

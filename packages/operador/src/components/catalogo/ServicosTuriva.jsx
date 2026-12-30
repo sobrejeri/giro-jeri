@@ -49,11 +49,12 @@ export function Fileira({ titulo, total, todos, larga = false, children }) {
 }
 
 /** Na montagem da loja: passeios e translados, com as duas abas. A frota é a etapa anterior. */
-export function EscolhaDosServicos() {
-  const [secao, setSecao] = useState('passeios'), { contagem, carregando } = useServicosLigados({ porEstado: true })
+export function EscolhaDosServicos({ sem = [] }) {
+  const abas = [['passeios', 'Passeios', Compass, 'tour'], ['rotas', 'Translados', RouteIcon, 'transfer']].filter((a) => !sem.includes(a[3]))
+  const [secao, setSecao] = useState(abas[0]?.[0] || 'passeios'), { contagem, carregando } = useServicosLigados({ porEstado: true })
   return <>
     <p className="text-[13px] leading-relaxed text-gray-600"><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva.</strong> Só aparece o que a sua frota faz.</p>
-    <div className="mt-3 grid grid-cols-2 gap-2">{[['passeios', 'Passeios', Compass], ['rotas', 'Translados', RouteIcon]].map(([k, rot, Ic]) => <button key={k} type="button" aria-pressed={secao === k} onClick={() => setSecao(k)}
+    <div className={'mt-3 grid gap-2 ' + (abas.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>{abas.map(([k, rot, Ic]) => <button key={k} type="button" aria-pressed={secao === k} onClick={() => setSecao(k)}
       className={'flex h-12 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold ' + (secao === k ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200')}>
       <Ic size={17} aria-hidden="true" className={secao === k ? 'text-brand' : 'text-gray-500'}/>{rot}<span className={'ml-auto text-[12px] tabular-nums ' + (secao === k ? 'text-white/60' : 'text-gray-500')}>{carregando ? '' : `${contagem[k][0]} de ${contagem[k][1]}`}</span></button>)}</div>
     <ServicosTuriva secao={secao} linkGeral={false}/>

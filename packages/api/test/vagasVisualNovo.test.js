@@ -41,7 +41,7 @@ test('banner, busca, título e cards no padrão do visual novo', () => {
 
 test('barra inferior: Lojinha acesa e Descubra laranja também em Vagas', () => {
   const nav = ler('../../turista/src/components/layout/BottomNav.jsx')
-  assert.match(nav, /label: 'Lojinha', tambem: \['\/transfers', '\/estacionamento', '\/aluguel'\]/)
-  assert.match(nav, /<Aba to="\/passeios" icon=\{Store\} label="Lojinha" tambem=\{\['\/transfers', '\/estacionamento', '\/aluguel'\]\} \/>/)
+  assert.match(nav, /const LOJINHA = \['\/passeios', '\/transfers', '\/estacionamento', '\/aluguel'\]/)
+  assert.match(nav, /<Aba to=\{inicio\} icon=\{Store\} label="Lojinha" tambem=\{LOJINHA\} \/>/)
   assert.match(nav, /\|\| pathname === '\/transfers' \|\| pathname === '\/estacionamento'/)
 })

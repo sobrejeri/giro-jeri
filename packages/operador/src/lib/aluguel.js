@@ -6,7 +6,7 @@ export const CHAVE = ['aluguel-agencia']
 // Sem o SQL do aluguel (ou com o servidor antigo) a tela não aparece no menu.
 const buscar = () => api.aluguel().catch((e) => { if (e?.status === 404) return { disponivel: false }; throw e })
 export const useAluguel = ({ ativo = true, vivo = false } = {}) => useQuery({ queryKey: CHAVE, queryFn: buscar, enabled: ativo, staleTime: 30_000, refetchInterval: vivo ? 30_000 : false, retry: 1 })
-export const useAtualizarAluguel = () => { const qc = useQueryClient(); return () => qc.invalidateQueries({ queryKey: CHAVE }) }
+export const useAtualizarAluguel = () => { const qc = useQueryClient(); return () => { for (const queryKey of [CHAVE, ['minha-loja']]) qc.invalidateQueries({ queryKey }) } }
 
 /** "31/12 · 09:00" (com o ano quando não é o atual). */
 export function quando(iso) {
