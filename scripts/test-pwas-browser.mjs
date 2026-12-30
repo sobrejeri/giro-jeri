@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import {readFileSync, existsSync, statSync} from 'node:fs'
 import {resolve,extname} from 'node:path'
+import {runInNewContext} from 'node:vm'
 import {chromium, devices} from '@playwright/test'
 import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
@@ -51,6 +52,34 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r)); const base=`http://127.0.0.1:${server.address().port}`
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE,args:['--no-sandbox']}: {})})
 try{
+
+ // Exercita o próprio service worker com payloads fictícios, sem push real.
+ // Reserva e cotação devem abrir o pedido dentro do escopo instalado.
+ const swSource=readFileSync(resolve('packages/operador/dist-motorista/sw.js'),'utf8')
+ const scope='https://example.test/motorista/'
+ for(const [payload,esperado] of [
+   [{templateKey:'fila_chamada',bookingId:'reserva-123',url:'reservas?pedido=reserva-123'},'reserva-123'],
+   [{templateKey:'fila_chamada',bookingId:null,url:'reservas?pedido=cotacao-456'},'cotacao-456'],
+   [{templateKey:'fila_chamada',bookingId:'reserva-antiga'},'reserva-antiga'],
+   [{templateKey:'new_booking',bookingId:'reserva-normal'},'reserva-normal'],
+   [{templateKey:'fila_chamada',url:'https://example.invalid/fora?pedido=123'},null],
+   [{templateKey:'fila_chamada',url:'reservas?pedido=%2F%2Fevil.test'},'//evil.test'],
+ ]) {
+   const handlers={}; let shown, opened, focused, navigated, pendente
+   const self={registration:{scope,showNotification:async(_title,opts)=>{shown=opts}},addEventListener:(name,fn)=>handlers[name]=fn,
+     clients:{matchAll:async()=>[],openWindow:async(url)=>{opened=url}}}
+   runInNewContext(swSource,{self,URL,URLSearchParams})
+   const waitUntil=p=>{pendente=p}
+   handlers.push({data:{json:()=>payload},waitUntil});await pendente
+   const alvo=scope+'reservas'+(esperado?'?pedido='+encodeURIComponent(esperado):'')
+   assert.equal(shown.data.url,alvo)
+   handlers.notificationclick({notification:{data:shown.data,close(){}},waitUntil});await pendente
+   assert.equal(opened,alvo)
+   self.clients.matchAll=async()=>[{url:scope+'fila',navigate:async(url)=>{navigated=url},focus:async()=>{focused=navigated}}]
+   handlers.notificationclick({notification:{data:shown.data,close(){}},waitUntil});await pendente
+   assert.equal(focused,alvo)
+ }
+ console.log('Push Motorista: reserva, cotação e clique com app aberto/fechado OK')
   const context=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'allow'})
   await context.route('https://fonts.googleapis.com/**', route=>route.abort())
   await context.route('https://fonts.gstatic.com/**', route=>route.abort())
