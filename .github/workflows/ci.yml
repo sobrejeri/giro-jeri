@@ -78,6 +78,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Test separate PWAs with mocked accounts
+        timeout-minutes: 5
         env:
           CUSTOM_DOMAIN: turivabrasil.com
           NODE_ENV: production

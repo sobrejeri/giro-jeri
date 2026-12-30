@@ -25,7 +25,8 @@ function identidadeDoPwa() {
     name: 'identidade-pwa',
     transformIndexHtml(html) {
       if (!identidade) return html
-      return html.replace('content="Turiva Op"', `content="${identidade.curto}"`)
+      return html.replace(/href="(manifest\.webmanifest|icons\/[^"]+)"/g, (_, ref) => `href="${base}${ref}"`)
+        .replace('content="Turiva Op"', `content="${identidade.curto}"`)
         .replace('<title>Turiva — Painel Operacional</title>', `<title>${identidade.nome}</title>`)
     },
     writeBundle(opts) {

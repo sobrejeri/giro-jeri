@@ -37,11 +37,13 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r)); const base=`http://127.0.0
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE,args:['--no-sandbox']}: {})})
 try{
   const context=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'allow'})
-  const page=await context.newPage()
+  await context.route('https://fonts.googleapis.com/**', route=>route.abort())
+  await context.route('https://fonts.gstatic.com/**', route=>route.abort())
+  const page=await context.newPage();page.setDefaultTimeout(15000)
   const abrir=async(perfil)=>{
     await page.goto(`${base}/${perfil}/`);await page.waitForURL(`**/${perfil}/login`)
     await page.getByRole('heading',{name:`Entrar no ${PERFIS_PWA[perfil].nome}`}).waitFor()
-    const dados=await page.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const m=await (await fetch(link.href)).json();const reg=await navigator.serviceWorker.ready;return {m,url:link.href,scope:reg.scope}})
+    const dados=await page.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const m=await (await fetch(link.href)).json();const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_, reject)=>setTimeout(()=>reject(new Error('Service worker não ficou pronto')),12000))]);return {m,url:link.href,scope:reg.scope}})
     assert.equal(dados.m.id,`/${perfil}/`);assert.equal(dados.scope,`${base}/${perfil}/`);assert.equal(dados.m.name,PERFIS_PWA[perfil].nome)
   }
   const login=async(n)=>{await page.getByLabel('CNPJ ou CPF').fill(n);await page.getByLabel('Senha',{exact:true}).fill('SenhaFicticia123!');await page.getByRole('button',{name:'Entrar',exact:true}).click()}
@@ -50,9 +52,13 @@ try{
   await page.getByText('Esta conta pertence ao Turiva Vendas.',{exact:false}).waitFor(); assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),null)
   await page.getByRole('link',{name:'Abrir Turiva Vendas'}).click();await page.waitForURL('**/vendas/login');await login('22222222222');await page.waitForURL('**/vendas/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
   await abrir('motorista');await login('33333333333');await page.waitForURL('**/motorista/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),'token-motorista');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
+  await page.goto(`${base}/motorista/reservas?pedido=teste`); await page.waitForURL('**/motorista/dashboard*'); assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'/motorista/manifest.webmanifest')
   await abrir('agencia');await login('11111111111');await page.waitForURL('**/agencia/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_agencia_token')),'token-agencia')
   // Trocar entre URLs mantém as três sessões e os caminhos internos.
   const keys=await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`)));assert.deepEqual(keys,['token-agencia','token-vendas','token-motorista'])
+  const lembrete = page.getByRole('dialog',{name:/Abrir o caixa de hoje/})
+  await lembrete.waitFor({timeout:5000}).catch(()=>{})
+  if (await lembrete.isVisible()) await lembrete.getByRole('button',{name:'Agora não'}).click()
   await page.getByRole('button',{name:'Abrir menu'}).first().click();await page.getByRole('button',{name:'Sair',exact:true}).click();await page.waitForURL('**/agencia/login')
   assert.deepEqual(await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`))),[null,'token-vendas','token-motorista'])
   console.log('Conta incorreta recusada, login e saída de três perfis isolados OK')
