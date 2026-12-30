@@ -1,6 +1,22 @@
 import { CHAVES_SESSAO as STORAGE } from './chavesSessao.js'
+import { identidadePwa, aceitaPerfilPwa, orientacaoPwa, perfilDaConta } from './pwaPerfil.js'
 
 const BASE = import.meta.env.VITE_API_URL || ''
+
+// O login por senha pode retornar só user_type=seller; /me identifica se é
+// vendedor ou membro da fila. Valida o token sem gravar sessão no app errado.
+export async function validarEntradaPwa(data) {
+  if (!identidadePwa) return data.user
+  if (!data?.token) throw new Error('Não foi possível confirmar sua conta.')
+  const res = await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${data.token}` }, cache: 'no-store' })
+  if (!res.ok) throw new Error('Não foi possível confirmar o perfil. Tente novamente.')
+  const resposta = await res.json()
+  const user = resposta.user || resposta
+  if (!user?.id) throw new Error('Perfil não encontrado.')
+  if (!aceitaPerfilPwa(user)) throw Object.assign(new Error(orientacaoPwa(user)), { perfilPwa: perfilDaConta(user) })
+  return user
+}
+
 
 
 function getToken()   { return localStorage.getItem(STORAGE.token)   }
@@ -56,7 +72,7 @@ async function beaconUnsubscribePush() {
 }
 
 // Vendedor bloqueado, excluído ou fora do plano: sai do painel e o login diz por quê.
-export const AVISO_LOGIN = 'giro_coop_aviso_login'
+export const AVISO_LOGIN = `${STORAGE.token.replace(/_token$/, '')}_aviso_login`
 
 async function clearSession() {
   await beaconUnsubscribePush()

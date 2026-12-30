@@ -1,0 +1,59 @@
+// Teste das três instalações em Chromium; usa somente contas fictícias e API local.
+// Rode depois do build dos três perfis com CUSTOM_DOMAIN definido.
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import {readFileSync, existsSync, statSync} from 'node:fs'
+import {resolve,extname} from 'node:path'
+import {chromium, devices} from '@playwright/test'
+import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
+const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
+const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
+const tipos = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpeg':'image/jpeg'}
+const server=http.createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost'), parts=url.pathname.split('/').filter(Boolean), perfil=parts.shift()
+  function json(data,status=200){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+  if(perfil==='api'){
+    if(url.pathname==='/api/auth/login'){
+      let body='';for await(const c of req)body+=c
+      const p=docs[String(JSON.parse(body).cnpj).replace(/\D/g,'')]; if(!p)return json({error:'Credenciais incorretas'},401)
+      const user={...perfis[p]};delete user.vendedor // senha retorna seller ainda sem o subtipo
+      return json({user,token:`token-${p}`,refresh_token:`refresh-${p}`})
+    }
+    if(url.pathname==='/api/auth/me'){const p=(req.headers.authorization||'').replace('Bearer token-','');return perfis[p]?json({user:perfis[p]}):json({error:'Não autorizado'},401)}
+    if(url.pathname.includes('vapid'))return json({key:null})
+    if(url.pathname==='/api/operator/bookings')return json({bookings:[]})
+    if(url.pathname==='/api/admin/operational')return json({columns:{},summary:{}})
+    if(url.pathname.endsWith('/pending')||url.pathname.endsWith('/executores'))return json([])
+    return json({aberto:false,login_codigo:false})
+  }
+  if(!PERFIS_PWA[perfil]){res.writeHead(404);return res.end()}
+  const dir=resolve(`packages/operador/dist-${perfil}`), arquivo=resolve(dir,parts.join('/')||'index.html')
+  if(arquivo.startsWith(dir+'/') && existsSync(arquivo)&&statSync(arquivo).isFile()){
+    res.writeHead(200,{'Content-Type':tipos[extname(arquivo)]||'application/octet-stream','Cache-Control':'no-store'});return res.end(readFileSync(arquivo))
+  }
+  res.writeHead(404,{'Content-Type':'text/html; charset=utf-8'});res.end(readFileSync(resolve(dir,'404.html')))
+})
+await new Promise(r=>server.listen(0,'127.0.0.1',r)); const base=`http://127.0.0.1:${server.address().port}`
+const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE,args:['--no-sandbox']}: {})})
+try{
+  const context=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'allow'})
+  const page=await context.newPage()
+  const abrir=async(perfil)=>{
+    await page.goto(`${base}/${perfil}/`);await page.waitForURL(`**/${perfil}/login`)
+    await page.getByRole('heading',{name:`Entrar no ${PERFIS_PWA[perfil].nome}`}).waitFor()
+    const dados=await page.evaluate(async()=>{const link=document.querySelector('link[rel="manifest"]');const m=await (await fetch(link.href)).json();const reg=await navigator.serviceWorker.ready;return {m,url:link.href,scope:reg.scope}})
+    assert.equal(dados.m.id,`/${perfil}/`);assert.equal(dados.scope,`${base}/${perfil}/`);assert.equal(dados.m.name,PERFIS_PWA[perfil].nome)
+  }
+  const login=async(n)=>{await page.getByLabel('CNPJ ou CPF').fill(n);await page.getByLabel('Senha',{exact:true}).fill('SenhaFicticia123!');await page.getByRole('button',{name:'Entrar',exact:true}).click()}
+  for(const p of Object.keys(PERFIS_PWA)){await abrir(p);console.log(`${p}: entrada, manifesto e service worker independentes`)}
+  await login('22222222222') // vendedor tentando entrar no aplicativo Motorista
+  await page.getByText('Esta conta pertence ao Turiva Vendas.',{exact:false}).waitFor(); assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),null)
+  await page.getByRole('link',{name:'Abrir Turiva Vendas'}).click();await page.waitForURL('**/vendas/login');await login('22222222222');await page.waitForURL('**/vendas/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
+  await abrir('motorista');await login('33333333333');await page.waitForURL('**/motorista/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_motorista_token')),'token-motorista');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_vendas_token')),'token-vendas')
+  await abrir('agencia');await login('11111111111');await page.waitForURL('**/agencia/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_agencia_token')),'token-agencia')
+  // Trocar entre URLs mantém as três sessões e os caminhos internos.
+  const keys=await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`)));assert.deepEqual(keys,['token-agencia','token-vendas','token-motorista'])
+  await page.getByRole('button',{name:'Abrir menu'}).first().click();await page.getByRole('button',{name:'Sair',exact:true}).click();await page.waitForURL('**/agencia/login')
+  assert.deepEqual(await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`))),[null,'token-vendas','token-motorista'])
+  console.log('Conta incorreta recusada, login e saída de três perfis isolados OK')
+}finally{await browser.close();await new Promise(r=>server.close(r))}

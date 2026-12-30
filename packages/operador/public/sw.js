@@ -4,9 +4,11 @@
    abria SEM ESTILO. Agora HTML é rede-primeiro (sempre pega o deploy novo) e os
    assets são cache-primeiro (abre offline). Junto com a auto-atualização no
    main.jsx, novos deploys aplicam sozinhos. */
-const VERSION     = 'op-v2'
-const SHELL_CACHE = `turiva-op-shell-${VERSION}`
-const ASSET_CACHE = `turiva-op-assets-${VERSION}`
+const VERSION = 'op-v3'
+const PASTA = new URL(self.registration.scope).pathname.split('/').filter(Boolean).at(-1) || 'operador'
+const PREFIXO = `turiva-pwa-${PASTA}-`
+const SHELL_CACHE = `${PREFIXO}shell-${VERSION}`
+const ASSET_CACHE = `${PREFIXO}assets-${VERSION}`
 const KEEP        = [SHELL_CACHE, ASSET_CACHE]
 
 self.addEventListener('install', () => self.skipWaiting())
@@ -14,7 +16,7 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys()
-    await Promise.all(names.map((n) => (KEEP.includes(n) ? null : caches.delete(n))))
+    await Promise.all(names.map((n) => ((!KEEP.includes(n) && (n.startsWith(PREFIXO) || (PASTA === 'operador' && /^turiva-op-(shell|assets)-/.test(n)))) ? caches.delete(n) : null)))
     await self.clients.claim()
   })())
 })
@@ -36,8 +38,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       try {
         const res = await fetch(req, { cache: 'no-store' })
-        const copy = res.clone()
-        caches.open(SHELL_CACHE).then((c) => c.put('shell', copy)).catch(() => {})
+        if (res.ok) {
+          const copy = res.clone()
+          caches.open(SHELL_CACHE).then((c) => c.put('shell', copy)).catch(() => {})
+        }
         return res
       } catch (_) {
         const cached = await caches.open(SHELL_CACHE).then((c) => c.match('shell'))
