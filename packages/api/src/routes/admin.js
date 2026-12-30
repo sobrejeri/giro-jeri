@@ -1232,6 +1232,7 @@ router.get('/diagnostico/go-live', requireAdmin, async (_req, res, next) => {
     add('migracao', 'Vários locais de embarque',          await colExists('tours', 'meeting_points_extra'), 'importante', 'passeio que sai de mais de um lugar')
     add('migracao', 'Fila da cooperativa',                await colExists('cooperativa_vagas', 'id'), 'importante', 'fila única da equipe')
     add('migracao', 'Repasses da cooperativa',            await colExists('cooperativas', 'parte_pct') && await colExists('cooperativa_repasses', 'chave'), 'importante', 'quanto cada pessoa tem a receber')
+    add('migracao', 'Sinal ajustável',                    await tableExists('agencia_sinais') && await colExists('bookings', 'sinal_bps'), 'importante', 'sinal com qualquer porcentagem')
     add('migracao', 'Passeio personalizado (125)',        await tableExists('tour_quotes'),               'opcional',   'só se for ligar a cotação de passeio')
 
     // Migrações 128–133: checam objetos essenciais, sem consultar dados privados.

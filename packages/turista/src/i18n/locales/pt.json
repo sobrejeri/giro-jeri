@@ -1645,7 +1645,7 @@
     "button": {
       "track": "Acompanhar reserva",
       "backHome": "Voltar ao início",
-      "payNow": "Pagar o sinal de {{pct}}%",
+      "payNow": "Pagar o sinal de {{pct, number}}%",
       "payFull": "Pagar o valor completo"
     },
     "peopleCount": "{{count}} pessoas",
@@ -1662,8 +1662,14 @@
       "until": "Este serviço sai até as {{end}}. Escolha outro horário."
     },
     "sinalLoja": {
-      "parcial": "Para confirmar, {{nome}} pede {{pct}}% de sinal no Pix, depois de aceitar. O restante você paga no embarque.",
-      "completo": "Para confirmar, {{nome}} pede o valor completo no Pix, depois de aceitar. Nada a pagar no embarque."
+      "parcial": "Para confirmar, {{nome}} pede {{pct, number}}% de sinal no Pix, depois de aceitar. O restante você paga no embarque.",
+      "completo": "Para confirmar, {{nome}} pede o valor completo no Pix, depois de aceitar. Nada a pagar no embarque.",
+      "faixa": "Para confirmar, {{nome}} pede de {{min, number}}% a {{max, number}}% de sinal no Pix, conforme o serviço, depois de aceitar. O restante você paga no embarque."
+    },
+    "sinalSite": {
+      "parcial": "Sinal de {{pct, number}}% no Pix, depois do aceite. O restante você paga no embarque.",
+      "completo": "Valor completo no Pix, depois do aceite. Nada a pagar no embarque.",
+      "faixa": "Sinal de {{min, number}}% a {{max, number}}% no Pix, conforme quem aceitar o pedido. Você vê o valor certo antes de pagar."
     },
     "passos": {
       "pedido": "Pedido",
@@ -1674,10 +1680,14 @@
       "titulo": "Como você paga",
       "agora": "Agora, para pedir",
       "nada": "Nada",
-      "sinal": "Sinal de {{pct}}% no Pix, depois do aceite",
+      "sinal": "Sinal de {{pct, number}}% no Pix, depois do aceite",
+      "sinalFaixa": "Sinal de {{min, number}}% a {{max, number}}% no Pix, depois do aceite",
+      "deAte": "{{de}} a {{ate}}",
+      "dependeTitulo": "O sinal depende de quem aceitar o pedido.",
+      "depende": "Você vê o valor certo antes de pagar.",
       "completo": "Valor completo no Pix, depois do aceite",
       "embarque": "Restante, no embarque",
-      "sinalAgora": "Sinal de {{pct}}%, para pagar agora",
+      "sinalAgora": "Sinal de {{pct, number}}%, para pagar agora",
       "sinalMisto": "Sinal, para pagar agora",
       "completoAgora": "Valor completo, para pagar agora"
     }

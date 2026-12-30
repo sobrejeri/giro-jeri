@@ -33,6 +33,7 @@ import {
 import { checkTransferFleetCheckout } from '../services/transferFleetCheckoutGate.js'
 import { checkQuoteOnly } from '../services/sobCotacao.js'
 import { MERCADO, primeirasDaFila } from '../services/precoDeMercado.js'
+import { faixaDoSinal } from '../services/sinal.js'
 import { baixaManual, responderErroManual } from '../services/reservaManual.js'
 import { embarqueDoPedido, embarquesDoPasseio, embarquesDosPasseios } from '../services/embarque.js'
 import { algumOperadorVinculado } from '../lib/vinculoEmpresa.js'
@@ -2689,6 +2690,8 @@ router.post('/request', authenticate, async (req, res, next) => {
         error: 'Não foi possível calcular o valor desta reserva. Refaça a seleção e tente novamente.',
       })
     }
+    // O maior sinal que o cliente viu: a agência que aceitar não passa dele.
+    const sinal = partner ? null : await faixaDoSinal({ service_type, service_id, cidade, dono: criador, veiculos: vehicles.map((v) => v.vehicle_id) })
     const partes = partner || criador ? null : await dividirCompra(parsed.data, cidade)
     if (partes) return await responderDivisao(res, [[0, partes]], [parsed.data], req.user.id, () => cidade)
 
@@ -2716,6 +2719,7 @@ router.post('/request', authenticate, async (req, res, next) => {
       total_amount:       chargedTotal,
       ...(couponId ? { coupon_id: couponId, discount_amount: discountAmount } : {}),
       ...(affiliateId ? { affiliate_id: affiliateId, source_channel: 'affiliate_link' } : {}),
+      ...(sinal ? { sinal_bps: Math.round(sinal.max * 100) } : {}),
       ...destinoDaReserva({ parceiro: partner, aceite: aguardaAceite, dono, exclusivo, pernas }),
       payment_status:     'pending',
     }
@@ -2968,6 +2972,9 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       if (!grupos.has(dono)) grupos.set(dono, crypto.randomUUID())
       return grupos.get(dono)
     }
+    // O maior sinal que o cliente viu em cada item: a agência que aceitar não passa dele.
+    const sinais = partner ? [] : await Promise.all(prepared.map(({ it }) => faixaDoSinal({ service_type: it.service_type, service_id: it.service_id, cidade: cidades.get(it), dono: donos.get(it.service_id) || null, veiculos: (it.vehicles || []).map((v) => v.vehicle_id) })))
+    const comSinal = sinais.some(Boolean)
     const now = Date.now()
     const acceptanceExpiresAt = new Date(now + 24 * 60 * 60 * 1000).toISOString()
     const rows = prepared.map(({ it, chargedTotal, couponId, discountAmount, subtotal, seasonAdditional }, i) => ({
@@ -2993,6 +3000,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
       // gravaria nulo no que não tem desconto (o banco recusa o carrinho inteiro).
       coupon_id: couponId || null, discount_amount: couponId ? discountAmount : 0,
       ...(affiliateId ? { affiliate_id: affiliateId, source_channel: 'affiliate_link' } : {}),
+      ...(comSinal ? { sinal_bps: sinais[i] ? Math.round(sinais[i].max * 100) : null } : {}),
       ...destinoDaReserva({ ...rumoDe(it), aceite: aguardaAceite, pernas }),
       payment_status:     'pending',
     }))

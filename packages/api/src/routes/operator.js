@@ -13,9 +13,10 @@ import { comVeiculosPedidos } from '../services/veiculosDoPedido.js'
 import { requireIndependentReceiving } from '../middleware/independentReceiving.js';
 import { empresaDoOperador } from '../lib/vinculoEmpresa.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
-import { lojaSchema, lerLoja, lojaPublica, emMontagem, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO } from '../lib/lojaAgencia.js';
+import { lojaSchema, lerLoja, lojaPublica, emMontagem, detalhesVitrine, faltaNaLoja, CONTA_SEM_LOJA, SINAL_NO_COMPLETO, SINAL_PADRAO, juntarSinal } from '../lib/lojaAgencia.js';
 import { operatorMensalidade } from './mensalidade.js';
-import { pedidosLiberados, foraDaLoja, nadaNaLoja, passeiosDaLoja, contarRotasLoja, rotasDaAgencia, resultadosDaLoja, sinalDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { pedidosLiberados, foraDaLoja, nadaNaLoja, passeiosDaLoja, contarRotasLoja, rotasDaAgencia, resultadosDaLoja, sinalLiberado, vendasSemComissao } from '../services/lojaPedidos.js';
+import { sinalLivre, sinalNaLoja, sinalPadraoDe } from '../services/sinal.js';
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
@@ -300,7 +301,7 @@ router.get('/:id/public', async (req, res, next) => {
     const comCotacao = !(await semCotacao(data.id));
     if (store.personalizada) {
       // O que o cliente paga para confirmar, já com a regra do plano.
-      store.sinal_pct = await sinalDaLoja(data.id, lerLoja(lojaRaw));
+      store.sinal_pct = await sinalNaLoja(data.id, lerLoja(lojaRaw));
       store.cotacao = comCotacao;
       // Cidades que ela atende: são as únicas que o cliente escolhe na loja.
       store.regioes = ondeAtende?.region_ids || [];
@@ -503,8 +504,10 @@ router.get('/store', async (req, res, next) => {
         .eq('operator_id', req.user.id).eq('entity_type', 'tour').eq('is_active', true).eq('is_featured', true);
       store.destaque_ids = (prefs || []).map(p => p.entity_id);
     }
-    // `sinal`: a escolha da porcentagem. Sem o SQL, não aparece no painel.
-    const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id),
+    // `sinal`: a escolha da porcentagem. Sem o SQL, não aparece no painel. `livre`: aceita
+    // qualquer valor (sinal_loja), e `padrao` é o que vale sem escolha.
+    const livre = await sinalLivre();
+    const sinal = await sinalLiberado() ? { completo: await noCompleto(req.user.id), livre, padrao: livre ? await sinalPadraoDe(req.user.id) : SINAL_PADRAO,
       taxa_pix: fracaoDoPix((await supabase.from('system_settings').select('setting_value').eq('setting_key', 'gateway_fee_pct_pix').maybeSingle()).data?.setting_value) } : null;
     res.json({ available: true, sinal, conta_agencia: req.user.user_type === 'operator', slug: data.username || data.partner_slug || null, username: data.username || null, cover_url: data.cover_photo_url || null, store, catalog, rotas_na_loja: store.personalizada && !montando ? await contarRotasLoja(req.user.id).catch(err=>{console.error('[loja] rotas:',err.message);return 0}) : 0, por_servicos: true,
       // Etapas em ordem: a dos serviços só fica pronta quando a agência a salva.
@@ -541,9 +544,10 @@ router.put('/store', async (req, res, next) => {
     const { data: atual, error } = await supabase.from('users').select('store_settings, profile_photo_url, cover_photo_url').eq('id', req.user.id).single();
     if (error?.code === '42703') return res.status(503).json({ error: 'A lojinha ainda não foi liberada no banco. Avise o administrador.' });
     if (error) throw error;
-    const proxima = { ...lerLoja(atual.store_settings), ...parsed.data };
-    if (parsed.data.sinal_pct != null && parsed.data.sinal_pct !== SINAL_PADRAO) {
-      if (!(await sinalLiberado())) return res.status(503).json({ error: 'A escolha do sinal ainda não foi liberada. Avise o administrador.' });
+    const novoSinal = juntarSinal(parsed.data);
+    const proxima = { ...lerLoja(atual.store_settings), ...parsed.data, ...novoSinal };
+    if (novoSinal.sinal_loja != null) {
+      if (!(await sinalLiberado()) || (novoSinal.sinal_loja !== novoSinal.sinal_pct && !(await sinalLivre()))) return res.status(503).json({ error: 'A escolha do sinal ainda não foi liberada. Avise o administrador.' });
       if (!(await noCompleto(req.user.id))) return res.status(403).json({ error: SINAL_NO_COMPLETO });
     }
     if (proxima.active && !proxima.whatsapp) return res.status(400).json({ error: 'Cadastre o WhatsApp da agência para ligar a loja.' });

@@ -71,7 +71,7 @@ test('o texto fixo vem antes do que muda, para o limite do provedor render', () 
 test('as regras do assistente são as mesmas que o site publica', () => {
   const s = montarPedidoDoCliente({ mensagens: [], catalogo: SEM_CATALOGO }).messages[0].content
   const legal = readFileSync(new URL('../../turista/src/pages/Legal.jsx', import.meta.url), 'utf8'), sinal = readFileSync(new URL('../../turista/src/lib/sinal.js', import.meta.url), 'utf8')
-  assert.match(sinal, /SINAL_PADRAO = 15\b/); assert.match(s, /Taxa de Reserva exibida na tela \(15% é o padrão do site oficial quando aplicável/); assert.match(s, /Estacionamento está desativado/);
+  assert.match(sinal, /SINAL_PADRAO = 15\b/); assert.match(s, /Taxa de Reserva exibida na tela \(uma porcentagem do total, que depende do serviço e da agência\)/); assert.match(s, /Estacionamento está desativado/);
   for (const t of ['Solicitar análise', 'continua ativa', 'não é automática', 'remarcação']) { assert.ok(legal.includes(t), t); assert.ok(s.includes(t), t) }
   assert.match(s, /só paga depois que um operador aceitar/)
 })

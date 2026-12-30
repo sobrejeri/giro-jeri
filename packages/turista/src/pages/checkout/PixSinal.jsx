@@ -4,6 +4,7 @@ import {useTranslation} from 'react-i18next'
 import {useQueryClient} from '@tanstack/react-query'
 import {AlertTriangle,CheckCircle2,Info} from 'lucide-react'
 import {api} from '../../lib/api'
+import {textoPct} from '../../lib/sinal'
 import {BOTAO_CHEIO,BOTAO_CLARO,CARTAO,COLUNA_UNICA_PC,CodigoPix,Contagem,Esperando,SeloPix,TopoCheckout,Valores,moeda as emReais} from './pecas'
 const moeda=c=>emReais(c/100)
 const texto={aprovado:'Sinal confirmado. Não pague novamente.',revisao:'Pagamento em revisão. Não faça outro Pix.',expirado:'O prazo do Pix terminou. Confira o pagamento antes de prosseguir.',encerrada:'Reserva encerrada.',gerando:'Emissão em andamento. Consulte antes de tentar novamente.'}
@@ -95,7 +96,7 @@ export default function PixSinal({reserva,aoPagar,embutido=false,cpfInicial='',a
   <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
    <SeloPix/>
    <div className="min-w-[132px] flex-1">
-    <h2 className="text-[13px] leading-tight text-gray-600">{tudo?'Valor completo por Pix':`Sinal de ${pct}% por Pix`}</h2>
+    <h2 className="text-[13px] leading-tight text-gray-600">{tudo?'Valor completo por Pix':`Sinal de ${textoPct(pct)} por Pix`}</h2>
     <p className="whitespace-nowrap text-[26px] font-bold leading-tight text-gray-900">{moeda(v.sinal)}</p>
    </div>
    {pendente&&<Contagem ate={v.vence}/>}

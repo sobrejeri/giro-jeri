@@ -22,7 +22,8 @@ import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/
 import { cotacoesNaFila } from '../services/cooperativa.js';
 import { naFila } from '../middleware/naFila.js';
 import { agenciasParadas, donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, respondeCotacao, rotasDoSite } from '../services/catalogoAgencia.js';
-import { FIXO_NA_LOJA, SO_NA_LOJA, agenciaDaLoja, criadorDaCotacao, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
+import { FIXO_NA_LOJA, SO_NA_LOJA, agenciaDaLoja, criadorDaCotacao, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao } from '../services/lojaPedidos.js';
+import { comSinalNasCotacoes } from '../services/sinal.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
 import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
@@ -709,7 +710,7 @@ router.get('/quotes', authenticate, async (req, res, next) => {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(await anexarPctNasCotacoes(await soDaLoja('translado', data, req.query.loja)))));
+    res.json(await comGrupoDaCotacao(await comEtiquetaDaRota(await comSinalNasCotacoes('transfer', await soDaLoja('translado', data, req.query.loja)))));
   } catch (err) { next(err); }
 });
 

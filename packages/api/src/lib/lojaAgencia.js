@@ -8,11 +8,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Partes da loja personalizada que a agência pode esconder.
 export const BLOCOS_LOJA = ['montar', 'translado', 'faixa', 'fotos', 'como_funciona'];
-// Quanto o cliente paga para confirmar a reserva feita na loja. Fora de 15%, só no
-// plano Completo; quem garante é o banco, na hora do pedido.
+// Quanto o cliente paga para confirmar a reserva feita na loja: `sinal_loja`, qualquer
+// porcentagem, ou null para seguir o padrão. Só no plano Completo; quem garante é o banco,
+// na hora do pedido. `sinal_pct` é a escolha antiga, que só tinha quatro opções.
 export { SINAL_PADRAO };
 export const OPCOES_SINAL = [15, 30, 50, 100];
 export const SINAL_NO_COMPLETO = 'Escolher outra porcentagem de sinal faz parte do plano Completo.';
+const sinalValido = (v) => typeof v === 'number' && v >= 1 && v <= 100;
+/** As duas escolhas sempre andam juntas: o banco sem o SQL novo só lê a antiga. */
+export const juntarSinal = (mudou) => {
+  if (mudou.sinal_loja !== undefined) return { sinal_loja: mudou.sinal_loja, sinal_pct: OPCOES_SINAL.includes(mudou.sinal_loja) ? mudou.sinal_loja : SINAL_PADRAO };
+  return mudou.sinal_pct === undefined ? {} : { sinal_pct: mudou.sinal_pct, sinal_loja: mudou.sinal_pct === SINAL_PADRAO ? null : mudou.sinal_pct };
+};
 const COR = /^#[0-9a-f]{6}$/i;
 const listaDeIds = (v) => (Array.isArray(v) ? v.filter(id => typeof id === 'string' && UUID.test(id)).slice(0, 60) : null);
 
@@ -38,6 +45,8 @@ export const lojaSchema = z.object({
   ocultar:        z.array(z.enum(BLOCOS_LOJA)).max(20).transform(a => [...new Set(a)]).optional(),
   mostrar_precos: z.boolean().optional(),
   sinal_pct:      z.number().refine(v => OPCOES_SINAL.includes(v), 'Escolha 15%, 30%, 50% ou 100%').optional(),
+  sinal_loja:     z.number().min(1, 'O sinal precisa ser de pelo menos 1%').max(100, 'O sinal não pode passar de 100%')
+    .refine(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use no máximo duas casas').nullable().optional(),
   // "Mais procurados" da loja (passeios do Turiva e serviços próprios).
   destaque_ids:   z.array(z.string().uuid()).max(60).transform(a => [...new Set(a)]).optional(),
   // Ordem dos passeios na loja. O que aparece nela é decidido na tela Serviços
@@ -75,6 +84,7 @@ export function lerLoja(raw) {
     ocultar: Array.isArray(s.ocultar) ? BLOCOS_LOJA.filter(b => s.ocultar.includes(b)) : [],
     mostrar_precos: s.mostrar_precos !== false,
     sinal_pct: OPCOES_SINAL.includes(s.sinal_pct) ? s.sinal_pct : SINAL_PADRAO,
+    sinal_loja: 'sinal_loja' in s ? (sinalValido(s.sinal_loja) ? s.sinal_loja : null) : s.sinal_pct !== SINAL_PADRAO && OPCOES_SINAL.includes(s.sinal_pct) ? s.sinal_pct : null,
     // null = ainda não escolheu (seguem os destaques do perfil).
     destaque_ids: listaDeIds(s.destaque_ids),
     // null = ainda não arrumou (vale a ordem do catálogo).
@@ -98,7 +108,7 @@ export const CONTA_SEM_LOJA = 'A loja só abre em conta de agência. Esta é uma
 export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
-  const { tour_ids, destaque_ids, sinal_pct, frota_conferida, servicos_conferidos, servicos_por_escolha, ...publico } = l; // eslint-disable-line no-unused-vars
+  const { tour_ids, destaque_ids, sinal_pct, sinal_loja, frota_conferida, servicos_conferidos, servicos_por_escolha, ...publico } = l; // eslint-disable-line no-unused-vars
   if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }

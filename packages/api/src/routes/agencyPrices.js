@@ -2,6 +2,7 @@
 // e fora do alcance do vendedor).
 //   GET /   os serviços que ela vende, a frota dela e o valor de cada combinação
 //   PUT /   { itens: [{ tipo, servico_id, veiculo_id | null, preco | null, ativo }] }
+//   PUT /sinal   { tipo, servico_id, pct | null }   o sinal deste serviço (null = o de sempre)
 // veiculo_id vazio = valor por pessoa do passeio compartilhado.
 //   • serviço da Turiva: grava em agencia_precos e vale na loja dela, no balcão e na
 //     disputa do site oficial, que mostra o menor valor entre as agências (`site` na
@@ -22,6 +23,7 @@ import { PESSOA, precosDaLoja, precosLiberados, serve } from '../services/precos
 import { mercadoDe, quemVendePorMenos } from '../services/precoDeMercado.js';
 import { lerTudo } from '../services/escolhas.js';
 import { semCotacao as planoSemCotacao } from '../services/mensalidade.js';
+import { escolhasDeSinal, escolheSinal, sinaisDasAgencias, sinalEscolhidoNaLoja, sinalLivre, sinalPadraoDe } from '../services/sinal.js';
 import { veiculosUsaveis } from './agencyCatalog.js';
 
 export const precosDaAgencia = Router();
@@ -41,7 +43,7 @@ export const precosSchema = z.object({
 }).strict();
 
 /** Os serviços que ela vende: os da Turiva ligados em Serviços e os que ela criou. */
-async function servicosDaAgencia(agencia) {
+async function servicosDaAgencia(agencia, { comCotacao = false } = {}) {
   // Sem contar a tela Preços: serviço com todos os veículos desligados aqui precisa
   // continuar na lista, senão ela não teria como ligar de novo.
   const fora = await foraDaLoja(agencia, supabase, { comPrecos: false });
@@ -55,7 +57,7 @@ async function servicosDaAgencia(agencia) {
   ]);
   const daqui = await filtrarRotasDaRegiao(supabase, { id: agencia, user_type: 'operator' }, rotas.filter((r) => !off.has(r.id)));
   // O que ela criou sob cotação segue sem valor: ela muda isso em Serviços.
-  const comValor = (x) => x.quote_only !== true;
+  const comValor = (x) => comCotacao || x.quote_only !== true;
   return {
     passeios: [...meusPasseios.filter(comValor), ...turiva.filter((t) => !semPasseio.has(t.id))],
     rotas: [...minhasRotas.filter(comValor), ...daqui.sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.origin_name.localeCompare(b.origin_name))],
@@ -91,12 +93,47 @@ async function painel(agencia) {
       sob_cotacao: item.cotada, cotacao: !soFixos && liberado && (item.cotada || !(tipo === 'tour' && x.is_private_enabled === false)), sem_cotacao: [...item.turivaTirou] };
   });
   return {
-    available: true, proprios_liberado: liberado, mercado: liberado, servicos, celulas,
+    available: true, proprios_liberado: liberado, sinal: await sinalDaTela(agencia, servicos), mercado: liberado, servicos, celulas,
     veiculos: veiculos.map((v) => ({ id: v.id, nome: v.name, imagem: v.image_url || null, lugares: v.seat_capacity || null, modal: v.modal || null, opcional: v.is_transport === false,
       proprio: !!v.owner_operator_id, em_analise: !!v.owner_operator_id && v.approval_status !== 'approved', passeios: v.is_tour_allowed !== false, translados: v.is_transfer_allowed !== false })),
   };
 }
 precosDaAgencia.get('/', rota(async (req, res) => { res.json(await painel(req.user.id)); }));
+
+// ── Sinal de cada serviço ───────────────────────────────────────────────────
+// `escolhe`: plano Completo ou cooperativa; as outras combinam com a Turiva. `servicos`:
+// só os que têm outro sinal. O de sempre: `tipos` no site oficial (aéreo pode ter outro) e
+// `loja` na loja dela, se ela escolheu. Sem o SQL, null: a tela não mostra o assunto.
+async function sinalDaTela(agencia, lista = null) {
+  if (!await sinalLivre()) return null;
+  const [escolhe, padrao, servicos] = await Promise.all([escolheSinal(agencia), sinalPadraoDe(agencia), escolhasDeSinal(agencia)]);
+  const base = { escolhe, padrao, servicos: escolhe ? servicos : {} };
+  if (!lista) return base;
+  const exemplo = new Map(lista.filter((s) => s.modal && servicos[`${s.tipo}:${s.id}`] == null).map((s) => [s.modal, s]));
+  const [tipos, loja] = await Promise.all([
+    Promise.all([...exemplo].map(async ([modal, s]) => [modal, (await sinaisDasAgencias([agencia], s.tipo, s.id)).get(agencia)])),
+    sinalEscolhidoNaLoja(agencia),
+  ]);
+  return { ...base, tipos: Object.fromEntries(tipos), loja };
+}
+const sinalSchema = z.object({ tipo: z.enum(['tour', 'transfer']), servico_id: z.string().uuid(),
+  pct: z.number().min(1, 'O sinal precisa ser de pelo menos 1%').max(100, 'O sinal não pode passar de 100%').refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'Use no máximo duas casas').nullable() }).strict();
+precosDaAgencia.put('/sinal', rota(async (req, res) => {
+  const lido = sinalSchema.safeParse(req.body || {}), agencia = req.user.id;
+  if (!lido.success) throw erro(400, lido.error.issues[0]?.message || 'Dados inválidos');
+  const { tipo, servico_id, pct } = lido.data;
+  if (!await sinalLivre()) throw erro(503, 'O sinal por serviço ainda não foi liberado no banco. Avise a Turiva.');
+  if (!await escolheSinal(agencia)) throw erro(403, 'Escolher o sinal de cada serviço faz parte do plano Completo.');
+  const { passeios, rotas } = await servicosDaAgencia(agencia, { comCotacao: true });
+  if (!(tipo === 'tour' ? passeios : rotas).some((x) => x.id === servico_id)) throw erro(404, 'Este serviço não está ligado na sua agência. Ligue em Serviços e tente de novo.');
+  const linha = { operator_id: agencia, service_type: tipo, service_id: servico_id };
+  const { error } = pct == null ? await supabase.from('agencia_sinais').delete().match(linha)
+    : await supabase.from('agencia_sinais').upsert({ ...linha, sinal_pct: pct, updated_at: agora() }, { onConflict: 'operator_id,service_type,service_id' });
+  if (error) throw error;
+  // A parte da Turiva sai do sinal: escolha menor que ela vale o que ela for.
+  const vale = (await sinaisDasAgencias([agencia], tipo, servico_id)).get(agencia);
+  res.json({ sinal: await sinalDaTela(agencia), ...(pct != null && vale > pct ? { vale } : {}) });
+}));
 
 // ── Gravar ──────────────────────────────────────────────────────────────────
 const chave = (l) => `${l.service_type}:${l.service_id}:${l.vehicle_id || PESSOA}`;

@@ -37,7 +37,7 @@ export default function LojasAgencias() {
     mutationFn: ({ id, valor }) => api.setAgencyStore(id, valor),
     onSuccess: r => qc.setQueryData(['agency-stores'], d => ({ ...d, stores: d.stores.map(s => s.id === r.id ? r : s) })),
   })
-  const comTaxaPropria = s => taxas.data?.agencias?.[s.id] != null
+  const comTaxaPropria = s => taxas.data?.agencias?.[s.id] != null || taxas.data?.sinais?.[s.id] != null
   const proprias = (data?.stores || []).filter(comTaxaPropria).length
   const chip = (k, texto) => <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}
     className={'h-9 shrink-0 rounded-full px-3 text-sm font-semibold ' + (filtro === k ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-gray-300')}>{texto}</button>

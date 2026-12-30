@@ -29,10 +29,22 @@ test('campo de porcentagem: aceita vírgula e recusa o que não é número', () 
 
 test('taxa de cada agência: acordo próprio, tipo de serviço e, por fim, o padrão', () => {
   const t = { padrao: 5, categorias: [{ slug: 'terrestre', pct: null }, { slug: 'aereo', pct: 8 }], agencias: { a: 3, z: 0 } }
-  assert.deepEqual(taxaDe(t, 'a'), { propria: true, min: 3, max: 3 })
-  assert.deepEqual(taxaDe(t, 'z'), { propria: true, min: 0, max: 0 }, 'zero é uma taxa combinada, não "sem taxa"')
-  assert.deepEqual(taxaDe(t, 'b'), { propria: false, min: 5, max: 8 })
+  const so = (v) => ({ min: v, max: v }), conta = (propria, turiva, sinal, agencia) => ({ propria, ...turiva, sinal, agencia })
+  assert.deepEqual(taxaDe(t, 'a'), conta(true, so(3), so(15), so(12)))
+  assert.deepEqual(taxaDe(t, 'z'), conta(true, so(0), so(15), so(15)), 'zero é uma taxa combinada, não "sem taxa"')
+  assert.deepEqual(taxaDe(t, 'b'), conta(false, { min: 5, max: 8 }, so(15), { min: 7, max: 10 }))
   assert.equal(taxaDe({}, 'a'), null); assert.equal(taxaDe(undefined), null)
+})
+
+test('o sinal é a soma das duas partes, com qualquer valor', () => {
+  const t = { padrao: 5, sinal: 10, categorias: [{ slug: 'terrestre' }, { slug: 'aereo', pct: 5, sinal: 7.5 }], agencias: { a: 12 }, sinais: { b: 50 } }
+  const p = (id) => { const x = taxaDe(t, id); return [x.propria, x.min, x.max, x.sinal.min, x.sinal.max, x.agencia.min, x.agencia.max] }
+  assert.deepEqual(p('c'), [false, 5, 5, 7.5, 10, 2.5, 5], 'casa 5 + 5 = 10%; aéreo 5 + 2,5 = 7,5%')
+  assert.deepEqual(p('a'), [true, 12, 12, 12, 12, 0, 0], 'o sinal nunca fica abaixo da parte da Turiva')
+  assert.deepEqual(p('b'), [true, 5, 5, 50, 50, 45, 45], 'só o sinal combinado também é acordo próprio')
+  for (const [turiva, sinal, esperado] of [[5, 10, [100, 50, 50, 900]], [5, 7.5, [75, 50, 25, 925]], [5, 100, [1000, 50, 950, 0]]]) {
+    const d = dividir(1000, turiva, { sinal }); assert.deepEqual([d.sinal, d.turiva, d.agencia, d.embarque], esperado)
+  }
 })
 
 // Banco em memória com o mínimo que as consultas usam.

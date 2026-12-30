@@ -1644,7 +1644,7 @@
     "button": {
       "track": "Track booking",
       "backHome": "Back to home",
-      "payNow": "Pay the {{pct}}% deposit",
+      "payNow": "Pay the {{pct, number}}% deposit",
       "payFull": "Pay the full amount"
     },
     "peopleCount": "{{count}} people",
@@ -1661,8 +1661,14 @@
       "until": "This service departs until {{end}}. Choose another time."
     },
     "sinalLoja": {
-      "parcial": "To confirm, {{nome}} asks for a {{pct}}% deposit via Pix, after accepting. You pay the rest when you board.",
-      "completo": "To confirm, {{nome}} asks for the full amount via Pix, after accepting. Nothing to pay when you board."
+      "parcial": "To confirm, {{nome}} asks for a {{pct, number}}% deposit via Pix, after accepting. You pay the rest when you board.",
+      "completo": "To confirm, {{nome}} asks for the full amount via Pix, after accepting. Nothing to pay when you board.",
+      "faixa": "To confirm, {{nome}} asks for a {{min, number}}% to {{max, number}}% deposit via Pix, depending on the service, after accepting. You pay the rest when you board."
+    },
+    "sinalSite": {
+      "parcial": "{{pct, number}}% deposit via Pix, after acceptance. You pay the rest when you board.",
+      "completo": "Full amount via Pix, after acceptance. Nothing to pay when you board.",
+      "faixa": "{{min, number}}% to {{max, number}}% deposit via Pix, depending on who accepts your request. You will see the exact amount before paying."
     },
     "passos": {
       "pedido": "Request",
@@ -1673,10 +1679,14 @@
       "titulo": "How you pay",
       "agora": "Now, to request",
       "nada": "Nothing",
-      "sinal": "{{pct}}% deposit via Pix, after acceptance",
+      "sinal": "{{pct, number}}% deposit via Pix, after acceptance",
+      "sinalFaixa": "{{min, number}}% to {{max, number}}% deposit via Pix, after acceptance",
+      "deAte": "{{de}} to {{ate}}",
+      "dependeTitulo": "The deposit depends on who accepts your request.",
+      "depende": "You will see the exact amount before paying.",
       "completo": "Full amount via Pix, after acceptance",
       "embarque": "Balance, at boarding",
-      "sinalAgora": "{{pct}}% deposit, to pay now",
+      "sinalAgora": "{{pct, number}}% deposit, to pay now",
       "sinalMisto": "Deposit, to pay now",
       "completoAgora": "Full amount, to pay now"
     }

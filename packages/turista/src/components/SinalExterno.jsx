@@ -12,6 +12,7 @@ export function useSinalExterno(id, enabled = true) {
   })
   return { estado: resolverSinalExterno(q), dados: q.data, repetir: q.refetch }
 }
+const pct = (parte, total) => `${(Math.round(parte / total * 1000) / 10).toLocaleString('pt-BR')}%`
 const brl = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)
 export function SinalExterno({ consulta, compacto = false }) {
   const { estado, dados, repetir } = consulta
@@ -26,7 +27,7 @@ export function SinalExterno({ consulta, compacto = false }) {
   return <section aria-live="polite" className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-gray-900">
     <h2 className="font-bold">{titulo}</h2>
     <p>Total da reserva: {brl(dados.total)}</p>
-    <p>Sinal de 15%: {brl(dados.sinal)}{estado === 'pendente' ? ' · aguardando confirmação' : ''}</p>
-    <p>Saldo de 85%: {brl(dados.saldo)} · pague diretamente ao prestador.</p>
+    <p>Sinal de {pct(dados.sinal, dados.total)}: {brl(dados.sinal)}{estado === 'pendente' ? ' · aguardando confirmação' : ''}</p>
+    {dados.saldo > 0 && <p>Saldo de {pct(dados.saldo, dados.total)}: {brl(dados.saldo)} · pague diretamente ao prestador.</p>}
   </section>
 }

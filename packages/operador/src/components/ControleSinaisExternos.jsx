@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { corpoSinalExterno, temDivisaoExterna } from '../lib/sinalExterno'
+import { corpoSinalExterno, pctDoTotal, temDivisaoExterna } from '../lib/sinalExterno'
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const label = { pix_externo: 'Pix externo', cartao_externo_1x: 'Cartão externo à vista (1x)' }
@@ -55,7 +55,7 @@ function Registro({ row, versao, ocupado, registrar }) {
   return <article className="space-y-1 border-t py-3 text-sm">
     <h3 className="font-bold">{row.codigo}</h3>
     <p>{estados[row.estado] || 'Situação a conferir'}</p>
-    {divisao ? <p>Total {moeda.format(row.total/100)} · Sinal (15%) <strong>{moeda.format(row.sinal/100)}</strong> · Saldo direto ao prestador (85%) <strong>{moeda.format(row.saldo/100)}</strong></p>
+    {divisao ? <p>Total {moeda.format(row.total/100)} · Sinal ({pctDoTotal(row.sinal, row.total)}) <strong>{moeda.format(row.sinal/100)}</strong> · Saldo direto ao prestador ({pctDoTotal(row.saldo, row.total)}) <strong>{moeda.format(row.saldo/100)}</strong></p>
       : <p className="text-red-700">A divisão do valor não pôde ser conferida. Nenhuma ação está disponível.</p>}
     {divisao && (elegivel || pendente) && <form className="mt-2 space-y-2" onSubmit={enviar}>
       {elegivel ? <label className="block">Meio combinado no WhatsApp

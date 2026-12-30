@@ -355,6 +355,8 @@ export const api = {
   placeDetails:       (placeId)     => request(`/api/transfers/places/details?place_id=${encodeURIComponent(placeId)}`),
 
   // Pagamentos
+  // Quanto se paga para confirmar cada item, antes de pedir ({ min, max } em %).
+  getSinal:               (itens) => request('/api/settings/sinal',       { method: 'POST', body: naLoja({ itens: itens.map(comCidade) }) }),
   requestBooking:         (body) => request('/api/payments/request',     { method: 'POST', body: naLoja(comCidade(body)) }),
   cartRequest:            (items, extra = {}) => request('/api/payments/cart-request', { method: 'POST', body: naLoja({ items: items.map(comCidade), ...extra }) }),
   // Contagem de visitas e contatos da loja; nunca atrapalha a navegação.

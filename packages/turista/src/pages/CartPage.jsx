@@ -1920,7 +1920,7 @@ export default function CartPage() {
                   )}
                 </div>
               </div>
-              <SinalDaLoja />
+              <SinalDaLoja itens={items} />
               <button
                 onClick={() => submitAll()}
                 disabled={!allComplete || submitting}

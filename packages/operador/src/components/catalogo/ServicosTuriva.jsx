@@ -6,6 +6,8 @@ import { useServicosLigados } from '../../lib/servicosLigados'
 import { PageSpinner } from '../ui/Spinner'
 import Carrossel from '../Carrossel'
 import PrecosDoServico from './PrecosDoServico'
+import { sinalDoServico } from './SinalDoServico'
+import { textoPct } from '../../lib/sinalLoja'
 import { duracao } from '../../lib/duracao'
 
 // O catálogo da Turiva em carrosséis por categoria: passeios, translados ou veículos
@@ -112,7 +114,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
             <div className="relative aspect-[4/3] shrink-0 overflow-hidden bg-gradient-to-br from-orange-300 to-amber-200">{t.cover_image_url ? <img src={t.cover_image_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-white/70"><Compass size={26} /></div>}</div>
             <div className="flex flex-1 flex-col p-2.5"><p className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-gray-900">{t.name}</p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-gray-500">{d && <span className="inline-flex items-center gap-0.5"><Clock size={11} aria-hidden="true" />{d}</span>}{t.max_people && <span className="inline-flex items-center gap-0.5"><Users size={11} aria-hidden="true" />{t.max_people}</span>}{t.quote_only && !precos?.de(t.id) && <span className="font-semibold text-gray-700">Sob cotação</span>}</p>
-              <Preco s={precos?.de(t.id)} preco={precos?.preco(t.id)} nome={t.name} onEditar={setPrecoDe}/>
+              <Preco sinal={precos?.sinal} s={precos?.de(t.id)} preco={precos?.preco(t.id)} nome={t.name} onEditar={setPrecoDe}/>
               <div className="mt-auto"><Situacao on={bloqueado(t) ? escolhido('tour', t) : on} bloqueado={bloqueado(t)} aceitaPreco={aceitaPreco} nome={t.name} onClick={() => mut.mutate({ tipo: 'tour', id: t.id, ligar: !escolhido('tour', t) })}/></div></div>
           </article> })}
       </Fileira>)}
@@ -128,7 +130,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
             <p className="mt-2 text-[13px] font-semibold leading-snug text-gray-900">{r.origin_name}</p>
             <p className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-gray-900"><ArrowRight size={13} className="shrink-0 text-gray-400" aria-hidden="true" />{r.destination_name}</p>
             <p className={'mt-1 text-[12px] text-gray-500 ' + (precos?.de(r.id) && !r.night_fee ? 'hidden' : '')}>{!precos?.de(r.id) && ((!r.quote_only && brl(r.default_price)) || 'Sob cotação')}{r.night_fee ? <span className="ml-1 inline-flex items-center gap-0.5"><Moon size={11} aria-hidden="true" />+{brl(r.night_fee)}</span> : null}</p>
-            <Preco s={precos?.de(r.id)} preco={precos?.preco(r.id)} nome={r.origin_name + ' para ' + r.destination_name} onEditar={setPrecoDe}/>
+            <Preco sinal={precos?.sinal} s={precos?.de(r.id)} preco={precos?.preco(r.id)} nome={r.origin_name + ' para ' + r.destination_name} onEditar={setPrecoDe}/>
             <div className="mt-auto"><Situacao on={bloqueado(r) ? escolhido('transfer', r) : on} bloqueado={bloqueado(r)} aceitaPreco={aceitaPreco} nome={r.origin_name + ' para ' + r.destination_name} onClick={() => mut.mutate({ tipo: 'transfer', id: r.id, ligar: !escolhido('transfer', r) })}/></div>
           </article> })}
       </Fileira>)}
@@ -171,17 +173,18 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
         })}
       </div>}
     </section>}
-    {precoDe && <PrecosDoServico servico={precoDe} precos={precos} linkGeral={linkGeral} onClose={() => setPrecoDe(null)} onSalvo={() => setAviso('Preço salvo. Já está valendo.')}/>}
+    {precoDe && <PrecosDoServico servico={precoDe} precos={precos} linkGeral={linkGeral} onClose={() => setPrecoDe(null)} onSalvo={(texto) => setAviso(texto || 'Preço salvo. Já está valendo.')}/>}
     {aviso && <p role="status" className="fixed inset-x-4 bottom-6 z-40 mx-auto w-fit rounded-full bg-gray-900 px-5 py-3 text-sm font-bold text-white shadow-lg">{aviso}</p>}
   </div>
 }
 
 // O preço do serviço no cartão e o atalho para a agência definir o dela. Só no que está
 // ligado; sem a tabela (servidor antigo), o cartão fica como era.
-function Preco({ s, preco, nome, onEditar }) {
+function Preco({ s, preco, sinal, nome, onEditar }) {
   if (!s) return null
+  const pct = sinalDoServico(sinal, s)
   return <>
-    <p className="mt-1.5 flex min-h-[20px] flex-wrap items-baseline gap-x-1 text-[12px] text-gray-500">{preco ? <>{preco.varios && <span className="text-[11px]">a partir de</span>}<strong className="text-[14px] tabular-nums text-gray-900">{brl(preco.valor).replace(/,00$/, '')}</strong>{preco.porPessoa && <span className="text-[11px]">/pessoa</span>}</> : <strong className="font-semibold text-gray-700">{s.cotacao ? 'Sob cotação' : 'Sem preço'}</strong>}</p>
+    <p className="mt-1.5 flex min-h-[20px] flex-wrap items-baseline gap-x-1 text-[12px] text-gray-500">{preco ? <>{preco.varios && <span className="text-[11px]">a partir de</span>}<strong className="text-[14px] tabular-nums text-gray-900">{brl(preco.valor).replace(/,00$/, '')}</strong>{preco.porPessoa && <span className="text-[11px]">/pessoa</span>}</> : <strong className="font-semibold text-gray-700">{s.cotacao ? 'Sob cotação' : 'Sem preço'}</strong>}{pct != null && <span className="ml-auto shrink-0 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-gray-700">Sinal {textoPct(pct)}</span>}</p>
     <button type="button" onClick={() => onEditar(s)} aria-label={(preco?.meu ? 'Mudar o meu preço: ' : 'Definir o meu preço: ') + nome} className={'mb-1 mt-1.5 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border text-[12.5px] font-bold ' + (preco?.meu ? 'border-gray-200 bg-white text-gray-800' : 'border-brand/50 bg-orange-50 text-[#B84A00]')}><Pencil size={13} aria-hidden="true"/>{preco?.meu ? 'Meu preço' : 'Definir preço'}</button>
   </>
 }

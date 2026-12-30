@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Car, Loader2, RotateCcw, UserPlus, Users } from 'lucide-react'
 import { api } from '../../lib/api'
 import { chaveCelula, estadoDaCelula, itemParaSalvar, linhasDoServico, PESSOA, textoDoSite } from '../../lib/gradePrecos'
+import CampoSinal, { useSinalDoServico } from './SinalDoServico'
 import { brl, dinheiroDe, mascaraDinheiro, Modal, paraNumero } from '../pdv/comum'
 
 // O preço da agência em UM serviço, com um campo por veículo da frota dela. É a mesma
@@ -16,10 +17,13 @@ export default function PrecosDoServico({ servico: s, precos, linkGeral, onClose
   const [campos, setCampos] = useState(() => Object.fromEntries(linhas.map(({ v, c }) => [v.id, { texto: dinheiroDe(c?.meu ?? null), ativo: estadoDaCelula(c, v, s) !== 'desligada' }])))
   const mudar = (id, x) => setCampos((t) => ({ ...t, [id]: { ...t[id], ...x } }))
   const itens = linhas.map(({ v, c }) => itemParaSalvar(s, v, c, { valor: paraNumero(campos[v.id].texto) || null, ativo: campos[v.id].ativo })).filter(Boolean)
+  const sinal = useSinalDoServico(s, precos.sinal)
+  // O sinal vai primeiro: se ele falhar, a janela continua aberta e nada se perde.
   const salvar = useMutation({
-    mutationFn: () => api.salvarPrecos(itens),
-    onSuccess: (novo) => { qc.setQueryData(['precos-agencia'], novo); for (const k of ['pdv', 'meu-catalogo', 'minha-loja']) qc.invalidateQueries({ queryKey: [k] }); onSalvo?.(); onClose() },
+    mutationFn: async () => { const aviso = sinal.mudou ? await sinal.gravar() : null; return { aviso, novo: itens.length ? await api.salvarPrecos(itens) : null } },
+    onSuccess: ({ aviso, novo }) => { if (novo) qc.setQueryData(['precos-agencia'], novo); for (const k of ['pdv', 'meu-catalogo', 'minha-loja']) qc.invalidateQueries({ queryKey: [k] }); onSalvo?.(aviso || (novo ? null : 'Sinal salvo. Vale para os próximos pedidos.')); onClose() },
   })
+  const mudou = itens.length > 0 || sinal.mudou
   const passeio = s.tipo === 'tour', carros = linhas.filter(({ v }) => !v.opcional), opcionais = linhas.filter(({ v }) => v.opcional)
   const vazio = s.cotacao ? 'Sem valor, o cliente pede a cotação e você responde.' : 'Sem valor, o veículo não aparece neste serviço.'
   const onde = s.proprio ? `Este ${passeio ? 'passeio' : 'translado'} é seu: o valor vale na sua loja, no balcão e no site da Turiva.`
@@ -37,17 +41,18 @@ export default function PrecosDoServico({ servico: s, precos, linkGeral, onClose
         : <button type="button" onClick={() => mudar(v.id, { ativo: true })} className="inline-flex h-12 w-[132px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-gray-200 text-[13px] font-bold text-gray-700"><RotateCcw size={14} aria-hidden="true"/>Voltar a fazer</button>}
     </li> }
 
-  return <Modal titulo="Seu preço" onClose={onClose}>
-    <form onSubmit={(e) => { e.preventDefault(); if (!salvar.isPending) { if (itens.length) salvar.mutate(); else onClose() } }}>
+  return <Modal titulo={sinal.pode ? 'Seu preço e sinal' : 'Seu preço'} onClose={onClose}>
+    <form onSubmit={(e) => { e.preventDefault(); if (!salvar.isPending && !sinal.erro) { if (mudou) salvar.mutate(); else onClose() } }}>
       <p className="-mt-3 text-[14px] text-gray-600">{s.nome}</p>
       {linhas.length ? <>
         <ul className="mt-2 divide-y divide-gray-100">{carros.map(linha)}</ul>
         {opcionais.length > 0 && <><h3 className="mt-2 text-[12px] font-bold uppercase tracking-wide text-gray-500">Serviços opcionais</h3><ul className="divide-y divide-gray-100">{opcionais.map(linha)}</ul></>}
         <p className="mt-2 rounded-xl bg-gray-50 p-3 text-[12.5px] leading-relaxed text-gray-600">{onde}{s.sob_cotacao || linhas.every(({ c }) => c?.turiva == null) ? ' ' + vazio : ' Campo vazio segue o preço da Turiva.'}</p>
       </> : <p className="mt-4 rounded-xl bg-gray-50 p-4 text-sm text-gray-600">Nenhum veículo da sua frota faz este serviço. Marque os seus veículos em Serviços, na aba Veículos.</p>}
-      {salvar.isError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-[13px] font-semibold text-red-700">{salvar.error.message}</p>}
+      <CampoSinal campo={sinal} sinal={precos.sinal} s={s}/>
+      {salvar.isError && !sinal.salvar.isError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-[13px] font-semibold text-red-700">{salvar.error.message}</p>}
       <div className="sticky -bottom-4 -mx-4 mt-3 bg-white px-4 pb-4 pt-2 sm:-bottom-5 sm:-mx-5 sm:px-5 sm:pb-5">
-        <button type="submit" disabled={salvar.isPending || (!itens.length && linhas.length > 0)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-bold text-white disabled:opacity-50">{salvar.isPending && <Loader2 size={16} className="animate-spin" aria-hidden="true"/>}{linhas.length ? 'Salvar preço' : 'Entendi'}</button>
+        <button type="submit" disabled={salvar.isPending || !!sinal.erro || (!mudou && linhas.length > 0)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-bold text-white disabled:opacity-50">{salvar.isPending && <Loader2 size={16} className="animate-spin" aria-hidden="true"/>}{linhas.length || mudou ? (sinal.pode ? 'Salvar' : 'Salvar preço') : 'Entendi'}</button>
         {linkGeral && linhas.length > 0 && <Link to="/precos" className="mt-1 flex h-10 items-center justify-center text-[13px] font-bold text-gray-700">Ver todos os meus preços</Link>}
       </div>
     </form>

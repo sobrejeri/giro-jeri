@@ -18,6 +18,7 @@ import { donoDoNumero } from '../services/numeroEmUso.js';
 import { planosProntos, semTabela } from '../services/mensalidade.js';
 import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
 import { sinalLiberado } from '../services/lojaPedidos.js';
+import { sinalDaCasa, sinalLivre } from '../services/sinal.js';
 import { notifyAdmins } from '../services/notify.js';
 import { linkSenhaPainel } from '../services/whatsapp.js';
 import { cooperativaPronta, ligarCooperativa } from '../services/cooperativa.js';
@@ -79,7 +80,7 @@ cadastroPublico.get('/', rota(async (_req, res) => {
   const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
   const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
-  res.json({ aberto: abertoAgora, cooperativa, regioes: (regioes || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
+  res.json({ aberto: abertoAgora, cooperativa, regioes: (regioes || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), ...(await sinalLivre() ? { sinal_padrao: await sinalDaCasa() } : {}), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });

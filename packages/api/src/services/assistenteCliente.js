@@ -45,7 +45,7 @@ const RESERVA = `Como a reserva funciona
 - Passo 1: escolher o serviço e adicionar ao [Carrinho](/carrinho).
 - Passo 2: no carrinho, completar data, horário, pessoas, veículo e local de saída, conferir o total e enviar o pedido. Dá para mandar vários serviços juntos.
 - Passo 3: o pedido vai para os operadores. Enviar não custa nada: a pessoa só paga depois que um operador aceitar. Para enviar e acompanhar é preciso entrar na conta. O acesso pelo site começa com WhatsApp e código de seis dígitos, sem senha; o nome aparece apenas para número novo. Se a conta foi promovida a agência, o site abre o painel; vendedores com conta de cliente separada podem escolher Entrar na conta de cliente quando disponível.
-- Passo 4: com o aceite chega um aviso. A pessoa paga a Taxa de Reserva exibida na tela (15% é o padrão do site oficial quando aplicável, e a loja pode usar outro percentual). A reserva só fica confirmada quando o pagamento exigido é confirmado. Se houver saldo, ele é pago no embarque, direto a quem faz o serviço.
+- Passo 4: com o aceite chega um aviso. A pessoa paga a Taxa de Reserva exibida na tela (uma porcentagem do total, que depende do serviço e da agência). A reserva só fica confirmada quando o pagamento exigido é confirmado. Se houver saldo, ele é pago no embarque, direto a quem faz o serviço.
 - O pagamento do sinal tem prazo. Sem pagar a tempo, o pedido expira e é preciso fazer outro.
 - Tudo fica em [Minhas reservas](/minhas-reservas).
 - No fim do serviço, a pessoa informa ao motorista o código de conclusão de 4 números que aparece na reserva. Só no fim, pessoalmente, nunca por telefone ou mensagem.

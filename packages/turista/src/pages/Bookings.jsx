@@ -14,7 +14,7 @@ import { waSupportLink } from '../lib/support'
 import { api } from '../lib/api'
 import { useLoja } from '../loja/LojaContext'
 import { resolveStatusReserva, rotuloDoTotal, sinalEmAberto, podeAvaliarServico } from '../lib/statusReserva'
-import { reais, pagaTudo, pctSinal, sinalDe } from '../lib/sinal'
+import { reais, pagaTudo, pctSinal, sinalDe, textoPct } from '../lib/sinal'
 import ReviewSheet from '../components/ReviewSheet'
 import { COTACAO_ATIVA, COTACAO_ENCERRADA, cotacoesDaAba, cotacoesSemReserva, reservasDaAba } from '../lib/abasReservas'
 import CartaoReserva, { Botao } from '../components/CartaoReserva'
@@ -451,7 +451,7 @@ function QuoteCard({ quote, onAccept, onCancel, onPay, onDetail, acceptLoading, 
     quote.sinal_pct && hasPrice && !mostraSinal && ['quoted', 'accepted'].includes(quote.status) && (
       <p key="pct" className="text-[13px] leading-snug text-gray-600">
         {pagaTudo(quote) ? 'Para confirmar, você paga o valor completo no Pix. Nada a pagar no embarque.'
-          : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({quote.sinal_pct}%) no Pix. O restante é no embarque.</>}
+          : <>Para confirmar, você paga <strong>{fmt(sinalDe(quote.quoted_price, pctSinal(quote)))}</strong> ({textoPct(quote.sinal_pct)}) no Pix. O restante é no embarque.</>}
       </p>),
   ].filter(Boolean)
   const acoes = encerrada ? [] : [

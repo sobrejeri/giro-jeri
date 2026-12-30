@@ -3,12 +3,13 @@
 // (reservas da cooperativa) e os do balcão (Caixa) em que a pessoa executou.
 import { createHash, randomUUID } from 'node:crypto';
 import { supabase } from '../supabase.js';
-import { acharPessoa, agruparAcertos, cent, chaveFone, chaveNome, PARTE_PADRAO, parteDaPessoa, partes as tresPartes, pesos, reais, repartir, resumoDaPessoa, situacaoDoRepasse, somarPessoas } from '../lib/repassesCooperativa.js';
+import { acharPessoa, agruparAcertos, cent, chaveFone, chaveNome, parteDaPessoa, partePadrao, partes as tresPartes, pesos, reais, repartir, resumoDaPessoa, situacaoDoRepasse, somarPessoas } from '../lib/repassesCooperativa.js';
 import { categoriaDe } from '../lib/filaCooperativa.js';
 import { hojeJeri } from './bookingExpiry.js';
 import { attachServiceDetails } from './serviceDetails.js';
 import { paginas, percentuais, porIds, reservasDeSinal } from './razaoSinal.js';
-import { cooperativaDe, esquecerCooperativas } from './cooperativa.js';
+import { cooperativaDe, cooperativas, esquecerCooperativas } from './cooperativa.js';
+import { sinalDaCasa, sinalLivre } from './sinal.js';
 
 const semSql = (e) => ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e?.code) && /cooperativa_repasses|parte_pct|parte_desde/.test(e.message || '');
 export const SEM_SQL = 'Os repasses ainda não foram liberados no banco. Avise o administrador.';
@@ -69,7 +70,7 @@ async function doSite(op, coop, equipe, desde, hoje, db) {
     const nomeDe = (id) => equipe.get(id)?.nome || (id === quem ? a.driver_name : 'Alguém da equipe'), concluido = b.status_operational === 'completed', data = String(b.service_date).slice(0, 10);
     const linhas = repartir(vs, quem).map(({ vaga, pessoa, principal, i }) => {
       const doDespacho = principal && a, chave = doDespacho ? `d:${a.id}` : `v:${vaga}`, r = gravado.get(chave), antes = doDespacho && !r ? a : null;
-      const p = parteDaPessoa(conta.get(b.id), vs.length ? partes[i] : 1, regra !== null && coop.parte_desde && data >= coop.parte_desde ? regra : PARTE_PADRAO);
+      const p = parteDaPessoa(conta.get(b.id), vs.length ? partes[i] : 1, regra !== null && coop.parte_desde && data >= coop.parte_desde ? regra : coop.parte_padrao);
       const informado = r ? cent(r.valor) : antes?.driver_payout_status === 'cancelled' ? 0 : num(antes?.driver_payout_amount) !== null ? cent(antes.driver_payout_amount) : null;
       const pago = !!r?.pago_em || (!!doDespacho && a.driver_payout_status === 'paid'), valor = informado ?? (pago ? 0 : p.valor), v = vs[i];
       return { chave, origem: 'site', reserva_id: b.id, codigo: b.booking_code, pessoa, pessoa_nome: nomeDe(pessoa), servico: nome.get(b.id) || (b.service_type === 'transfer' ? 'Translado' : 'Passeio'), data, hora: b.service_time ? String(b.service_time).slice(0, 5) : null, pessoas: b.people_count || null,
@@ -106,11 +107,18 @@ async function doBalcao(op, equipe, desde, hoje, db) {
   });
 }
 
+// A parte de quem fez sem regra própria: sai do sinal da cooperativa, definido pelo Admin.
+async function partePadraoDe(op, db) {
+  if (!await sinalLivre(db)) return partePadrao();
+  const [u, casa] = await Promise.all([certo(db.from('users').select('sinal_pct').eq('id', op).maybeSingle()), sinalDaCasa(db)]);
+  return partePadrao(num(u?.sinal_pct), casa);
+}
 /** Todos os serviços da equipe com a conta de cada um, do mais recente para o mais antigo. */
 export async function lerRepasses(op, db = supabase) {
-  const coop = await cooperativaDe(op, db);
-  if (!coop) throw recusa(404, 'Os repasses são das cooperativas.');
-  if (!('parte_pct' in coop)) throw recusa(503, SEM_SQL, { code: 'indisponivel' });
+  const c = await cooperativaDe(op, db);
+  if (!c) throw recusa(404, 'Os repasses são das cooperativas.');
+  if (!('parte_pct' in c)) throw recusa(503, SEM_SQL, { code: 'indisponivel' });
+  const coop = { ...c, parte_padrao: await partePadraoDe(op, db) };
   const equipe = await lerEquipe(op, coop, db), desde = diaDe(coop.created_at), hoje = hojeJeri();
   const servicos = (await Promise.all([doSite(op, coop, equipe, desde, hoje, db), doBalcao(op, equipe, desde, hoje, db)])).flat();
   return { coop, equipe, hoje, servicos: servicos.sort((a, b) => `${b.data}${b.hora || ''}`.localeCompare(`${a.data}${a.hora || ''}`) || a.chave.localeCompare(b.chave)) };
@@ -118,7 +126,7 @@ export async function lerRepasses(op, db = supabase) {
 // As três partes de hoje. A taxa da Turiva é a da cooperativa ou, sem acordo, a da casa.
 async function regraDe(op, coop, db) {
   const [u, g] = await Promise.all([certo(db.from('users').select('platform_split_pct').eq('id', op).maybeSingle()), certo(db.from('system_settings').select('setting_value').eq('setting_key', 'payment_split_admin_pct').maybeSingle())]);
-  return { ...tresPartes(num(u?.platform_split_pct) ?? num(g?.setting_value) ?? 0, num(coop.parte_pct)), desde: num(coop.parte_pct) === null ? null : coop.parte_desde };
+  return { ...tresPartes(num(u?.platform_split_pct) ?? num(g?.setting_value) ?? 0, num(coop.parte_pct), coop.parte_padrao), desde: num(coop.parte_pct) === null ? null : coop.parte_desde };
 }
 const pessoaPublica = (p, id, nome) => (p ? { id: p.id, nome: p.nome, foto: p.foto, categoria: p.categoria, ativo: p.ativo, pix_key: p.pix_key, pix_key_type: p.pix_key_type } : { id, nome, foto: null, categoria: 'Fora da equipe', fora: true, ativo: false, pix_key: null, pix_key_type: null });
 
@@ -198,6 +206,19 @@ export async function desfazerAcerto(op, id, db = supabase) {
   for (const s of site) await espelhar(s, espelhoDoValor(s.valor), db);
   return { pessoa: do_[0].pessoa, valor: reais(site.reduce((t, s) => t + cent(s.valor), 0)), ficaram: do_.length - site.length };
 }
+// O que já foi feito fica com o valor de hoje, mesmo que a regra mude.
+async function guardarFeitos(op, servicos, hoje, db) {
+  const feitos = servicos.filter((s) => s.origem === 'site' && s.pela_regra && (s.situacao !== 'agendado' || s.data < hoje));
+  for (let i = 0; i < feitos.length; i += 500) await gravar(feitos.slice(i, i + 500).map((s) => linhaDe(op, s)), db);
+}
+/** Antes de o Admin mudar o sinal: vale para as cooperativas que seguem o padrão. */
+export async function guardarRepassesFeitos(agencia = null, db = supabase) {
+  for (const [op, c] of await cooperativas(db)) {
+    if ((agencia && op !== agencia) || !('parte_pct' in c) || num(c.parte_pct) !== null) continue;
+    const { servicos, hoje } = await lerRepasses(op, db);
+    await guardarFeitos(op, servicos, hoje, db);
+  }
+}
 /**
  * Muda quanto do serviço é de quem fez (null = volta ao padrão). Vale para serviços de hoje
  * em diante: o que já foi feito guarda o valor da regra antiga.
@@ -205,8 +226,7 @@ export async function desfazerAcerto(op, id, db = supabase) {
 export async function mudarRegra(op, { pessoa_pct }, db = supabase) {
   const { coop, servicos, hoje } = await lerRepasses(op, db), atual = num(coop.parte_pct);
   if (atual !== pessoa_pct) {
-    const feitos = servicos.filter((s) => s.origem === 'site' && s.pela_regra && (s.situacao !== 'agendado' || s.data < hoje));
-    for (let i = 0; i < feitos.length; i += 500) await gravar(feitos.slice(i, i + 500).map((s) => linhaDe(op, s)), db);
+    await guardarFeitos(op, servicos, hoje, db);
     await certo(db.from('cooperativas').update({ parte_pct: pessoa_pct, parte_desde: pessoa_pct === null ? null : hoje, updated_at: new Date().toISOString() }).eq('operator_id', op));
     esquecerCooperativas();
   }

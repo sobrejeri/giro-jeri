@@ -14,7 +14,8 @@ import ServicosTuriva, { EscolhaDosServicos } from '../components/catalogo/Servi
 import { regioesDoCatalogo } from '../lib/configuracaoCatalogo'
 import MontarLoja from '../components/loja/MontarLoja'
 import PreviaLoja from '../components/loja/PreviaLoja'
-import SinalDaLoja from '../components/loja/SinalDaLoja'
+import SinalDaLoja, { sinalAtual } from '../components/loja/SinalDaLoja'
+import { lerSinal, paraCampo } from '../lib/sinalLoja'
 import { Bloco, Chave, Texto, campo } from '../components/loja/pecas'
 import { quadrar, reduzir } from '../components/loja/imagem'
 
@@ -28,11 +29,11 @@ const ENDERECO = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
 const CORES = [['#e35400', 'Laranja'], ['#0e7c86', 'Verde-água'], ['#1d4ed8', 'Azul'], ['#7c3aed', 'Roxo'], ['#be185d', 'Rosa'], ['#15803d', 'Verde'], ['#111827', 'Preto']]
 const mascara = d => { const n = d.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11); return n.length > 10 ? `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}` : n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n }
 
-const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || '') })
+const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || ''), sinal_loja: paraCampo(s.sinal_loja) })
 // `completo` = API com as ferramentas novas (antes do deploy dela, os campos
 // novos ficam escondidos e não são enviados).
 const corpoDe = (f, completo, sinal) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
-  ...(completo ? { nome: f.nome || '' } : {}), ...(sinal?.completo ? { sinal_pct: f.sinal_pct } : {}) })
+  ...(completo ? { nome: f.nome || '' } : {}), ...(!sinal?.completo ? {} : sinal.livre ? { sinal_loja: lerSinal(f.sinal_loja).pct ?? null } : { sinal_pct: f.sinal_pct }) })
 const FROTA = 6 // posição da etapa "Frota e serviços opcionais" na montagem
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
@@ -144,7 +145,8 @@ export default function MinhaLoja() {
   const capaAtual = capa || data.cover_url
   const set = (k, v) => { setForm(f => ({ ...f, [k]: v })) }
   const corpo = () => corpoDe(form, completo, data.sinal)
-  const pendente = JSON.stringify(corpo()) !== JSON.stringify(corpoDe(paraForm(data.store), completo, data.sinal))
+  const sinalErrado = data.sinal?.livre && data.sinal.completo ? lerSinal(form.sinal_loja).erro : null
+  const pendente = !!sinalErrado || JSON.stringify(corpo()) !== JSON.stringify(corpoDe(paraForm(data.store), completo, data.sinal))
   const zapOk = /^\d{10,11}$/.test((form.whatsapp || '').replace(/\D/g, ''))
   const irPara = nova => { setAba(nova); setTimeout(() => document.getElementById('ferramentas-loja')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0) }
   function pedirZap() {
@@ -153,15 +155,18 @@ export default function MinhaLoja() {
     setAviso({ ok: false, texto: 'Informe o WhatsApp da agência com DDD.' })
     irPara('contato'); setTimeout(() => campoZap.current?.focus({ preventScroll: true }), 0)
   }
+  function mostrarSinal() { setAviso({ ok: false, texto: sinalErrado }); irPara('pagamento') }
   function alternarLoja() {
     if (form.active) return situacao.mutate({ active: false })
     if (!zapOk) return pedirZap()
     if (faltam.length && !montando) return irPara(faltam[0][3])
+    if (sinalErrado) return mostrarSinal()
     situacao.mutate({ active: true, body: corpo() })
   }
   function enviarForm(e) {
     e.preventDefault()
     if (form.active && !zapOk) return pedirZap()
+    if (sinalErrado) return mostrarSinal()
     salvar.mutate(corpo())
   }
   async function trocarCapa(e) {
@@ -201,7 +206,7 @@ export default function MinhaLoja() {
   const { tour_ids, destaque_ids, ...salvo } = data.store // eslint-disable-line no-unused-vars
   // `previa` (servidor novo): o que ficou de fora em Serviços, para a prévia não
   // mostrar o que a agência ainda não ligou.
-  const rascunho = { ...salvo, ...data.previa, ...corpo(), sinal_pct: data.sinal?.completo ? form.sinal_pct : 15, instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
+  const rascunho = { ...salvo, ...data.previa, ...corpo(), sinal_pct: sinalAtual(data.sinal, form), instagram: (form.instagram || '').replace(/^@/, '') || null, nome: (form.nome || '').trim() || null, whatsapp: null, cover_url: capaAtual || null }
   const abas = [['visual', 'Visual'], ['passeios', porServicos ? 'Serviços' : 'Passeios'], ['contato', 'Contato'], ...(data.sinal && personalizada ? [['pagamento', 'Pagamento']] : []), ['resultados', 'Resultados']]
   const previa = url && <PreviaLoja url={url} loja={rascunho} foto={perfil?.profile_photo_url} versao={versao} className="h-full w-full"/>
 
@@ -349,7 +354,7 @@ export default function MinhaLoja() {
             {camposContato}
           </Bloco>}
 
-          {aba === 'pagamento' && <SinalDaLoja sinal={data.sinal} pct={form.sinal_pct} onEscolher={v => set('sinal_pct', v)}/>}
+          {aba === 'pagamento' && <SinalDaLoja sinal={data.sinal} form={form} onMudar={set}/>}
         </form>
 
         {aba === 'passeios' && <>

@@ -10,7 +10,7 @@ import { supabase } from '../supabase.js';
 import { montarRotasCancelamentoSinalHml } from '../services/rotasCancelamentoSinalHml.js';
 import { authenticate, requireOperator } from '../middleware/auth.js';
 import { conferirCompra } from '../services/catalogoAgencia.js';
-import { anexarPctDoSinal } from '../services/lojaPedidos.js';
+import { comSinal } from '../services/sinal.js';
 import { protegerPartesReserva } from '../services/contatoCotacao.js';
 import { comVendedor } from '../services/vendedores.js';
 import { podeCancelarReserva } from '../lib/podeCancelarReserva.js';
@@ -501,7 +501,7 @@ router.get('/', authenticate, async (req, res, next) => {
 
     await enrichServiceInfo(data || []).catch(() => {});
     await anexarSinal(data || []).catch(() => {});
-    await anexarPctDoSinal(data || []).catch(() => {});
+    await comSinal(data || []).catch((e) => console.error('[sinal] reservas:', e?.message));
     await anexarDevolucaoCliente(supabase, data || []).catch(e => console.error('[devolução cliente]', e.code || 'indisponível'));
     const baixas = await fechamentosWhatsapp(supabase, (data || []).filter(b => b.source_channel === 'whatsapp')
       .map(b => b.id), 'saldo');
@@ -636,7 +636,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
     await enrichServiceInfo([data]).catch(() => {});
     // O sinal desta reserva: já pago, ou a porcentagem que a loja da agência pede.
     await anexarSinal([data]).catch(() => {});
-    await anexarPctDoSinal([data]).catch(() => {});
+    await comSinal([data]).catch((e) => console.error('[sinal] reserva:', e?.message));
     if (data.user_id === req.user.id) {
       await anexarDevolucaoCliente(supabase, [data]).catch(e => console.error('[devolução cliente]', e.code || 'indisponível'));
     }

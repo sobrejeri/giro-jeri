@@ -156,7 +156,7 @@ export const api = {
   // Taxas da Turiva: padrão da casa e taxa própria de cada agência.
   getTaxas:             ()       => request('/api/admin/taxas'),
   salvarTaxaPadrao:     (body)   => request('/api/admin/taxas', { method: 'PUT', body }),
-  salvarTaxaAgencia:    (id, pct) => request('/api/admin/taxas/' + id, { method: 'PUT', body: { pct } }),
+  salvarTaxaAgencia:    (id, body) => request('/api/admin/taxas/' + id, { method: 'PUT', body }),
   getAgencyStores:      ()       => request('/api/admin/agency-stores'),
   setAgencyStore:       (id, personalizada) => request('/api/admin/agency-stores/' + id, { method: 'PATCH', body: { personalizada } }),
   getAgencyServices:    (status) => request('/api/admin/agency-services?status=' + encodeURIComponent(status)),

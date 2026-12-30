@@ -2,11 +2,13 @@ const meios = new Set(['pix_externo', 'cartao_externo_1x'])
 const idOk = value => typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value)
 
 export function temDivisaoExterna(row) {
-  if (![row?.total, row?.sinal, row?.saldo].every(Number.isSafeInteger)
-    || row.sinal <= 0 || row.saldo < 0 || row.sinal + row.saldo !== row.total) return false
-  // Avoid multiplying an arbitrary integer by 15 when it can exceed safe precision.
-  return row.sinal === Math.round(row.total * 0.15)
+  // A porcentagem é a da reserva, e quem confere é o servidor: aqui, só que a conta fecha.
+  return [row?.total, row?.sinal, row?.saldo].every(Number.isSafeInteger)
+    && row.sinal > 0 && row.saldo >= 0 && row.sinal + row.saldo === row.total
 }
+
+/** "15%", "7,5%": quanto cada parte é do total. */
+export const pctDoTotal = (parte, total) => `${(Math.round(parte / total * 1000) / 10).toLocaleString('pt-BR')}%`
 
 export function corpoSinalExterno(row, { meio, referencia, atestado } = {}) {
   if (!idOk(row?.id) || !temDivisaoExterna(row) || atestado !== true) return null

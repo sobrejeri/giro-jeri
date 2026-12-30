@@ -1,10 +1,9 @@
 // Como uma venda é dividida. Todas as taxas são % do VALOR TOTAL da reserva, nunca
-// do sinal: numa reserva de R$ 1.000 com sinal de 15%, uma taxa de 5% são R$ 50, e
-// os outros R$ 100 do sinal são da agência. O resto é pago no embarque, direto a
-// quem faz o serviço. Regra pura, usada pelo servidor e pela tela do Admin.
+// do sinal. O sinal é a soma das duas partes, com qualquer valor: numa reserva de
+// R$ 1.000, Turiva 5% e agência 10% dão um sinal de 15%, ou R$ 150. O resto é pago no
+// embarque, direto a quem faz o serviço. Regra pura, usada pelo servidor e pelas telas.
 
-// Quanto o cliente paga online no site oficial. A loja do plano Completo pode pedir
-// outra porcentagem (lib/lojaAgencia.js), e lá não há comissão.
+// Só o ponto de partida: vale enquanto o Admin não define outro (services/sinal.js).
 export const SINAL_PADRAO = 15;
 
 const numero = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -29,13 +28,17 @@ export function dividir(total, turiva, { sinal = SINAL_PADRAO, pix = 0, afiliado
 
 /**
  * Taxa que vale para uma agência, na mesma ordem da conta das reservas
- * (`pctDaPlataforma`): acordo com ela, tipo de serviço e, por fim, o padrão.
- * Sem `agenciaId`, a taxa de quem não tem acordo. null = não sabemos.
+ * (`pctDaPlataforma` e, para o sinal, a função do banco): acordo com ela, tipo de
+ * serviço e, por fim, o padrão. `min` e `max`: a parte da Turiva; `sinal` e `agencia`,
+ * as outras duas. Sem `agenciaId`, a de quem não tem acordo. null = não sabemos.
  */
-export function taxaDe({ padrao, categorias, agencias } = {}, agenciaId = null) {
-  const propria = numero(agencias?.[agenciaId]);
-  if (propria != null) return { propria: true, min: propria, max: propria };
-  const pcts = (categorias?.length ? categorias.map((c) => numero(c.pct) ?? numero(padrao)) : [numero(padrao)]);
-  if (pcts.includes(null)) return null;
-  return { propria: false, min: Math.min(...pcts), max: Math.max(...pcts) };
+export function taxaDe({ padrao, sinal, categorias, agencias, sinais } = {}, agenciaId = null) {
+  const daTuriva = numero(agencias?.[agenciaId]), doSinal = numero(sinais?.[agenciaId]);
+  const linhas = (categorias?.length ? categorias : [{}]).map((c) => {
+    const turiva = daTuriva ?? numero(c.pct) ?? numero(padrao);
+    return { turiva, sinal: Math.max(doSinal ?? numero(c.sinal) ?? numero(sinal) ?? SINAL_PADRAO, turiva) };
+  });
+  if (linhas.some((l) => l.turiva == null)) return null;
+  const faixa = (de) => ({ min: Math.min(...linhas.map(de)), max: Math.max(...linhas.map(de)) });
+  return { propria: daTuriva != null || doSinal != null, ...faixa((l) => l.turiva), sinal: faixa((l) => l.sinal), agencia: faixa((l) => pctDaAgencia(l.turiva, l.sinal)) };
 }

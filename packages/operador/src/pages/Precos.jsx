@@ -6,6 +6,8 @@ import { api } from '../lib/api'
 import { chaveCelula, combina, estadoDaCelula, itemParaSalvar, LINHA_PESSOA, mapaDeCelulas, PESSOA, resumoDaGrade, textoDoSite, valorDaCelula } from '../lib/gradePrecos'
 import { PageSpinner } from '../components/ui/Spinner'
 import { Segmento } from '../components/catalogo/pecas'
+import CampoSinal, { sinalDeSempre, sinalDoServico, useSinalDoServico } from '../components/catalogo/SinalDoServico'
+import { textoPct } from '../lib/sinalLoja'
 import { brl, campo, dinheiroDe, mascaraDinheiro, Modal, paraNumero } from '../components/pdv/comum'
 
 // Preços da agência: veículos e serviços opcionais nas linhas, serviços nas colunas,
@@ -18,7 +20,7 @@ export default function Precos() {
   const qc = useQueryClient()
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['precos-agencia'], queryFn: () => api.getPrecos(), retry: 1 })
   const [aba, setAba] = useState('tour'), [cat, setCat] = useState(''), [busca, setBusca] = useState('')
-  const [celula, setCelula] = useState(null), [aviso, setAviso] = useState(null)
+  const [celula, setCelula] = useState(null), [aviso, setAviso] = useState(null), [sinalDe, setSinalDe] = useState(null)
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t) }, [aviso])
 
   const mapa = useMemo(() => mapaDeCelulas(data?.celulas), [data])
@@ -74,7 +76,8 @@ export default function Precos() {
           <th scope="col" className="sticky left-0 top-0 z-20 w-[124px] min-w-[124px] max-w-[124px] border-b border-r border-gray-200 bg-gray-50 px-3 py-2.5 align-bottom text-[11px] font-bold uppercase tracking-wide text-gray-500 sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px]">Veículo</th>
           {servicos.map((s) => <th key={s.id} scope="col" className="sticky top-0 z-10 w-[124px] min-w-[124px] max-w-[160px] border-b border-gray-200 bg-gray-50 px-2 py-2.5 align-bottom">
             <span className="line-clamp-3 text-[12px] font-bold leading-tight text-gray-900" title={s.nome}>{s.nome}</span>
-            {s.proprio && <span className="mt-1 inline-block rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#B84A00]">{s.em_analise ? 'Seu, em análise' : 'Seu'}</span>}</th>)}
+            {s.proprio && <span className="mt-1 inline-block rounded-full bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-[#B84A00]">{s.em_analise ? 'Seu, em análise' : 'Seu'}</span>}
+            {data.sinal?.escolhe && <button type="button" onClick={() => setSinalDe(s)} aria-label={`Mudar o sinal de ${s.nome}`} className={'mt-1.5 block h-8 rounded-lg border px-2 text-[11.5px] font-bold tabular-nums ' + (sinalDoServico(data.sinal, s) != null ? 'border-brand/50 bg-orange-50 text-gray-900' : 'border-gray-200 bg-white text-gray-600')}>{rotuloDoSinal(data.sinal, s)}</button>}</th>)}
         </tr></thead>
         <tbody>{linhas.map((v) => <tr key={v.id}>
           <th scope="row" className="sticky left-0 z-10 w-[124px] min-w-[124px] max-w-[124px] border-b border-r border-gray-200 bg-white px-3 py-2 sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px]">
@@ -91,8 +94,21 @@ export default function Precos() {
 
     {celula && <EditarValor {...celula} mercado={data.mercado === true} c={mapa.get(chaveCelula(celula.s.id, celula.v.id))} salvar={salvar} onClose={() => { salvar.reset(); setCelula(null) }}
       vazios={servicos.filter((s) => s.id !== celula.s.id && s.proprio === celula.s.proprio && ['vazia', 'cotacao'].includes(estadoDaCelula(mapa.get(chaveCelula(s.id, celula.v.id)), celula.v, s)))}/>}
+    {sinalDe && <EditarSinal key={sinalDe.id} s={sinalDe} sinal={data.sinal} onClose={(texto) => { setSinalDe(null); if (texto) setAviso(texto) }}/>}
     {aviso && <p role="status" className="fixed inset-x-4 bottom-6 z-40 mx-auto w-fit rounded-full bg-gray-900 px-5 py-3 text-sm font-bold text-white shadow-lg">{aviso}</p>}
   </div>
+}
+
+const rotuloDoSinal = (sinal, s) => { const dele = sinalDoServico(sinal, s), { site, loja } = sinalDeSempre(sinal, s)
+  return dele != null ? `Sinal ${textoPct(dele)}` : site === loja ? `Sinal ${textoPct(site)}` : 'Sinal padrão' }
+
+function EditarSinal({ s, sinal, onClose }) {
+  const campo = useSinalDoServico(s, sinal), salvando = campo.salvar.isPending
+  const enviar = async (e) => { e.preventDefault(); if (campo.erro || salvando) return; if (!campo.mudou) return onClose()
+    try { onClose(await campo.gravar() || 'Sinal salvo. Vale para os próximos pedidos.') } catch { /* o campo mostra o erro */ } }
+  return <Modal titulo="Sinal do serviço" onClose={() => onClose()}><form onSubmit={enviar}>
+    <p className="-mt-3 text-[14px] text-gray-600">{s.nome}</p><CampoSinal campo={campo} sinal={sinal} s={s}/>
+    <button type="submit" disabled={salvando || !!campo.erro || !campo.mudou} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-bold text-white disabled:opacity-50">{salvando && <Loader2 size={16} className="animate-spin" aria-hidden="true"/>}Salvar</button></form></Modal>
 }
 
 function Celula({ s, v, c, travada, onAbrir }) {

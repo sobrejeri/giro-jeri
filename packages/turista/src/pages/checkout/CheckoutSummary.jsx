@@ -4,8 +4,9 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { api, consultaTemporadas } from '../../lib/api'
-import { diaFechado, temDiaFechado, AVISO_FECHADO, lojaAberta } from '../../lib/lojaAberta'
-import { pctSinal, restanteDe, sinalDe } from '../../lib/sinal'
+import { diaFechado, temDiaFechado, AVISO_FECHADO } from '../../lib/lojaAberta'
+import { restanteDe, sinalDe } from '../../lib/sinal'
+import { useSinal } from '../../lib/useSinal'
 import Miniatura from '../../components/Miniatura'
 import { BOTAO_CHEIO, CARTAO, COLUNAS_PC, LATERAL_PC, TopoCheckout, Valores, moeda } from './pecas'
 import { lerOferta } from '../../lib/oferta'
@@ -324,6 +325,9 @@ function CheckoutSummaryInner() {
     if (guardado) setCouponInput(guardado)
   }, [])
 
+  // Quanto se paga para confirmar: { min, max } enquanto ninguém aceitou.
+  const noCarrinho = Object.entries(cart).filter(([, q]) => q > 0).map(([id]) => ({ vehicle_id: id }))
+  const sinal = useSinal(ls?.service_id ? [{ ...ls, vehicles: noCarrinho.length ? noCarrinho : ls.vehicles }] : [])
 
   /* ── Early return after hooks ────────────────────────────── */
   if (!ls) { navigate(-1); return null }
@@ -556,8 +560,8 @@ function CheckoutSummaryInner() {
     }
   }
 
-  // Site oficial = sinal padrão; loja da agência = a porcentagem que ela pede.
-  const pct = pctSinal(lojaAberta())
+  const umSo = sinal.min === sinal.max
+  const faixa = (de, ate) => (de === ate ? moeda(de) : t('checkoutPg.pagar.deAte', { de: moeda(de), ate: moeda(ate) }))
   const abrirHora = () => timeRef.current?.showPicker?.() || timeRef.current?.focus()
   const campoHora = (
     <input ref={timeRef} type="time" value={time} aria-label={t('checkoutPg.labels.time')} onChange={e => setTime(e.target.value)}
@@ -749,12 +753,15 @@ function CheckoutSummaryInner() {
           {hasPricing && displayTotal > 0 && (
             <Valores className="mb-3" linhas={[
               { rotulo: t('checkoutPg.pagar.agora'), valor: t('checkoutPg.pagar.nada') },
-              { rotulo: pct === 100 ? t('checkoutPg.pagar.completo') : t('checkoutPg.pagar.sinal', { pct }), valor: moeda(sinalDe(displayTotal, pct)) },
-              pct < 100 && { rotulo: t('checkoutPg.pagar.embarque'), valor: moeda(restanteDe(displayTotal, pct)) },
+              ...(sinal.carregando ? [] : [
+                { rotulo: sinal.min === 100 ? t('checkoutPg.pagar.completo') : umSo ? t('checkoutPg.pagar.sinal', { pct: sinal.max }) : t('checkoutPg.pagar.sinalFaixa', sinal), valor: faixa(sinalDe(displayTotal, sinal.min), sinalDe(displayTotal, sinal.max)) },
+                sinal.min < 100 && { rotulo: t('checkoutPg.pagar.embarque'), valor: faixa(restanteDe(displayTotal, sinal.max), restanteDe(displayTotal, sinal.min)) },
+              ]),
             ]} />
           )}
           <div className="space-y-2 border-t border-gray-100 pt-3 text-[12px] leading-relaxed text-gray-600">
             <p>{t('checkoutPg.notice.sentToCoops')}</p>
+            {!umSo && !sinal.carregando && <p><strong className="font-semibold text-gray-800">{t('checkoutPg.pagar.dependeTitulo')}</strong> {t('checkoutPg.pagar.depende')}</p>}
             <p><strong className="font-semibold text-gray-800">{t('checkoutPg.policy.title')}.</strong> {t('policy.cancel')}</p>
           </div>
         </section>

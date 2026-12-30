@@ -38,7 +38,7 @@ test('falha do catálogo devolve FAQ e link, sem preços e sem chamada de IA',as
 test('os quatro atalhos em pt/en/es respondem localmente; reserva tem quatro passos sem catálogo',async()=>{
  let leu=0;const ler=async()=>{leu++;return catalogo};
  for(const q of ['Como funciona a reserva e o pagamento do sinal?','How do booking and the deposit work?','¿Cómo funcionan la reserva y el pago de la seña?']){
-  const r=await responderFAQCliente(q,ler);assert.equal(r.texto.match(/^\d\./gm).length,4);assert.match(r.texto,/15%/);
+  const r=await responderFAQCliente(q,ler);assert.equal(r.texto.match(/^\d\./gm).length,4);assert.match(r.texto,/porcentagem do total|percentage of the total|porcentaje del total/);
  }
  assert.equal(leu,0);
  for(const q of ['É a minha primeira vez em Jericoacoara. Que passeio vocês indicam?',"It's my first time in Jericoacoara. Which tour do you recommend?",'Es mi primera vez en Jericoacoara. ¿Qué paseo recomiendan?']){

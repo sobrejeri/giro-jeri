@@ -42,7 +42,7 @@ export function precoNoCartao(s, veiculos, mapa) {
 export function tabelaDePrecos(dados) {
   if (!dados?.available) return null
   const mapa = mapaDeCelulas(dados.celulas), porId = new Map((dados.servicos || []).filter((s) => s.proprio || dados.proprios_liberado).map((s) => [s.id, s]))
-  return { mapa, veiculos: dados.veiculos || [], mercado: dados.mercado === true, cotados: (dados.servicos || []).some((s) => s.sob_cotacao !== undefined), de: (id) => porId.get(id) || null, preco: (id) => (porId.has(id) ? precoNoCartao(porId.get(id), dados.veiculos, mapa) : null) }
+  return { mapa, veiculos: dados.veiculos || [], sinal: dados.sinal || null, mercado: dados.mercado === true, cotados: (dados.servicos || []).some((s) => s.sob_cotacao !== undefined), de: (id) => porId.get(id) || null, preco: (id) => (porId.has(id) ? precoNoCartao(porId.get(id), dados.veiculos, mapa) : null) }
 }
 
 export function resumoDaGrade(veiculos, servicos, mapa) {

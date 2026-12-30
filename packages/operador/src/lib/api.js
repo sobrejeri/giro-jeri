@@ -358,6 +358,7 @@ export const api = {
   // Valor de cada veículo e opcional nos serviços da agência (loja e balcão).
   getPrecos:       ()               => request('/api/operator/catalogo/precos'),
   salvarPrecos:    (itens)          => request('/api/operator/catalogo/precos', { method: 'PUT', body: { itens } }),
+  salvarSinalDoServico: (body)      => request('/api/operator/catalogo/precos/sinal', { method: 'PUT', body }),
   salvarDiasFechados: (dias)        => request('/api/operator/catalogo/dias-fechados', { method: 'PUT', body: { dias } }),
 
   // Reputação: avaliações verificadas recebidas por este operador

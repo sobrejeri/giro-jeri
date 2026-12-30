@@ -1,7 +1,12 @@
 // ── settings.js ────────────────────────────────────────
 // Configurações públicas lidas pelo app do turista (sem autenticação).
 import { Router } from 'express';
+import { z } from 'zod';
 import { supabase } from '../supabase.js';
+import { agenciasParadas, donoDoServico } from '../services/catalogoAgencia.js';
+import { agenciaDaLoja } from '../services/lojaPedidos.js';
+import { cidadeDoPedido } from '../services/regionScope.js';
+import { faixaDoSinal, sinalLivre, sinalNaLoja } from '../services/sinal.js';
 
 const router = Router();
 
@@ -108,6 +113,35 @@ router.get('/public', async (_req, res, next) => {
     // O mesmo sinal que bloqueia novas reservas na API controla o aviso público.
     map.parking_paused = process.env.TURIVA_PARKING_PAUSED === 'true';
     res.json(map);
+  } catch (err) { next(err); }
+});
+
+// ── Quanto o cliente paga para confirmar ───────────────
+// Antes de pedir, o site mostra o sinal de cada item. No site oficial ele depende de quem
+// aceitar: { min, max }, entre as agências que podem. Na loja, é o da agência. Item null =
+// sem resposta: o site segue com o de sempre.
+const pedidoDeSinal = z.object({
+  loja: z.string().trim().max(80).nullish(),
+  itens: z.array(z.object({
+    service_type: z.enum(['tour', 'transfer']), service_id: z.string().uuid(),
+    region_id: z.string().uuid().nullish(), cidade_id: z.string().uuid().nullish(),
+    veiculos: z.array(z.string().uuid()).max(30).default([]),
+  }).strict()).min(1).max(30),
+}).strict();
+router.post('/sinal', async (req, res, next) => {
+  try {
+    const lido = pedidoDeSinal.safeParse(req.body || {});
+    if (!lido.success) return res.status(400).json({ error: 'Itens inválidos.' });
+    res.set('Cache-Control', 'no-store');
+    const { loja: slug, itens } = lido.data;
+    if (!await sinalLivre()) return res.json({ itens: itens.map(() => null) });
+    const agencia = slug ? await agenciaDaLoja(slug) : null;
+    if (slug && !agencia) return res.json({ itens: itens.map(() => null) });
+    res.json({ itens: await Promise.all(itens.map(async (it) => {
+      if (agencia) { const pct = await sinalNaLoja(agencia.id, agencia.loja, it); return { min: pct, max: pct }; }
+      const [cidade, dono] = await Promise.all([cidadeDoPedido(supabase, it, { paradas: agenciasParadas }), donoDoServico(it.service_type, it.service_id)]);
+      return faixaDoSinal({ ...it, cidade, dono });
+    })) });
   } catch (err) { next(err); }
 });
 

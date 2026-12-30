@@ -1,8 +1,9 @@
 // Repasses da cooperativa: regras puras. Banco em services/repassesCooperativa.js.
 //
 // O valor do serviço tem três partes: a taxa da Turiva, a da cooperativa e a de quem
-// fez. A de quem fez é uma porcentagem fixa (85% no padrão: o que sobra do sinal de
-// 15%). A taxa da Turiva é a da venda, e o que resta é da cooperativa: 5%, 10% e 85%.
+// fez. Nenhuma é fixa. A de quem fez é a que a cooperativa definir ou, no padrão, o que
+// sobra do sinal (partePadrao). A taxa da Turiva é a da venda, e o que resta é da
+// cooperativa. Com sinal de 15%: 5%, 10% e 85%.
 //
 // No embarque o cliente paga o saldo a quem executa, então essa pessoa já fica com
 // quase tudo. O repasse é só a diferença: o que falta a cooperativa passar para ela
@@ -11,9 +12,14 @@
 import { SINAL_PADRAO, pctDaAgencia } from './taxas.js';
 
 export const PARTE_PADRAO = 100 - SINAL_PADRAO;
+/**
+ * A parte de quem fez quando a cooperativa não definiu outra: o que sobra do sinal. Sinal
+ * maior que o de costume (50%, 100%) é adiantamento, não aumenta a parte da cooperativa.
+ */
+export const partePadrao = (sinal, daCasa = SINAL_PADRAO) => Math.round((100 - Math.min(sinal ?? daCasa, Math.max(daCasa, SINAL_PADRAO))) * 100) / 100;
 /** As três partes, em % do valor. `propria`: a cooperativa mudou o padrão. */
-export function partes(turiva, pessoa = null) {
-  const p = pessoa ?? PARTE_PADRAO;
+export function partes(turiva, pessoa = null, padrao = PARTE_PADRAO) {
+  const p = pessoa ?? padrao;
   return { propria: pessoa !== null, turiva, casa: pctDaAgencia(turiva, 100 - p), pessoa: p };
 }
 

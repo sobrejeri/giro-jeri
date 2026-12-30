@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { corpoSinalExterno, temDivisaoExterna } from '../../operador/src/lib/sinalExterno.js'
+import { corpoSinalExterno, pctDoTotal, temDivisaoExterna } from '../../operador/src/lib/sinalExterno.js'
 
 const row = { id:'00000000-0000-4000-8000-000000000001', estado:'elegivel', total:45000, sinal:6750, saldo:38250 }
 test('preparo só com combinação WhatsApp atestada, cartão 1x ou Pix e divisão exata', ()=>{
@@ -11,7 +11,9 @@ test('preparo só com combinação WhatsApp atestada, cartão 1x ou Pix e divis�
   assert(temDivisaoExterna({...row,total:667,sinal:100,saldo:567}))
   assert.equal(corpoSinalExterno(row,{meio:'pix_externo'}),null)
   assert.equal(corpoSinalExterno(row,{meio:'cartao_2x',atestado:true}),null)
-  assert.equal(corpoSinalExterno({...row,sinal:6700,saldo:38300},{meio:'pix_externo',atestado:true}),null)
+  assert(temDivisaoExterna({...row,sinal:3375,saldo:41625}), 'o sinal pode ser outro, de 7,5%')
+  assert.equal(pctDoTotal(3375,45000),'7,5%'); assert.equal(pctDoTotal(6750,45000),'15%')
+  for (const x of [{sinal:6700},{sinal:0,saldo:45000},{saldo:-1}]) assert.equal(corpoSinalExterno({...row,...x},{meio:'pix_externo',atestado:true}),null,'a conta precisa fechar')
 })
 test('confirmação usa meio já preparado e só a referência aprovada; sem repetir estados', ()=>{
   const pendente={...row,estado:'pendente',meio:'pix_externo'}
