@@ -77,6 +77,19 @@ jobs:
       - name: Install Chromium for guide browser tests
         run: npx playwright install --with-deps chromium
 
+      - name: Test separate PWAs with mocked accounts
+        timeout-minutes: 5
+        env:
+          CUSTOM_DOMAIN: turivabrasil.com
+          NODE_ENV: production
+          VITE_API_URL: ''
+        run: |
+          for perfil in agencia vendas motorista; do
+            VITE_TURIVA_PWA="$perfil" npm run build --workspace=packages/operador
+          done
+          node scripts/validar-pwas.mjs
+          node scripts/test-pwas-browser.mjs
+
       - name: Test Guia Turiva in desktop and mobile browsers (mocked API)
         run: npx playwright test e2e/06-guia-busca.spec.js --reporter=line
         env:

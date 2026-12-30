@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Eye, EyeOff, Loader2, LockKeyhole } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, validarEntradaPwa } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 
 // Link recebido no WhatsApp: a agência cria (ou troca) a senha e já entra.
@@ -19,7 +19,7 @@ export default function CriarSenha() {
     const r = await api.resetPassword({ token, new_password: senha })
     // Primeiro acesso vai direto montar a loja.
     // A senha já valeu. Se a entrada automática falhar, é só entrar pela tela de login.
-    try { const d = r.entrar_com && await api.login({ cnpj: r.entrar_com, password: senha }); if (d?.user) { login(d.user, d.token, d.refresh_token); return r.primeiro_acesso ? '/loja' : '/' } } catch { /* segue para o login */ }
+    try { const d = r.entrar_com && await api.login({ cnpj: r.entrar_com, password: senha }); if (d?.user) { const u = await validarEntradaPwa(d); login(u, d.token, d.refresh_token); return r.primeiro_acesso && u.user_type === 'operator' ? '/loja' : '/' } } catch { /* segue para o login */ }
     return '/login'
   }, onSuccess: (destino) => navigate(destino, { replace: true }) })
   const vencido = !token || info.data?.usado || info.data?.expires_in === 0 || (info.error?.status >= 400 && info.error.status < 500) || [400, 410].includes(criar.error?.status)

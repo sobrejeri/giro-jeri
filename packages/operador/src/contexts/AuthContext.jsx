@@ -1,10 +1,11 @@
 import { createContext, useContext, useState, useCallback, useEffect } from 'react'
+import { aceitaPerfilPwa, identidadePwa } from '../lib/pwaPerfil.js'
 import { CHAVES_SESSAO } from '../lib/chavesSessao'
 import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 const AuthContext = createContext(null)
 
-const STORAGE = { ...CHAVES_SESSAO, adminPanel: 'giro_coop_admin_panel' }
+const STORAGE = { ...CHAVES_SESSAO, adminPanel: `${CHAVES_SESSAO.token.replace(/_token$/, '')}_admin_panel` }
 
 // Painel guardado que não existe mais (Empresa em pausa) volta para Passeios.
 const painelValido = (mode) => (['parking', ...(AREA_EMPRESA ? ['company'] : [])].includes(mode) ? mode : 'tours')
@@ -36,13 +37,14 @@ export function AuthProvider({ children }) {
     let vivo = true
     // Aviso no aparelho, se já autorizado: vale para o login daqui e para quem
     // entrou pelo site e chegou com a sessão pronta.
-    import('../lib/push').then((m) => m.syncPush?.()).catch(() => {})
+    if (!identidadePwa) import('../lib/push').then((m) => m.syncPush?.()).catch(() => {})
     import('../lib/api')
       .then(({ api }) => api.me())
       .then((res) => {
         const u = res?.user || res
         if (vivo && u?.id) {
           setUser(u)
+          if (identidadePwa && aceitaPerfilPwa(u)) import('../lib/push').then((m) => m.syncPush?.()).catch(() => {})
           try { localStorage.setItem(STORAGE.user, JSON.stringify(u)) } catch { /* ignore */ }
         }
       })

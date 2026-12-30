@@ -1,3 +1,4 @@
+import { CHAVES_SESSAO } from '../lib/chavesSessao.js'
 import React,{useEffect,useState} from 'react'
 
 const aviso={
@@ -24,7 +25,7 @@ function OrdemSimulada({reservaId}) {
  const [motorista,setMotorista]=useState('1')
  const [veiculo,setVeiculo]=useState('1')
  const url='/api/bookings/'+encodeURIComponent(reservaId)+'/sinal-hml/ordem'
- const token=()=>localStorage.getItem('giro_coop_token')
+ const token=()=>localStorage.getItem(CHAVES_SESSAO.token)
  useEffect(()=>{
   const abort=new AbortController()
   async function consultar(){
@@ -133,7 +134,7 @@ function OrdemAgendaHml({reservaId}){
  const url='/api/bookings/'+encodeURIComponent(reservaId)+'/sinal-hml/ordem-agenda'
  const [ordem,setOrdem]=useState(null),[pronto,setPronto]=useState(false),
    [enviando,setEnviando]=useState(false),[erro,setErro]=useState('')
- const cabecalho=()=>({Authorization:'Bearer '+localStorage.getItem('giro_coop_token')})
+ const cabecalho=()=>({Authorization:'Bearer '+localStorage.getItem(CHAVES_SESSAO.token)})
  const valida=o=>o?.estado==='ordem_emitida'&&[o.ordemId,o.sinalCentavos,o.saldoCentavos].every(n=>Number.isSafeInteger(n)&&n>0)
    &&o.saldoPresencialCobrado===false&&o.mensagemEnviada===false
  useEffect(()=>{

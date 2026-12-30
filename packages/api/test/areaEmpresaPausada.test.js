@@ -10,7 +10,7 @@ const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 test('um interruptor só, e todas as entradas dependem dele', () => {
   assert.equal(typeof AREA_EMPRESA, 'boolean')
   const op = '../../operador/src/'
-  assert.match(ler(op + 'pages/Login.jsx'), /\{AREA_EMPRESA && <button[^]*?Entrar como empresa/)
+  assert.match(ler(op + 'pages/Login.jsx'), /\{!identidadePwa && AREA_EMPRESA && <button[^]*?Entrar como empresa/)
   assert.match(ler(op + 'components/layout/Sidebar.jsx'), /AREA_EMPRESA \? \[\['company', 'Empresa'\]\] : \[\]/)
   assert.match(ler(op + 'contexts/AuthContext.jsx'), /AREA_EMPRESA \? \['company'\] : \[\]/)
   assert.match(ler(op + 'pages/Empresa.jsx'), /AREA_EMPRESA \? <PainelEmpresa \{\.\.\.props\} \/> : <Pausada \/>/)

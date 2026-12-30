@@ -9,13 +9,13 @@
 // `de: 'cooperativa'` = a conta da cooperativa; `de: 'fila'` = quem trabalha na fila dela.
 export const GRUPOS = [
   { titulo: 'Primeiro acesso', assuntos: [
-    { id: 'acesso', de: 'agencia', icone: 'chave', titulo: 'Entre com a conta da agência', caminho: 'turivabrasil.com/operador', passos: [
+    { id: 'acesso', de: 'agencia', icone: 'chave', titulo: 'Entre com a conta da agência', caminho: 'turivabrasil.com/agencia/', passos: [
       ['Confirme o WhatsApp', 'Abra o painel e escolha **Cadastrar minha agência**. Informe o WhatsApp com DDD, toque em **Receber código** e digite os seis números recebidos.'],
       ['Identifique a agência', 'Preencha nome, CNPJ ou CPF, @ da agência, nome do responsável e e-mail. Selecione os locais onde atende. O @ faz parte do endereço da loja.'],
       ['Envie o cadastro', 'Compare os planos e indique o desejado, se a escolha aparecer. Leia os termos e a política de privacidade, marque o aceite e toque em **Enviar para análise**.'],
       ['Acompanhe a resposta', 'Volte ao cadastro com o mesmo WhatsApp. Se houver um ajuste, corrija e toque em **Enviar de novo**. Depois da aprovação, use **Criar minha senha** e repita a senha de pelo menos oito caracteres.'],
     ], aviso: ['Já tem conta?', 'Entre com o CNPJ ou CPF cadastrado e a senha. Se precisar, toque em **Esqueci minha senha** ou use **Entrar com código no WhatsApp**. Também dá para entrar pelo site da Turiva: digite o WhatsApp cadastrado e o código, e você vai direto para o painel. Se este número ainda não foi confirmado para o painel, a tela pede o CNPJ ou CPF do cadastro uma vez. Alterar o e-mail de contato não muda o login por documento e senha. Digite o código e documento somente na própria tela.'] },
-    { id: 'painel', icone: 'painel', titulo: 'Conheça o painel', caminho: 'Menu', intro: 'No celular, toque nas três linhas no alto da tela para abrir o menu. Toque em um item para ir até ele.', areas: [
+    { id: 'painel', icone: 'painel', titulo: 'Conheça o painel', caminho: 'Menu', intro: 'Instale o aplicativo do seu perfil: Turiva Agência em turivabrasil.com/agencia/, Turiva Vendas em turivabrasil.com/vendas/, Turiva Motorista em turivabrasil.com/motorista/ (inclui a equipe da cooperativa) ou Turiva Admin em turivabrasil.com/admin/. No iPhone use Compartilhar e Adicionar à Tela de Início; no Android use Instalar aplicativo. O endereço antigo /operador/ continua funcionando. Cada aplicativo tem sessão e notificações próprias. No celular, toque nas três linhas no alto da tela para abrir o menu. Toque em um item para ir até ele.', areas: [
       ['/dashboard', 'Operações', 'Receba pedidos, despache serviços e acompanhe as reservas.'],
       ['/caixa', 'Caixa', 'Lance as vendas de balcão e consulte o extrato.'],
       ['/clientes', 'Clientes', 'Veja a ficha e as compras de quem comprou no balcão.'],
@@ -221,6 +221,7 @@ export const DUVIDAS = [
   ['O que acontece se a mensalidade vencer?', 'No dia do vencimento você ainda trabalha. No dia seguinte, o que é novo fica bloqueado: aceitar, cotar, vender, publicar e mexer na loja. O que você já assumiu continua liberado até o fim: despachar, concluir, receber e falar com o cliente. Depois do pagamento, o acesso volta.', '/plano', 'Ver Meu plano'],
   ['Se eu pagar o plano antes do vencimento, perco dias?', 'Não. Os dias que restam são somados. Se você trocar de plano, os dias são convertidos pelo preço do plano novo, e a data aparece antes de você pagar.', '/plano', 'Ver Meu plano'],
   ['Como publico fotos e vídeos?', 'Em **Publicações**, toque em **Novo post** e escolha fotos ou vídeos. Escreva o título e a legenda e toque em **Publicar**. O post aparece na Descubra e no seu perfil público.', '/publicacoes', 'Abrir Publicações'],
+  ['Qual aplicativo Turiva devo instalar?', 'Abra turivabrasil.com/agencia/ se administra a agência, /vendas/ se é vendedor, /motorista/ se trabalha na fila da cooperativa, ou /admin/ se é administrador da Turiva. No iPhone, Compartilhar e Adicionar à Tela de Início; no Android, Instalar aplicativo. Entre com sua conta e ative as notificações no aplicativo certo. O painel antigo /operador/ continua funcionando.'],
   ['Como recebo os avisos no celular?', 'Toque em **Ativar** quando o painel mostrar **Ative as notificações**. No iPhone, primeiro adicione o app à Tela de Início (Compartilhar, depois Adicionar à Tela de Início) e abra por lá.'],
   ['Posso mudar o @ da agência?', 'Sim, em **Meu Perfil**, no campo **Nome de usuário**, até 2 vezes a cada 15 dias. O endereço da sua loja usa esse @: se mudar, confira e compartilhe o link novo.', '/perfil', 'Abrir Meu perfil'],
 ]

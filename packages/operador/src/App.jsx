@@ -21,6 +21,7 @@ import MinhasVendas from './pages/MinhasVendas'
 import Fila from './pages/Fila'
 import PerfilVendedor from './pages/PerfilVendedor'
 import { ehVendedor } from './lib/vendedores'
+import { aceitaPerfilPwa, identidadePwa, orientacaoPwa, perfilDaConta, enderecoPwa, PERFIS_PWA } from './lib/pwaPerfil.js'
 import { naFila } from './lib/cooperativa'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
@@ -33,12 +34,16 @@ import CriarSenha from './pages/CriarSenha'
 import VendasExternas from './pages/VendasExternas'
 
 function PrivateRoute({ children }) {
-  const { token, user } = useAuth()
+  const { token, user, logout } = useAuth()
   const location = useLocation()
   // Guarda o destino para voltar após login (deep link do WhatsApp deslogado).
   if (!token) {
     const next = location.pathname + location.search
     return <Navigate to="/login" replace state={{ from: next }} />
+  }
+  if (identidadePwa && !aceitaPerfilPwa(user)) {
+    const p = perfilDaConta(user)
+    return <main className="mx-auto max-w-md p-6 pt-16 text-center"><h1 className="text-2xl font-bold">{identidadePwa.nome}</h1><p className="mt-3 text-gray-600">{orientacaoPwa(user)}</p>{p && <a className="mt-5 block rounded-xl bg-brand p-3 font-bold text-white" href={enderecoPwa(p)}>Abrir {PERFIS_PWA[p]?.nome || 'Turiva Admin'}</a>}<button onClick={logout} className="mt-4 w-full rounded-xl border p-3 font-semibold">Entrar com outra conta</button></main>
   }
   if (user?.user_type === 'company') return <Navigate to="/empresa" replace />
   return children

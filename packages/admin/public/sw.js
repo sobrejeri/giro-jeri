@@ -5,7 +5,7 @@
    REDE-PRIMEIRO (sempre pega o deploy novo quando online) e os assets são
    cache-primeiro (abre offline). Junto com a auto-atualização no main.jsx,
    novos deploys aplicam sozinhos. */
-const VERSION     = 'adm-v3'
+const VERSION     = 'adm-v4'
 const SHELL_CACHE = `turiva-adm-shell-${VERSION}`
 const ASSET_CACHE = `turiva-adm-assets-${VERSION}`
 const KEEP        = [SHELL_CACHE, ASSET_CACHE]
@@ -15,7 +15,7 @@ self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys()
-    await Promise.all(names.map((n) => (KEEP.includes(n) ? null : caches.delete(n))))
+    await Promise.all(names.map((n) => ((!KEEP.includes(n) && ['turiva-adm-shell-', 'turiva-adm-assets-'].some((p) => n.startsWith(p))) ? caches.delete(n) : null)))
     await self.clients.claim()
   })())
 })

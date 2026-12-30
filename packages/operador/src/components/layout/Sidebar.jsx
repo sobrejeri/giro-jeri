@@ -1,3 +1,4 @@
+import { identidadePwa, perfilDaConta, enderecoPwa, PERFIS_PWA } from '../../lib/pwaPerfil.js'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
@@ -107,10 +108,10 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
       >
         {/* Logo */}
         <div className="h-16 flex items-center px-4 border-b border-gray-100 gap-2.5">
-          <img src={import.meta.env.BASE_URL + 'logo-icon.jpeg'} alt="" className="w-8 h-8 rounded-lg shrink-0" />
+          <img src={import.meta.env.BASE_URL + (identidadePwa ? 'icons/icon-192.png' : 'logo-icon.jpeg')} alt="" className="w-8 h-8 rounded-lg shrink-0" />
           <div>
             <p className="font-giro font-semibold text-[14px] text-gray-900 leading-tight tracking-[0.09em]">TURIVA</p>
-            <p className="text-[9px] text-gray-400 leading-none">Operacional</p>
+            <p className="text-[9px] text-gray-400 leading-none">{identidadePwa?.titulo || 'Operacional'}</p>
           </div>
           <button
             onClick={onClose}
@@ -120,6 +121,8 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
             <X size={20} />
           </button>
         </div>
+
+        {!identidadePwa && PERFIS_PWA[perfilDaConta(user)] && <a href={enderecoPwa(perfilDaConta(user))} className="mx-3 mt-3 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">Instalar {PERFIS_PWA[perfilDaConta(user)].nome}</a>}
 
         {/* Admin: escolhe qual painel operar (tem acesso a tudo). Operador comum
             não vê isto — segue direto o seu segmento. */}

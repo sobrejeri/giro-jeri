@@ -63,3 +63,8 @@ supabase/.temp/
 !.claude/commands/
 crawl*.tmp.mjs
 *.tmp.mjs
+
+# PWAs dedicados gerados pelo Vite
+packages/operador/dist-agencia/
+packages/operador/dist-vendas/
+packages/operador/dist-motorista/

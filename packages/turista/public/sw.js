@@ -20,7 +20,7 @@
 // revisita serve do cache do aparelho, sem tocar no Supabase.
 // v9: clique na notificação passa a navegar o app por postMessage (no PWA/iOS
 // standalone o client.navigate não trocava a tela — abria sempre na Lojinha).
-const VERSION      = 'v9'
+const VERSION      = 'v10'
 const SHELL_CACHE  = `turiva-shell-${VERSION}`
 const ASSET_CACHE  = `turiva-assets-${VERSION}`
 // Cache de imagens SEM versão: sobrevive aos deploys (não readianta baixar
@@ -35,7 +35,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     // Remove caches de versões anteriores para não acumular lixo no aparelho.
     const names = await caches.keys()
-    await Promise.all(names.map((n) => (KEEP.includes(n) ? null : caches.delete(n))))
+    await Promise.all(names.map((n) => ((!KEEP.includes(n) && ['turiva-shell-', 'turiva-assets-'].some((p) => n.startsWith(p))) ? caches.delete(n) : null)))
     await self.clients.claim()
   })())
 })
@@ -56,6 +56,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
 
   const url = new URL(req.url)
+  const relativa = url.pathname.slice(new URL(self.registration.scope).pathname.length)
+  if (url.origin === self.location.origin && /^(operador|admin|agencia|vendas|motorista)(\/|$)/.test(relativa)) return
 
   // ── Imagens do Supabase Storage (outra origem): cache-first e longo ──
   // As URLs são imutáveis na prática (únicas ou com ?v=timestamp), então servir
