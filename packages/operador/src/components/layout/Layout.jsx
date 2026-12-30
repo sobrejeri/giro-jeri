@@ -10,6 +10,7 @@ import { BloqueioMensalidade, CartaoMensalidade, FaixaConcluir, FaixaMensalidade
 import BolinhaAjuda, { useAjuda } from '../manual/BolinhaAjuda'
 import { TELAS_CONCLUIR } from '../../lib/mensalidade'
 import { ehVendedor, telaDoVendedor } from '../../lib/vendedores'
+import { casa } from '../../lib/cooperativa'
 import BarraVendedor from '../vendedores/NavVendedor'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -121,7 +122,7 @@ export default function Layout() {
           {/* Em monitor grande o conteúdo para de crescer e fica no centro. As
               telas de catálogo têm fileiras de cartões e usam mais largura. */}
           <div className={'mx-auto w-full ' + (['/servicos', '/precos'].includes(pathname) ? 'max-w-[1680px]' : 'max-w-[1400px]')}>
-            {(pausado || (vendedor && restrito)) && <p role="status" className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950 ring-1 ring-amber-200">{pausado ? 'A agência desativou o seu acesso para vender. Você ainda consulta suas vendas e fecha o seu caixa.' : 'Os pedidos e as vendas novas da agência estão pausados. Conclua o que está em aberto.'}</p>}
+            {(pausado || (vendedor && restrito)) && <p role="status" className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950 ring-1 ring-amber-200">{pausado ? `A ${casa(user)} desativou o seu acesso para receber pedidos e vender. Você ainda consulta suas vendas e fecha o seu caixa.` : `Os pedidos e as vendas novas da ${casa(user)} estão pausados. Conclua o que está em aberto.`}</p>}
             {m?.controlada && !vendedor && !restrito && (['/dashboard', '/estacionamento'].includes(pathname)
               ? <CartaoMensalidade m={m} />
               : <FaixaMensalidade m={m} onAbrir={() => navigate('/dashboard')} />)}

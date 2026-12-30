@@ -6,6 +6,7 @@ import { vendaEmAberto } from '../lib/mensalidade.js';
 import { lerMensalidade } from './mensalidade.js';
 import { attachServiceDetails } from './serviceDetails.js';
 import { serviceRegionIdsBatch } from './fleet.js';
+import { acordar, cooperativaDe, cooperativas, categoriaDaPessoa, motoristasDaReserva, pessoaDaFila, reservasDoMotorista } from './cooperativa.js';
 
 // Sem a migração 20270103100000, tudo segue como antes: ninguém tem vendedor.
 export const semVendedores = (e) => !!e && (['42P01', 'PGRST205', 'PGRST200'].includes(e.code)
@@ -48,6 +49,7 @@ async function ativosDaAgencia(operatorId, db = supabase) {
   return ids.filter((id) => vivos.has(id));
 }
 export async function limiteDaAgencia(operatorId, db = supabase) {
+  if (await cooperativaDe(operatorId, db)) return null; // a cooperativa cadastra todos os motoristas
   const linha = await lerMensalidade(operatorId, db).catch(() => null);
   return limiteDoPlano(linha?.pacote);
 }
@@ -71,14 +73,14 @@ export async function vendedorLogado(perfil, db = supabase) {
   }
   return { agencia, vendedor: { id: perfil.id, nome: perfil.full_name, operator_id: v.operator_id, comissao_pct: Number(v.comissao_pct) || 0,
     desconto_max_pct: v.desconto_max_pct === null ? null : Number(v.desconto_max_pct), meta_mensal: v.meta_mensal === null ? null : Number(v.meta_mensal),
-    pode_despesas: v.pode_despesas, pode_cancelar: v.pode_cancelar, pausado: !!v.pausado_em, cidades } };
+    pode_despesas: v.pode_despesas, pode_cancelar: v.pode_cancelar, pausado: !!v.pausado_em, cidades, motorista: await categoriaDaPessoa(v.operator_id, perfil.id, db) } }; // cooperativa: 'Motorista', 'Guia'...; agência: null
 }
 
 // ── Quem atende ────────────────────────────────────────────────────────────
 export async function atendeReserva(sellerId, bookingId, db = supabase) {
   const { data, error } = await db.from('reserva_vendedor').select('booking_id').eq('booking_id', bookingId).eq('seller_id', sellerId).maybeSingle();
   if (error) { if (error.code === '22P02') return false; throw error; }
-  return !!data;
+  return !!data || (await motoristasDaReserva(bookingId, db)).includes(sellerId);
 }
 
 const emBlocos = async (ids, ler, n = 100) => {
@@ -161,8 +163,8 @@ export async function comVendedor(req, reservas, id = (b) => b.id) {
     return m.size ? reservas.map((b) => (m.has(id(b)) ? { ...b, vendedor: m.get(id(b)) } : b)) : reservas;
   }
   const linhas = await emBlocos(reservas.map(id), (l) => supabase.from('reserva_vendedor').select('booking_id').eq('seller_id', req.vendedor.id).in('booking_id', l));
-  const minhas = new Set(linhas.map((l) => l.booking_id));
-  return reservas.filter((b) => minhas.has(id(b)));
+  const minhas = new Set(linhas.map((l) => l.booking_id)), naFila = await reservasDoMotorista(req.vendedor.id, req.vendedor.operator_id, reservas.map(id));
+  return reservas.filter((b) => minhas.has(id(b)) || naFila.has(id(b)));
 }
 
 /**
@@ -191,6 +193,12 @@ export async function passarReserva(b, v, db = supabase) {
   const r = atual && b.status_commercial === 'paid' ? await db.from('reserva_vendedor').update({ seller_id: v?.id || null }).eq('booking_id', b.id)
     : v ? await darReservas(v, [b.id], { db }) : await db.from('reserva_vendedor').delete().eq('booking_id', b.id);
   if (r.error) throw r.error;
+}
+/** Cooperativa: a reserva fica com este motorista (null = com a cooperativa). */
+export async function atribuirReserva(b, sellerId, db = supabase) {
+  const { data: v, error } = sellerId ? await db.from('agencia_vendedores').select('user_id, operator_id, comissao_pct').eq('user_id', sellerId).maybeSingle() : {};
+  if (error) throw error;
+  await passarReserva(b, v ? { id: v.user_id, operator_id: v.operator_id, comissao_pct: v.comissao_pct } : null, db);
 }
 const encerrada = (b) => ['completed', 'cancelled'].includes(b.status_operational) || ['cancelled', 'refunded', 'expired'].includes(b.status_commercial);
 export async function reservasEmAberto(sellerIds, db = supabase) {
@@ -225,6 +233,9 @@ export async function devolverParaAgencia(sellerId, db = supabase) {
 export async function executorDaAgencia(operatorId, { driver_name: nome, driver_phone: fone }, db = supabase) {
   const so = (t) => String(t || '').replace(/\D/g, '').slice(-8), chave = String(nome || '').trim().toLowerCase();
   if (!chave) return {};
+  // Motorista da cooperativa: valem o CPF e o Pix do cadastro dele.
+  const daFila = await pessoaDaFila(operatorId, { driver_name: nome, driver_phone: fone }, db);
+  if (daFila) return { driver_document: daFila.document || null, driver_pix_key: daFila.pix_key || null, driver_pix_key_type: daFila.pix_key_type || null };
   const { data, error } = await db.from('operational_assignments').select('driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type')
     .eq('assigned_operator_user_id', operatorId).ilike('driver_name', chave.replace(/[%_\\]/g, '')).order('updated_at', { ascending: false }).limit(50);
   if (error) { if (error.code !== '42703') console.error('[vendedores] executor:', error.message); return {}; }
@@ -278,15 +289,17 @@ const NOVOS = ['new_booking', 'new_transfer_quote'];
 const DA_RESERVA = ['payment_received', 'service_soon', 'chat_message', 'booking_cancel_request', 'booking_cancelled', 'booking_cancel_refused', 'booking_confirmed'];
 let agencias = { ate: 0, mapa: new Map() };
 export const esquecerVendedores = () => { agencias.ate = 0; };
+/** Quem trabalha agora nesta agência: [{ id, nome, foto, phone, cidades }]. */
+export const equipeAtiva = async (operatorId, db = supabase) => ((await vendedoresPorAgencia(db)).get(operatorId) || []).filter((v) => !v.pausado);
 async function vendedoresPorAgencia(db) {
   if (Date.now() < agencias.ate) return agencias.mapa;
   const mapa = new Map();
   if (await vendedoresProntos(db)) {
     const linhas = await todos(() => db.from('agencia_vendedores').select('user_id, operator_id, pausado_em, created_at').is('removido_em', null), 'user_id');
-    const us = await emBlocos([...new Set(linhas.flatMap((l) => [l.user_id, l.operator_id]))], (l) => db.from('users').select('id, full_name, phone, region_ids').in('id', l).eq('is_active', true));
+    const us = await emBlocos([...new Set(linhas.flatMap((l) => [l.user_id, l.operator_id]))], (l) => db.from('users').select('id, full_name, phone, region_ids, profile_photo_url').in('id', l).eq('is_active', true));
     const vivos = new Map(us.map((u) => [u.id, u]));
     for (const l of linhas.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) if (vivos.has(l.user_id)) {
-      mapa.set(l.operator_id, [...(mapa.get(l.operator_id) || []), { id: l.user_id, pausado: !!l.pausado_em, nome: vivos.get(l.user_id).full_name, phone: vivos.get(l.user_id).phone,
+      mapa.set(l.operator_id, [...(mapa.get(l.operator_id) || []), { id: l.user_id, pausado: !!l.pausado_em, nome: vivos.get(l.user_id).full_name, foto: vivos.get(l.user_id).profile_photo_url || null, phone: vivos.get(l.user_id).phone,
         cidades: cidadesDoVendedor(vivos.get(l.user_id).region_ids, vivos.get(l.operator_id)?.region_ids) }]);
     }
     // Quem passou do limite do plano não entra no painel: também não recebe aviso.
@@ -302,17 +315,21 @@ async function vendedoresPorAgencia(db) {
 export async function vendedoresParaAvisar(destinos, { templateKey, bookingId, regiao }, db = supabase) {
   const novo = NOVOS.includes(templateKey);
   if (!novo && !(bookingId && DA_RESERVA.includes(templateKey))) return [];
+  const coops = await cooperativas(db);
+  // Na cooperativa o pedido novo não vai para todos: a fila chama um motorista por vez.
+  if (novo) { acordar(destinos.filter((id) => coops.has(id)), [bookingId]); destinos = destinos.filter((id) => !coops.has(id)); }
   const mapa = await vendedoresPorAgencia(db), daqui = destinos.flatMap((id) => mapa.get(id) || []);
   if (!daqui.length || novo) return (await daCidade(daqui.filter((v) => !v.pausado), { bookingId, regiao }, db)).map((v) => v.id);
   const { data } = await db.from('reserva_vendedor').select('seller_id').eq('booking_id', bookingId).maybeSingle();
-  return data && daqui.some((v) => v.id === data.seller_id) ? [data.seller_id] : [];
+  const donos = new Set([data?.seller_id, ...(coops.size ? await motoristasDaReserva(bookingId, db) : [])]);
+  return daqui.filter((v) => donos.has(v.id)).map((v) => v.id);
 }
 
 // ── WhatsApp ───────────────────────────────────────────────────────────────
 /** WhatsApp dos vendedores ativos destas agências que trabalham na cidade do pedido (`onde`: { bookingId } ou { regiao }). */
 export async function zapsDosVendedores(operatorIds, onde = {}, db = supabase) {
-  const mapa = await vendedoresPorAgencia(db);
-  const vs = await daCidade(operatorIds.flatMap((id) => (mapa.get(id) || []).filter((v) => !v.pausado && v.phone).map((v) => ({ ...v, da: id }))), onde, db);
+  const mapa = await vendedoresPorAgencia(db), coops = await cooperativas(db);
+  const vs = await daCidade(operatorIds.filter((id) => !coops.has(id)).flatMap((id) => (mapa.get(id) || []).filter((v) => !v.pausado && v.phone).map((v) => ({ ...v, da: id }))), onde, db);
   if (!vs.length) return [];
   const agencia = await nomesDe(vs.map((v) => v.da), db);
   return vs.map((v) => ({ id: v.id, nome: v.nome, phone: v.phone, agencia: agencia.get(v.da)?.nome || 'sua agência' }));

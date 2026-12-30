@@ -51,6 +51,7 @@ import { onlyCommercialParking } from '../services/parking/pilotIsolation.js';
 import { createTransferFleetDispatch, createTransferFleetDispatchOption } from '../services/transferFleetDispatch.js';
 import { canRunTransferFixture, isPrivateOperatorFixture, onlyPrivateTransferFixture, RESERVA_TESTE_000025 } from '../services/homologationBookings.js';
 import { nomesDasCotacoesDePasseio } from '../services/serviceDetails.js';
+import { cooperativaDe, cooperativas, ligarCooperativa, pessoaDaFila } from '../services/cooperativa.js';
 
 const router = Router();
 router.use(authenticate);
@@ -386,7 +387,8 @@ router.get('/users', requireAdmin, async (req, res, next) => {
     const counts = { todos: contagens[TIPOS.length]?.count || 0 };
     TIPOS.forEach((t, i) => { counts[t] = contagens[i]?.count || 0; });
 
-    res.json({ data, total: count, counts, page: Number(page), limit: Number(limit) });
+    const coops = await cooperativas();
+    res.json({ data: coops.size ? data.map((u) => (coops.has(u.id) ? { ...u, cooperativa: coops.get(u.id).papel } : u)) : data, total: count, counts, page: Number(page), limit: Number(limit) });
   } catch (err) { next(err); }
 });
 
@@ -1624,7 +1626,7 @@ router.post('/operational/:id/os-link', requireOperator, async (req, res, next) 
     }
 
     const { data: assignment } = await supabase.from('operational_assignments')
-      .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role')
+      .select(`real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role${(await cooperativaDe(bk.operator_id)) ? ', executor_titulo' : ''}`)
       .eq('booking_id', bk.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();
     if (!assignment?.driver_name) return res.status(409).json({ error: 'Despache a reserva antes de reenviar a OS.' });
 
@@ -1665,7 +1667,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
         status_commercial, status_operational, payment_status, cancelled_at, cancel_reason,
         pickup_place_name, destination_place_name, special_notes,
         origin_text, destination_text,
-        booking_vehicles ( vehicle_name_snapshot, quantity ),
+        booking_vehicles ( vehicle_id, vehicle_name_snapshot, quantity ),
         operational_assignments ( ${embedAssign} )
       `;
     const montar = (embedAssign) => {
@@ -1684,7 +1686,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
 
     // Com os campos de repasse; se as colunas não existirem (migração 066/081
     // pendente), relê SEM elas — o painel não pode quebrar por causa disso.
-    const EMBED_FULL = 'executor_role, driver_payout_amount, real_vehicle_text, dispatch_notes, driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type, assigned_driver_user_id, assigned_guide_user_id';
+    const EMBED_FULL = `executor_role,${(await cooperativas()).size ? ' executor_titulo,' : ''} driver_payout_amount, real_vehicle_text, dispatch_notes, driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type, assigned_driver_user_id, assigned_guide_user_id`;
     const EMBED_BASE = 'real_vehicle_text, dispatch_notes, driver_name, driver_phone, assigned_driver_user_id, assigned_guide_user_id';
     let { data, error } = await montar(EMBED_FULL);
     if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
@@ -1843,6 +1845,10 @@ router.post('/operational/:id/assign', requireOperator, bloquearOperacaoTesteArq
     // motorista. Guia não tem veículo: o texto de placa não é exigido aqui.
     if (papelValido(req.body?.executor_role)) payload.executor_role = req.body.executor_role;
 
+    // Cooperativa: a categoria de quem executa (Fotógrafo, Condutor...) sai no despacho e na OS.
+    const daFila = await pessoaDaFila(alvo.operator_id, payload);
+    if (daFila !== undefined) payload.executor_titulo = daFila?.titulo || null;
+
     // Verifica se já existe um assignment para essa reserva. `.limit(1)` em vez
     // de `.maybeSingle()`: não há UNIQUE em booking_id, e duas linhas fariam o
     // maybeSingle estourar (500) em vez de escolher a mais recente.
@@ -1857,7 +1863,7 @@ router.post('/operational/:id/assign', requireOperator, bloquearOperacaoTesteArq
     // Colunas dos executores (migrations 081/082). Se ainda não existirem no
     // banco (migração pendente), o insert/update devolve 42703 — aí refazemos
     // sem esses campos, para o despacho não quebrar por causa do repasse.
-    const COLS_EXTRAS = ['driver_document', 'driver_pix_key', 'driver_pix_key_type', 'driver_payout_amount', 'executor_role'];
+    const COLS_EXTRAS = ['driver_document', 'driver_pix_key', 'driver_pix_key_type', 'driver_payout_amount', 'executor_role', 'executor_titulo'];
     const semExtras = (obj) => {
       const o = { ...obj };
       for (const c of COLS_EXTRAS) delete o[c];
@@ -1912,7 +1918,7 @@ router.post('/operational/:id/assign', requireOperator, bloquearOperacaoTesteArq
     // Best-effort — nunca derruba a resposta do despacho.
     try {
       const { data: bk } = await supabase.from('bookings')
-        .select('id, booking_code, user_id, service_type, booking_mode, service_date, service_time, people_count, origin_text, destination_text, pickup_place_name, destination_place_name, pickup_latitude, pickup_longitude')
+        .select('id, booking_code, user_id, operator_id, service_type, booking_mode, service_date, service_time, people_count, origin_text, destination_text, pickup_place_name, destination_place_name, pickup_latitude, pickup_longitude')
         .eq('id', bookingId).maybeSingle();
       if (bk) notifyDispatchOS(supabase, { booking: bk, assignment: result })
         .catch((err) => console.error('[whatsapp] OS de despacho falhou:', err.message));
@@ -3525,6 +3531,23 @@ router.put('/operators/:operatorId/combos', requireAdmin, async (req, res, next)
     if (err instanceof z.ZodError) {
       return res.status(400).json({ error: 'Dados inválidos', details: err.errors });
     }
+    next(err);
+  }
+});
+
+// ── PUT /api/admin/operators/:operatorId/cooperativa — motoristas, guias ou outra categoria em fila única ──
+router.put('/operators/:operatorId/cooperativa', requireAdmin, async (req, res, next) => {
+  try {
+    const { papel } = z.object({ papel: z.enum(['driver', 'guide', 'outro']).nullable() }).strict().parse(req.body);
+    const { data: op } = await supabase.from('users').select('id, operator_segment').eq('id', req.params.operatorId).eq('user_type', 'operator').maybeSingle();
+    if (!op) return res.status(404).json({ error: 'Agência não encontrada' });
+    if (papel && op.operator_segment === 'parking') return res.status(409).json({ error: 'Cooperativa é para passeios e translados.' });
+    await ligarCooperativa(op.id, papel);
+    await supabase.from('audit_logs').insert({ user_id: req.user.id, entity_type: 'users', entity_id: op.id, action_type: 'update', new_values_json: { cooperativa: papel } }).then(() => {}, () => {});
+    res.json({ id: op.id, cooperativa: papel });
+  } catch (err) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: 'Dados inválidos' });
+    if (err.status) return res.status(err.status).json({ error: err.message });
     next(err);
   }
 });

@@ -227,6 +227,7 @@ export const api = {
   // Modais operados pelo operador (076): o corte grosso do roteamento.
   getOperatorModals:   (operatorId)                    => request(`/api/admin/operators/${operatorId}/modals`),
   setOperatorModal:    (operatorId, modalId, body)     => request(`/api/admin/operators/${operatorId}/modals/${modalId}`, { method: 'PUT', body }),
+  setOperatorCoop:     (operatorId, papel)             => request(`/api/admin/operators/${operatorId}/cooperativa`, { method: 'PUT', body: { papel } }),
   setOperatorCombos:   (operatorId, body)              => request(`/api/admin/operators/${operatorId}/combos`, { method: 'PUT', body }),
 
   // Financeiro

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { useAuth } from '../../contexts/AuthContext'
+import { casa } from '../../lib/cooperativa'
 import { brl, campo, mascaraDinheiro, Modal, paraNumero, ROTULO_FORMA } from './comum'
 
 // Um turno (um caixa) na lista: só o período, líquido, vendas e se a gaveta
@@ -9,7 +11,7 @@ import { brl, campo, mascaraDinheiro, Modal, paraNumero, ROTULO_FORMA } from './
 // gastos, repasses, gaveta (esperado × contado) e os lançamentos.
 export const dh = (v) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 export default function Turno({ c, onRecibo, onConferir }) {
-  const [aberto, setAberto] = useState(false)
+  const { user } = useAuth(), [aberto, setAberto] = useState(false)
   const [contar, setContar] = useState(false)
   const r = c.resumo || {}
   const andamento = !c.closed_at
@@ -50,7 +52,7 @@ export default function Turno({ c, onRecibo, onConferir }) {
         {linha('Gaveta: dinheiro esperado', brl(c.expected_amount))}
         {!andamento && linha('Gaveta: contado', c.counted_amount == null ? 'não contado' : brl(c.counted_amount), c.counted_amount == null ? 'text-amber-700' : 'text-gray-900')}
         {c.notes && !c.automatico && <p className="pt-1 text-[12px] text-gray-500">Observação: {c.notes}</p>}
-        {c.conferido_em && linha('Recebido pela agência', brl(c.conferido_valor))}
+        {c.conferido_em && linha(`Recebido pela ${casa(user)}`, brl(c.conferido_valor))}
         {c.conferido_em && <p className="flex items-center gap-1 pt-1 text-[12px] font-semibold text-emerald-700"><CheckCircle2 size={14} aria-hidden="true"/>Conferido em {dh(c.conferido_em)}{c.conferido_nota ? ` · ${c.conferido_nota}` : ''}{onConferir && <button type="button" onClick={() => onConferir(c)} className="ml-1 min-h-9 px-2 font-bold text-gray-600 underline underline-offset-2">Corrigir</button>}</p>}
         {onConferir && !andamento && !c.conferido_em && <button type="button" onClick={() => onConferir(c)} className="mt-2 h-11 w-full rounded-xl bg-gray-900 text-[14px] font-bold text-white lg:w-auto lg:px-6">Conferir e receber</button>}
         {semContagem && !onConferir && <button type="button" onClick={() => setContar(true)} className="mt-2 h-11 w-full rounded-xl bg-gray-900 text-[14px] font-bold text-white lg:w-auto lg:px-6">Informar contagem da gaveta</button>}

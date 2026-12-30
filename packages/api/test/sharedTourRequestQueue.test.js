@@ -86,7 +86,7 @@ const partnerModule={},affiliateModule={},embarquesDoPasseio=async()=>[],embarqu
 const insertBookingVehicles=async()=>{throw Error('shared request attempted to insert vehicles')};
 const notifyOperatorsNewBooking=async(db,b)=>notifications.push(['mock-whatsapp',b.id]),notifyOperatorsAndAdmin=b=>notifications.push(['mock-app',b.bookingId]);const fmtDateBR=s=>s;
 const mensagemDeValidacao=e=>e.message;
-const BOOKING_COLUMNS='id,people_count'; const attachCustomers=async r=>r, attachServiceNames=async r=>r, comVeiculosPedidos=async r=>r;
+const BOOKING_COLUMNS='id,people_count'; const attachCustomers=async r=>r, attachServiceNames=async r=>r, comVeiculosPedidos=async r=>r, comFila=async (_q,r)=>r, naFila=()=>(_q,_r,next)=>next();
 const canAcceptPrivateSharedTour=()=>false,isPrivateOperatorFixture=()=>false,isBookingLegsEngineEnabled=async()=>true;
 const fetchPendingLegs=async()=>[],attachLegContext=async r=>r;
 const fleetModule={

@@ -8,6 +8,7 @@ import { requireRole } from '../middleware/auth.js';
 import { PACOTES, precoDoPacote, situacao } from '../lib/mensalidade.js';
 import { lerMensalidade } from '../services/mensalidade.js';
 import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
+import { cooperativaDe } from '../services/cooperativa.js';
 import { ajudaLigada, criarCliente, criarLimites, LIMITE_TEXTO, montarMensagens, montarPedido, motivoDaFalha, perguntar } from '../services/ajudaChat.js';
 
 const corpo = z.object({
@@ -97,7 +98,7 @@ export function createAjudaRouter({ authenticate, env = process.env, cliente, li
     ligada, limites, cliente, env, orcamento, faq: (req, pergunta) => responderFAQ(perfilPainelFAQ(req.user), pergunta, !!req.vendedor), nome: 'ajuda', avisos: AVISOS, falhas: FALHAS, quem: (req) => req.vendedor?.id || req.user.id,
     montar: async (req, p, mensagens) => {
       const admin = req.user.user_type === 'admin';
-      return montarPedido({ mensagens, dados: { admin, vendedor: !!req.vendedor, plano: admin || req.vendedor ? null : await plano(req.user.id), tela: p.tela } });
+      return montarPedido({ mensagens, dados: { admin, vendedor: !!req.vendedor, plano: admin || req.vendedor ? null : await plano(req.user.id), tela: p.tela, fila: !admin && !!(await cooperativaDe(req.user.id).catch(() => null)) } });
     },
   }));
   return router;

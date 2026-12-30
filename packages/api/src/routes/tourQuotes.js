@@ -28,6 +28,8 @@ import { respondeCotacao } from '../services/catalogoAgencia.js'
 import { recusaDaCotacao } from '../services/pedidoDividido.js'
 import { conferirVeiculosPedidos, veiculosPedidosSchema } from '../services/veiculosSobCotacao.js'
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js'
+import { cotacoesNaFila } from '../services/cooperativa.js'
+import { naFila } from '../middleware/naFila.js'
 import { guardarIndicacao, indicacaoDaCotacao } from '../services/affiliateCommission.js'
 import { protegerCotacoes, ocultarContatoTexto, temContatoNaProposta, CONTATO_NA_PROPOSTA } from '../services/contatoCotacao.js'
 import { embarqueDoPedido, embarquesDoPasseio } from '../services/embarque.js'
@@ -249,12 +251,12 @@ router.get('/pending', authenticate, requireOperator, async (req, res, next) => 
       .order('is_urgent', { ascending: false }).order('service_date')
     if (error) throw error
     const visiveis = (await comEtiquetaDoPasseio(await pedidosVisiveis('passeio', data, req.user))).filter((q) => podeVerCotacao(q.owner_operator_id, req.user))
-    res.json(await comPropostasEnviadas(supabase, 'passeio', await protegerCotacoes(supabase, 'tour_quotes', await cotacoesDoVendedor(req, 'passeio', visiveis), req.user), { admin: req.user.user_type === 'admin' }))
+    res.json(await comPropostasEnviadas(supabase, 'passeio', await protegerCotacoes(supabase, 'tour_quotes', await cotacoesNaFila(req, 'passeio', await cotacoesDoVendedor(req, 'passeio', visiveis)), req.user), { admin: req.user.user_type === 'admin' }))
   } catch (err) { next(err) }
 })
 
 // ── PATCH /api/tour-quotes/:id/quote — operador define o PREÇO ────────────────
-router.patch('/:id/quote', authenticate, requireOperator, soNasCidades('passeio'), async (req, res, next) => {
+router.patch('/:id/quote', authenticate, requireOperator, soNasCidades('passeio'), naFila('passeio'), async (req, res, next) => {
   try {
     const quoted_price = Number(req.body.quoted_price)
     const quote_notes  = req.body.quote_notes ?? req.body.operator_notes ?? null

@@ -26,6 +26,8 @@ import { elevatedModeCopy } from '../copy/fleet'
 import ConfirmarExecutor from '../components/ConfirmarExecutor'
 import FecharPeloWhatsapp from '../components/FecharPeloWhatsapp'
 import TempoServico, { PrazoAceite } from '../components/TempoServico'
+import { BotaoRecusar, FaixaDaFila, podeAceitar, textoAceite, useRecusar } from '../components/fila/NaFila'
+import { casa, filaDoPedido } from '../lib/cooperativa'
 
 function fmt(v) { return `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` }
 
@@ -127,22 +129,26 @@ function Toast({ message, type = 'info', onClose }) {
 // atende: ninguém mais recebeu, então ela pode recusar. Serviço dela na fila de
 // todos: mostra até quando ela tem prioridade.
 function PedidoDaLoja({ booking, onRecusar, ocupado }) {
-  const vendedor = ehVendedor(useAuth().user) // recusar é decisão da agência
+  const { user } = useAuth(), vendedor = ehVendedor(user) // recusar é decisão da agência
   const [certeza, setCerteza] = useState(false)
   if (temPrioridade(booking) && !booking.exclusivo) {
     return <p className="flex items-center gap-1.5 rounded-xl bg-gray-50 px-3 py-2.5 text-[12px] font-semibold text-gray-600"><Store size={13} className="shrink-0 text-brand" /> {rotuloServicoProprio(booking)}</p>
   }
   if (!booking?.da_loja && !booking?.exclusivo) return null
+  if (booking.fila?.minha) return null // na fila, quem recusa só passa a vez
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-1.5 text-[12px] text-gray-600">
-      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> {booking.da_loja ? (vendedor ? 'Pedido da loja da agência' : 'Pedido da sua loja') : rotuloServicoProprio(booking)}</span>
+      <span className="flex items-center gap-1.5 font-semibold"><Store size={13} className="shrink-0 text-brand" /> {booking.da_loja ? (vendedor ? `Pedido da loja da ${casa(user)}` : 'Pedido da sua loja') : rotuloServicoProprio(booking)}</span>
       {!vendedor && <button type="button" disabled={ocupado} onBlur={() => setCerteza(false)} onClick={() => (certeza ? onRecusar(booking) : setCerteza(true))}
         className={'min-h-9 px-2 font-bold ' + (certeza ? 'text-red-600' : 'text-gray-500')}>{certeza ? 'Confirmar recusa' : 'Não posso atender'}</button>}
     </div>
   )
 }
 
-function PendingCard({ booking, onAccept, onRecusar, accepting }) {
+// Cooperativa: de quem é a vez, e o botão de passar o pedido adiante.
+const PassarAVez = ({ fila, recusar, ocupado }) => <BotaoRecusar fila={fila} recusar={recusar} ocupado={ocupado} className="w-full rounded-xl border border-gray-200 text-[14px] text-gray-700" />
+
+function PendingCard({ booking, onAccept, onRecusar, accepting, recusarFila }) {
   const isLeg  = booking.kind === 'leg'
   const type   = booking.service_type === 'tour' ? 'Passeio' : 'Transfer'
   const mode   = isLeg
@@ -198,7 +204,7 @@ function PendingCard({ booking, onAccept, onRecusar, accepting }) {
               solicitação ainda aguarda aceite — item já pago não tem prazo). */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <TempoServico date={booking.service_date} time={booking.service_time} />
-            {!alreadyPaid && <PrazoAceite expiresAt={booking.acceptance_expires_at} />}
+            {!alreadyPaid && !booking.fila?.minha && <PrazoAceite expiresAt={booking.acceptance_expires_at} />}
           </div>
           <div className="flex items-center gap-2 text-[13px] text-gray-700">
             <Users size={13} className="text-gray-400 shrink-0" />
@@ -215,13 +221,14 @@ function PendingCard({ booking, onAccept, onRecusar, accepting }) {
           )}
         </div>
 
+        <FaixaDaFila fila={booking.fila} />
         {/* Valor + botão */}
         <div className="flex items-center justify-between pt-1 border-t border-gray-100 gap-3">
           <div>
             <p className="text-[11px] text-gray-400">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
             <p className="text-[20px] font-extrabold text-brand">{fmt(price)}</p>
           </div>
-          <button
+          {!booking.fila?.garantida && <button
             onClick={() => onAccept(booking)}
             disabled={accepting}
             className="flex items-center gap-2 bg-brand text-white font-bold px-5 py-3 rounded-2xl text-[14px] active:scale-95 transition-all disabled:opacity-60 shadow-md shadow-brand/30"
@@ -229,8 +236,9 @@ function PendingCard({ booking, onAccept, onRecusar, accepting }) {
             {accepting
               ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Aceitando…</>
               : <><Zap size={15} /> Aceitar</>}
-          </button>
+          </button>}
         </div>
+        <PassarAVez fila={booking.fila} recusar={recusarFila} ocupado={accepting} />
         <PedidoDaLoja booking={booking} onRecusar={onRecusar} ocupado={accepting} />
         {alreadyPaid ? (
           <p className="text-[11px] text-emerald-600 flex items-center gap-1.5">
@@ -254,7 +262,8 @@ function PendingCard({ booking, onAccept, onRecusar, accepting }) {
 function comboItemId(it) { return it.kind === 'leg' ? it.leg_id : it.id }
 function comboItemPrice(it) { return Number(it.kind === 'leg' ? it.leg_price : it.total_amount) || 0 }
 
-function ComboCard({ items, onAccept, onAcceptAll, onRecusar, accepting, acceptingCombo }) {
+function ComboCard({ items, onAccept, onAcceptAll, onRecusar, accepting, acceptingCombo, recusarFila }) {
+  const fila = filaDoPedido(items)
   const withName = items.find((i) => i.customer?.full_name || i.users?.full_name)
   const name  = withName?.customer?.full_name || withName?.users?.full_name || 'Cliente'
   const total = items.reduce((s, i) => s + comboItemPrice(i), 0)
@@ -297,12 +306,13 @@ function ComboCard({ items, onAccept, onAcceptAll, onRecusar, accepting, accepti
           )
         })}
 
+        <FaixaDaFila fila={fila} />
         <div className="flex items-center justify-between pt-2 border-t border-gray-100 gap-3">
           <div>
             <p className="text-[11px] text-gray-400">Total do pedido</p>
             <p className="text-[18px] font-extrabold text-brand">{fmt(total)}</p>
           </div>
-          <button
+          {!fila?.garantida && <button
             onClick={() => onAcceptAll(items)}
             disabled={busy || !!accepting}
             className="flex items-center gap-2 bg-brand text-white font-bold px-5 py-3 rounded-2xl text-[14px] active:scale-95 transition-all disabled:opacity-60 shadow-md shadow-brand/30"
@@ -310,8 +320,9 @@ function ComboCard({ items, onAccept, onAcceptAll, onRecusar, accepting, accepti
             {busy
               ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Aceitando…</>
               : <><Zap size={15} /> Aceitar pedido</>}
-          </button>
+          </button>}
         </div>
+        <PassarAVez fila={fila} recusar={recusarFila} ocupado={busy || !!accepting} />
         <PedidoDaLoja booking={items[0]} onRecusar={onRecusar} ocupado={busy || !!accepting} />
         <p className="text-[11px] text-gray-400 flex items-center gap-1.5">
           <AlertCircle size={11} className="shrink-0" /> O cliente paga tudo junto depois que você aceitar.
@@ -617,8 +628,8 @@ function TrechosSolicitados({ trechos }) {
   )
 }
 
-function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = false }) {
-  const vendedor = ehVendedor(useAuth().user)
+function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = false, recusarFila }) {
+  const { user } = useAuth(), vendedor = ehVendedor(user)
   const isTour = quote._kind === 'tour'
   const name   = quote.client_name || quote.users?.full_name || quote.user_name || 'Cliente'
   const origin = quote.origin_place_name || quote.origin_description || '—'
@@ -647,7 +658,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
 
       <div className="p-4 space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
-          {quote.da_loja && <span className="rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-bold text-white">{vendedor ? 'Da loja da agência' : 'Da sua loja'}</span>}
+          {quote.da_loja && <span className="rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-bold text-white">{vendedor ? `Da loja da ${casa(user)}` : 'Da sua loja'}</span>}
           {legLabel && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">{legLabel}</span>}
           {isTour ? (
             <>
@@ -724,13 +735,15 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
                 </div>
               )}
             </div>
-          ) : !somenteConsulta && onQuote ? (
+          ) : !somenteConsulta && onQuote ? (<>
+            <FaixaDaFila fila={quote.fila} className="mb-2 mt-1" />
             <button
               onClick={() => onQuote(quote)}
               className="w-full flex items-center justify-center gap-2 bg-brand text-white font-bold py-3 rounded-xl text-[14px] active:scale-95 transition-all shadow-md shadow-brand/30"
             >
               <DollarSign size={16} /> {isTour ? 'Enviar valor do passeio' : 'Enviar valor da corrida'}
             </button>
+            <div className="mt-2"><PassarAVez fila={quote.fila} recusar={recusarFila} /></div></>
           ) : null}
           {/* Negociado no WhatsApp oficial: registra valor cobrado/pago e
               passageiros; vira reserva paga e vai para o Despacho, sem o
@@ -749,7 +762,7 @@ function QuoteRequestCard({ quote, onQuote, onFecharWhatsapp, somenteConsulta = 
   )
 }
 
-function QuoteRequestRows({ quotes, onQuote, onQuoteGroup, onFecharWhatsapp, somenteConsulta = false }) {
+function QuoteRequestRows({ quotes, onQuote, onQuoteGroup, onFecharWhatsapp, somenteConsulta = false, recusarFila }) {
   return operatorQuoteRows(quotes).map((row) => row.groupId ? (
     <section key={row.key} aria-label="Pedido de transfer de ida e volta" className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-3">
       <div className="space-y-1">
@@ -764,11 +777,13 @@ function QuoteRequestRows({ quotes, onQuote, onQuoteGroup, onFecharWhatsapp, som
           <p className="text-gray-600">{quandoBR(q.service_date, q.service_time)} · {pessoas(q.people_count)}</p>
           {q.special_notes && <p className="mt-1 whitespace-pre-line text-xs text-gray-500">{q.special_notes}</p>}
         </div>)}
+        <FaixaDaFila fila={filaDoPedido(row.quotes)} className="!bg-white" />
         <button type="button" onClick={() => onQuoteGroup(row)} className="w-full rounded-xl bg-brand px-3 py-3 text-sm font-bold text-white">Definir os dois valores</button>
-      </> : row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />)}
+        <PassarAVez fila={row.quotes.find((q) => q.fila?.minha)?.fila} recusar={recusarFila} />
+      </> : row.quotes.map((q) => <QuoteRequestCard key={q.id} quote={q} recusarFila={recusarFila} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />)}
     </section>
   ) : (
-    <QuoteRequestCard key={row.key} quote={row.quotes[0]} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />
+    <QuoteRequestCard key={row.key} quote={row.quotes[0]} recusarFila={recusarFila} onQuote={onQuote} onFecharWhatsapp={onFecharWhatsapp} somenteConsulta={somenteConsulta} />
   ))
 }
 
@@ -898,6 +913,7 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
   const [propostaManual, setPropostaManual] = useState(false)
   const [fecharZap, setFecharZap] = useState(null) // cotação sendo fechada pelo WhatsApp
   const queryClient = useQueryClient()
+  const recusarFila = useRecusar({ onFeito: (message) => setToast({ message, type: 'success' }), onErro: (message) => setToast({ message, type: 'error' }) })
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey:        ['operator-bookings'],
@@ -1060,16 +1076,15 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
   }
 
   async function handleAccept(item) {
-    if (accepting) return
+    if (accepting || !podeAceitar(item.fila)) return
     const isLeg = item.kind === 'leg'
     const id    = isLeg ? item.leg_id : item.id
     setAccepting(id)
     try {
-      if (isLeg) await api.acceptLeg(id)
-      else       await api.acceptBooking(id)
+      const r = await (isLeg ? api.acceptLeg(id) : api.acceptBooking(id))
       queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
       if (soNovas) queryClient.invalidateQueries({ queryKey: ['operational'] })
-      setToast({ message: 'Reserva aceita! Aguardando o cliente pagar.', type: 'success' })
+      setToast({ message: textoAceite(r, 'Reserva aceita! Aguardando o cliente pagar.'), type: 'success' })
       if (!soNovas) setTab('mine')
     } catch (err) {
       if (err.message?.includes('já foi aceita')) {
@@ -1103,14 +1118,14 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
   async function handleAcceptCombo(items) {
     if (accepting || acceptingCombo) return
     const gid = items[0]?.order_group_id
-    if (!gid) return
+    if (!gid || !podeAceitar(filaDoPedido(items))) return
     setAcceptingCombo(gid)
     try {
       const r = await api.acceptGroup(gid)
       queryClient.invalidateQueries({ queryKey: ['operator-bookings'] })
       if (soNovas) queryClient.invalidateQueries({ queryKey: ['operational'] })
       setToast({
-        message: `Pedido aceito (${r?.accepted_count ?? items.length} serviços)! Aguardando o cliente pagar tudo.`,
+        message: textoAceite(r, `Pedido aceito (${r?.accepted_count ?? items.length} serviços)! Aguardando o cliente pagar tudo.`),
         type: 'success',
       })
       if (!soNovas) setTab('mine')
@@ -1389,6 +1404,7 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
                 onAccept={handleAccept}
                 onAcceptAll={handleAcceptCombo}
                 onRecusar={handleRecusar}
+                recusarFila={recusarFila}
                 accepting={accepting}
                 acceptingCombo={acceptingCombo}
               />
@@ -1398,10 +1414,11 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
                 booking={g.item}
                 onAccept={handleAccept}
                 onRecusar={handleRecusar}
+                recusarFila={recusarFila}
                 accepting={accepting === (g.item.kind === 'leg' ? g.item.leg_id : g.item.id)}
               />
             ))}
-            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+            <QuoteRequestRows quotes={soNovas ? [...pendingQuotes, ...cotadasNoApp] : pendingQuotes} recusarFila={recusarFila} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {soNovas && secaoPropostasEnviadas}
           </div>
         )
@@ -1414,7 +1431,7 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
           </div>
         ) : (
           <div className="space-y-4">
-            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+            <QuoteRequestRows quotes={[...pendingQuotes, ...cotadasNoApp]} recusarFila={recusarFila} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
             {secaoPropostasEnviadas}
           </div>
         )
@@ -1435,7 +1452,7 @@ export default function Reservas({ soNovas = false, cotacaoDoLink = null, onFech
                 <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide">
                   Translados personalizados · aguardando aceite
                 </p>
-                <QuoteRequestRows quotes={cotadasNoApp} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
+                <QuoteRequestRows quotes={cotadasNoApp} recusarFila={recusarFila} onQuote={openQuoteModal} onQuoteGroup={setQuoteGroupModal} onFecharWhatsapp={isElevated ? setFecharZap : undefined} />
                 {mineItems.length > 0 && (
                   <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wide pt-2">Corridas aceitas</p>
                 )}

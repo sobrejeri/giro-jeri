@@ -7,6 +7,8 @@ import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { pessoas } from '../lib/textos'
 import TempoServico, { PrazoAceite } from './TempoServico'
+import { BotaoRecusar, FaixaDaFila, textoAceite, useRecusar } from './fila/NaFila'
+import { daEquipe, filaDoPedido, naFila } from '../lib/cooperativa'
 
 // ── Pop-up flutuante de NOVA SOLICITAÇÃO ────────────────────────────────────
 //
@@ -52,6 +54,7 @@ function gravarLista(chave, ids) {
   } catch { /* modo privado / bloqueado — o aviso só volta a aparecer, sem quebrar */ }
 }
 
+const listar = (r) => (Array.isArray(r) ? r : r?.data || [])
 const lerDispensadas   = () => lerLista(CHAVE_DISPENSADAS)
 const gravarDispensadas = (ids) => gravarLista(CHAVE_DISPENSADAS, ids)
 
@@ -62,6 +65,16 @@ const fmtBRL = (v) =>
 function AvisoServicoProprio({ item }) {
   if (!temPrioridade(item)) return null
   return <p className="rounded-xl bg-brand/10 px-3 py-2.5 text-center text-[13px] font-bold text-brand">{rotuloServicoProprio(item)}</p>
+}
+
+// Cooperativa: o pedido é de quem está na vez. Quem já garantiu a sua parte não é
+// chamado de novo, e a conta da cooperativa só é avisada quando a fila acabou.
+const ESPERA_DA_FILA_MS = 40_000
+function chegouAVez(itens, pessoa) {
+  const f = filaDoPedido(itens)
+  if (pessoa) return !!f?.minha
+  if (!f) return Date.now() - new Date(itens[0].created_at || 0).getTime() > ESPERA_DA_FILA_MS
+  return !f.chamando && f.faltam > 0
 }
 
 export default function NovaSolicitacaoPopup() {
@@ -77,6 +90,8 @@ export default function NovaSolicitacaoPopup() {
   const doLink = params.get('pedido')
   const [dispensadas, setDispensadas] = useState(lerDispensadas)
   const [avisosVistos, setAvisosVistos] = useState(() => lerLista(CHAVE_AVISOS))
+  const pessoa = !!daEquipe(user), comFila = naFila(user)
+  const recusar = useRecusar({ onFeito: (texto) => { setAviso({ tipo: 'ok', texto }); setTimeout(() => setAviso(null), 5000) }, onErro: (texto) => { setAviso({ tipo: 'erro', texto }); setTimeout(() => setAviso(null), 5000) } })
   const [acao, setAcao] = useState(null)   // { id, tipo:'aceitar' } enquanto processa
   const [aviso, setAviso] = useState(null) // mensagem curta após aceitar/erro
 
@@ -127,8 +142,16 @@ export default function NovaSolicitacaoPopup() {
       else out.push({ type: 'single', id: idDoItem(items[0]), item: items[0] })
     }
     for (const it of singles) out.push({ type: 'single', id: idDoItem(it), item: it })
+    if (comFila) for (let i = out.length - 1; i >= 0; i--) if (!chegouAVez(out[i].items || [out[i].item], pessoa) && !(!pessoa && ehDoLink(out[i].item || out[i].items[0]))) out.splice(i, 1)
     return alvo ? out.sort((a, b) => ehDoLink(b.item || b.items[0]) - ehDoLink(a.item || a.items[0])) : out
-  }, [data, dispensadas, soVagas, doLink, vendo, jaEsperavam])
+  }, [data, dispensadas, soVagas, doLink, vendo, jaEsperavam, comFila, pessoa])
+
+  // Na vez para uma cotação: são só alguns minutos, então o aviso aparece em qualquer tela.
+  const cotacoes = { refetchInterval: 8000, staleTime: 3000, enabled: pessoa }
+  const { data: cotT } = useQuery({ queryKey: ['quotes-pending'], queryFn: () => api.getPendingQuotes(), ...cotacoes })
+  const { data: cotP } = useQuery({ queryKey: ['tour-quotes-pending'], queryFn: () => api.getPendingTourQuotes(), ...cotacoes })
+  const emNovas = useLocation().pathname === '/dashboard'
+  const cotacao = pessoa && !doLink && !emNovas ? [...listar(cotT), ...listar(cotP)].find((q) => q.status === 'pending_quote' && q.fila?.minha && q.fila.vence_em && !dispensadas.includes(q.id)) : null
 
   const avisosInfo = useMemo(() => {
     const itens = notifData?.items || []
@@ -155,7 +178,7 @@ export default function NovaSolicitacaoPopup() {
 
   // Dispensa uma unidade (combo = todos os seus itens de uma vez).
   function dispensarUnidade(u) {
-    const ids = u?.type === 'combo' ? u.items.map(idDoItem) : [idDoItem(u.item)]
+    const ids = u.cotacao ? [u.cotacao] : u.type === 'combo' ? u.items.map(idDoItem) : [idDoItem(u.item)]
     const nova = [...dispensadas, ...ids]
     setDispensadas(nova)
     gravarDispensadas(nova)
@@ -172,15 +195,15 @@ export default function NovaSolicitacaoPopup() {
         // Pedido inteiro do carrinho, aceite atômico (tudo-ou-nada).
         const r = await api.acceptGroup(u.gid)
         qc.invalidateQueries({ queryKey: ['operator-bookings'] })
-        setAviso({ tipo: 'ok', texto: `Pedido aceito (${r?.accepted_count ?? u.items.length} serviços)! Aguardando o cliente pagar tudo.` })
+        setAviso({ tipo: 'ok', texto: textoAceite(r, `Pedido aceito (${r?.accepted_count ?? u.items.length} serviços)! Aguardando o cliente pagar tudo.`) })
       } else {
         const item = u.item
-        if (item.kind === 'leg') await api.acceptLeg(idDoItem(item))
-        else                     await api.acceptBooking(idDoItem(item))
+        const r = await (item.kind === 'leg' ? api.acceptLeg(idDoItem(item)) : api.acceptBooking(idDoItem(item)))
         qc.invalidateQueries({ queryKey: ['operator-bookings'] })
-        setAviso({ tipo: 'ok', texto: 'Solicitação aceita! Aguardando o cliente pagar.' })
+        setAviso({ tipo: 'ok', texto: textoAceite(r, 'Solicitação aceita! Aguardando o cliente pagar.') })
       }
-      setTimeout(() => setAviso(null), 3500)
+      if (comFila) qc.invalidateQueries({ queryKey: ['fila'] })
+      setTimeout(() => setAviso(null), comFila ? 6000 : 3500)
       // Não precisa dispensar: aceita, sai de `pending` no próximo feed.
       // Leva ao cockpit (Operações) — a corrida aceita está no pipeline (Ativas).
       navigate('/dashboard')
@@ -189,14 +212,32 @@ export default function NovaSolicitacaoPopup() {
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
       setAviso({
         tipo: 'erro',
-        texto: jaAceita ? 'Outro operador aceitou antes de você.' : (err?.message || 'Não foi possível aceitar.'),
+        texto: jaAceita && !comFila ? 'Outro operador aceitou antes de você.' : (err?.message || 'Não foi possível aceitar.'),
       })
       setTimeout(() => setAviso(null), 4000)
       // Some com o card: já aceita por outro, ou erro — não adianta insistir aqui.
-      dispensarUnidade(u)
+      // Na fila, sem internet o pedido continua na tela: ainda é a vez da pessoa.
+      if (!pessoa || err?.status) dispensarUnidade(u)
     } finally {
       setAcao(null)
     }
+  }
+
+  if (!atual && !aviso && cotacao) {
+    const fechar = () => dispensarUnidade({ cotacao: cotacao.id })
+    return <div className="fixed inset-x-0 bottom-0 z-[60] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:p-0">
+      <div role="alert" className="mx-auto w-full overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-200 animate-[slideUp_.25s_ease-out] sm:w-[380px]">
+        <div className="flex items-center gap-2 bg-brand py-1 pl-4 pr-1 text-white"><BellRing size={16} aria-hidden="true" /><p className="min-w-0 flex-1 text-[15px] font-extrabold">Cotação para você</p>
+          <button type="button" onClick={fechar} aria-label="Esconder" className="grid h-11 w-11 place-items-center"><X size={18} /></button></div>
+        <div className="space-y-3 p-4">
+          <div><p className="text-[16px] font-bold leading-snug text-gray-900">{cotacao.tour_name || [cotacao.origin_place_name, cotacao.destination_place_name].filter(Boolean).join(' → ') || 'Pedido sob medida'}</p>
+            <p className="mt-0.5 text-[13.5px] text-gray-600">{[cotacao.service_date && new Date(cotacao.service_date + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), cotacao.service_time && String(cotacao.service_time).slice(0, 5), cotacao.people_count && pessoas(cotacao.people_count), cotacao.fila.veiculo].filter(Boolean).join(' · ')}</p></div>
+          <FaixaDaFila fila={cotacao.fila} />
+          <button type="button" onClick={() => navigate('/reservas?pedido=' + cotacao.id)} className="h-12 w-full rounded-xl bg-brand text-[16px] font-extrabold text-white">Definir valor</button>
+          <BotaoRecusar fila={cotacao.fila} recusar={recusar} className="w-full text-[14px] text-gray-600" />
+        </div>
+      </div>
+    </div>
   }
 
   if (!atual && !aviso && !avisoAtual) return null
@@ -204,6 +245,14 @@ export default function NovaSolicitacaoPopup() {
   // recusa de verdade (que avisa o cliente) fica em Novas.
   const primeiro = atual?.item || atual?.items?.[0]
   const daLoja = !!(primeiro?.da_loja || primeiro?.exclusivo)
+  const fila = atual ? filaDoPedido(atual.items || [atual.item]) : null
+  // Na vez da pessoa: contagem, recusa de verdade e um X que só esconde.
+  const naVez = pessoa && fila?.minha
+  const rodapeDaVez = naVez && <>
+    <BotaoRecusar fila={fila} recusar={recusar} ocupado={!!acao} className="w-full text-[15px] text-gray-600" />
+    <p className="text-center text-[12.5px] leading-snug text-gray-500">Sem resposta, o próximo também é chamado e você guarda o seu lugar.</p>
+  </>
+  const fecharX = naVez && <button type="button" onClick={() => dispensarUnidade(atual)} aria-label="Esconder" className="absolute left-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white"><X size={20} /></button>
 
   // ── Card INFORMATIVO (venda direta / pagamento) — sem aceitar/recusar ──────
   // Tem prioridade menor que a solicitação a aceitar, mas quando não há
@@ -269,7 +318,8 @@ export default function NovaSolicitacaoPopup() {
     return (
       <div role="alert" aria-live="assertive" className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="w-full max-w-[430px] max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl overflow-hidden animate-[slideUp_.25s_ease-out]">
-          <div className="relative h-40 bg-gradient-to-br from-brand to-orange-400">
+          <div className={'relative bg-gradient-to-br from-brand to-orange-400 ' + (comFila ? 'h-28' : 'h-40')}>
+            {fecharX}
             {foto && <img src={foto} alt="" className="absolute inset-0 w-full h-full object-cover" />}
             <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent" />
             {restantes > 0 && (
@@ -308,11 +358,12 @@ export default function NovaSolicitacaoPopup() {
             </div>
 
             {/* Prazo de aceite do pedido (o menor entre os itens). */}
-            <div className="flex justify-center">
+            <FaixaDaFila fila={fila} />
+            <div className={naVez ? 'hidden' : 'flex justify-center'}>
               <PrazoAceite expiresAt={items.map((i) => i.acceptance_expires_at).filter(Boolean).sort()[0]} />
             </div>
 
-            <AvisoServicoProprio item={items[0]} />
+            {!naVez && <AvisoServicoProprio item={items[0]} />}
             <div className="border-t border-gray-100 pt-4 text-center">
               <p className="text-[13px] text-gray-500 font-medium">Valor do pedido</p>
               <p className="text-[36px] leading-none font-extrabold text-brand mt-1">{fmtBRL(totalCombo)}</p>
@@ -326,6 +377,7 @@ export default function NovaSolicitacaoPopup() {
               className="w-full flex items-center justify-center gap-2 bg-brand text-white text-[17px] font-extrabold py-4 rounded-2xl active:scale-[0.98] transition-transform disabled:opacity-60 shadow-lg shadow-brand/30">
               <Check size={20} /> {processando ? 'Aceitando…' : 'Aceitar pedido'}
             </button>
+            {rodapeDaVez || <>
             <button type="button" onClick={() => dispensarUnidade(atual)} disabled={processando}
               className="w-full text-center text-[15px] font-semibold text-gray-500 py-1.5 active:scale-95 transition-transform disabled:opacity-60">
               {daLoja ? 'Ver depois' : 'Recusar'}
@@ -333,6 +385,7 @@ export default function NovaSolicitacaoPopup() {
             <p className="text-[11px] text-gray-400 text-center leading-snug">
               O pedido é aceito por inteiro (tudo-ou-nada). {daLoja ? 'O aviso some, mas o pedido continua em Novas: só a sua agência recebeu.' : 'Recusar só esconde este aviso para você — continua disponível na aba Novas.'}
             </p>
+            </>}
           </div>
         </div>
       </div>
@@ -359,7 +412,8 @@ export default function NovaSolicitacaoPopup() {
     >
       <div className="w-full max-w-[430px] max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl overflow-hidden animate-[slideUp_.25s_ease-out]">
         {/* Cabeçalho com foto */}
-        <div className="relative h-48 bg-gradient-to-br from-brand to-orange-400">
+        <div className={'relative bg-gradient-to-br from-brand to-orange-400 ' + (comFila ? 'h-32' : 'h-48')}>
+          {fecharX}
           {foto && <img src={foto} alt="" className="absolute inset-0 w-full h-full object-cover" />}
           <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/5 to-transparent" />
           {restantes > 0 && (
@@ -398,7 +452,7 @@ export default function NovaSolicitacaoPopup() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pl-7">
               <TempoServico date={item.service_date} time={item.service_time} />
-              {(item.status_commercial === 'awaiting_acceptance' || item.kind === 'leg') && (
+              {!naVez && (item.status_commercial === 'awaiting_acceptance' || item.kind === 'leg') && (
                 <PrazoAceite expiresAt={item.acceptance_expires_at} />
               )}
             </div>
@@ -423,7 +477,8 @@ export default function NovaSolicitacaoPopup() {
             )}
           </div>
 
-          <AvisoServicoProprio item={item} />
+          <FaixaDaFila fila={fila} />
+          {!naVez && <AvisoServicoProprio item={item} />}
           <div className="border-t border-gray-100 pt-4 text-center">
             <p className="text-[13px] text-gray-500 font-medium">{isLeg ? 'Valor da perna' : 'Valor da reserva'}</p>
             <p className="text-[38px] leading-none font-extrabold text-brand mt-1">{fmtBRL(valor)}</p>
@@ -443,6 +498,7 @@ export default function NovaSolicitacaoPopup() {
           >
             <Check size={20} /> {processando ? 'Aceitando…' : 'Aceitar'}
           </button>
+          {rodapeDaVez || <>
           <button
             type="button"
             onClick={() => dispensarUnidade(atual)}
@@ -461,6 +517,7 @@ export default function NovaSolicitacaoPopup() {
               : item.prioridade_ate ? 'Recusar só esconde este aviso para você. Se você não aceitar até o horário acima, o pedido abre para as outras agências.'
               : 'Recusar só esconde este aviso para você. A corrida continua disponível para os demais operadores, na aba Novas.'}
           </p>
+          </>}
         </div>
       </div>
     </div>

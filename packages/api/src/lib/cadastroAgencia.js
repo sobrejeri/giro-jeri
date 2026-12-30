@@ -46,6 +46,7 @@ export const cadastroSchema = z.object({
   instagram:   texto(31).transform((v) => (v ? v.replace(ARROBA, '') : null)).refine((v) => !v || /^[a-z0-9._]{1,30}$/i.test(v), 'Informe só o @ do Instagram.'),
   mensagem:    texto(500),
   pacote:      z.enum(Object.keys(PACOTES)).nullish().transform((v) => v || null),
+  cooperativa: z.enum(['driver', 'guide', 'outro']).nullish(), // trabalha com uma equipe em fila única
   aceite:      z.literal(true, { errorMap: () => ({ message: 'Aceite os termos para enviar.' }) }),
 }).strict();
 
@@ -53,7 +54,7 @@ export const cadastroSchema = z.object({
 export const paraAgencia = (c) => c && ({
   status: c.status, agencia: c.agencia, enviado_em: c.enviado_em, motivo: ['correcao', 'recusado'].includes(c.status) ? c.motivo : null,
   ...(c.status === 'correcao' ? { dados: { agencia: c.agencia, responsavel: c.responsavel, documento: c.document_number, email: c.email, username: c.username,
-    region_ids: c.region_ids || [], cadastur: c.cadastur, instagram: c.instagram, mensagem: c.mensagem, pacote: c.pacote } } : {}),
+    region_ids: c.region_ids || [], cadastur: c.cadastur, instagram: c.instagram, mensagem: c.mensagem, pacote: c.pacote, cooperativa: c.cooperativa || null } } : {}),
 });
 export const situacaoDoCadastro = (linhas) => {
   // O pedido em aberto manda; sem ele, vale o mais recente.

@@ -18,6 +18,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
 import { Setas } from './Carrossel'
 import { Avatar } from './vendedores/pecas'
+import { BotaoRecusar, FaixaDaFila, podeAceitar, textoAceite, useRecusar } from './fila/NaFila'
+import { casa, filaDoPedido } from '../lib/cooperativa'
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const lista = (raw) => (Array.isArray(raw) ? raw : (raw?.data || []))
@@ -33,7 +35,7 @@ function prazo(expira, agora) {
 export default function NovasSolicitacoes({ onAbrirNovas }) {
   const qc = useQueryClient()
   const agora = useAgoraCotacoes()
-  const vendedor = ehVendedor(useAuth().user), daLoja = vendedor ? 'Da loja da agência' : 'Da sua loja'
+  const { user } = useAuth(), vendedor = ehVendedor(user), daLoja = vendedor ? `Da loja da ${casa(user)}` : 'Da sua loja'
   const { data: ob } = useQuery({ queryKey: ['operator-bookings'], queryFn: () => api.getOperatorBookings(), refetchInterval: 8000, staleTime: 3000 })
   const { data: tq } = useQuery({ queryKey: ['quotes-pending'], queryFn: () => api.getPendingQuotes(), refetchInterval: 20000 })
   const { data: pq } = useQuery({ queryKey: ['tour-quotes-pending'], queryFn: () => api.getPendingTourQuotes(), refetchInterval: 20000 })
@@ -42,6 +44,8 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
   const [aviso, setAviso] = useState(null)
   const [indice, setIndice] = useState(0)
   const trilho = useRef(null)
+
+  const recusar = useRecusar({ onFeito: (texto) => setAviso({ ok: true, texto }), onErro: (texto) => setAviso({ ok: false, texto }) })
 
   const cartoes = useMemo(() => {
     const pend = (ob?.pending || [])
@@ -59,7 +63,8 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
     const cot = [...lista(tq).map((q) => ({ ...q, _kind: 'transfer' })), ...lista(pq).map((q) => ({ ...q, _kind: 'tour' }))]
       .filter((q) => q.status === 'pending_quote' && !q.proposta_whatsapp && horarioCotacao(q, agora) === 'futuro')
     for (const row of operatorQuoteRows(cot)) out.push({ tipo: 'cotacao', id: row.key, q: row.quotes[0], grupo: row.groupId ? row.quotes : null })
-    return out.filter((c) => !saindo.has(c.id))
+    // Na cooperativa cada cartão diz de quem é a vez.
+    return out.filter((c) => !saindo.has(c.id)).map((c) => ({ ...c, fila: filaDoPedido(c.itens || c.grupo || [c.b || c.q]) }))
   }, [ob, tq, pq, agora, saindo])
 
   const { rola, ponta, andar, aoMexer } = useCarrossel(trilho, cartoes.map((c) => c.id).join())
@@ -67,18 +72,19 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 4000); return () => clearTimeout(t) }, [aviso])
 
   async function aceitar(c) {
-    if (aceitando) return
+    if (aceitando || !podeAceitar(c.fila)) return
     const b = c.b; const leg = b.kind === 'leg'
     setAceitando(c.id)
     try {
-      if (leg) await api.acceptLeg(b.leg_id); else await api.acceptBooking(b.id)
+      const r = await (leg ? api.acceptLeg(b.leg_id) : api.acceptBooking(b.id))
       setSaindo((s) => new Set(s).add(c.id))
-      setAviso({ ok: true, texto: 'Aceita! Foi para Ativas — aguardando o cliente pagar.' })
+      setAviso({ ok: true, texto: textoAceite(r, 'Aceita! Foi para Ativas — aguardando o cliente pagar.') })
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
       qc.invalidateQueries({ queryKey: ['operational'] })
+      qc.invalidateQueries({ queryKey: ['fila'] })
     } catch (e) {
       qc.invalidateQueries({ queryKey: ['operator-bookings'] })
-      setAviso({ ok: false, texto: /já foi aceita/i.test(e.message || '') ? 'Outra agência aceitou antes de você.' : (e.message || 'Não foi possível aceitar.') })
+      setAviso({ ok: false, texto: /já foi aceita/i.test(e.message || '') && !c.fila ? 'Outra agência aceitou antes de você.' : (e.message || 'Não foi possível aceitar.') })
     } finally { setAceitando(null) }
   }
   const aoRolar = () => {
@@ -121,15 +127,17 @@ export default function NovasSolicitacoes({ onAbrirNovas }) {
             {c.tipo === 'cotacao' && !c.grupo && <div className="mt-1.5">
               <p className="truncate text-[15px] font-bold">{c.q._kind === 'tour' ? (c.q.tour_name || 'Passeio personalizado') : [c.q.origin_place_name, c.q.destination_place_name].filter(Boolean).join(' → ') || 'Translado personalizado'}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-white/85"><span className="inline-flex items-center gap-1"><CalendarCheck size={12} aria-hidden="true" />{quando(c.q.service_date, c.q.service_time) || 'data a definir'}</span>{c.q.people_count ? <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{nPessoas(c.q.people_count)}</span> : null}</p></div>}
+            <FaixaDaFila fila={c.fila} escuro className="mt-2.5" />
             <div className="mt-auto flex items-center justify-between gap-2 pt-3">
               {c.tipo === 'reserva' ? <>
                 <p className="text-[20px] font-extrabold tabular-nums">{brl(c.b.kind === 'leg' ? c.b.leg_price : c.b.total_amount)}</p>
-                <button type="button" onClick={() => aceitar(c)} disabled={!!aceitando}
+                {!c.fila?.garantida && <button type="button" onClick={() => aceitar(c)} disabled={!!aceitando}
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-white px-5 text-[15px] font-extrabold text-brand shadow active:scale-95 disabled:opacity-70">
-                  {aceitando === c.id ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}Aceitar</button>
+                  {aceitando === c.id ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}Aceitar</button>}
               </> : <button type="button" onClick={onAbrirNovas} className="ml-auto inline-flex h-11 items-center gap-1.5 rounded-xl bg-white px-5 text-[14px] font-extrabold text-brand shadow active:scale-95">
                 {c.tipo === 'cotacao' ? (c.grupo?.length === 2 ? 'Definir os 2 valores' : 'Definir valor') : 'Ver pedido'}<ChevronRight size={17} aria-hidden="true" /></button>}
             </div>
+            <BotaoRecusar fila={c.fila} recusar={recusar} ocupado={!!aceitando} className="-mb-1.5 mt-1 text-[13.5px] text-white underline underline-offset-2" />
           </article>
         ))}
       </div>
@@ -161,8 +169,8 @@ function Reserva({ b, agora }) {
     </p>
     {b.veiculos_pedidos && <p className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold"><Car size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.veiculos_pedidos}</span></p>}
     {b.origin_text && <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-white/85"><MapPin size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{b.origin_text}{b.destination_text ? ` → ${b.destination_text}` : ''}</span></p>}
-    {b.prioridade_ate && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora, b.empate)}</p>}
-    {p && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}
+    {b.prioridade_ate && !b.fila?.minha && <p className="mr-1.5 mt-1 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-brand"><Star size={11} aria-hidden="true" />{prioridade(b.prioridade_ate, agora, b.empate)}</p>}
+    {p && !b.fila?.minha && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-semibold"><Clock size={11} aria-hidden="true" />{p}</p>}
   </div>
 }
 

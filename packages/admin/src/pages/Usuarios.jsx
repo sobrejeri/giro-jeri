@@ -25,6 +25,7 @@ import { AREA_EMPRESA } from '../../../api/src/lib/areaEmpresa.js'
 
 // 'agency' saiu da lista: era uma função que não abria o painel. Quem ficou nela
 // aparece junto das agências, com o aviso para acertar.
+const COOPERATIVA = { driver: 'Cooperativa de motoristas', guide: 'Cooperativa de guias', outro: 'Cooperativa com outra categoria' }
 const USER_TYPES = ['tourist', 'operator', 'admin', 'finance', 'affiliate', 'company']
 // Com a área da empresa em pausa, não se cria empresa nem se vincula operador
 // novo. Quem já é empresa ou já está vinculado continua podendo ser editado.
@@ -424,6 +425,7 @@ export default function Usuarios() {
                 />
                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                   <Badge value={u.user_type} />
+                  {u.cooperativa && <span className="rounded-full bg-gray-700 px-2 py-0.5 text-[11px] font-semibold text-gray-200">{COOPERATIVA[u.cooperativa]}</span>}
                   {u.user_type === 'operator' && (
                     u.gateway_recipient_id
                       ? <CheckCircle2 size={12} className="text-green-400" title="Recebimento ativo" />
@@ -746,6 +748,7 @@ export default function Usuarios() {
                 onChange={(next) => setForm({ ...form, region_ids: next })}
               />
             )}
+            {modal?.mode === 'edit' && modal.user.user_type === 'operator' && form.user_type === 'operator' && form.operator_segment !== 'parking' && <Cooperativa user={modal.user} />}
             {/* Recebimento — só para operadores */}
             {modal?.mode === 'edit' && modal.user.user_type === 'operator' && (
               <div className="border border-gray-700 rounded-xl p-3 space-y-2">
@@ -996,6 +999,21 @@ export default function Usuarios() {
 // Auto-save por linha (otimista): cada toggle dispara sua própria mutation;
 // erro reverte o cache e mostra mensagem na linha; sucesso mostra micro-texto
 // que some em ~1.5s. O contador do rodapé reflete o cache ao vivo.
+// Cooperativa: os pedidos passam por uma fila única da equipe. Salva na hora.
+function Cooperativa({ user }) {
+  const qc = useQueryClient(), [papel, setPapel] = useState(user.cooperativa || '')
+  const m = useMutation({ mutationFn: (novo) => api.setOperatorCoop(user.id, novo || null), onSuccess: (r) => { setPapel(r.cooperativa || ''); qc.invalidateQueries({ queryKey: ['admin-users'] }) } })
+  return <div>
+    <Select label="Como a equipe trabalha" value={papel} disabled={m.isPending} onChange={(e) => { const novo = e.target.value; if (!papel || novo || window.confirm('Desligar a fila? Os pedidos voltam a chegar para todos ao mesmo tempo. O cadastro da equipe continua guardado.')) m.mutate(novo) }}>
+      <option value="">Agência comum, com vendedores</option>
+      {Object.entries(COOPERATIVA).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </Select>
+    <p className="mt-1 text-xs text-gray-500">{papel ? 'Os pedidos seguem a ordem da fila, uma para cada veículo ou serviço. A equipe é cadastrada no painel da cooperativa.' : 'Na cooperativa, a equipe executa os serviços e cada pedido segue a ordem da fila.'}</p>
+    {m.isError && <p role="alert" className="mt-1 text-xs text-red-400">{m.error.message}</p>}
+    {m.isSuccess && <p role="status" className="mt-1 text-xs text-green-400">Salvo.</p>}
+  </div>
+}
+
 function FleetManagerModal({ open, operatorId, operatorName, onClose }) {
   const qc = useQueryClient()
   const [search, setSearch]   = useState('')

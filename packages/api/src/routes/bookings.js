@@ -674,6 +674,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
             driver_phone: d.driver_phone || null,
             vehicle_text: d.real_vehicle_text || null,
             role:         d.executor_role || 'driver',
+            ...(d.executor_titulo ? { title: d.executor_titulo } : {}),
             dispatched_at: d.created_at || null,
           };
         }

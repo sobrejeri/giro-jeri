@@ -44,7 +44,7 @@ test('cliente e Ordem de Serviço falam a língua do serviço', () => {
   assert.match(os, /const papel = papelExecutor\(assignment\?\.executor_role\)/)
   assert.match(os, /<Rotulo>\{papel\.nome\}<\/Rotulo>/)
   const rotaOs = ler('../src/routes/os.js')
-  assert.match(rotaOs, /dispatch_notes, executor_role'\)/)
+  assert.match(rotaOs, /dispatch_notes, executor_role\$\{\(await cooperativaDe/)
   assert.match(rotaOs, /aErr\.code === '42703'/, 'OS abre sem a migração 132')
   const modal = ler('../../operador/src/components/DespacharModal.jsx')
   assert.match(modal, /const precisaVeiculo = !!papelExecutor\(f\.executor_role\)\.campoVeiculo/)

@@ -1,9 +1,9 @@
 import { saldoDireto } from '../lib/saldoDireto'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, UsersRound } from 'lucide-react'
 import { api } from '../lib/api'
 import Modal from './ui/Modal'
 import InputDinheiro from './ui/InputDinheiro'
@@ -15,6 +15,8 @@ import { nomeServico, pessoas } from '../lib/textos'
 import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
 import { PAPEIS, papelExecutor, papelSugerido } from '../lib/papelExecutor'
+import { casa, naFila } from '../lib/cooperativa'
+import { Avatar } from './vendedores/pecas'
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -23,6 +25,8 @@ const FORM_VAZIO = {
   real_vehicle_text: '', driver_name: '', dispatch_notes: '', driver_phone: '',
   driver_document: '', driver_pix_key: '', driver_pix_key_type: '', driver_payout_amount: '',
 }
+
+const foneCurto = (t) => { const d = String(t).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t }
 
 // Uma fonte só de verdade para habilitar o botão e para o submit.
 // Guia não tem veículo: placa/aeronave só é exigida de motorista e piloto.
@@ -114,7 +118,7 @@ function TransferDispatchModal(props) {
 
 function ManualDispatchModal({ booking, operador, onClose, onDone }) {
   // CPF, Pix e repasse de quem executa são da agência: o vendedor só escala.
-  const vendedor = ehVendedor(useAuth().user)
+  const { user } = useAuth(), vendedor = ehVendedor(user), coop = naFila(user)
   const [form, setForm]     = useState(FORM_VAZIO)
   const [errMsg, setErrMsg] = useState('')
   // Confirmação ao tentar fechar (X, backdrop ou Esc): abrir o despacho já
@@ -127,6 +131,32 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
     staleTime: 5 * 60_000, retry: false,
   })
   const executores = Array.isArray(executoresData) ? executoresData : []
+
+  // Cooperativa: o despacho já abre com os dados de quem aceitou na fila. Num pedido
+  // com mais de um veículo, os outros entram no texto do veículo e na observação.
+  const equipe = executores.filter((ex) => ex.motorista)
+  const { data: fila, isLoading: lendoFila } = useQuery({ queryKey: ['fila'], queryFn: () => api.fila(), enabled: coop, retry: false, staleTime: 5_000 })
+  const vao = (fila?.marcados || []).filter((m) => m.reserva_id === booking?.id).sort((a, b) => a.unidade - b.unidade)
+  const quemVai = equipe.find((ex) => ex.id === vao[0]?.motorista.id) || (vendedor ? equipe.find((ex) => ex.eu) : equipe.find((ex) => ex.id === booking?.vendedor?.id))
+  const [aMao, setAMao] = useState(false) // a cooperativa mandou alguém de fora
+  const preenchido = useRef(false)
+  const daEquipe = !aMao && equipe.find((ex) => ex.name === form.driver_name)
+  function escolherDaEquipe(ex) {
+    const placas = ex.veiculos || {}, ids = (booking?.booking_vehicles || []).map((v) => v.vehicle_id), minha = vao.find((m) => m.motorista.id === ex.id)
+    const placa = minha?.placa || ids.map((id) => placas[id]).find(Boolean) || (Object.keys(placas).length === 1 ? Object.values(placas)[0] : '') || ''
+    const outros = vao.filter((m) => m.motorista.id !== ex.id && m.motorista.nome)
+    setAMao(false)
+    usarExecutor(ex, {
+      executor_role: ex.papel,
+      real_vehicle_text: [placa, ...outros.filter((m) => m.placa).map((m) => `${m.placa} (${m.motorista.nome})`)].filter(Boolean).join(' + '),
+      dispatch_notes: outros.length ? `Também ${outros.length === 1 ? 'vai' : 'vão'} neste serviço: ${outros.map((m) => [m.motorista.nome, m.veiculo].filter(Boolean).join(', ')).join('; ')}` : '',
+    })
+  }
+  useEffect(() => {
+    if (!coop || preenchido.current || lendoFila || !quemVai || booking?.operational_assignments?.[0]?.driver_name) return
+    preenchido.current = true
+    escolherDaEquipe(quemVai)
+  }, [coop, lendoFila, quemVai?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!booking) return
@@ -167,10 +197,10 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
     onError: (err) => setErrMsg(err?.message || 'Não foi possível despachar. Tente novamente.'),
   })
 
-  function usarExecutor(ex) {
+  function usarExecutor(ex, mais) {
     if (!ex) return
     setForm((f) => ({
-      ...f,
+      ...f, ...mais,
       driver_name:         ex.name         || '',
       driver_phone:        ex.phone        || f.driver_phone,
       driver_document:     ex.document     || '',
@@ -198,8 +228,10 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
 
   const direto = vendedor || saldoDireto(booking, form.executor_role)
   const canDispatch = podeDespachar(form, direto)
-  const papel = papelExecutor(form.executor_role)
+  const papel = papelExecutor(form.executor_role, daEquipe?.titulo)
   const quem = papel.nome.toLowerCase()
+  // Agência comum, ou alguém de fora da equipe da cooperativa: os campos de sempre.
+  const semEquipe = !coop || aMao || (!equipe.length && !!executoresData) || (!daEquipe && !!form.driver_name)
 
   // Reset do reidratar entre reservas: se trocar de booking, some com o aviso.
   useEffect(() => { setConfirmandoSaida(false) }, [booking?.id])
@@ -290,7 +322,24 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         )}
 
-        <div>
+        {coop && (daEquipe
+          ? <div className="rounded-xl border border-gray-200 p-3">
+              <div className="flex items-center gap-3">
+                <Avatar pessoa={{ id: daEquipe.id, nome: daEquipe.name }} />
+                <div className="min-w-0 flex-1"><p className="truncate font-bold text-gray-900">{daEquipe.eu ? `${daEquipe.name} (você)` : daEquipe.name}</p>
+                  <p className="text-[13px] text-gray-600">{[daEquipe.categoria, daEquipe.phone && foneCurto(daEquipe.phone)].filter(Boolean).join(' · ')}</p></div>
+                {!vendedor && <button type="button" onClick={() => setForm({ ...form, driver_name: '', driver_phone: '', driver_document: '', driver_pix_key: '', driver_pix_key_type: '' })} className="h-10 shrink-0 rounded-lg px-3 text-sm font-bold text-brand-600">Trocar</button>}
+              </div>
+              {vao.length > 1 && <p className="mt-2.5 flex items-start gap-2 border-t border-gray-100 pt-2.5 text-[13px] text-gray-600"><UsersRound size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Também {vao.length === 2 ? 'vai' : 'vão'}: {vao.filter((m) => m.motorista.id !== daEquipe.id).map((m) => m.motorista.nome).join(', ')}</p>}
+            </div>
+          : equipe.length > 0 && !aMao && <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Quem vai executar</p>
+              <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">{equipe.map((ex) => <li key={ex.id}><button type="button" onClick={() => escolherDaEquipe(ex)} className="flex min-h-14 w-full items-center gap-3 px-3 text-left">
+                <Avatar pessoa={{ id: ex.id, nome: ex.name }} tam="h-9 w-9 text-xs" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-gray-900">{ex.name}</span><span className="block text-[12px] text-gray-500">{ex.categoria}</span></span></button></li>)}</ul>
+              {!vendedor && <button type="button" onClick={() => setAMao(true)} className="mt-2 h-10 rounded-lg text-sm font-bold text-gray-700 underline underline-offset-2">Outra pessoa, de fora da equipe</button>}
+            </div>)}
+
+        {semEquipe && <div>
           <p className="text-sm font-medium text-gray-700 mb-1.5">Quem vai executar</p>
           <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl" role="group" aria-label="Quem vai executar">
             {Object.values(PAPEIS).map((p) => (
@@ -302,19 +351,19 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
-        {papel.campoVeiculo && (
+        {(semEquipe || daEquipe) && papel.campoVeiculo && (
           <Input label={papel.campoVeiculo} placeholder={papel.exemploVeiculo}
             value={form.real_vehicle_text} required
             onChange={(e) => setForm({ ...form, real_vehicle_text: e.target.value })} />
         )}
 
-        {executores.length > 0 && (
+        {semEquipe && executores.some((ex) => !ex.motorista) && (
           <div>
             <p className="text-[11px] font-medium text-gray-500 mb-1.5">Quem já rodou com vocês</p>
             <div className="flex flex-wrap gap-1.5">
-              {executores.map((ex) => (
+              {executores.filter((ex) => !ex.motorista).map((ex) => (
                 <button key={ex.name} type="button" onClick={() => usarExecutor(ex)}
                   className={`px-2.5 py-1 rounded-full text-[12px] border transition-colors ${
                     form.driver_name === ex.name
@@ -328,7 +377,7 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
           </div>
         )}
 
-        <p className="text-xs text-gray-600">Informe os dados de quem fará o serviço. O operador registra o embarque e a conclusão. O {quem} não precisa de conta ou acesso ao app.</p>
+        {semEquipe && <><p className="text-xs text-gray-600">Informe os dados de quem fará o serviço. O operador registra o embarque e a conclusão. O {quem} não precisa de conta ou acesso ao app.</p>
         <Input label={`Nome do ${quem} *`} placeholder={papel.exemploNome}
           value={form.driver_name} required
           onChange={(e) => setForm({ ...form, driver_name: e.target.value })} />
@@ -340,10 +389,10 @@ function ManualDispatchModal({ booking, operador, onClose, onDone }) {
               onChange={(e) => setForm({ ...form, driver_phone: e.target.value })}
               className="flex-1 text-sm text-gray-900 bg-transparent outline-none placeholder-gray-400" />
           </div>
-        </div>
+        </div></>}
 
         {vendedor ? (
-          <p className="rounded-xl bg-gray-50 p-3 text-[13px] text-gray-600">CPF, chave Pix e repasse de quem executa ficam com a agência.</p>
+          <p className="rounded-xl bg-gray-50 p-3 text-[13px] text-gray-600">CPF, chave Pix e repasse de quem executa ficam com a {casa(user)}.</p>
         ) : direto ? (
           <p className="text-sm text-gray-600">{booking.saldo?.saldo_centavos === 0 ? 'O cliente já pagou o valor completo pela sua loja: não há nada a cobrar no embarque. Acerte o pagamento do motorista direto com ele.' : 'O cliente paga o saldo diretamente ao motorista. Após o embarque, registre o recebimento em Saldos presenciais.'}</p>
         ) : (

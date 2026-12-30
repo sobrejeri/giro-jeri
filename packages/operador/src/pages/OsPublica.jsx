@@ -48,6 +48,7 @@ export default function OsPublica() {
           driver_phone: assignment?.driver_phone || '',
           dispatch_notes: assignment?.dispatch_notes || '',
           executor_role: assignment?.executor_role || 'driver',
+          executor_titulo: assignment?.executor_titulo || null,
         }, operador)
         return
       }

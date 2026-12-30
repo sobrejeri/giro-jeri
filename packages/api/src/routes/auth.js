@@ -15,6 +15,7 @@ import { notifyUser, getTemplate, notifyAdmins } from '../services/notify.js';
 import { buildChannels }                     from './otp.js';
 import { VENDEDOR_BLOQUEADO } from '../lib/vendedores.js';
 import { nomesDasCidades } from '../services/vendedores.js';
+import { cooperativaDe } from '../services/cooperativa.js';
 import { perfilAtivoParaLogin } from '../lib/loginAccess.js';
 import { contaDoOperador, entraPeloDocumento } from '../services/acessoOperador.js';
 
@@ -573,12 +574,13 @@ router.get('/me', authenticate, async (req, res, next) => {
       .from('users').select('cover_photo_url').eq('id', req.user.id).maybeSingle();
     if (cover && 'cover_photo_url' in cover) profile.cover_photo_url = cover.cover_photo_url;
 
+    if (profile.user_type === 'operator' ) { const c = await cooperativaDe(profile.id); if (c) profile.cooperativa = c.papel; }
     // Vendedor: em nome de qual agência ele trabalha e o que pode fazer.
     if (req.vendedor) {
-      const { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado, cidades } = req.vendedor;
+      const { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado, cidades, motorista } = req.vendedor;
       const { data: ag } = await supabase.from('users').select('id, full_name, profile_photo_url, operator_segment').eq('id', req.vendedor.operator_id).maybeSingle();
       Object.assign(profile, { agencia: ag ? { id: ag.id, nome: ag.full_name, foto: ag.profile_photo_url || null } : null, operator_segment: ag?.operator_segment || null,
-        vendedor: { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado, cidades: cidades && (await nomesDasCidades(cidades)).map((c) => c.nome) } });
+        vendedor: { comissao_pct, desconto_max_pct, meta_mensal, pode_despesas, pode_cancelar, pausado, ...(motorista ? { motorista } : {}), cidades: cidades && (await nomesDasCidades(cidades)).map((c) => c.nome) } });
       // A agência vê na ficha quando a pessoa abriu o painel pela última vez.
       await supabase.from('users').update({ last_login_at: new Date().toISOString() }).eq('id', req.vendedor.id);
     }

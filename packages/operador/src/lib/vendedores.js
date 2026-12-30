@@ -72,23 +72,23 @@ export const ACESSO = {
 }
 
 /** O que muda ao mudar o acesso. Nas três saídas, a agência assume e conclui o que ficou pendente. */
-export function avisoDeAcesso(acao, nome, abertos = 0) {
+export function avisoDeAcesso(acao, nome, abertos = 0, casa = 'agência') {
   const n = primeiroNome(nome)
-  const assume = abertos > 0 ? `A agência assume agora e fica responsável por concluir ${abertos === 1 ? 'o serviço pendente' : `os ${abertos} serviços pendentes`} de ${n}.`
-    : `${n} não tem serviço pendente agora. Se aparecer algum, a agência fica responsável por concluir.`
+  const assume = abertos > 0 ? `A ${casa} assume agora e fica responsável por concluir ${abertos === 1 ? 'o serviço pendente' : `os ${abertos} serviços pendentes`} de ${n}.`
+    : `${n} não tem serviço pendente agora. Se aparecer algum, a ${casa} fica responsável por concluir.`
   return {
-    ativo: { titulo: `Ativar ${n}?`, botao: 'Ativar', texto: [`${n} volta a entrar, receber pedidos e vender.`, 'Os serviços que a agência assumiu continuam com a agência.'] },
+    ativo: { titulo: `Ativar ${n}?`, botao: 'Ativar', texto: [`${n} volta a entrar, receber pedidos e vender.`, `Os serviços que a ${casa} assumiu continuam com a ${casa}.`] },
     desativado: { titulo: `Desativar ${n}?`, botao: 'Desativar', texto: [`${n} para de vender e de receber pedidos. Ainda entra para consultar e fechar o próprio caixa.`, assume] },
-    bloqueado: { titulo: `Bloquear ${n}?`, botao: 'Bloquear', perigo: true, texto: [`${n} não consegue mais entrar. Se o caixa estiver aberto, ele fecha agora para a agência conferir.`, assume] },
+    bloqueado: { titulo: `Bloquear ${n}?`, botao: 'Bloquear', perigo: true, texto: [`${n} não consegue mais entrar. Se o caixa estiver aberto, ele fecha agora para a ${casa} conferir.`, assume] },
     removido: { titulo: `Excluir ${n}?`, botao: 'Excluir', perigo: true, texto: [`O acesso acaba e ${n} sai da equipe. As vendas, os caixas e as comissões continuam no histórico.`, assume] },
   }[acao]
 }
 
 // Telas que o vendedor abre. O resto é da agência (o servidor também barra).
 // '/reservas' é o link dos avisos no WhatsApp: só leva para Operações › Novas.
-export const TELAS_VENDEDOR = ['/dashboard', '/reservas', '/caixa', '/clientes', '/financeiro', '/manual', '/perfil']
+export const TELAS_VENDEDOR = ['/dashboard', '/reservas', '/fila', '/caixa', '/clientes', '/financeiro', '/manual', '/perfil']
 export const telaDoVendedor = (caminho) => TELAS_VENDEDOR.some((t) => caminho === t || caminho.startsWith(t + '/'))
 export const ehVendedor = (user) => user?.user_type === 'seller'
 
 /** Assinatura do vendedor nas mensagens que ele abre no próprio WhatsApp. */
-export const assinaturaZap = (user) => (ehVendedor(user) && user.full_name ? `${user.full_name}, vendedor da ${user.agencia?.nome || 'agência'}` : null)
+export const assinaturaZap = (user) => (ehVendedor(user) && user.full_name ? `${user.full_name}, ${user.vendedor?.motorista?.toLowerCase() || 'vendedor'} da ${user.agencia?.nome || 'agência'}` : null)

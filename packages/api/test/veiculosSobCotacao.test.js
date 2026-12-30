@@ -37,6 +37,7 @@ test('entra só o que faz o passeio e não tem valor', async () => {
 })
 test('o pedido guarda os nomes: passeio e translado', () => {
   assert.deepEqual(nomesPedidos({ service_type: 'tour', vehicle_type: '2× Buggy + 1× Hilux', special_notes: 'Descrição do passeio: praia · Serviços: Guia · sem pressa' }), ['buggy', 'hilux', 'guia'])
+  assert.deepEqual(nomesPedidos({ service_type: 'tour', vehicle_type: '1 × Buggy' }), ['buggy'])
   assert.deepEqual(nomesPedidos({ service_type: 'tour', vehicle_type: '5 veículos (ver observações)', special_notes: 'Veículos: 3× Buggy + 2× Hilux' }).slice(1), ['buggy', 'hilux'])
   assert.deepEqual(nomesPedidos({ service_type: 'tour', special_notes: 'Serviços: Guia (sem transporte)' }), ['guia'])
   assert.deepEqual(nomesPedidos({ service_type: 'transfer', special_notes: 'Veículos desejados: Hilux, Buggy\nServiços adicionais: Guia\nChego cedo' }), ['hilux', 'buggy', 'guia'])

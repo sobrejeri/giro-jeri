@@ -2,12 +2,13 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import VerifiedBadge, { seloDe } from '../../../../turista/src/components/VerifiedBadge.jsx'
-import { LayoutDashboard, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign } from 'lucide-react'
+import { LayoutDashboard, ListOrdered, Truck, Car, BarChart3, LogOut, Compass, MapPin, CalendarCheck, Star, X, ParkingSquare, Home, Wallet, Settings, ImagePlus, ClipboardList, Store, Tag, Receipt, Contact, Building2, BadgeCheck, BookOpen, Users, CircleDollarSign } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { nomesDaEquipe } from '../../lib/cooperativa'
 import { useMensalidade } from '../Mensalidade'
 import { TELAS_CONCLUIR, temPlanos } from '../../lib/mensalidade'
 import { usePendencias } from '../../lib/pendencias'
-import { NAV_VENDEDOR } from '../vendedores/NavVendedor'
+import { navDoVendedor } from '../vendedores/NavVendedor'
 import { AREA_EMPRESA } from '../../../../api/src/lib/areaEmpresa.js'
 
 // Menu do operador de ESTACIONAMENTO (segmento parking) — espelha o mockup.
@@ -26,6 +27,7 @@ const NAV = [
   // "Solicitações" e "Despacho" foram unificados dentro de Operações (aba
   // "Novas" para aceitar/cotar + o pipeline aguardando/despachar/iniciar/concluir).
   { to: '/dashboard',  icon: LayoutDashboard, label: 'Operações',    seg: 'tours'   },
+  { to: '/fila',       icon: ListOrdered,     label: 'Fila',         seg: 'tours', coop: true }, // cooperativa: a vez de cada um
   // PDV da agência
   { to: '/caixa',      icon: Tag,             label: 'Caixa',        seg: 'tours'   }, // vender + extrato
   { to: '/clientes',   icon: Contact,         label: 'Clientes',     seg: 'tours'   },
@@ -74,9 +76,9 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
   // Admin no painel Empresa: o menu mostra só o painel da empresa (antes
   // continuava mostrando o menu de Passeios, o que confundia).
   const nav = isAdmin && adminPanel === 'company' ? [{ to: '/empresa-painel', icon: Building2, label: 'Painel da empresa' }]
-    : vendedor ? NAV_VENDEDOR
+    : vendedor ? navDoVendedor(user)
     : ehParking ? NAV_PARKING
-    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade)))
+    : NAV.filter((i) => !vencida || TELAS_CONCLUIR.includes(i.to)).filter((i) => (i.seg === 'both' || i.seg === segmento) && (!i.empresa || daEmpresa) && (!i.coop || user?.cooperativa) && (!i.equipe || user?.user_type === 'operator') && (!i.plano || temPlanos(mensalidade))).map((i) => (i.equipe && user?.cooperativa ? { ...i, label: nomesDaEquipe(user.cooperativa).menu } : i))
   // Bolinha vermelha em cada painel com solicitação pendente — inclusive no que
   // não está aberto, para o admin saber que tem algo esperando do outro lado.
   const pendencias = usePendencias({ ativo: isAdmin })
@@ -176,7 +178,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
             </div>
             <div className="min-w-0">
               <p className="flex items-center gap-1 text-sm font-medium text-gray-900"><span className="truncate">{name || 'Operador'}</span><VerifiedBadge tipo={seloDe(user?.user_type)} size={14} /></p>
-              <p className="text-xs text-gray-400 truncate">{vendedor ? `Vendas · ${profile?.agencia?.nome || user?.agencia?.nome || 'agência'}` : profile?.email || user?.email || ''}</p>
+              <p className="text-xs text-gray-400 truncate">{vendedor ? `${user.vendedor?.motorista || 'Vendas'} · ${profile?.agencia?.nome || user?.agencia?.nome || 'agência'}` : profile?.email || user?.email || ''}</p>
             </div>
           </NavLink>
           <button

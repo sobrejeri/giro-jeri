@@ -8,10 +8,12 @@ import FiltroPeriodo, { usePeriodo } from '../components/FiltroPeriodo'
 import { CaixaDeHoje, CartaoVendas, ComoPagaram, ListaVendas, VendasPorDia } from '../components/vendedores/ResumoVendas'
 import { Cartao, Linha } from '../components/vendedores/pecas'
 import { hojeCaixa, pct } from '../lib/vendedores'
+import { casa } from '../lib/cooperativa'
+import { useAuth } from '../contexts/AuthContext'
 
 // Financeiro do vendedor: as vendas, os caixas e as comissões dele.
 export default function MinhasVendas() {
-  const f = usePeriodo(), [recibo, setRecibo] = useState(null)
+  const f = usePeriodo(), [recibo, setRecibo] = useState(null), { user } = useAuth()
   const { data: r, isLoading, isError, error, refetch, isPlaceholderData } = useQuery({
     queryKey: ['pdv', 'minhas-vendas', f.de, f.ate], queryFn: () => api.minhasVendas({ de: f.de, ate: f.ate }), enabled: !f.erro, placeholderData: keepPreviousData, refetchInterval: 60_000,
   })
@@ -24,13 +26,13 @@ export default function MinhasVendas() {
     <div className="mt-3 grid gap-3 lg:grid-cols-2 lg:items-start">
       <div className="space-y-3">
         <CartaoVendas r={s} periodo={f} hoje={hojeCaixa()} meta={r.vendedor.meta_mensal} vendidoNoMes={r.vendido_no_mes}/>
-        <Cartao titulo={`Comissão a receber: ${brl(Math.max(0, c.saldo || 0))}`}>
-          <p className="pb-1 text-[13px] text-gray-500">{pct(r.vendedor.comissao_pct)} sobre cada venda paga. Quem paga é a agência.</p>
+        {!(user?.vendedor?.motorista && !r.vendedor.comissao_pct && !c.ganha) && <Cartao titulo={`Comissão a receber: ${brl(Math.max(0, c.saldo || 0))}`}>
+          <p className="pb-1 text-[13px] text-gray-500">{pct(r.vendedor.comissao_pct)} sobre cada venda paga. Quem paga é a {casa(user)}.</p>
           <Linha rot="Ganha até hoje" val={brl(c.ganha)}/><Linha rot="Já recebida" val={brl(c.paga)}/>
           {s.comissao_prevista > 0 && <Linha rot="Prevista no período" val={brl(s.comissao_prevista)} cor="text-amber-700"/>}
           {c.saldo < 0 && <p className="pt-2 text-[13px] text-amber-800">Uma venda já comissionada foi cancelada: {brl(-c.saldo)} descontam das próximas comissões.</p>}
           {r.pagamentos.length > 0 && <details className="mt-2 text-sm"><summary className="cursor-pointer py-2 font-bold text-gray-700">Pagamentos recebidos ({r.pagamentos.length})</summary><ul className="divide-y divide-gray-100">{r.pagamentos.map((p) => <li key={p.id} className="flex justify-between gap-3 py-2.5"><span className="text-gray-600">{[new Date(p.created_at).toLocaleDateString('pt-BR'), ROTULO_FORMA[p.forma], p.nota].filter(Boolean).join(' · ')}</span><strong className="tabular-nums">{brl(p.valor)}</strong></li>)}</ul></details>}
-        </Cartao>
+        </Cartao>}
         <CaixaDeHoje caixa={s.caixa_aberto} vazio="Seu caixa não está aberto agora."/>
         <ComoPagaram r={s}/>
       </div>

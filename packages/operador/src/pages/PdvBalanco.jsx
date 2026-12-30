@@ -7,6 +7,7 @@ import Turno, { dh } from '../components/pdv/Turno'
 import { useAuth } from '../contexts/AuthContext'
 import { useEquipe } from '../components/vendedores/AtendidaPor'
 import { ehVendedor } from '../lib/vendedores'
+import { casa } from '../lib/cooperativa'
 
 // PDV › Balanço: transações do período (diário/semanal/mensal), resumo
 // (balanço, vendas, gastos) e as abas Entradas · Saídas · A receber · A pagar.
@@ -47,7 +48,7 @@ export default function PdvBalanco({ abas, onVender }) {
       </div>
 
       {equipe.length > 0 && <select value={quem} onChange={e => setQuem(e.target.value)} aria-label="De quem" className="mt-3 h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold lg:w-80">
-        <option value="">Agência e vendedores</option><option value="agencia">Só a agência</option>{equipe.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}</select>}
+        <option value="">{user?.cooperativa ? 'Cooperativa e equipe' : 'Agência e vendedores'}</option><option value="agencia">Só a {casa(user)}</option>{equipe.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}</select>}
 
       {vista === 'transacoes' ? <>
         <div className="mt-4 grid grid-cols-2 gap-2 lg:flex lg:flex-wrap">
@@ -121,13 +122,13 @@ export default function PdvBalanco({ abas, onVender }) {
 
 // Vendedor sem permissão para cancelar: pede, e quem decide é a agência.
 function PedirCancelamento({ mov, onClose }) {
-  const qc = useQueryClient(), [motivo, setMotivo] = useState('')
+  const { user } = useAuth(), qc = useQueryClient(), [motivo, setMotivo] = useState('')
   const m = useMutation({ mutationFn: () => api.pdvAtualizarMovimento(mov.id, { status: 'cancelled', motivo: motivo.trim() || undefined }), onSuccess: () => qc.invalidateQueries({ queryKey: ['pdv'] }) })
-  if (m.isSuccess) return <Modal titulo="Pedido enviado" onClose={onClose}><p className="text-sm text-gray-700">A agência recebeu o pedido e avisa você quando decidir. Até lá, a venda continua valendo.</p><button type="button" onClick={onClose} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white">Fechar</button></Modal>
+  if (m.isSuccess) return <Modal titulo="Pedido enviado" onClose={onClose}><p className="text-sm text-gray-700">A {casa(user)} recebeu o pedido e avisa você quando decidir. Até lá, a venda continua valendo.</p><button type="button" onClick={onClose} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white">Fechar</button></Modal>
   return <Modal titulo="Pedir cancelamento" onClose={onClose}>
     <p className="text-sm text-gray-600">{[mov.code, mov.customer_name, brl(mov.total)].filter(Boolean).join(' · ')}</p>
     <label className="mt-3 block text-[13px] font-semibold text-gray-700">Motivo<textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={3} maxLength={200} placeholder="Ex.: cliente desistiu" className={campo + ' mt-1 h-auto py-2'}/></label>
-    <p className="mt-2 text-[13px] text-gray-500">Quem cancela é a agência.</p>
+    <p className="mt-2 text-[13px] text-gray-500">Quem cancela é a {casa(user)}.</p>
     {m.isError && <p role="alert" className="mt-3 text-sm font-semibold text-red-600">{m.error.message}</p>}
     <button type="button" disabled={m.isPending || !motivo.trim()} onClick={() => m.mutate()} className="mt-4 h-12 w-full rounded-xl bg-gray-900 font-bold text-white disabled:opacity-50">Enviar pedido</button>
   </Modal>

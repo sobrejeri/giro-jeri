@@ -137,7 +137,7 @@ export function generateOrderPDF(booking, form, operador = null) {
 
   // ── Dados ────────────────────────────────────────────
   const ordem   = booking.dados_ordem
-  const papel   = papelExecutor(form.executor_role)
+  const papel   = papelExecutor(form.executor_role, form.executor_titulo)
   const isTour  = booking.service_type === 'tour'
   const hora    = booking.service_time ? booking.service_time.slice(0, 5) : '—'
   const origem  = booking.pickup_place_name || booking.origin_text
@@ -172,7 +172,7 @@ export function generateOrderPDF(booking, form, operador = null) {
   const contato = [documento, operador?.phone && `Tel: ${foneLegivel(operador.phone)}`].filter(Boolean).join('  ·  ')
   if (contato) yc = escrever(quebrar(contato, 98, 8), xNome, yc, 8, MUTED) + 0.6
   yc = escrever(quebrar([operador?.address, operador?.cep && `CEP: ${operador.cep}`, 'Jericoacoara — CE'].filter(Boolean).join(' · '), 98, 8), xNome, yc, 8, MUTED)
-  if (booking.vendedor?.nome) yc = escrever(quebrar(`Vendedor: ${booking.vendedor.nome}${booking.vendedor.phone ? `  ·  Tel: ${foneLegivel(booking.vendedor.phone)}` : ''}`, 98, 8), xNome, yc + 0.6, 8, INK, 'bold')
+  if (booking.vendedor?.nome && booking.vendedor.nome !== form?.driver_name) yc = escrever(quebrar(`${booking.vendedor.cargo || 'Vendedor'}: ${booking.vendedor.nome}${booking.vendedor.phone ? `  ·  Tel: ${foneLegivel(booking.vendedor.phone)}` : ''}`, 98, 8), xNome, yc + 0.6, 8, INK, 'bold')
   rotulo('Ordem de serviço', W - M, 12, MUTED, { align: 'right' })
   escrever(limpo(booking.booking_code), W - M, 16, 15, INK, 'bold', { align: 'right' })
   escrever(`Emitida em ${emitida}`, W - M, 23.4, 7.5, MUTED, 'normal', { align: 'right' })
@@ -535,8 +535,8 @@ function buildClientMessage(booking, form) {
     `📅 *Data:* ${dateStr} às ${timeStr}hs`,
     `👥 *Pessoas:* ${booking.people_count || '—'}`,
     `🚙 *Veículo:* ${vehicle}`,
-    form.driver_name  ? `👨‍✈️ *${papelExecutor(form.executor_role).nome}:* ${form.driver_name}`     : null,
-    form.driver_phone ? `📞 *Tel. ${papelExecutor(form.executor_role).nome.toLowerCase()}:* ${form.driver_phone}` : null,
+    form.driver_name  ? `👨‍✈️ *${papelExecutor(form.executor_role, form.executor_titulo).nome}:* ${form.driver_name}`     : null,
+    form.driver_phone ? `📞 *Tel. ${papelExecutor(form.executor_role, form.executor_titulo).nome.toLowerCase()}:* ${form.driver_phone}` : null,
     `📍 *Local de embarque:* ${origin}`,
     ``,
     `💰 *Valor:* ${fmtMoney(booking.total_amount)} ✅ PAGO`,

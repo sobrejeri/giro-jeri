@@ -20,6 +20,7 @@ import { comissaoDaTuriva } from '../services/comissaoTuriva.js';
 import { sinalLiberado } from '../services/lojaPedidos.js';
 import { notifyAdmins } from '../services/notify.js';
 import { linkSenhaPainel } from '../services/whatsapp.js';
+import { cooperativaPronta, ligarCooperativa } from '../services/cooperativa.js';
 import { iniciarMensalidade } from './mensalidade.js';
 
 const CHAVE_ABERTO = 'cadastro_agencias_aberto';
@@ -73,12 +74,12 @@ export const cadastroPublico = Router();
 cadastroPublico.get('/', rota(async (_req, res) => {
   const { error } = await supabase.from('agencia_cadastros').select('id').limit(1);
   if (semTabela(error)) return res.json({ aberto: false, regioes: [], planos: [], login_codigo: true });
-  const [abertoAgora, regioes, a, prontos, comissao] = await Promise.all([aberto(), lerRegioes(()=>supabase.from('regions').select('id,name,city,state,timezone,is_active,catalog_only').order('sort_order')),
-    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos(), comissaoDaTuriva()]);
+  const [abertoAgora, regioes, a, prontos, comissao, cooperativa] = await Promise.all([aberto(), lerRegioes(()=>supabase.from('regions').select('id,name,city,state,timezone,is_active,catalog_only').order('sort_order')),
+    ajuste(['mensalidade_valor_essencial', 'mensalidade_valor_completo', 'mensalidade_desconto_anual', 'cadastro_dias_gratis', 'whatsapp_support_number']), planosProntos(), comissaoDaTuriva(), cooperativaPronta()]);
   const precos = { valor_essencial: a.mensalidade_valor_essencial, valor_completo: a.mensalidade_valor_completo }, desconto = descontoAnual({ desconto_anual: a.mensalidade_desconto_anual });
   // Só aparece plano com preço de verdade cadastrado pelo admin.
   const planos = prontos ? Object.keys(PACOTES).map((id) => ({ id, nome: PACOTES[id], valor: precoDoPacote(null, precos, id) })).filter((p) => p.valor).map((p) => ({ ...p, anual: precoAnual(p.valor, desconto) })) : [];
-  res.json({ aberto: abertoAgora, regioes: (regioes || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
+  res.json({ aberto: abertoAgora, cooperativa, regioes: (regioes || []).filter(r=>r.is_active||r.catalog_only).map(r=>({id:r.id,name:r.name,city:r.city,state:r.state,ativavel:r.is_active===true&&fusoCompativel(r.timezone||'America/Fortaleza')})), planos, comissao, escolhe_sinal: await sinalLiberado(), desconto_anual: desconto, dias_gratis: prontos ? diasGratis({ dias_gratis: a.cadastro_dias_gratis }) : 0, whatsapp: a.whatsapp_support_number || null, login_codigo: true });
 }));
 
 const foneSchema = z.object({ phone: z.string().trim().min(8, 'Informe o WhatsApp com DDD.').max(30) });
@@ -129,7 +130,7 @@ cadastroPublico.post('/enviar', comToken(async (req, res, phone) => {
 
   const agora = new Date().toISOString();
   const linha = { status: 'pendente', phone_e164: phone, agencia: d.agencia, responsavel: d.responsavel, document_type: d.documento.length === 11 ? 'cpf' : 'cnpj', document_number: d.documento,
-    email: d.email, username: d.username, region_ids: d.region_ids, cadastur: d.cadastur, instagram: d.instagram, mensagem: d.mensagem, pacote: d.pacote, aceite_em: agora, motivo: null, enviado_em: agora, updated_at: agora };
+    email: d.email, username: d.username, region_ids: d.region_ids, cadastur: d.cadastur, instagram: d.instagram, mensagem: d.mensagem, pacote: d.pacote, ...(d.cooperativa === undefined ? {} : { cooperativa: d.cooperativa }), aceite_em: agora, motivo: null, enviado_em: agora, updated_at: agora };
   const t = supabase.from('agencia_cadastros');
   const { data, error } = await (atual ? t.update(linha).eq('id', atual.id).eq('status', 'correcao') : t.insert(linha)).select('*').maybeSingle();
   if (error?.code === '23505') {
@@ -215,6 +216,7 @@ cadastroAdmin.post('/:id/aprovar', rota(async (req, res) => {
 
   // Daqui em diante a conta existe: falha vira aviso, não desfaz a aprovação.
   let gratis = null;
+  if (c.cooperativa) await ligarCooperativa(conta.id, c.cooperativa).catch(() => avisos.push('A fila da cooperativa não foi ligada. Abra Usuários e empresas e marque a conta como cooperativa.'));
   if (teste) {
     const r = await iniciarMensalidade(req, conta.id, { plano: 'teste', dias: teste.dias, pacote: teste.pacote ?? undefined }).catch((e) => ({ erro: e.message }));
     if (r.erro) avisos.push('O período de teste não foi iniciado. Abra Mensalidade e lojas para iniciar.');

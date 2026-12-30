@@ -84,7 +84,7 @@ async function setup(t) {
     transfer_routes: [],
     system_settings: [{ setting_key: 'booking_legs_engine_enabled', setting_value: 'false' }],
     notifications: [],
-    agencia_vendedores: [], reserva_vendedor: [],
+    agencia_vendedores: [], reserva_vendedor: [], cooperativas: [],
   }
   const credentials = new Map([
     ['empresa-a', ID.companyA], ['empresa-b', ID.companyB], ['operador-a', ID.opA],

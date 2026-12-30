@@ -44,7 +44,7 @@ const assinatura = async (db, onde) => {
   catch (e) { console.error('[whatsapp] vendedor do atendimento:', e.message); return null; }
 };
 export const linhaVendedor = (v, { contato = false } = {}) => (v
-  ? `👤 Vendedor: *${v.nome}*, da *${v.agencia}*\n` + (contato && toZapiPhone(v.phone) ? `💬 Falar com ${String(v.nome).split(' ')[0]}: https://wa.me/${toZapiPhone(v.phone)}\n` : '') : '');
+  ? `👤 ${v.cargo || 'Vendedor'}: *${v.nome}*, da *${v.agencia}*\n` + (contato && toZapiPhone(v.phone) ? `💬 Falar com ${String(v.nome).split(' ')[0]}: https://wa.me/${toZapiPhone(v.phone)}\n` : '') : '');
 // Avisa os vendedores ativos destas agências de um pedido que ainda não tem dono,
 // só os que trabalham na cidade dele (`onde`: { bookingId } ou { regiao }).
 // Um texto por agência: cada um lê em nome de quem está atendendo.
@@ -217,6 +217,20 @@ const linhasDaCotacao = ({ titulo, rota, quando, pessoas, veiculos }) => [`*${oc
 const veiculosDaNota = (notas) => String(notas || '').match(/Veículos desejados: (.+)$/m)?.[1];
 const acaoDaCotacao = ({ titulo, rota }) => (/ida e volta/i.test(`${titulo} ${rota}`) ? 'Enviar os dois valores' : 'Enviar o valor');
 const COMO_COTAR = 'Envie o valor pelo painel. A Turiva manda a proposta ao cliente com o link para aceitar e pagar.';
+
+/** Cooperativa: chegou a vez deste motorista. Reserva (aceitar) ou cotação (enviar o valor). */
+export async function chamarMotorista(db, { phone, prazo, veiculo, emoji = '🚘', reserva, tipo, cotacoes }) {
+  if (!isWhatsappEnabled() || !phone) return { skipped: true }
+  const [q, volta] = cotacoes, rota = (x) => (tipo === 'passeio' ? roteiroTexto(x, { marcarOutro: true }) : [x.origin_place_name, x.destination_place_name].filter(Boolean).join(' → '))
+  const linhas = reserva ? await linhasDasReservas(db, [reserva])
+    : volta ? [`*Ida:* ${ocultarContatoTexto(rota(q))}, ${diaEHora(q.service_date, q.service_time)}`, `*Volta:* ${ocultarContatoTexto(rota(volta))}, ${diaEHora(volta.service_date, volta.service_time)}`, `👥 ${quantasPessoas(q.people_count)}`]
+      : linhasDaCotacao({ titulo: tipo === 'passeio' ? 'Passeio' : 'Translado', rota: rota(q), quando: diaEHora(q.service_date, q.service_time), pessoas: q.people_count })
+  return sendToMany([phone], avisoDePedido({
+    chamada: reserva ? 'É a sua vez' : 'É a sua vez: cotação', linhas: [...linhas, `${emoji} Sua vaga: *${textoSimples(veiculo)}*`],
+    aviso: `Responda em *${prazo}*. Depois disso o pedido também vai para o próximo da fila, e quem aceitar primeiro atende. Sem resposta, você continua no seu lugar.`,
+    acao: reserva ? 'Aceitar ou recusar' : volta ? 'Enviar os dois valores' : 'Enviar o valor', id: reserva?.id || q.id,
+  }))
+}
 
 // Envia um DOCUMENTO (PDF) pelo Z-API. `document` aceita URL pública ou data
 // URI base64 ('data:application/pdf;base64,...'). Best-effort: registra a falha
@@ -956,7 +970,9 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
 
   // Venda atendida por um vendedor: as duas vias dizem quem é e como falar.
-  const vendedor   = await assinatura(supabase, { bookingId: booking.id })
+  // Na cooperativa quem atende é quem executa: o nome já está na linha de cima.
+  const atende     = await assinatura(supabase, { bookingId: booking.id })
+  const vendedor   = atende?.cargo && String(atende.nome).trim() === String(motorista).trim() ? null : atende
 
   // Cliente
   const clienteOriginal = await userPhone(supabase, booking.user_id)
@@ -981,7 +997,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   if (motoFone) {
     const { data: cli } = await supabase.from('users')
       .select('full_name, phone').eq('id', booking.user_id).maybeSingle()
-    const msg =
+    const texto = (colega) =>
       `*TURIVA* · Ordem de Serviço 🚗\n\n` +
       `🚙 ${tipo}${modo}\n` + linhaServico +
       `📅 ${quando}\n` +
@@ -990,11 +1006,15 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
       (papel.veiculo ? `${papel.emoji} ${papel.veiculo}: ${veiculo}\n` : '') +
       `🙋 Cliente: ${cli?.full_name || '—'}${cli?.phone ? ` — ${foneLegivel(cli.phone)}` : ''}\n` +
-      (falta ? `💰 *Receber do cliente no embarque: ${falta}*\n` : pagouTudo ? `✅ Já está tudo pago: não cobre nada no embarque\n` : '') +
+      (colega ? `🤝 Você vai com *${motorista}* neste serviço.\n` : '') +
+      (falta ? (colega ? `💰 Quem recebe o saldo do cliente é ${motorista}\n` : `💰 *Receber do cliente no embarque: ${falta}*\n`) : pagouTudo ? `✅ Já está tudo pago: não cobre nada no embarque\n` : '') +
       linhaVendedor(vendedor, { contato: true }) +
       `🔖 ${booking.booking_code}` + obs +
       (osUrl ? `\n\n📄 Ordem de Serviço: ${osUrl}` : '')
-    executorAceito = await sendToMany([motoFone], msg)
+    executorAceito = await sendToMany([motoFone], texto())
+    // Cooperativa, pedido com mais de um veículo: cada pessoa recebe a mesma OS.
+    const colegas = booking.operator_id ? await import('./cooperativa.js').then((m) => m.colegasNoServico(booking.id, motoFone, supabase)).catch(() => []) : []
+    for (const c of colegas) await sendToMany([c.phone], texto(true))
     // Pin nativo com a localização do turista (ponto de embarque) — o motorista
     // toca e abre a navegação no Waze/Maps. No-op se a reserva não tiver coords.
     await sendLocationPin(motoFone, {
@@ -1107,9 +1127,9 @@ export async function avisarCadastroAgencia(tipo, cadastro, { token, dias, grati
 
 // ── VENDEDOR DA AGÊNCIA ────────────────────────────────
 // Primeiro acesso: o vendedor cria a senha pelo link, como a agência.
-export async function avisarAcessoVendedor({ nome, phone, agencia, token, dias }) {
+export async function avisarAcessoVendedor({ nome, phone, agencia, token, dias, cargo }) {
   if (!isWhatsappEnabled() || !phone) return { sent: false }
-  const sent = await enviarComLink(phone, `*TURIVA* · Painel do vendedor\n\nOlá, *${nome}*! A *${agencia}* cadastrou você como vendedor.\n\nToque no link abaixo para criar a sua senha. Ele vale por ${dias} dias e só funciona uma vez.\n\nDepois, entre com o seu CPF ou com o código por WhatsApp.${SE_NAO_ABRIR}`, 'Criar minha senha', linkSenhaPainel(token))
+  const sent = await enviarComLink(phone, `*TURIVA* · Painel ${cargo ? 'da cooperativa' : 'do vendedor'}\n\nOlá, *${nome}*! A *${agencia}* cadastrou você como ${cargo ? cargo.toLowerCase() : 'vendedor'}.${cargo ? ' Pelo painel você acompanha a fila e aceita os pedidos na sua vez.' : ''}\n\nToque no link abaixo para criar a sua senha. Ele vale por ${dias} dias e só funciona uma vez.\n\nDepois, entre com o seu CPF ou com o código por WhatsApp.${SE_NAO_ABRIR}`, 'Criar minha senha', linkSenhaPainel(token))
   return { sent }
 }
 
@@ -1307,7 +1327,7 @@ export async function notifyOperatorPaymentReceived(supabase, booking, sinal = n
       ? `🏪 Venda da sua loja, sem comissão: a Turiva te passa *${fmtBRL(sinal.repasse / 100)}*${parcial ? ' do sinal' : ''}\n`
       : `🏦 Sua parte do sinal: *${fmtBRL(sinal.repasse / 100)}*. A Turiva te passa depois do serviço concluído\n`) : '') +
     `🔖 ${booking.booking_code || '-'}\n` +
-    (paraVendedor ? `👤 Você está atendendo como vendedor da *${vendedor.agencia}*\n` : vendedor ? `👤 Vendedor: *${vendedor.nome}*\n` : '') +
+    (paraVendedor ? `👤 Você está atendendo como ${(vendedor.cargo || 'vendedor').toLowerCase()} da *${vendedor.agencia}*\n` : vendedor ? `👤 ${vendedor.cargo || 'Vendedor'}: *${vendedor.nome}*\n` : '') +
     `\n` +
     `${sinal ? 'Preencha o despacho' : 'Confirme com o cliente'} e siga com o atendimento.\n` +
     `👉 *Abrir a reserva*\n${linkPedido(booking.id)}`

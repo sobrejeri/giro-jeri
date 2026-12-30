@@ -361,6 +361,11 @@ if (executadoDireto) {
     const tick = () => m.liberarPrioridades({ avisar: p.avisarPedidoAberto }).catch((e) => console.error('[prioridade] varredura falhou:', e.message));
     setTimeout(tick, 20_000).unref?.(); setInterval(tick, 60_000).unref?.();
   }).catch((e) => console.error('[prioridade] não iniciou:', e.message));
+  // Cooperativa: passa a vez a cada 20 s (só faz algo se houver cooperativa ligada).
+  import('./services/cooperativa.js').then((m) => {
+    const tick = () => m.rodarTodas().catch((e) => console.error('[cooperativa] fila:', e.message)).finally(() => setTimeout(tick, 20_000).unref?.());
+    setTimeout(tick, 15_000).unref?.();
+  }).catch((e) => console.error('[cooperativa] não iniciou:', e.message));
   // Agendador das notificações automáticas (aniversário, lembrete de reserva).
   import('./services/notificationScheduler.js')
     .then((m) => m.startNotificationScheduler())

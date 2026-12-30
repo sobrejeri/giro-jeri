@@ -17,8 +17,10 @@ import ClienteFicha from './pages/ClienteFicha'
 import Vendedores from './pages/Vendedores'
 import VendedorFicha from './pages/VendedorFicha'
 import MinhasVendas from './pages/MinhasVendas'
+import Fila from './pages/Fila'
 import PerfilVendedor from './pages/PerfilVendedor'
 import { ehVendedor } from './lib/vendedores'
+import { naFila } from './lib/cooperativa'
 import Perfil from './pages/Perfil'
 import Reputacao from './pages/Reputacao'
 import Publicacoes from './pages/Publicacoes'
@@ -76,6 +78,11 @@ function PorConta({ agencia: Agencia, vendedor: Vendedor }) {
 function SoAgencia({ children }) {
   const { user } = useAuth()
   return user?.user_type === 'operator' && user.operator_segment !== 'parking' ? children : <HomeRedirect />
+}
+
+// A fila é da cooperativa e de quem trabalha nela.
+function SoCooperativa({ children }) {
+  return naFila(useAuth().user) ? children : <HomeRedirect />
 }
 
 // Deep link direto (WhatsApp): 404.html salva o caminho em sessionStorage e
@@ -156,6 +163,7 @@ export default function App() {
         <Route path="balanco"    element={<Navigate to="/caixa?aba=extrato" replace />} />
         <Route path="clientes"   element={<PdvClientes />} />
         <Route path="clientes/:id" element={<ClienteFicha />} />
+        <Route path="fila"       element={<SoCooperativa><Fila /></SoCooperativa>} />
         <Route path="vendedores" element={<SoAgencia><Vendedores /></SoAgencia>} />
         <Route path="vendedores/:id" element={<SoAgencia><VendedorFicha /></SoAgencia>} />
       </Route>

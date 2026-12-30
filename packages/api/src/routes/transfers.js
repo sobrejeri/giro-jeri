@@ -19,6 +19,8 @@ import { notifyUser, notifyOperatorsAndAdmin } from '../services/notify.js';
 import { notifyOperatorsNewQuote, notifyClientQuoteReady, notifyClientGroupedQuoteReady, notifyClientQuoteReceived, notifyAgenciaPedidoLoja, notifyDonoDoServico } from '../services/whatsapp.js';
 import { COTACAO_NO_COMPLETO, semCotacao } from '../services/mensalidade.js';
 import { cotacoesDoVendedor, registrarCotacao, soNasCidades } from '../services/vendedores.js';
+import { cotacoesNaFila } from '../services/cooperativa.js';
+import { naFila } from '../middleware/naFila.js';
 import { agenciasParadas, donoDoServico, filtroDoSite, filtrosDaTuriva, marcarAgencia, respondeCotacao, rotasDoSite } from '../services/catalogoAgencia.js';
 import { FIXO_NA_LOJA, SO_NA_LOJA, agenciaDaLoja, criadorDaCotacao, foraDaLoja, idDoTrecho, reservarPedido, soltarPedido, pedidosVisiveis, donoDoPedido, soDaLoja, lojaDaCotacao, anexarPctNasCotacoes } from '../services/lojaPedidos.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
@@ -723,7 +725,7 @@ router.get('/quotes/pending', authenticate, requireOperator, async (req, res, ne
       .order('service_date');
 
     if (error) throw error;
-    res.json(await comPropostasEnviadas(supabase, 'translado', await protegerCotacoes(supabase, 'transfer_quotes', await comGrupoDaCotacao(await comEtiquetaDaRota(await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', data, req.user)))), req.user), { admin: req.user.user_type === 'admin' }));
+    res.json(await comPropostasEnviadas(supabase, 'translado', await protegerCotacoes(supabase, 'transfer_quotes', await comGrupoDaCotacao(await comEtiquetaDaRota(await cotacoesNaFila(req, 'translado', await cotacoesDoVendedor(req, 'translado', await pedidosVisiveis('translado', data, req.user))))), req.user), { admin: req.user.user_type === 'admin' }));
   } catch (err) { next(err); }
 });
 
@@ -763,7 +765,7 @@ router.get('/quotes/history', authenticate, requireOperator, async (req, res, ne
 
 // A precificação de um grupo utiliza os IDs registrados pelo banco, nunca IDs
 // recebidos do navegador. Ambos os trechos são gravados numa única transação.
-router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCidades('idaEVolta'), async (req,res,next)=>{
+router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCidades('idaEVolta'), naFila('idaEVolta'), async (req,res,next)=>{
   try {
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(req.params.id)) return res.status(404).json({error:'Grupo não encontrado.'});
     const input=groupedQuotePriceInput(req.body);
@@ -821,7 +823,7 @@ router.patch('/quotes/group/:id/quote', authenticate, requireOperator, soNasCida
 });
 
 // ── PATCH /api/transfers/quotes/:id/quote — operador define preço
-router.patch('/quotes/:id/quote', authenticate, requireOperator, soNasCidades('translado'), async (req, res, next) => {
+router.patch('/quotes/:id/quote', authenticate, requireOperator, soNasCidades('translado'), naFila('translado'), async (req, res, next) => {
   try {
     const quoted_price = Number(req.body.quoted_price);
     // Aceita quote_notes ou operator_notes (nome enviado pelo painel da coop.)

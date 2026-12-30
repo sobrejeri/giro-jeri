@@ -125,7 +125,7 @@ test('Financeiro e repasses no estilo app de banco', () => {
 
 test('Operações: novas solicitações em carrossel no topo, com aceite direto', () => {
   const n = ler('../../operador/src/components/NovasSolicitacoes.jsx')
-  assert.match(n, /api\.acceptLeg\(b\.leg_id\); else await api\.acceptBooking\(b\.id\)/)
+  assert.match(n, /leg \? api\.acceptLeg\(b\.leg_id\) : api\.acceptBooking\(b\.id\)/)
   assert.match(n, /setSaindo\(\(s\) => new Set\(s\)\.add\(c\.id\)\)/, 'aceita some do carrossel na hora')
   assert.match(ler('../../operador/src/pages/Dashboard.jsx'), /<NovasSolicitacoes onAbrirNovas=/)
 })

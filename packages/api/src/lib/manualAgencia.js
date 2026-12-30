@@ -6,6 +6,7 @@
 
 // `de: 'agencia'` = só a agência faz; `de: 'vendedor'` = página do vendedor;
 // `de: 'admin'` = só a administração. Sem `de`, serve a todos.
+// `de: 'cooperativa'` = a conta da cooperativa; `de: 'fila'` = quem trabalha na fila dela.
 export const GRUPOS = [
   { titulo: 'Primeiro acesso', assuntos: [
     { id: 'acesso', de: 'agencia', icone: 'chave', titulo: 'Entre com a conta da agência', caminho: 'turivabrasil.com/operador', passos: [
@@ -38,6 +39,15 @@ export const GRUPOS = [
       ['Trabalhe com o seu caixa', 'Toque em **Abrir caixa** antes de vender e em **Fechar caixa** no fim do turno. O caixa é só seu, e a agência confere depois. Repasse em Pix é pago pela agência: com você, só em dinheiro da gaveta.'],
       ['Acompanhe a sua comissão', 'Em **Financeiro**, escolha **Hoje**, **7 dias**, **15 dias**, **30 dias** ou **Período**. A comissão conta quando a venda é paga. Na reserva do site com sinal, conta quando o serviço é concluído.'],
     ], aviso: ['O que fica com a agência', 'Serviços, preços, frota, loja, plano e conta de recebimento. Todo pagamento do cliente vai para a agência. Se você não puder cancelar direto, o pedido vai para ela decidir.'] },
+    { id: 'minhafila', de: 'fila', icone: 'fila', titulo: 'Trabalhe na fila da cooperativa', caminho: 'Menu › Fila', abrir: ['/fila', 'Abrir Fila'], passos: [
+      ['Entre com o seu acesso', 'Abra o link que a cooperativa enviou, crie a senha e entre com o seu CPF. Se preferir, use **Entrar com código no WhatsApp**. O número é o que a cooperativa cadastrou.'],
+      ['Veja o seu lugar', 'Em **Fila** aparece a sua posição em cada veículo ou serviço que você faz. A cooperativa escolhe quais são. Atender um buggy muda só o seu lugar na fila do buggy.'],
+      ['Responda na sua vez', 'Quando for a sua vez, o pedido aparece em qualquer tela do painel e no seu WhatsApp, com a contagem. O prazo é de 3 minutos, se a cooperativa não mudou. Toque em **Aceitar** ou, na cotação, informe o valor e envie.'],
+      ['Sem internet, você não perde a vez', 'Passou o prazo, o próximo também é chamado, e quem aceitar primeiro atende. Quem não respondeu continua na frente para o próximo pedido. Depois de 3 pedidos seguidos sem resposta você fica indisponível, com o lugar guardado: ligue o botão em **Fila** quando voltar.'],
+      ['Se não puder atender', 'Toque em **Não posso atender** e confirme. O pedido passa para o próximo na hora e você fica no mesmo lugar. Depois de 3 recusas seguidas, você vai para o final daquela fila.'],
+      ['Só o serviço pago gasta a vez', 'Depois do aceite, o cliente tem 1 hora para pagar, e nesse tempo você guarda o lugar. Quando ele paga, você vai para o final da fila. Se não pagar, continua na frente. Se cancelar depois de pago, você volta ao lugar que tinha.'],
+      ['Despache com os seus dados', 'Na reserva paga, toque em **Despachar**. O seu nome, WhatsApp e veículo já vêm do cadastro: confira e confirme.'],
+    ], aviso: ['Data ocupada', 'Quem já tem serviço naquele dia é pulado e não perde o lugar. No translado, só o horário fica ocupado. Todos veem a fila e os serviços marcados da cooperativa, mas cada pessoa só mexe nos seus.'] },
   ] },
   { titulo: 'Serviços e loja', assuntos: [
     { id: 'regioes', de: 'agencia', icone: 'servicos', titulo: 'Escolha as regiões de atendimento', caminho: 'Meu Perfil › Regiões de atendimento', abrir: ['/perfil', 'Abrir Meu perfil'], passos: [
@@ -145,6 +155,14 @@ export const GRUPOS = [
       ['Confira o movimento', 'Em **Caixa › Extrato**, consulte **Entradas**, **Saídas**, **A receber** ou **A pagar**. Só use **Recebi** ou **Paguei** depois de conferir o valor. Para recuperar o comprovante, use **Ver recibo**.'],
       ['Feche no fim do turno', 'Toque em **Fechar caixa** e conte o dinheiro da gaveta. Se você não fechar, o caixa fecha sozinho às 00:59, sem a contagem.'],
     ], aviso: ['Venda local ou reserva da Turiva?', 'Use o Caixa para o que foi vendido no balcão. Para atender um pedido que apareceu em **Operações**, trabalhe na própria reserva.'] },
+    { id: 'cooperativa', de: 'cooperativa', icone: 'fila', titulo: 'Organize a fila da cooperativa', caminho: 'Menu › Fila', abrir: ['/fila', 'Abrir Fila'], passos: [
+      ['Cadastre a equipe', 'Na tela da equipe, informe nome, CPF e WhatsApp. Escolha a categoria: **Motorista**, **Guia** ou toque em **Acrescentar** e escreva outra, como Fotógrafo. Diga também se a pessoa usa veículo próprio.'],
+      ['Marque o que cada pessoa faz', 'No cadastro, marque os veículos e serviços opcionais e escreva a placa e o modelo. Cada veículo tem a sua fila, e a pessoa entra só nas que você marcou. Uma cooperativa não tem limite de pessoas.'],
+      ['Deixe a fila chamar', 'Cada pedido vai para quem está na frente e tem o veículo, a cidade e a data livres. Sem resposta em 3 minutos, o próximo também é chamado. Quem não respondeu continua na frente. Só o serviço pago leva a pessoa para o final.'],
+      ['Acompanhe e ajuste', 'Em **Fila**, veja quem está sendo chamado e os serviços marcados. Toque em uma pessoa para mudar o lugar, com o motivo, ou parar de chamar por enquanto. Use **Trocar** no serviço marcado para passar a outra pessoa. Tudo fica em **Histórico**.'],
+      ['Mude as regras', 'Em **Regras**, escolha o tempo para aceitar, o tempo para o cliente pagar e o limite de recusas e de pedidos sem resposta.'],
+      ['Despache com os dados certos', 'Ao tocar em **Despachar**, os dados de quem aceitou já vêm preenchidos, com a categoria da pessoa. Quem não usa veículo próprio não precisa de placa.'],
+    ], aviso: ['Quando ninguém aceita', 'Se a fila acabar, você recebe um aviso. Quem foi chamado ainda pode aceitar, e a cooperativa também pode aceitar e escolher quem vai. Vendas do **Caixa** não gastam a vez.'] },
     { id: 'vendedores', de: 'agencia', icone: 'equipe', titulo: 'Monte sua equipe de vendas', caminho: 'Menu › Vendedores', abrir: ['/vendedores', 'Abrir Vendedores'], passos: [
       ['Cadastre o vendedor', 'Toque em **Novo vendedor**. Informe nome, CPF, WhatsApp e comissão. Se quiser, defina desconto máximo e meta. Se a agência atende mais de uma cidade, escolha onde a pessoa trabalha: **Todas as cidades da agência** ou **Só algumas cidades**. Quem já tem conta de cliente pode usar o mesmo número; o acesso de cliente permanece separado. Não pode existir outro acesso ao painel com o número. Toque em **Enviar acesso pelo WhatsApp** para enviar o link de criação de senha.'],
       ['Entenda quem atende', 'A agência recebe os pedidos e cotações de todas as suas cidades. Cada vendedor ativo recebe só os das cidades dele, no painel e no WhatsApp, e no **Caixa** vende só os serviços delas. Um pedido com serviços em cidades diferentes só chega a quem atende todas. Quem aceitar primeiro atende. Para trocar, toque no nome de quem atende na reserva, ou em **Passar para vendedor**.'],
@@ -202,20 +220,31 @@ export const DUVIDAS = [
   ['Posso mudar o @ da agência?', 'Sim, em **Meu Perfil**, no campo **Nome de usuário**, até 2 vezes a cada 15 dias. O endereço da sua loja usa esse @: se mudar, confira e compartilhe o link novo.', '/perfil', 'Abrir Meu perfil'],
 ]
 
+// Só para cooperativas, na frente das outras.
+export const DUVIDAS_DA_FILA = [
+  ['Fiquei sem internet na minha vez. Perco o lugar?', 'Não. O próximo também é chamado, mas quem não respondeu continua na frente para o próximo pedido e ainda pode aceitar enquanto ninguém aceitou. Só depois de 3 pedidos seguidos sem resposta a pessoa fica indisponível, com o lugar guardado.', '/fila', 'Abrir Fila'],
+  ['Quando a pessoa vai para o final da fila?', 'Quando o cliente paga o serviço que ela aceitou. O último lugar é sempre de quem aceitou o serviço pago mais recente. Aceitar e o cliente não pagar não muda o lugar. Recusar 3 pedidos seguidos também leva para o final.', '/fila', 'Abrir Fila'],
+  ['O pedido tem dois veículos. Quem atende?', 'São chamadas duas pessoas, cada uma na fila do seu veículo. A reserva é confirmada para o cliente quando a equipe estiver completa.', '/fila', 'Abrir Fila'],
+  ['Quantas pessoas a cooperativa pode cadastrar?', 'Quantas quiser, em qualquer plano.', '/vendedores', 'Abrir a equipe'],
+]
+
 export const ASSUNTOS = GRUPOS.flatMap((g) => g.assuntos.map((a) => ({ ...a, grupo: g.titulo })))
 const semMarca = (t) => t.replace(/\*\*/g, '')
 export const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const palheiro = (partes) => semAcento(semMarca(partes.flat(2).filter(Boolean).join(' ')))
 
 // O vendedor só abre as telas dele: dúvida que leva a uma tela da agência não aparece.
-const TELAS_DO_VENDEDOR = ['/dashboard', '/caixa', '/clientes', '/financeiro', '/manual', '/perfil'];
+const TELAS_DO_VENDEDOR = ['/fila', '/dashboard', '/caixa', '/clientes', '/financeiro', '/manual', '/perfil'];
 const abreParaVendedor = (to) => TELAS_DO_VENDEDOR.includes(String(to).split(/[?#]/)[0]);
 /** O manual de quem está lendo: a agência não vê a página do vendedor, e vice-versa. */
-export function manualDe(vendedor = false, admin = false) {
-  const serve = (a) => !a.de || a.de === (vendedor ? 'vendedor' : 'agencia') || (admin && !vendedor && a.de === 'admin')
-  const ajuste = (a) => (vendedor && a.areas ? { ...a, areas: a.areas.filter(([to]) => abreParaVendedor(to)).map((x) => (x[0] === '/financeiro' ? [x[0], x[1], 'Veja suas vendas, seus caixas e sua comissão.'] : x[0] === '/perfil' ? [x[0], x[1], 'Toque no nome ou na foto, no fim do menu, para trocar a foto.'] : x)) } : a)
+export function manualDe(vendedor = false, admin = false, fila = false) {
+  const troca = fila ? (vendedor ? 'vendedor' : 'vendedores') : null // a página da fila entra no lugar desta
+  const serve = (a) => a.id !== troca && (!a.de || a.de === (vendedor ? 'vendedor' : 'agencia') || (fila && a.de === (vendedor ? 'fila' : 'cooperativa')) || (admin && !vendedor && ['admin', 'cooperativa'].includes(a.de)))
+  const comFila = (a) => (fila && a.areas ? { ...a, areas: a.areas.flatMap((x) => (x[0] === '/dashboard' ? [x, ['/fila', 'Fila', vendedor ? 'Veja o seu lugar em cada veículo e os serviços marcados.' : 'Acompanhe a ordem de cada veículo e quem está sendo chamado.']] : x[0] === '/vendedores' ? [[x[0], 'Equipe', 'Cadastre quem executa os serviços e o que cada pessoa faz.']] : [x])) } : a)
+  const ajuste = (b) => { const a = comFila(b); return (vendedor && a.areas ? { ...a, areas: a.areas.filter(([to]) => abreParaVendedor(to)).map((x) => (x[0] === '/financeiro' ? [x[0], x[1], 'Veja suas vendas, seus caixas e sua comissão.'] : x[0] === '/perfil' ? [x[0], x[1], 'Toque no nome ou na foto, no fim do menu, para trocar a foto.'] : x)) } : a) }
+  const daFila = fila ? DUVIDAS_DA_FILA.filter((d) => !vendedor || d[2] === '/fila') : []
   const grupos = GRUPOS.map((g) => ({ ...g, assuntos: g.assuntos.filter(serve).map(ajuste) })).filter((g) => g.assuntos.length)
-  return { grupos, assuntos: grupos.flatMap((g) => g.assuntos.map((a) => ({ ...a, grupo: g.titulo }))), duvidas: vendedor ? DUVIDAS.filter((d) => !d[2] || (abreParaVendedor(d[2]) && !['/manual/regioes','/perfil'].includes(d[2]))) : DUVIDAS }
+  return { grupos, assuntos: grupos.flatMap((g) => g.assuntos.map((a) => ({ ...a, grupo: g.titulo }))), duvidas: [...daFila, ...(vendedor ? DUVIDAS.filter((d) => !d[2] || (abreParaVendedor(d[2]) && !['/manual/regioes','/perfil'].includes(d[2]))) : fila ? DUVIDAS.filter((d) => d[2] !== '/vendedores') : DUVIDAS)] }
 }
 
 /** Busca simples: todas as palavras precisam aparecer. Diz em qual passo achou. */
@@ -234,9 +263,9 @@ export function buscarNoManual(termo, manual = manualDe()) {
 export const TELAS = [...new Set([...GRUPOS[0].assuntos[1].areas.map((a) => a[0]), ...ASSUNTOS.map((a) => a.abrir?.[0]), ...DUVIDAS.map((d) => d[2]), '/manual', ...ASSUNTOS.map((a) => '/manual/' + a.id), '/manual/checklist'].filter(Boolean))]
 
 /** O manual de cada perfil em texto, estável para o cache. */
-const textoDoManual = ({ grupos, duvidas }) => [
+const textoDoManual = ({ grupos, duvidas }, turno = true) => [
   ...grupos.map((g) => [`# ${g.titulo}`, ...g.assuntos.map((a) => [
-    `## ${a.titulo}${a.de === 'vendedor' ? ' (só para o vendedor da agência)' : a.de === 'admin' ? ' (só para Admin)' : a.de ? ' (só a agência)' : ''} [página do manual: /manual/${a.id}]`, `Caminho: ${a.caminho}${a.abrir ? ` [tela: ${a.abrir[0]}]` : ''}`, a.intro,
+    `## ${a.titulo}${a.de === 'vendedor' ? ' (só para o vendedor da agência)' : a.de === 'admin' ? ' (só para Admin)' : a.de === 'fila' ? ' (só para quem trabalha na fila)' : a.de === 'cooperativa' ? ' (só para cooperativas)' : a.de ? ' (só a agência)' : ''} [página do manual: /manual/${a.id}]`, `Caminho: ${a.caminho}${a.abrir ? ` [tela: ${a.abrir[0]}]` : ''}`, a.intro,
     ...(a.areas || []).map(([to, nome, t]) => `- ${nome} [tela: ${to}]: ${t}`),
     ...(a.passos || []).map(([t, x], i) => `${i + 1}. ${t}: ${semMarca(x)}`),
     a.destaque?.tipo === 'conta' && `${a.destaque.titulo}: total ${a.destaque.total}, sinal ${a.destaque.sinal}, saldo ${a.destaque.saldo}. Valores ilustrativos.`,
@@ -244,9 +273,12 @@ const textoDoManual = ({ grupos, duvidas }) => [
     a.aviso && `${a.aviso[0]}: ${semMarca(a.aviso[1])}`,
   ].filter(Boolean).join('\n'))].join('\n\n')),
   '# Dúvidas frequentes\n\n' + duvidas.map(([p, r, to]) => `P: ${p}\nR: ${semMarca(r)}${to ? ` [tela: ${to}]` : ''}`).join('\n\n'),
-  '# Checklist de turno [página do manual: /manual/checklist]\n\n' + CHECKLIST.map(([t, l]) => `${t}:\n${l.map((x) => '- ' + x).join('\n')}`).join('\n\n'),
-].join('\n\n')
+  turno && '# Checklist de turno [página do manual: /manual/checklist]\n\n' + CHECKLIST.map(([t, l]) => `${t}:\n${l.map((x) => '- ' + x).join('\n')}`).join('\n\n'),
+].filter(Boolean).join('\n\n')
 
 export const MANUAL_EM_TEXTO = textoDoManual(manualDe())
 export const MANUAL_EM_TEXTO_VENDEDOR = textoDoManual(manualDe(true))
 export const MANUAL_EM_TEXTO_ADMIN = textoDoManual(manualDe(false, true))
+// Cooperativa: vai depois do manual comum, que continua igual para o cache.
+const daFila = (vendedor) => textoDoManual({ grupos: [{ titulo: 'Cooperativa com fila', assuntos: ASSUNTOS.filter((a) => a.id === (vendedor ? 'minhafila' : 'cooperativa')) }], duvidas: DUVIDAS_DA_FILA }, false)
+export const MANUAL_DA_COOPERATIVA = daFila(false), MANUAL_DA_EQUIPE = daFila(true)

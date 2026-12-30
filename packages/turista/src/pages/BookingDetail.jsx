@@ -341,7 +341,7 @@ export default function BookingDetail() {
     && (!!saldoWhats || externo.estado === 'interno')
   const mostraOperador = status === 'confirmed' && !!booking.operator
   const podeConversar  = booking.status_commercial === 'paid'
-  const papel = t(`bookingDetailPg.dispatchCard.${{ pilot: 'pilot', guide: 'guide' }[booking.dispatch?.role] || 'title'}`)
+  const papel = booking.dispatch?.title || t(`bookingDetailPg.dispatchCard.${{ pilot: 'pilot', guide: 'guide' }[booking.dispatch?.role] || 'title'}`)
 
   // Texto de apoio da situação (o prazo de pagamento conta até o cliente perder a vaga).
   const prazo = status === 'waiting_payment' && deadlineMs && !isNaN(deadlineMs) ? (() => {
@@ -570,7 +570,7 @@ export default function BookingDetail() {
                 <ul className="mb-3 divide-y divide-gray-100">
                   {[
                     mostraOperador && { papel: t('bookingDetailPg.operatorCard.title'), nome: booking.operator.full_name, selo: true, fone: booking.operator.phone, extra: booking.operator.phone, Icone: User },
-                    booking.dispatch && { papel, nome: booking.dispatch.driver_name, extra: booking.dispatch.vehicle_text, fone: booking.dispatch.driver_phone, Icone: Car },
+                    booking.dispatch && { papel, nome: booking.dispatch.driver_name, extra: booking.dispatch.vehicle_text, fone: booking.dispatch.driver_phone, Icone: booking.dispatch.role === 'guide' ? User : Car },
                   ].filter(Boolean).map((p) => (
                     <li key={p.papel} className="flex items-center gap-3 py-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"><p.Icone size={19} /></span>
@@ -630,7 +630,7 @@ export default function BookingDetail() {
                 {booking.booking_vehicles.map((bv, i) => (
                   <p key={i} className="mt-1 flex items-baseline justify-between gap-3 text-[14px]">
                     <span className="min-w-0 break-words font-semibold text-gray-900">{bv.vehicle_name_snapshot || t('bookingDetailPg.vehiclesSection.defaultName')}</span>
-                    <span className="shrink-0 whitespace-nowrap text-gray-600">{t('bookingDetailPg.vehiclesSection.qtyPrice', { qty: bv.quantity, price: fmt(bv.unit_price) })}</span>
+                    <span className="shrink-0 whitespace-nowrap text-gray-600">{Number(bv.unit_price) > 0 ? t('bookingDetailPg.vehiclesSection.qtyPrice', { qty: bv.quantity, price: fmt(bv.unit_price) }) : `${bv.quantity}×`}</span>
                   </p>
                 ))}
               </div>

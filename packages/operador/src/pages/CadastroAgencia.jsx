@@ -82,7 +82,7 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
   })
   // Voltou para corrigir: o plano do envio anterior continua marcado.
   useEffect(() => { if (!pacote && inicial?.pacote) onPacote(inicial.pacote) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const enviar = useMutation({ mutationFn: () => api.cadastroEnviar({ token, ...f, pacote, instagram: (f.instagram || '').replace(/\s/g, '') }), onSuccess: (r) => { guardar({ rascunho: null }); onEnviado(r.cadastro) },
+  const enviar = useMutation({ mutationFn: () => api.cadastroEnviar({ token, ...f, ...(info.cooperativa ? { cooperativa: f.cooperativa || null } : { cooperativa: undefined }), pacote, instagram: (f.instagram || '').replace(/\s/g, '') }), onSuccess: (r) => { guardar({ rascunho: null }); onEnviado(r.cadastro) },
     onError: (e) => { if (e.dados?.code === 'confirmar_de_novo') return onVenceu(e.message); if (e.dados?.code === 'numero_em_uso') return onReconhecido(e.dados.tipo); const el = form.current?.querySelector(`[name="${e.dados?.campo}"]`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }) } })
   const errado = enviar.error?.dados?.campo
   // Campo escondido em "Mais informações", ou erro geral: aparece junto do botão.
@@ -105,6 +105,12 @@ function Dados({ token, inicial, motivo, info, pacote, onPacote, onEnviado, onVe
       {texto('username', 'Seu @ na Turiva', { maxLength: 31, autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, mudar: (v) => { setMexida(true); return v.toLowerCase().replace(/^@|\s/g, '') }, placeholder: 'suaagencia',
         dica: <>Vira o link da sua loja: <strong className="break-all font-semibold text-gray-800">{LOJA}{f.username || 'suaagencia'}</strong></> })}
     </Bloco>
+    {info.cooperativa && <Bloco titulo="Quem faz os serviços">
+      <div className="space-y-2.5">{[['', 'Agência', 'Atende com a própria equipe ou com parceiros.'], ['driver', 'Cooperativa de motoristas', 'Cada pedido segue a ordem da fila, por veículo.'], ['guide', 'Cooperativa de guias', 'Cada pedido segue a ordem da fila, por serviço.'], ['outro', 'Cooperativa com outra categoria', 'Fotógrafos, condutores, pilotos ou equipe mista.']].map(([v, t, x]) => { const on = (f.cooperativa || '') === v
+        return <button key={v} type="button" aria-pressed={on} onClick={() => set('cooperativa', v || null)} className={'flex w-full items-start gap-3 rounded-2xl border-2 px-4 py-3 text-left ' + (on ? 'border-[#121214]' : 'border-gray-200')}>
+          <span aria-hidden="true" className={'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ' + (on ? 'border-[#121214] bg-[#121214] text-white' : 'border-gray-300')}>{on && <Check size={12} strokeWidth={3.5}/>}</span>
+          <span className="min-w-0 flex-1"><strong className="block text-[15px] text-gray-900">{t}</strong><span className="block text-[14px] leading-snug text-gray-600">{x}</span></span></button> })}</div>
+    </Bloco>}
     <Bloco titulo="Quem responde por ela">
       {texto('responsavel', 'Nome completo', { maxLength: 120, autoComplete: 'name' })}
       {texto('email', 'E-mail', { type: 'email', inputMode: 'email', autoComplete: 'email', autoCapitalize: 'none' })}

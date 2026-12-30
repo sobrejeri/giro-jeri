@@ -6,4 +6,5 @@ export const PAPEIS = {
   pilot:  { nome: 'Piloto',    veiculo: 'Aeronave', emoji: '🚁' },
 };
 export const papelValido = (v) => Object.prototype.hasOwnProperty.call(PAPEIS, v);
-export const papelDe = (assignment) => PAPEIS[assignment?.executor_role] || PAPEIS.driver;
+// `executor_titulo`: a categoria que a cooperativa escreveu (Fotógrafo, Condutor...).
+export const papelDe = (assignment) => { const p = PAPEIS[assignment?.executor_role] || PAPEIS.driver; return assignment?.executor_titulo ? { ...p, nome: assignment.executor_titulo } : p; };

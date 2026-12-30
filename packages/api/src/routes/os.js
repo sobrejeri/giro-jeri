@@ -8,6 +8,7 @@
 import { reservaJaPaga } from '../services/contatoCotacao.js';
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
+import { cooperativaDe } from '../services/cooperativa.js';
 import { generateOrderPDF } from '../../../operador/src/lib/orderPDF.js';
 import { cpfCompletoNaOs, fechamentosWhatsapp, resumoOsWhatsapp } from '../services/fechamentoWhatsappOs.js';
 import { saldosDasReservas } from '../services/saldoReserva.js';
@@ -84,7 +85,7 @@ export function createOsHandler({
       // Dados do despacho (veículo real, motorista, observações).
       let { data: assignment, error: aErr } = await db
         .from('operational_assignments')
-        .select('real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role')
+        .select(`real_vehicle_text, driver_name, driver_phone, dispatch_notes, executor_role${(await cooperativaDe(booking.operator_id, db)) ? ', executor_titulo' : ''}`)
         .eq('booking_id', booking.id).order('updated_at', { ascending: false }).limit(1)
         .maybeSingle();
       // executor_role é da migração 132 — sem ela, todo executor é motorista.
@@ -146,7 +147,7 @@ export function createOsHandler({
       const trecho = booking.service_type === 'transfer' ? (await trechosDasReservas(db, [booking.id])).get(booking.id) : null;
       // Atendida por um vendedor da agência: a OS diz quem é e o contato.
       const quem = await vendedorDoAtendimento(db, { bookingId: booking.id }).catch(() => null);
-      const vendedor = quem && { nome: quem.nome, phone: quem.phone };
+      const vendedor = quem && !(quem.cargo && quem.nome === assignment?.driver_name) && { nome: quem.nome, phone: quem.phone, ...(quem.cargo ? { cargo: quem.cargo } : {}) }; // na cooperativa, quem executa já está na OS
       const dados = {
         ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
         ...(fechamento && externo ? { pdf_no_servidor: true } : {}),
@@ -166,6 +167,7 @@ export function createOsHandler({
           driver_phone: assignment?.driver_phone || '',
           dispatch_notes: assignment?.dispatch_notes || '',
           executor_role: assignment?.executor_role || 'driver',
+          executor_titulo: assignment?.executor_titulo || null,
         },
         operador && { ...operador, logoBase64: await logoEmBase64(operador.profile_photo_url) },
       );

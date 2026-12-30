@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Calculator, Check, CheckCheck, ChevronDown, ChevronRight, ClipboardCheck, Compass, FileText, Inbox, KeyRound, LayoutGrid,
-  Lightbulb, MapPin, MessageCircle, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Users, Wallet, X,
+  Lightbulb, ListOrdered, MapPin, MessageCircle, Play, RotateCcw, Route as RouteIcon, Search, Send, Store, Tag, Users, Wallet, X,
 } from 'lucide-react'
 import { buscarNoManual, CHECKLIST, manualDe } from '../../../api/src/lib/manualAgencia.js'
 import { linkZap, temPlanos } from '../lib/mensalidade'
 import { useAuth } from '../contexts/AuthContext'
 import { ehVendedor } from '../lib/vendedores'
+import { naFila } from '../lib/cooperativa'
 import { useMensalidade } from '../components/Mensalidade'
 import { diaTurnoISO } from '../components/pdv/comum'
 import Texto from '../components/manual/Texto'
@@ -16,7 +17,7 @@ import { FotoTuriva, NomeTuriva, SUGESTOES } from '../components/manual/ChatAjud
 
 // Aba Manual: ensina a agência a usar o painel. O texto mora em
 // packages/api/src/lib/manualAgencia.js, a mesma fonte que o chat consulta.
-const ICONES = { equipe: Users, chave: KeyRound, painel: LayoutGrid, servicos: Compass, passeio: Tag, translado: RouteIcon, loja: Store, solicitacao: Inbox, cotacao: Send, pagamento: Wallet, despacho: FileText, execucao: Play, financeiro: CheckCheck, caixa: Calculator, imprevistos: AlertTriangle, exemplo: Lightbulb }
+const ICONES = { fila: ListOrdered, equipe: Users, chave: KeyRound, painel: LayoutGrid, servicos: Compass, passeio: Tag, translado: RouteIcon, loja: Store, solicitacao: Inbox, cotacao: Send, pagamento: Wallet, despacho: FileText, execucao: Play, financeiro: CheckCheck, caixa: Calculator, imprevistos: AlertTriangle, exemplo: Lightbulb }
 const foto = (nome) => `${import.meta.env.BASE_URL}manual/${nome}.webp`
 const brl = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -136,7 +137,7 @@ function Checklist({ marcados, onMudar, feitos, itens }) {
 
 export default function Manual() {
   const { capitulo } = useParams(), { user } = useAuth(), topo = useRef(null)
-  const m = useMensalidade().data, vendedor = ehVendedor(user), admin = user?.user_type === 'admin', manual = useMemo(() => manualDe(vendedor, admin), [vendedor, admin])
+  const m = useMensalidade().data, vendedor = ehVendedor(user), admin = user?.user_type === 'admin', fila = naFila(user), manual = useMemo(() => manualDe(vendedor, admin, fila), [vendedor, admin, fila])
   // Sem o chat ligado, a aba funciona igual, só sem o cartão de perguntas.
   const { ligado: chat, abrir } = useAjuda()
   const [lidos, setLidos] = useGuardado('manual_lidos_' + user?.id, [])

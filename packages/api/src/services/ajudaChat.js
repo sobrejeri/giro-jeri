@@ -1,7 +1,7 @@
 // Chat "turivabrasil": tira dúvidas da agência sobre o painel, só com base
 // no manual (lib/manualAgencia.js). Não lê reservas, clientes nem pagamentos,
 // não executa nada e não guarda a conversa: ela existe só na tela de quem pergunta.
-import { MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR } from '../lib/manualAgencia.js';
+import { MANUAL_DA_COOPERATIVA, MANUAL_DA_EQUIPE, MANUAL_EM_TEXTO, MANUAL_EM_TEXTO_ADMIN, MANUAL_EM_TEXTO_VENDEDOR } from '../lib/manualAgencia.js';
 
 export const MODELO_PADRAO = 'openai/gpt-oss-20b';
 export const LIMITE_TEXTO = 1000, LIMITE_MENSAGENS = 5;
@@ -50,10 +50,12 @@ export function montarMensagens(lista) {
 const reais = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (v) => `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 /** Só o que a própria agência já vê em Meu plano, e a tela em que ela está. */
-export function textoDosDados({ admin, vendedor, plano, tela }) {
+export function textoDosDados({ admin, vendedor, plano, tela, fila }) {
   const l = ['Dados desta agência'];
   if (admin) l.push('- Quem pergunta é da administração da Turiva, não de uma agência.');
-  if (vendedor) l.push('- Quem pergunta é um vendedor da agência. Ele usa só Operações, Caixa, Clientes, Financeiro (o dele) e Manual. Tudo o mais é com a agência: diga para falar com ela, sem dar valores de plano.');
+  if (fila && !vendedor) l.push('- Esta conta é uma cooperativa: os pedidos passam pela fila da equipe dela. Onde o manual fala em agência, vale para a cooperativa.');
+  if (fila && vendedor) l.push('- Quem pergunta trabalha na fila de uma cooperativa (motorista, guia ou outra categoria) e executa os próprios serviços. Usa só Operações, Fila, Caixa, Clientes, Financeiro (o dele) e Manual. Tudo o mais é com a cooperativa: diga para falar com ela, sem dar valores de plano.');
+  else if (vendedor) l.push('- Quem pergunta é um vendedor da agência. Ele usa só Operações, Caixa, Clientes, Financeiro (o dele) e Manual. Tudo o mais é com a agência: diga para falar com ela, sem dar valores de plano.');
   if (plano && !plano.controlada) l.push('- Esta agência não tem mensalidade.');
   if (plano?.controlada) {
     l.push(`- Plano atual: ${plano.nome || (plano.plano === 'cortesia' ? 'acesso liberado pela Turiva, sem mensalidade' : 'nenhum escolhido')}${plano.plano === 'teste' ? ' (teste grátis)' : ''}.`);
@@ -71,7 +73,7 @@ export const pedidoDe = (sistema, mensagens) => ({
   reasoning_effort: 'low', include_reasoning: false, stream: true,
   messages: [{ role: 'system', content: sistema }, ...mensagens],
 });
-export const montarPedido = ({ mensagens, dados }) => pedidoDe(`${INSTRUCOES}\n\n<manual>\n${dados.vendedor ? MANUAL_EM_TEXTO_VENDEDOR : dados.admin ? MANUAL_EM_TEXTO_ADMIN : MANUAL_EM_TEXTO}\n</manual>\n\n${textoDosDados(dados)}`, mensagens);
+export const montarPedido = ({ mensagens, dados }) => pedidoDe(`${INSTRUCOES}\n\n<manual>\n${dados.vendedor ? MANUAL_EM_TEXTO_VENDEDOR : dados.admin ? MANUAL_EM_TEXTO_ADMIN : MANUAL_EM_TEXTO}\n</manual>\n\n${dados.fila ? `<manual_da_fila>\nVale no lugar do que o manual diz sobre vendedores e quem aceita primeiro.\n${dados.vendedor ? MANUAL_DA_EQUIPE : MANUAL_DA_COOPERATIVA}\n</manual_da_fila>\n\n` : ''}${textoDosDados(dados)}`, mensagens);
 
 // ── Limites (na memória: a API roda em uma instância só) ───────────────────
 const inteiro = (v, padrao) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : padrao);

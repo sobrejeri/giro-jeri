@@ -19,6 +19,9 @@ import { pedidosLiberados, foraDaLoja, nadaNaLoja, passeiosDaLoja, contarRotasLo
 import { agenciaBloqueada, noCompleto, semBloqueadas, semCotacao } from '../services/mensalidade.js';
 import { comColegas, comVendedor, dasCidades, executorDaAgencia, quemChegouAntes, registrarAtendimento, soNasCidades } from '../services/vendedores.js';
 import vendedoresRouter from './vendedores.js';
+import cooperativaRouter from './cooperativa.js';
+import { naFila } from '../middleware/naFila.js';
+import { comFila, executoresDaFila } from '../services/cooperativa.js';
 import externalBookings from './externalBookings.js';
 import { operatorServices } from './agencyServices.js';
 import { catalogoPronto, diasFechados } from '../services/catalogoAgencia.js';
@@ -360,6 +363,7 @@ router.use(externalBookings);   // /external-bookings — vendas fora da platafo
 router.use('/pdv', pdvRouter); // PDV da agência (vender, caixa, balanço, clientes)
 router.use('/catalogo/precos', precosDaAgencia);
 router.use('/catalogo', catalogoDaAgencia);
+router.use(cooperativaRouter); // /fila e /cooperativa — a fila única dos motoristas
 router.use(vendedoresRouter); // /vendedores — equipe, comissão e relatórios; /minhas-vendas — o do vendedor
 router.use(operatorServices);   // /services — serviços próprios da agência (aprovação do admin)
 
@@ -1649,10 +1653,11 @@ router.get('/bookings', async (req, res, next) => {
     pendingRaw.unshift(...(daLoja || []).map((b) => ({ ...b, ...(naLoja.has(b.id) ? { da_loja: true } : { servico_proprio: true, exclusivo: true }) })))
 
     // Vendedor com cidades definidas: só os pedidos novos delas.
-    const novos = await dasCidades(req, pendingRaw);
+    // Motorista de cooperativa: só os pedidos em que chegou a vez dele.
+    const novos = await comFila(req, await dasCidades(req, pendingRaw));
     // Vendedor vê em andamento só o que ele atende; a agência vê tudo, com o nome de quem atende.
-    mineAll = await comVendedor(req, mineAll);
-    const colegas = req.vendedor && !semNovos ? await attachServiceNames(await comColegas(req)) : undefined;
+    mineAll = await comFila(req, await comVendedor(req, mineAll), { soMeus: false });
+    const colegas = req.vendedor && !semNovos && !req.vendedor.motorista ? await attachServiceNames(await comColegas(req)) : undefined;
 
     const [pending, mine] = await Promise.all([
       attachCustomers(semReservasTeste(novos)).then(attachServiceNames).then((l) => comVeiculosPedidos(l)).then(rows => rows.map(b =>
@@ -1835,7 +1840,7 @@ router.post('/legs/:legId/accept', soNasCidades('perna', 'legId'), async (req, r
 // aceito solto, pendente, ou pego por outra coop. A coop que aceita executa o
 // pedido inteiro. Motor de pernas OFF: os itens são bookings (sem pernas).
 // Registrado ANTES de /bookings/:id/accept (rota mais específica).
-router.post('/bookings/group/:groupId/accept', soNasCidades('pedido', 'groupId'), async (req, res, next) => {
+router.post('/bookings/group/:groupId/accept', soNasCidades('pedido', 'groupId'), naFila('pedido', 'groupId'), async (req, res, next) => {
   try {
     const gid     = req.params.groupId
     const isAdmin = req.user?.user_type === 'admin'
@@ -1942,7 +1947,7 @@ router.post('/bookings/group/:groupId/accept', soNasCidades('pedido', 'groupId')
 // Aceite atômico: a primeira operador a aceitar pega a solicitação (ANTES do
 // pagamento). A reserva passa para 'awaiting_payment' e o cliente é avisado para
 // pagar. O split automático será possível porque o operador já está definida.
-router.post('/bookings/:id/accept', soNasCidades('reserva'), bloquearOperacaoTesteArquivado, createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
+router.post('/bookings/:id/accept', soNasCidades('reserva'), bloquearOperacaoTesteArquivado, naFila('reserva'), createPrivateSharedTourRpcAcceptance({ db: supabase }), async (req, res, next) => {
   if (isPrivateOperatorFixture(req.params.id)) return res.status(404).json({ error: 'Solicitação fora desta sessão.' });
   try {
     const SELECT = 'id, booking_code, user_id, service_type'
@@ -2319,6 +2324,9 @@ async function registrarExecutor(req, bookingId) {
 // conta errada.
 router.get('/executores', async (req, res, next) => {
   try {
+    // Cooperativa: quem executa é o motorista, com os dados do cadastro dele.
+    const daFila = await executoresDaFila(req.user.id, req.vendedor?.id)
+    if (req.vendedor && daFila.length) return res.json(daFila.map(({ document: _d, pix_key: _p, pix_key_type: _t, ...m }) => m)) // eslint-disable-line no-unused-vars
     const { data, error } = await supabase
       .from('operational_assignments')
       .select('driver_name, driver_phone, driver_document, driver_pix_key, driver_pix_key_type, updated_at')
@@ -2335,7 +2343,7 @@ router.get('/executores', async (req, res, next) => {
 
     // Um por nome, ficando com o registro MAIS RECENTE — se o motorista trocou
     // de chave PIX, é a nova que deve aparecer.
-    const porNome = new Map()
+    const porNome = new Map(daFila.map((m) => [m.name.trim().toLowerCase(), m]))
     for (const a of data || []) {
       const nome = (a.driver_name || '').trim()
       if (!nome || porNome.has(nome.toLowerCase())) continue
@@ -2348,7 +2356,7 @@ router.get('/executores', async (req, res, next) => {
       })
     }
     // Documento e chave Pix do executor são da agência.
-    res.json([...porNome.values()].slice(0, 30).map((x) => (req.vendedor ? { name: x.name, phone: x.phone } : x)))
+    res.json([...porNome.values()].slice(0, 30 + daFila.length).map((x) => (req.vendedor ? { name: x.name, phone: x.phone } : x)))
   } catch (err) { next(err) }
 })
 

@@ -325,6 +325,15 @@ export const api = {
   excluirVendedor: (id)       => request('/api/operator/vendedores/' + id, { method: 'DELETE' }),
   pagarComissao:   (id, body) => request(`/api/operator/vendedores/${id}/comissoes`, { method: 'POST', body }),
   desfazerComissao: (id, pag) => request(`/api/operator/vendedores/${id}/comissoes/${pag}`, { method: 'DELETE' }),
+  // Cooperativa: a fila única
+  fila:            ()         => request('/api/operator/fila'),
+  filaDisponivel:  (disponivel) => request('/api/operator/fila/disponivel', { method: 'POST', body: { disponivel } }),
+  filaRecusar:     (vaga)     => request('/api/operator/fila/recusar/' + vaga, { method: 'POST', body: {} }),
+  coopDisponivel:  (id, disponivel) => request('/api/operator/cooperativa/disponivel/' + id, { method: 'POST', body: { disponivel } }),
+  coopEscalar:     (vaga, motorista_id) => request('/api/operator/cooperativa/escalar/' + vaga, { method: 'POST', body: { motorista_id } }),
+  coopOrdem:       (body)     => request('/api/operator/cooperativa/ordem', { method: 'POST', body }),
+  coopRegras:      (body)     => request('/api/operator/cooperativa/regras', { method: 'PUT', body }),
+  coopHistorico:   ()         => request('/api/operator/cooperativa/historico'),
   passarReserva:   (bookingId, vendedor_id) => request('/api/operator/vendedores/reservas/' + bookingId, { method: 'POST', body: { vendedor_id } }),
   minhasVendas:    (p)        => request('/api/operator/minhas-vendas?' + new URLSearchParams(p)),
   // Serviços próprios da agência (aprovação do admin)

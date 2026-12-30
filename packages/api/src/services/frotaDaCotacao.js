@@ -19,11 +19,15 @@ export async function leitorDaFrota(agencias, db = supabase) {
 }
 
 /** Os nomes dos veículos e dos serviços opcionais que o pedido traz. */
-export function nomesPedidos({ service_type, vehicle_type, special_notes }) {
+export const nomesPedidos = (q) => unicos(itensPedidos(q).map((i) => i.nome));
+function textosPedidos({ service_type, vehicle_type, special_notes }) {
   const notas = String(special_notes || ''), campo = (r) => notas.match(new RegExp(`(?:^|\\n| · )${r}: (.+?)(?= · |\\n|$)`))?.[1] || '';
-  const textos = service_type === 'tour' ? [vehicle_type, campo('Veículos'), campo('Serviços').replace(/ \(sem transporte\)$/, '')] : [campo('Veículos desejados'), campo('Serviços adicionais')];
-  return unicos(textos.flatMap((t) => String(t || '').split(/ \+ |, /)).map((n) => limpo(n.replace(/^\s*\d+×\s*/, ''))));
+  return service_type === 'tour' ? [vehicle_type, campo('Veículos'), campo('Serviços').replace(/ \(sem transporte\)$/, '')] : [campo('Veículos desejados'), campo('Serviços adicionais')];
 }
+/** "2× Buggy + 1× Guia" → [{ nome: 'buggy', quantidade: 2 }, …]. */
+export const itensDoTexto = (t) => String(t || '').split(/ \+ |, /).map((n) => ({ nome: limpo(n.replace(/^\s*\d+\s*×\s*/, '')), quantidade: Number(/^\s*(\d+)\s*×/.exec(n)?.[1]) || 1 })).filter((i) => i.nome);
+/** Os mesmos nomes, com a quantidade de cada um. */
+export const itensPedidos = (q) => textosPedidos(q).flatMap(itensDoTexto);
 
 /**
  * Quais destas agências não têm algum dos veículos pedidos: Map(cotação → Set(agência)).

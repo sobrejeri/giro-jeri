@@ -21,7 +21,11 @@ export const PAPEIS = {
     secaoPdf: '1. DADOS DA AERONAVE / TRIPULAÇÃO', veiculoPdf: 'AERONAVE (MODELO / PREFIXO):',
   },
 }
-export const papelExecutor = (id) => PAPEIS[id] || PAPEIS.driver
+// `titulo`: a categoria que a cooperativa escreveu no cadastro (Fotógrafo, Condutor...).
+export const papelExecutor = (id, titulo) => {
+  const p = PAPEIS[id] || PAPEIS.driver
+  return titulo ? { ...p, nome: titulo, obs: 'Observações para quem executa', secaoPdf: `1. DADOS DE QUEM EXECUTA (${titulo.toUpperCase()})` } : p
+}
 
 // Sugestão do papel pela reserva: voo/helicóptero/aeronave → piloto; o resto,
 // motorista. Guia é escolha do operador (um passeio a pé e um compartilhado de

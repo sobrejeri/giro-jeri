@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { valorDoVeiculo } from '../../lib/valorDoVeiculo'
 import { useAuth } from '../../contexts/AuthContext'
 import { ehVendedor } from '../../lib/vendedores'
+import { casa, daEquipe } from '../../lib/cooperativa'
 
 // Peças comuns do PDV da agência (Vender, Balanço, Clientes).
 export const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -121,11 +122,11 @@ export function Secao({ n, titulo, resumo, children, aberta, feita, liberada = t
 }
 export const Rotulo = ({ t, children, className = '' }) => <label className={'block min-w-0 text-[13px] font-semibold text-gray-600 ' + className}>{t}{children}</label>
 export function RodapeValor({ total, repasse = 0, children, pronto = true }) {
-  const liquido = Math.round((total - repasse) * 100) / 100, vendedor = ehVendedor(useAuth().user)
+  const { user } = useAuth(), liquido = Math.round((total - repasse) * 100) / 100, vendedor = ehVendedor(user)
   return <div className="sticky -bottom-5 -mx-5 mt-4 border-t border-gray-100 bg-white px-5 pb-5 pt-3">
     {total > 0 && <div className="mb-3 flex items-end justify-between gap-3">
       <div className="text-[12px] leading-tight text-gray-500"><p>Total {brl(total)}</p>{repasse > 0 && <p>Repasses − {brl(repasse)}</p>}</div>
-      <div className="text-right"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{vendedor ? 'A agência recebe' : 'Você recebe'}</p>
+      <div className="text-right"><p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{vendedor ? `A ${casa(user)} recebe` : 'Você recebe'}</p>
         <p className={'text-xl font-bold tabular-nums ' + (liquido < 0 ? 'text-red-600' : 'text-emerald-600')}>{brl(liquido)}</p></div>
     </div>}
     {pronto ? children : <p className="rounded-xl bg-gray-100 py-3 text-center text-[13px] font-semibold text-gray-500">Preencha as etapas para concluir</p>}
@@ -267,7 +268,8 @@ export function MovimentoModal({ tipo, onClose, onFeito }) {
 export const repasseParaEnvio = (valor, pago, forma) => ({ valor, pago: !!pago, ...(pago && forma === 'dinheiro' ? { forma } : {}) })
 export function FormaRepasse({ valor, onChange }) {
   // Vendedor só paga repasse com o dinheiro da gaveta; em Pix, quem paga é a agência.
-  if (ehVendedor(useAuth().user)) return <p className="rounded-lg bg-white p-2.5 text-[12px] text-gray-600 ring-1 ring-gray-200">Pago com o dinheiro da sua gaveta. Repasse em Pix é com a agência.</p>
+  const { user } = useAuth()
+  if (ehVendedor(user)) return <p className="rounded-lg bg-white p-2.5 text-[12px] text-gray-600 ring-1 ring-gray-200">Pago com o dinheiro da sua gaveta. Repasse em Pix é com a {casa(user)}.</p>
   return <div><p className="mb-1 text-[12px] font-semibold text-gray-600">Como você pagou o repasse?</p>
     <div className="grid grid-cols-2 gap-1.5">{[['pix', 'Pix'], ['dinheiro', 'Dinheiro da gaveta']].map(([k, rot]) =>
       <button key={k} type="button" aria-pressed={(valor || 'pix') === k} onClick={() => onChange(k)} className={'h-10 rounded-lg border text-[12px] font-semibold ' + ((valor || 'pix') === k ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-700')}>{rot}</button>)}</div></div>
@@ -421,8 +423,10 @@ export function AvisoCaixaDinheiro({ forma, pendente }) {
 // Lembrete depois do login: uma vez por dia, se o caixa estiver fechado.
 export function LembreteCaixa() {
   const { pathname } = useLocation()
-  // A configuração da loja e as demais telas não são operações de caixa.
-  const telaCaixa = pathname === '/dashboard' || pathname === '/caixa'
+  // A configuração da loja e as demais telas não são operações de caixa. Quem está na fila da
+  // cooperativa executa serviços: o lembrete só aparece no próprio Caixa.
+  const naEquipe = !!daEquipe(useAuth().user)
+  const telaCaixa = pathname === '/caixa' || (pathname === '/dashboard' && !naEquipe)
   const hoje = diaTurnoISO()
   const [visto, setVisto] = useState(() => { try { return localStorage.getItem('pdv_lembrete_caixa') === hoje } catch { return false } })
   const { data } = useQuery({ queryKey: ['pdv', 'caixa'], queryFn: () => api.pdvCaixa(), enabled: telaCaixa && !visto })
