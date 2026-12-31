@@ -1,3 +1,4 @@
+import { modalDaRota } from './modalTranslado.js'
 // A loja da agência usa AS MESMAS telas do site oficial. O que muda fica todo
 // aqui: marca, contato e o que a agência vende. Sem loja aberta (site oficial),
 // cada função devolve exatamente o que recebeu.
@@ -61,7 +62,7 @@ export const passeiosDaLoja = (resposta, limite, cidade) => (!aberta ? resposta 
 export const passeioDaLoja = (t) => (aberta?.proprios.some((p) => p.id === t?.id) ? { ...t, quote_only: t.quote_only !== false } : t)
 export const veiculosDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => l.filter((v) => !aberta.veiculosFora.has(v.id))))
 // Trecho que a agência também criou: fica o dela, sem repetir na lista.
-const trecho = (r) => `${r.origin_name}>${r.destination_name}`.toLowerCase()
+const trecho = (r) => `${modalDaRota(r)}|${r.origin_name}>${r.destination_name}`.toLowerCase()
 export const rotasDaLoja = (resposta) => (!aberta ? resposta : naLista(resposta, (l) => {
   const dela = new Set(l.filter((r) => aberta.rotasProprias?.has(r.id)).map(trecho))
   return l.filter((r) => aceitaCotacao() || !r.quote_only).filter((r) => aberta.rotasProprias?.has(r.id) || (!aberta.rotasFora.has(r.id) && !dela.has(trecho(r))))

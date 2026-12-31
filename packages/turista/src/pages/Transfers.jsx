@@ -1,3 +1,4 @@
+import { terrestre, aerea, gruposDeRotas, chaveModal, buscaRota } from '../lib/modalTranslado'
 import { CnpjDaLoja } from '../loja/pecas'
 import AbasDaLojinha from '../components/AbasDaLojinha'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
@@ -300,7 +301,7 @@ export function PresetCard({ route, bg, active, onSelect, full = false, inCart, 
       <div className={`relative aspect-[4/3] bg-gradient-to-br ${bg}`}>
         {img && <img src={img} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />}
         <span className="absolute top-2.5 left-2.5 bg-brand text-white text-[9.5px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-full shadow-sm">
-          {t('transfersPg.privateBadge')}
+          {t(route.transfers?.is_exclusive ? 'transfersPg.exclusiveBadge' : 'transfersPg.privateBadge')}
         </span>
         {onFav && <FavToggle isFav={isFav} onFav={onFav} />}
         {onToggleCart && !sobCotacao && <CartToggle inCart={inCart} onToggle={onToggleCart} />}
@@ -358,7 +359,7 @@ export function ExclusiveCard({ route, active, onSelect, inCart, onToggleCart, i
           <div className="absolute inset-0 flex items-center justify-center"><Plane size={34} className="text-white/40" /></div>
         )}
         <span className="absolute top-2.5 left-2.5 bg-brand text-white text-[9.5px] font-extrabold uppercase tracking-wide px-2.5 py-1 rounded-full shadow-sm">
-          Exclusivo
+          {t(route.transfers?.is_exclusive ? 'transfersPg.exclusiveBadge' : 'transfersPg.airBadge')}
         </span>
         {onFav && <FavToggle isFav={isFav} onFav={onFav} />}
         {onToggleCart && !sobCotacao && <CartToggle inCart={inCart} onToggle={onToggleCart} />}
@@ -396,7 +397,7 @@ function TransferSheet({ route, onClose, onAdd }) {
   const { t } = useTranslation()
   const { dragRef, sheetStyle, backdropStyle } = useSheetSwipe(onClose)
   if (!route) return null
-  const exclusivo = route.transfers?.is_exclusive
+  const voo = aerea(route)
   const desc = route.description || route.transfers?.full_description || route.transfers?.short_description
   return createPortal(
     <>
@@ -411,7 +412,7 @@ function TransferSheet({ route, onClose, onAdd }) {
           <div className="h-[168px] bg-gradient-to-br from-sky-400 to-indigo-300 rounded-t-3xl overflow-hidden">
             {route.cover_image_url
               ? <img src={route.cover_image_url} alt="" className="w-full h-full object-cover" />
-              : <div className="w-full h-full flex items-center justify-center">{exclusivo ? <Plane size={44} className="text-white/40" /> : <Car size={44} className="text-white/40" />}</div>}
+              : <div className="w-full h-full flex items-center justify-center">{voo ? <Plane size={44} className="text-white/40" /> : <Car size={44} className="text-white/40" />}</div>}
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
           </div>
           <button onClick={onClose} aria-label="Fechar" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform">
@@ -426,7 +427,7 @@ function TransferSheet({ route, onClose, onAdd }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
             {route.max_pessoas > 0 && (
               <span className="inline-flex items-center gap-1 text-[12.5px] text-gray-600">
-                <Users size={13} className="text-gray-400" /> {t(exclusivo ? 'transfersPg.upToFlight' : 'transfersPg.upToVehicle', { n: route.max_pessoas })}
+                <Users size={13} className="text-gray-400" /> {t(voo ? 'transfersPg.upToFlight' : 'transfersPg.upToVehicle', { n: route.max_pessoas })}
               </span>
             )}
             {route.transfers?.name && <span className="text-[12.5px] text-gray-600">{route.transfers.name}</span>}
@@ -443,7 +444,7 @@ function TransferSheet({ route, onClose, onAdd }) {
 
         <div className="shrink-0 border-t border-gray-100 px-5 pt-3 flex items-center gap-3" style={{ paddingBottom: 'calc(1.75rem + env(safe-area-inset-bottom))' }}>
           <div className="min-w-0">
-            <p className="text-[10.5px] text-gray-400 leading-none">{exclusivo ? precoDoVoo(route) : t('transfersPg.startingFrom')}</p>
+            <p className="text-[10.5px] text-gray-400 leading-none">{voo ? precoDoVoo(route) : t('transfersPg.startingFrom')}</p>
             <p className="text-[18px] font-extrabold text-brand leading-tight mt-0.5">
               R$ {Number(route.from_price ?? route.default_price).toLocaleString('pt-BR')}
             </p>
@@ -740,30 +741,9 @@ export default function Transfers() {
     else if (!telaPc) setSheetRoute(r) // no computador, a rota abre no painel ao lado
   }, [urlSearch, todasRotas, abrirCotacaoDaRota, telaPc])
 
-  // Translado EXCLUSIVO (ex.: helicóptero) sai da lista comum e ganha carrossel
-  // próprio: misturar um trecho de R$ 3.000 com um de R$ 200 na mesma lista
-  // confunde o cliente — e o operador que só opera helicóptero recebe
-  // solicitação de buggy. Mesma separação dos passeios exclusivos.
-  const rotasExclusivas = todasRotas.filter((r) => r.transfers?.is_exclusive)
-  const routes          = todasRotas.filter((r) => !r.transfers?.is_exclusive)
-
-  // UM carrossel por categoria, não um só com tudo dentro.
-  //
-  // Antes as rotas exclusivas iam todas para o mesmo carrossel, com o nome da
-  // PRIMEIRA delas no título. Com só uma categoria exclusiva funcionava por
-  // coincidência; ao criar a segunda (lancha, buggy 4x4…), as rotas das duas
-  // apareceriam juntas sob o nome de uma delas.
-  const categoriasExclusivas = useMemo(() => {
-    const porId = new Map()
-    for (const r of rotasExclusivas) {
-      const id = r.transfer_id || r.transfers?.name || 'sem-categoria'
-      if (!porId.has(id)) {
-        porId.set(id, { id, nome: r.transfers?.name || 'Translado exclusivo', rotas: [] })
-      }
-      porId.get(id).rotas.push(r)
-    }
-    return [...porId.values()]
-  }, [rotasExclusivas])
+  // Carrosséis por modalidade cadastrada: terrestre, aéreo, aquático ou outro.
+  const routes = todasRotas.filter(terrestre)
+  const categoriasExclusivas = useMemo(()=>gruposDeRotas(todasRotas).filter(g=>g.modal!=='terrestre'),[todasRotas])
 
   // Alta temporada: meses com acréscimo, p/ sinalizar no calendário.
   const { data: seasonsData } = useQuery({
@@ -821,11 +801,7 @@ export default function Transfers() {
 
   // Busca por texto: casa origem, destino, nome do serviço e tags.
   const busca = searchTerm.trim().toLowerCase()
-  const rotaMatch = (r) => {
-    if (!busca) return true
-    const hay = `${r.origin_name || ''} ${r.destination_name || ''} ${r.transfers?.name || ''} ${(r.tags || []).join(' ')}`.toLowerCase()
-    return hay.includes(busca)
-  }
+  const rotaMatch = (r) => buscaRota(r,busca)
 
   // Filtrar por saída já é um pedido explícito: mostra todas daquela origem.
   const routesShown = useMemo(() => {
@@ -1269,25 +1245,7 @@ export default function Transfers() {
 
         {rotasLidas && !todasRotas.length && <NadaProntoNaCidade cidade={region?.name} aoPedir={aceitaCotacao() ? pedirPersonalizado : null} />}
 
-        {/* ROTAS POPULARES */}
-        {routes.length > 0 && (
-        <div className="t2026-routes">
-          <div className="flex items-baseline justify-between mb-3">
-            <h2 className="flex items-center gap-2">
-              <Route size={18} className="shrink-0 text-brand" />
-              {busca ? 'Resultados' : routeOrigin ? `Saindo de ${shortPlace(routeOrigin)}` : t('transfersPg.popularRoutes')}
-            </h2>
-            {!busca && routes.length > popularRoutes.length && !routeOrigin && (
-              <button
-                onClick={() => setShowAllRoutes((v) => !v)}
-                className="text-[11px] font-bold text-brand active:scale-95 transition-transform"
-              >
-                {showAllRoutes ? 'Ver menos' : `Ver todas (${routes.length})`}
-              </button>
-            )}
-          </div>
-
-          {/* Filtro por local de saída — só faz sentido com mais de uma saída
+        {/* Filtro por local de saída — só faz sentido com mais de uma saída
               e fora da busca por texto (que já recorta tudo). */}
           {!busca && originOptions.length > 1 && (
             <div className="flex gap-2 overflow-x-auto -mr-4 pr-4 pb-3" style={{ scrollbarWidth: 'none' }}>
@@ -1303,6 +1261,24 @@ export default function Transfers() {
               ))}
             </div>
           )}
+
+        {/* ROTAS POPULARES */}
+        {routesShown.length > 0 && (
+        <section className="t2026-routes" aria-label={t('transfersPg.landRoutes')} data-modal="terrestre">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="flex items-center gap-2">
+              <Route size={18} className="shrink-0 text-brand" />
+              {t('transfersPg.landRoutes')}
+            </h2>
+            {!busca && routes.length > popularRoutes.length && !routeOrigin && (
+              <button
+                onClick={() => setShowAllRoutes((v) => !v)}
+                className="text-[11px] font-bold text-brand active:scale-95 transition-transform"
+              >
+                {showAllRoutes ? 'Ver menos' : `Ver todas (${routes.length})`}
+              </button>
+            )}
+          </div>
 
           {routesShown.length === 0 ? (
             // Silencia o aviso quando a saída só tem voo exclusivo — ele
@@ -1321,7 +1297,7 @@ export default function Transfers() {
                   route={r}
                   full
                   bg={GRADIENTS[i % GRADIENTS.length]}
-                  active={origin === r.origin_name && dest === r.destination_name}
+                  active={(sheetRoute?.id || rotaDaVitrine?.id || matched?.id) === r.id}
                   onSelect={() => (ehSobCotacao(r) ? abrirCotacaoDaRota(r) : setSheetRoute(r))}
                   inCart={cartIds.has(r.id)}
                   onToggleCart={ehSobCotacao(r) ? undefined : () => toggleRouteInCart(r)}
@@ -1337,7 +1313,7 @@ export default function Transfers() {
                   key={r.id}
                   route={r}
                   bg={GRADIENTS[i % GRADIENTS.length]}
-                  active={origin === r.origin_name && dest === r.destination_name}
+                  active={(sheetRoute?.id || rotaDaVitrine?.id || matched?.id) === r.id}
                   onSelect={() => (ehSobCotacao(r) ? abrirCotacaoDaRota(r) : setSheetRoute(r))}
                   inCart={cartIds.has(r.id)}
                   onToggleCart={ehSobCotacao(r) ? undefined : () => toggleRouteInCart(r)}
@@ -1347,38 +1323,34 @@ export default function Transfers() {
               ))}
             </div>
           )}
-        </div>
+        </section>
         )}
 
-        {/* TRANSLADOS EXCLUSIVOS (helicóptero) — carrossel separado, para não
-            misturar com as rotas comuns nem no preço nem na operação. */}
+        {/* Demais modalidades: agrupadas sem depender do selo Exclusivo. */}
         {categoriasExclusivasShown.map((cat) => (
-          <div key={cat.id}>
+          <section key={cat.id} data-modal={cat.modal} aria-label={t(chaveModal(cat.modal))} className="t2026-routes pt-3">
             <div className="flex items-baseline justify-between mb-2.5">
-              {/* O título é o NOME DA CATEGORIA cadastrada no admin: criar uma
-                  categoria nova já nomeia o carrossel dela. */}
-              <p className="text-[13px] font-bold text-gray-700">{cat.nome}</p>
-              <span className="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-full">
-                Exclusivo
-              </span>
+              <h2 className="font-bold text-gray-900">{t(chaveModal(cat.modal))}</h2>
+              <span className="text-xs text-gray-500">{cat.rotas.length}</span>
             </div>
             <div className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: 'none' }}>
-              {cat.rotas.map((r) => (
-                <ExclusiveCard
+              {cat.rotas.map((r) => { const Card=aerea(r)?ExclusiveCard:PresetCard;return (
+                <Card bg="from-gray-300 to-gray-200"
                   key={r.id}
                   route={r}
-                  active={origin === r.origin_name && dest === r.destination_name}
+                  active={(sheetRoute?.id || rotaDaVitrine?.id || matched?.id) === r.id}
                   onSelect={() => (ehSobCotacao(r) ? abrirCotacaoDaRota(r) : setSheetRoute(r))}
                   inCart={cartIds.has(r.id)}
                   onToggleCart={ehSobCotacao(r) ? undefined : () => toggleRouteInCart(r)}
                   isFav={favs.has(r.id)}
                   onFav={() => toggleFav(r.id)}
                 />
-              ))}
+              )})}
             </div>
-          </div>
+          </section>
         ))}
 
+        {rotasLidas && todasRotas.length>0 && !routesShown.length && !exclusivasShown.length && <p className="px-3 py-3 text-[12px] text-gray-500">{t(busca?'transfersPg.noRoutesSearch':'transfersPg.noRoutesFromHere')}</p>}
         <CnpjDaLoja className="pt-4 pb-2"/>
       </div>
 

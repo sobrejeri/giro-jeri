@@ -1,3 +1,4 @@
+import { terrestre, aerea, gruposDeRotas, chaveModal, buscaRota } from '../lib/modalTranslado'
 import { CnpjDaLoja } from '../loja/pecas'
 import { aceitaCotacao } from '../lib/lojaAberta'
 import OpcoesCotacaoTranslado, { useEnvioDaCotacao, useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
@@ -12,7 +13,7 @@ import CodigoIndicacao from '../components/CodigoIndicacao'
 import {
   Route, Zap, Clock, Users, Car, ShieldCheck, Timer, Headphones,
   Calendar, Plus, Minus, Send, CheckCircle2, Info, ChevronRight, Check,
-  Search, MapPin, ArrowUpDown,
+  Search, MapPin, ArrowUpDown, Plane,
 } from 'lucide-react'
 import { PlaceInput, suggestVehicles, VehicleRow, shortPlace } from './Transfers'
 import { pontosDaRegiao } from '../lib/pontosTuristicos'
@@ -75,7 +76,7 @@ function RouteCard({ route, bg, active, onSelect }) {
           <div className={`absolute inset-0 bg-gradient-to-br ${bg}`} />
         )}
         <span className="absolute top-3 left-3 text-[11px] font-bold text-white bg-black/45 backdrop-blur-sm px-2.5 py-1 rounded-full">
-          {t('transfersPg.privateBadge')}
+          {t(route.transfers?.is_exclusive?'transfersPg.exclusiveBadge':aerea(route)?'transfersPg.airBadge':'transfersPg.privateBadge')}
         </span>
         {active && (
           <span className="absolute top-3 right-3 w-6 h-6 rounded-full bg-brand text-white flex items-center justify-center shadow">
@@ -88,7 +89,7 @@ function RouteCard({ route, bg, active, onSelect }) {
           {route.origin_name} → {route.destination_name}
         </p>
         <p className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
-          <Car size={11} /> {t('transfersPg.privateTransfer', 'Transfer privativo')}
+          {aerea(route)?<Plane size={11}/>:<Car size={11}/>} {t(aerea(route)?'transfersPg.airRoutes':'transfersPg.privateTransfer')}
         </p>
         {desc && (
           <p className="text-[12px] text-gray-500 leading-snug mt-1.5 line-clamp-2">{desc}</p>
@@ -254,27 +255,10 @@ export default function TransfersDesktop() {
     if (r && (ehSobCotacao(r) || (navState.cotacao && podeCotar))) { cotacaoAberta.current = true; abrirCotacaoDaRota(r, navState.cotacao) }
   }, [navState, todasRotas, abrirCotacaoDaRota, podeCotar])
 
-  // Translado EXCLUSIVO (ex.: helicóptero) sai da lista comum e ganha vitrine
-  // própria, como no celular: misturar um trecho de R$ 15.000 com um de R$ 120
-  // na mesma grade confunde o cliente — e era exatamente o que esta tela fazia.
-  //
-  // UMA vitrine por categoria, não uma só com tudo dentro: o título é o nome da
-  // categoria cadastrada no admin, então criar uma categoria nova (lancha, 4x4)
-  // já nomeia a vitrine dela.
-  const routes = useMemo(() => todasRotas.filter(r => !r.transfers?.is_exclusive), [todasRotas])
-  // Loja que só faz exclusivos (ex.: só helicóptero): origem, destino e busca
-  // passam a usar as rotas deles, senão os seletores ficavam vazios.
-  const rotasDoSeletor = routes.length ? routes : todasRotas
-  const categoriasExclusivas = useMemo(() => {
-    const porId = new Map()
-    for (const r of todasRotas.filter(r => r.transfers?.is_exclusive)) {
-      const id = r.transfer_id || r.transfers?.name || 'sem-categoria'
-      if (!porId.has(id)) porId.set(id, { id, nome: r.transfers?.name || t('transfersPg.exclusiveTransfer'), rotas: [] })
-      porId.get(id).rotas.push(r)
-    }
-    return [...porId.values()]
-  }, [todasRotas, t])
-
+  const routes=useMemo(()=>todasRotas.filter(terrestre),[todasRotas])
+  const rotasDoSeletor=routes.length?routes:todasRotas
+  const categoriasExclusivas=useMemo(()=>gruposDeRotas(todasRotas).filter(g=>g.modal!=='terrestre'),[todasRotas])
+  
   // Rota escolhida — precisa vir ANTES da consulta de veículos, que depende dela.
   //
   // Guardada por ID, não por origem/destino. Duas rotas podem ter exatamente o
@@ -422,22 +406,20 @@ export default function TransfersDesktop() {
 
   // Busca por texto (origem/destino) por cima do recorte de saída/populares.
   const bateBusca = (r) => {
-    const q = search.trim().toLowerCase()
-    return !q || `${r.origin_name} ${r.destination_name}`.toLowerCase().includes(q)
+    return buscaRota(r,search)
   }
-  const routesToShow = useMemo(() => routesShown.filter(bateBusca),
+  const routesToShow = useMemo(() => (search.trim()?routes.filter(r=>!routeOrigin||r.origin_name===routeOrigin):routesShown).filter(bateBusca),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [routesShown, search])
+    [routes,routeOrigin,routesShown, search])
 
   // O mesmo filtro recorta as vitrines exclusivas — sem isso o turista filtra
   // "Jeri" e continua vendo voo saindo de outro lugar. Categoria que fica sem
   // nenhuma rota naquela saída some junto com o título.
   const categoriasExclusivasShown = useMemo(() => {
-    if (!routeOrigin) return categoriasExclusivas
     return categoriasExclusivas
-      .map(cat => ({ ...cat, rotas: cat.rotas.filter(r => r.origin_name === routeOrigin) }))
+      .map(cat => ({ ...cat, rotas: cat.rotas.filter(r => (!routeOrigin||r.origin_name===routeOrigin)&&bateBusca(r)) }))
       .filter(cat => cat.rotas.length > 0)
-  }, [categoriasExclusivas, routeOrigin])
+  }, [categoriasExclusivas, routeOrigin,search])
 
   const matched   = rotaEscolhida
   const unitPrice = matched ? Number(matched.default_price) : null
@@ -677,22 +659,22 @@ export default function TransfersDesktop() {
                   {search.trim() ? t('transfersPg.noRoutesSearch', 'Nenhuma rota encontrada para essa busca.') : t('transfersPg.noRoutesFromHere')}
                 </p>
               ) : routesToShow.length > 0 && (
-                <div className="vitrine-grade">
+                <section aria-label={t('transfersPg.landRoutes')} data-modal="terrestre"><h2 className="mb-3 text-[19px] font-extrabold">{t('transfersPg.landRoutes')}</h2><div className="vitrine-grade">
                   {routesToShow.map((r, i) => (
                     <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                   ))}
                   {!categoriasExclusivasShown.some(c => c.rotas.some(bateBusca)) && convite}
-                </div>
+                </div></section>
               )}
 
               {categoriasExclusivasShown.map((cat, n) => {
                 const rotasCat = cat.rotas.filter(bateBusca)
                 if (!rotasCat.length) return null
                 return (
-                  <div key={cat.id} className={n || routesToShow.length ? 'mt-8' : ''}>
+                  <section key={cat.id} data-modal={cat.modal} aria-label={t(chaveModal(cat.modal))} className={n || routesToShow.length ? 'mt-8' : ''}>
                     <div className="flex items-baseline gap-2 mb-3">
-                      <h2 className="text-[19px] font-extrabold text-gray-900">{cat.nome}</h2>
-                      <span className="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-full">{t('transfersPg.exclusiveBadge')}</span>
+                      <h2 className="text-[19px] font-extrabold text-gray-900">{t(chaveModal(cat.modal))}</h2>
+                      <span className="text-xs text-gray-500">{rotasCat.length}</span>
                     </div>
                     <div className="vitrine-grade">
                       {rotasCat.map((r, i) => (
@@ -700,7 +682,7 @@ export default function TransfersDesktop() {
                       ))}
                       {n === categoriasExclusivasShown.length - 1 && convite}
                     </div>
-                  </div>
+                  </section>
                 )
               })}
             </div>
