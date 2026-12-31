@@ -60,7 +60,7 @@ export function EscolhaDosServicos({ sem = [], elegiveis, revisando = false, onR
     ...(!sem.includes('transfer') ? rotas.filter(r => ligado('transfer', r)).map(r => r.transfers?.name || r.transfer?.name) : []),
   ].filter(Boolean))]
   return <>
-    <p className="text-[13px] leading-relaxed text-gray-600"><strong className="text-gray-900">Ligado: você seleciona o serviço para a loja e para receber pedidos.</strong> Só aparece o que a sua frota faz. O catálogo é estadual; a loja e os pedidos respeitam as cidades de atendimento que você salvou.</p>
+    <p className="text-[13px] leading-relaxed text-gray-600"><strong className="text-gray-900">Ligado: você seleciona o serviço para a loja e você recebe os pedidos do site da Turiva quando ele é compatível com seu atendimento.</strong> Só aparece o que a sua frota faz. O catálogo é estadual; a loja e os pedidos respeitam as cidades de atendimento que você salvou.</p>
     {!aguardando && !erroEstado && aptos !== null && ligados > 0 && aptos === 0 && <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-900">
       <p className="font-bold">{ligados} {ligados === 1 ? 'serviço ligado' : 'serviços ligados'} no catálogo, mas nenhum disponível na loja.</p>
       {categoriasLigadas.length > 0 && <p className="mt-1"><b>Categorias selecionadas:</b> {categoriasLigadas.join(', ')}.</p>}
