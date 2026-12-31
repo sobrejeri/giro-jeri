@@ -396,6 +396,12 @@ try{
     }
   }
   for(const [pagina,mobile,prefixo] of [[loja,true,'/loja/logo-demo'],[telaGrande,false,'']]){
+    // O seletor de destino é um modal real: simular a escolha já feita antes
+    // de interagir com os filtros das vitrines evita clicar por trás dele.
+    await pagina.addInitScript(()=>{
+      localStorage.setItem('giro_region',JSON.stringify({id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}))
+      localStorage.setItem('giro_region_manual','1')
+    })
     await conferirVitrine(pagina,prefixo+'/transfers','terra','grade',1,mobile,12)
     assert.equal(await pagina.getByRole('button',{name:/Ver todas|Ver menos|See all|See less/i}).filter({visible:true}).count(),0)
     await conferirVitrine(pagina,prefixo+'/transfers','aereo','grade',1,mobile,3)
