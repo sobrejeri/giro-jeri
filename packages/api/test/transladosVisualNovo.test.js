@@ -40,7 +40,8 @@ test('o ícone do "Translado personalizado" não encolhe até virar um ponto', (
 })
 
 test('rotas populares com as pastilhas da Lojinha', () => {
-  assert.match(transfers, /<div className="t2026-routes">/)
+  assert.match(transfers, /<section className="t2026-routes"[^>]*data-modal="terrestre">/)
+  assert.match(transfers, /<section key=\{cat\.id\} data-modal=\{cat\.modal\}[^>]*className="t2026-routes pt-3">/)
   assert.match(transfers, /<FilterChip label="Todas" ativo=\{routeOrigin === ''\}/)
 })
 
