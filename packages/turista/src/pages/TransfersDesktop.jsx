@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import { aceitaCotacao } from '../lib/lojaAberta'
 import OpcoesCotacaoTranslado, { useEnvioDaCotacao, useOpcoesCotacaoTranslado, VoltaCotacaoTranslado } from '../components/OpcoesCotacaoTranslado'
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
@@ -1033,6 +1034,7 @@ export default function TransfersDesktop() {
           </div>
         ))}
       </div>
+      <CnpjDaLoja/>
     </div>
   )
 }

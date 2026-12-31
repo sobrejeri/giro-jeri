@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -137,6 +138,7 @@ export default function Aluguel() {
                   : <div className="space-y-6">{tipos.map((x) => { const lista = livres.filter((v) => v.tipo === x); return <CarrosselDoTipo key={x + lista.map((v) => v.id).join()} tipo={x} lista={lista} cartao={cartao} /> })}</div>}
               </div>}
           </>}
+        <CnpjDaLoja/>
       </main>
     </div>
   )

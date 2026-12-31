@@ -17,6 +17,7 @@ export const COR_PADRAO = '#e35400'
 // Nome, foto e cor da última visita: a loja já abre com a cara da agência
 // enquanto os dados carregam. Quem decide qual loja é continua sendo o endereço.
 const chave = (slug) => 'loja_marca_' + slug.toLowerCase()
+const cnpjValido = (v) => typeof v === 'string' && /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(v) ? v : null
 const lerMarca = (slug) => { try { return JSON.parse(localStorage.getItem(chave(slug))) || null } catch { return null } }
 
 export function LojaProvider({ slug, children }) {
@@ -38,6 +39,8 @@ export function LojaProvider({ slug, children }) {
   const dados = useMemo(() => op.data && { ...op.data, full_name: loja.nome || op.data.full_name, store: loja, ...(rascunho?.foto ? { profile_photo_url: rascunho.foto } : {}) }, [op.data, loja, rascunho])
   const cor = COR.test(loja.color || '') ? corLegivel(loja.color) : dados ? COR_PADRAO : COR.test(guardada?.cor || '') ? guardada.cor : null
   const nome = dados?.full_name || parceiro.data?.loja_nome || guardada?.nome || parceiro.data?.name || null
+  // Só usa o documento empresarial devolvido pelo servidor. Resposta nova sem CNPJ apaga o cache antigo.
+  const cnpj = cnpjValido(parceiro.data ? parceiro.data.cnpj : guardada?.cnpj)
   const foto = dados ? dados.profile_photo_url || null : parceiro.data?.photo || guardada?.foto || null
 
   useLayoutEffect(() => { if (cor) aplicarTema(cor) }, [cor])
@@ -45,8 +48,8 @@ export function LojaProvider({ slug, children }) {
   useEffect(() => { if (nome) document.title = nome }, [nome])
   useEffect(() => {
     if (!dados || emPrevia()) return
-    try { localStorage.setItem(chave(slug), JSON.stringify({ nome, foto, cor })) } catch { /* opcional */ }
-  }, [dados, nome, foto, cor, slug])
+    try { localStorage.setItem(chave(slug), JSON.stringify({ nome, foto, cor, cnpj })) } catch { /* opcional */ }
+  }, [dados, nome, foto, cor, cnpj, slug])
 
   // Na loja a cidade é a da agência (ou a da vila). Quem chega com outra cidade
   // escolhida no site oficial, que ela não atende, veria a loja vazia.
@@ -104,7 +107,7 @@ export function LojaProvider({ slug, children }) {
 
   const erro = parceiro.error || op.error
   const valor = {
-    slug, id, dados, loja, nome, foto, cor: cor || COR_PADRAO,
+    slug, id, dados, loja, nome, foto, cnpj, cor: cor || COR_PADRAO,
     servicos,
     personalizada: loja.personalizada === true,
     pedidosNoApp: loja.pedidos_no_app === true,

@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -154,6 +155,7 @@ export default function LojaAgencia() {
             <div key={t} className="flex gap-3"><Ic size={20} className="mt-0.5 shrink-0" style={{ color: cor }} aria-hidden="true"/><div><p className="text-[14px] font-bold text-gray-900">{t}</p><p className="text-[12.5px] text-gray-500">{d}</p></div></div>)}
         </section>
       </div>
+      <CnpjDaLoja className="pt-4 pb-1"/>
       <p className="py-6 text-center text-[12px] text-gray-400">Loja criada com Turiva</p>
     </main>
 
