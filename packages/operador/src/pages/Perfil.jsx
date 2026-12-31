@@ -101,8 +101,8 @@ export default function Perfil() {
       <section className="rounded-3xl bg-[#121214] p-4 text-white" aria-label="Sua conta">
         <div className="flex items-center gap-4 p-1">
           <button type="button" onClick={() => arquivo.current?.click()} disabled={foto.isPending} aria-label={imagem ? 'Trocar foto' : 'Colocar foto'} className="relative h-[76px] w-[76px] shrink-0">
-            <span className={'grid h-full w-full place-items-center overflow-hidden rounded-2xl ' + (imagem ? 'bg-white' : admin ? 'bg-black ring-1 ring-white/20' : 'bg-white/10')}>
-              {imagem ? <img src={imagem} alt="" className="h-full w-full object-cover"/> : <span className={'text-[30px] font-bold ' + (admin ? 'font-giro' : '')}>{admin ? 'T' : (perfil.full_name || 'A').trim()[0].toUpperCase()}</span>}</span>
+            <span className={'grid h-full w-full place-items-center overflow-hidden rounded-2xl ' + (imagem ? (admin ? 'bg-white' : 'bg-transparent') : admin ? 'bg-black ring-1 ring-white/20' : 'bg-white/10')}>
+              {imagem ? <img src={imagem} alt="" className="h-full w-full object-contain"/> : <span className={'text-[30px] font-bold ' + (admin ? 'font-giro' : '')}>{admin ? 'T' : (perfil.full_name || 'A').trim()[0].toUpperCase()}</span>}</span>
             <span className="absolute -bottom-1.5 -right-1.5 grid h-8 w-8 place-items-center rounded-full bg-brand ring-[3px] ring-[#121214]">{foto.isPending ? <Loader2 size={15} className="animate-spin" aria-hidden="true"/> : <Camera size={15} aria-hidden="true"/>}</span>
           </button>
           <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label="Foto do perfil" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) foto.mutate(f) }}/>

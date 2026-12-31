@@ -6,3 +6,12 @@
 .na-loja .font-giro { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .na-loja .turiva-tours-visual2026 .t2026-header .font-giro { font-size: 18px; line-height: 1.15; letter-spacing: 0; }
 .na-loja .turiva-sidebar-brand .font-giro { font-size: 15px; letter-spacing: 0; }
+
+/* O PNG da agência é desenhado diretamente sobre a cor da loja. Não criar
+   uma moldura quadrada por sombra ou fundo artificial no logo transparente. */
+.na-loja .turiva-tours-visual2026 .t2026-header > .relative:first-child > .flex:first-child > img {
+  background: transparent;
+  object-fit: contain;
+  box-shadow: none;
+  border-radius: 0;
+}

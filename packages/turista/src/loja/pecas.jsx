@@ -4,7 +4,7 @@ import { linkCotacao } from './cotacao'
 
 export function LogoDaLoja({ tamanho = 'h-10 w-10 text-lg' }) {
   const { foto, nome } = useLoja()
-  return foto ? <img src={foto} alt="" className={tamanho + ' shrink-0 rounded-2xl bg-white object-cover'}/>
+  return foto ? <img src={foto} alt="" className={tamanho + ' shrink-0 rounded-2xl bg-transparent object-contain'}/>
     : <span aria-hidden="true" className={tamanho + ' grid shrink-0 place-items-center rounded-2xl bg-white font-extrabold text-brand'}>{nome?.[0] || ''}</span>
 }
 

@@ -40,7 +40,7 @@ const limpo = (v) => String(v ?? '').replaceAll('→', '›').replace(/[^\n\x20-
 // Reduz a imagem antes de embutir no PDF. O logo é desenhado com 22mm de lado;
 // embutir a foto original (o perfil aceita até 2 MB) inflava o PDF em vários MB
 // e a API recusava o envio com "request entity too large". 256px cobre 22mm com
-// folga até em impressão. JPEG sobre fundo branco (JPEG não tem transparência).
+// folga até em impressão. PNG/WebP mantêm a transparência do logo no PDF.
 async function downscaleDataUrl(dataUrl, maxPx = 256) {
   return new Promise((resolve) => {
     try {
@@ -53,10 +53,10 @@ async function downscaleDataUrl(dataUrl, maxPx = 256) {
           const canvas = document.createElement('canvas')
           canvas.width = w; canvas.height = h
           const ctx = canvas.getContext('2d')
-          ctx.fillStyle = '#ffffff'
-          ctx.fillRect(0, 0, w, h)
+          const tipo = /^data:image\/(png|webp)/i.test(dataUrl) ? 'image/png' : 'image/jpeg'
+          if (tipo === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h) }
           ctx.drawImage(img, 0, 0, w, h)
-          resolve(canvas.toDataURL('image/jpeg', 0.82))
+          resolve(canvas.toDataURL(tipo, 0.82))
         } catch { resolve(null) }
       }
       img.onerror = () => resolve(null)
@@ -356,7 +356,7 @@ function desenharLogo(doc, imagem, nome, x, y, lado, BRAND) {
       doc.saveGraphicsState()
       doc.roundedRect(x, y, lado, lado, 3.2, 3.2, null)
       doc.clip(); doc.discardPath()
-      // Formato vem do próprio data URI: o logo é reduzido para JPEG, mas um
+      // Formato vem do próprio data URI: JPEG ou PNG transparente; um
       // PNG ainda pode chegar aqui (ex.: se a redução falhar).
       doc.addImage(imagem, /^data:image\/jpe?g/i.test(imagem) ? 'JPEG' : /^data:image\/webp/i.test(imagem) ? 'WEBP' : 'PNG', x, y, lado, lado)
       doc.restoreGraphicsState()

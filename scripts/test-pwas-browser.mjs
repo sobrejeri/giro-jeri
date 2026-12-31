@@ -9,13 +9,30 @@ import {chromium, devices} from '@playwright/test'
 import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
 let motoristaDisponivel = true
+let logoEnviado = null
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
 const tipos = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpeg':'image/jpeg'}
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'), parts=url.pathname.split('/').filter(Boolean), perfil=parts.shift()
   function json(data,status=200){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+  if(url.pathname==='/teste-imagem-logo.js'){
+    res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(readFileSync(resolve('packages/operador/src/components/loja/imagem.js')))
+  }
   if(perfil==='api'){
+    if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado})
+    if(url.pathname==='/api/operator/ag/public')return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true}},store_services:[]})
+    if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
+    if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
+    if(url.pathname==='/api/operator/store')return json({available:true,conta_agencia:true,slug:null,store:{active:true,personalizada:true,ocultar:[],tour_ids:[],destaque_ids:[],whatsapp:'88900000000',color:'#15803d',bio:'Agência fictícia'},catalog:[],por_servicos:true})
+    if(url.pathname==='/api/operator/profile')return json({...perfis.agencia,profile_photo_url:logoEnviado,phone:'88900000000'})
+    if(url.pathname==='/api/auth/me/photo' && req.method==='POST'){
+      let body='';for await(const c of req)body+=c
+      logoEnviado=JSON.parse(body).photo_data
+      return json({url:logoEnviado})
+    }
+    if(url.pathname==='/api/operator/catalogo')return json({available:false})
+    if(url.pathname==='/api/operator/services')return json({services:[]})
     if(url.pathname==='/api/os/demo-os')return json({
       booking:{booking_code:'DEMO-OS',service_type:'transfer',service_name:'Transfer Fictício',service_date:'2027-02-10',service_time:'09:00',people_count:2,total_amount:800,saldo:{sinal_centavos:12000,saldo_centavos:68000,saldo_recebido:false}},
       operador:{name:'Cooperativa Horizonte',user_type:'operator',cnpj:'12.345.678/0001-95',address:'Rua Exemplo, 15'},assignment:{driver_name:'Motorista Fictício'},vehicles:[],pdf_no_servidor:true})
@@ -48,7 +65,17 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname.endsWith('/pending')||url.pathname.endsWith('/executores'))return json([])
     return json({aberto:false,login_codigo:false})
   }
-  if(!PERFIS_PWA[perfil]){res.writeHead(404);return res.end()}
+  if(!PERFIS_PWA[perfil]){
+    // O build do turista já foi feito no mesmo workflow; serve a loja real.
+    const dir=resolve('packages/turista/dist'), arq=resolve(dir,url.pathname.slice(1))
+    if(arq.startsWith(dir+'/') && existsSync(arq)&&statSync(arq).isFile()){
+      res.writeHead(200,{'Content-Type':tipos[extname(arq)]||'application/octet-stream','Cache-Control':'no-store'});return res.end(readFileSync(arq))
+    }
+    if(perfil==='loja' && existsSync(resolve(dir,'index.html'))){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(resolve(dir,'index.html')))
+    }
+    res.writeHead(404);return res.end()
+  }
   const dir=resolve(`packages/operador/dist-${perfil}`), arquivo=resolve(dir,parts.join('/')||'index.html')
   if(arquivo.startsWith(dir+'/') && existsSync(arquivo)&&statSync(arquivo).isFile()){
     res.writeHead(200,{'Content-Type':tipos[extname(arquivo)]||'application/octet-stream','Cache-Control':'no-store'});return res.end(readFileSync(arquivo))
@@ -118,6 +145,46 @@ try{
   console.log('Motorista: fila, disponibilidade e link da sua chamada no próprio PWA OK')
   await page.goto(`${base}/motorista/reservas?pedido=teste`); await page.waitForURL('**/motorista/dashboard*'); assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'/motorista/manifest.webmanifest')
   await abrir('agencia');await login('11111111111');await page.waitForURL('**/agencia/dashboard');assert.equal(await page.evaluate(()=>localStorage.getItem('giro_coop_agencia_token')),'token-agencia')
+  // Upload real da tela Minha loja, com backend fictício: arquivo PNG retangular
+  // e transparente não pode sair como JPEG nem ter fundo/enchimento branco.
+  const caixaAntes = page.getByRole('dialog',{name:/Abrir o caixa de hoje/})
+  await caixaAntes.waitFor({timeout:3000}).catch(()=>{})
+  if(await caixaAntes.isVisible()) await caixaAntes.getByRole('button',{name:'Agora não'}).click()
+  await page.goto(`${base}/agencia/loja`)
+  await page.getByText('Sua marca',{exact:true}).waitFor()
+  const dataPng=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=120;c.height=70
+    const ctx=c.getContext('2d');ctx.fillStyle='#d22';ctx.fillRect(35,20,50,30)
+    return c.toDataURL('image/png')
+  })
+  await page.locator('input[type=file]').first().setInputFiles({name:'logo-transparente.png',mimeType:'image/png',buffer:Buffer.from(dataPng.split(',')[1],'base64')})
+  const escolherLogo=page.getByRole('dialog',{name:'Como mostrar o logo?'})
+  await escolherLogo.waitFor()
+  const pixels=await page.evaluate(async()=>{
+    const mod=await import('/teste-imagem-logo.js')
+    const c=document.createElement('canvas');c.width=120;c.height=70;const g=c.getContext('2d');g.fillStyle='#d22';g.fillRect(35,20,50,30)
+    const read=async data=>{const i=new Image();i.src=data;await i.decode();const test=document.createElement('canvas');test.width=i.width;test.height=i.height;const cg=test.getContext('2d');cg.drawImage(i,0,0);return {corner:cg.getImageData(0,0,1,1).data[3],center:cg.getImageData(i.width/2,i.height/2,1,1).data[3],formato:data.split(';')[0]}}
+    const file=async tipo=>new File([await new Promise(r=>c.toBlob(r,tipo))],'logo',{type:''})
+    const png=await mod.quadrar(await file('image/png'),800), jpeg=await mod.quadrar(await file('image/jpeg'),800)
+    const webp=await mod.quadrar(await file('image/webp'),800)
+    // PNG com muitos detalhes: redução mantém o PNG e cabe em 2 MB.
+    c.width=c.height=800;const noisy=c.getContext('2d');const im=noisy.createImageData(800,800)
+    let n=123;for(let i=0;i<im.data.length;i++){n^=n<<13;n^=n>>>17;n^=n<<5;im.data[i]=n&255}noisy.putImageData(im,0,0)
+    const grande=await mod.quadrar(await file('image/png'),800)
+    return {cheio:await read(png.cheio),inteiro:await read(png.inteiro),jpeg:await read(jpeg.inteiro),webp:await read(webp.inteiro),grande:{tipo:grande.cheio.split(';')[0],bytes:Math.floor(grande.cheio.split(',')[1].length*3/4)}}
+  })
+  for(const k of ['cheio','inteiro','webp']){assert.equal(pixels[k].corner,0);assert.equal(pixels[k].center,255)}
+  assert.equal(pixels.cheio.formato,'data:image/png');assert.equal(pixels.inteiro.formato,'data:image/png')
+  assert.equal(pixels.jpeg.formato,'data:image/jpeg');assert.equal(pixels.jpeg.corner,255)
+  assert.equal(pixels.grande.tipo,'data:image/png');assert.ok(pixels.grande.bytes<=2*1024*1024+2)
+  await escolherLogo.getByRole('button',{name:'Imagem inteira'}).click()
+  await page.getByAltText('Logo atual').waitFor()
+  assert.ok(logoEnviado.startsWith('data:image/png;base64,'))
+  const alpha=await page.getByAltText('Logo atual').evaluate(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,1,1).data[3]})
+  assert.equal(alpha,0)
+  assert.equal(await page.getByAltText('Logo atual').evaluate(i=>getComputedStyle(i.parentElement).backgroundColor),'rgb(21, 128, 61)')
+  console.log('Logo da agência: PNG/WebP alfa, JPEG opaco, limite de 2 MB e upload Minha loja OK')
+  await page.goto(`${base}/agencia/dashboard`)
   // Trocar entre URLs mantém as três sessões e os caminhos internos.
   const keys=await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`)));assert.deepEqual(keys,['token-agencia','token-vendas','token-motorista'])
   const lembrete = page.getByRole('dialog',{name:/Abrir o caixa de hoje/})
@@ -134,5 +201,16 @@ try{
   await page.getByRole('button',{name:'Baixar PDF'}).click()
   await pdfResposta
   console.log('OS pública no iPhone: identidade do prestador, CNPJ, link PDF e sem marca da plataforma OK')
+  const visita=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'block'})
+  await visita.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort())
+  const loja=await visita.newPage()
+  await loja.goto(`${base}/loja/logo-demo/passeios`)
+  const logoPublico=loja.locator('.t2026-header img').first()
+  await logoPublico.waitFor({timeout:15000})
+  const visualLogo=await logoPublico.evaluate(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);const css=getComputedStyle(i);return {a:g.getImageData(0,0,1,1).data[3],fundo:css.backgroundColor,sombra:css.boxShadow,ajuste:css.objectFit}})
+  assert.deepEqual(visualLogo,{a:0,fundo:'rgba(0, 0, 0, 0)',sombra:'none',ajuste:'contain'})
+  await visita.close()
+  console.log('Loja pública: PNG enviado mantém alfa sobre o cabeçalho verde, sem fundo nem moldura')
+
 
 }finally{await browser.close();await new Promise(r=>server.close(r))}
