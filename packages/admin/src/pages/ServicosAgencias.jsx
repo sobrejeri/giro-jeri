@@ -1,3 +1,4 @@
+import { duracaoCurta } from '../../../shared/duracao.mjs'
 import { useState } from 'react'
 import { useQueries, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, X, Store, Clock, MapPin, Pencil } from 'lucide-react'
@@ -77,7 +78,7 @@ export default function ServicosAgencias() {
             <p className="text-xs font-semibold text-gray-500">{TIPO[s.tipo] || TIPO.passeio} · {s.agency?.full_name || 'Agência'}</p>
             <h2 className="font-bold text-gray-100">{s.name}</h2>
             <p className="mt-0.5 text-sm text-gray-400">{s.short_description}</p>
-            <p className="mt-1 text-xs text-gray-500">{s.tipo === 'veiculo' ? 'Só nos serviços da agência' : s.quote_only ? 'Sob cotação' : s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sem preço'}{s.duration_hours ? ' · ' + String(s.duration_hours).replace('.', ',') + ' h' : ''} · <Clock size={11} className="inline" aria-hidden="true"/> {new Date(s.created_at).toLocaleDateString('pt-BR')}</p>
+            <p className="mt-1 text-xs text-gray-500">{s.tipo === 'veiculo' ? 'Só nos serviços da agência' : s.quote_only ? 'Sob cotação' : s.price_from ? 'a partir de ' + brl(s.price_from) : 'Sem preço'}{duracaoCurta(s.duration_hours) ? ' · ' + duracaoCurta(s.duration_hours) : ''} · <Clock size={11} className="inline" aria-hidden="true"/> {new Date(s.created_at).toLocaleDateString('pt-BR')}</p>
           </div>
         </div>
         {(s.precos?.length > 0 || s.preco_pessoa) && <ul className="space-y-0.5 border-t border-gray-800 px-4 py-2 text-sm text-gray-400">

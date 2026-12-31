@@ -1,3 +1,4 @@
+import DuracaoInput from '../../../shared/DuracaoInput.jsx'
 import { firstVehicleMatrixBody, usesFirstVehicleMatrix } from '../lib/jijocaFirstVehicleMatrix.js'
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -1744,11 +1745,9 @@ export default function Catalogo() {
 
             <LocaisExibicao valor={form.display_region_ids} padrao={categorias.filter(c=>(form.category_ids||[]).includes(c.id)).flatMap(c=>c.region_ids||[])} onChange={v=>setForm(f=>({...f,display_region_ids:v}))}/>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-400 mb-1.5">Duração</label>
-                <HoraMinInput value={form.duration_hours ?? ''}
-                  onChange={(v) => setForm({ ...form, duration_hours: v })} placeholderHoras="2" />
-              </div>
+              <DuracaoInput value={form.duration_hours ?? ''} maxHoras={999}
+                onChange={v => setForm(f => ({ ...f, duration_hours: v }))} labelClass="text-xs font-medium text-gray-400 mb-1.5"
+                className="w-full bg-[#1a1a2e] border border-gray-700 rounded-lg px-2 py-2 text-sm text-gray-200 focus:outline-none focus:border-brand" />
               <Input label="Capacidade máx." type="number" min={1}
                 value={form.max_people || ''} onChange={(e) => setForm({ ...form, max_people: e.target.value })} />
             </div>
