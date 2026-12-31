@@ -49,11 +49,25 @@ export function Fileira({ titulo, total, todos, larga = false, children }) {
 }
 
 /** Na montagem da loja: passeios e translados, com as duas abas. A frota é a etapa anterior. */
-export function EscolhaDosServicos({ sem = [] }) {
+export function EscolhaDosServicos({ sem = [], elegiveis, revisando = false, onReverRegioes }) {
   const abas = [['passeios', 'Passeios', Compass, 'tour'], ['rotas', 'Translados', RouteIcon, 'transfer']].filter((a) => !sem.includes(a[3]))
-  const [secao, setSecao] = useState(abas[0]?.[0] || 'passeios'), { contagem, carregando } = useServicosLigados({ porEstado: true })
+  const [secao, setSecao] = useState(abas[0]?.[0] || 'passeios'), { contagem, carregando, erroEstado, atualizandoEstado, passeios, rotas, ligado } = useServicosLigados({ porEstado: true })
+  const aguardando = carregando || atualizandoEstado || revisando
+  const ligados = abas.reduce((n, [k]) => n + contagem[k][0], 0)
+  const aptos = elegiveis ? abas.reduce((n, [k]) => n + (elegiveis[k] || 0), 0) : null
+  const categoriasLigadas = [...new Set([
+    ...(!sem.includes('tour') ? passeios.filter(t => ligado('tour', t)).map(t => t.categories?.name) : []),
+    ...(!sem.includes('transfer') ? rotas.filter(r => ligado('transfer', r)).map(r => r.transfers?.name || r.transfer?.name) : []),
+  ].filter(Boolean))]
   return <>
-    <p className="text-[13px] leading-relaxed text-gray-600"><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva.</strong> Só aparece o que a sua frota faz.</p>
+    <p className="text-[13px] leading-relaxed text-gray-600"><strong className="text-gray-900">Ligado: você seleciona o serviço para a loja e você recebe os pedidos do site da Turiva quando ele é compatível com seu atendimento.</strong> Só aparece o que a sua frota faz. O catálogo é estadual; a loja e os pedidos respeitam as cidades de atendimento que você salvou.</p>
+    {!aguardando && !erroEstado && aptos !== null && ligados > 0 && aptos === 0 && <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-900">
+      <p className="font-bold">{ligados} {ligados === 1 ? 'serviço ligado' : 'serviços ligados'} no catálogo, mas nenhum disponível na loja.</p>
+      {categoriasLigadas.length > 0 && <p className="mt-1"><b>Categorias selecionadas:</b> {categoriasLigadas.join(', ')}.</p>}
+      <p className="mt-1">Confira se as cidades da categoria dos serviços estão marcadas em Regiões de atendimento e se a frota e o plano permitem atendê-los. Você não precisa ativar passeios se trabalha apenas com translados.</p>
+      {onReverRegioes && <button type="button" onClick={onReverRegioes} className="mt-2 rounded-lg border border-amber-300 bg-white px-3 py-2 font-bold">Revisar cidades de atendimento</button>}
+    </div>}
+    {!aguardando && !erroEstado && aptos !== null && aptos > 0 && <p className="mt-2 text-xs font-semibold text-emerald-700">{aptos} {aptos === 1 ? 'serviço disponível' : 'serviços disponíveis'} na loja.</p>}
     <div className={'mt-3 grid gap-2 ' + (abas.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>{abas.map(([k, rot, Ic]) => <button key={k} type="button" aria-pressed={secao === k} onClick={() => setSecao(k)}
       className={'flex h-12 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold ' + (secao === k ? 'bg-[#121214] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200')}>
       <Ic size={17} aria-hidden="true" className={secao === k ? 'text-brand' : 'text-gray-500'}/>{rot}<span className={'ml-auto text-[12px] tabular-nums ' + (secao === k ? 'text-white/60' : 'text-gray-500')}>{carregando ? '' : `${contagem[k][0]} de ${contagem[k][1]}`}</span></button>)}</div>

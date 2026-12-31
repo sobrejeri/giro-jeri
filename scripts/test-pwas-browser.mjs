@@ -10,6 +10,10 @@ import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
 let motoristaDisponivel = true
 let logoEnviado = null
+let montarSomenteTranslados = false
+let cidadesSalvas = ['prea']
+let servicosConferidos = false
+const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
 const tipos = {'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpeg':'image/jpeg'}
@@ -24,6 +28,18 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/operator/ag/public')return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true}},store_services:[]})
     if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
     if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
+    if(montarSomenteTranslados && url.pathname==='/api/operator/store'){
+      const store={active:false,personalizada:true,ocultar:[],whatsapp:'5588999990000',color:'#15803d',bio:'Agência fictícia',frota_conferida:true,servicos_conferidos:servicosConferidos,servicos_bloqueados:['rental']}
+      if(req.method==='PUT'){let body='';for await(const c of req)body+=c;const dados=JSON.parse(body);if(dados.servicos_conferidos)servicosConferidos=true;return json({store:{...store,...dados}})}
+      return json({available:true,conta_agencia:true,slug:'logo-demo',cover_url:'/capa-demo.png',store,catalog:[],rotas_na_loja:cidadesSalvas.includes('jeri')?1:0,por_servicos:true,em_ordem:true})
+    }
+    if(montarSomenteTranslados && url.pathname==='/api/regions/mine'){
+      if(req.method==='PUT'){let body='';for await(const c of req)body+=c;cidadesSalvas=JSON.parse(body).region_ids;return json({ok:true})}
+      return json({minhas:cidadesSalvas,regioes:[{id:'prea',name:'Praia do Preá',state:'Ceará',is_active:true,ativavel:true},{id:'jeri',name:'Jericoacoara',state:'Ceará',is_active:true,ativavel:true}]})
+    }
+    if(montarSomenteTranslados && url.pathname==='/api/catalog/state-services')return json({estados:['Ceará'],passeios:[],rotas:[rotaDemo],veiculos:[{id:'hilux',name:'Hilux',modal:'terrestre',is_active:true,is_transport:true,is_transfer_allowed:true}]})
+    if(montarSomenteTranslados && url.pathname==='/api/operator/preferences')return json([{entity_type:'transfer',entity_id:'rota-demo',is_active:true}])
+    if(montarSomenteTranslados && url.pathname==='/api/operator/fleet-config')return json({modais:[{id:'terra',slug:'terrestre',liberado:true}]})
     if(url.pathname==='/api/operator/store')return json({available:true,conta_agencia:true,slug:null,store:{active:true,personalizada:true,ocultar:[],tour_ids:[],destaque_ids:[],whatsapp:'88900000000',color:'#15803d',bio:'Agência fictícia'},catalog:[],por_servicos:true})
     if(url.pathname==='/api/operator/profile')return json({...perfis.agencia,profile_photo_url:logoEnviado,phone:'88900000000'})
     if(url.pathname==='/api/auth/me/photo' && req.method==='POST'){
@@ -184,6 +200,25 @@ try{
   assert.equal(alpha,0)
   assert.equal(await page.getByAltText('Logo atual').evaluate(i=>getComputedStyle(i.parentElement).backgroundColor),'rgb(21, 128, 61)')
   console.log('Logo da agência: PNG/WebP alfa, JPEG opaco, limite de 2 MB e upload Minha loja OK')
+  // Catálogo estadual tem transfer ligado, mas só o município da categoria torna
+  // a rota elegível. A agência corrige o cadastro sem precisar ligar passeios.
+  montarSomenteTranslados=true
+  await page.goto(`${base}/agencia/loja`)
+  await page.getByText('1 serviço ligado no catálogo, mas nenhum disponível na loja.',{exact:true}).waitFor()
+  await page.getByText('Categorias selecionadas: Transfer Jericoacoara.',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Salvar e continuar',exact:true}).isDisabled(),true)
+  await page.getByRole('button',{name:'Revisar cidades de atendimento'}).click()
+  await page.getByRole('textbox',{name:'Buscar cidade ou praia'}).fill('Jericoacoara')
+  await page.getByRole('checkbox',{name:'Jericoacoara'}).click()
+  await page.getByRole('button',{name:'Salvar regiões'}).click()
+  await page.getByRole('button',{name:'Salvar e continuar',exact:true}).click()
+  await page.getByText('1 serviço disponível na loja.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Salvar e continuar',exact:true}).click()
+  await page.getByRole('button',{name:'Ligar loja',exact:true}).waitFor()
+  assert.equal(servicosConferidos,true)
+  montarSomenteTranslados=false
+  console.log('Montagem da loja: translado ligado fora das cidades informa o motivo; seleção correta libera a loja sem passeio')
+
   await page.goto(`${base}/agencia/dashboard`)
   // Trocar entre URLs mantém as três sessões e os caminhos internos.
   const keys=await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`)));assert.deepEqual(keys,['token-agencia','token-vendas','token-motorista'])
