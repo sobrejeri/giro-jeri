@@ -17,7 +17,7 @@ export default function ApresentacaoDaLoja() {
         <div className="min-w-0 flex-1">
           {/* No celular, o topo da tela já mostra o logo e o nome. */}
           <div className="hidden items-center gap-2.5 lg:flex">
-            {foto && <img src={foto} alt="" className="h-11 w-11 shrink-0 rounded-xl border-2 border-white/80 bg-white object-cover lg:h-14 lg:w-14" />}
+            {foto && <img src={foto} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-transparent object-contain lg:h-14 lg:w-14" />}
             <p className="min-w-0 text-[20px] font-extrabold leading-tight lg:text-[30px]"><span className="line-clamp-2 break-words">{nome}</span></p>
             <VerifiedBadge tipo="agencia" size={19} />
           </div>

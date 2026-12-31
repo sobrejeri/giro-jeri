@@ -87,6 +87,8 @@ jobs:
           for perfil in agencia vendas motorista; do
             VITE_TURIVA_PWA="$perfil" npm run build --workspace=packages/operador
           done
+          # A prévia usa a loja real na raiz do domínio, como em produção.
+          npm run build --workspace=packages/turista
           node scripts/validar-pwas.mjs
           node scripts/test-pwas-browser.mjs
 

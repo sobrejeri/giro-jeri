@@ -217,12 +217,12 @@ export default function MinhaLoja() {
   const dicaCapa = personalizada ? 'É o banner da loja e a imagem do link no WhatsApp.' : 'Aparece no topo da loja.'
   const camposMarca = <>
     <div className="flex items-center gap-4">
-      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-gray-200 text-3xl font-extrabold text-white" style={{ background: perfil?.profile_photo_url ? '#fff' : cor }}>
-        {perfil?.profile_photo_url ? <img src={perfil.profile_photo_url} alt="Logo atual" className="h-full w-full object-cover"/> : (form.nome || perfil?.full_name || '?')[0]}</span>
+      <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-gray-200 text-3xl font-extrabold text-white" style={{ background: cor }}>
+        {perfil?.profile_photo_url ? <img src={perfil.profile_photo_url} alt="Logo atual" className="h-full w-full object-contain"/> : (form.nome || perfil?.full_name || '?')[0]}</span>
       <div className="min-w-0 flex-1"><label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 px-4 text-sm font-bold text-gray-800 focus-within:ring-2 focus-within:ring-brand/40">
         {enviarLogo.isPending ? <Loader2 size={16} className="animate-spin"/> : <Camera size={16} aria-hidden="true"/>}{perfil?.profile_photo_url ? 'Trocar logo' : 'Enviar logo'}
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={trocarLogo} disabled={enviarLogo.isPending} className="sr-only"/></label>
-        <p className="mt-1.5 text-xs text-gray-500">É também a foto do seu perfil na Turiva.</p></div>
+        <p className="mt-1.5 text-xs text-gray-500">É também a foto do seu perfil na Turiva. PNG e WebP transparentes mantêm o fundo original.</p></div>
     </div>
     {completo && <Texto rotulo="Nome da loja" valor={form.nome} onChange={v => set('nome', v)} max={60} placeholder={perfil?.full_name || ''} dica="Vazio, aparece o nome do seu cadastro."/>}
   </>
@@ -402,7 +402,7 @@ export default function MinhaLoja() {
     {logo && <div role="dialog" aria-modal="true" aria-labelledby="titulo-logo" className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center"><div className="w-full rounded-t-3xl bg-white p-5 sm:max-w-md sm:rounded-3xl">
       <h2 id="titulo-logo" className="text-lg font-bold text-gray-900">Como mostrar o logo?</h2><p className="text-sm text-gray-500">A sua imagem não é quadrada. Toque na que ficou melhor.</p>
       <div className="mt-4 grid grid-cols-2 gap-3">{[['inteiro', 'Imagem inteira'], ['cheio', 'Preencher']].map(([k, nome]) => <button key={k} type="button" disabled={enviarLogo.isPending} onClick={() => enviarLogo.mutate(logo[k])} className="rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 disabled:opacity-50">
-        <img src={logo[k]} alt="" className="aspect-square w-full rounded-xl border border-gray-100"/><span className="mt-2 block">{nome}</span></button>)}</div>
+        <img src={logo[k]} alt="" className="aspect-square w-full rounded-xl border border-gray-100 object-contain" style={{ background: cor }}/><span className="mt-2 block">{nome}</span></button>)}</div>
       <button type="button" onClick={() => setLogo(null)} className="mt-4 h-11 w-full rounded-xl bg-gray-100 text-sm font-bold text-gray-700">{enviarLogo.isPending ? 'Enviando…' : 'Cancelar'}</button></div></div>}
     {aviso && <div role={aviso.ok ? 'status' : 'alert'} className="fixed inset-x-4 top-20 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-2xl bg-[#121214] px-4 py-3 text-sm font-semibold text-white shadow-xl">
       {aviso.ok ? <CheckCircle2 size={18} className="shrink-0 text-emerald-400" aria-hidden="true"/> : <X size={18} className="shrink-0 text-red-400" aria-hidden="true"/>}<span className="min-w-0 flex-1">{aviso.texto}</span>
