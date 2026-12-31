@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, MinusCircle, ArrowRight, Moon, Pencil } from 'lucide-react'
+import { Compass, Route as RouteIcon, Car, Clock, Users, MessageCircle, MinusCircle, ArrowRight, Moon, Pencil, MapPin, Search } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useServicosLigados } from '../../lib/servicosLigados'
 import { PageSpinner } from '../ui/Spinner'
@@ -10,6 +10,7 @@ import PrecosDoServico from './PrecosDoServico'
 import { sinalDoServico } from './SinalDoServico'
 import { textoPct } from '../../lib/sinalLoja'
 import { duracao } from '../../lib/duracao'
+import { filtrarCatalogoPorCidade } from '../../lib/configuracaoCatalogo'
 
 // O catálogo da Turiva em carrosséis por categoria: passeios, translados ou veículos
 // (`secao`). É AQUI que se decide o que aparece na loja e no perfil da agência, e
@@ -76,9 +77,10 @@ export function EscolhaDosServicos({ sem = [], elegiveis, revisando = false, onR
   </>
 }
 
-export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrota = false, linkGeral = true, onPronto }) {
+export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrota = false, linkGeral = true, onPronto, cidadesFiltro }) {
   const qc = useQueryClient()
   const secao = somenteFrota ? 'veiculos' : pedida
+  const [cidadeSelecionada, setCidadeSelecionada] = useState(''), [busca, setBusca] = useState('')
   const [erro, setErro] = useState(null)
   const [abertos, setAbertos] = useState({})
   const [locaisDe,setLocaisDe]=useState(null)
@@ -109,6 +111,14 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
   if (carregando || atualizandoEstado) return <PageSpinner />
   if (erroEstado) return <div className="rounded-xl bg-red-50 p-4"><p role="alert" className="text-sm font-semibold text-red-700">Não foi possível carregar os serviços disponíveis.</p><button type="button" onClick={recarregarEstado} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>
 
+  const temFiltro = !somenteFrota && secao !== 'veiculos' && Array.isArray(cidadesFiltro)
+  const cidades = temFiltro ? cidadesFiltro.filter(c => c.ativavel !== false).slice().sort((a,b) => a.name.localeCompare(b.name, 'pt-BR') || (a.state || '').localeCompare(b.state || '', 'pt-BR')) : []
+  const cidade = temFiltro && cidades.some(c => c.id === cidadeSelecionada) ? cidadeSelecionada : ''
+  const termo = temFiltro ? busca : ''
+  const filtrar = itens => filtrarCatalogoPorCidade(itens, cidade, termo)
+  const passeiosVisiveis = filtrar(passeios), rotasVisiveis = filtrar(rotas)
+  const totalVisiveis = secao === 'passeios' ? passeiosVisiveis.length : rotasVisiveis.length
+  const filtroAplicado = !!(cidade || termo.trim())
   const categoriaInteira = (tipo, itens) => { const faltam = itens.filter((x) => !bloqueado(x) && !ligado(tipo, x))
     return faltam.length > 1 ? () => mut.mutate({ tipo, ids: faltam.map((x) => x.id), ligar: true }) : null }
   // O servidor já aceita preço da agência no que está sob cotação?
@@ -119,13 +129,23 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
     <div className={somenteFrota ? "" : "px-4 sm:px-0"}>
       {somenteFrota && <p className="rounded-xl bg-orange-50 p-3 text-sm text-gray-700"><strong>Comece pelo que a sua agência tem.</strong> Ligue cada modalidade em que você trabalha e marque os veículos e serviços opcionais. Na próxima etapa só aparecem os passeios e translados que essa frota faz.</p>}
       {soFixos && secao !== 'veiculos' && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900">No plano Essencial a loja só mostra serviços de valor fixo. Os sob cotação fazem parte do Completo{precos ? ', mas entram na loja quando você define o seu preço' : ''}.</p>}
+      {temFiltro && <div className="mt-3 rounded-2xl border border-gray-200 bg-white p-3" aria-label="Filtros do catálogo">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 basis-44 text-xs font-semibold text-gray-700"><span className="mb-1 flex items-center gap-1.5"><MapPin size={14} className="text-brand" aria-hidden="true"/>Filtrar por cidade</span>
+            <select value={cidade} onChange={e => setCidadeSelecionada(e.target.value)} className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-gray-900"><option value="">Todas as cidades</option>{cidades.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? ' — ' + c.state : ''}</option>)}</select></label>
+          <label className="min-w-0 flex-1 basis-44 text-xs font-semibold text-gray-700"><span className="mb-1 flex items-center gap-1.5"><Search size={14} className="text-brand" aria-hidden="true"/>Buscar serviço</span>
+            <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder={secao === 'rotas' ? 'Origem ou destino' : 'Nome do passeio'} className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-gray-900"/></label>
+          {filtroAplicado && <button type="button" onClick={() => { setCidadeSelecionada(''); setBusca('') }} className="h-10 shrink-0 rounded-lg border border-gray-200 px-3 text-xs font-bold">Limpar filtros</button>}
+        </div>
+        <p className="mt-2 text-xs text-gray-500" role="status">{totalVisiveis} {totalVisiveis === 1 ? 'serviço encontrado' : 'serviços encontrados'}. {cidade ? 'Locais de exibição configurados para esta cidade; não altera o atendimento.' : 'Catálogo dos seus estados. Selecione uma cidade de atendimento para refinar.'}</p>
+      </div>}
       {erro && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{erro}</p>}
     </div>
 
     {secao === 'passeios' && <section aria-label="Passeios" className="mt-2">
-      <ForaDaFrota itens={foraDaFrota.passeios} tipo="passeio" veiculos={veiculos}/>
-      {!passeios.length && <Vazio Ic={Compass} texto="Nenhum passeio para as cidades, as modalidades e os veículos da sua agência." />}
-      {agrupar(passeios, (t) => t.categories?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((t) => ligado('tour', t)).length}/${itens.length}`} todos={categoriaInteira('tour', itens)}>
+      <ForaDaFrota itens={filtrar(foraDaFrota.passeios)} tipo="passeio" veiculos={veiculos}/>
+      {!passeiosVisiveis.length && <Vazio Ic={Compass} texto={filtroAplicado ? "Nenhum passeio corresponde aos filtros. Limpe os filtros para ver todo o catálogo." : "Nenhum passeio para as cidades, as modalidades e os veículos da sua agência."} />}
+      {agrupar(passeiosVisiveis, (t) => t.categories?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cidade + ":" + cat} titulo={cat} total={`${itens.filter((t) => ligado('tour', t)).length}/${itens.length}`} todos={categoriaInteira('tour', itens)}>
         {itens.map((t) => { const on = ligado('tour', t); const d = duracao(t.duration_hours)
           return <article key={t.id} className={`flex w-[164px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white transition-opacity ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
             <div className="relative aspect-[4/3] shrink-0 overflow-hidden bg-gradient-to-br from-orange-300 to-amber-200">{t.cover_image_url ? <img src={t.cover_image_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-white/70"><Compass size={26} /></div>}</div>
@@ -138,9 +158,9 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
     </section>}
 
     {secao === 'rotas' && <section aria-label="Translados" className="mt-2">
-      <ForaDaFrota itens={foraDaFrota.rotas} tipo="translado" veiculos={veiculos}/>
-      {!rotas.length && <Vazio Ic={ArrowRight} texto="Nenhum translado para as cidades, as modalidades e os veículos da sua agência." />}
-      {agrupar(rotas, (r) => r.transfers?.name || r.transfer?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cat} titulo={cat} total={`${itens.filter((r) => ligado('transfer', r)).length}/${itens.length}`} todos={categoriaInteira('transfer', itens)}>
+      <ForaDaFrota itens={filtrar(foraDaFrota.rotas)} tipo="translado" veiculos={veiculos}/>
+      {!rotasVisiveis.length && <Vazio Ic={ArrowRight} texto={filtroAplicado ? "Nenhum translado corresponde aos filtros. Limpe os filtros para ver todo o catálogo." : "Nenhum translado para as cidades, as modalidades e os veículos da sua agência."} />}
+      {agrupar(rotasVisiveis, (r) => r.transfers?.name || r.transfer?.name || 'Sem categoria').map(([cat, itens]) => <Fileira key={cidade + ":" + cat} titulo={cat} total={`${itens.filter((r) => ligado('transfer', r)).length}/${itens.length}`} todos={categoriaInteira('transfer', itens)}>
         {itens.map((r) => { const on = ligado('transfer', r)
           return <article key={r.id} className={`flex w-[200px] shrink-0 snap-start flex-col rounded-2xl border bg-white p-3 transition-opacity ${on ? 'border-gray-200' : 'border-gray-200 opacity-55'}`}>
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-teal-50 text-teal-600"><RouteIcon size={18} aria-hidden="true" /></span>

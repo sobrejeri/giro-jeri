@@ -18,6 +18,7 @@ let montarSomenteTranslados = false
 let cidadesSalvas = ['prea']
 let servicosConferidos = false
 let locaisPersonalizados = null
+let testarFiltroCatalogo = false
 const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
@@ -62,7 +63,7 @@ const server=http.createServer(async(req,res)=>{
       logoEnviado=JSON.parse(body).photo_data
       return json({url:logoEnviado})
     }
-    if(url.pathname==='/api/operator/catalogo')return json({available:false})
+    if(url.pathname==='/api/operator/catalogo')return json(testarFiltroCatalogo?{available:true,conta_agencia:true,personalizada:true,passeios:[],rotas:[],veiculos:[],temporadas:[],cupons:[],dias_fechados:[]}: {available:false})
     if(url.pathname==='/api/operator/services')return json({services:[]})
     if(url.pathname==='/api/os/demo-os')return json({
       booking:{booking_code:'DEMO-OS',service_type:'transfer',service_name:'Transfer Fictício',service_date:'2027-02-10',service_time:'09:00',people_count:2,total_amount:800,saldo:{sinal_centavos:12000,saldo_centavos:68000,saldo_recebido:false}},
@@ -262,6 +263,34 @@ try{
   await dialog.waitFor({state:'hidden'})
   assert.equal(locaisPersonalizados,null)
   console.log('Locais por rota: edição, restauração do padrão e persistência após recarregar')
+  testarFiltroCatalogo=true
+  await page.reload()
+  const filtro=page.getByLabel('Filtrar por cidade')
+  await filtro.waitFor()
+  assert.deepEqual(await filtro.locator('option').evaluateAll(os=>os.map(o=>o.value)),['','jeri','prea'])
+  await filtro.selectOption('prea')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await filtro.selectOption('jeri')
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  await page.getByLabel('Buscar serviço').fill('Camocim')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await page.getByRole('button',{name:'Limpar filtros'}).click()
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  assert.equal(await filtro.inputValue(),'')
+  // A frota continua global e o filtro não altera nenhum local da agência.
+  await page.getByRole('button',{name:/^Veículos/}).click()
+  assert.equal(await filtro.count(),0)
+  assert.deepEqual(cidadesSalvas.sort(),['jeri','prea'])
+  assert.equal(locaisPersonalizados,null)
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(`${base}/agencia/servicos#rotas`)
+  await filtro.selectOption('prea')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await filtro.selectOption('jeri')
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  await page.setViewportSize({width:1280,height:900})
+  testarFiltroCatalogo=false
+  console.log('Catálogo da agência: filtro por cidade efetiva, busca, limpeza e frota sem filtro no computador e celular')
   montarSomenteTranslados=false
   console.log('Montagem da loja: translado ligado fora das cidades informa o motivo; seleção correta libera a loja sem passeio')
 
