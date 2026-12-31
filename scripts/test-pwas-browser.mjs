@@ -18,6 +18,7 @@ let montarSomenteTranslados = false
 let cidadesSalvas = ['prea']
 let servicosConferidos = false
 let locaisPersonalizados = null
+let testarFiltroCatalogo = false
 const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
@@ -32,7 +33,10 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado,cnpj:CNPJ_DEMO})
     if(url.pathname==='/api/partner/cpf-demo')return json({id:'ag',name:'Loja pessoa física',photo:logoEnviado,cnpj:null})
     if(url.pathname==='/api/operator/ag/public'){if(esperarPerfilPublico)await esperarPerfilPublico;return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true},...marcaSalva},store_services:[]})}
-    if(url.pathname==='/api/transfers/routes')return json([{...rotaDemo,quote_only:false,default_price:250,from_price:250}])
+    if(url.pathname==='/api/transfers/routes')return json([
+      {...rotaDemo,quote_only:false,default_price:250,from_price:250},
+      {...rotaDemo,id:'rota-voo',quote_only:false,default_price:12500,from_price:12500,transfers:{name:'Translado de helicóptero',modal:'aereo',is_exclusive:false}}
+    ])
     if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
     if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
     if(montarSomenteTranslados && url.pathname==='/api/operator/store'){
@@ -59,7 +63,7 @@ const server=http.createServer(async(req,res)=>{
       logoEnviado=JSON.parse(body).photo_data
       return json({url:logoEnviado})
     }
-    if(url.pathname==='/api/operator/catalogo')return json({available:false})
+    if(url.pathname==='/api/operator/catalogo')return json(testarFiltroCatalogo?{available:true,conta_agencia:true,personalizada:true,passeios:[],rotas:[],veiculos:[],temporadas:[],cupons:[],dias_fechados:[]}: {available:false})
     if(url.pathname==='/api/operator/services')return json({services:[]})
     if(url.pathname==='/api/os/demo-os')return json({
       booking:{booking_code:'DEMO-OS',service_type:'transfer',service_name:'Transfer Fictício',service_date:'2027-02-10',service_time:'09:00',people_count:2,total_amount:800,saldo:{sinal_centavos:12000,saldo_centavos:68000,saldo_recebido:false}},
@@ -99,7 +103,7 @@ const server=http.createServer(async(req,res)=>{
     if(arq.startsWith(dir+'/') && existsSync(arq)&&statSync(arq).isFile()){
       res.writeHead(200,{'Content-Type':tipos[extname(arq)]||'application/octet-stream','Cache-Control':'no-store'});return res.end(readFileSync(arq))
     }
-    if(perfil==='loja' && existsSync(resolve(dir,'index.html'))){
+    if(['loja','transfers'].includes(perfil) && existsSync(resolve(dir,'index.html'))){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(resolve(dir,'index.html')))
     }
     res.writeHead(404);return res.end()
@@ -259,6 +263,35 @@ try{
   await dialog.waitFor({state:'hidden'})
   assert.equal(locaisPersonalizados,null)
   console.log('Locais por rota: edição, restauração do padrão e persistência após recarregar')
+  testarFiltroCatalogo=true
+  await page.setViewportSize({width:1280,height:900})
+  await page.reload()
+  const filtro=page.getByLabel('Filtrar por cidade')
+  await filtro.waitFor()
+  assert.deepEqual(await filtro.locator('option').evaluateAll(os=>os.map(o=>o.value)),['','jeri','prea'])
+  await filtro.selectOption('prea')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await filtro.selectOption('jeri')
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  await page.getByLabel('Buscar serviço').fill('Camocim')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await page.getByRole('button',{name:'Limpar filtros'}).click()
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  assert.equal(await filtro.inputValue(),'')
+  // A frota continua global e o filtro não altera nenhum local da agência.
+  await page.getByRole('button',{name:/^Veículos/}).click()
+  assert.equal(await filtro.count(),0)
+  assert.deepEqual(cidadesSalvas.sort(),['jeri','prea'])
+  assert.equal(locaisPersonalizados,null)
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(`${base}/agencia/servicos#rotas`)
+  await filtro.selectOption('prea')
+  await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
+  await filtro.selectOption('jeri')
+  await page.getByText('Fortaleza',{exact:true}).waitFor()
+  await page.setViewportSize(devices['iPhone 13'].viewport)
+  testarFiltroCatalogo=false
+  console.log('Catálogo da agência: filtro por cidade efetiva, busca, limpeza e frota sem filtro no computador e celular')
   montarSomenteTranslados=false
   console.log('Montagem da loja: translado ligado fora das cidades informa o motivo; seleção correta libera a loja sem passeio')
 
@@ -302,11 +335,30 @@ try{
   const footerTransfer=loja.getByTestId('cnpj-da-loja').filter({visible:true})
   await footerTransfer.waitFor({timeout:15000})
   assert.equal(await footerTransfer.innerText(),'CNPJ: '+CNPJ_DEMO)
+  const terrestre=loja.locator('section[data-modal="terrestre"]:visible'),aereo=loja.locator('section[data-modal="aereo"]:visible')
+  await terrestre.waitFor();await aereo.waitFor()
+  assert.match(await terrestre.innerText(),/R\$ 250/);assert.doesNotMatch(await terrestre.innerText(),/12\.500/)
+  assert.match(await aereo.innerText(),/12\.500/);assert.doesNotMatch(await aereo.innerText(),/R\$ 250/)
+  assert.match(await aereo.innerText(),/Aéreo|Air/i)
   assert.ok(await loja.evaluate(()=>JSON.parse(localStorage.getItem('loja_marca_logo-demo')).cnpj==='12.345.678/0001-95'))
   await loja.goto(`${base}/loja/cpf-demo/passeios`)
   await loja.locator('.t2026-header img').first().waitFor({timeout:15000})
   assert.equal(await loja.getByTestId('cnpj-da-loja').count(),0)
-  await visita.close()
+  await loja.goto(`${base}/transfers`)
+  await terrestre.waitFor();await aereo.waitFor()
+  assert.equal(await loja.getByTestId('cnpj-da-loja').count(),0)
+  const desktop=await browser.newContext({viewport:{width:1440,height:900},locale:'pt-BR',serviceWorkers:'block'})
+  await desktop.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort())
+  const telaGrande=await desktop.newPage()
+  await telaGrande.goto(`${base}/transfers`)
+  const td=telaGrande.locator('section[data-modal="terrestre"]:visible'),ad=telaGrande.locator('section[data-modal="aereo"]:visible')
+  await td.waitFor();await ad.waitFor()
+  assert.match(await td.innerText(),/R\$ 250/);assert.doesNotMatch(await td.innerText(),/12\.500/)
+  assert.match(await ad.innerText(),/12\.500/)
+  await telaGrande.getByRole('textbox',{name:/Buscar origem ou destino|Search origin or destination/i}).fill('aéreo')
+  await td.waitFor({state:'hidden'});await ad.waitFor()
+  await desktop.close();await visita.close()
+  console.log('Translados: aéreo não exclusivo e terrestre com trecho igual em seções distintas, busca e mobile/desktop')
   console.log('CNPJ empresarial visível no carregamento e no final das vitrines de passeio/translado')
   console.log('Marca personalizada: tag e fundo salvos, recarregados e exibidos na loja pública')
   console.log('Loja pública: PNG enviado mantém alfa sobre o cabeçalho verde, sem fundo nem moldura')

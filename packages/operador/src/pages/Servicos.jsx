@@ -143,7 +143,7 @@ export default function Servicos() {
         {cria && <><h2 className="text-[17px] font-bold text-gray-900">Catálogo da Turiva</h2>
           <p className="mt-0.5 text-[13px] leading-relaxed text-gray-600">{aba === 'veiculos' ? 'Marque a sua frota: só aparecem os serviços que ela faz.' : <><strong className="text-gray-900">Ligado: aparece na sua loja e você recebe os pedidos do site da Turiva.</strong> {precos?.mercado ? 'O turivabrasil.com mostra o menor preço entre as agências, e ela recebe o pedido primeiro.' : 'Desligado, os pedidos param de chegar.'}</>}</p></>}
         {semCidade ? (aba === 'veiculos' ? <div className="mt-3"><ServicosTuriva somenteFrota/></div> : <p role="status" className="mt-3 rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-center text-sm text-gray-600">Salve as cidades acima para carregar os {aba === 'rotas' ? 'translados' : 'passeios'}.</p>)
-          : <ServicosTuriva secao={aba}/>}
+          : <ServicosTuriva secao={aba} cidadesFiltro={cria && regioes.isSuccess ? locais.cidades : undefined}/>}
       </section>
     </> : cria && <section aria-label={aba}>
       {aba === 'agenda' ? <Agenda dias={data.dias_fechados} onErro={falhou} soDias={soDias}/>

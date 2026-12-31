@@ -140,7 +140,7 @@ test('painel: o serviço próprio de modalidade desligada diz por que está fora
 
 test('PC: agência só de exclusivos (helicóptero) escolhe origem e destino', () => {
   const tela = ler('../../turista/src/pages/TransfersDesktop.jsx')
-  assert.match(tela, /const rotasDoSeletor = routes\.length \? routes : todasRotas/)
+  assert.match(tela, /const rotasDoSeletor\s*=\s*routes\.length\s*\?\s*routes\s*:\s*todasRotas/)
   assert.match(tela, /new Set\(rotasDoSeletor\.map\(r => r\.origin_name\)\)/)
   assert.match(tela, /\{matched && vehicles\.length > 0 && \(/, 'veículo só depois da rota: cada rota tem os seus')
 })

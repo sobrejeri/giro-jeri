@@ -1,3 +1,4 @@
+import { gruposDeRotas,tituloModal,aerea } from '../lib/modalTranslado'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -210,13 +211,13 @@ export default function PerfilOperador() {
                       ))}
                     </Secao>
                   ))}
-                  {rotas.length > 0 && (
-                    <Secao titulo="Translados" total={rotas.length}>
-                      {rotas.map((r) => (r.transfers?.is_exclusive
+                  {gruposDeRotas(rotas).map(grupo=>(
+                    <Secao key={grupo.id} titulo={tituloModal(grupo.modal)} total={grupo.rotas.length}>
+                      {grupo.rotas.map((r) => (aerea(r)
                         ? <ExclusiveCard key={r.id} route={r} onSelect={() => abrirRota(r)} />
                         : <PresetCard key={r.id} route={r} bg="from-gray-300 to-gray-200" onSelect={() => abrirRota(r)} />))}
                     </Secao>
-                  )}
+                  ))}
                   {alugueis.length > 0 && (
                     <Secao titulo="Aluguel de veículos" total={alugueis.length}>
                       {alugueis.map((v) => <VeiculoDoPerfil key={v.id} v={v} onAbrir={() => abrirAluguel(v)} />)}
