@@ -264,6 +264,7 @@ try{
   assert.equal(locaisPersonalizados,null)
   console.log('Locais por rota: edição, restauração do padrão e persistência após recarregar')
   testarFiltroCatalogo=true
+  await page.setViewportSize({width:1280,height:900})
   await page.reload()
   const filtro=page.getByLabel('Filtrar por cidade')
   await filtro.waitFor()
@@ -288,7 +289,7 @@ try{
   await page.getByText('Nenhum translado corresponde aos filtros.',{exact:false}).waitFor()
   await filtro.selectOption('jeri')
   await page.getByText('Fortaleza',{exact:true}).waitFor()
-  await page.setViewportSize({width:1280,height:900})
+  await page.setViewportSize(devices['iPhone 13'].viewport)
   testarFiltroCatalogo=false
   console.log('Catálogo da agência: filtro por cidade efetiva, busca, limpeza e frota sem filtro no computador e celular')
   montarSomenteTranslados=false
