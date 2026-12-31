@@ -15,3 +15,21 @@
   box-shadow: none;
   border-radius: 0;
 }
+
+/* Personalização só da loja: preserva cartões, formulários e barras legíveis. */
+.na-loja.loja-fundo-personalizado body,
+.na-loja.loja-fundo-personalizado body::before,
+.na-loja.loja-fundo-personalizado .turiva-tours-visual2026,
+.na-loja.loja-fundo-personalizado .loja-basica-fundo {
+  background: var(--loja-fundo);
+}
+.na-loja .turiva-tours-visual2026 .t2026-header .font-giro + p,
+.na-loja .turiva-sidebar-brand .font-giro + span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
