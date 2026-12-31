@@ -4,9 +4,9 @@ import { ptBR } from 'date-fns/locale'
 import { papelExecutor } from './papelExecutor.js'
 import { foneLegivel } from './fone.js'
 import { LOGO_TURIVA } from './logoTuriva.js'
+import { identidadeOs } from './identidadeOs.js'
 
 // ── Paleta ─────────────────────────────────────────────
-const BRAND = [255, 106, 0]
 const INK   = [17, 24, 39]
 const MUTED = [107, 114, 128]
 const LINE  = [226, 229, 234]
@@ -15,7 +15,6 @@ const WHITE = [255, 255, 255]
 const GREEN = [4, 120, 87],  GREEN_BG = [236, 253, 245]
 const AMBER = [146, 64, 14], AMBER_BG = [255, 247, 224]
 const RED   = [185, 28, 28], RED_BG   = [254, 242, 242]
-const TURIVA = 'Turiva Passeios & Transfers'
 
 const fmtMoney = (v) =>
   Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -154,24 +153,21 @@ export function generateOrderPDF(booking, form, operador = null) {
   const cancelada  = booking.status_commercial === 'cancelled' || booking.status_operational === 'cancelled'
   const finalizada = !cancelada && booking.status_operational === 'completed'
 
-  // O link público da OS manda `name`/`cnpj`; o painel, `full_name`/`document_number`.
-  // Conta Admin atendendo: a OS sai em nome da Turiva, não da pessoa.
-  const agencia   = (operador?.user_type !== 'admin' && (operador?.full_name || operador?.name)) || TURIVA
-  const digitos   = String(operador?.document_number ?? operador?.cnpj ?? '').replace(/\D/g, '')
-  const documento = digitos.length === 14 ? `CNPJ: ${digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}`
-    : digitos && !(ordem && digitos.length === 11) ? `CPF: ${operador.document_number ?? operador.cnpj}` : null
+  const identidade = identidadeOs(operador)
+  const agencia = identidade.nome
+  const BRAND = identidade.cor
   // Sempre no horário do Ceará: esta OS também é gerada no servidor, que roda em
   // UTC e carimbava 3 horas a mais.
   const emitida = new Date().toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ')
 
   // ── Cabeçalho ────────────────────────────────────────
   doc.setFillColor(...BRAND); doc.rect(0, 0, W, 2.6, 'F')
-  desenharLogo(doc, operador?.logoBase64 || (agencia === TURIVA ? LOGO_TURIVA : null), agencia, M, 11, 17)
+  desenharLogo(doc, (identidade.turiva ? LOGO_TURIVA : operador?.logoBase64), agencia, M, 11, 17, BRAND)
   const xNome = M + 22
   let yc = escrever(quebrar(agencia, 92, 13, 'bold', 2), xNome, 12, 13, INK, 'bold') + 1
-  const contato = [documento, operador?.phone && `Tel: ${foneLegivel(operador.phone)}`].filter(Boolean).join('  ·  ')
+  const contato = [identidade.documento, identidade.telefone && `Tel: ${foneLegivel(identidade.telefone)}`].filter(Boolean).join('  ·  ')
   if (contato) yc = escrever(quebrar(contato, 98, 8), xNome, yc, 8, MUTED) + 0.6
-  yc = escrever(quebrar([operador?.address, operador?.cep && `CEP: ${operador.cep}`, 'Jericoacoara — CE'].filter(Boolean).join(' · '), 98, 8), xNome, yc, 8, MUTED)
+  if (identidade.endereco) yc = escrever(quebrar(identidade.endereco, 98, 8), xNome, yc, 8, MUTED)
   if (booking.vendedor?.nome && booking.vendedor.nome !== form?.driver_name) yc = escrever(quebrar(`${booking.vendedor.cargo || 'Vendedor'}: ${booking.vendedor.nome}${booking.vendedor.phone ? `  ·  Tel: ${foneLegivel(booking.vendedor.phone)}` : ''}`, 98, 8), xNome, yc + 0.6, 8, INK, 'bold')
   rotulo('Ordem de serviço', W - M, 12, MUTED, { align: 'right' })
   escrever(limpo(booking.booking_code), W - M, 16, 15, INK, 'bold', { align: 'right' })
@@ -333,13 +329,10 @@ export function generateOrderPDF(booking, form, operador = null) {
   }
 
   // ── Termos de responsabilidade ───────────────────────
-  const quem = agencia !== TURIVA ? `por "${agencia}"` : 'pelo operador parceiro credenciado'
   const termos = quebrar(
-    `Este serviço será executado integralmente ${quem}, ` +
-    `que assume plena responsabilidade pela qualidade, segurança e cumprimento do contratado. ` +
-    `A plataforma TURIVA atua exclusivamente como intermediária tecnológica, não sendo responsável ` +
-    `pela execução, imprevistos ou danos durante o serviço. O recebimento deste documento via WhatsApp ` +
-    `confirma o conhecimento e aceite destes termos pelo cliente.`, CW, 7.8)
+    `Prestador responsável: ${agencia}. A execução do serviço segue as condições contratadas, ` +
+    `sem prejuízo dos direitos legais do consumidor. Esta ordem descreve o serviço e a situação dos ` +
+    `valores registrados. Não constitui quitação de saldo pendente nem substitui documento fiscal.`, CW, 7.8)
   const altTermos = 4.4 + termos.length * 7.8 * LH
   cabe(altTermos)
   rotulo('Termos de responsabilidade', M, y)
@@ -350,14 +343,14 @@ export function generateOrderPDF(booking, form, operador = null) {
   for (let n = 1; n <= folhas; n++) {
     doc.setPage(n)
     doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(M, H - 14, W - M, H - 14)
-    escrever('Turiva — Plataforma de Passeios & Transfers · Jericoacoara, CE · Documento gerado automaticamente', M, H - 11, 7, MUTED)
+    escrever(quebrar(agencia + ' · Ordem de serviço · Documento gerado automaticamente', CW - 24, 7, 'normal', 1), M, H - 11, 7, MUTED)
     escrever(`Folha ${n} de ${folhas}`, W - M, H - 11, 7, MUTED, 'bold', { align: 'right' })
   }
   return doc
 }
 
 // Logo com os cantos arredondados; sem logo (ou com arquivo inválido), as iniciais.
-function desenharLogo(doc, imagem, nome, x, y, lado) {
+function desenharLogo(doc, imagem, nome, x, y, lado, BRAND) {
   if (imagem) {
     try {
       doc.saveGraphicsState()
@@ -365,7 +358,7 @@ function desenharLogo(doc, imagem, nome, x, y, lado) {
       doc.clip(); doc.discardPath()
       // Formato vem do próprio data URI: o logo é reduzido para JPEG, mas um
       // PNG ainda pode chegar aqui (ex.: se a redução falhar).
-      doc.addImage(imagem, /^data:image\/jpe?g/i.test(imagem) ? 'JPEG' : 'PNG', x, y, lado, lado)
+      doc.addImage(imagem, /^data:image\/jpe?g/i.test(imagem) ? 'JPEG' : /^data:image\/webp/i.test(imagem) ? 'WEBP' : 'PNG', x, y, lado, lado)
       doc.restoreGraphicsState()
       return
     } catch { doc.restoreGraphicsState() }
@@ -380,7 +373,9 @@ function desenharLogo(doc, imagem, nome, x, y, lado) {
 // A OS sai em nome de quem ATENDE a reserva. O Admin baixa a OS de qualquer
 // agência: antes o cabeçalho trazia o nome dele no lugar do da agência.
 function donoDaOs(booking, perfil) {
-  const dono = perfil?.user_type === 'admin' && booking?.operator ? booking.operator : perfil
+  const dono = booking?.operator || perfil
+  // O perfil de vendedor/motorista é individual, não é a empresa emissora.
+  if (dono?.user_type === 'seller') return null
   return dono?.user_type === 'admin' ? { ...dono, profile_photo_url: null } : dono
 }
 
@@ -460,7 +455,7 @@ export async function shareOrderPDF(booking, form, target = 'driver', perfil = n
 
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: `OS — ${booking.booking_code}`, text: `OS Turiva — ${booking.booking_code}` })
+      await navigator.share({ files: [file], title: `OS — ${booking.booking_code}`, text: `OS — ${identidadeOs(operador).nome} · ${booking.booking_code}` })
       return 'shared'
     } catch (e) {
       if (e.name !== 'AbortError') console.warn('share error', e)
@@ -479,7 +474,7 @@ export async function shareOrderPDF(booking, form, target = 'driver', perfil = n
   // ≤11 dígitos = número local (DDD+número) sem código do país → prefixa 55.
   // Checar por comprimento (não por startsWith) evita confundir DDD 55.
   const intl = phone.length <= 11 ? `55${phone}` : phone
-  const msg  = target === 'driver' ? buildDriverMessage(booking, form) : buildClientMessage(booking, form)
+  const msg  = target === 'driver' ? buildDriverMessage(booking, form, operador) : buildClientMessage(booking, form, operador)
   window.open(`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`, '_blank')
   return 'downloaded'
 }
@@ -493,7 +488,7 @@ async function _enrichWithLogo(operador) {
   return { ...operador, logoBase64 }
 }
 
-function buildDriverMessage(booking, form) {
+function buildDriverMessage(booking, form, operador) {
   const vehicle = form.real_vehicle_text || booking.booking_vehicles?.[0]?.vehicle_name_snapshot || '—'
   const dateStr = booking.service_date
     ? format(new Date(booking.service_date + 'T12:00:00'), 'dd/MM/yyyy', { locale: ptBR }) : '—'
@@ -502,7 +497,7 @@ function buildDriverMessage(booking, form) {
   const dest    = booking.destination_place_name || booking.destination_text  || '—'
 
   return [
-    `🚗 *ORDEM DE SERVIÇO — TURIVA*`,
+    `🚗 *ORDEM DE SERVIÇO — ${identidadeOs(operador).nome}*`,
     `📋 *OS Nº:* ${booking.booking_code}`,
     ``,
     `👤 *Cliente:* ${booking.users?.full_name || '—'}`,
@@ -514,14 +509,14 @@ function buildDriverMessage(booking, form) {
     `📍 *Partida:* ${origin}`,
     dest !== '—' ? `🏁 *Chegada:* ${dest}` : null,
     ``,
-    `💰 *Valor:* ${fmtMoney(booking.total_amount)} ✅`,
+    `💰 *Valor total:* ${fmtMoney(booking.total_amount)}`,
     form.dispatch_notes ? `\n📝 *Obs:* ${form.dispatch_notes}` : null,
     ``,
     `_A Ordem de Serviço em PDF foi enviada em anexo._`,
   ].filter(Boolean).join('\n')
 }
 
-function buildClientMessage(booking, form) {
+function buildClientMessage(booking, form, operador) {
   const vehicle = form.real_vehicle_text || booking.booking_vehicles?.[0]?.vehicle_name_snapshot || '—'
   const dateStr = booking.service_date
     ? format(new Date(booking.service_date + 'T12:00:00'), "dd 'de' MMMM", { locale: ptBR }) : '—'
@@ -539,11 +534,12 @@ function buildClientMessage(booking, form) {
     form.driver_phone ? `📞 *Tel. ${papelExecutor(form.executor_role, form.executor_titulo).nome.toLowerCase()}:* ${form.driver_phone}` : null,
     `📍 *Local de embarque:* ${origin}`,
     ``,
-    `💰 *Valor:* ${fmtMoney(booking.total_amount)} ✅ PAGO`,
+    `💰 *Valor total:* ${fmtMoney(booking.total_amount)}`,
+    booking.saldo?.saldo_centavos > 0 ? `Saldo ${booking.saldo.saldo_recebido ? 'recebido' : 'pendente'}: ${fmtMoney(booking.saldo.saldo_centavos / 100)}` : null,
     ``,
-    `_Obrigado por escolher a Turiva! Qualquer dúvida estamos à disposição._`,
+    `Prestador: ${identidadeOs(operador).nome}.`,
     `_Sua Ordem de Serviço está em anexo._`,
     ``,
-    `⚠️ *AVISO DE RESPONSABILIDADE:* O serviço contratado será executado integralmente pelo operador parceiro credenciado responsável por este atendimento. A plataforma TURIVA atua exclusivamente como intermediária tecnológica e não se responsabiliza pela execução do serviço, por imprevistos, danos ou ocorrências durante a sua realização.`,
+    `A ordem de serviço não comprova quitação de saldo pendente nem substitui documento fiscal.`,
   ].filter(Boolean).join('\n')
 }

@@ -4,6 +4,7 @@ import { ArrowLeftRight, Car, CheckCircle2, Clock, Hourglass, MessageCircle, Pho
 import { papelExecutor } from '../operador/src/lib/papelExecutor.js'
 import { foneLegivel } from '../operador/src/lib/fone.js'
 import { LOGO_TURIVA } from '../operador/src/lib/logoTuriva.js'
+import { identidadeOs } from '../operador/src/lib/identidadeOs.js'
 
 // Conteúdo da Ordem de Serviço. Uma folha só para o link do WhatsApp (operador)
 // e para o detalhe da reserva finalizada (app do cliente). Mesma ordem do PDF:
@@ -51,7 +52,7 @@ function Trajeto({ pontos }) {
       {pontos.map(([rotulo, lugar], i) => (
         <li key={rotulo} className="relative flex gap-3 pb-4 last:pb-0">
           {i < pontos.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[5px] top-[18px] w-0.5 bg-gray-200" />}
-          <span aria-hidden="true" className={`mt-[3px] h-3 w-3 shrink-0 rounded-full border-[3px] border-brand ${i ? 'bg-brand' : 'bg-white'}`} />
+          <span aria-hidden="true" className={`mt-[3px] h-3 w-3 shrink-0 rounded-full border-[3px] ${i ? '' : 'bg-white'}`} style={{borderColor:'var(--os-cor)', ...(i ? {backgroundColor:'var(--os-cor)'} : {})}} />
           <div className="min-w-0">
             <p className="text-[12px] leading-tight text-gray-500">{rotulo}</p>
             <p className="break-words text-[14px] font-semibold leading-snug text-gray-900">{lugar}</p>
@@ -87,7 +88,7 @@ function OutroTrecho({ outro }) {
         </span>
       </div>
       <div className="mt-3 flex gap-3">
-        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"><ArrowLeftRight size={18} /></span>
+        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100" style={{color:'var(--os-cor)'}}><ArrowLeftRight size={18} /></span>
         <div className="min-w-0">
           <p className="break-words text-[14px] font-bold leading-snug text-gray-900">{outro.origem || '—'} → {outro.destino || '—'}</p>
           <p className="mt-0.5 text-[13px] text-gray-500">{dataEm(outro.data, 'd MMM yyyy')}{outro.hora ? ` às ${outro.hora}` : ''}</p>
@@ -101,7 +102,8 @@ function OutroTrecho({ outro }) {
 export default function FolhaOs({ dados }) {
   const { booking, assignment, operador, vehicles, dados_ordem: ordem } = dados
   const { saldo, trecho } = booking
-  const papel = papelExecutor(assignment?.executor_role)
+  const papel = papelExecutor(assignment?.executor_role, assignment?.executor_titulo)
+  const identidade = identidadeOs(operador)
   const translado = booking.service_type === 'transfer'
   const origem = booking.pickup_place_name || booking.origin_text
   const destino = booking.destination_place_name || booking.destination_text
@@ -120,11 +122,21 @@ export default function FolhaOs({ dados }) {
   const viajantes = ordem ? [...(ordem.responsavel_viaja ? [ordem.responsavel] : []), ...(ordem.passageiros || [])] : []
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" style={{'--os-cor': `rgb(${identidade.cor.join(',')})`}}>
+      <Cartao>
+        <Rotulo>Prestador responsável</Rotulo>
+        <div className="mt-3">
+          <Pessoa foto={identidade.turiva ? LOGO_TURIVA : identidade.foto} nome={identidade.nome}>
+            <p className="mt-1 text-[13px] text-gray-600">{identidade.documento}</p>
+            {identidade.endereco && <p className="mt-0.5 break-words text-[13px] text-gray-500">{identidade.endereco}</p>}
+            {identidade.telefone && <p className="mt-0.5 text-[13px] text-gray-500">{foneLegivel(identidade.telefone)}</p>}
+          </Pessoa>
+        </div>
+      </Cartao>
       <section className="overflow-hidden rounded-2xl bg-white shadow-sm">
         <div className="p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-brand">{translado ? 'Translado' : 'Passeio'}{trecho ? ` · ${TRECHO[trecho.direcao]}` : ''}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{color:'var(--os-cor)'}}>{translado ? 'Translado' : 'Passeio'}{trecho ? ` · ${TRECHO[trecho.direcao]}` : ''}</p>
             {situacao && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${situacao[1]}`}>{situacao[0]}</span>}
           </div>
           <h3 className="mt-1 break-words text-[20px] font-extrabold leading-tight text-gray-900">
@@ -234,17 +246,7 @@ export default function FolhaOs({ dados }) {
         </Cartao>
       )}
 
-      {operador?.name && (
-        <Cartao>
-          <Rotulo>Atendido por</Rotulo>
-          <div className="mt-3">
-            <Pessoa foto={operador.profile_photo_url || (/^Turiva Passeios/.test(operador.name) ? LOGO_TURIVA : null)} nome={operador.name}>
-              {operador.cnpj && <p className="text-[13px] text-gray-500">CNPJ {String(operador.cnpj).replace(/\D/g, '').replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')}</p>}
-              {operador.phone && <p className="whitespace-nowrap text-[13px] text-gray-500">{foneLegivel(operador.phone)}</p>}
-            </Pessoa>
-          </div>
-        </Cartao>
-      )}
+      <p className="px-3 py-2 text-center text-[11px] leading-relaxed text-gray-500">Ordem emitida em nome de {identidade.nome}. O documento não comprova quitação de saldo pendente nem substitui documento fiscal.</p>
     </div>
   )
 }

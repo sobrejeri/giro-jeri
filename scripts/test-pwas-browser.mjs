@@ -16,6 +16,12 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'), parts=url.pathname.split('/').filter(Boolean), perfil=parts.shift()
   function json(data,status=200){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
   if(perfil==='api'){
+    if(url.pathname==='/api/os/demo-os')return json({
+      booking:{booking_code:'DEMO-OS',service_type:'transfer',service_name:'Transfer Fictício',service_date:'2027-02-10',service_time:'09:00',people_count:2,total_amount:800,saldo:{sinal_centavos:12000,saldo_centavos:68000,saldo_recebido:false}},
+      operador:{name:'Cooperativa Horizonte',user_type:'operator',cnpj:'12.345.678/0001-95',address:'Rua Exemplo, 15'},assignment:{driver_name:'Motorista Fictício'},vehicles:[],pdf_no_servidor:true})
+    if(url.pathname==='/api/os/demo-os/pdf'){
+      res.writeHead(200,{'Content-Type':'application/pdf'});return res.end('%PDF-1.4\n% demonstração')
+    }
     if(url.pathname==='/api/auth/login'){
       let body='';for await(const c of req)body+=c
       const p=docs[String(JSON.parse(body).cnpj).replace(/\D/g,'')]; if(!p)return json({error:'Credenciais incorretas'},401)
@@ -120,4 +126,13 @@ try{
   await page.getByRole('button',{name:'Abrir menu'}).first().click();await page.getByRole('button',{name:'Sair',exact:true}).click();await page.waitForURL('**/agencia/login')
   assert.deepEqual(await page.evaluate(()=>['agencia','vendas','motorista'].map(p=>localStorage.getItem(`giro_coop_${p}_token`))),[null,'token-vendas','token-motorista'])
   console.log('Conta incorreta recusada, login e saída de três perfis isolados OK')
+  await page.goto(`${base}/agencia/os/demo-os`)
+  await page.getByText('Cooperativa Horizonte',{exact:true}).waitFor()
+  await page.getByText('CNPJ: 12.345.678/0001-95',{exact:true}).waitFor()
+  assert.doesNotMatch(await page.locator('body').innerText(),/Turiva|TURIVA/)
+  const pdfResposta=page.waitForResponse(r=>r.url().endsWith('/api/os/demo-os/pdf')&&r.ok())
+  await page.getByRole('button',{name:'Baixar PDF'}).click()
+  await pdfResposta
+  console.log('OS pública no iPhone: identidade do prestador, CNPJ, link PDF e sem marca da plataforma OK')
+
 }finally{await browser.close();await new Promise(r=>server.close(r))}

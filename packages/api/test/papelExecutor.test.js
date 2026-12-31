@@ -41,7 +41,7 @@ test('cliente e Ordem de Serviço falam a língua do serviço', () => {
   assert.match(zap, /`👤 \$\{papel\.nome\}: \$\{motorista\}/)
   assert.doesNotMatch(zap, /o motorista já está a caminho/)
   const os = ler('../../shared/FolhaOs.jsx')
-  assert.match(os, /const papel = papelExecutor\(assignment\?\.executor_role\)/)
+  assert.match(os, /const papel = papelExecutor\(assignment\?\.executor_role, assignment\?\.executor_titulo\)/)
   assert.match(os, /<Rotulo>\{papel\.nome\}<\/Rotulo>/)
   const rotaOs = ler('../src/routes/os.js')
   assert.match(rotaOs, /dispatch_notes, executor_role\$\{\(await cooperativaDe/)

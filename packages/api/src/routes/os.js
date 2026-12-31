@@ -15,6 +15,7 @@ import { saldosDasReservas } from '../services/saldoReserva.js';
 import { trechosDasReservas } from '../services/idaVolta.js';
 import { verifyOsToken } from '../lib/osToken.js';
 import { vendedorDoAtendimento } from '../services/vendedorDoAtendimento.js';
+import { buscarPrestadorOs } from '../services/prestadorOs.js';
 
 /** A OS entra no detalhe da reserva do cliente depois do serviço finalizado. */
 export const osLiberadaAoCliente = (b) => b?.service_type !== 'rental' && b?.status_operational === 'completed' && b.status_commercial !== 'cancelled';
@@ -26,7 +27,7 @@ async function logoEmBase64(url) {
     if (!url || new URL(url).host !== new URL(process.env.SUPABASE_URL).host) return null;
     const r = await fetch(url, { signal: AbortSignal.timeout(2500) });
     const tipo = r.headers.get('content-type') || '';
-    if (!r.ok || !/^image\/(jpeg|png)/.test(tipo)) return null;
+    if (!r.ok || !/^image\/(jpeg|png|webp)/.test(tipo)) return null;
     const bytes = Buffer.from(await r.arrayBuffer());
     return bytes.length <= 700_000 ? `data:${tipo.split(';')[0]};base64,${bytes.toString('base64')}` : null;
   } catch { return null; }
@@ -105,23 +106,8 @@ export function createOsHandler({
       const { data: cliente } = await db
         .from('users').select('full_name, phone').eq('id', booking.user_id).maybeSingle();
 
-      // Operador responsável (cabeçalho da OS).
-      let operador = null;
-      if (booking.operator_id) {
-        const { data: op } = await db
-          .from('users')
-          .select('full_name, document_number, phone, profile_photo_url, user_type')
-          .eq('id', booking.operator_id).maybeSingle();
-        if (op) {
-          operador = {
-            // Reserva atendida pela conta Admin sai em nome da Turiva, não da pessoa.
-            name:              op.user_type === 'admin' ? 'Turiva Passeios & Transfers' : op.full_name,
-            cnpj:              String(op.document_number || '').replace(/\D/g, '').length === 14 ? op.document_number : null,
-            phone:             op.phone,
-            profile_photo_url: op.user_type === 'admin' ? null : op.profile_photo_url,
-          };
-        }
-      }
+      // Prestador identificado pela reserva, não por quem abriu o documento.
+      const operador = await buscarPrestadorOs(db, booking.operator_id);
 
       // Nome, roteiro e duração do serviço — a OS precisa dizer O QUE foi
       // contratado, não só "Passeio — Privativo".
@@ -150,7 +136,7 @@ export function createOsHandler({
       const vendedor = quem && !(quem.cargo && quem.nome === assignment?.driver_name) && { nome: quem.nome, phone: quem.phone, ...(quem.cargo ? { cargo: quem.cargo } : {}) }; // na cooperativa, quem executa já está na OS
       const dados = {
         ...(dadosOrdem ? { dados_ordem: dadosOrdem } : {}),
-        ...(fechamento && externo ? { pdf_no_servidor: true } : {}),
+        pdf_no_servidor: true,
         booking: { ...comServico, users: cliente || null, ...(saldo ? { saldo } : {}), ...(trecho ? { trecho } : {}), ...(vendedor ? { vendedor } : {}) },
         assignment: assignment || null,
         operador,

@@ -16,7 +16,7 @@ function dbFake() {
   const db = { from(table) {
     read.push(table)
     const result = { data: fakeTables[table] ?? null }
-    const q = { select:()=>q, eq:()=>q, in:()=>q, order:()=>q, limit:()=>q, maybeSingle:async()=>result,
+    const q = { select:()=>q, eq:(col,id)=>{ if(table==='users'&&col==='id'&&fakeTables.byUser) result.data=fakeTables.byUser[id]||null;return q }, in:()=>q, order:()=>q, limit:()=>q, maybeSingle:async()=>result,
       then:(f,r)=>Promise.resolve(result).then(f,r) }
     return q
   } }
@@ -135,4 +135,34 @@ test('rotas da OS do cliente exigem login e o app só mostra o botão quando o s
   assert.match(rotas, /'\/:id\/os\/pdf', authenticate, createOsHandler\(\{ cliente: true, pdf: true \}\)/)
   assert.match(ler('../../turista/src/pages/BookingDetail.jsx'), /concluida && booking\.os_disponivel && <OsDaReserva/)
   for (const f of ['../../operador/src/pages/OsPublica.jsx', '../../turista/src/components/OsDaReserva.jsx']) assert.match(ler(f), /<FolhaOs dados=/)
+})
+
+test('OS pública e PDF usam o prestador da reserva, CNPJ de empresa, sem marca Turiva ou CPF pessoal', async () => {
+  const opId=booking.operator_id, guardado=booking.user_id
+  booking.user_id='cliente-ficticio'
+  fakeTables.byUser={
+    [opId]:{id:opId,full_name:'Cooperativa Horizonte',user_type:'operator',document_type:'cnpj',document_number:'12345678000195',phone:'00000000000',address:'Rua Exemplo, 12',cep:'00000-000'},
+    'cliente-ficticio':{full_name:'Cliente Fictício',phone:'00000000000'},
+  }
+  try {
+    const tela = await call({})
+    assert.equal(tela.body.operador.name,'Cooperativa Horizonte')
+    assert.equal(tela.body.operador.cnpj,'12.345.678/0001-95')
+    assert.equal(tela.body.operador.address,'Rua Exemplo, 12')
+    assert.equal(tela.body.pdf_no_servidor,true)
+    const pdf=(await call({pdf:true})).body.toString('latin1')
+    assert.match(pdf,/Cooperativa Horizonte/)
+    assert.match(pdf,/12\.345\.678\/0001-95/)
+    assert.doesNotMatch(pdf,/Turiva|TURIVA/)
+    fakeTables.byUser[opId]={...fakeTables.byUser[opId],document_type:'cpf',document_number:'12345678900'}
+    const pf=(await call({})).body.operador
+    assert.equal(pf.cnpj,null)
+    assert.equal(pf.document_type,'cpf')
+    assert.equal(pf.address,null)
+    assert.doesNotMatch(JSON.stringify(pf),/12345678900/)
+    assert.doesNotMatch((await call({pdf:true})).body.toString('latin1'),/12345678900|123\.456\.789-00/)
+  } finally {
+    delete fakeTables.byUser
+    if(guardado===undefined)delete booking.user_id;else booking.user_id=guardado
+  }
 })

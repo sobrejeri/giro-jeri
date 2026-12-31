@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Download, FileText, AlertCircle, Loader2 } from 'lucide-react'
-import { downloadOrderPDF } from '../lib/orderPDF'
+import { identidadeOs } from '../lib/identidadeOs.js'
 import FolhaOs from '../../../shared/FolhaOs.jsx'
 
 // Página PÚBLICA da Ordem de Serviço, aberta pelo link enviado no WhatsApp do
@@ -40,18 +40,6 @@ export default function OsPublica() {
     setBaixando(true)
     setErroPdf('')
     try {
-      if (!data.pdf_no_servidor) {
-        const { booking, assignment, operador, vehicles, dados_ordem } = data
-        await downloadOrderPDF({ ...booking, dados_ordem, booking_vehicles: vehicles || [] }, {
-          real_vehicle_text: assignment?.real_vehicle_text || '',
-          driver_name: assignment?.driver_name || '',
-          driver_phone: assignment?.driver_phone || '',
-          dispatch_notes: assignment?.dispatch_notes || '',
-          executor_role: assignment?.executor_role || 'driver',
-          executor_titulo: assignment?.executor_titulo || null,
-        }, operador)
-        return
-      }
       const res = await fetch(`${BASE}/api/os/${encodeURIComponent(token)}/pdf`, { cache: 'no-store' })
       if (!res.ok || !res.headers.get('content-type')?.startsWith('application/pdf')) {
         throw new Error('PDF indisponível')
@@ -92,11 +80,12 @@ export default function OsPublica() {
   }
 
   const { booking } = data
+  const identidade = identidadeOs(data.operador)
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
       {/* Cabeçalho */}
-      <div className="bg-brand px-5 pb-14 pt-8 text-white">
+      <div className="px-5 pb-14 pt-8 text-white" style={{backgroundColor:`rgb(${identidade.cor.join(',')})`}}>
         <div className="mx-auto max-w-lg">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold opacity-90"><FileText size={15} />Ordem de serviço</p>
           <p className="mt-0.5 text-[24px] font-extrabold leading-tight">{booking.booking_code}</p>
@@ -106,9 +95,7 @@ export default function OsPublica() {
       <div className="mx-auto -mt-9 max-w-lg space-y-3 px-4">
         <FolhaOs dados={data} />
 
-        <p className="text-center text-[11px] text-gray-400 px-4 pt-1">
-          Turiva — Plataforma de Passeios &amp; Transfers · Jericoacoara, CE
-        </p>
+
       </div>
 
       {/* Baixar: gerado no servidor, sem expor o CPF no HTML */}
@@ -117,7 +104,7 @@ export default function OsPublica() {
         <button
           onClick={baixar}
           disabled={baixando}
-          className="mx-auto max-w-lg w-full h-12 bg-brand text-white rounded-xl font-bold text-[15px] flex items-center justify-center gap-2 shadow-lg shadow-brand/30 active:scale-[0.98] transition-transform disabled:opacity-60"
+          className="mx-auto max-w-lg w-full h-12 text-white rounded-xl font-bold text-[15px] flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform disabled:opacity-60" style={{backgroundColor:`rgb(${identidade.cor.join(',')})`}}
         >
           {baixando ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
           {baixando ? 'Gerando PDF…' : 'Baixar PDF'}
