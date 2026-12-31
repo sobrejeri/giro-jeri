@@ -19,6 +19,7 @@ let cidadesSalvas = ['prea']
 let servicosConferidos = false
 let locaisPersonalizados = null
 let testarFiltroCatalogo = false
+let modoVitrine = null
 const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
@@ -32,12 +33,24 @@ const server=http.createServer(async(req,res)=>{
   if(perfil==='api'){
     if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado,cnpj:CNPJ_DEMO})
     if(url.pathname==='/api/partner/cpf-demo')return json({id:'ag',name:'Loja pessoa física',photo:logoEnviado,cnpj:null})
-    if(url.pathname==='/api/operator/ag/public'){if(esperarPerfilPublico)await esperarPerfilPublico;return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true},...marcaSalva},store_services:[]})}
+    if(url.pathname==='/api/operator/ag/public'){if(esperarPerfilPublico)await esperarPerfilPublico;return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true,aluguel:true},...marcaSalva},store_services:[]})}
     if(url.pathname==='/api/settings/public')return json({turiva_public_cnpj:'11.222.333/0001-81'})
-    if(url.pathname==='/api/transfers/routes')return json([
-      {...rotaDemo,quote_only:false,default_price:250,from_price:250},
-      {...rotaDemo,id:'rota-voo',quote_only:false,default_price:12500,from_price:12500,transfers:{name:'Translado de helicóptero',modal:'aereo',is_exclusive:false}}
-    ])
+    if(url.pathname==='/api/transfers/routes'){
+      const terra={...rotaDemo,quote_only:false,default_price:250,from_price:250}
+      const voo={...rotaDemo,id:'rota-voo',quote_only:false,default_price:12500,from_price:12500,transfers:{name:'Translado de helicóptero',modal:'aereo',is_exclusive:false}}
+      if(modoVitrine==='terra')return json(Array.from({length:12},(_,i)=>({...terra,id:'rota-'+i,destination_name:'Destino '+(i+1)})))
+      if(modoVitrine==='aereo')return json(Array.from({length:3},(_,i)=>({...voo,id:'voo-'+i,destination_name:'Destino '+(i+1)})))
+      return json([terra,voo])
+    }
+    if(url.pathname==='/api/tours' && modoVitrine){
+      const cat={id:'panoramico',name:'Panorâmicos',is_exclusive:true}
+      const tour=(i,especial)=>({id:'tour-'+i,name:'Passeio '+i,duration_hours:2,quote_only:true,is_active:true,is_private_enabled:true,categories:especial?cat:{id:'tradicional',name:'Tradicional',is_exclusive:false}})
+      return json([tour(1,modoVitrine==='aereo'),tour(2,modoVitrine==='aereo'||modoVitrine==='multi'),tour(3,modoVitrine==='aereo')])
+    }
+    if(url.pathname==='/api/aluguel'){
+      const rental=(i,tipo)=>({id:'aluguel-'+i,nome:'Veículo '+i,tipo,preco_dia:100,livres:2,total:100,abre:'08:00',fecha:'18:00',lugares:4})
+      return json({veiculos:modoVitrine?[rental(1,'carro'),rental(2,modoVitrine==='multi'?'buggy':'carro'),rental(3,'carro')]:[]})
+    }
     if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
     if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
     if(montarSomenteTranslados && url.pathname==='/api/operator/store'){
@@ -104,7 +117,7 @@ const server=http.createServer(async(req,res)=>{
     if(arq.startsWith(dir+'/') && existsSync(arq)&&statSync(arq).isFile()){
       res.writeHead(200,{'Content-Type':tipos[extname(arq)]||'application/octet-stream','Cache-Control':'no-store'});return res.end(readFileSync(arq))
     }
-    if(['loja','transfers'].includes(perfil) && existsSync(resolve(dir,'index.html'))){
+    if(['loja','transfers','passeios','aluguel'].includes(perfil) && existsSync(resolve(dir,'index.html'))){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(readFileSync(resolve(dir,'index.html')))
     }
     res.writeHead(404);return res.end()
@@ -364,6 +377,42 @@ try{
   assert.match(await ad.innerText(),/12\.500/)
   await telaGrande.getByRole('textbox',{name:/Buscar origem ou destino|Search origin or destination/i}).fill('aéreo')
   await td.waitFor({state:'hidden'});await ad.waitFor()
+  // A vitrine inteira deve reagir à quantidade real de seções com resultados:
+  // a mesma regra nas lojas e no site, sem precisar de "Ver todas".
+  async function conferirVitrine(pagina, url, modo, layout, grupos, mobile, cards){
+    modoVitrine=modo
+    await pagina.goto(base+url)
+    const vis=pagina.locator('[data-layout]:visible')
+    await vis.first().waitFor({timeout:15000})
+    assert.equal(await vis.count(),grupos,url+' / '+modo)
+    assert.deepEqual(await vis.evaluateAll(els=>els.map(el=>el.dataset.layout)),Array(grupos).fill(layout))
+    if(cards)assert.ok(await vis.first().locator(':scope > *').count()>=cards)
+    if(mobile && layout==='grade'){
+      const pos=await vis.first().locator(':scope > *').evaluateAll(els=>els.slice(0,3).map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width}}))
+      assert.equal(pos.length,3)
+      assert.ok(Math.abs(pos[0].y-pos[1].y)<2 && pos[1].x>pos[0].x && pos[2].y>pos[0].y,JSON.stringify(pos))
+      assert.ok(Math.abs(pos[0].w-pos[1].w)<2)
+      assert.equal(await vis.first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
+    }
+  }
+  for(const [pagina,mobile,prefixo] of [[loja,true,'/loja/logo-demo'],[telaGrande,false,'']]){
+    await conferirVitrine(pagina,prefixo+'/transfers','terra','grade',1,mobile,12)
+    assert.equal(await pagina.getByRole('button',{name:/Ver todas|Ver menos|See all|See less/i}).filter({visible:true}).count(),0)
+    await conferirVitrine(pagina,prefixo+'/transfers','aereo','grade',1,mobile,3)
+    await conferirVitrine(pagina,prefixo+'/transfers','multi','carrossel',2,mobile)
+    await conferirVitrine(pagina,prefixo+'/passeios','terra','grade',1,mobile,3)
+    await conferirVitrine(pagina,prefixo+'/passeios','aereo','grade',1,mobile,3)
+    await conferirVitrine(pagina,prefixo+'/passeios','multi','carrossel',2,mobile)
+    await conferirVitrine(pagina,prefixo+'/aluguel','terra','grade',1,mobile,3)
+    await conferirVitrine(pagina,prefixo+'/aluguel','multi','carrossel',2,mobile)
+    // Filtrar aluguel por tipo volta para grade e clicar Todos restaura dois trilhos.
+    await pagina.locator('[data-tipo-aluguel="carro"]:visible').click()
+    await pagina.locator('[data-layout="grade"]:visible').waitFor()
+    await pagina.locator('[data-tipo-aluguel="todos"]:visible').click()
+    assert.equal(await pagina.locator('[data-layout="carrossel"]:visible').count(),2)
+  }
+  modoVitrine=null
+  console.log('Vitrines adaptativas: categoria terrestre/aérea única, passeios comuns/exclusivos, aluguel; grade responsiva e carrosséis por categoria no site e loja')
   await desktop.close()
   await loja.goto(`${base}/loja/cpf-demo/passeios`)
   await loja.locator('.t2026-header img').first().waitFor({timeout:15000})

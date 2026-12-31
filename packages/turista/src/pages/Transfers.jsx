@@ -787,6 +787,7 @@ export default function Transfers() {
   // que existiam.
   const [routeOrigin,   setRouteOrigin]   = useState('')     // '' = todas as saídas
   const [showAllRoutes, setShowAllRoutes] = useState(false)
+  useEffect(() => { setRouteOrigin(''); setShowAllRoutes(false) }, [region?.id])
 
   // Locais de saída com pelo menos uma rota, ordenados por quantidade. Conta
   // as comuns E as exclusivas: o filtro vale para os dois carrosséis ao mesmo
@@ -804,7 +805,7 @@ export default function Transfers() {
   const rotaMatch = (r) => buscaRota(r,busca)
 
   // Filtrar por saída já é um pedido explícito: mostra todas daquela origem.
-  const routesShown = useMemo(() => {
+  const routesRecorte = useMemo(() => {
     if (busca) {
       return routes.filter(rotaMatch).sort((a, b) => Number(a.default_price) - Number(b.default_price))
     }
@@ -820,7 +821,6 @@ export default function Transfers() {
     return popularRoutes
   }, [routes, routeOrigin, showAllRoutes, popularRoutes, busca]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const routesExpanded = !!routeOrigin || showAllRoutes
 
   // O mesmo filtro de saída recorta os carrosséis exclusivos — sem isso o
   // turista filtrava "Jeri" e continuava vendo voos partindo de outro lugar.
@@ -837,6 +837,12 @@ export default function Transfers() {
       .filter(cat => cat.rotas.length > 0)
   }, [categoriasExclusivas, routeOrigin, busca]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Uma única modalidade visível: não cortar nas rotas populares nem exigir "Ver todas".
+  const categoriaUnica = Number(routesRecorte.length > 0) + categoriasExclusivasShown.length === 1
+  const routesShown = categoriaUnica && routesRecorte.length && !busca && !routeOrigin
+    ? [...routes].sort((a,b) => a.origin_name.localeCompare(b.origin_name) || Number(a.default_price) - Number(b.default_price))
+    : routesRecorte
+  const routesExpanded = categoriaUnica || showAllRoutes
   const exclusivasShown = categoriasExclusivasShown.flatMap(c => c.rotas)
 
   // Antecedência mínima (America/Fortaleza): bloqueia datas E horários
@@ -1270,7 +1276,7 @@ export default function Transfers() {
               <Route size={18} className="shrink-0 text-brand" />
               {t('transfersPg.landRoutes')}
             </h2>
-            {!busca && routes.length > popularRoutes.length && !routeOrigin && (
+            {!categoriaUnica && !busca && routes.length > popularRoutes.length && !routeOrigin && (
               <button
                 onClick={() => setShowAllRoutes((v) => !v)}
                 className="text-[11px] font-bold text-brand active:scale-95 transition-transform"
@@ -1290,7 +1296,7 @@ export default function Transfers() {
             )
           ) : routesExpanded ? (
             // Expandida: grade, para dar pra bater o olho em todas de uma vez.
-            <div className="grid grid-cols-2 gap-3">
+            <div className="vitrine-unica" data-layout="grade">
               {routesShown.map((r, i) => (
                 <PresetCard
                   key={r.id}
@@ -1307,7 +1313,7 @@ export default function Transfers() {
               ))}
             </div>
           ) : (
-            <div className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: 'none' }}>
+            <div data-layout="carrossel" className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: 'none' }}>
               {routesShown.map((r, i) => (
                 <PresetCard
                   key={r.id}
@@ -1333,7 +1339,7 @@ export default function Transfers() {
               <h2 className="font-bold text-gray-900">{t(chaveModal(cat.modal))}</h2>
               <span className="text-xs text-gray-500">{cat.rotas.length}</span>
             </div>
-            <div className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: 'none' }}>
+            <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={categoriaUnica ? 'vitrine-unica' : 'flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 snap-x snap-mandatory'} style={{ scrollbarWidth: 'none' }}>
               {cat.rotas.map((r) => { const Card=aerea(r)?ExclusiveCard:PresetCard;return (
                 <Card bg="from-gray-300 to-gray-200"
                   key={r.id}

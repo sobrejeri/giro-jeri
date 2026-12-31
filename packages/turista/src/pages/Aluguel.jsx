@@ -30,7 +30,7 @@ export function EtiquetasDoVeiculo({ v, className = '' }) {
 }
 
 // Com o período já escolhido, o cartão mostra o total e quantos ainda estão livres.
-function CartaoVeiculo({ v, quando, onAbrir }) {
+function CartaoVeiculo({ v, quando, onAbrir, compacto }) {
   const { t } = useTranslation(), [semFoto, setSemFoto] = useState(!v.fotos?.[0]), n = quando.quantidade, hora = quando.unidade === 'hora'
   const duracao = hora ? (n === 1 ? t('aluguelPg.reserva.hora1') : t('aluguelPg.reserva.horas', { n })) : n === 1 ? t('aluguelPg.reserva.dia1') : t('aluguelPg.reserva.dias', { n })
   return (
@@ -40,10 +40,10 @@ function CartaoVeiculo({ v, quando, onAbrir }) {
           : <img src={v.fotos[0]} alt="" loading="lazy" onError={() => setSemFoto(true)} className="aspect-[16/10] w-full bg-gray-100 object-cover" />}
         <span className="absolute left-2.5 top-2.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-bold leading-tight text-gray-900 shadow-sm">{v.livres === 1 ? t('aluguelPg.busca.ultimo') : t('aluguelPg.busca.restam', { n: v.livres })}</span>
       </span>
-      <span className="flex flex-1 flex-col p-3.5">
+      <span className={`flex flex-1 flex-col ${compacto ? 'p-2.5 sm:p-3.5' : 'p-3.5'}`}>
         <span className="line-clamp-2 break-words text-[16px] font-bold leading-snug text-gray-900">{v.nome}</span>
         <EtiquetasDoVeiculo v={v} className="mt-2" />
-        <span className="mt-auto flex items-end justify-between gap-2 pt-3">
+        <span className={`mt-auto flex items-end justify-between gap-2 pt-3 ${compacto ? 'flex-wrap' : ''}`}>
           <span className="min-w-0"><span className="block text-[12px] leading-tight text-gray-600">{duracao}</span><strong className="block whitespace-nowrap text-[18px] font-bold leading-snug text-gray-900">{reais(v.total)}</strong></span>
           <span className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl bg-brand/10 px-3 text-[13px] font-bold text-brand">{t('aluguelPg.escolher')} <ChevronRight size={15} aria-hidden="true" /></span>
         </span>
@@ -53,7 +53,7 @@ function CartaoVeiculo({ v, quando, onAbrir }) {
 }
 
 /** Uma categoria: título, quantos há e os veículos de lado, de todas as agências juntas. */
-function CarrosselDoTipo({ tipo, lista, cartao }) {
+function CarrosselDoTipo({ tipo, lista, cartao, grade }) {
   const { t } = useTranslation(), trilho = useRef(null), titulo = t(`aluguelPg.busca.plural.${tipo}`), muitos = lista.length > 1
   const andar = (n) => trilho.current?.scrollBy({ left: n * trilho.current.clientWidth * 0.8, behavior: 'smooth' })
   const seta = 'hidden h-10 w-10 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-900 hover:bg-gray-50 lg:flex'
@@ -61,10 +61,10 @@ function CarrosselDoTipo({ tipo, lista, cartao }) {
     <section aria-label={titulo}>
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <h2 className="text-[18px] font-bold text-gray-900">{titulo} <span className="text-[14px] font-semibold text-gray-600">{lista.length}</span></h2>
-        {lista.length > 3 && <div className="flex gap-2"><button type="button" className={seta} aria-label={t('aluguelPg.busca.anterior')} onClick={() => andar(-1)}><ChevronLeft size={19} /></button><button type="button" className={seta} aria-label={t('aluguelPg.busca.proximo')} onClick={() => andar(1)}><ChevronRight size={19} /></button></div>}
+        {!grade && lista.length > 3 && <div className="flex gap-2"><button type="button" className={seta} aria-label={t('aluguelPg.busca.anterior')} onClick={() => andar(-1)}><ChevronLeft size={19} /></button><button type="button" className={seta} aria-label={t('aluguelPg.busca.proximo')} onClick={() => andar(1)}><ChevronRight size={19} /></button></div>}
       </div>
-      <ul ref={trilho} className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:scroll-px-0 lg:px-0">
-        {lista.map((v) => <li key={v.id} className={`shrink-0 snap-start lg:w-[290px] ${muitos ? 'w-[76%] max-w-[300px]' : 'w-full max-w-[400px]'}`}>{cartao(v)}</li>)}
+      <ul ref={trilho} data-layout={grade ? 'grade' : 'carrossel'} className={grade ? 'grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4' : '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:scroll-px-0 lg:px-0'}>
+        {lista.map((v) => <li key={v.id} className={grade ? 'min-w-0' : `shrink-0 snap-start lg:w-[290px] ${muitos ? 'w-[76%] max-w-[300px]' : 'w-full max-w-[400px]'}`}>{cartao(v, grade)}</li>)}
       </ul>
     </section>
   )
@@ -81,7 +81,7 @@ export default function Aluguel() {
   useEffect(() => setSEO({ title: t('aluguelPg.titulo') }), [t])
   const tipos = Object.keys(TIPOS_ALUGUEL).filter((x) => livres.some((v) => v.tipo === x)), escolhido = tipos.includes(tipo) ? tipo : null, trocando = busca.isPlaceholderData
   const abrir = (v) => navigate(`/aluguel/${v.id}?${new URLSearchParams({ por: quando.unidade, n: quando.quantidade, dia: quando.dia, hora: quando.hora })}`)
-  const cartao = (v) => <CartaoVeiculo v={v} quando={quando} onAbrir={() => abrir(v)} />
+  const cartao = (v, compacto = false) => <CartaoVeiculo v={v} quando={quando} compacto={compacto} onAbrir={() => abrir(v)} />
   const vazio = (titulo, dica) => <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center"><KeyRound size={34} className="mx-auto mb-3 text-gray-500" aria-hidden="true" /><p className="text-[16px] font-bold text-gray-900">{titulo}</p>{dica && <p className="mt-1 text-[14px] text-gray-700">{dica}</p>}</div>
   const esperando = <div className="flex gap-3 overflow-hidden">{[1, 2, 3].map((i) => <div key={i} className="h-[300px] w-[76%] max-w-[300px] shrink-0 animate-pulse rounded-2xl border border-gray-200 bg-white" />)}</div>
   return (
@@ -130,12 +130,11 @@ export default function Aluguel() {
                 {livres.length === 0 && !trocando && vazio(t('aluguelPg.busca.nadaLivre'), t('aluguelPg.busca.nadaLivreDica'))}
                 {tipos.length > 1 && (
                   <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="group">
-                    {[null, ...tipos].map((x) => <button key={x || 'todos'} type="button" aria-pressed={escolhido === x} onClick={() => setTipo(x)}
+                    {[null, ...tipos].map((x) => <button key={x || 'todos'} type="button" data-tipo-aluguel={x || 'todos'} aria-pressed={escolhido === x} onClick={() => setTipo(x)}
                       className={`h-10 shrink-0 rounded-full border px-4 text-[14px] font-semibold ${escolhido === x ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800'}`}>{t(x ? `aluguelPg.busca.plural.${x}` : 'aluguelPg.todos')}</button>)}
                   </div>
                 )}
-                {escolhido ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{livres.filter((v) => v.tipo === escolhido).map((v) => <li key={v.id}>{cartao(v)}</li>)}</ul>
-                  : <div className="space-y-6">{tipos.map((x) => { const lista = livres.filter((v) => v.tipo === x); return <CarrosselDoTipo key={x + lista.map((v) => v.id).join()} tipo={x} lista={lista} cartao={cartao} /> })}</div>}
+                <div className="space-y-6">{(escolhido ? [escolhido] : tipos).map((x) => { const lista = livres.filter((v) => v.tipo === x); return <CarrosselDoTipo key={x + lista.map((v) => v.id).join()} tipo={x} lista={lista} cartao={cartao} grade={!!escolhido || tipos.length === 1} /> })}</div>
               </div>}
           </>}
         <CnpjDaLoja/>
