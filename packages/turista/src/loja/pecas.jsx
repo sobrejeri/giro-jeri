@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
 import { MessageCircle } from 'lucide-react'
 import { useLoja } from './LojaContext'
 import { linkCotacao } from './cotacao'
@@ -15,8 +17,10 @@ export function BotaoWhatsApp({ pedido, children = 'Pedir cotação no WhatsApp'
     <MessageCircle size={18} aria-hidden="true"/>{children}</a>
 }
 
-// Não aparece no site oficial, nem em loja de pessoa física ou sem CNPJ válido.
+// O site oficial usa sua identificação configurada. Uma loja própria jamais herda o CNPJ da Turiva.
 export function CnpjDaLoja({ className = 'px-4 py-5' }) {
-  const cnpj = useLoja()?.cnpj
+  const loja=useLoja()
+  const {data}=useQuery({queryKey:['public-settings'],queryFn:api.getPublicSettings,enabled:!loja,staleTime:5*60_000})
+  const cnpj=loja ? loja.cnpj : /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(data?.turiva_public_cnpj||'')?data.turiva_public_cnpj:null
   return cnpj ? <p data-testid="cnpj-da-loja" className={'text-center text-[12px] font-medium text-gray-700 ' + className}>CNPJ: {cnpj}</p> : null
 }
