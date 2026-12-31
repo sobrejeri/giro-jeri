@@ -14,6 +14,7 @@ let marcaSalva = {tag_marca:null,cor_fundo:null}
 let montarSomenteTranslados = false
 let cidadesSalvas = ['prea']
 let servicosConferidos = false
+let locaisPersonalizados = null
 const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
 const docs = {'11111111111':'agencia','22222222222':'vendas','33333333333':'motorista'}
@@ -38,7 +39,8 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='PUT'){let body='';for await(const c of req)body+=c;cidadesSalvas=JSON.parse(body).region_ids;return json({ok:true})}
       return json({minhas:cidadesSalvas,regioes:[{id:'prea',name:'Praia do Preá',state:'Ceará',is_active:true,ativavel:true},{id:'jeri',name:'Jericoacoara',state:'Ceará',is_active:true,ativavel:true}]})
     }
-    if(montarSomenteTranslados && url.pathname==='/api/catalog/state-services')return json({estados:['Ceará'],passeios:[],rotas:[rotaDemo],veiculos:[{id:'hilux',name:'Hilux',modal:'terrestre',is_active:true,is_transport:true,is_transfer_allowed:true}]})
+    if(montarSomenteTranslados && url.pathname==='/api/operator/preferences/transfer/rota-demo/locations' && req.method==='PUT'){let body='';for await(const c of req)body+=c;locaisPersonalizados=JSON.parse(body).display_region_ids;return json({display_region_ids:locaisPersonalizados})}
+    if(montarSomenteTranslados && url.pathname==='/api/catalog/state-services')return json({estados:['Ceará'],passeios:[],rotas:[{...rotaDemo,locais_padrao:['jeri'],locais_personalizados:locaisPersonalizados,regioes_exibicao:(locaisPersonalizados??['jeri']).filter(c=>cidadesSalvas.includes(c))}],veiculos:[{id:'hilux',name:'Hilux',modal:'terrestre',is_active:true,is_transport:true,is_transfer_allowed:true}]})
     if(montarSomenteTranslados && url.pathname==='/api/operator/preferences')return json([{entity_type:'transfer',entity_id:'rota-demo',is_active:true}])
     if(montarSomenteTranslados && url.pathname==='/api/operator/fleet-config')return json({modais:[{id:'terra',slug:'terrestre',liberado:true}]})
     if(url.pathname==='/api/operator/store'){
@@ -231,6 +233,27 @@ try{
   await page.getByRole('button',{name:'Salvar e continuar',exact:true}).click()
   await page.getByRole('button',{name:'Ligar loja',exact:true}).waitFor()
   assert.equal(servicosConferidos,true)
+  // Personalizar a rota da Turiva sem trocar sua origem/destino e sem trocar a área geral da agência.
+  await page.goto(`${base}/agencia/loja`)
+  // A montagem volta ao passo de serviços se a agência abrir a etapa.
+  await page.goto(`${base}/agencia/servicos#rotas`)
+  await page.getByRole('button',{name:'Definir locais',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'Locais de exibição'})
+  await dialog.getByRole('checkbox',{name:'Usar locais padrão da Turiva'}).uncheck()
+  await dialog.getByRole('checkbox',{name:'Jericoacoara',exact:true}).uncheck()
+  await dialog.getByRole('checkbox',{name:'Praia do Preá',exact:true}).check()
+  await dialog.getByRole('button',{name:'Salvar locais'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.deepEqual(locaisPersonalizados,['prea'])
+  assert.deepEqual(cidadesSalvas.sort(),['jeri','prea'])
+  await page.reload()
+  await page.getByRole('button',{name:'Meus locais',exact:true}).first().click()
+  assert.equal(await dialog.getByRole('checkbox',{name:'Praia do Preá',exact:true}).isChecked(),true)
+  await dialog.getByRole('checkbox',{name:'Usar locais padrão da Turiva'}).check()
+  await dialog.getByRole('button',{name:'Salvar locais'}).click()
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(locaisPersonalizados,null)
+  console.log('Locais por rota: edição, restauração do padrão e persistência após recarregar')
   montarSomenteTranslados=false
   console.log('Montagem da loja: translado ligado fora das cidades informa o motivo; seleção correta libera a loja sem passeio')
 

@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { useServicosLigados } from '../../lib/servicosLigados'
 import { PageSpinner } from '../ui/Spinner'
 import Carrossel from '../Carrossel'
+import LocaisDoServico from './LocaisDoServico'
 import PrecosDoServico from './PrecosDoServico'
 import { sinalDoServico } from './SinalDoServico'
 import { textoPct } from '../../lib/sinalLoja'
@@ -80,6 +81,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
   const secao = somenteFrota ? 'veiculos' : pedida
   const [erro, setErro] = useState(null)
   const [abertos, setAbertos] = useState({})
+  const [locaisDe,setLocaisDe]=useState(null)
   const [precoDe, setPrecoDe] = useState(null), [aviso, setAviso] = useState(null)
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t) }, [aviso])
   const config = useQuery({queryKey:['fleet-config'], queryFn:()=>api.getFleetConfig(), enabled:secao==='veiculos'})
@@ -130,7 +132,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
             <div className="flex flex-1 flex-col p-2.5"><p className="line-clamp-2 min-h-[2.5em] text-[13px] font-semibold leading-tight text-gray-900">{t.name}</p>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-gray-500">{d && <span className="inline-flex items-center gap-0.5"><Clock size={11} aria-hidden="true" />{d}</span>}{t.max_people && <span className="inline-flex items-center gap-0.5"><Users size={11} aria-hidden="true" />{t.max_people}</span>}{t.quote_only && !precos?.de(t.id) && <span className="font-semibold text-gray-700">Sob cotação</span>}</p>
               <Preco sinal={precos?.sinal} s={precos?.de(t.id)} preco={precos?.preco(t.id)} nome={t.name} onEditar={setPrecoDe}/>
-              <div className="mt-auto"><Situacao on={bloqueado(t) ? escolhido('tour', t) : on} bloqueado={bloqueado(t)} aceitaPreco={aceitaPreco} nome={t.name} onClick={() => mut.mutate({ tipo: 'tour', id: t.id, ligar: !escolhido('tour', t) })}/></div></div>
+              <button type="button" className="mt-1 mb-1 rounded-lg border border-gray-200 px-2 py-2 text-xs font-semibold" onClick={()=>setLocaisDe({tipo:'tour',servico:t})}>{t.locais_personalizados?'Meus locais':'Definir locais'}</button>{Array.isArray(t.regioes_exibicao)&&<p className="text-[11px] text-gray-500 mb-1">{t.regioes_exibicao.length? t.regioes_exibicao.length+' local(is) de atendimento':'Nenhuma cidade disponível'}</p>}<div className="mt-auto"><Situacao on={bloqueado(t) ? escolhido('tour', t) : on} bloqueado={bloqueado(t)} aceitaPreco={aceitaPreco} nome={t.name} onClick={() => mut.mutate({ tipo: 'tour', id: t.id, ligar: !escolhido('tour', t) })}/></div></div>
           </article> })}
       </Fileira>)}
     </section>}
@@ -146,7 +148,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
             <p className="flex items-center gap-1 text-[13px] font-semibold leading-snug text-gray-900"><ArrowRight size={13} className="shrink-0 text-gray-400" aria-hidden="true" />{r.destination_name}</p>
             <p className={'mt-1 text-[12px] text-gray-500 ' + (precos?.de(r.id) && !r.night_fee ? 'hidden' : '')}>{!precos?.de(r.id) && ((!r.quote_only && brl(r.default_price)) || 'Sob cotação')}{r.night_fee ? <span className="ml-1 inline-flex items-center gap-0.5"><Moon size={11} aria-hidden="true" />+{brl(r.night_fee)}</span> : null}</p>
             <Preco sinal={precos?.sinal} s={precos?.de(r.id)} preco={precos?.preco(r.id)} nome={r.origin_name + ' para ' + r.destination_name} onEditar={setPrecoDe}/>
-            <div className="mt-auto"><Situacao on={bloqueado(r) ? escolhido('transfer', r) : on} bloqueado={bloqueado(r)} aceitaPreco={aceitaPreco} nome={r.origin_name + ' para ' + r.destination_name} onClick={() => mut.mutate({ tipo: 'transfer', id: r.id, ligar: !escolhido('transfer', r) })}/></div>
+            <button type="button" className="mt-1 mb-1 rounded-lg border border-gray-200 px-2 py-2 text-xs font-semibold" onClick={()=>setLocaisDe({tipo:'transfer',servico:r})}>{r.locais_personalizados?'Meus locais':'Definir locais'}</button>{Array.isArray(r.regioes_exibicao)&&<p className="text-[11px] text-gray-500 mb-1">{r.regioes_exibicao.length? r.regioes_exibicao.length+' local(is) de atendimento':'Nenhuma cidade disponível'}</p>}<div className="mt-auto"><Situacao on={bloqueado(r) ? escolhido('transfer', r) : on} bloqueado={bloqueado(r)} aceitaPreco={aceitaPreco} nome={r.origin_name + ' para ' + r.destination_name} onClick={() => mut.mutate({ tipo: 'transfer', id: r.id, ligar: !escolhido('transfer', r) })}/></div>
           </article> })}
       </Fileira>)}
     </section>}
@@ -188,6 +190,7 @@ export default function ServicosTuriva({ secao: pedida = 'passeios', somenteFrot
         })}
       </div>}
     </section>}
+    {locaisDe && <LocaisDoServico {...locaisDe} onClose={()=>setLocaisDe(null)}/>}
     {precoDe && <PrecosDoServico servico={precoDe} precos={precos} linkGeral={linkGeral} onClose={() => setPrecoDe(null)} onSalvo={(texto) => setAviso(texto || 'Preço salvo. Já está valendo.')}/>}
     {aviso && <p role="status" className="fixed inset-x-4 bottom-6 z-40 mx-auto w-fit rounded-full bg-gray-900 px-5 py-3 text-sm font-bold text-white shadow-lg">{aviso}</p>}
   </div>

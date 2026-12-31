@@ -39,7 +39,7 @@ export async function disputas(tipo, servicos, { regiao = null, cidades = null, 
   const quem = new Map();
   for (const s of abertos) {
     const todas = s.regioes || [], pedidas = cidades ? todas.filter((c) => cidades.includes(c)) : [];
-    const onde = regiao ? [!s.region_id || todas.includes(regiao) ? regiao : s.region_id] : pedidas.length ? pedidas : todas;
+    const onde = regiao ? [regiao] : pedidas.length ? pedidas : todas;
     quem.set(s.id, unicos((await Promise.all(onde.map((c) => agenciasQueFazem(c, [s.modal].filter(Boolean), { service_type: tipo, service_id: s.id }, agenciasParadas, db)))).flat()));
   }
   const trabalha = await leitorDaFrota(unicos([...quem.values()].flat()), db);

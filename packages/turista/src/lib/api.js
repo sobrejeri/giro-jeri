@@ -315,7 +315,7 @@ export const api = {
     .then((r) => passeiosDaLoja(lembrarAgencia(r), limit, params.region_id)),
   getTour:         async (id)    => {
     if (!vendePasseio(id)) throw Object.assign(new Error('Este passeio não está nesta loja.'), { status: 404 })
-    return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}${daLoja() || precoDaCidade()}`)))
+    return passeioDaLoja(lembrarAgencia(await request(`/api/tours/${id}?${new URLSearchParams(comLoja(cidadeEscolhida?{region_id:cidadeEscolhida}:{}))}`)))
   },
   // Na loja, os valores e a frota da agência (a tela Preços do painel dela).
   getTourVehicles: (id, regionId = lojaAtual() ? null : cidadeEscolhida) => request(`/api/tours/${id}/vehicles?${new URLSearchParams(comLoja(regionId ? { region_id: regionId } : {}))}`).then(veiculosDaLoja),

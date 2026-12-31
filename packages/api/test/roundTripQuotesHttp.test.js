@@ -25,6 +25,8 @@ test('POST grouped quote: auth, active regional quote-only catalog, independent 
     const builder={
       select(s){fields=s;return this},
       eq(key,value){filters[key]=value;return this},
+      in(){return this},
+      then(resolve){return Promise.resolve({data:table==='transfer_routes'?[{id:payload.route_id,transfer_id:'pai',display_region_ids:[payload.region_id]}]:table==='transfers'?[{id:'pai',region_id:payload.region_id}]:[],error:null}).then(resolve)},
       async single(){ assert.equal(table,'users'); return { data:{id:owner,is_active:true} } },
       async maybeSingle(){
         assert.equal(table,'transfer_routes')

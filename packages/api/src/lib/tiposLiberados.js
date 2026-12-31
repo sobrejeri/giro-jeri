@@ -18,6 +18,7 @@ export function telasDaLoja({ cidades = [], passeios, rotas, alugueis, bloqueado
     if (sem.includes(tipo)) return [];
     if (!lista || !cidades.length) return !lista || lista.length ? true : [];
     return cidades.filter((c) => lista.some((x) => {
+      if(Array.isArray(x?.regioes_exibicao))return x.regioes_exibicao.includes(c);
       const r = [x?.region_id, ...(Array.isArray(x?.region_ids) ? x.region_ids : [])].filter(Boolean);
       return !r.length || r.includes(c);
     }));

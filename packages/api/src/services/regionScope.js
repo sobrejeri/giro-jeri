@@ -2,6 +2,7 @@
 // the agency; the region selection is read from the database, not the client.
 // `user.so_cidades`: vendedor com cidades definidas. O alcance é o da agência
 // menos o que não é dele (services/vendedores.js).
+import { padraoPasseio, padraoRota, locaisEfetivos, personalizacoes, aceitaLocal } from './locaisServico.js';
 import { lerRegioes } from './regionPages.js';
 import { VENDA_FORA } from '../lib/vendedores.js';
 export const REGIAO_FORA = 'Este serviço está fora dos locais de atendimento da agência.';
@@ -42,8 +43,8 @@ export async function servicoNoEstado(db,user,tipo,id){
  if(!data||data.is_active===false)return false;
  if(tipo==='vehicle')return filtrarFrotaDoCatalogo(user,[data]).length>0;
  const {ids}=await regioesDosEstadosAgencia(db,user);
- if(tipo==='tour')return (await filtrarPasseiosDaRegiao(db,user,[data],ids)).length>0;
- return (await filtrarRotasDaRegiao(db,user,[data],ids)).length>0;
+ if(tipo==='tour')return (await filtrarPasseiosDaRegiao(db,user,[data],ids,{catalogo:true})).length>0;
+ return (await filtrarRotasDaRegiao(db,user,[data],ids,{catalogo:true})).length>0;
 }
 /** Vários de uma vez: todos os passeios (ou rotas) são do estado da agência? */
 export async function servicosNoEstado(db,user,tipo,lista){
@@ -51,13 +52,13 @@ export async function servicosNoEstado(db,user,tipo,lista){
  const {data,error}=await db.from(tipo==='tour'?'tours':'transfer_routes').select('*').in('id',lista).neq('is_active',false);
  if(error)throw error;
  const {ids}=await regioesDosEstadosAgencia(db,user);
- return (await (tipo==='tour'?filtrarPasseiosDaRegiao:filtrarRotasDaRegiao)(db,user,data||[],ids)).length===lista.length;
+ return (await (tipo==='tour'?filtrarPasseiosDaRegiao:filtrarRotasDaRegiao)(db,user,data||[],ids,{catalogo:true})).length===lista.length;
 }
 export function podeAtenderRegiao(set, regionId) {
   return set === null || (!!regionId && set.has(regionId));
 }
 
-export async function filtrarPasseiosDaRegiao(db, user, rows, scope) {
+export async function filtrarPasseiosDaRegiao(db, user, rows, scope, { catalogo = false } = {}) {
   const set = scope === undefined ? await regioesDaAgencia(db, user) : scope;
   if (set === null) return rows || [];
   if (!set.size) return [];
@@ -70,17 +71,20 @@ export async function filtrarPasseiosDaRegiao(db, user, rows, scope) {
     if (error) throw error;
     for (const row of data || []) byId.set(row.id, row.region_ids || []);
   }
-  return list.filter(row => {
+  const personalizados = await personalizacoes(db,user.id,'tour');
+  const cobertura = catalogo ? await regioesDaAgencia(db,user) : set;
+  return list.flatMap(row => {
     // Agency-created service uses its own explicitly registered municipalities.
-    if (row.owner_operator_id) return row.owner_operator_id === user.id && contemRegiao(set, regiaoDaLinha(row));
+    if (row.owner_operator_id) return row.owner_operator_id === user.id && contemRegiao(set, regiaoDaLinha(row)) ? [{ ...row, regioes_exibicao: locaisEfetivos(padraoPasseio(row),null,set) }] : [];
     // Official catalog dispatch is driven by category municipalities.
     const ids = [row.category_id, ...(row.category_ids || [])].filter(Boolean);
     const regions = ids.flatMap(id => byId.get(id) || []);
-    return contemRegiao(set, regions);
+    const padrao=padraoPasseio(row,regions), efetivos=locaisEfetivos(padrao,personalizados.get(row.id),set);
+    return efetivos.length || (catalogo && contemRegiao(set,padrao)) ? [{ ...row, regioes_exibicao: locaisEfetivos(padrao,personalizados.get(row.id),cobertura), locais_padrao: padrao, locais_personalizados: personalizados.get(row.id) ?? null }] : [];
   });
 }
 
-export async function filtrarRotasDaRegiao(db, user, rows, scope) {
+export async function filtrarRotasDaRegiao(db, user, rows, scope, { catalogo = false } = {}) {
   const set = scope === undefined ? await regioesDaAgencia(db, user) : scope;
   if (set === null) return rows || [];
   if (!set.size) return [];
@@ -89,8 +93,14 @@ export async function filtrarRotasDaRegiao(db, user, rows, scope) {
   if (!ids.length) return [];
   const { data, error } = await db.from('transfers').select('id, region_id, region_ids').in('id', ids);
   if (error) throw error;
-  const byId = new Map((data || []).map(r => [r.id, regiaoDaLinha(r)]));
-  return list.filter(row => (!row.owner_operator_id || row.owner_operator_id === user.id) && contemRegiao(set, byId.get(row.transfer_id) || []));
+  const byId = new Map((data || []).map(r => [r.id, r]));
+  const personalizados=await personalizacoes(db,user.id,'transfer');
+  const cobertura=catalogo?await regioesDaAgencia(db,user):set;
+  return list.flatMap(row => {
+    if(row.owner_operator_id && row.owner_operator_id!==user.id)return [];
+    const padrao=padraoRota(row,byId.get(row.transfer_id)), efetivos=locaisEfetivos(padrao,row.owner_operator_id?null:personalizados.get(row.id),set);
+    return efetivos.length || (catalogo && contemRegiao(set,padrao)) ? [{...row,regioes_exibicao:locaisEfetivos(padrao,row.owner_operator_id?null:personalizados.get(row.id),cobertura),locais_padrao:padrao,locais_personalizados:personalizados.get(row.id)??null}] : [];
+  });
 }
 
 export async function filtrarCategoriasTransladoDaRegiao(db, user, rows) {
@@ -150,18 +160,13 @@ export async function exigirAgencia(db, cidades, paradas, recado = SEM_AGENCIA) 
 // O preço não passa por aqui. `lojaId`: compra dentro da loja de uma agência.
 export async function cidadeDoPedido(db, item, { lojaId = null, paradas = async () => [] } = {}) {
   const base = item?.region_id || null, cidade = item?.cidade_id;
-  if (!cidade || cidade === base || item.service_type === 'transfer' || !item.service_id) return base;
+  if (!item.service_id || !['tour','transfer'].includes(item.service_type)) return base;
+  if(item.service_type==='transfer'){const alvo=cidade||base;if(alvo&&await aceitaLocal(db,'transfer',item.service_id,alvo,lojaId))return alvo;return base;}
+  if (!cidade || cidade === base) return base;
   try {
     const { data: tour, error } = await db.from('tours').select('*').eq('id', item.service_id).maybeSingle();
     if (error || !tour) return base;
-    let onde = regiaoDaLinha(tour);
-    if (!tour.owner_operator_id) {
-      const ids = [tour.category_id, ...(tour.category_ids || [])].filter(Boolean);
-      const cats = ids.length ? await db.from('categories').select('id, region_ids').in('id', ids) : { data: [] };
-      if (cats.error) return base;
-      onde = (cats.data || []).flatMap(c => c.region_ids || []);
-    }
-    if (!onde.includes(cidade)) return base;
+    if (!(await aceitaLocal(db,'tour',item.service_id,cidade,lojaId))) return base;
     const quem = lojaId || tour.owner_operator_id;
     if (quem) return podeAtenderRegiao(await regioesDaAgencia(db, { id: quem, user_type: 'operator' }), cidade) ? cidade : base;
     return await temAgencia(db, cidade, paradas) ? cidade : base;

@@ -1,8 +1,11 @@
+import { esquecerRegioesComServico } from '../services/regioesComServico.js';
+import { esquecerExclusivos } from '../services/modalidades.js';
 /**
  * /api/catalog — CRUD de tours, transfers e rotas
  * GETs: qualquer operador/admin autenticado
  * POST/PUT/DELETE: somente admin
  */
+import { validarLocais } from '../services/locaisServico.js';
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import { filtrarPasseiosDaRegiao, filtrarRotasDaRegiao, filtrarCategoriasTransladoDaRegiao, regioesDosEstadosAgencia, filtrarFrotaDoCatalogo } from '../services/regionScope.js';
@@ -37,7 +40,7 @@ const ROUTE_COLS = [
   'transfer_id', 'origin_name', 'destination_name',
   'origin_latitude', 'origin_longitude', 'destination_latitude', 'destination_longitude',
   'default_price', 'extra_stop_price', 'night_fee', 'is_active', 'is_featured',
-  'cover_image_url', 'description',
+  'cover_image_url', 'description', 'display_region_ids',
   // Rota "sob cotação" (128): fica na vitrine sem valor e leva ao translado
   // personalizado com origem e destino preenchidos.
   'quote_only',
@@ -429,7 +432,7 @@ router.get('/state-services',async(req,res,next)=>{
   // `veiculo_ids`: com que veículos cada serviço é feito; a tela só oferece os que a
   // frota da agência faz. Sem a chave, o serviço não depende de veículo.
   const frota=await veiculosDosServicos(req.user.id),com=tipo=>x=>frota.has(tipo+':'+x.id)?{...x,veiculo_ids:frota.get(tipo+':'+x.id)}:x;
-  res.json({estados:scope.estados,passeios:(await filtrarPasseiosDaRegiao(supabase,req.user,p.data,scope.ids)).map(com('tour')),rotas:(await filtrarRotasDaRegiao(supabase,req.user,r.data,scope.ids)).map(com('transfer')),veiculos:filtrarFrotaDoCatalogo(req.user,v.data)});
+  res.json({estados:scope.estados,passeios:(await filtrarPasseiosDaRegiao(supabase,req.user,p.data,scope.ids,{catalogo:true})).map(com('tour')),rotas:(await filtrarRotasDaRegiao(supabase,req.user,r.data,scope.ids,{catalogo:true})).map(com('transfer')),veiculos:filtrarFrotaDoCatalogo(req.user,v.data)});
  }catch(e){next(e)}
 });
 router.get('/tours', async (req, res, next) => {
@@ -464,6 +467,7 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
     const slug = `${slugify(name)}-${Date.now().toString(36)}`;
 
     const linha = {
+      ...(req.body.display_region_ids !== undefined ? {display_region_ids: await validarLocais(supabase,req.body.display_region_ids)} : {}),
       region_id:               region.id,
       name,
       slug,
@@ -521,6 +525,7 @@ router.post('/tours', requireAdmin, async (req, res, next) => {
       return res.status(201).json(retry.data);
     }
     if (error) throw error;
+    if(req.body.display_region_ids!==undefined){esquecerRegioesComServico();esquecerExclusivos();}
     res.status(201).json(data);
   } catch (err) { next(err); }
 });
@@ -539,6 +544,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
     } = req.body;
 
     const update = {};
+    if(req.body.display_region_ids !== undefined) update.display_region_ids=await validarLocais(supabase,req.body.display_region_ids);
     if (booking_cutoff_time !== undefined) update.booking_cutoff_time = booking_cutoff_time || null;
     if (min_advance_hours   !== undefined) update.min_advance_hours   = min_advance_hours ? Number(min_advance_hours) : null;
     if (is_exclusive        !== undefined) update.is_exclusive        = !!is_exclusive;
@@ -587,6 +593,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
         .from('tours').update(payloadUpd).eq('id', req.params.id).select().single());
       if (!error) break;
       const faltante = colunaFaltante(error);
+      if(faltante==='display_region_ids')return res.status(409).json({error:'Atualize o banco para salvar locais por serviço.'});
       if (faltante && COLUNAS_COTACAO.has(faltante) && ligouCotacao(payloadUpd)) {
         return res.status(409).json({ error: MSG_MIGRACAO_128 });
       }
@@ -607,6 +614,7 @@ router.put('/tours/:id', requireAdmin, async (req, res, next) => {
       return res.status(500).json({ error: `Falha ao salvar: ${error.message}` });
     }
     if (!data) return res.status(404).json({ error: 'Passeio não encontrado' });
+    if(req.body.display_region_ids!==undefined){esquecerRegioesComServico();esquecerExclusivos();}
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -771,6 +779,7 @@ router.get('/transfer-routes', async (req, res, next) => {
 router.post('/transfer-routes', requireAdmin, async (req, res, next) => {
   try {
     const body = pick(req.body, ROUTE_COLS);
+    if(body.display_region_ids !== undefined) body.display_region_ids=await validarLocais(supabase,body.display_region_ids);
     if (body.default_price != null) body.default_price = Number(body.default_price);
     if (body.quote_only !== undefined) body.quote_only = !!body.quote_only;
     // Salva tolerando coluna ausente (ex.: `description` antes da migração 126):
@@ -782,6 +791,7 @@ router.post('/transfer-routes', requireAdmin, async (req, res, next) => {
         .from('transfer_routes').insert(payload).select().single());
       if (!error) break;
       const faltante = colunaFaltante(error);
+      if(faltante==='display_region_ids')return res.status(409).json({error:'Atualize o banco para salvar locais por serviço.'});
       // Rota marcada "sob cotação" sem a migração 128: avisa em vez de criar
       // uma rota de valor fixo (com preço zero) na vitrine.
       if (faltante && COLUNAS_COTACAO.has(faltante) && ligouCotacao(payload)) {
@@ -798,6 +808,7 @@ router.post('/transfer-routes', requireAdmin, async (req, res, next) => {
 router.put('/transfer-routes/:id', requireAdmin, async (req, res, next) => {
   try {
     const body = pick(req.body, ROUTE_COLS);
+    if(body.display_region_ids !== undefined) body.display_region_ids=await validarLocais(supabase,body.display_region_ids);
     if (body.default_price != null) body.default_price = Number(body.default_price);
     if (body.quote_only !== undefined) body.quote_only = !!body.quote_only;
     // Tolera coluna ausente (ex.: `description` antes da migração 126): tira SÓ
@@ -810,6 +821,7 @@ router.put('/transfer-routes/:id', requireAdmin, async (req, res, next) => {
         .from('transfer_routes').update(payload).eq('id', req.params.id).select().maybeSingle());
       if (!error) break;
       const faltante = colunaFaltante(error);
+      if(faltante==='display_region_ids')return res.status(409).json({error:'Atualize o banco para salvar locais por serviço.'});
       if (faltante && COLUNAS_COTACAO.has(faltante) && ligouCotacao(payload)) {
         return res.status(409).json({ error: MSG_MIGRACAO_128 });
       }
@@ -818,6 +830,7 @@ router.put('/transfer-routes/:id', requireAdmin, async (req, res, next) => {
     }
     if (error) return res.status(400).json({ error: error.message });
     if (!data)  return res.status(404).json({ error: 'Rota não encontrada' });
+    if(req.body.display_region_ids!==undefined){esquecerRegioesComServico();esquecerExclusivos();}
     res.json(data);
   } catch (err) { next(err); }
 });
