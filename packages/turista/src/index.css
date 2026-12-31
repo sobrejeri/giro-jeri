@@ -127,6 +127,13 @@
 .vitrine-grade { --n: 2; display: flex; flex-wrap: wrap; gap: 16px; }
 .vitrine-grade > * { flex: 0 0 calc((100% - (var(--n) - 1) * 16px) / var(--n) - .02px); min-width: 0; }
 .vitrine-grade > .vitrine-convite { flex-grow: 1; }
+/* Uma categoria visível: grade sem corte horizontal (mesmo cartão do carrossel). */
+.vitrine-unica { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.vitrine-unica > .snap-start { width:100% !important; min-width:0 !important; max-width:none !important; }
+/* No desktop, manter os grupos em trilhos separados, também roláveis por teclado. */
+.vitrine-carrossel { display:flex; gap:16px; overflow-x:auto; padding:2px 2px 12px; scroll-snap-type:x proximity; }
+.vitrine-carrossel > * { flex:0 0 clamp(220px, 34%, 290px); min-width:0; scroll-snap-align:start; }
+
 @container (min-width: 780px) { .vitrine-grade { --n: 3; } }
 @container (min-width: 1060px) { .vitrine-grade { --n: 4; } }
 @container (min-width: 1440px) { .vitrine-grade { --n: 5; } }

@@ -470,6 +470,7 @@ export default function Tours({ visual2026 = false }) {
   // tradicional (carrinho/combo desta tela). Quem já está numa vitrine de
   // categoria sai daqui — senão o mesmo passeio apareceria duas vezes na tela.
   const tradTours = tours.filter((t) => !idsEmCarrossel.has(t.id))
+  const categoriaUnica = Number(tradTours.length > 0) + categoriasCarrossel.length === 1
   // Passeio em duas vitrines aparece nas duas — mas aqui a lista serve para
   // ACHAR o passeio selecionado, então precisa ser sem repetição.
   const emCategorias   = [...new Map(
@@ -690,7 +691,7 @@ export default function Tours({ visual2026 = false }) {
           title={cat.nome}
           subtitle={t('toursPg.categorySection.subtitle')}
         />
-        <div className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 scrollbar-hide snap-x">
+        <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={categoriaUnica ? 'vitrine-unica' : 'flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 scrollbar-hide snap-x'}>
           {cat.passeios.map((tour) => (
             <TourCard
               key={tour.id}
@@ -863,7 +864,7 @@ export default function Tours({ visual2026 = false }) {
               {searchTerm.trim() || chip !== '__all' ? t('toursPg.noResults') : t('toursPg.traditional.empty')}
             </p>
           ) : (
-            <div className="flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 scrollbar-hide snap-x">
+            <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={categoriaUnica ? 'vitrine-unica' : 'flex gap-3 overflow-x-auto -mr-4 pr-4 pb-2 scrollbar-hide snap-x'}>
               {tradTours.map((tour) => (
                 <TourCard
                   key={tour.id}

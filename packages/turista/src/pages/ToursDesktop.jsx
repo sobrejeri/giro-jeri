@@ -74,7 +74,7 @@ function suggest(vehicles, people, filter = 'recommended') {
 }
 
 /* ── Card vertical estilo GetYourGuide ─────────────────────── */
-function TourCard({ tour, badge, gradient, active, isFav, onToggleFav, onSelect }) {
+function TourCard({ tour, badge, gradient, active, isFav, onToggleFav, onSelect, cardId = 'passeio-' + tour.id }) {
   const { t } = useTranslation()
   const price   = Number(tour.shared_price_per_person || 0)
   const precoEntrada = precoDeEntrada(tour)
@@ -91,7 +91,7 @@ function TourCard({ tour, badge, gradient, active, isFav, onToggleFav, onSelect 
 
   return (
     <div
-      id={'passeio-' + tour.id}
+      id={cardId}
       onClick={() => onSelect(tour)}
       role="button"
       tabIndex={0}
@@ -279,13 +279,14 @@ export default function ToursDesktop() {
   })
   const seasons = Array.isArray(seasonsData) ? seasonsData : []
 
+  const categoriasDe = (x) => x.categorias?.length ? x.categorias : (x.categories ? [x.categories] : [])
   const cats = useMemo(() => {
     const m = new Map()
-    tours.forEach((tr) => { if (tr.categories) m.set(tr.categories.id, tr.categories.name) })
+    tours.forEach((tr) => { for (const cat of categoriasDe(tr)) if (cat?.id) m.set(cat.id, cat.name) })
     return [...m.entries()]
   }, [tours])
 
-  const byCategory = category ? tours.filter((tr) => tr.categories?.id === category) : tours
+  const byCategory = category ? tours.filter((tr) => categoriasDe(tr).some(cat => cat?.id === category)) : tours
   const list = searchTerm.trim()
     ? byCategory.filter((tr) => tr.name.toLowerCase().includes(searchTerm.trim().toLowerCase()))
     : byCategory
@@ -294,13 +295,15 @@ export default function ToursDesktop() {
   const secoesDeCategoria = useMemo(() => {
     const porId = new Map()
     for (const x of list) {
-      if (!x.categories?.is_exclusive) continue
-      const id = x.categories.id || x.category_id || x.categories.name
-      if (!id) continue
-      if (!porId.has(id)) {
-        porId.set(id, { id, nome: x.categories.name || '', ordem: Number(x.categories.sort_order) || 0, passeios: [] })
+      for (const cat of categoriasDe(x)) {
+        if (!cat?.is_exclusive) continue
+        const id = cat.id || cat.name
+        if (!id) continue
+        if (!porId.has(id)) {
+          porId.set(id, { id, nome: cat.name || '', ordem: Number(cat.sort_order) || 0, passeios: [] })
+        }
+        porId.get(id).passeios.push(x)
       }
-      porId.get(id).passeios.push(x)
     }
     return [...porId.values()].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome))
   }, [list])
@@ -309,6 +312,8 @@ export default function ToursDesktop() {
     [secoesDeCategoria],
   )
   const tradList = list.filter((tr) => !idsEmCategoria.has(tr.id))
+  const categoriaUnica = Number(tradList.length > 0) + secoesDeCategoria.length === 1
+  const classeVitrine = categoriaUnica ? 'vitrine-grade' : 'vitrine-carrossel'
 
   // R6: cutoff de solicitação (padrão 12:00, America/Fortaleza) — passou do
   // horário, a data mínima passa a ser amanhã (o backend valida no mesmo fuso).
@@ -399,14 +404,14 @@ export default function ToursDesktop() {
 
   const grandTotal = mode === 'shared' ? sharedTotal : cartTotal
 
-  function selectTour(tour) {
+  function selectTour(tour, cardId = 'passeio-' + tour.id) {
     // Sob cotação: em vez do painel de reserva, o pedido de cotação com o
     // roteiro do passeio já preenchido.
     if (ehSobCotacao(tour)) { navigate(linkCotacaoDoPasseio(tour)); return }
     setSelectedId(tour.id)
     setCart({})
     // O painel que abre ao lado estreita a grade: o cartão tocado continua à vista.
-    setTimeout(() => document.getElementById('passeio-' + tour.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
+    setTimeout(() => document.getElementById(cardId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
   }
 
   // Selo estilo GYG: o 1º da lista é "Mais recomendado"; demais usam a 1ª tag.
@@ -585,7 +590,7 @@ export default function ToursDesktop() {
           ) : (
             <>
               {tradList.length > 0 && (
-                <div className="vitrine-grade">
+                <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={classeVitrine}>
                   {tradList.map((tr, i) => (
                     <TourCard
                       key={tr.id}
@@ -608,7 +613,7 @@ export default function ToursDesktop() {
                     <h2 className="text-[19px] font-extrabold text-gray-900">{cat.nome}</h2>
                     <p className="text-[13px] text-gray-500 mt-0.5">{t('toursPg.categorySection.subtitle')}</p>
                   </div>
-                  <div className="vitrine-grade">
+                  <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={classeVitrine}>
                     {cat.passeios.map((tour, i) => (
                       <TourCard
                         key={tour.id}
@@ -617,7 +622,8 @@ export default function ToursDesktop() {
                         active={selectedId === tour.id}
                         isFav={favs.has(tour.id)}
                         onToggleFav={toggleFav}
-                        onSelect={selectTour}
+                        cardId={'passeio-' + tour.id + '-' + cat.id}
+                        onSelect={(tr) => selectTour(tr, 'passeio-' + tr.id + '-' + cat.id)}
                       />
                     ))}
                     {n === secoesDeCategoria.length - 1 && convite}

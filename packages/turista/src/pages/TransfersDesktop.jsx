@@ -379,6 +379,7 @@ export default function TransfersDesktop() {
   // nenhuma pista de que existiam mais. O celular já resolvia assim.
   const [routeOrigin,   setRouteOrigin]   = useState('')   // '' = todas as saídas
   const [showAllRoutes, setShowAllRoutes] = useState(false)
+  useEffect(() => { setRouteOrigin(''); setShowAllRoutes(false) }, [region?.id])
 
   // Locais de saída com pelo menos uma rota, ordenados por quantidade. Conta as
   // comuns E as exclusivas: o filtro recorta as duas vitrines ao mesmo tempo,
@@ -408,7 +409,7 @@ export default function TransfersDesktop() {
   const bateBusca = (r) => {
     return buscaRota(r,search)
   }
-  const routesToShow = useMemo(() => (search.trim()?routes.filter(r=>!routeOrigin||r.origin_name===routeOrigin):routesShown).filter(bateBusca),
+  const routesRecorte = useMemo(() => (search.trim()?routes.filter(r=>!routeOrigin||r.origin_name===routeOrigin):routesShown).filter(bateBusca),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routes,routeOrigin,routesShown, search])
 
@@ -421,6 +422,12 @@ export default function TransfersDesktop() {
       .filter(cat => cat.rotas.length > 0)
   }, [categoriasExclusivas, routeOrigin,search])
 
+  const categoriaUnica = Number(routesRecorte.length > 0) + categoriasExclusivasShown.length === 1
+  const routesToShow = categoriaUnica && routesRecorte.length && !search.trim() && !routeOrigin
+    ? [...routes].sort((a,b) => a.origin_name.localeCompare(b.origin_name) || Number(a.default_price) - Number(b.default_price))
+    : routesRecorte
+  const grade = categoriaUnica || showAllRoutes
+  const classeVitrine = grade ? 'vitrine-grade' : 'vitrine-carrossel'
   const matched   = rotaEscolhida
   const unitPrice = matched ? Number(matched.default_price) : null
   // Descrição do trecho selecionado: a da ROTA quando existe, senão a da
@@ -618,7 +625,7 @@ export default function TransfersDesktop() {
                   className="w-full h-11 pl-10 pr-3 bg-gray-50 border border-gray-200 rounded-xl text-[14px] text-gray-800 placeholder-gray-400 outline-none focus:border-brand focus:bg-white transition-colors"
                 />
               </div>
-              {routes.length > popularRoutes.length && (
+              {!categoriaUnica && routes.length > popularRoutes.length && (
                 <button
                   onClick={() => { setShowAllRoutes(v => !v); setRouteOrigin('') }}
                   className="ml-auto pr-1 text-[13px] font-bold text-brand hover:text-brand-600 shrink-0 flex items-center gap-1"
@@ -659,7 +666,7 @@ export default function TransfersDesktop() {
                   {search.trim() ? t('transfersPg.noRoutesSearch', 'Nenhuma rota encontrada para essa busca.') : t('transfersPg.noRoutesFromHere')}
                 </p>
               ) : routesToShow.length > 0 && (
-                <section aria-label={t('transfersPg.landRoutes')} data-modal="terrestre"><h2 className="mb-3 text-[19px] font-extrabold">{t('transfersPg.landRoutes')}</h2><div className="vitrine-grade">
+                <section aria-label={t('transfersPg.landRoutes')} data-modal="terrestre"><h2 className="mb-3 text-[19px] font-extrabold">{t('transfersPg.landRoutes')}</h2><div data-layout={grade ? 'grade' : 'carrossel'} className={classeVitrine}>
                   {routesToShow.map((r, i) => (
                     <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                   ))}
@@ -676,7 +683,7 @@ export default function TransfersDesktop() {
                       <h2 className="text-[19px] font-extrabold text-gray-900">{t(chaveModal(cat.modal))}</h2>
                       <span className="text-xs text-gray-500">{rotasCat.length}</span>
                     </div>
-                    <div className="vitrine-grade">
+                    <div data-layout={categoriaUnica ? 'grade' : 'carrossel'} className={categoriaUnica ? 'vitrine-grade' : 'vitrine-carrossel'}>
                       {rotasCat.map((r, i) => (
                         <RouteCard key={r.id} route={r} bg={GRADIENTS[i % GRADIENTS.length]} active={rotaEscolhida?.id === r.id} onSelect={() => escolherRota(r)} />
                       ))}
