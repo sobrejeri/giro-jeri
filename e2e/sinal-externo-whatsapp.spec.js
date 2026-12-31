@@ -143,14 +143,27 @@ test('baixa no painel pede valores e dados de todos os passageiros',async ({page
 
 test('link e PDF da OS mostram os valores separados e documentos mascarados',async ({page})=>{
  await page.route(u=>u.hostname!=='127.0.0.1',r=>r.abort())
- await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),r=>r.fulfill({json:{
+ const dados={
    booking:{id,booking_code:'OS-FICTICIA',service_type:'transfer',booking_mode:'private',service_date:'2099-01-15',people_count:2,total_amount:200,
     users:{full_name:'Conta Fictícia'}},
-   assignment:{driver_name:'Motorista Fictício'},vehicles:[],
+   assignment:{driver_name:'Motorista Fictício'},vehicles:[],pdf_no_servidor:true,
+   operador:{name:'Cooperativa Exemplo',user_type:'operator',cnpj:'12.345.678/0001-95'},
    dados_ordem:{responsavel:{nome:'Pessoa Responsável',cpf:'***.***.***-25'},responsavel_viaja:true,
     passageiros:[{nome:'Outra Pessoa',cpf:'***.***.***-35'}],total_centavos:20000,sinal_centavos:3000,saldo_centavos:17000},
- }}))
+ }
+ const {generateOrderPDF}=await import('../packages/operador/src/lib/orderPDF.js')
+ const pdf=Buffer.from(generateOrderPDF({...dados.booking,dados_ordem:dados.dados_ordem},{driver_name:dados.assignment.driver_name},dados.operador).output('arraybuffer'))
+ let downloads=0
+ await page.route(u=>u.hostname==='127.0.0.1'&&u.pathname.startsWith('/api/'),r=>{
+   if(new URL(r.request().url()).pathname.endsWith('/pdf')){
+     downloads++
+     return r.fulfill({contentType:'application/pdf',body:pdf})
+   }
+   return r.fulfill({json:dados})
+ })
  await page.goto(operador+'/os/token-ficticio')
+ await expect(page.getByText('Cooperativa Exemplo',{exact:true})).toBeVisible()
+ await expect(page.getByText('CNPJ: 12.345.678/0001-95',{exact:true})).toBeVisible()
  await expect(page.getByText('Sinal confirmado',{exact:true})).toBeVisible()
  await expect(page.getByText('Saldo direto ao prestador',{exact:true})).toBeVisible()
  await expect(page.getByText('Outra Pessoa',{exact:true})).toBeVisible()
@@ -158,4 +171,7 @@ test('link e PDF da OS mostram os valores separados e documentos mascarados',asy
  await expect(page.getByText(/52998224725|11144477735/)).toHaveCount(0)
  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Baixar PDF'}).click()])
  expect(download.suggestedFilename()).toBe('OS-OS-FICTICIA.pdf')
+ expect(downloads).toBe(1)
+ expect(pdf.toString('latin1')).toContain('12.345.678/0001-95')
+ expect(pdf.toString('latin1')).not.toMatch(/Turiva|TURIVA/)
 })

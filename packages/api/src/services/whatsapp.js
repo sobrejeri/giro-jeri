@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { vendedorDoAtendimento } from './vendedorDoAtendimento.js'
 import { telefoneAvisoPagamento, enviarTextoPagamento, registrarAvisoPagamento } from './avisoPagamentoWhatsapp.js'
 import { enviarAvisoCotacaoRecebida } from './cotacaoRecebidaWhatsapp.js'
+import { buscarPrestadorOs } from './prestadorOs.js'
 // ── whatsapp.js ─────────────────────────────────────────
 // Envio de mensagens via Z-API (https://z-api.io).
 // Sem credenciais configuradas, vira no-op silencioso — nunca
@@ -974,6 +975,9 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const embarque   = booking.origin_text || booking.pickup_place_name || ''
   const destino    = booking.destination_text || booking.destination_place_name || ''
   const modo       = booking.booking_mode === 'private' ? ` Privativo` : booking.booking_mode === 'shared' ? ` Compartilhado` : ''
+  const prestador = await buscarPrestadorOs(supabase, booking.operator_id).catch(() => null)
+  const nomePrestador = prestador?.name ? String(prestador.name).replace(/[\r\n*]/g, ' ').trim() : 'Prestador a confirmar'
+
 
   // Venda atendida por um vendedor: as duas vias dizem quem é e como falar.
   // Na cooperativa quem atende é quem executa: o nome já está na linha de cima.
@@ -985,7 +989,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
   const clientePhone = foneDespachoWhatsapp(clienteOriginal) || clienteOriginal
   if (clientePhone) {
     const msg =
-      `*TURIVA* · Tudo pronto para o seu ${tipo.toLowerCase()}! 🎉\n\n` + linhaServico +
+      `*Ordem de Serviço* · Tudo pronto para o seu ${tipo.toLowerCase()}! 🎉\nPrestador: *${nomePrestador}*\n\n` + linhaServico +
       `📅 ${quando}\n` +
       (embarque ? `📍 Embarque: ${embarque}\n` : '') +
       (destino  ? `🏁 Destino: ${destino}\n` : '') +
@@ -1004,7 +1008,7 @@ export async function notifyDispatchOS(supabase, { booking, assignment }) {
     const { data: cli } = await supabase.from('users')
       .select('full_name, phone').eq('id', booking.user_id).maybeSingle()
     const texto = (colega) =>
-      `*TURIVA* · Ordem de Serviço 🚗\n\n` +
+      `*Ordem de Serviço* 🚗\nPrestador: *${nomePrestador}*\n\n` +
       `🚙 ${tipo}${modo}\n` + linhaServico +
       `📅 ${quando}\n` +
       `👥 ${booking.people_count || '—'} pax\n` +

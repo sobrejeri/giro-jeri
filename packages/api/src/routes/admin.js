@@ -3,6 +3,7 @@ import { JIJOCA_FIRST_MATRIX_ROUTE, saveJijocaFirstVehicleMatrix } from '../serv
 import { scopedAgendaRows } from '../services/sharedTourAgendaRouting.js';
 import { Router } from 'express';
 import { createOsHandler } from './os.js';
+import { COLUNAS_PRESTADOR_OS, dadosPublicosPrestadorOs } from '../services/prestadorOs.js';
 import { z }      from 'zod';
 import { supabase } from '../supabase.js';
 import {
@@ -1711,7 +1712,7 @@ router.get('/operational', requireOperator, async (req, res, next) => {
     if (req.vendedor) for (const b of data) for (const a of b.operational_assignments || []) { delete a.driver_document; delete a.driver_pix_key; delete a.driver_pix_key_type; }
 
     // Sem embed por FK (frágil) — busca clientes e operadores à parte e junta em memória.
-    const userIds = [...new Set((data || []).flatMap((b) => [b.user_id, b.operator_id]).filter(Boolean))];
+    const userIds = [...new Set((data || []).map((b) => b.user_id).filter(Boolean))];
     let byId = new Map();
     if (userIds.length > 0) {
       const { data: users, error: uErr } = await supabase
@@ -1719,10 +1720,18 @@ router.get('/operational', requireOperator, async (req, res, next) => {
       if (uErr) throw uErr;
       byId = new Map((users || []).map((u) => [u.id, u]));
     }
+    const idsPrestadores = [...new Set((data || []).map((b) => b.operator_id).filter(Boolean))];
+    let prestadores = new Map();
+    if (idsPrestadores.length) {
+      const { data: ops, error: erroPrestadores } = await supabase.from('users')
+        .select(COLUNAS_PRESTADOR_OS).in('id', idsPrestadores);
+      if (erroPrestadores) throw erroPrestadores;
+      prestadores = new Map((ops || []).map((op) => [op.id, dadosPublicosPrestadorOs(op)]));
+    }
     let enriched = (data || []).map((b) => ({
       ...b,
       users:    byId.get(b.user_id) || null,
-      operator: b.operator_id ? (byId.get(b.operator_id) || null) : null,
+      operator: b.operator_id ? (prestadores.get(b.operator_id) || null) : null,
     }));
 
     // Nome/roteiro/duração do serviço: sem isso a tela de despacho e a Ordem de
