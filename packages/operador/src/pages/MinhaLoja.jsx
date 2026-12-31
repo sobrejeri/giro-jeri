@@ -27,13 +27,14 @@ import { quadrar, reduzir } from '../components/loja/imagem'
 const ENDERECO = TURISTA_URL.replace(/^https?:\/\//, '') + '/loja/'
 
 const CORES = [['#e35400', 'Laranja'], ['#0e7c86', 'Verde-água'], ['#1d4ed8', 'Azul'], ['#7c3aed', 'Roxo'], ['#be185d', 'Rosa'], ['#15803d', 'Verde'], ['#111827', 'Preto']]
+const FUNDOS = [[null, 'Padrão'], ['#ffffff', 'Branco'], ['#f5ead7', 'Areia'], ['#e5f3e7', 'Verde claro'], ['#e6f3ff', 'Azul claro'], ['#f3e9fa', 'Lilás'], ['#f1f2f4', 'Cinza claro']]
 const mascara = d => { const n = d.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11); return n.length > 10 ? `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}` : n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n }
 
 const paraForm = s => ({ ...s, whatsapp: mascara(s.whatsapp || ''), sinal_loja: paraCampo(s.sinal_loja) })
 // `completo` = API com as ferramentas novas (antes do deploy dela, os campos
 // novos ficam escondidos e não são enviados).
 const corpoDe = (f, completo, sinal) => ({ whatsapp: f.whatsapp || '', bio: f.bio || '', city: f.city || '', instagram: f.instagram || '', color: f.color || null,
-  ...(completo ? { nome: f.nome || '' } : {}), ...(!sinal?.completo ? {} : sinal.livre ? { sinal_loja: lerSinal(f.sinal_loja).pct ?? null } : { sinal_pct: f.sinal_pct }) })
+  ...(completo ? { nome: f.nome || '' } : {}), ...('tag_marca' in f ? { tag_marca: (f.tag_marca || '').trim() || null } : {}), ...('cor_fundo' in f ? { cor_fundo: f.cor_fundo || null } : {}), ...(!sinal?.completo ? {} : sinal.livre ? { sinal_loja: lerSinal(f.sinal_loja).pct ?? null } : { sinal_pct: f.sinal_pct }) })
 const FROTA = 6 // posição da etapa "Frota e serviços opcionais" na montagem (ou "Veículos para alugar")
 const larga = () => window.matchMedia('(min-width: 1024px)')
 
@@ -140,6 +141,8 @@ export default function MinhaLoja() {
   const completo = Array.isArray(data.store.ocultar)
   const personalizada = data.store.personalizada
   const cor = form.color || '#e35400'
+  const marcaNova = Object.hasOwn(data.store, 'tag_marca'), fundoNovo = Object.hasOwn(data.store, 'cor_fundo')
+  const fundo = form.cor_fundo || null
   const corPropria = !CORES.some(([c]) => c === cor)
   const telPerfil = /^\+?[\d\s().-]{10,20}$/.test(perfil?.phone || '') ? mascara(perfil.phone) : ''
   const capaAtual = capa || data.cover_url
@@ -225,6 +228,7 @@ export default function MinhaLoja() {
         <p className="mt-1.5 text-xs text-gray-500">É também a foto do seu perfil na Turiva. PNG e WebP transparentes mantêm o fundo original.</p></div>
     </div>
     {completo && <Texto rotulo="Nome da loja" valor={form.nome} onChange={v => set('nome', v)} max={60} placeholder={perfil?.full_name || ''} dica="Vazio, aparece o nome do seu cadastro."/>}
+    {marcaNova && <Texto rotulo="Tag da marca" valor={form.tag_marca} onChange={v => set('tag_marca', v)} max={45} placeholder="Ex.: Transfer Jericoacoara" dica="A frase aparece abaixo do nome. Se deixar vazia, mostramos os serviços automaticamente."/>}
   </>
   const camposCor = <>
     <div className="flex flex-wrap gap-3">{CORES.map(([c, nome]) => <button key={c} type="button" onClick={() => set('color', c)} aria-label={nome} aria-pressed={cor === c}
@@ -233,6 +237,13 @@ export default function MinhaLoja() {
         style={{ background: corPropria ? cor : 'conic-gradient(#e11d48,#f59e0b,#16a34a,#0891b2,#4f46e5,#c026d3,#e11d48)' }}><Pipette size={16} aria-hidden="true" className="drop-shadow"/>
         <input type="color" value={cor} onChange={e => set('color', e.target.value)} aria-label="Escolher outra cor" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/></label>}</div>
     {completo && <p className="text-xs text-gray-500">Toque no último círculo para usar a cor exata da sua marca. Cor muito clara é escurecida um pouco, para o texto branco aparecer.</p>}
+  </>
+  const camposFundo = <>
+    <div className="flex flex-wrap gap-3">{FUNDOS.map(([c, nome]) => <button key={nome} type="button" onClick={() => set('cor_fundo', c)} aria-label={'Fundo: ' + nome} aria-pressed={fundo === c}
+      className={'h-10 w-10 rounded-full border border-gray-300 ring-offset-2 ' + (fundo === c ? 'ring-2 ring-gray-900' : '')} style={{ background: c || 'linear-gradient(135deg, #fffdfa, #f4f5f7)' }}/>)}
+      <label className="relative grid h-10 w-10 cursor-pointer place-items-center rounded-full text-white" style={{ background: 'conic-gradient(#e11d48,#f59e0b,#16a34a,#0891b2,#c026d3,#e11d48)' }}><Pipette size={16} aria-hidden="true"/>
+        <input type="color" value={fundo || '#ffffff'} onChange={e => set('cor_fundo', e.target.value)} aria-label="Escolher outra cor de fundo" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/></label></div>
+    <p className="text-xs text-gray-500">É a cor atrás dos cartões e seções, independente da cor do topo. Tons escuros são clareados para manter a leitura. Padrão restaura o visual original.</p>
   </>
   const camposCapa = <>
     <label className="relative flex h-36 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-gray-300 text-sm font-semibold text-gray-600 focus-within:ring-2 focus-within:ring-brand/40" style={capaAtual ? undefined : { background: cor + '1a' }}>
@@ -271,7 +282,7 @@ export default function MinhaLoja() {
   const servicosOk = frotaOk && temServico && conferida
   const etapas = [
     { titulo: 'Contato', feita: !!data.store.whatsapp, ok: zapOk, falta: 'Informe o WhatsApp da agência com DDD.', resumo: mascara(data.store.whatsapp || ''), conteudo: camposContato },
-    { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
+    { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}{fundoNovo && <><p className="!mt-5 text-sm font-semibold text-gray-700">Cor de fundo</p>{camposFundo}</>}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
     { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.cidades.map(r => r.name).filter(Boolean).join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
@@ -355,6 +366,7 @@ export default function MinhaLoja() {
           {aba === 'visual' && <>
             <Bloco titulo="Sua marca">{camposMarca}</Bloco>
             <Bloco titulo="Cor da loja" dica="Topo, botões e detalhes seguem esta cor.">{camposCor}</Bloco>
+            {fundoNovo && <Bloco titulo="Cor de fundo" dica="Personalize o branco atrás dos serviços.">{camposFundo}</Bloco>}
             <Bloco titulo="Foto de capa" dica={dicaCapa}>{camposCapa}</Bloco>
             <Bloco titulo="Descrição" dica={personalizada ? 'Aparece na prévia do link no WhatsApp.' : undefined}>{camposDescricao}</Bloco>
           </>}
