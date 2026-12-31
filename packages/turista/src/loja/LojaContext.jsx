@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useRegion, findRegionByCity, findRegionForCoords } from '../contexts/RegionContext'
-import { aplicarTema, corLegivel } from './tema'
+import { aplicarTema, corLegivel, aplicarFundo } from './tema'
 import { emPrevia, ouvirPrevia } from './previa'
 import { paraCartao } from './cotacao'
 import { abrirLoja } from '../lib/lojaAberta'
@@ -41,6 +41,7 @@ export function LojaProvider({ slug, children }) {
   const foto = dados ? dados.profile_photo_url || null : parceiro.data?.photo || guardada?.foto || null
 
   useLayoutEffect(() => { if (cor) aplicarTema(cor) }, [cor])
+  useLayoutEffect(() => { aplicarFundo(loja.cor_fundo); return () => aplicarFundo(null) }, [loja.cor_fundo])
   useEffect(() => { if (nome) document.title = nome }, [nome])
   useEffect(() => {
     if (!dados || emPrevia()) return
@@ -82,7 +83,7 @@ export function LojaProvider({ slug, children }) {
   const servicos = dados?.store_services || []
   const daTuriva = servicos.filter((s) => !s.own).map((s) => s.id)
   abrirLoja({
-    id, nome, foto, cor: cor || COR_PADRAO, capa: loja.cover_url || null, instagram: loja.instagram || null,
+    id, nome, foto, tag: loja.tag_marca || null, cor: cor || COR_PADRAO, capa: loja.cover_url || null, instagram: loja.instagram || null,
     sinal_pct: loja.sinal_pct, whatsapp: loja.whatsapp || loja.atendimento || null, pedidosNoApp: loja.pedidos_no_app === true, cotacao: loja.cotacao !== false, telas: loja.telas || null,
     parceiro: parceiro.data ? { ...parceiro.data, name: nome } : null,
     // Sem escolha em "Minha loja", valem todos os passeios.
@@ -99,7 +100,7 @@ export function LojaProvider({ slug, children }) {
     if (anterior.current && anterior.current !== recorte) qc.invalidateQueries({ predicate: (q) => !['partner', 'operatorPublic'].includes(q.queryKey[0]) })
     anterior.current = recorte
   }, [dados, recorte, qc])
-  useEffect(() => { if (nome) i18n.emit('languageChanged', i18n.language) }, [nome, foto])
+  useEffect(() => { if (nome) i18n.emit('languageChanged', i18n.language) }, [nome, foto, loja.tag_marca])
 
   const erro = parceiro.error || op.error
   const valor = {
