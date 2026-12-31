@@ -39,7 +39,7 @@ const larga = () => window.matchMedia('(min-width: 1024px)')
 
 export default function MinhaLoja() {
   const qc = useQueryClient()
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['minha-loja'], queryFn: () => api.getStore() })
+  const { data, isLoading, isError, isFetching: consultandoLoja, refetch } = useQuery({ queryKey: ['minha-loja'], queryFn: () => api.getStore() })
   const { data: perfil, isError: semPerfil } = useQuery({ queryKey: ['operator-profile'], queryFn: () => api.getProfile() })
   const servicos = useQuery({ queryKey: ['meus-servicos'], queryFn: () => api.getMyServices() })
   const [form, setForm] = useState(null)
@@ -274,13 +274,13 @@ export default function MinhaLoja() {
     { titulo: 'Logo e cor', feita: logoOk, ok: logoOk && !enviarLogo.isPending, falta: 'Envie o logo para continuar.', resumo: data.store.nome || perfil?.full_name, conteudo: <>{camposMarca}<p className="!mt-5 text-sm font-semibold text-gray-700">Cor da loja</p>{camposCor}</> },
     { titulo: 'Foto de capa', feita: !!data.cover_url, ok: !!data.cover_url && !enviarCapa.isPending, falta: 'Envie a foto de capa para continuar.', resumo: 'Foto enviada', conteudo: <><p className="text-[13px] text-gray-500">{dicaCapa}</p>{camposCapa}</> },
     { titulo: 'Descrição', feita: !!data.store.bio, ok: !!(form.bio || '').trim(), falta: 'Conte o que a agência faz para continuar.', resumo: data.store.bio, conteudo: camposDescricao },
-    { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.estados.join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
+    { titulo: 'Regiões de atendimento', feita: regioesOk, ok: regioesOk, falta: 'Selecione e salve as cidades atendidas.', resumo: locais.cidades.map(r => r.name).filter(Boolean).join(', '), conteudo: <RegioesAtendimento onSujo={setRegioesSujas} onSalvo={()=>setRegioesSujas(false)}/> },
     ...(soAluga ? [{ titulo: 'Veículos para alugar', feita: alugueisNaLoja > 0 && conferida, ok: alugueisNaLoja > 0 && !zerar.isPending, falta: 'Marque pelo menos um veículo em Aluguel para continuar.', resumo: conta(alugueisNaLoja, 'veículo'),
       conteudo: naFrota && !zerar.isError ? <PageSpinner/> : <AluguelNaLoja montando quantos={alugueisNaLoja}/> }] : [
     { titulo: 'Frota e serviços opcionais', feita: frotaOk, ok: frotaPronta && !naFrota, falta: 'Ligue uma modalidade e marque pelo menos um veículo para continuar.', resumo: 'Frota conferida',
       conteudo: zerar.isError ? <div className="rounded-xl bg-red-50 p-4"><p role="alert" className="text-sm font-semibold text-red-700">Não foi possível abrir a escolha da frota.</p><button type="button" onClick={() => zerar.mutate()} className="mt-2 h-10 rounded-lg border border-red-200 bg-white px-3 text-sm font-bold text-red-800">Tentar novamente</button></div>
         : naFrota ? <PageSpinner/> : <ServicosTuriva somenteFrota onPronto={setFrotaPronta}/> },
-    { titulo: vende.replace(' ou ', ' e '), feita: servicosOk, ok: temServico && !vitrine.isPending, falta: porServicos ? `Ligue pelo menos um ${[!semPasseio && 'passeio', comRotas && 'translado'].filter(Boolean).join(' ou ')} para continuar.` : 'Ative pelo menos um passeio para continuar.', resumo: [!semPasseio && conta(passeiosNaLoja, 'passeio'), comRotas && conta(rotasNaLoja, 'translado')].filter(Boolean).join(' · '), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<EscolhaDosServicos sem={comRotas ? sem : [...sem, 'transfer']}/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
+    { titulo: vende.replace(' ou ', ' e '), feita: servicosOk, ok: temServico && !vitrine.isPending && !consultandoLoja, falta: consultandoLoja ? 'Conferindo os serviços disponíveis na loja…' : porServicos ? `Ligue pelo menos um ${[!semPasseio && 'passeio', comRotas && 'translado'].filter(Boolean).join(' ou ')} disponível nas cidades de atendimento para continuar.` : 'Ative pelo menos um passeio para continuar.', resumo: [!semPasseio && conta(passeiosNaLoja, 'passeio'), comRotas && conta(rotasNaLoja, 'translado')].filter(Boolean).join(' · '), conteudo: !frotaOk ? <p className="text-sm text-gray-600">Primeiro salve a etapa Frota e serviços opcionais.</p> : <>{regioesOk&&porServicos&&<EscolhaDosServicos sem={comRotas ? sem : [...sem, 'transfer']} elegiveis={{ passeios: passeiosNaLoja, rotas: rotasNaLoja }} revisando={consultandoLoja} onReverRegioes={() => setEtapa(FROTA - 1)}/>}{listaPasseios && <div className="-mx-4 [&>section]:border-0 [&>section]:py-0">{listaPasseios}</div>}</> },
     ]),
   ]
   // `n` acabou de ser salva: segue para a primeira que ainda falta, ou para ligar.
