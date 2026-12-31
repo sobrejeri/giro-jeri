@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import AbasDaLojinha from '../components/AbasDaLojinha'
 import { aceitaCotacao, logoDaMarca, nomeDaMarca } from '../lib/lojaAberta'
 import { useTelas } from '../lib/useTelas'
@@ -1378,6 +1379,7 @@ export default function Transfers() {
           </div>
         ))}
 
+        <CnpjDaLoja className="pt-4 pb-2"/>
       </div>
 
     </> )} {/* end mode === 'rota' */}

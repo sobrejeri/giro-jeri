@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import AbasDaLojinha from '../components/AbasDaLojinha'
 import { logoDaMarca, nomeDaMarca, aceitaCotacao, lojaAberta, diaFechado, temDiaFechado, AVISO_FECHADO } from '../lib/lojaAberta'
 import { useTelas } from '../lib/useTelas'
@@ -1015,6 +1016,7 @@ export default function Tours({ visual2026 = false }) {
             Fecha a página logo antes do menu: é a última coisa lida por quem
             rolou tudo e ainda está em dúvida se reserva. */}
         <BenefitsStrip itens={BENEFICIOS} />
+        <CnpjDaLoja/>
 
       </div>
 

@@ -1,3 +1,4 @@
+import { CnpjDaLoja } from '../loja/pecas'
 import { aceitaCotacao, trocarMarca } from '../lib/lojaAberta'
 import { useState, useMemo, useEffect } from 'react'
 import SharedPassengerInput, { nextSharedPassengerCount } from '../components/tours/SharedPassengerInput'
@@ -892,6 +893,7 @@ export default function ToursDesktop() {
         region={region}
         userCoords={userCoords}
       />
+      <CnpjDaLoja/>
     </div>
   )
 }

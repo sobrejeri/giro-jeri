@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import { supabase } from '../supabase.js';
 import rateLimit from 'express-rate-limit';
+import { cnpjPublico } from '../lib/cnpjPublico.js';
 import { lerLoja, lojaPublica } from '../lib/lojaAgencia.js';
 import { agenciaBloqueada, semBloqueadas } from '../services/mensalidade.js';
 import { garantirSlugParceiro } from '../services/partnerSlug.js';
@@ -81,7 +82,11 @@ partnerRouter.get('/:slug', async (req, res, next) => {
     // id público do operador (o mesmo do perfil /op/:id): a lojinha usa para
     // buscar os passeios dele.
     // Nome escolhido em "Minha loja": a loja já abre com ele, sem piscar o do cadastro.
-    const { data: l } = await supabase.from('users').select('store_settings').eq('id', p.id).maybeSingle();
-    res.json({ id: p.id, slug: p.partner_slug, name: p.full_name, loja_nome: lerLoja(l?.store_settings).nome, photo: p.profile_photo_url || null });
+    const [{ data: l }, { data: empresa }] = await Promise.all([
+      supabase.from('users').select('store_settings').eq('id', p.id).maybeSingle(),
+      // Consulta apenas documento empresarial; não lê o CPF de uma conta física.
+      supabase.from('users').select('document_type, document_number').eq('id', p.id).eq('user_type', 'operator').eq('document_type', 'cnpj').maybeSingle(),
+    ]);
+    res.json({ id: p.id, slug: p.partner_slug, name: p.full_name, loja_nome: lerLoja(l?.store_settings).nome, photo: p.profile_photo_url || null, cnpj: cnpjPublico(empresa) });
   } catch (err) { next(err); }
 });

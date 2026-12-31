@@ -21,7 +21,7 @@ import CheckoutSucesso from '../pages/checkout/CheckoutSucesso'
 import PixSinal from '../pages/checkout/PixSinal'
 import { lojaAtual } from '../lib/lojaAtual.js'
 import { LojaProvider, useLoja } from './LojaContext'
-import { LogoDaLoja } from './pecas'
+import { LogoDaLoja, CnpjDaLoja } from './pecas'
 import { linkCotacao } from './cotacao'
 import './loja.css'
 
@@ -96,7 +96,7 @@ const Aviso = ({ children }) => <main className="grid min-h-screen place-items-c
 function Conteudo() {
   const { situacao, nome, foto, tentarDeNovo, personalizada } = useLoja()
   if (situacao === 'carregando') return <main role="status" className="grid min-h-screen place-items-center bg-white text-center"><div>
-    {nome && <><LogoDaLoja tamanho={'h-20 w-20 text-4xl mx-auto shadow ' + (foto ? '' : 'ring-1 ring-gray-100')}/><p className="mt-3 text-[17px] font-extrabold text-gray-900">{nome}</p></>}
+    {nome && <><LogoDaLoja tamanho={'h-20 w-20 text-4xl mx-auto shadow ' + (foto ? '' : 'ring-1 ring-gray-100')}/><p className="mt-3 text-[17px] font-extrabold text-gray-900">{nome}</p><CnpjDaLoja className="mt-1 px-4"/></>}
     <div className="mx-auto mt-5 h-7 w-7 animate-spin rounded-full border-2 border-gray-300 border-t-transparent"/><span className="sr-only">Carregando a loja…</span></div></main>
   // Falha de internet NÃO manda para o Turiva: fica aqui e tenta de novo.
   if (situacao === 'falha') return <Aviso><WifiOff size={38} className="mx-auto text-gray-300" aria-hidden="true"/><h1 className="mt-3 text-lg font-bold text-gray-900">Não foi possível abrir {nome || 'a loja'}</h1>

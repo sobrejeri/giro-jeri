@@ -10,6 +10,9 @@ import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
 let motoristaDisponivel = true
 let logoEnviado = null
+let esperarPerfilPublico = null
+let soltarPerfilPublico = null
+const CNPJ_DEMO='12.345.678/0001-95'
 let marcaSalva = {tag_marca:null,cor_fundo:null}
 let montarSomenteTranslados = false
 let cidadesSalvas = ['prea']
@@ -26,8 +29,10 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(readFileSync(resolve('packages/operador/src/components/loja/imagem.js')))
   }
   if(perfil==='api'){
-    if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado})
-    if(url.pathname==='/api/operator/ag/public')return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true},...marcaSalva},store_services:[]})
+    if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado,cnpj:CNPJ_DEMO})
+    if(url.pathname==='/api/partner/cpf-demo')return json({id:'ag',name:'Loja pessoa física',photo:logoEnviado,cnpj:null})
+    if(url.pathname==='/api/operator/ag/public'){if(esperarPerfilPublico)await esperarPerfilPublico;return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true},...marcaSalva},store_services:[]})}
+    if(url.pathname==='/api/transfers/routes')return json([{...rotaDemo,quote_only:false,default_price:250,from_price:250}])
     if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
     if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
     if(montarSomenteTranslados && url.pathname==='/api/operator/store'){
@@ -277,7 +282,12 @@ try{
   const visita=await browser.newContext({...devices['iPhone 13'],serviceWorkers:'block'})
   await visita.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort())
   const loja=await visita.newPage()
+  esperarPerfilPublico=new Promise(r=>{soltarPerfilPublico=r})
   await loja.goto(`${base}/loja/logo-demo/passeios`)
+  const carregando=loja.locator('main[role="status"]').getByTestId('cnpj-da-loja')
+  await carregando.waitFor({timeout:15000})
+  assert.equal(await carregando.innerText(),'CNPJ: '+CNPJ_DEMO)
+  soltarPerfilPublico();esperarPerfilPublico=null
   const logoPublico=loja.locator('.t2026-header img').first()
   await logoPublico.waitFor({timeout:15000})
   const visualLogo=await logoPublico.evaluate(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);const css=getComputedStyle(i);return {a:g.getImageData(0,0,1,1).data[3],fundo:css.backgroundColor,sombra:css.boxShadow,ajuste:css.objectFit}})
@@ -285,7 +295,19 @@ try{
   await loja.locator('.t2026-header').getByText('Transfer Jericoacoara',{exact:true}).waitFor()
   assert.equal(await loja.locator('.turiva-tours-visual2026:visible').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(230, 243, 255)')
   assert.ok(await loja.locator('.t2026-header').evaluate(e=>getComputedStyle(e).backgroundImage!=='none'))
+  const footerTour=loja.getByTestId('cnpj-da-loja').filter({visible:true})
+  await footerTour.waitFor()
+  assert.equal(await footerTour.innerText(),'CNPJ: '+CNPJ_DEMO)
+  await loja.goto(`${base}/loja/logo-demo/transfers`)
+  const footerTransfer=loja.getByTestId('cnpj-da-loja').filter({visible:true})
+  await footerTransfer.waitFor({timeout:15000})
+  assert.equal(await footerTransfer.innerText(),'CNPJ: '+CNPJ_DEMO)
+  assert.ok(await loja.evaluate(()=>JSON.parse(localStorage.getItem('loja_marca_logo-demo')).cnpj==='12.345.678/0001-95'))
+  await loja.goto(`${base}/loja/cpf-demo/passeios`)
+  await loja.locator('.t2026-header img').first().waitFor({timeout:15000})
+  assert.equal(await loja.getByTestId('cnpj-da-loja').count(),0)
   await visita.close()
+  console.log('CNPJ empresarial visível no carregamento e no final das vitrines de passeio/translado')
   console.log('Marca personalizada: tag e fundo salvos, recarregados e exibidos na loja pública')
   console.log('Loja pública: PNG enviado mantém alfa sobre o cabeçalho verde, sem fundo nem moldura')
 

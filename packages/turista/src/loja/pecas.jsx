@@ -14,3 +14,9 @@ export function BotaoWhatsApp({ pedido, children = 'Pedir cotação no WhatsApp'
     className={'inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#1fa855] px-5 text-[15px] font-bold text-white hover:bg-[#178a45] ' + className}>
     <MessageCircle size={18} aria-hidden="true"/>{children}</a>
 }
+
+// Não aparece no site oficial, nem em loja de pessoa física ou sem CNPJ válido.
+export function CnpjDaLoja({ className = 'px-4 py-5' }) {
+  const cnpj = useLoja()?.cnpj
+  return cnpj ? <p data-testid="cnpj-da-loja" className={'text-center text-[12px] font-medium text-gray-700 ' + className}>CNPJ: {cnpj}</p> : null
+}
