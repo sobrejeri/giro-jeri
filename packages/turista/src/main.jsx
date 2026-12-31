@@ -13,6 +13,7 @@ import { AuthProvider } from './contexts/AuthContext'
 import { RegionProvider } from './contexts/RegionContext'
 import { FavoritesProvider } from './contexts/FavoritesContext'
 import { CartProvider } from './contexts/CartContext'
+import { api } from './lib/api'
 import { queryClient } from './lib/queryClient'
 import { restaurarLinkDireto, tirarBarraDoFim } from './lib/linkDireto'
 import './i18n/index.js'
@@ -23,6 +24,16 @@ tirarBarraDoFim()
 
 // O endereço decide: /loja/<@>/… é a loja da agência, o resto é o Turiva.
 const loja = lojaAtual()
+if (!loja) {
+  // Mostrar o documento empresarial durante a splash sem atrasar a navegação.
+  queryClient.fetchQuery({queryKey:['public-settings'],queryFn:api.getPublicSettings,staleTime:5*60_000})
+    .then((dados)=>{
+      const cnpj=/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(dados?.turiva_public_cnpj||'')?dados.turiva_public_cnpj:null
+      try { if(cnpj)localStorage.setItem('turiva_public_cnpj',cnpj);else localStorage.removeItem('turiva_public_cnpj') } catch {}
+      const el=document.getElementById('splash-cnpj')
+      if(el){el.textContent=cnpj?'CNPJ: '+cnpj:'';el.hidden=!cnpj}
+    }).catch(()=>{})
+}
 // "Voltar" do navegador que cruza de uma loja para outra (ou para o Turiva)
 // troca só o endereço, sem recarregar: aqui recarregamos no app certo.
 window.addEventListener('popstate', () => { if (lojaAtual() !== loja) window.location.reload() })

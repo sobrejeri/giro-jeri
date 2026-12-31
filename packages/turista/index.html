@@ -86,6 +86,10 @@
         position: absolute; inset: 0;
         width: 100%; height: 100%; border-radius: 22px; object-fit: cover;
       }
+      #splash #splash-cnpj {
+        position:absolute; top:calc(50% + 66px); left:0; right:0;
+        margin:0; text-align:center; font-size:12px; color:#374151;
+      }
       #splash .splash-footer {
         position: absolute; left: 0; right: 0; text-align: center;
         bottom: calc(40px + env(safe-area-inset-bottom, 0px));
@@ -125,6 +129,7 @@
         <img src="/logo-icon.jpeg" alt="" class="splash-logo"
              onerror="this.remove()" />
       </div>
+      <p id="splash-cnpj" hidden></p>
       <div class="splash-footer">
         <p class="splash-brand">TURIVA</p>
         <p class="splash-tag">Passeios &amp; Transfers</p>
@@ -135,6 +140,16 @@
       // Mantém a splash por um tempo mínimo (sem "piscar") e some com fade.
       // O React chama window.__hideSplash() quando monta; há um fallback por tempo.
       (function () {
+        // Na loja de agência, não mostrar o documento da plataforma.
+        if (!document.documentElement.classList.contains('na-loja')) {
+          try {
+            var cnpj = localStorage.getItem('turiva_public_cnpj') || '';
+            if (/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(cnpj)) {
+              var doc = document.getElementById('splash-cnpj');
+              doc.textContent = 'CNPJ: ' + cnpj; doc.hidden = false;
+            }
+          } catch (_) {}
+        }
         var MIN_MS  = 1000; // tempo mínimo visível
         var FADE_MS = 500;  // duração do fade-out (bate com o CSS)
         var started = Date.now();

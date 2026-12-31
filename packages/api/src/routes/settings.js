@@ -1,5 +1,6 @@
 // ── settings.js ────────────────────────────────────────
 // Configurações públicas lidas pelo app do turista (sem autenticação).
+import { cnpjPublico } from '../lib/cnpjPublico.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { supabase } from '../supabase.js';
@@ -21,6 +22,7 @@ const PUBLIC_KEYS = [
   'instagram_url',
   'app_version',
   'default_currency',
+  'turiva_public_cnpj',
   // Fotos de fundo dos quadros "Descubra" da home. Vazio = a home cai no
   // degradê, então dá para publicar sem imagem nenhuma e ir trocando depois.
   'descubra_restaurantes_image_url',
@@ -79,6 +81,8 @@ router.get('/public', async (_req, res, next) => {
     const todas = Object.fromEntries((data || []).map((s) => [s.setting_key, s.setting_value]));
     const map = Object.fromEntries(PUBLIC_KEYS.map((k) => [k, todas[k]])
       .filter(([, v]) => v !== undefined));
+    // Só a identificação empresarial explícita, validada; nunca outros documentos.
+    map.turiva_public_cnpj = cnpjPublico({document_type:'cnpj',document_number:map.turiva_public_cnpj});
 
     // A chave pública do Pagar.me pode vir do banco (campo do admin) ou do
     // ambiente (Render) — o mesmo espelho da Secret Key. Sem nenhuma das duas,
