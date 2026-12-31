@@ -1,3 +1,4 @@
+import DuracaoInput from '../../../shared/DuracaoInput.jsx'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Camera, Loader2, Pencil, Trash2, X, Clock, CheckCircle2, XCircle } from 'lucide-react'
@@ -92,8 +93,8 @@ function FormServico({ servico, onClose, onSaved }) {
       <label className="mt-4 block text-sm font-semibold text-gray-700">Nome do serviço *<input value={f.name} onChange={e => set('name', e.target.value)} maxLength={120} required placeholder="Ex.: Passeio de quadriciclo nas dunas" className={campo}/></label>
       <label className="mt-3 block text-sm font-semibold text-gray-700">Resumo *<input value={f.short_description} onChange={e => set('short_description', e.target.value)} maxLength={300} required placeholder="Uma frase sobre o que o cliente vai viver" className={campo}/></label>
       <label className="mt-3 block text-sm font-semibold text-gray-700">Detalhes<textarea value={f.full_description} onChange={e => set('full_description', e.target.value)} rows={4} maxLength={3000} placeholder="Roteiro, o que inclui, ponto de encontro…" className={campo}/></label>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <label className="block text-sm font-semibold text-gray-700">Duração (horas)<input value={f.duration_hours} onChange={e => set('duration_hours', e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))} inputMode="decimal" placeholder="Ex.: 3" className={campo}/></label>
+      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <DuracaoInput value={f.duration_hours} onChange={v => set('duration_hours', v)} className={campo + ' px-1 bg-white'} labelClass="text-sm font-semibold text-gray-700"/>
         <label className="block text-sm font-semibold text-gray-700">A partir de (R$)<input value={f.price_from} onChange={e => set('price_from', mascaraDinheiro(e.target.value))} inputMode="numeric" placeholder="Vazio = sob cotação" className={campo}/></label>
       </div>
       <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{novo ? 'O serviço vai para a aprovação da Turiva antes de aparecer.' : 'Mudar nome, textos ou foto manda o serviço de novo para a aprovação (ele sai do ar até ser aprovado).'} O valor final é combinado na cotação.</p>

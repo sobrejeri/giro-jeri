@@ -1,3 +1,4 @@
+import DuracaoInput from '../../../../shared/DuracaoInput.jsx'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
@@ -125,8 +126,8 @@ export function FormPasseio({ item, dados, onClose, onSalvo }) {
       </Secao>}
       <Secao {...et.props(total)} titulo="Detalhes e horários" resumo="Roteiro, o que inclui e regras">
         <Rotulo t="Roteiro"><textarea value={f.full_description} onChange={(e) => set('full_description', e.target.value)} rows={4} maxLength={3000} className={campo}/></Rotulo>
-        <div className="grid grid-cols-2 gap-3">
-          <Rotulo t="Duração (horas)"><input value={f.duration_hours} onChange={(e) => set('duration_hours', e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))} inputMode="decimal" placeholder="Ex.: 3" className={campo}/></Rotulo>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <DuracaoInput value={f.duration_hours} onChange={v => set('duration_hours', v)} className={campo + ' px-1 bg-white'} labelClass="text-[13px] font-semibold text-gray-600"/>
           <Rotulo t="Máximo de pessoas"><input value={f.max_people} onChange={(e) => set('max_people', e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" className={campo}/></Rotulo>
         </div>
         <Rotulo t="O que inclui (um por linha)"><textarea value={f.inclui} onChange={(e) => set('inclui', e.target.value)} rows={3} maxLength={900} placeholder={'Guia local\nÁgua'} className={campo}/></Rotulo>

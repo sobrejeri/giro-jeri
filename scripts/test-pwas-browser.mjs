@@ -19,6 +19,9 @@ let cidadesSalvas = ['prea']
 let servicosConferidos = false
 let locaisPersonalizados = null
 let testarFiltroCatalogo = false
+let testarDuracao = false
+let duracaoSalva = 0.05
+const vooDuracao = {id:"voo-duracao",name:"Voo de teste",duration_hours:0.05,max_people:3,category_id:"pan",short_description:"Voo de teste em helicóptero",full_description:"Tempo de voo: 5 minutos.",status:"approved",is_active:true,sob_cotacao:true,region_ids:["jeri"],veiculos:[]}
 let modoVitrine = null
 const rotaDemo = {id:'rota-demo',origin_name:'Fortaleza',destination_name:'Jericoacoara',is_active:true,quote_only:true,veiculo_ids:['hilux'],transfers:{name:'Transfer Jericoacoara',modal:'terrestre'}}
 const pedidoMotorista = 'pedido-ficticio'
@@ -77,6 +80,10 @@ const server=http.createServer(async(req,res)=>{
       logoEnviado=JSON.parse(body).photo_data
       return json({url:logoEnviado})
     }
+    if(testarDuracao && url.pathname==='/api/operator/catalogo/passeios/voo-duracao' && req.method==='PUT'){
+      let body='';for await(const c of req)body+=c;duracaoSalva=JSON.parse(body).duration_hours;return json({...vooDuracao,duration_hours:duracaoSalva})
+    }
+    if(testarDuracao && url.pathname==='/api/operator/catalogo')return json({available:true,conta_agencia:true,personalizada:true,passeios:[{...vooDuracao,duration_hours:duracaoSalva}],rotas:[],veiculos:[],temporadas:[],cupons:[],dias_fechados:[],opcoes:{categorias:[{id:'pan',nome:'Panorâmicos',modal:'aereo'}],veiculos:[]}})
     if(url.pathname==='/api/operator/catalogo')return json(testarFiltroCatalogo?{available:true,conta_agencia:true,personalizada:true,passeios:[],rotas:[],veiculos:[],temporadas:[],cupons:[],dias_fechados:[]}: {available:false})
     if(url.pathname==='/api/operator/services')return json({services:[]})
     if(url.pathname==='/api/os/demo-os')return json({
@@ -305,6 +312,27 @@ try{
   await page.getByText('Fortaleza',{exact:true}).waitFor()
   await page.setViewportSize(devices['iPhone 13'].viewport)
   testarFiltroCatalogo=false
+  testarDuracao=true
+  await page.goto(`${base}/agencia/servicos#passeios`)
+  await page.reload()
+  await page.getByRole('button',{name:'Editar Voo de teste'}).click()
+  await page.getByRole('button',{name:'Editar Detalhes e horários'}).click()
+  const horas=page.getByLabel('Horas de duração'), minutos=page.getByLabel('Minutos de duração')
+  await horas.waitFor()
+  assert.equal(await minutos.inputValue(),'3') // antigo 0,05 h equivale mesmo a 3 minutos
+  await minutos.selectOption('5')
+  await page.getByRole('button',{name:'Salvar',exact:true}).click()
+  await page.getByText('Salvo. Já está valendo.',{exact:true}).waitFor()
+  assert.equal(duracaoSalva,.08)
+  await page.getByRole('button',{name:'Editar Voo de teste'}).click()
+  await page.getByRole('button',{name:'Editar Detalhes e horários'}).click()
+  assert.equal(await minutos.inputValue(),'5')
+  await horas.fill('1');await minutos.selectOption('40')
+  await page.getByRole('button',{name:'Salvar',exact:true}).click()
+  await page.getByText('Salvo. Já está valendo.',{exact:true}).waitFor()
+  assert.equal(duracaoSalva,1.67)
+  testarDuracao=false
+  console.log('Duração no cadastro da agência: 00:05 salva 0.08h e 01:40 salva 1.67h, reabre corretamente')
   console.log('Catálogo da agência: filtro por cidade efetiva, busca, limpeza e frota sem filtro no computador e celular')
   montarSomenteTranslados=false
   console.log('Montagem da loja: translado ligado fora das cidades informa o motivo; seleção correta libera a loja sem passeio')
