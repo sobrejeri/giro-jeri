@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'
 import { lojaSchema, lerLoja, lojaPublica } from '../src/lib/lojaAgencia.js'
-import { corLegivel } from '../../turista/src/loja/tema.js'
+import { corLegivel, corFundoLegivel } from '../../turista/src/loja/tema.js'
 const ler = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const ID = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001', ligada = { active: true, whatsapp: '5588999990002' }
 
@@ -51,4 +51,20 @@ test('todo pedido de translado leva veículo ou serviço opcional, na loja e no 
   assert.match(op, /const faltaItem = !rota && !\(veiculosEscolhidos\.length \|\| extrasEscolhidos\.length\)/)
   assert.match(op, /voltaValida\) : !faltaItem,/)
   assert.match(ler('../../turista/src/pages/PasseioPersonalizado.jsx'), /const temItem\s+= veiculoEscolhido \|\| servicosEscolhidos\.length > 0/)
+})
+
+test('tag e fundo independentes: validação, normalização, persistência na loja e restauração', () => {
+  const campos = lojaSchema.parse({tag_marca:'  Transfer Jericoacoara  ',cor_fundo:'#E6F3FF'})
+  assert.deepEqual(campos,{tag_marca:'Transfer Jericoacoara',cor_fundo:'#e6f3ff'})
+  assert.equal(lojaSchema.safeParse({tag_marca:'x'.repeat(46)}).success,false)
+  assert.equal(lojaSchema.safeParse({cor_fundo:'url(https://exemplo.invalid)'}).success,false)
+  const original=lerLoja(ligada), nova=lerLoja({...original,...campos})
+  assert.equal(lojaPublica(nova).tag_marca,campos.tag_marca)
+  assert.equal(lojaPublica(nova).cor_fundo,campos.cor_fundo)
+  assert.equal(nova.color,original.color)
+  assert.equal(lerLoja({}).tag_marca,null); assert.equal(lerLoja({}).cor_fundo,null)
+  assert.deepEqual(lojaSchema.parse({tag_marca:' ',cor_fundo:null}),{tag_marca:null,cor_fundo:null})
+  assert.equal(corFundoLegivel('#e6f3ff'),'#e6f3ff')
+  assert.notEqual(corFundoLegivel('#123456'),'#123456')
+  assert.equal(corFundoLegivel(null),null)
 })

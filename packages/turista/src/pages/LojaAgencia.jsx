@@ -77,7 +77,7 @@ export default function LojaAgencia() {
     <MessageCircle size={grande ? 18 : 15} aria-hidden="true"/>{grande ? (alugar ? 'Alugar pelo WhatsApp' : 'Pedir cotação no WhatsApp') : veiculo ? 'Quero alugar' : 'Pedir cotação'}
   </a>
 
-  return <div className="min-h-screen bg-white lg:bg-[#f4f5f7]">
+  return <div className="loja-basica-fundo min-h-screen bg-white lg:bg-[#f4f5f7]">
     <header className="sticky top-0 z-20 border-b border-gray-100 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
         {dados.profile_photo_url ? <img src={dados.profile_photo_url} alt="" className="h-8 w-8 rounded-full object-cover"/> : <span className="grid h-8 w-8 place-items-center rounded-full text-sm font-extrabold text-white" style={{ background: cor }}>{dados.full_name?.[0]}</span>}
@@ -96,6 +96,7 @@ export default function LojaAgencia() {
             {dados.profile_photo_url ? <img src={dados.profile_photo_url} alt={dados.full_name} className="h-full w-full object-cover"/> : <span className="grid h-full place-items-center text-3xl font-extrabold text-white" style={{ background: cor }}>{dados.full_name?.[0]}</span>}
           </div>
           <h1 className="mt-3 flex items-center gap-1.5 text-[22px] font-extrabold leading-tight text-gray-900 lg:text-[28px]">{dados.full_name}<VerifiedBadge tipo="agencia" size={21}/></h1>
+          {loja.tag_marca && <p className="mt-1 font-semibold text-sm text-gray-600 break-words">{loja.tag_marca}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-gray-500">
             {dados.rating_count > 0 && <span className="inline-flex items-center gap-1 font-semibold text-gray-800"><Star size={14} className="fill-amber-400 text-amber-400" aria-hidden="true"/>{Number(dados.rating_average).toLocaleString('pt-BR', { minimumFractionDigits: 1 })} <span className="font-normal text-gray-500">({dados.rating_count} {dados.rating_count === 1 ? 'avaliação' : 'avaliações'})</span></span>}
             {loja.city && <span className="inline-flex items-center gap-1"><MapPin size={14} aria-hidden="true"/>{loja.city}</span>}

@@ -10,6 +10,7 @@ import { PERFIS_PWA } from '../packages/operador/src/lib/pwaPerfil.js'
 const perfis = {agencia:{id:'ag',user_type:'operator',full_name:'Agência Fictícia'},vendas:{id:'ve',user_type:'seller',vendedor:{},full_name:'Vendedor Fictício'},motorista:{id:'mo',user_type:'seller',vendedor:{motorista:'Motorista'},full_name:'Motorista Fictício'}}
 let motoristaDisponivel = true
 let logoEnviado = null
+let marcaSalva = {tag_marca:null,cor_fundo:null}
 let montarSomenteTranslados = false
 let cidadesSalvas = ['prea']
 let servicosConferidos = false
@@ -25,7 +26,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(perfil==='api'){
     if(url.pathname==='/api/partner/logo-demo')return json({id:'ag',name:'Loja Logo Demo',photo:logoEnviado})
-    if(url.pathname==='/api/operator/ag/public')return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true}},store_services:[]})
+    if(url.pathname==='/api/operator/ag/public')return json({id:'ag',full_name:'Loja Logo Demo',profile_photo_url:logoEnviado,store:{active:true,personalizada:true,color:'#15803d',whatsapp:'88900000000',city:'Jericoacoara',regioes:['regiao-demo'],telas:{passeios:true,transfers:true},...marcaSalva},store_services:[]})
     if(url.pathname==='/api/regions')return json([{id:'regiao-demo',name:'Jericoacoara',city:'Jericoacoara',state:'CE',latitude:-2.8,longitude:-40.5}])
     if(url.pathname==='/api/tours'||url.pathname.includes('season'))return json([])
     if(montarSomenteTranslados && url.pathname==='/api/operator/store'){
@@ -40,7 +41,11 @@ const server=http.createServer(async(req,res)=>{
     if(montarSomenteTranslados && url.pathname==='/api/catalog/state-services')return json({estados:['Ceará'],passeios:[],rotas:[rotaDemo],veiculos:[{id:'hilux',name:'Hilux',modal:'terrestre',is_active:true,is_transport:true,is_transfer_allowed:true}]})
     if(montarSomenteTranslados && url.pathname==='/api/operator/preferences')return json([{entity_type:'transfer',entity_id:'rota-demo',is_active:true}])
     if(montarSomenteTranslados && url.pathname==='/api/operator/fleet-config')return json({modais:[{id:'terra',slug:'terrestre',liberado:true}]})
-    if(url.pathname==='/api/operator/store')return json({available:true,conta_agencia:true,slug:null,store:{active:true,personalizada:true,ocultar:[],tour_ids:[],destaque_ids:[],whatsapp:'88900000000',color:'#15803d',bio:'Agência fictícia'},catalog:[],por_servicos:true})
+    if(url.pathname==='/api/operator/store'){
+      const store={active:true,personalizada:true,ocultar:[],tour_ids:[],destaque_ids:[],whatsapp:'5588999990000',color:'#15803d',bio:'Agência fictícia',...marcaSalva}
+      if(req.method==='PUT'){let body='';for await(const c of req)body+=c;const dados=JSON.parse(body);marcaSalva={tag_marca:dados.tag_marca,cor_fundo:dados.cor_fundo};return json({store:{...store,...dados}})}
+      return json({available:true,conta_agencia:true,slug:null,store,catalog:[],por_servicos:true})
+    }
     if(url.pathname==='/api/operator/profile')return json({...perfis.agencia,profile_photo_url:logoEnviado,phone:'88900000000'})
     if(url.pathname==='/api/auth/me/photo' && req.method==='POST'){
       let body='';for await(const c of req)body+=c
@@ -200,6 +205,16 @@ try{
   assert.equal(alpha,0)
   assert.equal(await page.getByAltText('Logo atual').evaluate(i=>getComputedStyle(i.parentElement).backgroundColor),'rgb(21, 128, 61)')
   console.log('Logo da agência: PNG/WebP alfa, JPEG opaco, limite de 2 MB e upload Minha loja OK')
+  await page.getByLabel('Tag da marca').fill('Transfer Jericoacoara')
+  await page.getByRole('button',{name:'Fundo: Azul claro',exact:true}).click()
+  await page.getByRole('button',{name:'Salvar alterações',exact:true}).click()
+  await page.getByText('Loja salva.',{exact:true}).waitFor()
+  assert.deepEqual(marcaSalva,{tag_marca:'Transfer Jericoacoara',cor_fundo:'#e6f3ff'})
+  await page.goto(`${base}/agencia/loja`)
+  await page.getByLabel('Tag da marca').waitFor()
+  assert.equal(await page.getByLabel('Tag da marca').inputValue(),'Transfer Jericoacoara')
+  assert.equal(await page.getByRole('button',{name:'Fundo: Azul claro',exact:true}).getAttribute('aria-pressed'),'true')
+
   // Catálogo estadual tem transfer ligado, mas só o município da categoria torna
   // a rota elegível. A agência corrige o cadastro sem precisar ligar passeios.
   montarSomenteTranslados=true
@@ -244,7 +259,11 @@ try{
   await logoPublico.waitFor({timeout:15000})
   const visualLogo=await logoPublico.evaluate(async i=>{await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);const css=getComputedStyle(i);return {a:g.getImageData(0,0,1,1).data[3],fundo:css.backgroundColor,sombra:css.boxShadow,ajuste:css.objectFit}})
   assert.deepEqual(visualLogo,{a:0,fundo:'rgba(0, 0, 0, 0)',sombra:'none',ajuste:'contain'})
+  await loja.locator('.t2026-header').getByText('Transfer Jericoacoara',{exact:true}).waitFor()
+  assert.equal(await loja.locator('.turiva-tours-visual2026:visible').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(230, 243, 255)')
+  assert.ok(await loja.locator('.t2026-header').evaluate(e=>getComputedStyle(e).backgroundImage!=='none'))
   await visita.close()
+  console.log('Marca personalizada: tag e fundo salvos, recarregados e exibidos na loja pública')
   console.log('Loja pública: PNG enviado mantém alfa sobre o cabeçalho verde, sem fundo nem moldura')
 
 

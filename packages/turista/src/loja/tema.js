@@ -12,6 +12,20 @@ export function corLegivel(hex) {
   return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
 }
 
+// O fundo contém texto escuro e botões; clareia somente o necessário para manter contraste.
+export function corFundoLegivel(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return null
+  let c = rgb(hex)
+  while (luz(c) < 0.72) c = c.map(v => Math.ceil(v + (255 - v) * 0.08))
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')
+}
+export function aplicarFundo(hex, raiz = document.documentElement) {
+  const cor = corFundoLegivel(hex)
+  raiz.classList.toggle('loja-fundo-personalizado', !!cor)
+  if (cor) raiz.style.setProperty('--loja-fundo', cor)
+  else raiz.style.removeProperty('--loja-fundo')
+}
+
 export function tonsDaCor(hex) {
   const c = rgb(hex)
   const claro = { 50: 0.94, 100: 0.86, 200: 0.7, 300: 0.5, 400: 0.25 }

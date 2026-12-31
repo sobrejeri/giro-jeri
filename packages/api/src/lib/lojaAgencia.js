@@ -38,6 +38,8 @@ export const lojaSchema = z.object({
   // Nome da loja; vazio = o nome do cadastro.
   nome:      z.string().trim().max(60).refine(v => v === '' || v.length >= 2, 'O nome da loja está muito curto')
     .refine(v => !/turiva/i.test(v), 'O nome da loja não pode usar a marca Turiva').transform(v => v || null).nullable().optional(),
+  tag_marca:     texto(45),
+  cor_fundo:     z.string().trim().regex(COR, 'Cor de fundo inválida').transform(v => v.toLowerCase()).nullable().optional(),
   recado:         texto(140),
   faixa_titulo:   texto(40),
   faixa_destaque: texto(40),
@@ -79,6 +81,8 @@ export function lerLoja(raw) {
     instagram: typeof s.instagram === 'string' && /^[a-z0-9._]{1,30}$/i.test(s.instagram) ? s.instagram : null,
     color: typeof s.color === 'string' && COR.test(s.color) ? s.color.toLowerCase() : null,
     nome: str(s.nome, 60),
+    tag_marca: str(s.tag_marca, 45),
+    cor_fundo: typeof s.cor_fundo === 'string' && COR.test(s.cor_fundo) ? s.cor_fundo.toLowerCase() : null,
     recado: str(s.recado, 140),
     faixa_titulo: str(s.faixa_titulo, 40),
     faixa_destaque: str(s.faixa_destaque, 40),
@@ -117,7 +121,7 @@ export function lojaPublica(raw, coverUrl) {
   const l = lerLoja(raw);
   const cover_url = typeof coverUrl === 'string' && /^https:\/\//.test(coverUrl) ? coverUrl : null;
   const { tour_ids, destaque_ids, sinal_pct, sinal_loja, frota_conferida, servicos_conferidos, servicos_por_escolha, servicos_bloqueados, ...publico } = l; // eslint-disable-line no-unused-vars
-  if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
+  if (!l.active) return { active: false, personalizada: false, nome: l.nome, color: l.color, tag_marca: l.tag_marca, cor_fundo: l.cor_fundo, cover_url, bio: l.bio, city: l.city, instagram: null, whatsapp: null };
   return { ...publico, cover_url };
 }
 
