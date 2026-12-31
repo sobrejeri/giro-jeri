@@ -1,3 +1,4 @@
+import { padraoPasseio, padraoRota } from './locaisServico.js';
 // Quanto cada serviço custa NA LOJA de uma agência e no balcão dela. O valor vem,
 // nesta ordem:
 //   1. do que a agência definiu para aquele veículo ou opcional (agencia_precos);
@@ -78,11 +79,11 @@ async function dadosDosServicos(tipo, ids, db) {
     const modal = new Map(cats.map((c) => [c.id, c.modal || null]));
     const cidades = new Map(cats.map((c) => [c.id, c.region_ids || []]));
     return tours.map((t) => ({ ...t, modal: modal.get(t.category_id) || null, regioes: unicos([t.region_id, ...(t.region_ids || [])]),
-      vendido_em: unicos([t.region_id, ...(t.region_ids || []), ...[t.category_id, ...(t.category_ids || [])].flatMap((c) => cidades.get(c) || [])]) }));
+      vendido_em: padraoPasseio(t,[t.category_id,...(t.category_ids||[])].flatMap(c=>cidades.get(c)||[])) }));
   }
   const rotas = await emLotes(ids, (l) => db.from('transfer_routes').select('*').in('id', l));
   const pais = new Map((await emLotes(unicos(rotas.map((r) => r.transfer_id)), (l) => db.from('transfers').select('*').in('id', l))).map((t) => [t.id, t]));
-  return rotas.map((r) => { const pai = pais.get(r.transfer_id) || null; return { ...r, modal: pai?.modal || null, regioes: [], vendido_em: unicos([pai?.region_id, ...(pai?.region_ids || [])]), pai }; });
+  return rotas.map((r) => { const pai = pais.get(r.transfer_id) || null; return { ...r, modal: pai?.modal || null, regioes: [], vendido_em: padraoRota(r,pai), pai }; });
 }
 
 /** O veículo pode fazer este serviço para esta agência? */

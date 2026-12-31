@@ -1,3 +1,4 @@
+import { conferirLocal } from './locaisServico.js';
 // Pedidos feitos DENTRO da loja de uma agência (/loja/<@>). São exclusivos dela:
 // nenhuma outra agência vê, cota ou é avisada. Sem linha em loja_pedidos, a
 // cotação é comum e segue a regra de sempre.
@@ -263,6 +264,7 @@ export async function agenciaDaCompra(slug, itens, db = supabase) {
       || (it.vehicles || []).some((v) => v.qty > 0 && fora?.veiculos.includes(v.vehicle_id))) {
       throw erro(409, 'Um dos itens não está mais disponível nesta loja. Remova e escolha outro.');
     }
+    if(it.service_id && ['tour','transfer'].includes(it.service_type)) await conferirLocal(db,it.service_type,it.service_id,it.region_id,a.id);
     if (!proprios.has(it.service_id) && fora?.soCotacao?.includes(it.service_id)) throw erro(409, 'Um dos itens só sai por cotação nesta loja. Remova e peça o valor à agência.');
   }
   return a;

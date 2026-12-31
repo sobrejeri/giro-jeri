@@ -43,7 +43,7 @@ test('passeios da loja: sem linha = ligado; a ordem salva só arruma, não escon
   assert.deepEqual(await naLoja('ag3', { db: banco({ prefs: [] }) }), ['a', 'b', 'c', 'd'])
   assert.deepEqual(await naLoja('ag4', { db: banco({ pacote: 'essencial' }) }), ['a', 'd'], 'Essencial: só valor fixo')
   assert.deepEqual(await naLoja('ag5', { db: banco({ semDono: true }) }), ['a', 'b', 'd'], 'banco sem a coluna do dono')
-  assert.deepEqual(await naLoja('ag6', { db: banco({ erros: { operator_service_preferences: true } }) }), ['a', 'b', 'c', 'd'], 'sem ler as chaves, vale o catálogo')
+  await assert.rejects(naLoja('ag6', { db: banco({ erros: { operator_service_preferences: true } }) }), 'sem ler os locais personalizados, não exibir todos indevidamente')
   await assert.rejects(passeiosDaLoja('ag7', { db: banco({ erros: { tours: true } }) }), 'falha no catálogo não vira loja vazia')
 })
 test('o painel conta o mesmo que a loja mostra', async () => {

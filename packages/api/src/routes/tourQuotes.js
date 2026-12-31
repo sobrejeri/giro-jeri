@@ -1,3 +1,5 @@
+import { conferirLocal } from '../services/locaisServico.js';
+import { agenciaDaLoja as agenciaLocalDaLoja } from '../services/lojaPedidos.js';
 import { ARQUIVO_TESTE_PASSEIOS, filtroArquivoTeste } from '../services/arquivoTeste20261226.js';
 // ── tourQuotes.js — PASSEIO PERSONALIZADO (cotação) ──────────────────────────
 //
@@ -153,6 +155,7 @@ router.post('/', authenticate, async (req, res, next) => {
     const embarque = embarqueDoPedido(await embarquesDoPasseio(passeio?.id), body)
 
     const { loja: slugLoja, tour_id: _tourId, vehicles, affiliate_code: indicadoPor, services: _servicos, ...semEtiqueta } = body
+    if(passeio){const a=slugLoja?await agenciaLocalDaLoja(slugLoja):null;await conferirLocal(supabase,'tour',passeio.id,body.region_id,a?.id);}
     if (!slugLoja) {
       await exigirQuemCote(body.region_id)
       // Veículo e opcional: alguma agência da cidade tem tudo? Senão, o cliente divide o pedido.

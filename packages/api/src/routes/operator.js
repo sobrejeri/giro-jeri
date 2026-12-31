@@ -59,7 +59,9 @@ import {
   notifyDriverRideStarted,
 } from '../services/whatsapp.js';
 import { isBookingLegsEngineEnabled } from '../services/featureFlags.js';
-import { servicoNaRegiao, REGIAO_FORA, servicoNoEstado, servicosNoEstado, ESTADO_FORA, regiaoDaLinha } from '../services/regionScope.js';
+import { validarLocais } from '../services/locaisServico.js';
+import { esquecerRegioesComServico } from '../services/regioesComServico.js';
+import { regioesDaAgencia as coberturaDaAgencia, servicoNaRegiao, REGIAO_FORA, servicoNoEstado, servicosNoEstado, ESTADO_FORA, regiaoDaLinha } from '../services/regionScope.js';
 import { cidadesDasAgencias } from '../services/cidadeDaAgencia.js';
 import { VEICULO_DESLIGADO, operatorMayAcceptBookingsInRegions, reservasSemVeiculo } from '../services/fleet.js';
 import { isMarketplaceConfigured } from '../services/mercadoPago.js';
@@ -324,10 +326,10 @@ router.get('/:id/public', async (req, res, next) => {
     const { data: proprios } = await supabase.from('tours').select('*').eq('owner_operator_id', data.id)
       .eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
     const cartao = (t, price_from) => ({ id: t.id, name: t.name, slug: t.slug, cover_image_url: t.cover_image_url || null, price_from });
-    const dela = (proprios || []).filter((t) => (comCotacao || t.quote_only === false) && !fora?.doMeio.includes(t.id))
-      .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t) }));
+    const dela = (proprios || []).filter(t=>regiaoDaLinha(t).some(c=>ondeAtende?.region_ids?.includes(c))).filter((t) => (comCotacao || t.quote_only === false) && !fora?.doMeio.includes(t.id))
+      .map((t) => ({ ...cartao(t, t.price_from_hint != null ? Number(t.price_from_hint) : null), own: true, quote_only: t.quote_only !== false, ...detalhesVitrine(t), regioes_exibicao:regiaoDaLinha(t).filter(c=>ondeAtende?.region_ids?.includes(c)) }));
     // No perfil (site oficial), o preço da Turiva; na loja, o que a agência definiu.
-    const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only || t.fixo_na_loja ? null : t.shared_price_per_person || null), ...detalhesVitrine(t) }));
+    const outros = (daTuriva || []).map((t) => ({ ...cartao(t, t.quote_only || t.fixo_na_loja ? null : t.shared_price_per_person || null), ...detalhesVitrine(t), regioes_exibicao:t.regioes_exibicao }));
     const naLoja = new Map((daTuriva || []).map((t) => [t.id, t.quote_only ? null : Number(t.preco_na_loja) || null]));
     const destaque = destaques ? new Set(destaques) : destacados;
     const store_services = (semFrotaAinda ? [] : [...dela, ...outros]).map((t) => ({ ...t, price_from: comPreco ? naLoja.get(t.id) ?? t.price_from : null, featured: destaque.has(t.id) }));
@@ -337,7 +339,7 @@ router.get('/:id/public', async (req, res, next) => {
     const alugueis = await alugueisDaAgencia(data.id).catch((e) => { console.error('[loja] aluguel:', e.message); return []; });
     store.telas = telasDaLoja({ cidades: ondeAtende?.region_ids || [], bloqueados: fora?.bloqueados,
       passeios: semFrotaAinda || !daTuriva ? null : [...dela.map((d) => (proprios || []).find((t) => t.id === d.id)), ...daTuriva],
-      rotas: semFrotaAinda || !rotasDela ? null : rotasDela.map((r) => r.transfers), alugueis });
+      rotas: semFrotaAinda || !rotasDela ? null : rotasDela.map((r) => ({...r.transfers,regioes_exibicao:r.regioes_exibicao})), alugueis });
     const store_alugueis = alugueis.map(({ id, nome, tipo, fotos, lugares, cambio, region_id, preco_hora, preco_dia }) => ({ id, nome, tipo, foto: fotos[0] || null, lugares, cambio, region_id, ...(comPreco ? { preco_hora, preco_dia } : {}) }));
     const store_translados = store.personalizada ? undefined : (semFrotaAinda ? [] : rotasDela || []).map((r) => ({ id: r.id, name: `${r.origin_name} → ${r.destination_name}`, cover_image_url: r.cover_image_url || null }));
     // No perfil, os destacados ("mais buscados") vêm antes. Com a mensalidade
@@ -355,7 +357,7 @@ router.get('/:id/public', async (req, res, next) => {
       full_name:         data.full_name,
       cidade,
       ...(rotas ? { translados: rotas.filter((r) => !vencida || !r.owner_operator_id).map((r) => ({
-        id: r.id, regioes: regiaoDaLinha(r.transfers).filter((c) => ondeAtende?.region_ids?.includes(c)) })) } : {}),
+        id: r.id, regioes: (r.regioes_exibicao || regiaoDaLinha(r.transfers)).filter((c) => ondeAtende?.region_ids?.includes(c)) })) } : {}),
       username:          data.username || null,
       profile_photo_url: data.profile_photo_url || null,
       partner_slug:      data.partner_slug || null,
@@ -1127,6 +1129,28 @@ router.put('/preferences/:type/:entityId', async (req, res, next) => {
     esquecerExclusivos();
     res.json(data);
   } catch (err) { next(err); }
+});
+
+// Locais de um serviço reutilizado: não altera o serviço original nem o liga.
+router.put('/preferences/:type/:entityId/locations', async (req,res,next)=>{
+  try {
+    const {type,entityId}=req.params;
+    if(req.vendedor||req.user.user_type!=='operator')return res.status(403).json({error:'Apenas a agência configura os locais.'});
+    if(!['tour','transfer'].includes(type)||!z.string().uuid().safeParse(entityId).success)return res.status(400).json({error:'Serviço inválido.'});
+    const {data:s,error:e}=await supabase.from(type==='tour'?'tours':'transfer_routes').select('id,owner_operator_id,is_active').eq('id',entityId).maybeSingle();
+    if(e)throw e;
+    if(!s||s.owner_operator_id||!s.is_active)return res.status(404).json({error:'Serviço da Turiva não encontrado.'});
+    if(await tipoBloqueado(req.user.id,type))return res.status(403).json({error:TIPO_BLOQUEADO});
+    const ids=await validarLocais(supabase,req.body.display_region_ids,await coberturaDaAgencia(supabase,req.user));
+    const {data:atual,error:falha}=await supabase.from('operator_service_preferences').select('id,is_active').eq('operator_id',req.user.id).eq('entity_type',type).eq('entity_id',entityId).maybeSingle();
+    if(falha)throw falha;
+    const linha={operator_id:req.user.id,entity_type:type,entity_id:entityId,display_region_ids:ids,updated_at:new Date().toISOString()};
+    const {error}=atual ? await supabase.from('operator_service_preferences').update({display_region_ids:ids,updated_at:linha.updated_at}).eq('id',atual.id).eq('operator_id',req.user.id) :
+      await supabase.from('operator_service_preferences').insert({...linha,is_active:(await preferenciasDa(req.user.id)).find(p=>p.entity_type===type&&p.entity_id===entityId)?.is_active!==false});
+    if(error)throw error;
+    esquecerExclusivos(); esquecerRegioesComServico();
+    res.json({display_region_ids:ids});
+  }catch(e){next(e)}
 });
 
 // PUT /api/operator/preferences/:type/:entityId/featured

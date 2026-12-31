@@ -26,7 +26,8 @@ import { FIXO_NA_LOJA, SO_NA_LOJA, agenciaDaLoja, criadorDaCotacao, foraDaLoja, 
 import { comSinalNasCotacoes } from '../services/sinal.js';
 import { SERVICO_DESLIGADO, cotacoesDesligadas } from '../services/servicoDesligado.js';
 import { podeVerCotacao } from '../lib/servicoAgencia.js';
-import { cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
+import { locaisDaCidade, padraoRota, conferirLocal } from '../services/locaisServico.js';
+import { filtrarRotasDaRegiao, cotacoesNaRegiao, REGIAO_FORA, regioesDaAgencia, podeAtenderRegiao, filtrarDonosVitrine, regiaoDaLinha, contemRegiao } from '../services/regionScope.js';
 import { exigirQuemCote, exigirQuemFacaCotacao, semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { semModalOrfao } from '../services/modalidades.js';
 import { recusaDaCotacao } from '../services/pedidoDividido.js';
@@ -122,7 +123,7 @@ router.get('/', async (req, res, next) => {
       .from('transfers')
       .select(`
         id, name, slug, short_description, pricing_mode,
-        estimated_duration_minutes, is_active, display_order, is_exclusive,
+        estimated_duration_minutes, is_active, display_order, is_exclusive, region_id, region_ids,
         latitude, longitude, service_radius_km,
         regions ( id, name, center_latitude, center_longitude, service_radius_km ),
         transfer_routes (
@@ -169,19 +170,19 @@ export async function listarRotas(query = {}, { repetidas = false } = {}) {
   let { data, error } = await buscar(true);
   if (error?.code === '42703') ({ data, error } = await buscar(false));
   if (error) throw error;
-  const atende = r => !region_id || [r.transfers?.region_id, ...(r.transfers?.region_ids || [])].includes(region_id);
-  data = await filtrarDonosVitrine(supabase,(data || []).filter(atende),region_id,r=>regiaoDaLinha(r.transfers));
-  if (!loja) data = await semModalOrfao('transfer', data, region_id, agenciasParadas);
-  // `repetidas`: para saber quais cidades têm rota, conta tudo, sem olhar a cidade.
-  // Dentro da loja de uma agência, as rotas que ela criou vêm primeiro.
+  // A cidade selecionada é de exibição, não o ponto de partida.
   const agencia = loja ? await agenciaDaLoja(loja) : null;
   if (agencia) {
     const proprias = await montar().eq('owner_operator_id', agencia.id).eq('approval_status', 'approved');
     if (proprias.error && proprias.error.code !== '42703') throw proprias.error;
-    const scope = await regioesDaAgencia(supabase,{id:agencia.id,user_type:'operator'});
-    if (region_id && !podeAtenderRegiao(scope,region_id)) return [];
-    const naRegiao = r => atende(r) && contemRegiao(scope,regiaoDaLinha(r.transfers));
-    data = [...(proprias.data || []).filter(naRegiao).map((r) => ({ ...r, own: true })), ...(data || []).filter(naRegiao)];
+    const user={id:agencia.id,user_type:'operator'}, scope=await regioesDaAgencia(supabase,user);
+    if(region_id&&!podeAtenderRegiao(scope,region_id))return [];
+    const local=region_id?new Set([region_id]):scope;
+    data=[...(await filtrarRotasDaRegiao(supabase,user,(proprias.data||[]).filter(r=>!transfer_id||r.transfer_id===transfer_id),local)).map(r=>({...r,own:true})),...await filtrarRotasDaRegiao(supabase,user,data,local)];
+  } else {
+    const extras=region_id?await locaisDaCidade(supabase,'transfer',region_id):new Map();
+    data=await filtrarDonosVitrine(supabase,(data||[]).filter(r=>!region_id||padraoRota(r).includes(region_id)||(!r.owner_operator_id&&extras.has(r.id))),region_id,padraoRota);
+    if (!loja) data = await semModalOrfao('transfer', data, region_id, agenciasParadas);
   }
   data = (data || []).map(marcarAgencia);
   const ids = data.map((r) => r.id).filter(Boolean)
@@ -483,7 +484,7 @@ async function idaEVoltaNaLoja({ body, roundTrip, rota, user }) {
   const { loja, route_id: _r, ...base } = body; // eslint-disable-line no-unused-vars
   const dia = (d) => dayjs(d).format('DD/MM');
   const notas = String(base.special_notes || '').split(/\r?\n/).filter((l) => l && !l.startsWith('Ida e volta (mesmos passageiros, veículos e adicionais). Volta: '));
-  const comum = { ...base, region_id: rota.transfers.region_id, user_id: user.id, source_channel: 'app', status: 'pending_quote' };
+  const comum = { ...base, region_id: body.region_id, user_id: user.id, source_channel: 'app', status: 'pending_quote' };
   const [idIda, idVolta] = ['ida', 'volta'].map((d) => idDoTrecho(roundTrip.chave_grupo, d, user.id));
   const linhas = [
     { ...comum, id: idIda, origin_place_name: rota.origin_name, destination_place_name: rota.destination_name,
@@ -554,9 +555,11 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       const { data: selected, error: routeError } = await (body.loja ? daVitrine : daVitrine.eq('quote_only', true)).maybeSingle();
       if (routeError) throw routeError;
       if (!selected?.transfers?.region_id) return res.status(400).json({ error: 'Selecione uma rota ativa da vitrine sob cotação.' });
+      const agenciaLocal=body.loja?await agenciaDaLoja(body.loja):null;
+      await conferirLocal(supabase,'transfer',selected.id,body.region_id,agenciaLocal?.id);
       await validateTransferAdvance(body.service_date, body.service_time, { serviceId: selected.id });
       await validateTransferAdvance(roundTrip.volta_data, roundTrip.volta_hora, { serviceId: selected.id });
-      await conferirVeiculosPedidos('transfer', selected.id, veiculos, { loja: body.loja, cidade: selected.transfers.region_id });
+      await conferirVeiculosPedidos('transfer', selected.id, veiculos, { loja: body.loja, cidade: body.region_id });
       if (body.loja) {
         const daLoja = await idaEVoltaNaLoja({ body, roundTrip, rota: selected, user: req.user });
         await guardarIndicacao('transfer_quotes', [daLoja.ida_id, daLoja.volta_id], indicadoPor, req.user.id);
@@ -564,15 +567,15 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       }
       const criou = await donoDoServico('transfer', selected.id);
       if (criou && !(await respondeCotacao(criou, 'transfer'))) return res.status(404).json({ error: ROTA_PARADA });
-      await exigirQuemCote(selected.transfers.region_id);
-      const recusa = criou ? null : await recusaDaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id, special_notes: body.special_notes });
+      await exigirQuemCote(body.region_id);
+      const recusa = criou ? null : await recusaDaCotacao(body.region_id, { service_type: 'transfer', service_id: selected.id, special_notes: body.special_notes });
       if (recusa) return res.status(409).json(recusa);
-      await exigirQuemFacaCotacao(selected.transfers.region_id, { service_type: 'transfer', service_id: selected.id });
+      await exigirQuemFacaCotacao(body.region_id, { service_type: 'transfer', service_id: selected.id });
       const { data, error } = await supabase.rpc('turiva_criar_cotacoes_ida_volta', {
         p_ator: req.user.id,
         p_chave: roundTrip.chave_grupo,
         p_ida: {
-          ...body, route_id: selected.id, region_id: selected.transfers.region_id,
+          ...body, route_id: selected.id, region_id: body.region_id,
           origin_place_name: selected.origin_name, destination_place_name: selected.destination_name,
           special_notes: body.special_notes?.split(/\r?\n/).filter(l => !l.startsWith('Ida e volta (mesmos passageiros, veículos e adicionais). Volta: ')).join('\n') || undefined,
         },
@@ -590,8 +593,8 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
         await guardarIndicacao('transfer_quotes', [group.ida_id, group.volta_id], indicadoPor, req.user.id);
         notifyClientQuoteReceived(supabase, req.user.id, true);
         const quando = `Ida ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}; volta ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}`;
-        if (criou) avisarCriadorDaRota(criou, req.user, { id: group.ida_id, rota: `${selected.origin_name} → ${selected.destination_name}, ida e volta`, quando, pessoas: body.people_count, regiao: selected.transfers.region_id });
-        else void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id,region_id:selected.transfers.region_id},
+        if (criou) avisarCriadorDaRota(criou, req.user, { id: group.ida_id, rota: `${selected.origin_name} → ${selected.destination_name}, ida e volta`, quando, pessoas: body.people_count, regiao: body.region_id });
+        else void notifyOperatorsAndAdmin({ fleetModalSlug:'terrestre',servico:{service_type:'transfer',service_id:selected.id,region_id:body.region_id},
           templateKey:'new_transfer_quote',title:'Nova cotação de ida e volta',
           body:`Ida: ${selected.origin_name} → ${selected.destination_name} em ${dayjs(body.service_date).format('DD/MM')} às ${body.service_time}. Volta: ${selected.destination_name} → ${selected.origin_name} em ${dayjs(roundTrip.volta_data).format('DD/MM')} às ${roundTrip.volta_hora}. Defina os dois valores.`
         }).catch(()=>console.error('[push] aviso de ida e volta falhou'));
@@ -600,7 +603,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       if (!criou) void tryGroupedQuoteNotification(group, {
         ...body, id: group.ida_id, user_id: req.user.id, route_id: selected.id,
         origin_place_name: selected.origin_name, destination_place_name: selected.destination_name,
-        region_id: selected.transfers.region_id,
+        region_id: body.region_id,
         route_label: rotuloDaRota(selected),
         quote_round_trip: { group_id: group.group_id, volta_id: group.volta_id,
           service_date: roundTrip.volta_data, service_time: roundTrip.volta_hora },
@@ -622,6 +625,7 @@ router.post(['/quotes', '/quotes/round-trip'], authenticate, async (req, res, ne
       rota = r || null;
     }
     const { route_id: _routeId, loja: slugLoja, ...semEtiqueta } = body;
+    if(rota){const a=slugLoja?await agenciaDaLoja(slugLoja):null;await conferirLocal(supabase,'transfer',rota.id,body.region_id,a?.id);}
     if (rota && !slugLoja) {
       criou = await donoDoServico('transfer', rota.id);
       if (criou && !(await respondeCotacao(criou, 'transfer'))) return res.status(404).json({ error: ROTA_PARADA });

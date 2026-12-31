@@ -1,3 +1,4 @@
+import { locaisPadraoDosServicos, mapaPersonalizacoes } from './locaisServico.js';
 // Modalidade (terrestre, aéreo, aquático…) que a agência desligou em Meu
 // catálogo → Veículos: tudo o que é daquele meio sai do ar para ela, na loja, no
 // balcão, nas cotações e nos pedidos. O meio do passeio é o da categoria dele; o
@@ -147,9 +148,14 @@ function queFazem(agencias, meios, servico) {
 }
 // Alguma faz? Cidade sem agência é outra regra (exigirAgencia).
 const alguemFaz = (agencias, meios, servico) => !agencias.length || queFazem(agencias, meios, servico).length > 0;
+const atendeLocal=(base,p,cidade)=>!base||base.dono||(!p&&!base.ids.length&&!base.explicito)||(p??base.ids).includes(cidade);
 /** Os ids das agências em dia da cidade que fazem este serviço. */
-export const agenciasQueFazem = async (cidade, meios, servico, paradas, db = supabase) =>
-  queFazem(await agenciasDaCidade(cidade, paradas, db), meios, servico).map((a) => a.id);
+export const agenciasQueFazem = async (cidade, meios, servico, paradas, db = supabase) => {
+  const candidatas=queFazem(await agenciasDaCidade(cidade,paradas,db),meios,servico);
+  if(!servico?.service_id||!candidatas.length)return candidatas.map(a=>a.id);
+  const [bases,prefs]=await Promise.all([locaisPadraoDosServicos(db,servico.service_type,[servico.service_id]),mapaPersonalizacoes(db,servico.service_type,[servico.service_id],candidatas.map(a=>a.id))]);
+  return candidatas.filter(a=>atendeLocal(bases.get(servico.service_id),prefs.get(a.id+'|'+servico.service_id),cidade)).map(a=>a.id);
+};
 
 /**
  * Tira da vitrine oficial o serviço da Turiva que ninguém da cidade faz (pelo meio ou
@@ -164,8 +170,11 @@ export async function semModalOrfao(tipo, linhas, cidade, paradas, db = supabase
     const [agencias, dono, bloqueios] = await Promise.all([cidade ? agenciasDaCidade(cidade, paradas, db) : [], donos.length ? modaisDesligados(donos, db) : new Map(), donos.length ? bloqueiosDasAgencias(donos, db) : new Map()]);
     if (!agencias.length && !dono.size && !bloqueios.size) return linhas;
     const meios = await modalDosServicos(linhas.map((l) => ({ service_type: tipo, service_id: l.id })), db);
-    return linhas.filter((l) => { const servico = { service_type: tipo, service_id: l.id }, meio = meios.get(`${tipo}:${l.id}`);
+    const candidatas=linhas.filter((l) => { const servico = { service_type: tipo, service_id: l.id }, meio = meios.get(`${tipo}:${l.id}`);
       return l.owner_operator_id ? !dono.get(l.owner_operator_id)?.has(meio) && !bloqueios.get(l.owner_operator_id)?.has(tipo) : alguemFaz(agencias, meio ? [meio] : [], servico); });
+    if(!cidade||!agencias.length)return candidatas;
+    const [bases,prefs]=await Promise.all([locaisPadraoDosServicos(db,tipo,candidatas.map(l=>l.id)),mapaPersonalizacoes(db,tipo,candidatas.map(l=>l.id),agencias.map(a=>a.id))]);
+    return candidatas.filter(l=>l.owner_operator_id||queFazem(agencias,[meios.get(tipo+':'+l.id)].filter(Boolean),{service_type:tipo,service_id:l.id}).some(a=>atendeLocal(bases.get(l.id),prefs.get(a.id+'|'+l.id),cidade)));
   } catch (e) { console.error('[modalidade] vitrine sem o filtro:', e?.message); return linhas; }
 }
 
@@ -175,7 +184,7 @@ export async function exigirQuemFaca(itens, paradas, db = supabase) {
   for (const { cidade, meios, servico } of itens) {
     if (!cidade) continue;
     const agencias = await agenciasDaCidade(cidade, paradas, db).catch((e) => { console.error('[modalidade] quem faz na cidade:', e?.message); return []; });
-    if (!alguemFaz(agencias, meios, servico)) throw Object.assign(new Error(SEM_QUEM_FACA), { status: 409, cliente: true });
+    if (agencias.length && !(await agenciasQueFazem(cidade,meios,servico,paradas,db)).length) throw Object.assign(new Error(SEM_QUEM_FACA), { status: 409, cliente: true });
   }
 }
 /** O mesmo, a partir dos itens da compra: [{ service_type, service_id, cidade }]. */

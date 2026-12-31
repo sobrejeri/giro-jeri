@@ -1,3 +1,4 @@
+import { conferirLocal } from '../services/locaisServico.js';
 import { avisoMensalidade } from '../services/mensalidadePix.js'
 import { bloquearCobrancaIntegral } from '../services/politicaCheckoutSinal.js'
 import {instalarSinal,avisoSinal,reservarIntegral} from '../services/pixSinalPublico.js'
@@ -2631,6 +2632,7 @@ router.post('/request', authenticate, async (req, res, next) => {
     // Sob cotação (128): não se reserva pelo valor fixo, a não ser na loja da agência
     // que definiu o preço dela ou, no site oficial, quando alguma da cidade definiu.
     const vendeNaLoja = parsed.data.loja ? (await (await import('../services/lojaPedidos.js')).agenciaDaLoja(parsed.data.loja))?.id : null
+    if(service_id&&['tour','transfer'].includes(service_type)&&parsed.data.cidade_id)await conferirLocal(supabase,service_type,service_id,parsed.data.cidade_id,vendeNaLoja);
     const cidade = await cidadeDoPedido(supabase, parsed.data, { lojaId: vendeNaLoja, paradas: agenciasParadas })
     const cotacaoErr = await checkQuoteOnly({ service_type, service_id, agencia: vendeNaLoja || (parsed.data.loja ? null : MERCADO), regiao: parsed.data.loja ? null : cidade })
     if (cotacaoErr) return res.status(400).json({ error: cotacaoErr })
@@ -2836,6 +2838,7 @@ router.post('/cart-request', authenticate, async (req, res, next) => {
     const { parceiroDaVenda } = await import('./partner.js')
     const compraNaLoja = parsed.data.loja ? await import('../services/lojaPedidos.js') : null
     const lojaId = (await compraNaLoja?.agenciaDaLoja(parsed.data.loja))?.id
+    await Promise.all(items.filter(it=>it.service_id&&['tour','transfer'].includes(it.service_type)&&it.cidade_id).map(it=>conferirLocal(supabase,it.service_type,it.service_id,it.cidade_id,lojaId)));
     const cidades = new Map(await Promise.all(items.map(async (it) => [it, await cidadeDoPedido(supabase, it, { lojaId, paradas: agenciasParadas })])))
     const partner = compraNaLoja ? await compraNaLoja.agenciaDaCompra(parsed.data.loja, items.map((it) => ({ ...it, region_id: cidades.get(it) })))
       : partner_slug ? await parceiroDaVenda(partner_slug) : null

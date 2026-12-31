@@ -75,14 +75,11 @@ test('fila lê region_id real, mantém propostas assumidas e pedidos já vincula
 test('vitrine filtra regiões de serviço próprio e rota-pai, inclusive região secundária; cliente envia região', () => {
   const tours = readFileSync(new URL('../src/routes/tours.js',import.meta.url),'utf8');
   const transfers = readFileSync(new URL('../src/routes/transfers.js',import.meta.url),'utf8');
-  assert.match(tours,/and\(owner_operator_id\.not\.is\.null,or\(region_ids\.cs\./);
-  assert.match(tours,/and\(owner_operator_id\.is\.null,or\(/);
-  assert.match(tours,/if \(region_id && dona\)[\s\S]{0,100}region_ids\.cs/);
-  const linha = transfers.match(/const atende = (r => !region_id[^;]+);/)[1];
-  const r = {transfers:{region_id:'J',region_ids:['J','F']}};
-  assert.equal(new Function('region_id','r','return ('+linha+')(r)')('F',r),true);
-  assert.equal(new Function('region_id','r','return ('+linha+')(r)')('X',r),false);
-  assert.ok(transfers.indexOf('filter(atende)')<transfers.indexOf('rotasDoSite(await semCotacaoOrfa(prontas, region_id))'));
+  assert.match(tours,/padraoPasseio\(t\)\.includes\(region_id\)/);
+  assert.match(tours,/locaisDaCidade\(supabase,'tour',region_id\)/);
+  assert.match(transfers,/padraoRota\(r\)\.includes\(region_id\)/);
+  assert.match(transfers,/locaisDaCidade\(supabase,'transfer',region_id\)/);
+  assert.match(transfers,/filtrarRotasDaRegiao\(supabase,user,data,local\)/);
   for (const file of ['Transfers.jsx','TransfersDesktop.jsx']) {
     const src = readFileSync(new URL('../../turista/src/pages/'+file,import.meta.url),'utf8');
     assert.ok(src.includes("queryKey: ['transfer-routes', region?.id || null]"));

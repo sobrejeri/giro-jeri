@@ -129,6 +129,7 @@ function fmtDur(horas) {
 }
 
 const TOUR_EMPTY = {
+  display_region_ids: null,
   category_id: '',
   category_ids: [],
   name: '', short_description: '', duration_hours: 2, max_people: 10,
@@ -148,7 +149,7 @@ const TRANSFER_EMPTY = {
   latitude: null, longitude: null, service_radius_km: null,
   booking_cutoff_time: '', min_advance_hours: '', service_window_start: '', service_window_end: '', region_ids: [],
 }
-const ROUTE_EMPTY   = { transfer_id: '', origin_name: '', destination_name: '', default_price: '', cover_image_url: '', description: '', is_active: true, is_featured: false, quote_only: false }
+const ROUTE_EMPTY   = { display_region_ids: null, transfer_id: '', origin_name: '', destination_name: '', default_price: '', cover_image_url: '', description: '', is_active: true, is_featured: false, quote_only: false }
 // Categoria de PASSEIO — o equivalente ao que `transfers` faz nos translados:
 // agrupa e, marcada, vira carrossel próprio no app. Só o essencial para criar:
 // nome, descrição, ordem e as duas caixas.
@@ -728,6 +729,7 @@ export default function Catalogo() {
     setForm({
       ...t,
       region_ids: t.region_ids || [],
+      display_region_ids: t.display_region_ids ?? null,
       // Passeio salvo antes da 083 só tem a categoria única — vira o array.
       category_ids: (t.category_ids?.length ? t.category_ids : (t.category_id ? [t.category_id] : [])),
     }); setImageFile(null); setImagePreview(t.cover_image_url || null)
@@ -861,6 +863,7 @@ export default function Catalogo() {
     const { is_featured: _if, is_exclusive: _ie, region_ids: _ri, region_id: _rid, ...rest } = form
     const erroLocal = erroNosEmbarques(embarqueForm)
     if (erroLocal) { alert(erroLocal); return }
+    if (Array.isArray(form.display_region_ids) && !form.display_region_ids.length) { alert('Selecione os municípios de exibição ou use o padrão da categoria.'); return }
     let body = {
       ...rest,
       duration_hours: Number(form.duration_hours),
@@ -900,6 +903,7 @@ export default function Catalogo() {
       alert('Use “Salvar as duas tarifas” para cadastrar preços sem alterar a rota. Para editar os dados da rota, limpe os preços ainda não salvos.')
       return
     }
+    if (Array.isArray(routeForm.display_region_ids) && !routeForm.display_region_ids.length) { alert('Selecione os municípios de exibição ou use o padrão da categoria.'); return }
     const body = { ...routeForm, default_price: Number(routeForm.default_price) }
     if (routeImageFile) {
       try { body.cover_image_url = await uploadImage(routeImageFile, 'routes', routeForm.origin_name, routeForm.destination_name) }
@@ -964,7 +968,12 @@ export default function Catalogo() {
 
   function CidadesSelector({ value, onChange }) {
     const selected  = value || []
-    const available = allRegions.filter((r) => !selected.includes(r.id))
+    const [estado,setEstado]=useState('')
+    const [busca,setBusca]=useState('')
+    const normaliza=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase()
+    const estados=[...new Set(allRegions.map(r=>r.state).filter(Boolean))].sort()
+    const available = allRegions.filter((r) => !selected.includes(r.id)&&(!estado||r.state===estado)&&normaliza(r.name).includes(normaliza(busca)))
+
     return (
       <div>
         <p className="text-xs font-medium text-gray-400 mb-2">
@@ -987,6 +996,10 @@ export default function Catalogo() {
             })}
           </div>
         )}
+        <div className="flex gap-2 mb-2">
+          <select aria-label="Estado" value={estado} onChange={e=>setEstado(e.target.value)} className="w-1/2 bg-[#1a1a2e] border border-gray-700 rounded-lg px-2 py-2 text-xs"><option value="">Todos estados</option>{estados.map(s=><option key={s}>{s}</option>)}</select>
+          <input aria-label="Buscar município" placeholder="Buscar cidade" value={busca} onChange={e=>setBusca(e.target.value)} className="w-1/2 bg-[#1a1a2e] border border-gray-700 rounded-lg px-2 py-2 text-xs"/>
+        </div>
         {available.length > 0 ? (
           <select
             className="w-full bg-[#1a1a2e] border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-400 focus:outline-none focus:border-brand"
@@ -994,7 +1007,7 @@ export default function Catalogo() {
             onChange={(e) => { if (e.target.value) onChange([...selected, e.target.value]) }}
           >
             <option value="">+ Adicionar município…</option>
-            {available.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {available.map((r) => <option key={r.id} value={r.id}>{r.name}{r.state ? ' · '+r.state : ''}</option>)}
           </select>
         ) : selected.length > 0 ? (
           <p className="text-xs text-gray-600">Todos os municípios adicionados</p>
@@ -1003,6 +1016,15 @@ export default function Catalogo() {
         )}
       </div>
     )
+  }
+
+  function LocaisExibicao({valor,padrao,onChange}) {
+    return <fieldset className="rounded-lg border border-gray-700 p-3 space-y-2">
+      <legend className="px-1 text-sm font-medium text-gray-200">Locais de exibição do serviço</legend>
+      <p className="text-xs text-gray-400">Define onde aparece no catálogo, sem alterar os pontos de embarque, origem ou destino.</p>
+      <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={valor == null} onChange={e=>onChange(e.target.checked?null:[...new Set(padrao||[])])}/> Usar locais da categoria</label>
+      {valor==null ? <RegionTags ids={padrao}/> : <CidadesSelector value={valor} onChange={onChange}/>}
+    </fieldset>
   }
 
   const isTransferModal = modal?._type === 'transfer'
@@ -1720,6 +1742,7 @@ export default function Catalogo() {
               </p>
             </div>
 
+            <LocaisExibicao valor={form.display_region_ids} padrao={categorias.filter(c=>(form.category_ids||[]).includes(c.id)).flatMap(c=>c.region_ids||[])} onChange={v=>setForm(f=>({...f,display_region_ids:v}))}/>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-gray-400 mb-1.5">Duração</label>
@@ -2105,6 +2128,7 @@ export default function Catalogo() {
           </Select>
           <Input label="Origem" value={routeForm.origin_name || ''} onChange={(e) => setRouteForm({ ...routeForm, origin_name: e.target.value })} required />
           <Input label="Destino" value={routeForm.destination_name || ''} onChange={(e) => setRouteForm({ ...routeForm, destination_name: e.target.value })} required />
+          <LocaisExibicao valor={routeForm.display_region_ids} padrao={transfers.filter(t=>t.id===routeForm.transfer_id).flatMap(t=>[t.region_id,...(t.region_ids||[])].filter(Boolean))} onChange={v=>setRouteForm(f=>({...f,display_region_ids:v}))}/>
           <EscolhaPreco
             sobCotacao={routeForm.quote_only}
             onChange={(v) => setRouteForm({ ...routeForm, quote_only: v })}

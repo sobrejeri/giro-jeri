@@ -17,6 +17,7 @@ import { semCotacaoOrfa } from '../services/cotacaoNaCidade.js';
 import { menoresPrecos } from '../services/menorPreco.js';
 import { semCotacao } from '../services/mensalidade.js';
 import { COLUNAS_EMBARQUE, COLUNA_OUTROS } from '../lib/embarque.js';
+import { locaisDaCidade, padraoPasseio, aceitaLocal } from '../services/locaisServico.js';
 import { regioesDaAgencia, podeAtenderRegiao, filtrarPasseiosDaRegiao, filtrarDonosVitrine, cidadeDoPedido } from '../services/regionScope.js';
 
 const router = Router();
@@ -86,7 +87,7 @@ export async function listarPasseios(query = {}) {
     let q = supabase
       .from('tours')
       .select(`
-        id, name, slug, short_description, duration_hours, region_id, region_ids, category_id, category_ids, ${colunaDono}
+        id, name, slug, short_description, duration_hours, region_id, region_ids, display_region_ids, category_id, category_ids, ${colunaDono}
         is_private_enabled, is_shared_enabled, shared_price_per_person,
         cover_image_url, tags, rating_average, rating_count,
         is_featured, display_order, booking_cutoff_time, min_advance_hours, is_exclusive,
@@ -101,25 +102,6 @@ export async function listarPasseios(query = {}) {
     // Serviços próprios seguem os municípios do serviço; oficiais, das categorias.
     if (dona) q = q.eq('owner_operator_id', dona).eq('approval_status', 'approved');
     else q = loja ? passeiosDaTuriva(q) : doSite(q);
-    if (region_id && dona) {
-      q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
-    } else if (region_id) {
-      if (categoriaIds === null) {
-        // Legado (sem a migration 103): filtra pelos municípios do próprio passeio.
-        q = q.or(`region_ids.cs.{${region_id}},region_id.eq.${region_id}`);
-      } else {
-        // Novo: passeio aparece se alguma categoria dele atua no município.
-        // Inclui category_id escalar para passeios antigos sem category_ids.
-        const lista = categoriaIds.length ? categoriaIds.join(',') : '00000000-0000-0000-0000-000000000000';
-        // O que a agência criou vale no município dela, em qualquer categoria:
-        // ela escolhe entre todas, e várias não têm município marcado.
-        const daCategoria = `category_ids.ov.{${lista}},category_id.in.(${lista})`;
-        const daAgencia = `and(owner_operator_id.not.is.null,or(region_ids.cs.{${region_id}},region_id.eq.${region_id}))`;
-        q = colunaDono
-          ? q.or(`and(owner_operator_id.is.null,or(${daCategoria})),${daAgencia}`)
-          : q.or(daCategoria);
-      }
-    }
     if (category_id) q = q.eq('category_id', category_id);
     if (featured)    q = q.eq('is_featured', true);
     if (mode === 'private')  q = q.eq('is_private_enabled', true);
@@ -140,15 +122,22 @@ export async function listarPasseios(query = {}) {
     console.warn('[tours] coluna opcional ausente; tentando sem ela:', error.message);
   }
   if (error) throw error;
-  data = await filtrarDonosVitrine(supabase,data,region_id);
-  if (!loja) data = await semModalOrfao('tour', data, region_id, agenciasParadas);
   if (agencia) {
     const proprios = await montar(...colunas, agencia.id);
     if (proprios.error && proprios.error.code !== '42703') throw proprios.error;
-    const meus = await filtrarPasseiosDaRegiao(supabase,userLoja,proprios.data,regioesLoja);
+    const scope = region_id ? new Set([region_id]) : regioesLoja;
+    const meus = await filtrarPasseiosDaRegiao(supabase,userLoja,proprios.data,scope);
     const ids = new Set(meus.map(t=>t.id));
-    const oficiais = await filtrarPasseiosDaRegiao(supabase,userLoja,data.filter(t=>!t.owner_operator_id && !ids.has(t.id)),regioesLoja);
+    const oficiais = await filtrarPasseiosDaRegiao(supabase,userLoja,data.filter(t=>!t.owner_operator_id && !ids.has(t.id)),scope);
     data = [...meus.map(t=>({...t, own:true})), ...oficiais];
+  } else {
+    if(region_id){
+      const extras=await locaisDaCidade(supabase,'tour',region_id);
+      data=data.filter(t=>t.owner_operator_id ? padraoPasseio(t).includes(region_id) : t.display_region_ids ? t.display_region_ids.includes(region_id)||extras.has(t.id) :
+        (categoriaIds===null ? [t.region_id,...(t.region_ids||[])].includes(region_id) : [t.category_id,...(t.category_ids||[])].some(c=>categoriaIds.includes(c)))||extras.has(t.id));
+    }
+    data = await filtrarDonosVitrine(supabase,data,region_id);
+    if (!loja) data = await semModalOrfao('tour', data, region_id, agenciasParadas);
   }
 
   data = (data || []).map(marcarAgencia);
@@ -267,6 +256,7 @@ router.get('/:id', async (req, res, next) => {
       if (!abre || (data.quote_only && await semCotacao(data.owner_operator_id))) return res.status(404).json({ error: 'Passeio não encontrado' });
     }
     const daLoja = req.query.loja ? await agenciaDaLoja(req.query.loja) : null;
+    if (req.query.region_id && !(await aceitaLocal(supabase,'tour',data.id,req.query.region_id,daLoja?.id))) return res.status(404).json({error:'Passeio indisponível nesta cidade.'});
     let t = data;
     if (daLoja && !data.owner_operator_id) {
       const [tabela, fora] = await Promise.all([precosDaLoja('tour', [data.id], { agencia: daLoja.id }), foraDaLoja(daLoja.id)]);
